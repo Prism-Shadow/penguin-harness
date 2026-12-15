@@ -2,20 +2,21 @@
  * UX & layout contract tests for the 3-cluster fixed-anchor bottom telemetry row
  * (`packages/tui/src/screen/footer-metrics.ts`):
  *
- * - Spreads Left (tokens/cache), Center (speed/spark/TTFT/optional stats), and Right (ctx + cost)
- *   across the full usable width at 48/80/120/160/220 cols with cost ALWAYS flush to the right
- *   gutter, ctx beside it, zero excessive `|` pipes, and zero value-dependent horizontal jitter.
- * - Places `TTFT` directly beside the sparkline before optional `μ [p10 p95] n`, eliminating the
- *   gaping hole before `TTFT` for `n < 20` while keeping `tok/s`, `spark`, `TTFT`, `μ`, `ctx`, and
- *   `$` locked across `n = 0..20`.
- * - Labels cache hit explicitly as `last CH` (`en`) / `上次 CH` (`zh`) at `>= 120` cols while
- *   keeping compact `CH` below `120` and preserving `theme.footer.cacheHit` coloring.
- * - Verifies `FooterBar` wires `copy.locale` explicitly so zh paid usage renders `上次 CH` across
- *   full and short heights, and retains `Esc interrupt` / `Esc 中断` on compact 48x13 with
- *   model + permission + remote.
- * - Avoids a sea of `—` dashes when no telemetry data has arrived yet.
- * - Prevents slot overflow, disappearing `cost`/`TTFT`, or hidden `+` partial / `~` estimated
- *   markers on narrow (48..80) and micro (`< 48` down to 1 col) widths.
+ * - Given widths 48, 80, 100, 120, 160, and 220 cols, when active telemetry renders, Left
+ *   (tokens/cache), Center (speed/spark/TTFT/optional stats), and Right (ctx + cost) spread
+ *   across the full usable width with cost flush to the right gutter, subdued ASCII ` | `
+ *   separators between distinct metrics, zero orphan pipes, and zero horizontal jitter.
+ * - Given `n = 0..20` speed samples at 160 and 220 cols, when `TTFT` sits directly beside the
+ *   sparkline before optional `μ | p10 | p95 n20`, then `tok/s`, `spark`, `TTFT`, `μ`, `ctx`,
+ *   and `$` stay locked with no orphan `|` for `n < 20`.
+ * - Given `>= 120` vs `< 120` cols in `en` and `zh`, cache hit renders `last CH` / `上次 CH`
+ *   at `>= 120` and compact `CH` below `120` while preserving `theme.footer.cacheHit` coloring.
+ * - Given `FooterBar` at full, short, and compact heights (48x13), locale wiring renders `上次 CH`
+ *   in `zh`, retains `Esc interrupt` / `Esc 中断` on compact busy rows, and preserves ` | `
+ *   separators between compact metrics where feasible.
+ * - Given empty usage (`undefined`), narrow widths (48..80), and micro widths (`< 48` down to 1),
+ *   the row avoids a sea of dashes, retains ` | ` where feasible, aligns empty `ctx—` with active
+ *   `ctx`, and preserves `+` partial and `~` estimated markers without overflow.
  */
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
@@ -25,6 +26,7 @@ import { formatUsageSummary } from "../src/screen/footer-format.js";
 import {
   METRICS_FULL_MIN_COLS,
   METRICS_NARROW_MIN_COLS,
+  METRICS_SPARK_MIN_COLS,
   METRICS_STANDARD_MIN_COLS,
   METRICS_WIDE_MIN_COLS,
   renderMetricsRow,
@@ -85,20 +87,25 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
     tpsMean: 331,
   };
 
-  it("spreads 3 clusters across full usable width at 48/80/120/160/220 with cost flush to right gutter and zero pipes", () => {
+  it("spreads 3 clusters across full usable width at 48/80/100/120/160/220 with cost flush right and subdued pipe separators", () => {
     expect(METRICS_NARROW_MIN_COLS).toBe(48);
     expect(METRICS_STANDARD_MIN_COLS).toBe(80);
+    expect(METRICS_SPARK_MIN_COLS).toBe(100);
     expect(METRICS_WIDE_MIN_COLS).toBe(120);
     expect(METRICS_FULL_MIN_COLS).toBe(160);
 
-    for (const width of [48, 80, 120, 160, 220] as const) {
-      const line = renderPlain(mockUsageN8, width, "en");
+    for (const width of [48, 80, 100, 120, 160, 220] as const) {
+      const formatted = formatUsageSummary(mockUsageN8, getScreenCopy("en"), DARK_THEME);
+      const colored = renderMetricsRow(width, formatted, DARK_THEME, "en");
+      expect(colored).toContain(DARK_THEME.footer.separator(" | "));
+      const line = stripTerminalSequences(colored);
       // Symmetric 2-col gutters: starts at col 2 and ends flush at col width - 2.
       expect(line.startsWith("  ")).toBe(true);
       expect(line[2]).not.toBe(" ");
       expect(visibleWidth(line)).toBe(width - 2);
       expect(line.endsWith("$0.019")).toBe(true);
-      expect(line).not.toContain("|");
+      expect(line).toContain(" | ");
+      expect(line).not.toContain(" · ");
 
       // Center speed cluster sits clearly separated between left and right clusters.
       const leftEnd = rightCol(line, /CH \d+%/);
@@ -109,6 +116,9 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
       expect(tpsStart).toBeLessThan(ctxStart);
       expect(ctxStart).toBeLessThan(costStart);
 
+      if (width >= 100) {
+        expect(line).toMatch(/~292 tok\/s [▁▂▃▄▅▆▇█]{8} \| TTFT 339ms/);
+      }
       if (width >= 160) {
         // Center cluster is genuinely centered across the wide viewport, not clustered on the left.
         expect(tpsStart).toBeGreaterThan(leftEnd + 10);
@@ -134,16 +144,16 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
         ),
       );
 
-      // For n8, spark is immediately followed by 2 spaces and TTFT, then 2 spaces and μ/n (no hole).
+      // For n8, spark is followed by ` | ` and TTFT, then ` | ` and μ/n (no orphan pipes).
       const rowN8 = rows[4]!;
-      expect(rowN8).toMatch(/~292 tok\/s [▁▂▃▄▅▆▇█]{8}  TTFT 339ms  μ331 n8/);
+      expect(rowN8).toMatch(/~292 tok\/s [▁▂▃▄▅▆▇█]{8} \| TTFT 339ms \| μ331 n8/);
       expect(rowN8).not.toContain("p10");
       expect(rowN8).not.toContain("p95");
 
-      // At n20, p10/p95 unlock after μ, still after TTFT.
+      // At n20, p10 and p95 unlock after μ separated by subdued ` | `.
       const rowN20 = rows[6]!;
       expect(rowN20).toMatch(
-        /~292 tok\/s [▁▂▃▄▅▆▇█]{8}  TTFT 339ms  μ331\s+p10 210\s+p95 410\s+n20/,
+        /~292 tok\/s [▁▂▃▄▅▆▇█]{8} \| TTFT 339ms \| μ331 +\| p10 210 +\| p95 410 +n20/,
       );
 
       // Every anchor remains motionless across the entire 0 -> 20 progression.
@@ -374,13 +384,22 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
     expect(zhPlain).toContain("全放行!");
     expect(zhPlain).toContain("远程");
     expect(zhPlain).toContain("claude-opus-4");
+    // Compact single-line footer on wide screens retains subdued ` | ` between distinct metrics.
+    const compactWideBar = new FooterBar(
+      { ...busyState, usage: { ...busyState.usage, tps: 62.4 } },
+      DARK_THEME,
+      getScreenCopy("en"),
+      () => 13,
+    );
+    const compactWidePlain = stripTerminalSequences(compactWideBar.render(120)[0]!);
+    expect(compactWidePlain).toContain("$0.14 | ctx19k/1M 2% | 62.4 tok/s");
   });
 
   it("avoids a sea of dashes when no metrics or timing data exist at all and aligns empty ctx right edge with active ctx", () => {
-    for (const width of [16, 32, 47, 48, 80, 120, 160, 220] as const) {
+    for (const width of [16, 32, 47, 48, 80, 100, 120, 160, 220] as const) {
       const line = renderPlain(undefined, width, "en");
       expect(line.trim().length).toBeGreaterThan(0);
-      expect(line.trim()).toMatch(/^ctx— +\$—$/);
+      expect(line.trim()).toMatch(/^ctx— \| +\$—$/);
       const dashCount = (line.match(/—/g) ?? []).length;
       expect(dashCount).toBeLessThanOrEqual(2);
       expect(line).not.toContain("↑—");
@@ -397,7 +416,7 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
         const active = renderPlain(mockUsageN8, width, "en");
         expect(rightCol(line, /ctx—/)).toBe(rightCol(active, /ctx~?[^\s]+(?: \d+%)?/));
       } else {
-        expect(line.trim()).toBe("ctx—  $—");
+        expect(line.trim()).toBe("ctx— | $—");
       }
     }
   });
@@ -460,6 +479,9 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
       if (width >= 12) {
         expect(line).toContain("~$0.03+");
         expect(line.endsWith("~$0.03+")).toBe(true);
+      }
+      if (width >= 24) {
+        expect(line).toContain("ctx~7% | ~$0.03+");
       }
       if (width >= 18) {
         expect(line).toContain("ctx~7%");

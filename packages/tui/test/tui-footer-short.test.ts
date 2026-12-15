@@ -101,9 +101,12 @@ describe("TUI short-height (<= 20 rows) footer stability and flash isolation", (
       // Idle frame retains F1 help on Row 1.
       expect(frames[3]![0]).toContain("F1 help");
 
-      // Row 2 stats omit absent speed placeholders and keep fixed cluster anchors across every frame.
+      // Row 2 stats omit absent speed placeholders, use ` | ` separators, and keep fixed cluster anchors.
       const row2s = frames.map((f) => f[1]!);
-      for (const row of row2s) expect(row).not.toContain("|");
+      for (const row of row2s) {
+        expect(row).toContain(" | ");
+        expect(row).not.toContain(" · ");
+      }
       expect(row2s[0]).toContain("$—");
       expect(row2s[0]).not.toContain("tok/s");
       expect(row2s[3]).not.toContain("tok/s");
@@ -120,7 +123,7 @@ describe("TUI short-height (<= 20 rows) footer stability and flash isolation", (
       if (width >= 120) {
         expect(new Set(row2s.map((r) => leftEdgeOf(r, /R[0-9.]+[kM]?/))).size).toBe(1);
         expect(new Set(row2s.map((r) => leftEdgeOf(r, /W[0-9.]+[kM]?/))).size).toBe(1);
-        expect(new Set(row2s.map((r) => leftEdgeOf(r, / · /))).size).toBe(1);
+        expect(new Set(row2s.map((r) => leftEdgeOf(r, / \| /))).size).toBe(1);
       }
       expect(new Set(row2s.map((r) => leftEdgeOf(r, /(?:last )?CH \d+%/))).size).toBe(1);
       expect(new Set(row2s.map((r) => rightEdgeOf(r, /ctx[^\s]+(?: \d+%)?/))).size).toBe(1);

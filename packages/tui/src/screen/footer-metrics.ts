@@ -19,14 +19,13 @@ import type { ScreenLocale } from "./types.js";
 export const METRICS_NARROW_MIN_COLS = 48;
 export const METRICS_NARROW_TTFT_MIN_COLS = 58;
 export const METRICS_STANDARD_MIN_COLS = 80;
-export const METRICS_PIPE_STANDARD_MIN_COLS = 90;
+export const METRICS_PIPE_STANDARD_MIN_COLS = 80;
+export const METRICS_SPARK_MIN_COLS = 100;
 export const METRICS_WIDE_MIN_COLS = 120;
 export const METRICS_FULL_MIN_COLS = 160;
 
-const DOT_SEP_PLAIN = " · ";
-const DOT_SEP_WIDTH = 3;
-const GAP_SEP_PLAIN = "  ";
-const GAP_SEP_WIDTH = 2;
+const PIPE_SEP_PLAIN = " | ";
+const PIPE_SEP_WIDTH = 3;
 
 const TOKEN_SLOT_W = 6;
 const CH_COMPACT_SLOT_W = 7;
@@ -38,8 +37,14 @@ const MEAN_SLOT_W = 5;
 const PCTL_SLOT_W = 8;
 const SAMPLE_COUNT_SLOT_W = 3;
 const SPEED_STATS_SLOT_W =
-  MEAN_SLOT_W + 1 + PCTL_SLOT_W + 1 + PCTL_SLOT_W + 1 + SAMPLE_COUNT_SLOT_W;
-const CTX_FULL_SLOT_W = 18;
+  MEAN_SLOT_W +
+  PIPE_SEP_WIDTH +
+  PCTL_SLOT_W +
+  PIPE_SEP_WIDTH +
+  PCTL_SLOT_W +
+  1 +
+  SAMPLE_COUNT_SLOT_W;
+const CTX_FULL_NOMINAL_W = 16;
 const CTX_COMPACT_SLOT_W = 8;
 const COST_SLOT_W = 8;
 
@@ -64,8 +69,9 @@ function joinSpace(chunks: readonly StyledChunk[]): StyledChunk {
   return joinChunks(chunks, " ", " ", 1);
 }
 
-function joinGap(chunks: readonly StyledChunk[]): StyledChunk {
-  return joinChunks(chunks, GAP_SEP_PLAIN, GAP_SEP_PLAIN, GAP_SEP_WIDTH);
+function joinPipe(chunks: readonly StyledChunk[], theme: ScreenTheme): StyledChunk {
+  if (chunks.length <= 1) return chunks[0] ?? EMPTY_CHUNK;
+  return joinChunks(chunks, PIPE_SEP_PLAIN, theme.footer.separator(PIPE_SEP_PLAIN), PIPE_SEP_WIDTH);
 }
 
 function unknownChunk(text: string, theme: ScreenTheme): StyledChunk {
@@ -101,7 +107,7 @@ function formatCacheHitChunk(
 
 function tokenGroupWidth(includeRw: boolean): number {
   const pairW = 2 * TOKEN_SLOT_W + 1;
-  return includeRw ? pairW + GAP_SEP_WIDTH + pairW : pairW;
+  return includeRw ? pairW + 1 + pairW : pairW;
 }
 
 function formatTokenGroup(
@@ -142,7 +148,7 @@ function formatTokenGroup(
     slot(usage.cacheRead, `R${UNKNOWN_MARK}`),
     slot(usage.cacheWrite, `W${UNKNOWN_MARK}`),
   ]);
-  return tight ? joinSpace([ioPair, rwPair]) : joinGap([ioPair, rwPair]);
+  return joinSpace([ioPair, rwPair]);
 }
 
 function formatLeftCluster(
@@ -150,7 +156,6 @@ function formatLeftCluster(
   includeTokens: boolean,
   includeRw: boolean,
   explicitLastCh: boolean,
-  useDotSep: boolean,
   locale: ScreenLocale,
   theme: ScreenTheme,
   tight: boolean,
@@ -170,27 +175,36 @@ function formatLeftCluster(
   const chRaw = formatCacheHitChunk(usage, explicitLastCh, locale, theme);
   const ch = tight ? chRaw : padRightChunk(chRaw, chSlotW);
   if (tight) {
-    return tokens ? joinSpace([tokens, ch]) : ch;
+    return tokens ? joinPipe([tokens, ch], theme) : ch;
   }
 
   const leftTokens = tokens ?? blankChunk(tokenGroupWidth(includeRw));
-  if (useDotSep) {
-    const sep = tokens ? theme.footer.separator(DOT_SEP_PLAIN) : " ".repeat(DOT_SEP_WIDTH);
-    return joinChunks([leftTokens, ch], DOT_SEP_PLAIN, sep, DOT_SEP_WIDTH);
-  }
-  return joinGap([leftTokens, ch]);
+  const sepPlain = tokens ? PIPE_SEP_PLAIN : " ".repeat(PIPE_SEP_WIDTH);
+  const sepStyled = tokens ? theme.footer.separator(PIPE_SEP_PLAIN) : sepPlain;
+  return joinChunks([leftTokens, ch], sepPlain, sepStyled, PIPE_SEP_WIDTH);
 }
 
-function formatSpeedStats(usage: FormattedUsage, tight: boolean): StyledChunk | null {
+function formatSpeedStats(
+  usage: FormattedUsage,
+  theme: ScreenTheme,
+  tight: boolean,
+): StyledChunk | null {
   const { tpsMean, tpsP10, tpsP95, tpsSampleLabel } = usage;
   if (tpsMean && tpsP10 && tpsP95 && tpsSampleLabel) {
-    if (tight) return joinSpace([tpsMean, tpsP10, tpsP95, tpsSampleLabel]);
-    return joinSpace([
-      padRightChunk(tpsMean, MEAN_SLOT_W),
-      padRightChunk(tpsP10, PCTL_SLOT_W),
-      padRightChunk(tpsP95, PCTL_SLOT_W),
-      padRightChunk(tpsSampleLabel, SAMPLE_COUNT_SLOT_W),
-    ]);
+    if (tight) {
+      return joinPipe([tpsMean, tpsP10, joinSpace([tpsP95, tpsSampleLabel])], theme);
+    }
+    return joinPipe(
+      [
+        padRightChunk(tpsMean, MEAN_SLOT_W),
+        padRightChunk(tpsP10, PCTL_SLOT_W),
+        joinSpace([
+          padRightChunk(tpsP95, PCTL_SLOT_W),
+          padRightChunk(tpsSampleLabel, SAMPLE_COUNT_SLOT_W),
+        ]),
+      ],
+      theme,
+    );
   }
   if (tpsMean && tpsSampleLabel) {
     return joinSpace([tpsMean, tpsSampleLabel]);
@@ -216,18 +230,20 @@ function formatCenterCluster(
 
   const sparkText = includeSpark ? formatSparkline(usage.speedTrend, SPARK_SLOT_W) : "";
   const sparkRaw = sparkText ? makeChunk(sparkText, theme.footer.sparkline) : undefined;
-  const stats = includeStats ? formatSpeedStats(usage, tight) : null;
+  const stats = includeStats ? formatSpeedStats(usage, theme, tight) : null;
 
   if (tight) {
     const parts: StyledChunk[] = [];
-    if (usage.tps) parts.push(usage.tps);
-    if (sparkRaw) parts.push(sparkRaw);
+    if (usage.tps && sparkRaw) parts.push(joinSpace([usage.tps, sparkRaw]));
+    else if (usage.tps) parts.push(usage.tps);
+    else if (sparkRaw) parts.push(sparkRaw);
     if (usage.ttft) parts.push(usage.ttft);
     if (stats) parts.push(stats);
-    return joinSpace(parts);
+    return joinPipe(parts, theme);
   }
 
-  // Keep tok/s, spark, TTFT, and optional μ/p10/p95/n at locked columns with zero hole before TTFT.
+  // Keep tok/s, spark, TTFT, and μ | p10 | p95 n20 at locked columns with zero orphan pipes.
+  const hasSpeed = Boolean(usage.tps || sparkRaw);
   const tpsSlot = usage.tps ? padLeftChunk(usage.tps, TPS_SLOT_W) : blankChunk(TPS_SLOT_W);
   const sparkSlot = includeSpark
     ? sparkRaw
@@ -237,26 +253,38 @@ function formatCenterCluster(
   const speedPart = sparkSlot ? joinSpace([tpsSlot, sparkSlot]) : tpsSlot;
 
   if (!usage.ttft && !stats) {
-    return sparkRaw ? joinSpace([tpsSlot, sparkSlot!]) : tpsSlot;
+    return hasSpeed ? speedPart : EMPTY_CHUNK;
   }
+
   const ttftSlot = usage.ttft ? padRightChunk(usage.ttft, TTFT_SLOT_W) : blankChunk(TTFT_SLOT_W);
-  return stats ? joinGap([speedPart, ttftSlot, stats]) : joinGap([speedPart, ttftSlot]);
+  const showSpeedTtftPipe = hasSpeed && Boolean(usage.ttft);
+  const sep1Plain = showSpeedTtftPipe ? PIPE_SEP_PLAIN : " ".repeat(PIPE_SEP_WIDTH);
+  const sep1Styled = showSpeedTtftPipe ? theme.footer.separator(PIPE_SEP_PLAIN) : sep1Plain;
+  const head = joinChunks([speedPart, ttftSlot], sep1Plain, sep1Styled, PIPE_SEP_WIDTH);
+
+  if (!stats) return head;
+
+  const showStatsPipe = hasSpeed || Boolean(usage.ttft);
+  const sep2Plain = showStatsPipe ? PIPE_SEP_PLAIN : " ".repeat(PIPE_SEP_WIDTH);
+  const sep2Styled = showStatsPipe ? theme.footer.separator(PIPE_SEP_PLAIN) : sep2Plain;
+  return joinChunks([head, stats], sep2Plain, sep2Styled, PIPE_SEP_WIDTH);
 }
 
 function formatRightCluster(
   usage: FormattedUsage,
   compactCtx: boolean,
-  ctxSlotW: number,
+  maxFullCtxW: number,
   theme: ScreenTheme,
   tight: boolean,
 ): StyledChunk {
+  const fullCtx = usage.context?.full;
+  const useCompact =
+    compactCtx || (fullCtx !== undefined && maxFullCtxW > 0 && fullCtx.width > maxFullCtxW);
   const ctxRaw =
-    (compactCtx ? usage.context?.compact : usage.context?.full) ??
-    unknownChunk(`ctx${UNKNOWN_MARK}`, theme);
+    (useCompact ? usage.context?.compact : fullCtx) ?? unknownChunk(`ctx${UNKNOWN_MARK}`, theme);
   const costRaw = usage.cost ?? unknownChunk(`$${UNKNOWN_MARK}`, theme);
-
-  if (tight) return joinSpace([ctxRaw, costRaw]);
-  return joinSpace([padLeftChunk(ctxRaw, ctxSlotW), padLeftChunk(costRaw, COST_SLOT_W)]);
+  const costSlot = tight ? costRaw : padLeftChunk(costRaw, COST_SLOT_W);
+  return joinPipe([ctxRaw, costSlot], theme);
 }
 
 function placeThreeClusters(
@@ -293,7 +321,7 @@ function placeThreeClusters(
   return `${left.styled}${" ".repeat(gap1)}${center.styled}${" ".repeat(gap2)}${right.styled}`;
 }
 
-function placeTightClusters(
+function placeCompactClusters(
   innerWidth: number,
   left: StyledChunk,
   center: StyledChunk,
@@ -329,20 +357,49 @@ function renderEmptyMetricsRow(innerWidth: number, theme: ScreenTheme): string {
   const ctx = unknownChunk(`ctx${UNKNOWN_MARK}`, theme);
   const cost = unknownChunk(`$${UNKNOWN_MARK}`, theme);
   if (innerWidth >= METRICS_NARROW_MIN_COLS - 4) {
-    const aligned = joinSpace([ctx, padLeftChunk(cost, COST_SLOT_W)]);
+    const aligned = joinPipe([ctx, padLeftChunk(cost, COST_SLOT_W)], theme);
     if (aligned.width <= innerWidth) {
       return `${" ".repeat(innerWidth - aligned.width)}${aligned.styled}`;
     }
   }
-  const pair = joinGap([ctx, cost]);
-  if (pair.width <= innerWidth) {
-    return `${" ".repeat(innerWidth - pair.width)}${pair.styled}`;
+  const piped = joinPipe([ctx, cost], theme);
+  if (piped.width <= innerWidth) {
+    return `${" ".repeat(innerWidth - piped.width)}${piped.styled}`;
   }
   const tightPair = joinSpace([ctx, cost]);
   if (tightPair.width <= innerWidth) {
     return `${" ".repeat(innerWidth - tightPair.width)}${tightPair.styled}`;
   }
   return theme.dim(truncatePreservingMarkers(ctx.plain, innerWidth));
+}
+
+interface MicroItem {
+  readonly side: "left" | "right";
+  readonly order: number;
+  readonly chunk: StyledChunk;
+}
+
+function measureMicroSet(items: readonly MicroItem[], itemSepW: number): number {
+  const left = items.filter((i) => i.side === "left").map((i) => i.chunk);
+  const right = items.filter((i) => i.side === "right").map((i) => i.chunk);
+  const leftW = measureList(left, itemSepW);
+  const rightW = measureList(right, itemSepW);
+  return leftW > 0 && rightW > 0 ? leftW + 1 + rightW : leftW + rightW;
+}
+
+function admitMicroItems(
+  ranked: readonly MicroItem[],
+  innerWidth: number,
+  itemSepW: number,
+): MicroItem[] {
+  const chosen: MicroItem[] = [];
+  for (const item of ranked) {
+    const candidate = [...chosen, item];
+    if (measureMicroSet(candidate, itemSepW) <= innerWidth) {
+      chosen.push(item);
+    }
+  }
+  return chosen;
 }
 
 function renderMicroMetricsRow(
@@ -355,14 +412,11 @@ function renderMicroMetricsRow(
   }
 
   // Admit present metrics by priority (cost & ctx first, then speed/TTFT/CH), keeping visual order.
-  const ranked: Array<{
-    readonly side: "left" | "right";
-    readonly order: number;
-    readonly chunk: StyledChunk;
-  }> = [];
+  const ranked: MicroItem[] = [];
   if (usage.cost) ranked.push({ side: "right", order: 4, chunk: usage.cost });
-  if (usage.context?.compact)
+  if (usage.context?.compact) {
     ranked.push({ side: "right", order: 3, chunk: usage.context.compact });
+  }
   if (usage.tps) ranked.push({ side: "left", order: 0, chunk: usage.tps });
   if (usage.ttft) ranked.push({ side: "left", order: 1, chunk: usage.ttft });
   if (usage.cacheHit) ranked.push({ side: "left", order: 2, chunk: usage.cacheHit });
@@ -372,17 +426,16 @@ function renderMicroMetricsRow(
     else return renderEmptyMetricsRow(innerWidth, theme);
   }
 
-  const chosen: Array<{
-    readonly side: "left" | "right";
-    readonly order: number;
-    readonly chunk: StyledChunk;
-  }> = [];
-  let used = 0;
-  for (const item of ranked) {
-    const needed = chosen.length === 0 ? item.chunk.width : 1 + item.chunk.width;
-    if (used + needed <= innerWidth) {
-      chosen.push(item);
-      used += needed;
+  // Prefer subdued ` | ` separators even on compact rows; step down to space only when ` | ` would
+  // squeeze out the primary ctx/cost pair.
+  let usePipe = true;
+  let chosen = admitMicroItems(ranked, innerWidth, PIPE_SEP_WIDTH);
+  const hasBothPrimary = Boolean(usage.cost && usage.context?.compact);
+  if (hasBothPrimary && chosen.length < 2) {
+    const spaceChosen = admitMicroItems(ranked, innerWidth, 1);
+    if (spaceChosen.length > chosen.length) {
+      chosen = spaceChosen;
+      usePipe = false;
     }
   }
 
@@ -399,8 +452,8 @@ function renderMicroMetricsRow(
   chosen.sort((a, b) => a.order - b.order);
   const leftItems = chosen.filter((i) => i.side === "left").map((i) => i.chunk);
   const rightItems = chosen.filter((i) => i.side === "right").map((i) => i.chunk);
-  const left = joinSpace(leftItems);
-  const right = joinSpace(rightItems);
+  const left = usePipe ? joinPipe(leftItems, theme) : joinSpace(leftItems);
+  const right = usePipe ? joinPipe(rightItems, theme) : joinSpace(rightItems);
 
   if (left.width > 0 && right.width > 0) {
     const gap = Math.max(1, innerWidth - left.width - right.width);
@@ -416,12 +469,10 @@ interface TierSpec {
   readonly includeTokens: boolean;
   readonly includeRw: boolean;
   readonly explicitLastCh: boolean;
-  readonly useDotSep: boolean;
   readonly includeSpark: boolean;
   readonly includeTtft: boolean;
   readonly includeStats: boolean;
   readonly compactCtx: boolean;
-  readonly ctxSlotW: number;
   readonly fixedLeftW: number;
   readonly fixedCenterW: number;
   readonly fixedRightW: number;
@@ -433,22 +484,20 @@ function tierForWidth(safeWidth: number): TierSpec {
       includeTokens: true,
       includeRw: true,
       explicitLastCh: true,
-      useDotSep: true,
       includeSpark: true,
       includeTtft: true,
       includeStats: true,
       compactCtx: false,
-      ctxSlotW: CTX_FULL_SLOT_W,
-      fixedLeftW: tokenGroupWidth(true) + DOT_SEP_WIDTH + CH_WIDE_SLOT_W,
+      fixedLeftW: tokenGroupWidth(true) + PIPE_SEP_WIDTH + CH_WIDE_SLOT_W,
       fixedCenterW:
         TPS_SLOT_W +
         1 +
         SPARK_SLOT_W +
-        GAP_SEP_WIDTH +
+        PIPE_SEP_WIDTH +
         TTFT_SLOT_W +
-        GAP_SEP_WIDTH +
+        PIPE_SEP_WIDTH +
         SPEED_STATS_SLOT_W,
-      fixedRightW: CTX_FULL_SLOT_W + 1 + COST_SLOT_W,
+      fixedRightW: CTX_FULL_NOMINAL_W + PIPE_SEP_WIDTH + COST_SLOT_W,
     };
   }
   if (safeWidth >= METRICS_WIDE_MIN_COLS) {
@@ -456,33 +505,41 @@ function tierForWidth(safeWidth: number): TierSpec {
       includeTokens: true,
       includeRw: true,
       explicitLastCh: true,
-      useDotSep: true,
       includeSpark: true,
       includeTtft: true,
       includeStats: false,
       compactCtx: false,
-      ctxSlotW: CTX_FULL_SLOT_W,
-      fixedLeftW: tokenGroupWidth(true) + DOT_SEP_WIDTH + CH_WIDE_SLOT_W,
-      fixedCenterW: TPS_SLOT_W + 1 + SPARK_SLOT_W + GAP_SEP_WIDTH + TTFT_SLOT_W,
-      fixedRightW: CTX_FULL_SLOT_W + 1 + COST_SLOT_W,
+      fixedLeftW: tokenGroupWidth(true) + PIPE_SEP_WIDTH + CH_WIDE_SLOT_W,
+      fixedCenterW: TPS_SLOT_W + 1 + SPARK_SLOT_W + PIPE_SEP_WIDTH + TTFT_SLOT_W,
+      fixedRightW: CTX_FULL_NOMINAL_W + PIPE_SEP_WIDTH + COST_SLOT_W,
     };
   }
-  if (safeWidth >= METRICS_STANDARD_MIN_COLS) {
-    const useDotSep = safeWidth >= METRICS_PIPE_STANDARD_MIN_COLS;
-    const leftSepW = useDotSep ? DOT_SEP_WIDTH : GAP_SEP_WIDTH;
+  if (safeWidth >= METRICS_SPARK_MIN_COLS) {
     return {
       includeTokens: true,
       includeRw: false,
       explicitLastCh: false,
-      useDotSep,
+      includeSpark: true,
+      includeTtft: true,
+      includeStats: false,
+      compactCtx: false,
+      fixedLeftW: tokenGroupWidth(false) + PIPE_SEP_WIDTH + CH_COMPACT_SLOT_W,
+      fixedCenterW: TPS_SLOT_W + 1 + SPARK_SLOT_W + PIPE_SEP_WIDTH + TTFT_SLOT_W,
+      fixedRightW: CTX_FULL_NOMINAL_W + PIPE_SEP_WIDTH + COST_SLOT_W,
+    };
+  }
+  if (safeWidth >= METRICS_STANDARD_MIN_COLS) {
+    return {
+      includeTokens: true,
+      includeRw: false,
+      explicitLastCh: false,
       includeSpark: false,
       includeTtft: true,
       includeStats: false,
       compactCtx: false,
-      ctxSlotW: CTX_FULL_SLOT_W,
-      fixedLeftW: tokenGroupWidth(false) + leftSepW + CH_COMPACT_SLOT_W,
-      fixedCenterW: TPS_SLOT_W + GAP_SEP_WIDTH + TTFT_SLOT_W,
-      fixedRightW: CTX_FULL_SLOT_W + 1 + COST_SLOT_W,
+      fixedLeftW: tokenGroupWidth(false) + PIPE_SEP_WIDTH + CH_COMPACT_SLOT_W,
+      fixedCenterW: TPS_SLOT_W + PIPE_SEP_WIDTH + TTFT_SLOT_W,
+      fixedRightW: CTX_FULL_NOMINAL_W + PIPE_SEP_WIDTH + COST_SLOT_W,
     };
   }
   const includeTtft = safeWidth >= METRICS_NARROW_TTFT_MIN_COLS;
@@ -490,27 +547,56 @@ function tierForWidth(safeWidth: number): TierSpec {
     includeTokens: false,
     includeRw: false,
     explicitLastCh: false,
-    useDotSep: false,
     includeSpark: false,
     includeTtft,
     includeStats: false,
     compactCtx: true,
-    ctxSlotW: CTX_COMPACT_SLOT_W,
     fixedLeftW: CH_COMPACT_SLOT_W,
-    fixedCenterW: includeTtft ? TPS_SLOT_W + GAP_SEP_WIDTH + TTFT_SLOT_W : TPS_SLOT_W,
-    fixedRightW: CTX_COMPACT_SLOT_W + 1 + COST_SLOT_W,
+    fixedCenterW: includeTtft ? TPS_SLOT_W + PIPE_SEP_WIDTH + TTFT_SLOT_W : TPS_SLOT_W,
+    fixedRightW: CTX_COMPACT_SLOT_W + PIPE_SEP_WIDTH + COST_SLOT_W,
   };
+}
+
+function buildStepDownSpecs(base: TierSpec): readonly TierSpec[] {
+  const steps: TierSpec[] = [base];
+  let cur: TierSpec = base;
+  const pushIfChanged = (patch: Partial<TierSpec>): void => {
+    const next: TierSpec = { ...cur, ...patch };
+    if (
+      next.includeTokens !== cur.includeTokens ||
+      next.includeRw !== cur.includeRw ||
+      next.explicitLastCh !== cur.explicitLastCh ||
+      next.includeSpark !== cur.includeSpark ||
+      next.includeTtft !== cur.includeTtft ||
+      next.includeStats !== cur.includeStats ||
+      next.compactCtx !== cur.compactCtx
+    ) {
+      cur = next;
+      steps.push(cur);
+    }
+  };
+
+  pushIfChanged({ includeStats: false });
+  pushIfChanged({ explicitLastCh: false });
+  pushIfChanged({ includeSpark: false });
+  pushIfChanged({ includeRw: false });
+  pushIfChanged({ compactCtx: true });
+  pushIfChanged({ includeTokens: false });
+  pushIfChanged({ includeTtft: false });
+  return steps;
 }
 
 /**
  * Renders the bottom single-row global telemetry bar with 3 fixed-anchor clusters
  * (left: tokens/cache, center: speed/spark/TTFT/optional stats, right: ctx + cost flush
- * to the right gutter), avoiding value-dependent jitter and dash clutter across tiers:
- * - `160+`: `↑/↓ R/W · last CH` | `tok/s spark  TTFT  [μ [p10 p95] n]` | `ctx  $`
- * - `120..159`: `↑/↓ R/W · last CH` | `tok/s spark  TTFT` | `ctx  $`
- * - `80..119`: `↑/↓  CH` (`·` >= 90) | `tok/s  TTFT` | `ctx  $`
- * - `48..79`: `CH` | `tok/s [TTFT >=58]` | `ctx%  $`
- * - `< 48`: progressive compact fallback keeping cost/ctx/markers bounded to `safeWidth`.
+ * to the right gutter), subdued ASCII ` | ` separators between distinct metrics without
+ * orphan pipes, and zero value-dependent horizontal jitter across tiers:
+ * - `160+`: `↑/↓ R/W | last CH`   `tok/s spark | TTFT | μ | p10 | p95 n20`   `ctx | $`
+ * - `120..159`: `↑/↓ R/W | last CH`   `tok/s spark | TTFT`   `ctx | $`
+ * - `100..119`: `↑/↓ | CH`   `tok/s spark | TTFT`   `ctx | $`
+ * - `80..99`: `↑/↓ | CH`   `tok/s | TTFT`   `ctx | $`
+ * - `48..79`: `CH`   `tok/s [| TTFT >=58]`   `ctx% | $`
+ * - `< 48`: progressive compact fallback retaining ` | ` where feasible.
  */
 export function renderMetricsRow(
   safeWidth: number,
@@ -538,7 +624,6 @@ export function renderMetricsRow(
     tier.includeTokens,
     tier.includeRw,
     tier.explicitLastCh,
-    tier.useDotSep,
     locale,
     theme,
     false,
@@ -551,7 +636,11 @@ export function renderMetricsRow(
     theme,
     false,
   );
-  const right = formatRightCluster(usage, tier.compactCtx, tier.ctxSlotW, theme, false);
+  const maxFullCtxW =
+    center.width > 0
+      ? innerWidth - tier.fixedLeftW - tier.fixedCenterW - 2 - PIPE_SEP_WIDTH - COST_SLOT_W
+      : innerWidth - left.width - (left.width > 0 ? 1 : 0) - PIPE_SEP_WIDTH - COST_SLOT_W;
+  const right = formatRightCluster(usage, tier.compactCtx, maxFullCtxW, theme, false);
 
   const placed = placeThreeClusters(
     innerWidth,
@@ -567,30 +656,29 @@ export function renderMetricsRow(
     if (visibleWidth(line) <= safeWidth) return line;
   }
 
-  // Tight fallback: shave slack padding and step down ctx before dropping cost or TTFT.
-  const tightLeft = formatLeftCluster(
-    usage,
-    tier.includeTokens,
-    tier.includeRw,
-    tier.explicitLastCh,
-    false,
-    locale,
-    theme,
-    true,
-  );
-  const tightCenter = formatCenterCluster(
-    usage,
-    tier.includeSpark,
-    tier.includeTtft,
-    tier.includeStats,
-    theme,
-    true,
-  );
-  for (const compactCtx of tier.compactCtx ? [true] : [false, true]) {
-    const tightRight = formatRightCluster(usage, compactCtx, tier.ctxSlotW, theme, true);
-    const tightPlaced = placeTightClusters(innerWidth, tightLeft, tightCenter, tightRight);
-    if (tightPlaced) {
-      const line = `${prefix}${tightPlaced}`.replace(/ +$/, "");
+  // Codex-style progressive step-down: shave padding and drop lower-priority whole items while retaining ` | `.
+  for (const step of buildStepDownSpecs(tier)) {
+    const stepLeft = formatLeftCluster(
+      usage,
+      step.includeTokens,
+      step.includeRw,
+      step.explicitLastCh,
+      locale,
+      theme,
+      true,
+    );
+    const stepCenter = formatCenterCluster(
+      usage,
+      step.includeSpark,
+      step.includeTtft,
+      step.includeStats,
+      theme,
+      true,
+    );
+    const stepRight = formatRightCluster(usage, step.compactCtx, 0, theme, true);
+    const stepPlaced = placeCompactClusters(innerWidth, stepLeft, stepCenter, stepRight);
+    if (stepPlaced) {
+      const line = `${prefix}${stepPlaced}`.replace(/ +$/, "");
       if (visibleWidth(line) <= safeWidth) return line;
     }
   }

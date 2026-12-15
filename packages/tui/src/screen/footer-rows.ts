@@ -26,8 +26,8 @@ const AGENT_INDENT = "    ";
 const MIN_BOTH_GUTTERS_COLS = 12;
 const SEP_PLAIN = " · ";
 const SEP_WIDTH = 3;
-const UNIT_GAP = "  ";
-const UNIT_GAP_WIDTH = 2;
+const METRIC_SEP_PLAIN = " | ";
+const METRIC_SEP_WIDTH = 3;
 const MIN_IDENTITY_WIDTH = 12;
 const MIN_SHORT_ID_WIDTH = 6;
 const MIN_FLASH_WIDTH = 12;
@@ -277,14 +277,15 @@ function formatCluster<K extends string>(
   signalOrder: readonly K[],
   metricOrder: readonly K[],
   sepStyled: string,
+  metricSepStyled: string,
 ): { readonly styled: string; readonly width: number } {
   const signals = collectSlots(slots, signalOrder);
   const metrics = collectSlots(slots, metricOrder);
   const sigW = measureList(signals, SEP_WIDTH);
-  const metW = measureList(metrics, UNIT_GAP_WIDTH);
+  const metW = measureList(metrics, METRIC_SEP_WIDTH);
   const width = sigW > 0 && metW > 0 ? sigW + SEP_WIDTH + metW : sigW + metW;
   const sigS = signals.map((c) => c.styled).join(sepStyled);
-  const metS = metrics.map((c) => c.styled).join(UNIT_GAP);
+  const metS = metrics.map((c) => c.styled).join(metricSepStyled);
   return {
     styled: signals.length > 0 && metrics.length > 0 ? `${sigS}${sepStyled}${metS}` : sigS || metS,
     width,
@@ -880,6 +881,7 @@ export function renderCompactRow(
 ): string {
   const { prefix, innerWidth } = gutterFor(safeWidth);
   const sep = theme.footer.separator(SEP_PLAIN);
+  const metricSep = theme.footer.separator(METRIC_SEP_PLAIN);
   const id = extractIdentity(state);
   const { perm, waiting, remote, status } = extractSignals(state, copy, theme);
   const activeFlash = sanitizeFlash(flash, hintMode);
@@ -951,7 +953,7 @@ export function renderCompactRow(
 
   const slots: Partial<Record<CompactSlot, StyledChunk>> = {};
   const measure = (cur: Partial<Record<CompactSlot, StyledChunk>>): number =>
-    formatCluster(cur, COMPACT_SIGNAL_ORDER, COMPACT_METRIC_ORDER, sep).width;
+    formatCluster(cur, COMPACT_SIGNAL_ORDER, COMPACT_METRIC_ORDER, sep, metricSep).width;
 
   const primaryMetric: SlotStep<CompactSlot> = usage.context
     ? [["ctx", usage.context.compact]]
@@ -978,7 +980,7 @@ export function renderCompactRow(
       primaryMetric,
       [["agents", agentCompact]],
     ]);
-    const left = formatCluster(slots, COMPACT_SIGNAL_ORDER, COMPACT_METRIC_ORDER, sep);
+    const left = formatCluster(slots, COMPACT_SIGNAL_ORDER, COMPACT_METRIC_ORDER, sep, metricSep);
     const rightBudget = left.width > 0 ? innerWidth - left.width - RIGHT_GAP_WIDTH : innerWidth;
     const right = renderFlashRight(activeFlash, busyInterrupt, rightBudget, copy, sep, theme);
     return alignLeftRight(
@@ -1025,7 +1027,7 @@ export function renderCompactRow(
     ],
   ]);
 
-  const left = formatCluster(slots, COMPACT_SIGNAL_ORDER, COMPACT_METRIC_ORDER, sep);
+  const left = formatCluster(slots, COMPACT_SIGNAL_ORDER, COMPACT_METRIC_ORDER, sep, metricSep);
   return alignLeftRight(
     prefix,
     innerWidth,

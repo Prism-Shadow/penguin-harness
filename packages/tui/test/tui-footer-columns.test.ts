@@ -1,12 +1,17 @@
 /**
- * Stable fixed-anchor column alignment for the bottom global telemetry row across 48, 80, 120,
- * 160, and 220 cols (plus ultra-narrow < 48) in `en` and `zh`.
+ * Stable fixed-anchor column alignment for the bottom global telemetry row across 48, 80, 100,
+ * 120, 132, 160, 180, and 220 cols (plus ultra-narrow < 48) in `en` and `zh`.
  *
- * - Given widths 48, 80, 120, 160, and 220 in en and zh, when usage transitions from empty
- *   (`ctx—  $—`) through true zero (`0`), small/large digit boundaries, stale `~` context,
+ * - Given widths 48, 80, 100, 120, 160, and 220 in en and zh, when usage transitions from empty
+ *   (`ctx— | $—`) through true zero (`0`), small/large digit boundaries, stale `~` context,
  *   partial `+` cost, live `~tok/s` vs settled `last/上次 .../s`, sparkline lengths 0..8, and
- *   n3..n20 stats unlocking, then every cluster anchor stays at an exact constant visible column
- *   with zero horizontal jitter, zero overlap, and zero trailing whitespace.
+ *   n3..n20 stats unlocking, then every cluster anchor and subdued ` | ` separator stays at an
+ *   exact constant visible column with zero horizontal jitter, zero orphan pipes, and zero
+ *   trailing whitespace.
+ * - Given widths 100, 120, 132, 160, and 180 in en and zh, when `speedTrend` grows 1 -> 8,
+ *   tokens cross 9.9k -> 10.2k, and TTFT changes 965ms -> 1.1s, then `↓`, `R`, `W`, `CH`,
+ *   `tok/s`, `spark`, `TTFT`, `μ`, `p10`, `p95`, `ctx`, and `$` remain motionless with NO_COLOR
+ *   emitting zero ANSI SGR.
  * - Given widths 160 and 220, when real speed sample counts progress 0 -> 1 -> 2 -> 3 -> 19 -> 20,
  *   then `μ` appears at 3 samples with `n<k>` while `p10`/`p95` remain hidden until 20 samples,
  *   and `TTFT`, `ctx`, and `$` never move by a single column across the entire progression.
@@ -21,6 +26,7 @@ import { createScreenTheme } from "../src/screen/theme.js";
 import type { FooterState, ScreenLocale, UsageSummary } from "../src/screen/types.js";
 
 const SPARK_RE = /[▁▂▃▄▅▆▇█]/;
+const ORPHAN_PIPE_RE = /(?:^\s*\||\s\|\s*\||\s\|\s*$)/;
 const TREND_20 = Array.from({ length: 20 }, (_, i) => 120 + i * 15);
 
 function renderStatsRow(
@@ -150,26 +156,33 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
   it.each([
     { locale: "en" as const, width: 48 },
     { locale: "en" as const, width: 80 },
+    { locale: "en" as const, width: 100 },
     { locale: "en" as const, width: 120 },
     { locale: "en" as const, width: 160 },
     { locale: "en" as const, width: 220 },
     { locale: "zh" as const, width: 48 },
     { locale: "zh" as const, width: 80 },
+    { locale: "zh" as const, width: 100 },
     { locale: "zh" as const, width: 120 },
     { locale: "zh" as const, width: 160 },
     { locale: "zh" as const, width: 220 },
   ])("keeps every cluster anchor motionless at $width cols ($locale)", ({ locale, width }) => {
-    // Empty state anchors `ctx—` and `$—` cleanly at the right cluster slots with zero dash clutter.
+    // Empty state anchors `ctx— | $—` cleanly at the right cluster slots with zero dash clutter.
     const emptyRow = renderStatsRow(undefined, width, locale);
-    expect(emptyRow.trim()).toMatch(/^ctx— +\$—$/);
-    expect(emptyRow).not.toContain("|");
+    expect(emptyRow.trim()).toMatch(/^ctx— \| +\$—$/);
+    expect(emptyRow).not.toMatch(ORPHAN_PIPE_RE);
     expect(visibleWidth(emptyRow)).toBe(width - 2);
 
     const rows = activeVariants.map((u) => renderStatsRow(u, width, locale));
-    for (const row of rows) expect(row).not.toContain("|");
-    // True-zero frame without speed omits `tok/s` instead of showing placeholder dashes.
+    for (const row of rows) {
+      expect(row).toContain(" | ");
+      expect(row).not.toContain(" · ");
+      expect(row).not.toMatch(ORPHAN_PIPE_RE);
+    }
+    // True-zero frame without speed omits `tok/s` instead of showing placeholder dashes or orphan pipes.
     expect(rows[0]).not.toContain("tok/s");
     expect(rows[0]).not.toContain("—");
+    expect(rows[0]).not.toMatch(/\|\s+TTFT/);
 
     // Right gutter (`$`) and `ctx` right edge stay locked across empty and every active frame.
     expectConstant(
@@ -210,12 +223,21 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
         `↓@${width}`,
       );
       expectConstant(
+        rows.map((r) => leftEdgeOf(r, / \| /)),
+        `pipe@${width}`,
+      );
+      expectConstant(
         rows.map((r) => leftEdgeOf(r, /TTFT /)),
         `TTFT@${width}`,
       );
-      if (width < 120) {
-        for (const row of rows) expect(row).not.toContain("·");
-      }
+    }
+    if (width >= 100) {
+      const sparkRows = rows.filter((r) => SPARK_RE.test(r));
+      expect(sparkRows.length).toBeGreaterThanOrEqual(3);
+      expectConstant(
+        sparkRows.map((r) => leftEdgeOf(r, SPARK_RE)),
+        `spark@${width}`,
+      );
     }
     if (width >= 120) {
       expectConstant(
@@ -226,16 +248,126 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
         rows.map((r) => leftEdgeOf(r, /W[0-9.]+[kM]?/)),
         `W@${width}`,
       );
-      expectConstant(
-        rows.map((r) => leftEdgeOf(r, / · /)),
-        `dot@${width}`,
-      );
-      const sparkRows = rows.filter((r) => SPARK_RE.test(r));
-      expect(sparkRows.length).toBeGreaterThanOrEqual(3);
-      expectConstant(
-        sparkRows.map((r) => leftEdgeOf(r, SPARK_RE)),
-        `spark@${width}`,
-      );
+    }
+  });
+
+  it("keeps ↓, R, W, CH, TTFT, μ, p10, p95, ctx, and $ motionless across 100/120/132/160/180 on 1->8 spark, 9.9k->10.2k tokens, and 965ms->1.1s TTFT", () => {
+    const boundaryFrames: readonly UsageSummary[] = [
+      {
+        inputTokens: 9_900,
+        outputTokens: 950,
+        cacheRead: 8_900,
+        cacheWrite: 1_000,
+        cacheHitPercent: 90,
+        costUsd: 0.012,
+        contextTokens: 9_900,
+        contextWindow: 1_000_000,
+        tps: 98.4,
+        tpsEstimated: true,
+        ttftMs: 965,
+        speedTrend: TREND_20.slice(0, 1),
+        tpsMean: 98,
+        tpsP10: 85,
+        tpsP95: 120,
+      },
+      {
+        inputTokens: 10_200,
+        outputTokens: 1_050,
+        cacheRead: 9_900,
+        cacheWrite: 10_200,
+        cacheHitPercent: 100,
+        costUsd: 0.14,
+        contextTokens: 10_200,
+        contextWindow: 1_000_000,
+        tps: 261,
+        tpsEstimated: false,
+        ttftMs: 1100,
+        speedTrend: TREND_20,
+        tpsMean: 262,
+        tpsP10: 149,
+        tpsP95: 391,
+      },
+    ];
+
+    for (const locale of ["en", "zh"] as const) {
+      const noColorTheme = createScreenTheme(false);
+      const copy = getScreenCopy(locale);
+      for (const width of [100, 120, 132, 160, 180] as const) {
+        const rows = boundaryFrames.map((usage) => {
+          const bar = new FooterBar(
+            { agent: "main", model: "claude-sonnet-4-6", usage },
+            noColorTheme,
+            copy,
+            () => 24,
+          );
+          const row = bar.render(width)[2]!;
+          expect(row).not.toMatch(/\x1b\[[0-9;]*m/);
+          expect(visibleWidth(row)).toBe(width - 2);
+          expect(row).not.toMatch(ORPHAN_PIPE_RE);
+          return row;
+        });
+
+        expectConstant(
+          rows.map((r) => leftEdgeOf(r, /↓/)),
+          `↓@${width}(${locale})`,
+        );
+        expectConstant(
+          rows.map((r) => leftEdgeOf(r, /(?:last |上次 )?CH /)),
+          `CH@${width}(${locale})`,
+        );
+        expectConstant(
+          rows.map((r) => rightEdgeOf(r, /tok\/s/)),
+          `tok/s@${width}(${locale})`,
+        );
+        expectConstant(
+          rows.map((r) => leftEdgeOf(r, SPARK_RE)),
+          `spark@${width}(${locale})`,
+        );
+        expectConstant(
+          rows.map((r) => leftEdgeOf(r, /TTFT /)),
+          `TTFT@${width}(${locale})`,
+        );
+        expectConstant(
+          rows.map((r) => rightEdgeOf(r, /ctx[^\s]+ \d+%/)),
+          `ctx@${width}(${locale})`,
+        );
+        expectConstant(
+          rows.map((r) => visibleWidth(r)),
+          `$@${width}(${locale})`,
+        );
+        if (width >= 120) {
+          expectConstant(
+            rows.map((r) => leftEdgeOf(r, /R/)),
+            `R@${width}(${locale})`,
+          );
+          expectConstant(
+            rows.map((r) => leftEdgeOf(r, /W/)),
+            `W@${width}(${locale})`,
+          );
+        }
+        if (width >= 160) {
+          const with20 = [
+            renderStatsRow({ ...boundaryFrames[0]!, speedTrend: TREND_20 }, width, locale),
+            renderStatsRow(boundaryFrames[1]!, width, locale),
+          ];
+          expectConstant(
+            with20.map((r) => leftEdgeOf(r, /μ/)),
+            `μ@${width}(${locale})`,
+          );
+          expectConstant(
+            with20.map((r) => leftEdgeOf(r, /p10 /)),
+            `p10@${width}(${locale})`,
+          );
+          expectConstant(
+            with20.map((r) => leftEdgeOf(r, /p95 /)),
+            `p95@${width}(${locale})`,
+          );
+          expectConstant(
+            with20.map((r) => leftEdgeOf(r, /n20/)),
+            `n20@${width}(${locale})`,
+          );
+        }
+      }
     }
   });
 
@@ -265,10 +397,14 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
         ),
       );
 
-      for (const row of rows) expect(row).not.toContain("|");
+      for (const row of rows) {
+        expect(row).toContain(" | ");
+        expect(row).not.toContain(" · ");
+        expect(row).not.toMatch(ORPHAN_PIPE_RE);
+      }
       expectConstant(
-        rows.map((r) => leftEdgeOf(r, / · /)),
-        `dot@${width}`,
+        rows.map((r) => leftEdgeOf(r, / \| /)),
+        `pipe@${width}`,
       );
       expectConstant(
         rows.map((r) => leftEdgeOf(r, /last CH 80%/)),
