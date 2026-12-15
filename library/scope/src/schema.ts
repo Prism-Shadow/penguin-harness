@@ -1,6 +1,6 @@
 /**
  * L1 Scope VFS and server-identity database schema contribution
- * (`scope_inodes`, `scope_dentries`, `scope_server_identity`).
+ * (`scope_inodes`, `scope_dentries`, `scope_trash`, `scope_server_identity`).
  *
  * Contributes to `DbModule.migrations` with zero `@Use(Db)` dependency so it always runs
  * before `DbModule` exposes `Db`.
@@ -26,6 +26,13 @@ CREATE TABLE IF NOT EXISTS scope_dentries (
   PRIMARY KEY (parent_id, kind, slug)
 ) WITHOUT ROWID, STRICT;
 CREATE INDEX IF NOT EXISTS idx_scope_dentries_target ON scope_dentries(target_id);
+CREATE TABLE IF NOT EXISTS scope_trash (
+  target_id        INTEGER PRIMARY KEY REFERENCES scope_inodes(id),
+  former_parent_id INTEGER NOT NULL REFERENCES scope_inodes(id),
+  kind             TEXT NOT NULL,
+  slug             TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_trash_kind_slug ON scope_trash(kind, slug);
 CREATE TABLE IF NOT EXISTS scope_server_identity (
   singleton  INTEGER PRIMARY KEY CHECK (singleton = 1),
   server_id  TEXT NOT NULL,
