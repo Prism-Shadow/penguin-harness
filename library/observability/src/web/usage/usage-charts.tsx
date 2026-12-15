@@ -156,7 +156,8 @@ export function bucketAxis(
  * (the kit legend's top padding, two 1rem lines and their row gap). Recharts takes the legend's
  * measured height off the plot, so a fixed band keeps the plots of two charts in one row the same
  * height whether a legend runs to one line or two; a third line grows the band rather than spill
- * over the card. A chart with no legend reserves the band empty (see TrendChart).
+ * over the card. A chart with no legend reserves the band empty while a neighbour shares its row,
+ * and not at all in one column (see TrendChart).
  */
 export const LEGEND_BAND_STYLE: CSSProperties = {
   minHeight: "calc(var(--spacing) * 4 + 2rem)",
@@ -186,7 +187,6 @@ export function RequestsChart({
   entities,
   granularity,
   breaks,
-  mono = false,
 }: {
   /** The chart's accessible name. */
   label: string;
@@ -196,8 +196,6 @@ export function RequestsChart({
   granularity: UsageGranularity;
   /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
-  /** The entity labels are identifiers (Agent ids): set in the code face. */
-  mono?: boolean;
 }) {
   const otherLabel = S.usage.legendOther;
   const rateLegendLabel = S.usage.legendSuccessRate;
@@ -228,7 +226,7 @@ export function RequestsChart({
         chartData.drawn.map((e, si) => [
           `req${si}`,
           {
-            label: mono && !e.other ? <span className="font-mono">{e.label}</span> : e.label,
+            label: e.label,
             color: entityColor(e, si),
           },
         ]),
@@ -237,7 +235,7 @@ export function RequestsChart({
       // success rate, on the right axis". Which entity a line is, its hover and the tooltip say.
       rateLegend: { label: rateLegendLabel, icon: RATE_LEGEND_ICON },
     };
-  }, [chartData, mono, rateLegendLabel]);
+  }, [chartData, rateLegendLabel]);
 
   const { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems } =
     useSeriesHighlight(config);
@@ -294,7 +292,6 @@ export function RequestsChart({
                     <TooltipItem
                       color={entityColor(e, si)}
                       label={e.label}
-                      mono={mono && !e.other}
                       values={[String(e.requests[i] ?? 0), formatRate(rates[si]![i])]}
                     />
                     {index === drawn.length - 1 && drawn.length > 1 && (

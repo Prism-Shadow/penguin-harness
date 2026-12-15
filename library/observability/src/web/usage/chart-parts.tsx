@@ -200,14 +200,12 @@ export function TooltipItem({
   dash = false,
   label,
   values,
-  mono = false,
   strong = false,
 }: {
   color?: string;
   dash?: boolean;
   label: ReactNode;
   values: string[];
-  mono?: boolean;
   strong?: boolean;
 }) {
   return (
@@ -222,7 +220,6 @@ export function TooltipItem({
           className={cn(
             "max-w-40 truncate",
             strong ? "font-medium text-foreground" : "text-muted-foreground",
-            mono && "font-mono",
           )}
         >
           {label}

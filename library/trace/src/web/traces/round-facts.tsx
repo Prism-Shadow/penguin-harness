@@ -4,6 +4,7 @@
  * tooltip and for a screen reader); the navigator's rows show the elapsed time alone, and name
  * all four in one sentence.
  */
+import type * as React from "react";
 import { StatChip } from "@prismshadow/penguin-kit";
 import { CircleDollarSignIcon, ClockIcon, TargetIcon, WrenchIcon } from "lucide-react";
 import type { TraceTaskStats } from "@prismshadow/penguin-server/api";
@@ -67,10 +68,19 @@ export function roundFactsText(f: RoundFactValues, currency: Currency): string {
 }
 
 /**
- * A round's line of readings: four stat chips, wrapping under the round's title where the panel
- * is narrow rather than cutting the tail off.
+ * A round's line of readings: four stat chips, then whatever follows them (a round's context
+ * chip), wrapping under the round's title where the panel is narrow rather than cutting the tail
+ * off.
  */
-export function RoundFacts({ facts, currency }: { facts: RoundFactValues; currency: Currency }) {
+export function RoundFacts({
+  facts,
+  currency,
+  children,
+}: {
+  facts: RoundFactValues;
+  currency: Currency;
+  children?: React.ReactNode;
+}) {
   return (
     <span data-slot="facts" className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <StatChip label={S.traces.toolCalls}>
@@ -89,6 +99,7 @@ export function RoundFacts({ facts, currency }: { facts: RoundFactValues; curren
         <ClockIcon />
         {humanizeDuration(facts.durationMs)}
       </StatChip>
+      {children}
     </span>
   );
 }

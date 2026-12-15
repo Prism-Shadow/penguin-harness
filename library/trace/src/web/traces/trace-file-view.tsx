@@ -127,7 +127,7 @@ import { TimelineChart, type TraceHighlight } from "./timeline-chart";
 import { EventRow } from "./trace-event-row";
 import { RoundFacts, hitRateOf, inputOf, roundFactsOf } from "./round-facts";
 import type { Buckets } from "./round-facts";
-import { ContextRingButton } from "./round-readings";
+import { RoundContextChip, RoundReadingsList } from "./round-readings";
 import { roundInView } from "./round-in-view";
 import { ROUND_NAV_MIN_ROUNDS, RoundNavButton } from "./trace-round-nav";
 import { TraceToolbar } from "./trace-toolbar";
@@ -258,6 +258,16 @@ export function fileAfterAnalysis(prev: FileState, analysis: TraceAnalysisRespon
     expanded: expandedAfterAnalysis(previous, analysis.tasks, prev.expanded),
     reveal: revealAfterAnalysis(previous, analysis.tasks),
   };
+}
+
+/**
+ * The scroll position that puts a round's row right under the panel's sticky toolbar: measured,
+ * since the toolbar is the file's own bar, not the pane header the scroll-margin token names.
+ */
+function rowUnderToolbar(root: HTMLElement, box: HTMLElement, row: HTMLElement): number {
+  // The toolbar sticks at the box's top edge, so its height is where a row's top lands.
+  const line = root.querySelector('[data-slot="toolbar"]')?.getBoundingClientRect().height ?? 0;
+  return box.scrollTop + row.getBoundingClientRect().top - box.getBoundingClientRect().top - line;
 }
 
 /** `rounds` without its failed reads: a refresh retries them. The same map when there are none. */
@@ -447,15 +457,32 @@ export function TraceFileView({
   // Opening a file brings its open newest round into view: it is the last row, under the
   // global summary and the collapsed rounds drawn before it, so without this the panel opens on
   // everything but the round it just opened. The row's top goes to just under the toolbar (its
-  // scroll margin), so its body — still being read — unfolds below it without moving it.
-  // Instant, not smooth: a smooth scroll would sweep past every row above it. Only the analysis
-  // that opened the file sets `reveal`; a refresh clears it, so a settled turn never moves the
-  // reader's scroll.
+  // scroll margin). Instant, not smooth: a smooth scroll would sweep past every row above it.
+  // Only the analysis that opened the file sets `reveal`; a refresh clears it, so a settled turn
+  // never moves the reader's scroll.
+  //
+  // It waits for the round's body (read or failed): before that the page is only a little
+  // taller than the panel, the browser clamps the scroll to its end, and the panel rests at an
+  // offset that is no row's edge, cutting the summary's first stats under the toolbar. Once the
+  // body is in, the row goes under the toolbar only if the page can scroll that far; otherwise
+  // the panel stays at its top. Once per opening analysis.
   const reveal = file.reveal;
+  const revealLanded = reveal === null ? false : rounds.get(reveal) !== undefined;
+  const revealedFor = useRef<TraceAnalysisResponse | null>(null);
   useLayoutEffect(() => {
-    if (reveal === null) return;
-    rootRef.current?.querySelector(`[data-round="${reveal}"]`)?.scrollIntoView({ block: "start" });
-  }, [reveal]);
+    if (reveal === null || !revealLanded || revealedFor.current === analysis) return;
+    revealedFor.current = analysis;
+    const root = rootRef.current;
+    const row = root?.querySelector<HTMLElement>(`[data-round="${reveal}"]`);
+    if (!root || !row) return;
+    const box = root.closest<HTMLElement>("[data-scroll-box]");
+    if (box === null) {
+      row.scrollIntoView({ block: "start" });
+      return;
+    }
+    const target = rowUnderToolbar(root, box, row);
+    box.scrollTop = target <= box.scrollHeight - box.clientHeight + 1 ? target : 0;
+  }, [reveal, revealLanded, analysis]);
 
   // A jump from the navigator brings the round's row to just under the toolbar and focuses its
   // toggle. Instant, like the reveal: a smooth jump across hundreds of rows would sweep past all
@@ -463,9 +490,11 @@ export function TraceFileView({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (focusTarget === null || root === null || focusTarget.seq === landedSeq.current) return;
-    const row = root.querySelector(`[data-round="${focusTarget.taskIndex}"]`);
+    const row = root.querySelector<HTMLElement>(`[data-round="${focusTarget.taskIndex}"]`);
     if (row === null) return;
-    row.scrollIntoView({ block: "start" });
+    const box = root.closest<HTMLElement>("[data-scroll-box]");
+    if (box === null) row.scrollIntoView({ block: "start" });
+    else box.scrollTop = rowUnderToolbar(root, box, row);
     row.querySelector<HTMLElement>("[data-round-toggle]")?.focus({ preventScroll: true });
     landedSeq.current = focusTarget.seq;
   }, [focusTarget]);
@@ -847,8 +876,8 @@ export function TraceFileBody({
 }
 
 /**
- * One round: a collapsible trace line (number, compaction badge, the four readings) with the
- * context ring after it, and, opened, the round's timeline and messages.
+ * One round: a collapsible trace line (number, compaction badge, the four readings and the
+ * context ring), and, opened, the round's exact figures, its timeline and its messages.
  */
 function RoundRow({
   round: st,
@@ -881,16 +910,19 @@ function RoundRow({
 }) {
   const compactionBadge = compactionBadgeLabel(st);
   return (
-    // `data-round` is what a file's first open and a navigator jump scroll to; the scroll margin
-    // is the sticky toolbar's height, so the head lands under the toolbar rather than behind it.
+    // `data-round` is what a file's first open and a navigator jump scroll to, landing the head
+    // right under the sticky toolbar (rowUnderToolbar); the scroll margin is only the fallback
+    // outside the panel's scroll box.
     <TraceCollapsible
       data-round={st.taskIndex}
       className="scroll-mt-(--pane-header-height)"
       open={open}
       onOpenChange={() => onToggle(st.taskIndex)}
     >
-      {/* The ring sits after the line, not in it: a button holds no other control. */}
-      <div data-slot="head" className="flex items-center justify-between gap-2">
+      {/* One toggle, the chevron its last child: the context ring is the last of the readings,
+          a static chip, so nothing follows the chevron and it stands in one column down the
+          rounds. The exact figures are the opened round's first lines. */}
+      <div data-slot="head" className="flex min-w-0">
         <TraceCollapsibleTrigger data-round-toggle="" className="min-w-0">
           <TraceLine className="flex-wrap gap-y-1">
             <TraceTitle className="font-medium text-foreground tabular-nums">{S.traces.task(st.taskIndex + 1)}</TraceTitle>
@@ -898,24 +930,26 @@ function RoundRow({
                 like any round's, and the badge says it is housekeeping, not an answer to the
                 user — and which housekeeping, since a discard clears the context instead. */}
             {compactionBadge !== null && <Badge variant="secondary">{compactionBadge}</Badge>}
-            {/* The four readings: totals only — the breakdowns belong to the summary's totals. */}
+            {/* The four readings, then the context at the round's end (the snapshot at its last
+                request, not the accumulated tokens — those recount the history each round
+                carries forward). Totals only: the breakdowns are in the opened round. */}
             <TraceDescription className="shrink">
-              <RoundFacts facts={roundFactsOf(st, timeline?.spans.length ?? 0)} currency={currency} />
+              <RoundFacts facts={roundFactsOf(st, timeline?.spans.length ?? 0)} currency={currency}>
+                <RoundContextChip ctx={st.context} contextMax={contextMax} />
+              </RoundFacts>
             </TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
-        {/* The context at the round's end (the snapshot at its last request, not the
-            accumulated tokens — those recount the history each round carries forward). */}
-        <ContextRingButton
+      </div>
+
+      {/* Built only while open: a round's timeline and its rows are the costly part of the page. */}
+      <TraceCollapsibleContent data-round-body="" className="space-y-6 text-foreground">
+        <RoundReadingsList
           tokens={st.tokens}
           llmMs={st.llmMs}
           ctx={st.context}
           contextMax={contextMax}
         />
-      </div>
-
-      {/* Built only while open: a round's timeline and its rows are the costly part of the page. */}
-      <TraceCollapsibleContent data-round-body="" className="space-y-6 text-foreground">
         {/* This round's timeline: drawn from the analysis, so it is there before the messages are read. */}
         {timeline !== undefined &&
           (timeline.segments.length > 0 ||

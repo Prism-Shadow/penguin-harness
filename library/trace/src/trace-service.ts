@@ -67,7 +67,7 @@ import {
   updatedModel,
 } from "@prismshadow/penguin-core";
 import type { CompactionMode, AmspRecord } from "@prismshadow/penguin-core";
-import { promptLabel } from "./trace-prompt-label.js";
+import { distinctPromptLabels, promptLabel } from "./trace-prompt-label.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -1572,8 +1572,14 @@ export class TraceService implements Traces {
     const msgTask: number[] = new Array<number>(messages.length).fill(-1);
     /** The pending new turn's starting point (message index); settled once request_begin determines the taskIndex. */
     let pendingFrom: number | null = null;
-    /** The navigator label of the pending turn: from its first user text that leaves one (see promptLabel). */
+    /**
+     * The pending turn's starting user text: its first one that leaves a navigator label (see
+     * promptLabel). The labels are made once every turn's text is known, so equal ones can be
+     * told apart (distinctPromptLabels).
+     */
     let pendingPrompt: string | null = null;
+    /** Each turn's starting user text, by taskIndex. */
+    const promptTexts = new Map<number, string>();
     /** Whether the pending span holds a turn's starting marker, not only a `task_begin` that opened it. */
     let pendingStartsTurn = false;
 
@@ -1645,7 +1651,7 @@ export class TraceService implements Traces {
         if (pendingFrom === null) pendingFrom = mi;
         pendingStartsTurn = true;
         if (startsUserTurn && p.type === "text" && pendingPrompt === null) {
-          pendingPrompt = promptLabel(p.text as string);
+          if (promptLabel(p.text as string) !== null) pendingPrompt = p.text as string;
         }
         // A user Prompt **always starts a new turn**: judging continuation solely
         // by "did the previous turn call a tool" isn't enough — if the previous
@@ -1699,7 +1705,7 @@ export class TraceService implements Traces {
               }
               pendingFrom = null;
               pendingStartsTurn = false;
-              if (pendingPrompt !== null) t.prompt = pendingPrompt;
+              if (pendingPrompt !== null) promptTexts.set(t.taskIndex, pendingPrompt);
               pendingPrompt = null;
             }
             msgTask[mi] = taskIndex;
@@ -1953,7 +1959,7 @@ export class TraceService implements Traces {
       }
       if (pendingStartsTurn) {
         const t = ensureTask(taskIndex);
-        if (pendingPrompt !== null) t.prompt = pendingPrompt;
+        if (pendingPrompt !== null) promptTexts.set(t.taskIndex, pendingPrompt);
       }
     }
 
@@ -2006,6 +2012,11 @@ export class TraceService implements Traces {
     }
 
     const tasks = [...taskStats.values()].sort((a, b) => a.taskIndex - b.taskIndex);
+    distinctPromptLabels(tasks.map((t) => promptTexts.get(t.taskIndex) ?? null)).forEach(
+      (label, i) => {
+        if (label !== null) tasks[i]!.prompt = label;
+      },
+    );
     // Total elapsed time = **the sum of each turn's duration**, matching exactly
     // the scope shown per-turn below (**including compaction turns** — their wall
     // clock time genuinely elapsed, each turn's card has its own duration, and the

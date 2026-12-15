@@ -48,7 +48,10 @@ const zh = {
     userSessions: (n: number): string => `${n} 个会话`,
     appMeta: (project: string, agent: string): string => `${project} › ${agent}`,
     directSessions: "直接会话",
-    sourceLabel: (source: string): string => `来源 ${source}`,
+    /** What opened a Session, in words: a person, the CLI, or (in the flat list) an app's page. */
+    startedByYou: "由你发起",
+    fromCli: "来自命令行",
+    fromApp: (app: string): string => `来自 ${app}`,
     /** One Session's row and context menu actions. */
     untitledSession: "新对话",
     running: "运行中",
@@ -142,7 +145,9 @@ const en: typeof zh = {
     userSessions: (n: number): string => `${n} ${n === 1 ? "session" : "sessions"}`,
     appMeta: (project: string, agent: string): string => `${project} › ${agent}`,
     directSessions: "Direct sessions",
-    sourceLabel: (source: string): string => `source ${source}`,
+    startedByYou: "Started by you",
+    fromCli: "From the CLI",
+    fromApp: (app: string): string => `From ${app}`,
     untitledSession: "New chat",
     running: "Running",
     compacting: "Compacting",

@@ -189,8 +189,13 @@ function toolbarOf(html: string): string {
 const names = (html: string): string[] =>
   [...html.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]!);
 /** The ring button's accessible name in a piece of markup. */
-const ringName = (html: string): string | undefined =>
-  /<button(?=[^>]*data-slot="ring")[^>]*aria-label="([^"]*)"/.exec(html)?.[1];
+/** The context chip in a piece of markup, as it reads: its name, then the percentage it shows. */
+const ringName = (html: string): string | undefined => {
+  const chip = /<span(?=[^>]*data-slot="ring")[^>]*aria-label="([^"]*)"[^>]*>[\s\S]*?<span class="[^"]*min-w-\[4\.5ch\][^"]*">([^<]*)</.exec(html);
+  if (!chip) return undefined;
+  const percent = chip[2];
+  return `${chip[1]} ${percent}`;
+};
 /** An open round's toggle: the kit's collapsible trigger, expanded. */
 const OPEN_TOGGLE = /<button(?=[^>]*data-round-toggle)(?=[^>]*aria-expanded="true")[^>]*>/;
 const OPEN_TOGGLES = new RegExp(OPEN_TOGGLE.source, "g");
@@ -268,15 +273,26 @@ describe("a round's readings", () => {
       S.traces.hitRate,
       `${S.common.cost}（USD）`,
       S.chat.statElapsed,
-      `${S.chat.contextUsage} 17%`,
+      S.chat.contextUsage,
     ]);
+    expect(ringName(headOf(html, 0))).toBe(`${S.chat.contextUsage} 17%`);
   });
 
-  it("no token figure is printed on a head or in an open round", () => {
-    // 32k input, 30k cache hits, 1.2k output, and any speed: all behind the ring's click.
+  it("the chevron is the head's last mark: nothing follows the toggle", () => {
+    const head = headOf(html, 0);
+    const toggle = head.indexOf("data-round-toggle");
+    expect(head.indexOf("data-slot=\"ring\"")).toBeGreaterThan(toggle);
+    expect(head.indexOf("data-slot=\"trace-chevron\"")).toBeGreaterThan(head.indexOf("data-slot=\"ring\""));
+  });
+
+  it("no token figure is printed on a head; an open round lists them first", () => {
+    // 32k input, 30k cache hits, 1.2k output, and a speed: the opened round's first lines.
     const figures = /\b32k\b|\b30k\b|\b1\.2k\b|tok\/s/;
     expect(headOf(html, 0)).not.toMatch(figures);
-    expect(rowOf(html, 2)).not.toMatch(figures);
+    expect(headOf(html, 2)).not.toMatch(figures);
+    const body = rowOf(html, 2).slice(rowOf(html, 2).indexOf("data-round-body"));
+    expect(body).toMatch(figures);
+    expect(body.indexOf('data-slot="round-readings"')).toBeLessThan(body.indexOf(S.traces.messages));
   });
 
   it("the head's hint names all four readings in one sentence", () => {
@@ -288,12 +304,12 @@ describe("a round's readings", () => {
     expect(hint).toContain("94%");
   });
 
-  it("a round with no context snapshot gets a readings button where the ring would be", () => {
+  it("a round with no context snapshot draws the ring's empty track and a dash", () => {
     const compaction = analysisOf(2);
     const { context: _snapshot, ...summary } = compaction.tasks[1]!;
     compaction.tasks[1] = { ...summary, compaction: true };
     const markup = render({ analysis: compaction });
-    expect(ringName(headOf(markup, 1))).toBe(S.traces.roundReadings);
+    expect(ringName(headOf(markup, 1))).toBe(`${S.chat.contextUsage} –`);
     expect(ringName(headOf(markup, 0))).toBe(`${S.chat.contextUsage} 26%`);
   });
 });
@@ -324,8 +340,8 @@ describe("the rounds button", () => {
   it("lists nothing until it is opened, and no round head carries a way back to a navigator", () => {
     const html = render({ analysis: analysisOf(60), expanded: [59] });
     expect(html).not.toContain("data-round-item");
-    // A head holds its toggle and its ring, and nothing else.
-    for (let k = 10; k < 60; k++) expect(count(headOf(html, k), /<button/g)).toBe(2);
+    // A head holds its toggle, and nothing else: the ring is a reading inside it.
+    for (let k = 10; k < 60; k++) expect(count(headOf(html, k), /<button/g)).toBe(1);
   });
 
   it("a one-round file has no rounds button", () => {

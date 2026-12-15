@@ -22,13 +22,18 @@ import {
 
 import { formatMoney, bucketFullLabel, type Currency } from "@prismshadow/penguin-web/internal";
 import { Empty, TooltipItem, axisBreaks, closeOnEscape } from "./chart-parts";
-import { CHART_CLASS, LEGEND_BAND_STYLE, bucketAxis } from "./usage-charts";
+import { CHART_CLASS, bucketAxis } from "./usage-charts";
 
 const COST_COLOR = "var(--chart-1)";
 
-/** The cost chart's legend: none (see the reserved band below the plot). */
+/**
+ * The cost chart's legend: none, but while the charts stand two to a row (@4xl/main, the page's
+ * two-column grid) it holds the band the neighbour's legend takes (LEGEND_BAND_STYLE's height),
+ * so the two plots share their zero line and date labels. In one column there is no neighbour,
+ * and the plot runs down to the card's padding.
+ */
 function NoLegend() {
-  return null;
+  return <div aria-hidden className="@4xl/main:min-h-[calc(var(--spacing)*4+2rem)]" />;
 }
 
 /**
@@ -122,9 +127,9 @@ export function TrendChart({
           }
           activeDot={{ r: 4, fill: COST_COLOR, stroke: "var(--background)", strokeWidth: 1 }}
         />
-        {/* One series needs no key, but the band the other charts' legends take stays reserved,
-            so this plot and its neighbour's share their zero line and date labels. */}
-        <ChartLegend content={NoLegend} wrapperStyle={LEGEND_BAND_STYLE} />
+        {/* One series needs no key; beside a neighbour the band its legend takes stays reserved
+            (NoLegend), so the two plots share their zero line and date labels. */}
+        <ChartLegend content={NoLegend} />
       </ComposedChart>
     </ChartContainer>
   );

@@ -190,7 +190,7 @@ import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-cat
 import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
 import { declaredServerModules } from "../../../../web/src/lib/module-gate";
 // The server's own round label (pure: it reads the marker spellings from amsp).
-import { promptLabel } from "../../../../../library/trace/src/trace-prompt-label";
+import { distinctPromptLabels } from "../../../../../library/trace/src/trace-prompt-label";
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
 import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
@@ -1832,6 +1832,8 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
   let previous: AmspRecord | null = null;
   /** A `task_begin` waiting for the turn its input opens: it heads that turn's rows. */
   let heldTaskBegin: number | null = null;
+  /** Each round's starting user text, labelled once all are known (distinctPromptLabels). */
+  const promptTexts: string[] = [];
   const calls = new Map<string, { index: number; span: (typeof toolSpans)[number] }>();
   history.forEach((message, i) => {
     const p = payloadOf(message);
@@ -1853,9 +1855,10 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
     }
     if (p.type === "text" && p.role === "user") {
       taskIndex += 1;
-      // A round's navigator label, as the server derives it (marker blocks, attachment lines and
-      // a subagent prompt's caller line skipped).
-      const prompt = promptLabel(p.text) ?? undefined;
+      // A round's navigator label comes from this text, as the server derives it (marker blocks,
+      // attachment lines and a subagent prompt's caller line skipped, inline Markdown read as
+      // text, equal labels told apart), once every round's text is in.
+      promptTexts.push(p.text);
       tasks.push({
         taskIndex,
         messageFrom: heldTaskBegin ?? i,
@@ -1865,7 +1868,6 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
         tokens: { cacheRead: 0, cacheWrite: 0, output: 0 },
         llmMs: 0,
         toolMs: 0,
-        ...(prompt !== undefined ? { prompt } : {}),
       });
       heldTaskBegin = null;
     }
@@ -1949,6 +1951,9 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
       }
     }
     previous = message;
+  });
+  distinctPromptLabels(promptTexts).forEach((label, i) => {
+    if (label !== null) tasks[i]!.prompt = label;
   });
   const elapsedMs = tasks.reduce(
     (sum, t) => sum + (t.startTs ? Math.max(0, Date.parse(t.endTs) - Date.parse(t.startTs)) : 0),

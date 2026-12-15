@@ -41,7 +41,13 @@ import {
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, DownloadIcon, FileTextIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, formatBytes, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  formatBytes,
+  formatMonthDay,
+  failureNode,
+  useLocale,
+} from "@prismshadow/penguin-web/internal";
 import { TraceFileView } from "./trace-file-view";
 import {
   activeTraceFile,
@@ -84,6 +90,7 @@ export function TracePanel({
    */
   reloadSignal: number;
 }) {
+  const { locale } = useLocale();
   const [files, setFiles] = useState<FileRef[] | null>(null);
   const [error, setError] = useState<ReactNode>(null);
   const [fileIndex, setFileIndex] = useState<number | null>(null);
@@ -159,8 +166,10 @@ export function TracePanel({
     return <PanelEmpty title={S.tracePanel.empty} description={S.tracePanel.emptyHint} />;
   }
 
-  /** A file as the picker names it: its number and its date (its size is the row's note). */
-  const fileName = (f: FileRef): string => `#${String(f.index).padStart(3, "0")} · ${f.date}`;
+  /** A file as the picker names it: its number and its date (its size is the row's note). The
+      date is the app's month and day (Dec 15 / 12月15日), as the transcript writes it. */
+  const fileName = (f: FileRef): string =>
+    `#${String(f.index).padStart(3, "0")} · ${formatMonthDay(f.date, locale)}`;
   // One file has nothing to pick from: its label says which it is, with its size, in the
   // picker's icon and padding so the toolbar reads the same either way.
   const fileControl =
@@ -204,7 +213,7 @@ export function TracePanel({
           <FileTextIcon aria-hidden />#{String(activeFile.index).padStart(3, "0")}
         </MetaLineItem>
         <MetaLineItem>{formatBytes(activeFile.sizeBytes)}</MetaLineItem>
-        <MetaLineItem>{activeFile.date}</MetaLineItem>
+        <MetaLineItem>{formatMonthDay(activeFile.date, locale)}</MetaLineItem>
       </MetaLine>
     );
   // Raw-file download for the selected Trace file: an icon button, named by its tooltip.

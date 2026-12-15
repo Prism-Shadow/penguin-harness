@@ -520,6 +520,10 @@ export function TaskManagerPage() {
   const allShownSessions = tree.users
     .flatMap((u) => [...u.apps.flatMap((a) => a.sessions), ...u.sessions])
     .sort((a, b) => compareSessionsBySort(a, b, sort));
+  /** The flat list has no app header: a page's Session says which app opened it. */
+  const appNames = new Map(
+    tree.users.flatMap((u) => u.apps.map((a) => [a.pageId, a.workbenchName] as const)),
+  );
   const runningCount = allShownSessions.filter((s) => s.status !== "idle").length;
   const shownIdleCount = allShownSessions.filter((s) => s.status === "idle").length;
   const idleTotal = tree.idleTotal ?? shownIdleCount;
@@ -588,7 +592,12 @@ export function TaskManagerPage() {
               <SessionTableHeader sort={sort} onSort={handleSort} />
               <TableBody>
                 {allShownSessions.map((session) => (
-                  <SessionRows key={session.sessionId} session={session} onRefresh={retry} />
+                  <SessionRows
+                    key={session.sessionId}
+                    session={session}
+                    onRefresh={retry}
+                    appNames={appNames}
+                  />
                 ))}
               </TableBody>
             </Table>
@@ -815,6 +824,7 @@ function UserCard({
                 icon={AppWindowIcon}
                 title={app.workbenchName}
                 meta={words.appMeta(app.projectName ?? app.projectId, app.agentName)}
+                inApp
                 // Two pages of one app share its name, Project and Agent: the page tells them apart.
                 id={app.pageId}
                 tokens={app.tokens}
@@ -848,6 +858,7 @@ function SessionGroup({
   title,
   meta,
   id,
+  inApp = false,
   tokens,
   sessions,
   onRefresh,
@@ -855,6 +866,8 @@ function SessionGroup({
   icon: LucideIcon;
   title: string;
   meta?: string;
+  /** An app's group: its meta names the Agent, so its rows do not repeat it. */
+  inApp?: boolean;
   /** What tells this group from another of the same title and meta (an app's page). */
   id?: string;
   tokens: TaskTokens;
@@ -922,10 +935,27 @@ function SessionGroup({
       </TableRow>
       {open &&
         sessions.map((session) => (
-          <SessionRows key={session.sessionId} session={session} onRefresh={onRefresh} />
+          <SessionRows
+            key={session.sessionId}
+            session={session}
+            onRefresh={onRefresh}
+            showAgent={!inApp}
+          />
         ))}
     </>
   );
+}
+
+/**
+ * What opened a Session, in words, or null: a person (`user`), the CLI (`cli`), or in the flat
+ * list the app whose page did. A raw source id is never shown: inside an app's group the header
+ * is the page, and any other kind says nothing a reader can use.
+ */
+function originWords(source: string, appNames: ReadonlyMap<string, string> | undefined): string | null {
+  if (source === "user") return S.tasks.startedByYou;
+  if (source === "cli") return S.tasks.fromCli;
+  const app = appNames?.get(source);
+  return app === undefined ? null : S.tasks.fromApp(app);
 }
 
 /**
@@ -934,12 +964,25 @@ function SessionGroup({
  * - Right-click, Shift+F10, the ContextMenu key or a long press opens the session's menu.
  * - A session with processes leads with a toggle that folds them in and out.
  */
-function SessionRows({ session, onRefresh }: { session: TaskSessionInfo; onRefresh: () => void }) {
+function SessionRows({
+  session,
+  onRefresh,
+  showAgent = true,
+  appNames,
+}: {
+  session: TaskSessionInfo;
+  onRefresh: () => void;
+  /** Off inside an app's group: its header already names the Agent. */
+  showAgent?: boolean;
+  /** The flat list's page ids → app names: with no group header, the row says which app opened it. */
+  appNames?: ReadonlyMap<string, string>;
+}) {
   const [open, setOpen] = useState(false);
   const longPress = useLongPressGuard();
   const words = S.tasks;
   const hasProcesses = session.processes.length > 0;
   const sessionTitle = session.title ?? words.untitledSession;
+  const origin = showAgent ? originWords(session.source, appNames) : null;
   const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}`;
 
   const toggleProcesses = () => {
@@ -1017,9 +1060,8 @@ function SessionRows({ session, onRefresh }: { session: TaskSessionInfo; onRefre
               </div>
               <span className="col-start-2 flex min-w-0 flex-wrap gap-x-3 text-xs text-muted-foreground">
                 <span className="font-mono">{shortSessionId(session.sessionId)}</span>
-                <span className="truncate">
-                  {session.agentName} ({words.sourceLabel(session.source)})
-                </span>
+                {showAgent && <span className="truncate">{session.agentName}</span>}
+                {origin !== null && <span className="truncate">{origin}</span>}
                 {hasProcesses && <span>{words.processCount(session.processes.length)}</span>}
               </span>
               <RowFigures
@@ -1197,8 +1239,9 @@ function ProcessRow({
         }
       >
         <TableCell className="whitespace-normal">
-          {/* Wide, one line: what it is, its command (cut in the middle, so both its program and
-              its last argument stay), its pid. Stacked, the command takes a line of its own and
+          {/* Wide, one line: what it is, its target or command, its pid. A target with no space
+              (a path) is cut in the middle, so its file name stays; a command is cut at its end,
+              as the kit's TraceTarget cuts one, so its program and first arguments stay. Stacked, the command takes a line of its own and
               the pid drops under it: the command is what the row is for, so it is set at the
               figures' 14px and the words around it at 12px. */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/main:flex-nowrap">
@@ -1218,7 +1261,9 @@ function ProcessRow({
                 }
               >
                 <code className="flex min-w-0 font-mono text-sm text-foreground">
-                  <Truncate position="middle">{display.code}</Truncate>
+                  <Truncate position={/\s/.test(display.code.trim()) ? "end" : "middle"}>
+                    {display.code}
+                  </Truncate>
                 </code>
                 {display.subtitle !== undefined && (
                   <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/main:hidden">

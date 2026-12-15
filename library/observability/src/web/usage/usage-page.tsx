@@ -93,6 +93,7 @@ import {
   type Scoped,
   useOpenedInProject,
   useProject,
+  agentDisplayName,
   useTheme,
   compactCounts,
   compactSeries,
@@ -265,7 +266,15 @@ export function UsagePage() {
   const rangeNameId = useId();
   const rangeFieldId = useId();
   const { currency } = useTheme();
-  const { currentProject } = useProject();
+  const { currentProject, agents } = useProject();
+  /**
+   * An Agent as the page names it: its display name, as the Agents page and Tasks write it, in
+   * the UI face; its id only for an Agent the Project no longer lists.
+   */
+  const agentName = (agentId: string): string => {
+    const agent = agents.find((a) => a.agentId === agentId);
+    return agent === undefined ? agentId : agentDisplayName(agent);
+  };
   /** The Cost Center trail's raised badge, or undefined — the errors panel's notice clears it. */
   const todo = useUpdateBadges().todos.errors;
   const projectId = currentProject?.projectId ?? null;
@@ -434,7 +443,7 @@ export function UsagePage() {
   // full `series` (the server's contract) — compactCounts moves it onto the
   // drawn buckets; the charts fold their own tails.
   const agentEntities: EntityCounts[] = (data?.byAgentSeries ?? []).map((s) => ({
-    label: s.agentId,
+    label: agentName(s.agentId),
     ...compactCounts(s, plotted.kept),
   }));
   const modelEntities: EntityCounts[] = (data?.byModelSeries ?? []).map((s) => ({
@@ -454,9 +463,9 @@ export function UsagePage() {
     { value: ALL, label: S.usage.filterAllAgents },
     // The deep-linked agent must still show as the selected option even if it has no usage records yet (not in agentIds)
     ...(agentFilter && !agentIds.includes(agentFilter)
-      ? [{ value: agentFilter, label: agentFilter }]
+      ? [{ value: agentFilter, label: agentName(agentFilter) }]
       : []),
-    ...agentIds.map((a) => ({ value: a, label: a })),
+    ...agentIds.map((a) => ({ value: a, label: agentName(a) })),
   ];
   const modelItems = [
     { value: ALL, label: S.usage.filterAllModels },
@@ -540,7 +549,7 @@ export function UsagePage() {
           <SelectContent>
             {agentItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
-                {item.value === ALL ? item.label : <span className="font-mono">{item.label}</span>}
+                {item.label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -660,7 +669,6 @@ export function UsagePage() {
               entities={agentEntities}
               granularity={data.granularity}
               breaks={plotted.breaks}
-              mono
             />
           </ChartCard>
           <ChartCard title={S.usage.chartRequestsByModel} description={S.usage.legendRequestCount}>
