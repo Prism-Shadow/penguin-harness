@@ -20,7 +20,7 @@ export type DesignPage = {
 /** The sidebar groups. The first has no label: Overview and Principles head the section. */
 export const designGroups: { id: string; title?: { en: string; zh: string }; slugs: string[] }[] = [
   { id: "design", slugs: ["index", "principles"] },
-  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "motion", "iconography", "tokens"] },
+  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "motion", "iconography", "app-icons", "tokens"] },
   { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["writing", "terminology"] },
 ]
 
@@ -42,6 +42,7 @@ export const designPages: DesignPage[] = [
   page("focus", "Focus and state", "焦点与状态", "Keyboard focus is always visible.", "键盘焦点始终可见。", ["Focus and state"]),
   page("motion", "Motion", "动效", "Quick and quiet. What moves runs on a spring.", "快而安静。会移动的东西都用弹簧。", ["Motion"]),
   page("iconography", "Iconography", "图标", "Lucide for components, Kubai for PenguinHarness’s sidebar, Simple Icons for brand marks.", "组件用 Lucide，PenguinHarness 的侧边栏用 Kubai，品牌标志用 Simple Icons。", ["Iconography"]),
+  page("app-icons", "App icons", "应用图标", "Every app tile is one tinted Lucide icon. An app names it in its manifest.", "每个应用图块都是一个着色的 Lucide 图标，由应用在清单里声明。"),
   { ...page("tokens", "Tokens", "设计 Token", "Copy the class for each type style, radius and shadow.", "每种字号、圆角和阴影的类名，点击即可复制。"), custom: true },
   page("writing", "Writing", "文案", "Plain words. Every line earns its place.", "用朴素的词。每一行都要有用。", ["Voice"]),
   page("terminology", "Terminology", "术语", "One word for one thing, in English and Chinese.", "一个概念一个词，中英文都是。"),

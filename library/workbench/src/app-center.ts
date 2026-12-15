@@ -3,7 +3,8 @@
  * it. A workbench says how it is shown with `penguin.appCenter` in its own package.json, beside
  * `penguin.version` and `penguin.modules`:
  *
- *   "appCenter": { "show"?: false, "title"?: "…", "titleZh"?: "…", "icon"?: "ui/icon.svg", "tab"?: "<key>" }
+ *   "appCenter": { "show"?: false, "title"?: "…", "titleZh"?: "…", "icon"?: "chart-column",
+ *                  "iconHue"?: "green", "tab"?: "<key>" }
  *
  * Every workbench is shown unless it says `show: false`: one with no `appCenter`, or one without
  * `show`, is shown (SHOWN_UNLESS_SAID), so an app an Agent wrote without the key is found.
@@ -13,10 +14,13 @@
  * workbench, so opening the App Center compiles nothing. The settings switch rewrites the one key
  * in the file; the load that follows records the edit as a version like any other.
  *
- * The icon is an image the browser fetches from a route of its own, never markup put into the
- * page: a file under `ui/` that reads clean as an icon (core's `iconImage`: the format its name
- * claims, by its bytes, at most 256 KB, and an SVG with nothing the deny-list names), re-checked
- * each time it is served.
+ * The icon is a Lucide icon id (https://lucide.dev/icons, kebab-case: "chart-column"), drawn on
+ * the kit's app tile in `iconHue`, one of AppIconHue (the tile's tints). The server checks the
+ * id's shape and the hue's name; whether Lucide has the id is the browser's to know, and a tile
+ * whose id it does not have draws the default drawing for the app's id. The earlier form, a path
+ * to an image under `ui/`, still holds up: it is checked as before (core's `iconImage`: the format
+ * its name claims, by its bytes, at most 256 KB, and an SVG with nothing the deny-list names) and
+ * served from its route, but no tile draws it: the tile draws the default drawing.
  *
  * A declaration that does not hold up (a wrong type, an icon outside `ui/`, missing, too large or
  * not a clean image of the format its name says, a tab the manifest does not contribute) is not a
@@ -33,6 +37,8 @@ import type { IconImage } from "@prismshadow/penguin-core";
 import type {
   AppCenterShortcut,
   AppCenterUnavailable,
+  AppGlyph,
+  AppIconHue,
   IconRef,
   WorkbenchAppCenter,
 } from "./workbench.js";
@@ -48,6 +54,23 @@ import {
 } from "./store.js";
 
 const TITLE_MAX = 60;
+
+/** The tints `iconHue` may name (AppIconHue). */
+const APP_ICON_HUES: readonly AppIconHue[] = [
+  "red",
+  "amber",
+  "green",
+  "teal",
+  "blue",
+  "violet",
+  "pink",
+];
+/** A Lucide icon id: lowercase words and digits joined by hyphens, at most 64 characters. */
+const LUCIDE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const LUCIDE_ID_MAX = 64;
+
+/** Whether a declared `icon` is the earlier form, a path to an image file, not a Lucide id. */
+const isIconPath = (icon: string) => icon.includes("/") || icon.includes(".");
 const TABS_KEY = "WebModule.sessionTabs";
 
 /**
@@ -78,6 +101,8 @@ export interface AppCenterManifest {
    * declaration holds up and names one; never its bytes, which the icon route reads again.
    */
   icon?: { rev: string; tint: boolean };
+  /** The Lucide icon the declaration names, with its tint. */
+  lucide?: AppGlyph;
   /** Why a declaration that is there is not used, with the fix; null otherwise. */
   hint: string | null;
 }
@@ -136,6 +161,13 @@ async function readIcon(
 /** A declaration that holds up, with the icon it names as read for the check; or its problem. */
 type Checked = { appCenter: WorkbenchAppCenter; icon: IconImage | null } | { problem: string };
 
+/** The Lucide icon a declaration that holds up names, with its tint; none for a path or no icon. */
+function lucideOf(appCenter: WorkbenchAppCenter): AppGlyph | undefined {
+  const { icon, iconHue } = appCenter;
+  if (icon === undefined || isIconPath(icon)) return undefined;
+  return { name: icon, ...(iconHue !== undefined ? { hue: iconHue } : {}) };
+}
+
 /** Checks `penguin.appCenter`. */
 async function checkDeclaration(
   dir: string,
@@ -143,13 +175,24 @@ async function checkDeclaration(
   tabs: readonly ManifestTab[],
 ): Promise<Checked> {
   if (!isRecord(value)) return { problem: 'it must be an object such as { "show": false }' };
-  const { show, title, titleZh, icon, tab } = value;
+  const { show, title, titleZh, icon, iconHue, tab } = value;
   if (show !== undefined && typeof show !== "boolean")
     return { problem: '"show" must be true or false' };
   const titled = titleProblem("title", title) ?? titleProblem("titleZh", titleZh);
   if (titled !== null) return { problem: titled };
+  if (
+    iconHue !== undefined &&
+    (typeof iconHue !== "string" || !APP_ICON_HUES.includes(iconHue as AppIconHue))
+  )
+    return { problem: `"iconHue" must be one of ${APP_ICON_HUES.join(", ")}` };
+  const hue = iconHue as AppIconHue | undefined;
   let file: IconImage | null = null;
-  if (icon !== undefined) {
+  if (typeof icon === "string" && !isIconPath(icon)) {
+    if (icon.length > LUCIDE_ID_MAX || !LUCIDE_ID.test(icon))
+      return {
+        problem: `"icon" must be a Lucide icon id in kebab-case, such as "chart-column" (https://lucide.dev/icons)`,
+      };
+  } else if (icon !== undefined) {
     const read = await readIcon(dir, icon);
     if ("problem" in read) return read;
     file = read.icon;
@@ -165,6 +208,7 @@ async function checkDeclaration(
       ...(typeof title === "string" ? { title } : {}),
       ...(typeof titleZh === "string" ? { titleZh } : {}),
       ...(typeof icon === "string" ? { icon } : {}),
+      ...(hue !== undefined ? { iconHue: hue } : {}),
       ...(typeof tab === "string" ? { tab } : {}),
     },
     icon: file,
@@ -214,12 +258,14 @@ async function readDeclaration(
     return { manifest: { ...identity, tabs, hint }, icon: null };
   }
   const { appCenter, icon } = checked;
+  const lucide = lucideOf(appCenter);
   return {
     manifest: {
       ...identity,
       tabs,
       appCenter,
       ...(icon !== null ? { icon: { rev: iconRev(icon), tint: icon.tint } } : {}),
+      ...(lucide !== undefined ? { lucide } : {}),
       hint: null,
     },
     icon,
@@ -297,6 +343,7 @@ function shortcutOf(
     ...(manifest.icon !== undefined
       ? { icon: appCenterIconRef(projectId, agent.agentId, workbenchId, manifest.icon) }
       : {}),
+    ...(manifest.lucide !== undefined ? { lucide: manifest.lucide } : {}),
     path: appCenter?.tab !== undefined ? `${page}/${segment(appCenter.tab)}` : page,
     ...(tab !== undefined ? { tab } : {}),
     ...build,

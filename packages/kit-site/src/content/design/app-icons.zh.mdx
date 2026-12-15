@@ -1,0 +1,75 @@
+---
+title: App icons
+titleZh: 应用图标
+description: Every app tile is one tinted Lucide icon. An app names it in its manifest.
+descriptionZh: 每个应用图块都是一个着色的 Lucide 图标，由应用在清单里声明。
+---
+
+{/* en: sha256:8e00c2611d9e */}
+
+<ComponentPreview name="design-app-icon-tiles" />
+
+应用的图标是着色底板上的一个 [Lucide](https://lucide.dev/icons) 图形：圆角方块（圆角 22%，无边框），图形占底板的 55%，对齐到整像素。浅色主题下是浅底深色图形，深色主题下是深底浅色图形，两者来自同一个色调，所以在哪种主题下都认得出。
+
+应用中心里是 48px，工作区的应用列表里是 24px，对话框的行里是 20px，侧边栏和选择应用的列表里是 16px。图块不画图片、不画遮罩的 SVG，也不画应用名字里的字。
+
+## 声明图标 \{#declare-the-icon\}
+
+应用在自己的 `package.json` 里、标题旁边声明图标：
+
+```json nonumbers
+{
+  "penguin": {
+    "appCenter": {
+      "title": "Expense log",
+      "titleZh": "报销登记",
+      "icon": "receipt",
+      "iconHue": "green"
+    }
+  }
+}
+```
+
+- `icon` 是 Lucide id：它在 lucide.dev 上那一页网址末尾的短横线小写名字，比如 lucide.dev/icons/receipt 就是 `receipt`。Lucide 没有的 id 会画应用的默认图标。
+- `iconHue` 是 `red`、`amber`、`green`、`teal`、`blue`、`violet`、`pink` 之一。不写时由应用的 id 选一个。
+- 不写 `icon` 的应用，图形和色调都按 id 选出，相邻的各不相同。
+- 图片路径（`"icon": "ui/icon.svg"`，以前的写法）仍能加载，但图块不画它，而是画默认图形。请换成 Lucide id。
+
+## 选图标 \{#pick-the-icon\}
+
+- 画应用做什么，而不是它的名字或形式。报销登记是 `receipt`，不是 `notebook`；发布日历是 `calendar-days`；引用核对是 `quote`。
+- 具体的物件胜过抽象的：`file-search` 胜过 `search`，`square-kanban` 胜过 `layout-grid`。
+- 不用只表示「一个应用」的图标：`sparkles`、`box`、`package`、`app-window`、`layout-grid`、`blocks`、`star`、`zap`。每个图块本来就在说这件事。
+- 不用内置应用的图标：`brain-circuit`（模型库）、`puzzle`（插件市场）、`server`（机器管理）、`chart-column`（成本中心）、`activity`（任务管理器）、`square-terminal`（命令行终端）、`globe`（浏览器）。选相近的，比如仪表盘用 `chart-line`。
+- 只有一个图形，不加东西：不加文字、不加角标、不用品牌标志。
+
+## 选色调 \{#pick-the-hue\}
+
+| 色调 | 适合 |
+| -------- | -------------------------------------- |
+| `red` | 日期、截止时间、日程 |
+| `amber` | 看板、文档、笔记 |
+| `green` | 金钱、报销、增长 |
+| `teal` | 网页、订阅、阅读 |
+| `blue` | 数据、搜索、基础设施 |
+| `violet` | 模型、写作、审阅 |
+| `pink` | 图片、媒体、设计 |
+
+应用做的事有对应的色调时再写 `iconHue`。否则不写，让网格上的应用分散到各个色调。色调从不表示状态：红色不表示失败，构建失败的图块有自己的标记。
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do example="design-app-icon-do">
+
+每个图标都说明应用做什么：一张收据、一本日历、一个引号。
+
+</Do>
+<Dont example="design-app-icon-dont">
+
+笔记本说的是形式，星光和盒子可以是任何应用。
+
+</Dont>
+</DoDont>
+
+在代码里，图块就是 kit 的 [Entity Icon](/docs/components/avatar#entity-icon)：声明了图标的写 `<EntityIcon icon="receipt" tone="green" />`，默认图标写 `<EntityIcon seed={appId} />`。

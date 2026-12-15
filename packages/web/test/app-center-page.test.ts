@@ -4,6 +4,9 @@
  *
  * - A tile is the app's icon and name only; its hint names the whole title and the Agent. The
  *   tiles keep the server's order until the viewer arranges them.
+ * - Every icon is a tinted Lucide drawing on the kit's app tile: the Lucide id the manifest names,
+ *   on its hue; the default drawing for the app's id when it names none, names an id Lucide lacks,
+ *   or names an image (the earlier form), which no tile draws.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
  *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
  * - Minimize (or Back) returns to the grid and the app keeps running: its frame stays mounted, out
@@ -308,6 +311,26 @@ it("shows each tile as its icon and name, in the server's order, with the Agent 
   // The ids are the address, never the text; the Agent is not written on the tile.
   expect(spoken(tileButton(key("board")))).toBe("Board");
   expect(await hint(tileButton(key("board")))).toBe(en.appCenter.tileTip("Board", "Helper"));
+});
+
+it("draws a declared Lucide icon on its hue, and the default drawing for an unknown id or an image", async () => {
+  await open([
+    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
+    workbench("ghost", { lucide: { name: "no-such-lucide-icon" } }),
+    workbench("photo", { icon: { url: "/api/icon.png?rev=1", tint: false } }),
+    workbench("plain"),
+  ]);
+  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>('[data-slot="entity-icon"]')!;
+  await until(() => tile("board").querySelector("svg") !== null);
+  expect(tile("board").querySelector("svg")!.classList.contains("lucide-square-kanban")).toBe(true);
+  expect(tile("board").style.getPropertyValue("--pk-entity-hue")).toBe("70");
+  await until(() => tile("ghost").querySelector("svg") !== null);
+  // No tile draws an image; an unknown id and an image path both fall back to the seeded drawing.
+  expect(document.querySelector(`li[data-app] img`)).toBeNull();
+  for (const id of ["ghost", "photo", "plain"]) {
+    expect(tile(id).hasAttribute("data-tinted")).toBe(true);
+    expect(tile(id).querySelector('svg[data-slot="entity-icon-glyph"]')).not.toBeNull();
+  }
 });
 
 it("opens an app windowed over the grid, and its close returns to the grid", async () => {

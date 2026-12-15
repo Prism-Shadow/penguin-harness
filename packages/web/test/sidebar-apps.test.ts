@@ -481,6 +481,22 @@ it("lists each opened native app once in Apps and restores its last address", as
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
 });
 
+it("draws each row's tile as the App Center does: a declared Lucide icon, a native app's chosen one", async () => {
+  const { router } = await open([
+    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
+  ]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const glyph = (appKey: string) =>
+    row(appKey)?.querySelector('[data-slot="entity-icon"] svg') ?? null;
+  await until(() => glyph(key("board")) !== null);
+  expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
+  await run(() => router.navigate("/usage"));
+  expect(glyph("system_agent/usage")!.classList.contains("lucide-chart-column")).toBe(true);
+  // The sidebar's destinations keep their own drawings: no app row draws an image.
+  expect(group()!.querySelector("img")).toBeNull();
+});
+
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {
   const { router } = await open([], { at: "/machines", admin: false });
   expect(group()).toBeNull();

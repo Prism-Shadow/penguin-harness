@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use for PenguinHarness plugins and workbenches — what a plugin package is and how to build, test, share and submit one, and the workbenches (the tabs and pages beside the chat, with server code behind them) an Agent keeps in its Agent State — building one, changing it, showing it as the whole app, restoring an earlier version, and removing it when the user wants the custom UI gone.
-version: 2026.11.26.2
+version: 2026.12.15.1
 ---
 
 # Penguin Plugins
@@ -158,7 +158,7 @@ Layout, under `<App Data Dir>/agents/<agent_id>/agent_state/workbenches/<workben
 ```
 package.json    "type": "module" and "penguin": { "modules": [ …manifests ] } — no dependency to install
 index.ts        default export { modules: { <Name>: { create(ctx) } } } satisfies WorkbenchPackage — TypeScript only
-ui/             the workbench's pages and their assets, plain JS or TSX (see Pages in TSX); which of them are tabs is what the manifest contributes; ui/icon.svg is its App Center icon when the manifest names it
+ui/             the workbench's pages and their assets, plain JS or TSX (see Pages in TSX); which of them are tabs is what the manifest contributes
 state.json      the workbench's own document, kept by the server across reloads and rollbacks
 .harness/       the server's: the types this workbench was written against (plugin.d.ts) and their interface table — read plugin.d.ts, never edit it; ui/ holds the types TSX pages compile against
 .build/         the server's: emitted JavaScript per revision (<revision>/ui/ for TSX pages), and status.json — the result of the last load; read it, never edit it
@@ -428,14 +428,20 @@ The App Center (`/apps` in the sidebar) is the Project's home screen: a grid of 
 
 ```json
 "penguin": {
-  "appCenter": { "show": true, "title": "Tickets", "titleZh": "工单", "icon": "ui/icon.svg", "tab": "main" },
+  "appCenter": { "show": true, "title": "Tickets", "titleZh": "工单", "icon": "ticket", "iconHue": "amber", "tab": "main" },
   "modules": [ … ]
 }
 ```
 
 - `show` is required when `appCenter` is there; `false`, or no `appCenter`, keeps the workbench off the App Center.
 - `title` and `titleZh` are optional, at most 60 characters each; without them the shortcut takes the first tab's titles, then the package name.
-- `icon` is optional: an SVG, PNG, JPEG, WebP, GIF or AVIF file under `ui/`, at most 256 KB, shown at 56 px as an image (never put into the page as markup). The server checks the file's bytes, so its extension must match what it is (`.jpg` or `.jpeg` for JPEG); an SVG must be plain (no script, animation, event handlers, links or external references). An SVG whose every paint is `currentColor` or `none` is drawn in the text colour; any other icon is drawn as itself, so a tile reads best as a filled rounded square with the glyph on it in its own colours. Without one the tile is a coloured letter.
+- `icon`: set it. It is a [Lucide](https://lucide.dev/icons) icon id, the kebab-case name at the end of the icon's lucide.dev page (`receipt`, `calendar-days`, `file-search`, `square-kanban`). Every tile draws it on a tinted rounded square: 48 px in the App Center, 16 px in the sidebar and the app pickers, a pale tile with deep ink in the light theme and the reverse in the dark. The server checks only the shape (lowercase words joined by hyphens), so spell an id that exists: one Lucide lacks draws the default icon, as does no `icon` at all (a drawing and hue picked from the workbench id). An image path under `ui/` (the earlier form) still loads but no tile draws it; never write an image or an SVG for the tile.
+- `iconHue` is optional: one of `red`, `amber`, `green`, `teal`, `blue`, `violet`, `pink`; without it the workbench id picks one. Anything else is a declaration that does not hold up.
+- Choosing the icon (the rules of the kit's App icons guide, /design/app-icons on the kit site):
+  - Draw what the app does, not its name or format: an expense log is `receipt`, not `notebook`; a release calendar `calendar-days`; a citation checker `quote`. Prefer a concrete object (`file-search` over `search`).
+  - Never an icon that only says "an app": `sparkles`, `box`, `package`, `app-window`, `layout-grid`, `blocks`, `star`, `zap`.
+  - Never a built-in app's icon: `brain-circuit` (Models), `puzzle` (Plugins), `server` (Machines), `chart-column` (Cost Center), `activity` (Task Manager), `square-terminal` (Terminal), `globe` (Browser); take a neighbour such as `chart-line`.
+  - Hue by meaning, only when one fits: `red` dates and deadlines, `amber` boards and documents, `green` money and growth, `teal` the web and reading, `blue` data, search and infrastructure, `violet` models, writing and review, `pink` images and media. Otherwise leave `iconHue` out. A hue never means a status (red is not "failed").
 - `tab` is optional: the key of the tab the shortcut opens; the first tab without it.
 
 When you build a workbench for the user, set `"appCenter": { "show": true }` unless they say otherwise, so they find it again. While the server is loading your files the tile shows a building ring and does not open; a failed load leaves it marked, and its menu shows the error from `.build/status.json`. A declaration that does not hold up does not stop the load: the workbench loads, has no shortcut, and `.build/status.json` lists the fix in `hints`. The user turns the shortcut on or off with the switch on the workbench's row in Agent settings, which rewrites `penguin.appCenter.show` in this file and records a version; read the file before editing it again. The App Center lists the Agents of the server it runs on, so a workbench of an Agent on a connected machine opens from that Agent's settings instead.

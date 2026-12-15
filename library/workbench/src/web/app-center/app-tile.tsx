@@ -21,11 +21,10 @@
  * - Every tile is a kit ContextMenu trigger: right-click, Shift+F10 or the ContextMenu key, or a
  *   long press on touch. A long press that opened the menu does not also open the tile.
  *
- * Icons are images from the URL the server serves them at under a sandboxing policy, never markup
- * put into the page. Every icon sits in the kit's app tile (`EntityIcon`: a rounded square, no
- * border): an app's own image fills it, a monochrome one and a system app's destination icon (the
- * sidebar's Kubai drawing) are a glyph at the tile's glyph scale, and an app with no image, or
- * one whose image fails to load, gets the kit's default drawing for its id. No tile draws a
+ * Every icon is a tinted Lucide drawing on the kit's app tile (`EntityIcon`: a rounded square, no
+ * border), one family across the grid: a system app's is chosen for what it is, an app's is the
+ * Lucide id its manifest names, and an app that names none (or an image file, the earlier form,
+ * which no tile draws) gets the kit's default drawing for its id. No tile draws an image or a
  * character of the app's name.
  * - What a tile has to say about its app sits in one puck on the icon's top-right corner: the
  *   warning mark of a failed load, else the turning mark of a build, else the update dot. The
@@ -58,9 +57,10 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { DestinationIcon, S, useSystemApps } from "@prismshadow/penguin-web/internal";
+import { S, useSystemApps } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
+import { systemAppIcon } from "./system-app-icon";
 
 /** Edge of a tile's icon, in px. */
 const ICON_PX = 48;
@@ -83,66 +83,55 @@ interface TileOwner {
   src: string | undefined;
 }
 
-/** A stylesheet `url()` of an icon address. */
-const cssUrl = (url: string) =>
-  `url("${url.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`;
-
 /**
- * The app's icon on the kit's app tile. `size` is the tile's edge, so a folder's previews and a
- * dialog's rows are the same drawing small.
+ * The app's icon on the kit's app tile, the one kind of icon a tile draws: a tinted Lucide
+ * drawing. `size` is the tile's edge, so a folder's previews and a dialog's rows are the same
+ * drawing small.
+ *
+ * - A system app: the Lucide drawing and tint chosen for what it is (system-app-icon.ts).
+ * - An app whose manifest names a Lucide id (`appCenter.icon`, with `iconHue`): that drawing,
+ *   loaded on demand; an id Lucide does not have draws the default.
+ * - Any other app, an image path from the earlier manifest form included: the kit's default
+ *   drawing and tint for its id.
  */
 export function TileIcon({
   shortcut,
   owner,
   size = ICON_PX,
 }: {
-  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system">;
+  shortcut: Pick<LocatedShortcut, "workbenchId" | "system"> & {
+    lucide?: LocatedShortcut["lucide"] | undefined;
+  };
   /** Accepted for the callers that still pass it; the icon never draws the name. */
   title?: string;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
   const systemApps = useSystemApps();
-  // Keyed by URL: a new icon (a new revision) is tried afresh.
-  const [failed, setFailed] = useState<string | null>(null);
   const box = { width: size, height: size };
-  const icon = shortcut.icon != null && failed !== shortcut.icon.url ? shortcut.icon : null;
+  const seed = shortcut.workbenchId;
   let body: ReactNode;
   if (shortcut.system !== undefined) {
     const name = systemApps.find((app) => app.key === shortcut.workbenchId)?.icon;
+    const chosen = systemAppIcon(shortcut.workbenchId, name);
+    body =
+      chosen === null ? (
+        <EntityIcon seed={seed} style={box} />
+      ) : (
+        <EntityIcon icon={chosen.icon} tone={chosen.tone} style={box} />
+      );
+  } else if (shortcut.lucide !== undefined) {
+    const { name, hue } = shortcut.lucide;
     body = (
-      <EntityIcon style={box}>
-        <DestinationIcon name={name} box={Math.max(10, Math.round((size * 0.55) / 2) * 2)} />
-      </EntityIcon>
-    );
-  } else if (icon === null) {
-    body = <EntityIcon seed={shortcut.workbenchId} style={box} />;
-  } else if (icon.tint) {
-    // A monochrome drawing is a glyph: the tile's tint and glyph scale, as the default drawing.
-    const mask = cssUrl(icon.url);
-    body = (
-      <EntityIcon seed={shortcut.workbenchId} style={box}>
-        <span
-          className="block size-[55%] bg-current mask-contain mask-center mask-no-repeat"
-          style={{ maskImage: mask, WebkitMaskImage: mask }}
-        />
-      </EntityIcon>
+      <EntityIcon
+        seed={seed}
+        icon={name}
+        {...(hue !== undefined ? { tone: hue } : {})}
+        style={box}
+      />
     );
   } else {
-    body = (
-      <EntityIcon style={box}>
-        <img
-          src={icon.url}
-          alt=""
-          width={size}
-          height={size}
-          draggable={false}
-          decoding="async"
-          onError={() => setFailed(icon.url)}
-          className="block size-full object-cover"
-        />
-      </EntityIcon>
-    );
+    body = <EntityIcon seed={seed} style={box} />;
   }
   if (!owner) return body;
   return (

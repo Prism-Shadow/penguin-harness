@@ -2210,6 +2210,12 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     },
   ];
 
+  const FIXTURE_ICONS: Record<string, NonNullable<AppCenterShortcut["lucide"]>> = {
+    "corpus-search": { name: "file-search", hue: "blue" },
+    "citation-check": { name: "quote", hue: "violet" },
+    "changelog-board": { name: "square-kanban", hue: "amber" },
+    "release-calendar": { name: "calendar-days", hue: "red" },
+  };
   const shortcut = (
     agent: AgentSummary,
     workbenchId: string,
@@ -2223,6 +2229,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     workbenchId,
     title,
     titleZh,
+    // The Lucide icon each manifest names (`appCenter.icon` / `iconHue`); the to-do list and the
+    // expense log name none, so they draw the default drawing for their id.
+    ...(Object.hasOwn(FIXTURE_ICONS, workbenchId) ? { lucide: FIXTURE_ICONS[workbenchId]! } : {}),
     path: `/app/${IDS.project}/${agent.agentId}/${workbenchId}`,
     build,
     ...(error !== undefined ? { error } : {}),

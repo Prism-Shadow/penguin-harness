@@ -413,7 +413,7 @@ function AppMenuRow({
             shortcut={{
               workbenchId: row.workbenchId,
               ...(row.system && { system: row.system }),
-              ...(row.icon !== null ? { icon: row.icon } : {}),
+              ...(row.lucide !== undefined ? { lucide: row.lucide } : {}),
             }}
             title={row.title}
             size={TILE_PX}

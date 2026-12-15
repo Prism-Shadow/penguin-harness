@@ -13,8 +13,12 @@
  *   no shortcut.
  * - Given a workbench that declares nothing, its own row reads shown, so its switch is on; the
  *   switch turns it off by writing `show: false`, and the tile goes.
+ * - Given a workbench whose declaration names a Lucide icon id, with or without `iconHue`, its
+ *   shortcut and its own row carry the id and the hue (`lucide`), and no icon route; an id Lucide
+ *   does not have is carried as well (the tile falls back). An earlier image path still holds up.
  * - Given a declaration that does not hold up (not an object, `show` not a boolean, an icon
- *   outside ui/, of a format an icon may not be, missing or over 256 KB, a title over 60
+ *   that is neither a Lucide id nor a file under ui/, an `iconHue` outside the tile's tints, an
+ *   icon outside ui/, of a format an icon may not be, missing or over 256 KB, a title over 60
  *   characters, a tab the manifest lacks), the workbench has no shortcut.
  * - Given a workbench whose last load failed, its shortcut reads failed, with the error its
  *   status file records when it records one.
@@ -265,6 +269,8 @@ const MALFORMED: Array<[string, unknown, Record<string, string | Buffer>?]> = [
     { show: true, icon: "ui/big.svg" },
     { "ui/big.svg": Buffer.alloc(256 * 1024 + 1, 0x20) },
   ],
+  ["icon-not-an-id", { show: true, icon: "Chart Column" }],
+  ["icon-hue-unknown", { show: true, icon: "chart-column", iconHue: "orange" }],
   ["title-too-long", { show: true, title: "x".repeat(61) }],
   ["tab-not-contributed", { show: true, tab: "nope" }],
 ];
@@ -626,7 +632,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
       path: `/app/${PROJECT}/${AGENT}/images`,
       tab: "main",
       build: "ready",
-      icon: { url: expect.stringContaining(iconRoute(AGENT, "images")) },
+      lucide: { name: "image", hue: "pink" },
     });
   });
 
@@ -831,6 +837,34 @@ describe("the App Center", { timeout: 30_000 }, () => {
       workbench: { icon },
     });
     expect((await shortcutOf(ICON_ROW, "badge"))?.icon).toEqual(icon);
+  });
+
+  it("carries a declared Lucide icon id and its hue on the shortcut and the row, with no icon route", async () => {
+    for (const [id, appCenter] of [
+      ["chart", { show: true, icon: "chart-column", iconHue: "green" }],
+      ["unhued", { show: true, icon: "list-checks" }],
+      ["unknown", { show: true, icon: "no-such-lucide-icon" }],
+    ] as const)
+      await writeWorkbench(
+        t.root,
+        ICON_ROW,
+        id,
+        packageJson({ tabs: [tab("main", id)], appCenter }),
+        { "index.ts": HANDLER },
+      );
+    expect(await shortcutOf(ICON_ROW, "chart")).toMatchObject({
+      lucide: { name: "chart-column", hue: "green" },
+    });
+    expect((await shortcutOf(ICON_ROW, "chart"))?.icon).toBeUndefined();
+    expect((await shortcutOf(ICON_ROW, "unhued"))?.lucide).toEqual({ name: "list-checks" });
+    expect((await shortcutOf(ICON_ROW, "unknown"))?.lucide).toEqual({
+      name: "no-such-lucide-icon",
+    });
+    const base = `/api/projects/${PROJECT}/agents/${ICON_ROW}/workbenches`;
+    const listed = (await (await owner.get(base)).json()) as { workbenches: WorkbenchInfo[] };
+    const row = listed.workbenches.find((w) => w.id === "chart");
+    expect(row?.lucide).toEqual({ name: "chart-column", hue: "green" });
+    expect(row?.appCenter).toMatchObject({ icon: "chart-column", iconHue: "green" });
   });
 
   it("gives a switched-off workbench no tile, keeps its declaration on its row, and lets the App Center switch write it", async () => {

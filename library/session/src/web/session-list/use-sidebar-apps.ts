@@ -1,6 +1,5 @@
 import { useMemo } from "react";
-import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
-import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import type { AppCenterShortcut, AppGlyph } from "@prismshadow/penguin-library-workbench";
 import {
   SYSTEM_AGENT_ID,
   agentDisplayName,
@@ -24,7 +23,8 @@ export interface SidebarAppRow {
   workbenchId: string;
   machineId: string | null;
   title: string;
-  icon: IconRef | null;
+  /** The Lucide icon its manifest names (`AppCenterShortcut.lucide`); the tile draws it. */
+  lucide?: AppGlyph;
   system?: SystemShortcut;
   agentName: string | null;
   build: AppCenterShortcut["build"];
@@ -85,7 +85,7 @@ export function useSidebarApps(pages: readonly OpenPage[] | undefined) {
           localizedText(locale, shortcut.title, shortcut.titleZh),
           machineId === null ? null : (labels.get(machineId) ?? shortcut.machineLabel ?? machineId),
         ),
-        icon: shortcut.icon ?? null,
+        ...(shortcut.lucide !== undefined ? { lucide: shortcut.lucide } : {}),
         ...(shortcut.system && { system: shortcut.system }),
         agentName:
           shortcut.system || own ? null : local ? agentDisplayName(local) : shortcut.agentName,

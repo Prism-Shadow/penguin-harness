@@ -17,6 +17,9 @@
  * - While no Agent has an app here, what a workbench is and the one AI button sit under the system
  *   apps, and the header carries no AI button.
  * - When the server's list cannot be read, the system apps still show and still open.
+ * - A system tile draws the tinted Lucide icon chosen for what the app is (Models a circuit
+ *   brain on violet), never the sidebar's Kubai drawing; a server module's app gets the Lucide
+ *   drawing its page's registry icon means, and an icon name with no meaning the seeded drawing.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeAll, afterAll, expect, it, vi } from "vitest";
@@ -209,6 +212,37 @@ it("lists a server module's titled app page as a tile, and not one without a tit
   // The untitled page is still routed, only not an app.
   expect(pages.some((p) => p.key === "monitor")).toBe(true);
   expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("draws each system app as a tinted Lucide icon chosen for it, a module's by its page's icon name", async () => {
+  const page = (key: string, icon: string) => ({
+    id: `backup.${key}`,
+    from: "BackupModule",
+    key,
+    path: `/${key}`,
+    nav: "none" as const,
+    admin: false,
+    renderer: { iframe: { src: `/ui/${key}`, namespace: "backup" } },
+    title: key,
+    icon,
+    app: { order: 90 },
+  });
+  const answer: ContributionsResponse = {
+    pages: [page("backups", "server"), page("oddity", "noSuchIcon")],
+    pageRemovals: [],
+    agentTabs: [],
+    sessionTabs: [],
+  };
+  await open({ pages: pageTableFor(SYSTEM_APP_PAGES, answer) });
+  const icon = (key: string) => tile(key).querySelector<HTMLElement>('[data-slot="entity-icon"]')!;
+  const models = icon(system("models"));
+  expect(models.querySelector("svg")!.classList.contains("lucide-brain-circuit")).toBe(true);
+  expect(models.style.getPropertyValue("--pk-entity-hue")).toBe("295");
+  expect(icon(system("usage")).querySelector("svg")!.classList.contains("lucide-chart-column")).toBe(true);
+  expect(icon(system("backups")).querySelector("svg")!.classList.contains("lucide-server")).toBe(true);
+  // A name with no meaning: the seeded drawing, still a tinted tile.
+  expect(icon(system("oddity")).hasAttribute("data-tinted")).toBe(true);
+  expect(icon(system("oddity")).querySelector('svg[data-slot="entity-icon-glyph"]')).not.toBeNull();
 });
 
 it("never takes a system app from a machine's tiles", async () => {

@@ -3339,6 +3339,7 @@ const sidebarApps = (ctx: Ctx): AppCenterShortcut[] => {
         title: w.appCenter?.title ?? first.title,
         ...(titleZh !== undefined ? { titleZh } : {}),
         ...(w.icon !== undefined ? { icon: w.icon } : {}),
+        ...(w.lucide !== undefined ? { lucide: w.lucide } : {}),
         path: `/app/${ctx.params.projectId!}/${agent.agentId}/${w.id}`,
         tab: first.key,
         build: w.error === null ? "ready" : "failed",

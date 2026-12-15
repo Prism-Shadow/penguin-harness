@@ -52,6 +52,8 @@ export interface WorkbenchInfo {
    * shortcut carries (the icon route with the image's revision). Absent without one that reads clean.
    */
   icon?: IconRef;
+  /** The Lucide icon that declaration names, as its shortcut carries it (`AppCenterShortcut.lucide`). */
+  lucide?: AppGlyph;
   /**
    * Its own switch: false while a `.disabled` marker sits in its folder. It runs only while this
    * and the Agent-wide switch (`WorkbenchesResponse.enabled`) are both on; a disabled one is not
@@ -124,13 +126,28 @@ export interface WorkbenchAppCenter {
   /** At most 60 characters; the first tab's `titleZh` when absent. */
   titleZh?: string;
   /**
-   * An image file under `ui/`, at most 256 KB: SVG, PNG, JPEG, WebP, GIF or AVIF, its extension
-   * naming the format its bytes are, and an SVG holding no script, handler or outside reference.
-   * A letter tile when absent.
+   * A Lucide icon id ("chart-column", https://lucide.dev/icons), drawn on the app tile in
+   * `iconHue`. Absent, or an id Lucide does not have, the tile draws the default drawing for the
+   * app's id. A path to an image file under `ui/` (the earlier form) still reads, and is still
+   * checked and served at the icon route, but no tile draws it.
    */
   icon?: string;
+  /** The tile's tint for a Lucide `icon` (one of AppIconHue); the app id's tint when absent. */
+  iconHue?: AppIconHue;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
+}
+
+/**
+ * The tints an app tile may take, by name: the kit's EntityIcon tones, the same seven hues an
+ * app id's default tile lands on.
+ */
+export type AppIconHue = "red" | "amber" | "green" | "teal" | "blue" | "violet" | "pink";
+
+/** The Lucide icon a manifest declares for its tile: its id, and the tint when it names one. */
+export interface AppGlyph {
+  name: string;
+  hue?: AppIconHue;
 }
 
 /** One tile of the App Center: a workbench whose manifest does not keep it off. */
@@ -148,6 +165,11 @@ export interface AppCenterShortcut {
    * is a monochrome SVG drawn in the text colour. Absent without a declared icon that reads clean.
    */
   icon?: IconRef;
+  /**
+   * The declared Lucide icon (`appCenter.icon` as an id, with `iconHue`): what every tile draws.
+   * Absent without one; the tile draws the default drawing for the app's id.
+   */
+  lucide?: AppGlyph;
   /**
    * The library plugin that installed the workbench, by its name (the folder's `.plugin.json`
    * receipt); absent for one the Agent or a person wrote. The App Center links such a tile to its

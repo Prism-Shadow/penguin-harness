@@ -457,6 +457,8 @@ export function agentServer(
       workbenchId: w.id,
       title: w.appCenter?.title ?? first?.title ?? w.name,
       ...(titleZh !== undefined ? { titleZh } : {}),
+      ...(w.icon !== undefined ? { icon: w.icon } : {}),
+      ...(w.lucide !== undefined ? { lucide: w.lucide } : {}),
       path: `/app/${PROJECT_ID}/${agentId}/${w.id}${w.appCenter?.tab ? `/${w.appCenter.tab}` : ""}`,
       ...(tab !== undefined ? { tab } : {}),
       ...(building.has(w.id)

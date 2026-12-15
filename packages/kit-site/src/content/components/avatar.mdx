@@ -138,6 +138,10 @@ Set `size` to `"sm"`, `"default"` (the default), `"lg"` or a number of pixels. N
 
 `kind="provider"` is the mark of a model provider without a logo, and `kind="site"` is a website without one. The tile is 32 pixels; size it with a `size-*` class, and the glyph follows.
 
+An app whose drawing should say what it is, such as a built-in app, takes a Lucide `icon` and a `tone` instead of a seed. It gets the same tile and glyph scale, so chosen and seeded icons sit in one grid as one family.
+
+The tones are the seven hues a seed can land on: `red`, `amber`, `green`, `teal`, `blue`, `violet` and `pink`. How an app picks its icon and tone: [App icons](/design/app-icons).
+
 <ComponentPreview name="avatar-entity-icon" />
 
 ## API Reference
@@ -205,5 +209,7 @@ Takes every `span` prop.
 | ----------- | ------------------------------- | ------- | ------------------------------------------------------------------ |
 | `kind`      | `"app" \| "provider" \| "site"` | `"app"` | Which default to draw.                                             |
 | `seed`      | `string`                        | -       | An app's stable id. Picks its drawing and tint.                    |
+| `icon`      | `ComponentType<SVGProps>`       | -       | A chosen Lucide drawing in place of the seeded one.                |
+| `tone`      | `"red" \| "amber" \| "green" \| "teal" \| "blue" \| "violet" \| "pink"` | - | A chosen tint of the tile in place of the seeded one. |
 | `children`  | `ReactNode`                     | -       | Replaces the glyph.                                                |
 | `className` | `string`                        | -       | A `size-*` class sets the tile's size.                             |

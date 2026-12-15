@@ -144,7 +144,7 @@ The interface language (English / 中文 / System) and the theme (Light / Dark /
 
 ## The App Center
 
-The **App Center** is the Project's home screen: a grid of tiles, one for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the workbench's icon, or a coloured letter when it has none, and its name, as on a phone. Hover a tile to see its full name and the agent it belongs to.
+The **App Center** is the Project's home screen: a grid of tiles, one for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the workbench's icon and its name, as on a phone. Every icon is a Lucide drawing on a tinted square: the one the workbench names in its `package.json` (`penguin.appCenter.icon`, with `iconHue`), or one picked from its id when it names none. Hover a tile to see its full name and the agent it belongs to.
 
 Select a tile to open the workbench in a window over the grid. The sidebar stays, and the window's close button brings you back to the grid. To open it full screen instead, right-click the tile and choose **Open full screen**; that page's **Exit full screen** button brings you back.
 

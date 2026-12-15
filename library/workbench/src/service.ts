@@ -1051,6 +1051,7 @@ export class WorkbenchService implements Workbenches {
       enabled: true,
       ...(l.appCenter.appCenter !== undefined ? { appCenter: l.appCenter.appCenter } : {}),
       ...(icon !== undefined ? { icon: appCenterIconRef(projectId, agentId, id, icon) } : {}),
+      ...(l.appCenter.lucide !== undefined ? { lucide: l.appCenter.lucide } : {}),
     };
   }
 
@@ -1080,6 +1081,7 @@ export class WorkbenchService implements Workbenches {
       ...(icon !== undefined
         ? { icon: appCenterIconRef(projectId, agentId, folder.id, icon) }
         : {}),
+      ...(declared.lucide !== undefined ? { lucide: declared.lucide } : {}),
     };
   }
 
