@@ -513,6 +513,12 @@ export interface UiPrefs {
   /** The one group balance shown beside the user name (pinned on the models page); null when unpinned. */
   pinnedBalance?: PinnedBalance | null;
   /**
+   * The apps the user muted, by Project id: each an app key as the sidebar's app rows name it
+   * (`<agentId>/<workbenchId>`, a machine's prefixed `<machineId>:`, a system app's
+   * `system_agent/<page key>`). Replaced whole on every write; an unmuted app leaves the list.
+   */
+  mutedApps?: Record<string, string[]>;
+  /**
    * The browser this user's agents drive. Written only through PUT /api/builtin-browser/backend
    * (PUT /api/me/prefs refuses it): absent means built-in for an admin on the desktop, chrome
    * everywhere else.
