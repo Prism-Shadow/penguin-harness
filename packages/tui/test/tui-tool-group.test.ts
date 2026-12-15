@@ -224,8 +224,36 @@ describe("read-only tool group summaries", () => {
     );
 
     const colored = makeView(true, "en");
-    colored.setItems([t("c1", "read_file", "a.ts"), t("c2", "read_file", "b.ts")]);
-    expect(colored.render(80).join("\n")).toContain("\x1b[32m✓\x1b[0m Read a.ts, b.ts");
+    colored.setItems([
+      t("c1", "read_file", "a.ts"),
+      t("c2", "read_file", "b.ts"),
+      t("c3", "grep", '{"pattern":"render","path":"src"}'),
+    ]);
+    const coloredLines = colored.render(80);
+    const coloredRaw = coloredLines.join("\n");
+    const coloredPlain = stripTerminalSequences(coloredRaw);
+    expect(coloredPlain).toContain("✓ Read a.ts, b.ts  Ctrl+O");
+    expect(coloredPlain).toContain("  Search render (src)");
+    expect(coloredRaw).toMatch(
+      /\x1b\[32m✓\x1b\[0m Read \x1b\[[0-9;]+ma\.ts\x1b\[39m, \x1b\[[0-9;]+mb\.ts\x1b\[39m/,
+    );
+    for (const w of [4, 12, 24, 48, 80]) {
+      for (const line of colored.render(w)) {
+        expect(visibleWidth(line)).toBeLessThanOrEqual(w);
+      }
+    }
+
+    // Secrets in grouped targets (including JSON-escaped tokens) are redacted before display.
+    const secretView = makeView(true, "en");
+    secretView.setItems([
+      t("sec1", "grep", '{"pattern":"sk-proj-secret1234567890abcdef","path":"src"}'),
+      t("sec2", "grep", '{"pattern":"\\u0073k-live-escaped1234567890abc","path":"test"}'),
+    ]);
+    const secretPlain = plain(secretView, 120);
+    expect(secretPlain).not.toContain("secret1234567890abcdef");
+    expect(secretPlain).not.toContain("escaped1234567890abc");
+    expect(secretPlain).toContain("[REDACTED] (src)");
+    expect(secretPlain).toContain("[REDACTED] (test)");
 
     v.updateRenderOptions({ copy: getScreenCopy("en") });
     const bad = "\x1b]0;PWN\x07agent-1\u202e";

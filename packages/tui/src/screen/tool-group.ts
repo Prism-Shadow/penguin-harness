@@ -4,9 +4,16 @@ import {
   visibleWidth,
   type Component,
 } from "@earendil-works/pi-tui";
+import { createHighlightBudget, type HighlightBudget } from "./markdown/highlight.js";
 import { sanitizeSingleLine } from "./sanitize.js";
-import type { ScreenTheme } from "./theme.js";
+import { closeOpenAnsiAtLineEnd, type ScreenTheme } from "./theme.js";
 import { getToolGroupCopy, type ReadOnlyToolKind } from "./tool-group-copy.js";
+import {
+  createToolHighlightPalette,
+  highlightToolTarget,
+  type ToolHighlightPalette,
+} from "./tool-highlight.js";
+import { sanitizeAndRedactSingleLine } from "./tool-redact.js";
 import { normalizeToolName, stripToolPrefix } from "./tool-summary.js";
 import type { ScreenLocale, ToolTranscriptItem } from "./types.js";
 
@@ -42,9 +49,9 @@ interface KindBucket {
 }
 
 const clip = (s: string, maxW: number, color = false): string => {
-  if (visibleWidth(s) <= maxW) return s;
+  if (visibleWidth(s) <= maxW) return color ? closeOpenAnsiAtLineEnd(s) : s;
   const out = truncateToWidth(s, maxW, "…");
-  return color ? out : stripTerminalSequences(out);
+  return color ? closeOpenAnsiAtLineEnd(out) : stripTerminalSequences(out);
 };
 const cap = (s: string) => clip(s, MAX_TARGET_W);
 
@@ -130,7 +137,7 @@ function parseJsonObj(src: string): Record<string, unknown> | null {
 }
 
 function extractTargets(kind: ReadOnlyToolKind, rawName: string, raw?: string): string[] {
-  const s = raw ? stripToolPrefix(rawName, sanitizeSingleLine(raw)) : "";
+  const s = raw ? stripToolPrefix(rawName, sanitizeAndRedactSingleLine(raw)) : "";
   if (!s) return [];
   const parenJson = s.startsWith("(") && s.slice(1).trimStart().startsWith("{");
   const rawJson = parenJson
@@ -147,14 +154,14 @@ function extractTargets(kind: ReadOnlyToolKind, rawName: string, raw?: string): 
       ? ["paths", "files"].map((k) => (Object.hasOwn(o, k) ? o[k] : undefined)).find(Array.isArray)
       : undefined;
   const multi = arr?.slice(0, 16).flatMap((v) => {
-    const clean = typeof v === "string" ? sanitizeSingleLine(v).trim() : "";
+    const clean = typeof v === "string" ? sanitizeAndRedactSingleLine(v).trim() : "";
     return clean ? [clean] : [];
   });
   if (multi?.length) return multi;
   const pick = (keys: readonly string[]) => {
     for (const k of keys) {
       const v = Object.hasOwn(o, k) ? o[k] : undefined;
-      const clean = typeof v === "string" ? sanitizeSingleLine(v).trim() : "";
+      const clean = typeof v === "string" ? sanitizeAndRedactSingleLine(v).trim() : "";
       if (clean) return clean;
     }
     return "";
@@ -184,6 +191,8 @@ export function classifyReadOnlyTool(
 /** Compact cached block for adjacent same-origin successful read/list/search tool calls. */
 export class ToolGroupComponent implements Component {
   private readonly theme: ScreenTheme;
+  private readonly palette: ToolHighlightPalette;
+  private readonly styledTargetCache = new Map<string, string>();
   private locale: ScreenLocale;
   private members: readonly ToolGroupMember[] = [];
   private buckets = new Map<ReadOnlyToolKind, KindBucket>();
@@ -194,8 +203,24 @@ export class ToolGroupComponent implements Component {
 
   constructor(members: readonly ToolGroupMember[], theme: ScreenTheme, locale: ScreenLocale) {
     this.theme = theme;
+    this.palette = createToolHighlightPalette(theme);
     this.locale = locale;
     this.update(members, locale);
+  }
+
+  private styleTarget(kind: ReadOnlyToolKind, target: string, budget: HighlightBudget): string {
+    if (!this.palette.colorEnabled) return target;
+    const key = `${kind}:${target}`;
+    const cached = this.styledTargetCache.get(key);
+    if (cached !== undefined) return cached;
+    const styled = highlightToolTarget(kind, target, this.palette, {
+      budget,
+      preSanitized: true,
+    });
+    if (!budget.exhausted && this.styledTargetCache.size < 64) {
+      this.styledTargetCache.set(key, styled);
+    }
+    return styled;
   }
 
   private ingest({ classification: { kind, targets } }: ToolGroupMember): void {
@@ -222,6 +247,7 @@ export class ToolGroupComponent implements Component {
     if (start === 0) {
       this.locale = locale;
       this.buckets.clear();
+      this.styledTargetCache.clear();
     }
     for (let i = start; i < members.length; i += 1) this.ingest(members[i]!);
   }
@@ -250,23 +276,48 @@ export class ToolGroupComponent implements Component {
     const hint = this.showExpandHint ? `  ${this.theme.dim(HINT)}` : "";
     const entries = [...this.buckets];
     const c = this.theme.colorEnabled;
+    const budget = createHighlightBudget();
     const textRow = (text: string, h: string) =>
       h && visibleWidth(`${text}${h}`) <= w ? `${text}${h}` : clip(text, w, c);
-    const targetRow = (prefix: string, b: KindBucket, rowHint: string): string => {
+    const targetRow = (
+      kind: ReadOnlyToolKind,
+      prefix: string,
+      b: KindBucket,
+      rowHint: string,
+    ): string => {
       const avail = w - visibleWidth(prefix);
       if (avail <= 0) return clip(prefix.trimEnd(), w, c);
-      const fmt = (body: string, more: number) =>
-        more > 0 ? `${body}${this.theme.dim(copy.moreSuffix(more))}` : body;
-      const fit = (maxW: number, minClip: number): string | null => {
+      const fmtPlain = (items: readonly string[], more: number) =>
+        more > 0
+          ? `${items.join(copy.targetSeparator)}${copy.moreSuffix(more)}`
+          : items.join(copy.targetSeparator);
+      const fmtStyled = (items: readonly string[], more: number) => {
+        const body = items
+          .map((item) => this.styleTarget(kind, item, budget))
+          .join(copy.targetSeparator);
+        return more > 0 ? `${body}${this.theme.dim(copy.moreSuffix(more))}` : body;
+      };
+      const fit = (
+        maxW: number,
+        minClip: number,
+      ): { readonly items: readonly string[]; readonly more: number } | null => {
         for (let n = b.head.length; n >= 1; n -= 1) {
-          const out = fmt(b.head.slice(0, n).join(copy.targetSeparator), b.seen.size - n);
-          if (visibleWidth(out) <= maxW) return out;
+          const items = b.head.slice(0, n);
+          const more = b.seen.size - n;
+          if (visibleWidth(fmtPlain(items, more)) <= maxW) return { items, more };
         }
         const room = maxW - (b.seen.size > 1 ? visibleWidth(copy.moreSuffix(b.seen.size - 1)) : 0);
-        return room < minClip ? null : fmt(clip(b.head[0]!, room), b.seen.size - 1);
+        return room < minClip ? null : { items: [clip(b.head[0]!, room)], more: b.seen.size - 1 };
       };
-      const h = rowHint ? fit(avail - visibleWidth(rowHint), 6) : null;
-      const body = h ? `${h}${rowHint}` : (fit(avail, 2) ?? clip(b.head[0]!, avail));
+      const fittedWithHint = rowHint ? fit(avail - visibleWidth(rowHint), 6) : null;
+      const body = fittedWithHint
+        ? `${fmtStyled(fittedWithHint.items, fittedWithHint.more)}${rowHint}`
+        : (() => {
+            const fitted = fit(avail, 2);
+            return fitted
+              ? fmtStyled(fitted.items, fitted.more)
+              : this.styleTarget(kind, clip(b.head[0]!, avail), budget);
+          })();
       return clip(`${prefix}${body}`, w, c);
     };
 
@@ -277,7 +328,7 @@ export class ToolGroupComponent implements Component {
           const rowHint = i === 0 ? hint : "";
           if (b.head.length > 0) {
             const verb = i === 0 ? copy.rowVerb(kind) : this.theme.dim(copy.rowVerb(kind));
-            return targetRow(`${lead}${verb} `, b, rowHint);
+            return targetRow(kind, `${lead}${verb} `, b, rowHint);
           }
           const label = copy.countLabel(kind, b.calls);
           const text =
