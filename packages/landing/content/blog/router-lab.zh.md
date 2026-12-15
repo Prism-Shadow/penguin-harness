@@ -63,25 +63,74 @@ excerpt: "在 Router Lab 实验中，我们用 800 道题训练路由模型，�
 
 ### 准备训练环境
 
-训练在装有 NVIDIA 驱动、Docker、NVIDIA Container Toolkit 和 `uv` 的 Linux 主机上运行。建议准备至少 24 GB 显存和约 45 GB 可用磁盘。手册使用的是 32 GB 的 RTX 5090。首次下载镜像和模型约需 30 到 60 分钟，缓存就绪后，示例训练约用 6 分钟，评估约用 5 到 11 分钟。工作台和 CLI 中的 Agent 需要大模型 API Key，微调在本地或远程显卡上完成。
+训练在装有 NVIDIA 驱动、Docker、NVIDIA Container Toolkit 和 `uv` 的 Linux 主机上运行。建议准备至少 24 GB 显存和约 45 GB 可用磁盘。手册使用的是 32 GB 的 RTX 5090。首次下载镜像和模型约需 30 到 60 分钟，缓存就绪后，示例训练约用 6 分钟，评估约用 5 到 11 分钟。工作台和 CLI 中的 Agent 需要大模型 API Key，微调在本地或远程显卡上完成。如果只想核对文中的数据，可以直接在[复现指令](#router-lab-commands)里选「CPU 复算」，无需显卡和 API Key。
 
-### 在桌面端启动训练
+### 在桌面端配置模型
 
-安装 [PenguinHarness 桌面端](https://penguin.ooo/download/)，在「模型库」配置 API Key。使用远程显卡时，先在「机器管理」中通过 SSH 添加服务器，创建 Agent 时将运行位置设为这台服务器。把 [LlamaFactory 插件安装包](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) 发给 Agent，请它安装到当前 Agent，然后从「应用中心」打开 LlamaFactory 工作台。
+安装 [PenguinHarness 桌面端](https://penguin.ooo/download/)，在「模型库」中点 DeepSeek 右侧的齿轮，打开「分组设置」，填入 API Key 并保存。手册选用 DeepSeek V4.1 Flash 作为 Agent 的默认模型。它负责读写文件、提交训练任务和运行评估脚本，显卡上微调的模型仍是 Qwen3.5-0.8B。
 
-在「新建训练」中发送下方的训练指令。参考配方 `s-lora16` 使用 LoRA 秩 16、alpha 32、dropout 0.05 和学习率 `1e-4`，批大小为 2，梯度累积 8 步，共训练 3 轮。核对清单里的 800 道训练题、200 道验证题和显卡编号，点「确认并开始训练」。训练结束后，在同一 Agent 下新建对话，发送评估指令。脚本会对这次训练重新选择检查点和阈值，并与仓库中的参考结果并排输出[^10]。
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-model-key-zh.webp" width="1440" height="911" loading="lazy" alt="DeepSeek 分组设置中的 API Key 输入框和保存按钮" />
 
-<figure class="post-figure" data-figure="reproduce" data-widget="router-lab-reproduce"><ol class="fig-steps"><li>工作台跑完整训练和评估，CLI 快测用 50 道题。也可用 CPU 复算或在 GPU 上运行训练脚本。</li></ol><figcaption>工作台和 CLI 通过 Agent 训练路由器。已有预测时可以在 CPU 上复算所有结果表，也可用 GPU 脚本独立完成训练和评估。</figcaption></figure>
+### 选择训练机器，安装 LlamaFactory
 
-### 查看训练曲线与调参结果
+如果显卡在远程服务器上，在「机器管理」中点「添加机器」，填写 SSH 地址、用户名和端口，选择登录方式。图中的 `my-gpu-server` 是给机器起的名字，主机地址请填自己的服务器地址。
 
-点击训练任务的链接，在「曲线」页可以实时查看训练损失和验证损失。手册中的训练损失在前 20 步下降较快，之后逐渐趋平，验证损失仍在缓慢下降。如果训练损失继续下降，验证损失却持续回升，就要留意过拟合。任务启动失败时，可以点「让 AI 看看」排查。手册中有一次故意将模板名写成了 `qwen3_5x`，Agent 对照日志找到了多余的 `x`，改回 `qwen3_5` 后重新列出配置，等待确认。
+等服务器显示「运行中」，在「智能体」里点「手动创建」，把「位置」设为刚才添加的机器。我们给 Agent 起名叫 LlamaFactory Lab，ID 填 `lf_lab`。如果用本机显卡，跳过添加机器这一步，创建 Agent 时直接选本机。
 
-我们还在任务页点了「RSI 自进化」，让 Agent 根据曲线再试两轮学习率。[中文手册记录的这次实验](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/manual/src/slides/zh-CN/a-retrain-compare.json)中，基线 `1e-4` 的最低验证损失为 0.1659。第一轮把学习率加倍到 `2e-4`，得到 0.1664。第二轮取中间值 `1.5e-4`，得到 0.1670。两轮共用约 14 分钟，原来的学习率仍然最好。要判断调参是否改善了分流效果，还需要用同一个评估脚本比较准确率和费用。
+<div class="my-4 grid items-start gap-4 sm:grid-cols-2">
+<img class="w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-add-zh.webp" width="773" height="1000" loading="lazy" alt="添加机器时填写 SSH 主机地址、用户名、端口和密钥信息" />
+<img class="w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-agent-zh.webp" width="620" height="1000" loading="lazy" alt="创建 LlamaFactory Lab 时将运行位置选为 my-gpu-server" />
+</div>
+
+从 [LlamaFactory 0.4.0 发布页](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) 下载 `penguinharness-use-llamafactory-0.4.0.tgz`。在「插件」页右上角选中训练机器，点「导入插件」，上传这个文件，再把 LlamaFactory 安装到刚创建的 Agent。看到「已添加给 LlamaFactory Lab」后，点「打开」进入工作台。以后也可以从「应用中心」进入。
+
+<div class="mx-auto max-w-sm">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-zh.webp" width="896" height="716" loading="lazy" alt="服务器上的 LlamaFactory 0.4.0 已添加给 LlamaFactory Lab，可直接打开工作台" />
+</div>
+
+### 生成并核对训练配置
+
+在工作台点「新建训练」，复制下方「工作台」里的第一条指令，把 GPU 编号改成空闲显卡的编号。第二条指令留到训练结束后再用。
+
+<figure id="router-lab-commands" class="post-figure scroll-mt-32" data-figure="reproduce" data-widget="router-lab-reproduce"><ol class="fig-steps"><li>工作台跑完整训练和评估，CLI 快测用 50 道题。也可用 CPU 复算或在 GPU 上运行训练脚本。</li></ol><figcaption>工作台和 CLI 通过 Agent 训练路由器。已有预测时可以在 CPU 上复算所有结果表，也可用 GPU 脚本独立完成训练和评估。</figcaption></figure>
+
+收到请求后，Agent 会从实验仓库取回 `router_train.json` 和 `router_val.json`，在工作台登记数据集，然后按 `s-lora16` 配方生成训练清单[^10]。
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-agent-working-zh.webp" width="1440" height="817" loading="lazy" alt="在新建训练对话里提交 router-lora-1，Agent 正在检查数据文件并准备配置" />
+
+先核对数据集，训练用 800 道题，验证用另外 200 道。再检查 LoRA 秩 16、alpha 32、dropout 0.05 和学习率 `1e-4`。单卡每批处理 2 道题，累积 8 批更新一次参数，相当于每步用 16 道题。这样一轮正好 50 步，3 轮共 150 步。如果清单上的步数对不上，可以先检查显卡数量、批大小和梯度累积步数。
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-checklist-zh.webp" width="882" height="1000" loading="lazy" alt="router-lora-1 训练清单，已选 GPU 0、LoRA、3 轮、批大小 2 和梯度累积 8 步" />
+
+### 启动训练，查看损失曲线
+
+点「确认并开始训练」，从返回的链接进入 `router-lora-1` 任务页。图中左侧已经画出了训练损失，右侧还没有数据。我们每 25 步才做一次验证，等第一次验证结束，右图就会出现第一个点。
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-task-zh.webp" width="1440" height="688" loading="lazy" alt="任务刚运行到第 25 步，训练损失已下降，右侧正在等待首次验证结果" />
+
+跑完 150 步，右图有了 6 个点。训练损失在前 20 步下降得最快，随后趋于平稳。验证损失在第 75 步略有回升，之后又降了下来。如果训练损失还在下降，验证损失却连续几次上升，就要留意过拟合。
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-curves-zh.webp" width="1440" height="688" loading="lazy" alt="150 步训练结束后的两条曲线，验证损失在第 75 步短暂回升后继续下降" />
+
+如果任务刚启动就退出，可以在失败页点「让 AI 看看」。为了试试它能查出什么，我们把模板名故意写成了 `qwen3_5x`。Agent 从日志里找到了多余的 `x`，把模板改回 `qwen3_5`，保留原来的数据集和训练参数，重新列出清单供确认。
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-diagnose-zh.webp" width="1440" height="649" loading="lazy" alt="任务日志提示找不到 qwen3_5x 模板，Agent 说明原因并列出修正后的配置" />
+
+### 评估路由效果，再试两组学习率
+
+训练结束后，用同一个 Agent 在空目录里新建对话，发送[工作台里的第二条指令](#router-lab-commands)。评估脚本会按验证 AUC 选择检查点，默认只保留选中的那份。需要比较其他检查点时，请先备份训练输出。
+
+`router-lora-1` 是这次工作台重训的结果，`s-lora16` 是仓库里的参考结果。两次训练用的是同一份配方，前者选中第 150 步，在 300 道测试题中答对 216 道（72.0%），节省 6.9%。后者选中第 125 步，答对 212 道（70.7%），节省 17.4%。第 5 节会结合分流题数解释节省率的差异。
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-zh.webp" width="1440" height="799" loading="lazy" alt="工作台评估对照表，router-lora-1 的验证 AUC 为 0.6755，s-lora16 为 0.6880" />
+
+在[这次工作台实验](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/manual/src/slides/zh-CN/a-retrain-compare.json)中，我们又在任务页点了「RSI 自进化」，让 Agent 只改学习率，试两轮。原来用 `1e-4` 时，最低验证损失为 0.1659。第一轮把学习率加倍到 `2e-4`，损失升到 0.1664。第二轮取中间值 `1.5e-4`，损失又升到 0.1670。两轮共用约 14 分钟，原来的学习率仍然最好。如果换一组参数能降低验证损失，还要再跑一次路由评估，看看准确率和费用有什么变化。
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-zh.webp" width="1440" height="668" loading="lazy" alt="工作台对比基线和两轮调参结果，原学习率 1e-4 的验证损失最低" />
 
 ### 在服务器上用 CLI 快测
 
-通过 SSH 使用服务器时，可以切换到上方的「CLI 快测」。先配置模型并启动 `penguin server`，在另一个终端安装插件、创建 Agent、下载仓库，然后通过 `penguin chat` 发起 30 步训练，每 15 步验证并保存一次。训练结束后，在同一对话里指定 `TEST_SET=router_test_50`，评估从 300 道测试题中分层抽出的固定 50 题。
+通过 SSH 使用服务器时，可以在[复现指令](#router-lab-commands)里选「CLI 快测」。先配置模型并启动 `penguin server`，在另一个终端安装插件、创建 Agent、下载仓库，然后通过 `penguin chat` 发起 30 步训练，每 15 步验证并保存一次。训练结束后，在同一对话里指定 `TEST_SET=router_test_50`，评估从 300 道测试题中分层抽出的固定 50 题。
 
 缓存就绪后，手册中的两次对话共用约 5 分钟。快测模型答对 37 道，准确率 74.0%，节省 11.0%。完整训练的参考模型在这 50 道题上答对 36 道，准确率 72.0%，节省 22.1%。两者的准确率只差一道题。我们用这 50 道题检查训练和评估能否跑通，下面的正式比较都用完整的 300 道题。
 
@@ -89,7 +138,7 @@ excerpt: "在 Router Lab 实验中，我们用 800 道题训练路由模型，�
 
 ### 88 道题换了模型之后
 
-评估时，我们先固定检查点和阈值，逐题选择答题模型，再从已有记录中取出该模型首次作答的结果。这样比较不同路由器时，同一道题上的模型回答和计费记录保持一致。只想核对结果的读者可以选上方的「CPU 复算」，运行 `reproduce_tables.sh`，在 `router-lab/results/main.md` 中找到对应的结果[^11]。
+评估时，我们先固定检查点和阈值，逐题选择答题模型，再从已有记录中取出该模型首次作答的结果。这样比较不同路由器时，同一道题上的模型回答和计费记录保持一致。只想核对结果的读者可以在[复现指令](#router-lab-commands)里选「CPU 复算」，运行 `reproduce_tables.sh`，在 `router-lab/results/main.md` 中找到对应的结果[^11]。
 
 参考路由器把 212 道题交给 `hy4`，另外 88 道交给 `hy4-flash`。两组共答对 212 道，准确率为 70.7%，答题费用为 12.20 元。与全用 `hy4` 相比，少答对 5 道，少花 2.56 元。
 

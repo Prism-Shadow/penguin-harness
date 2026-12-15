@@ -63,25 +63,74 @@ A manual run involves registering the datasets in [LlamaFactory](https://github.
 
 ### Training environment
 
-Use a Linux host with NVIDIA drivers, Docker, NVIDIA Container Toolkit and `uv`. We recommend at least 24 GB of VRAM and about 45 GB of free disk space. The manual uses an RTX 5090 with 32 GB of VRAM. Allow 30 to 60 minutes for the initial downloads. With the model and image cached, training took about 6 minutes and evaluation another 5 to 11 minutes. The agent needs a model API key. Fine-tuning runs on the local or remote GPU.
+Use a Linux host with NVIDIA drivers, Docker, NVIDIA Container Toolkit and `uv`. We recommend at least 24 GB of VRAM and about 45 GB of free disk space. The manual uses an RTX 5090 with 32 GB of VRAM. Allow 30 to 60 minutes for the initial downloads. With the model and image cached, training took about 6 minutes and evaluation another 5 to 11 minutes. The agent needs a model API key. Fine-tuning runs on the local or remote GPU. To check the published results without a GPU or API key, go straight to the [reproduction commands](#router-lab-commands) and choose CPU replay.
 
-### Starting a desktop run
+### Configure the agent’s model
 
-Install the [PenguinHarness desktop app](https://penguin.ooo/download/) and configure your API key in the model library. For a remote GPU, add the server over SSH in Machines and select it as the agent's execution host. Attach the [LlamaFactory plugin package](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) in the agent's chat and ask it to install the plugin for this agent. Open LlamaFactory in App Center.
+Install the [PenguinHarness desktop app](https://penguin.ooo/download/). Under Models, click the gear next to DeepSeek, open Group settings, paste your API key and save it. In the manual we chose DeepSeek V4.1 Flash as the default model for the agent. It handles files, starts jobs and runs the evaluation script. Qwen3.5-0.8B is the model we fine-tune on the GPU.
 
-Send the training request below in New training. The reference recipe, `s-lora16`, uses LoRA rank 16, alpha 32, dropout 0.05, learning rate `1e-4`, batch size 2 and 8 gradient accumulation steps for 3 epochs. Check the GPU index and the counts of 800 training and 200 validation questions, then confirm and start training. When it finishes, open a fresh chat with the same agent and send the evaluation request. The script selects a new checkpoint and threshold for this run and reports its results alongside the published run[^10].
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-model-key-en.webp" width="1440" height="911" loading="lazy" alt="DeepSeek group settings with the API key field and Save button" />
 
-<figure class="post-figure" data-figure="reproduce" data-widget="router-lab-reproduce"><ol class="fig-steps"><li>Use the desktop workbench for a full run or the CLI for a 50-question check. The scripts replay results on CPU or retrain on GPU.</li></ol><figcaption>The workbench and CLI use an agent. The CPU script replays saved predictions, and the GPU script trains and evaluates the model independently.</figcaption></figure>
+### Choose the training host and install LlamaFactory
 
-### Reading the curves and tuning the learning rate
+For a remote GPU, open Machines and click Add machine. Enter the SSH host, user and port, then choose how to sign in. We named our machine `my-gpu-server`. Use your server’s address in the Host field.
 
-Open the task link to follow training in real time. In the manual, training loss fell sharply during the first 20 steps and then leveled off while validation loss continued to decline slowly. If validation loss starts climbing as training loss falls, the model may be overfitting. For a failed job, click Let AI look at it. The manual deliberately misspells the template as `qwen3_5x`. The agent found the extra `x` in the logs, restored `qwen3_5` and presented the corrected configuration for approval.
+Once the machine is running, go to Agents, click Create manually and select that machine under Location. We named the agent LlamaFactory Lab and gave it the ID `lf_lab`. If the GPU is on your computer, skip the SSH setup and choose the local machine when creating the agent.
 
-We also selected RSI self-evolution on the task page to try two more learning rates. In the [run documented in Chinese](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/manual/src/slides/zh-CN/a-retrain-compare.json), the baseline at `1e-4` reached a minimum validation loss of 0.1659. The agent doubled the rate to `2e-4` and got 0.1664, then tried the midpoint of `1.5e-4` and got 0.1670. The trials took about 14 minutes in total. The original learning rate gave the lowest loss. To see whether tuning improved routing, compare accuracy and cost with the same evaluation script.
+<div class="my-4 grid items-start gap-4 sm:grid-cols-2">
+<img class="w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-add-en.webp" width="773" height="1000" loading="lazy" alt="Adding a machine with an SSH host, user, port and key" />
+<img class="w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-agent-en.webp" width="577" height="1000" loading="lazy" alt="Creating LlamaFactory Lab with my-gpu-server as its location" />
+</div>
+
+Download `penguinharness-use-llamafactory-0.4.0.tgz` from the [LlamaFactory 0.4.0 release](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0). In the top right of Plugins, select the training host. Choose Import plugin, upload the file and install LlamaFactory on the agent you just created. Once the dialog says “Added to LlamaFactory Lab”, click Open. You can return to the workbench later from App Center.
+
+<div class="mx-auto max-w-sm">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-en.webp" width="896" height="716" loading="lazy" alt="LlamaFactory 0.4.0 is ready on the SSH host with an Open button for the workbench" />
+</div>
+
+### Generate and check the training configuration
+
+Click New training in the workbench. Copy the first request from the Desktop tab below and change the GPU number to one that is free on your machine. Save the second request for after training.
+
+<figure id="router-lab-commands" class="post-figure scroll-mt-32" data-figure="reproduce" data-widget="router-lab-reproduce"><ol class="fig-steps"><li>Use the desktop workbench for a full run or the CLI for a 50-question check. The scripts replay results on CPU or retrain on GPU.</li></ol><figcaption>The workbench and CLI use an agent. The CPU script replays saved predictions, and the GPU script trains and evaluates the model independently.</figcaption></figure>
+
+The agent fetches `router_train.json` and `router_val.json` from the experiment repository, registers the datasets and prepares a checklist using the `s-lora16` recipe[^10].
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-agent-working-en.webp" width="1440" height="817" loading="lazy" alt="The agent checks the datasets and prepares the router-lora-1 run in New training" />
+
+Check that the run uses 800 questions for training and a separate 200 for validation. The recipe calls for LoRA rank 16, alpha 32, dropout 0.05 and a learning rate of `1e-4`. On one GPU, each batch contains 2 questions. Accumulating 8 batches per update gives 16 questions per step. That works out to 50 steps per epoch, or 150 over 3 epochs. If the step count looks off, check the GPU count, batch size and gradient accumulation settings.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-checklist-en.webp" width="877" height="1000" loading="lazy" alt="Run checklist with GPU 0, LoRA, 3 epochs, batch size 2 and 8 gradient accumulation steps" />
+
+### Start training and read the loss curves
+
+Click Confirm and start training, then follow the link to `router-lora-1`. In this screenshot the training loss is already falling, but the chart on the right is still empty. Validation runs every 25 steps, so the first point appears only when that first evaluation finishes.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-task-en.webp" width="1440" height="688" loading="lazy" alt="Step 22 of 150 with a training loss curve on the left and no validation points yet" />
+
+By step 150, the validation chart has six points. Training loss fell fastest over the first 20 steps and then leveled off. Validation loss rose slightly at step 75 before falling again. Watch for overfitting if it rises for several checks in a row while training loss keeps falling.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-curves-en.webp" width="1440" height="688" loading="lazy" alt="Completed training and validation curves, with a brief rise in validation loss at step 75" />
+
+If training stops at launch, click Let AI look at it on the failed task. To test this, we deliberately typed `qwen3_5x` as the template name. The agent traced the error to the extra `x` in the log, restored `qwen3_5` and returned a checklist with the original datasets and training settings for us to confirm.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-diagnose-en.webp" width="1440" height="649" loading="lazy" alt="The failed task reports an unknown qwen3_5x template and the agent presents the corrected checklist" />
+
+### Evaluate the router and try two more learning rates
+
+After training, open a fresh chat with the same agent in an empty directory and send the [second request on the Desktop tab](#router-lab-commands). The script keeps only the checkpoint it selects by validation AUC. Back up the training output first if you need the other checkpoints.
+
+The English manual shows a separate workbench run from the one in the Chinese manual. In the screenshot, `router-lora-1` selected step 150, answered 215 of 300 questions correctly and saved 10.7%. The published `s-lora16` run selected step 125, answered 212 correctly and saved 17.4%. Section 5 compares the published run with the two reruns recorded in the Chinese manual.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-en.webp" width="1385" height="1000" loading="lazy" alt="The English workbench run selected checkpoint 150 and the published s-lora16 run selected checkpoint 125" />
+
+On the task page, we clicked RSI self-evolution and let the agent vary only the learning rate for two rounds. In [this run](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/manual/src/slides/en/a-retrain-compare.json), the baseline at `1e-4` reached a minimum validation loss of 0.1647. Halving the rate to `5e-5` raised that loss to 0.1684. Doubling the original rate to `2e-4` gave 0.1687. The two trials took about 14 minutes and the baseline still had the lowest loss. If a trial does lower the loss, run the routing evaluation again to see how accuracy and cost change.
+
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-en.webp" width="1440" height="668" loading="lazy" alt="The baseline learning rate of 1e-4 gave a lower validation loss than either 5e-5 or 2e-4" />
 
 ### A short CLI run on a server
 
-For an SSH session, select CLI test above. Configure the model and start `penguin server`, then install the plugin, create the agent and download the repository in another terminal. Use `penguin chat` to train for 30 steps, validating and saving every 15 steps. In the same conversation, set `TEST_SET=router_test_50` for evaluation on a fixed stratified sample of 50 questions from the 300-question test set.
+For an SSH session, select CLI test in the [reproduction commands](#router-lab-commands). Configure the model and start `penguin server`, then install the plugin, create the agent and download the repository in another terminal. Use `penguin chat` to train for 30 steps, validating and saving every 15 steps. In the same conversation, set `TEST_SET=router_test_50` for evaluation on a fixed stratified sample of 50 questions from the 300-question test set.
 
 With downloads cached, the two exchanges took about 5 minutes. The short run got 37 right for 74.0% accuracy and 11.0% savings. On those same 50 questions the fully trained reference model got 36 right for 72.0% accuracy and 22.1% savings. Just one answer separates the two accuracy figures. We use this sample to check the setup and all 300 questions for the comparisons below.
 
@@ -89,7 +138,7 @@ With downloads cached, the two exchanges took about 5 minutes. The short run got
 
 ### The 88 questions that switched models
 
-After fixing the checkpoint and threshold, we routed each test question and looked up the selected model's first recorded answer. That kept the answers and charges for each question fixed across router comparisons. To check the numbers without training, choose CPU replay above, run `reproduce_tables.sh` and open `router-lab/results/main.md`[^11].
+After fixing the checkpoint and threshold, we routed each test question and looked up the selected model's first recorded answer. That kept the answers and charges for each question fixed across router comparisons. To check the numbers without training, choose CPU replay in the [reproduction commands](#router-lab-commands), run `reproduce_tables.sh` and open `router-lab/results/main.md`[^11].
 
 The reference router sent 212 questions to `hy4` and 88 to `hy4-flash`. Together they got 212 right, reaching 70.7% accuracy for CNY 12.20. Compared with using `hy4` throughout, the router saved CNY 2.56 and lost 5 correct answers.
 
