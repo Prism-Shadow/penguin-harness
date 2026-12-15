@@ -38,6 +38,7 @@ import type {
   OrgSessions,
 } from "@prismshadow/penguin-library-organization/runtime/deps";
 import { OrganizationScheduler } from "@prismshadow/penguin-library-organization/runtime/scheduler";
+import { isStartHeld } from "@prismshadow/penguin-library-setting/start-holds";
 
 /**
  * Company mode's runtime, assembled over the same narrow seams the schedule scheduler
@@ -147,6 +148,8 @@ export class OrganizationModule {
         }
       },
       companyModeEnabled: () => this.settings.getCompanyMode(),
+      // A start hold on schedules keeps calendar events down; the periodic pass is not started.
+      calendarHeld: () => isStartHeld(this.settings, "schedules"),
       now: () => this.clock.now().getTime(),
       log: (line: string) => this.log.line(line),
     };

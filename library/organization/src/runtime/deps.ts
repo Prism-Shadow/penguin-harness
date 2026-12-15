@@ -211,6 +211,12 @@ export interface OrgDeps {
   notifyProject: (projectId: string, event: ServerEvent) => void;
   /** The admin master switch, read per pass so a change applies without a restart. */
   companyModeEnabled: () => boolean;
+  /**
+   * Whether calendar events are held (a start hold on schedules): a slot that comes due is
+   * consumed as paused, as for a paused organization, while a person's messages and tickets still
+   * reach the desks. Read per pass; absent means never held.
+   */
+  calendarHeld?: () => boolean;
   now?: () => number;
   log?: (line: string) => void;
 }

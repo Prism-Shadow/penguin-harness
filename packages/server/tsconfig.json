@@ -1033,6 +1033,9 @@
         "../../library/setting/src/resource-limits.ts"
       ],
       "@prismshadow/penguin-library-setting/setting": ["../../library/setting/src/setting.ts"],
+      "@prismshadow/penguin-library-setting/start-holds": [
+        "../../library/setting/src/start-holds.ts"
+      ],
       "@prismshadow/penguin-library-setting/start-page": [
         "../../library/setting/src/start-page.ts"
       ],

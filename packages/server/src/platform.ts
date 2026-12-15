@@ -238,6 +238,8 @@ import {
 } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
 import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
+import { isStartHeld } from "@prismshadow/penguin-library-setting/start-holds";
+import { startSchedulers, StartHoldsService } from "./mechanisms/start-holds.js";
 import {
   Admin,
   Auth,
@@ -277,6 +279,7 @@ export class Startup {
   @Use() private readonly errors!: Errors;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly agents!: AgentLifecycle;
+  @Use() private readonly settings!: Settings;
 
   async setup() {
     // Every Project's config through the server's read path once, before anything opens one:
@@ -292,13 +295,11 @@ export class Startup {
     // once, no backfill), only active while this App is. Neither first pass is on the boot
     // path: a pass can fire a missed slot, and a fire can reach the network (a model's
     // credential refresh) before it is queued — the port is announced and local pages are
-    // served without waiting on it. Each pass still runs, here, as the platform comes up.
-    void this.scheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "scheduler_start_failed" });
-    });
-    void this.orgScheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
-    });
+    // served without waiting on it. Each pass still runs, here, as the platform comes up —
+    // unless a start hold holds schedules (mechanisms/start-holds.ts): releasing it starts both.
+    if (!isStartHeld(this.settings, "schedules")) {
+      startSchedulers(this.scheduler, this.orgScheduler, this.errors);
+    }
     // Startup adoption sweep: fold Trace-only Sessions into the index. Fire-and-forget —
     // a broken trace shard must not block the boot.
     void this.sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
@@ -716,6 +717,7 @@ export class PluginModulesModule {}
     ModelToolsModule,
     ThemesModule,
     AgentApiModule,
+    StartHoldsService,
     Startup,
   ],
 })

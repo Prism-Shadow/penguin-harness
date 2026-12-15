@@ -38,6 +38,12 @@ export type {
 export type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 export type { DataLayout } from "../mechanisms/data-layout.js";
 export type { DeletingFolders, DeletingPlace } from "../mechanisms/deleting-folders.js";
+export type { StartHolds } from "../mechanisms/start-holds.js";
+export type {
+  StartHoldPart,
+  StartHoldsValue,
+} from "@prismshadow/penguin-library-setting/start-holds";
+export { START_HOLDS_KEY, startHoldsValue } from "@prismshadow/penguin-library-setting/start-holds";
 export type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
 export type { ListingView } from "@prismshadow/penguin-library-session/runtime/listing-view";
 export type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";

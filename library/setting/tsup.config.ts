@@ -29,6 +29,7 @@ export default defineConfig({
     "src/repos/ui-prefs.ts",
     "src/resource-limits.ts",
     "src/setting.ts",
+    "src/start-holds.ts",
     "src/start-page.ts",
     "src/theme-store.ts",
     "src/themes-routes.ts",
