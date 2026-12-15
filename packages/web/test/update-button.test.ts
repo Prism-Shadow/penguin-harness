@@ -122,6 +122,8 @@ describe("the update button in the desktop window", () => {
     });
     expect(updateButton()!.textContent).toBe("Restart to update");
     expect(updateButton()!.getAttribute("aria-label")).toBe("Restart to update to v99.0.0");
+    // Its words already say the state and its dialog names the version: no hover panel repeats them.
+    expect(updateButton()!.hasAttribute("data-tooltip")).toBe(false);
 
     await act(async () => updateButton()!.click());
     expect(dialogTitle()).toBe("New version v99.0.0 is ready");

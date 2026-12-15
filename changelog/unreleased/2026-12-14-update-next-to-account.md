@@ -7,7 +7,7 @@
 
 [中文版](2026-12-14-update-next-to-account.zh.md)
 
-A software update now has one prompt: a compact outlined button at the right of the sidebar's account row. It appears only while there is something to do or something moving, and says where the update stands in plain text: **New version**, **Downloading 42%**, **Restart to update**, **Restarting…**. Its tooltip gives the full sentence with the version. A click opens a small update dialog whose title is the state, with one sentence and at most one button:
+A software update now has one prompt: a compact outlined button at the right of the sidebar's account row. It appears only while there is something to do or something moving, and says where the update stands in plain text: **New version**, **Downloading 42%**, **Restart to update**, **Restarting…**. A click opens a small update dialog whose title is the state, with one sentence and at most one button:
 
 - A release on offer: **Download and update**, with a link to its release notes. Nothing is downloaded before that click.
 - Downloading: the progress bar.

@@ -6,10 +6,12 @@
  *
  * The pinned button says where the update stands in plain text (no pill, no dot), with the
  * package's Spinner leading it while something moves. The text is short so it fits beside a name
- * in the narrowest sidebar; the full sentence, with the version, is the tooltip and the accessible
- * name — marked extra, because it says more than the visible text. The rail's square has no room
- * for words, so its tooltip carries the whole sentence; its glyph is the download arrow, or the
- * spinner while something moves.
+ * in the narrowest sidebar. It has no tooltip: its words already say the state and the dialog it
+ * opens names the version, so a hover panel would only repeat them — and one hung off a button
+ * at the sidebar's right edge ran past the window. The full sentence, with the version, is its
+ * accessible name. The rail's square has no words at all, so there the sentence is also the
+ * tooltip, on the rail's own side-hung panel; its glyph is the download arrow, or the spinner
+ * while something moves.
  *
  * Neither control is ever disabled: every state opens the caller's update dialog, which says what
  * is happening even while nothing can be done.
@@ -24,7 +26,7 @@ import { railItemClass } from "../rail/rail";
 export interface UpdateButtonProps {
   /** The short state text the pinned button shows ("Restart to update"). */
   text: string;
-  /** The full sentence, with the version: the tooltip and the accessible name. */
+  /** The full sentence, with the version: the accessible name (and the rail square's tooltip). */
   sentence: string;
   /** Something is moving (a download, a restart): the spinner leads. */
   busy: boolean;
@@ -46,8 +48,6 @@ export function SidebarUpdateButton({
       type="button"
       onClick={onClick}
       aria-label={sentence}
-      data-tooltip={sentence}
-      data-tooltip-extra
       data-slot="update-button"
       className="inline-flex h-7 max-w-[60%] shrink-0 items-center gap-1 whitespace-nowrap rounded-control border border-line-emphasis bg-control px-2 text-xs font-medium text-fg transition-colors duration-150 hover:bg-control-hover"
     >
