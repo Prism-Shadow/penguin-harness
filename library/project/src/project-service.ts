@@ -190,8 +190,9 @@ export class ProjectService implements ProjectLifecycle {
     // creation with the same id (the duplicate check above has an await gap), and a
     // conflict is mapped to 409 with **no cleanup** — the directory belongs to the
     // winner, and cleaning up here would wrongly delete the other side's data.
+    let reservation;
     try {
-      this.projects.insert({ projectId, ownerUserId: owner.userId, createdAt });
+      reservation = this.projects.reserve({ projectId, ownerUserId: owner.userId, createdAt });
     } catch (err) {
       if (err instanceof Error && err.message.includes("UNIQUE")) {
         throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
@@ -210,12 +211,18 @@ export class ProjectService implements ProjectLifecycle {
       // with it by the rollback below).
       await this.projectConfig.seedPresetPromotions(projectId);
       await this.provisionProjectDefaults(projectId);
+      reservation.publish();
     } catch (err) {
-      this.projects.delete(projectId);
+      // Keep the id reserved until cleanup cannot interfere with a retry.
       await fs
         .rm(projectDir(this.root, projectId), { recursive: true, force: true })
         .catch(() => {});
       await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
+      try {
+        this.agents.deleteByProject(projectId);
+      } finally {
+        reservation.release();
+      }
       throw err;
     }
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration

@@ -42,6 +42,7 @@ export class ProjectsRepo implements Projects {
         this.scopeNodes.walk([{ kind: "project", id: row.projectId }]) === null &&
         this.scopeNodes.tombstonedIds("project", row.projectId).length === 0
       ) {
+        if (this.isReserved(row.projectId)) continue;
         this.scopeNodes.ensure([{ kind: "project", id: row.projectId }]);
       }
     }
@@ -49,11 +50,56 @@ export class ProjectsRepo implements Projects {
 
   insert(row: ProjectRow): void {
     withSavepoint(this.db, () => {
-      this.db
-        .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
-        .run(row.projectId, row.ownerUserId, row.createdAt);
+      if (this.isReserved(row.projectId)) throw new Error("Project creation in progress");
+      this.insertRow(row);
       this.scopeNodes.ensure([{ kind: "project", id: row.projectId }]);
     });
+  }
+
+  private insertRow(row: ProjectRow): void {
+    this.db
+      .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
+      .run(row.projectId, row.ownerUserId, row.createdAt);
+  }
+
+  // Connection-local: a new repo during hot reload must see in-flight creates.
+  private ensureReservations(): void {
+    this.db.exec(
+      "CREATE TEMP TABLE IF NOT EXISTS project_reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL UNIQUE)",
+    );
+  }
+
+  private isReserved(projectId: string): boolean {
+    this.ensureReservations();
+    return !!this.db
+      .prepare("SELECT 1 FROM temp.project_reservations WHERE project_id = ?")
+      .get(projectId);
+  }
+
+  reserve(row: ProjectRow): { publish(): void; release(): void } {
+    const { projectId } = row;
+    this.ensureReservations();
+    const id = withSavepoint(this.db, () => {
+      this.insertRow(row);
+      return this.db
+        .prepare("INSERT INTO temp.project_reservations (project_id) VALUES (?)")
+        .run(projectId).lastInsertRowid;
+    });
+    const clear = () =>
+      this.db.prepare("DELETE FROM temp.project_reservations WHERE id = ?").run(id).changes;
+    return {
+      publish: () => {
+        withSavepoint(this.db, () => {
+          if (!clear() || !this.findById(projectId)) throw new Error("Project reservation lost");
+          this.scopeNodes.ensure([{ kind: "project", id: projectId }]);
+        });
+      },
+      release: () => {
+        withSavepoint(this.db, () => {
+          if (clear()) this.db.prepare("DELETE FROM projects WHERE project_id = ?").run(projectId);
+        });
+      },
+    };
   }
 
   findById(projectId: string): ProjectRow | null {

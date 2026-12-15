@@ -180,6 +180,8 @@ export interface SessionTracesResponse {
 @Interface()
 export abstract class Projects {
   abstract insert(row: ProjectRow): void;
+  /** Reserves the `projects` row before async initialization without creating a Scope binding. */
+  abstract reserve(row: ProjectRow): { publish(): void; release(): void };
   abstract findById(projectId: string): ProjectRow | null;
   abstract listAll(): ProjectRow[];
   abstract listAccessible(userId: string): AccessibleProjectRow[];
