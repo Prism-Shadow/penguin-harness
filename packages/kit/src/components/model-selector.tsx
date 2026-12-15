@@ -162,6 +162,8 @@ function ModelSelectorTrigger({
   return (
     <PopoverTrigger
       data-slot="model-selector-trigger"
+      data-variant={variant}
+      data-size={size}
       render={<Button variant={variant} size={size} />}
       className={cn("pk-model-selector-trigger min-w-0", className)}
       {...props}

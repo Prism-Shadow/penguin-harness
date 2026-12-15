@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
 import { useKitLocale, useKitStrings } from "./kit-provider"
 
@@ -66,16 +67,19 @@ function HtmlPreviewHeader({ className, ...props }: React.ComponentProps<"div">)
   )
 }
 
-function HtmlPreviewTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
+function HtmlPreviewTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+  const path = usePathTitle(children)
   const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)
   return (
     <div
       ref={composedRef}
       data-slot="html-preview-title"
-      className={cn("pk-html-preview-title min-w-0 truncate", className)}
+      className={cn("pk-html-preview-title min-w-0 truncate", path.path && pathTitleRow, className)}
       {...props}
-    />
+    >
+      {path.children}
+    </div>
   )
 }
 

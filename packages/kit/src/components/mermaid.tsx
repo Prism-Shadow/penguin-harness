@@ -38,8 +38,13 @@ const THEME_CSS = [
   ".messageText { fill: var(--foreground); }",
   'marker[id$="arrowhead"] path, marker[id$="crosshead"] path, marker[id$="filled-head"] path { fill: var(--muted-foreground); stroke: var(--muted-foreground); }',
   '[id$="sequencenumber"] { fill: var(--muted-foreground); }',
-  // A state diagram's barbed head is drawn larger than the flowchart's: scale it about its tip to match.
-  'marker[id$="barbEnd"] path { fill: var(--muted-foreground); stroke: none; transform: scale(0.7); transform-origin: 19px 7px; }',
+  // One arrowhead in every diagram type: the flowchart's filled triangle, 8 long and 8 wide with its
+  // tip on the line's end. The state diagram's barbed head and the sequence diagram's larger one are
+  // redrawn to it (the CSS d property; a browser without it keeps Mermaid's own shapes).
+  'marker[id$="barbEnd"] path { d: path("M 11 3 L 19 7 L 11 11 Z"); fill: var(--muted-foreground); stroke: var(--muted-foreground); stroke-width: 0.8; }',
+  'marker[id$="-arrowhead"] path { d: path("M 2 1 L 10 5 L 2 9 Z"); stroke-width: 0.8; }',
+  // One node corner in every diagram type (flowchart 0, sequence 3 and state 5 by default).
+  ".node rect, g.stateGroup rect, .statediagram-state rect.basic, rect.actor { rx: var(--radius-sm, 6px); ry: var(--radius-sm, 6px); }",
   ".sequenceNumber { fill: var(--card); }",
   ".labelBox { fill: var(--muted); stroke: var(--input); }",
   ".labelText, .labelText tspan, .loopText, .loopText tspan { fill: var(--foreground); }",
@@ -72,10 +77,10 @@ function loadMermaid() {
         fontFamily: "var(--font-sans)",
         // Labels are the UI text size in every diagram type (Mermaid's own default is 16px).
         fontSize: LABEL_SIZE,
-        // Mermaid's spacing is sized for its 16px labels: tightened to suit 14px, so a diagram
-        // of a few nodes fits a reading column at its natural size instead of scrolling.
-        flowchart: { nodeSpacing: 28, rankSpacing: 26, padding: 10, diagramPadding: 1 },
-        state: { nodeSpacing: 28, rankSpacing: 30, padding: 6 },
+        // Mermaid's spacing is sized for its 16px labels: nodes sit closer to suit 14px, but a
+        // rank keeps room for an edge label with at least 12px of its edge showing at either end.
+        flowchart: { nodeSpacing: 32, rankSpacing: 48, padding: 10, diagramPadding: 1 },
+        state: { nodeSpacing: 32, rankSpacing: 48, padding: 6 },
         sequence: {
           actorFontSize: LABEL_SIZE,
           messageFontSize: LABEL_SIZE,

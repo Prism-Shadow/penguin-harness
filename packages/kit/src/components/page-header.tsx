@@ -120,10 +120,11 @@ function PageHeaderDescription({ className, ...props }: React.ComponentProps<"p"
 
 /**
  * The page's own controls (search, filters, create), at the end of the title row. In a narrow
- * PageFrame they are one row under the title, starting at its leading edge: a search field among
- * them (an Input, an InputGroup, or anything marked `data-grow`) takes the width that is left, the
- * actions inside `PageHeaderSecondary` go away, and `PageHeaderMore` (a menu of those same
- * actions) takes their place, so one primary action and one more button are what stay.
+ * PageFrame they go under the title, starting at its leading edge: a search field among them (an
+ * Input, an InputGroup, a SearchInput, or anything marked `data-grow`) takes a full-width line of
+ * its own, first, with the buttons on the line under it; the actions inside `PageHeaderSecondary`
+ * go away, and `PageHeaderMore` (a menu of those same actions) takes their place, so one primary
+ * action and one more button are what stay.
  */
 function PageHeaderActions({ className, ...props }: React.ComponentProps<"div">) {
   return (

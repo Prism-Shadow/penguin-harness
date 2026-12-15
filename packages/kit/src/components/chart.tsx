@@ -64,7 +64,7 @@ function ChartContainer({
         data-slot="chart"
         data-chart={chartId}
         className={cn(
-          "pk-chart flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
+          "pk-chart flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden [&_[class*='recharts-zIndex-layer']]:outline-hidden",
           className
         )}
         {...props}
@@ -129,6 +129,7 @@ function ChartTooltipContent({
   color,
   nameKey,
   labelKey,
+  valueFormatter,
 }: React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
   React.ComponentProps<"div"> & {
     hideLabel?: boolean
@@ -136,6 +137,11 @@ function ChartTooltipContent({
     indicator?: "line" | "dot" | "dashed"
     nameKey?: string
     labelKey?: string
+    /**
+     * Writes a row's value, keeping the row's swatch and name (`formatter` replaces the whole row).
+     * Token counts read `formatTokenCount(value)`: 399K, not 399,000.
+     */
+    valueFormatter?: (value: TooltipValueType, name: TooltipNameType | undefined) => React.ReactNode
   } & Omit<
     RechartsPrimitive.DefaultTooltipContentProps<
       TooltipValueType,
@@ -160,7 +166,7 @@ function ChartTooltipContent({
 
     if (labelFormatter) {
       return (
-        <div className={cn("font-medium", labelClassName)}>
+        <div className={cn("font-medium whitespace-nowrap", labelClassName)}>
           {labelFormatter(value, payload)}
         </div>
       )
@@ -170,7 +176,7 @@ function ChartTooltipContent({
       return null
     }
 
-    return <div className={cn("font-medium", labelClassName)}>{value}</div>
+    return <div className={cn("font-medium whitespace-nowrap", labelClassName)}>{value}</div>
   }, [
     label,
     labelFormatter,
@@ -189,7 +195,8 @@ function ChartTooltipContent({
 
   return (
     <div
-      className={cn("pk-chart-tooltip grid min-w-32 items-start", className)}
+      data-slot="chart-tooltip"
+      className={cn("pk-chart-tooltip grid w-max max-w-[min(20rem,90vw)] min-w-32 items-start", className)}
     >
       {!nestLabel ? tooltipLabel : null}
       <div className="grid gap-1.5">
@@ -201,16 +208,21 @@ function ChartTooltipContent({
             const indicatorColor = color ?? item.payload?.fill ?? item.color
 
             return (
+              // A caller's formatter may return several rows (a fragment): they stack, one per line,
+              // instead of sitting side by side and widening the tooltip to both.
+              formatter && item?.value !== undefined && item.name ? (
+                <div key={index} data-slot="chart-tooltip-row" className="grid w-full gap-1.5">
+                  {formatter(item.value, item.name, item, index, item.payload)}
+                </div>
+              ) : (
               <div
                 key={index}
+                data-slot="chart-tooltip-row"
                 className={cn(
-                  "flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
+                  "flex w-full items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
                   indicator === "dot" && "items-center"
                 )}
               >
-                {formatter && item?.value !== undefined && item.name ? (
-                  formatter(item.value, item.name, item, index, item.payload)
-                ) : (
                   <>
                     {itemConfig?.icon ? (
                       <itemConfig.icon />
@@ -238,27 +250,29 @@ function ChartTooltipContent({
                     )}
                     <div
                       className={cn(
-                        "flex flex-1 justify-between leading-none",
+                        "flex flex-1 justify-between gap-4 leading-none",
                         nestLabel ? "items-end" : "items-center"
                       )}
                     >
                       <div className="grid gap-1.5">
                         {nestLabel ? tooltipLabel : null}
-                        <span className="text-muted-foreground">
+                        <span data-slot="chart-tooltip-name" className="whitespace-nowrap text-muted-foreground">
                           {itemConfig?.label ?? item.name}
                         </span>
                       </div>
                       {item.value != null && (
-                        <span data-slot="chart-tooltip-value" className="pk-chart-tooltip-value">
-                          {typeof item.value === "number"
-                            ? item.value.toLocaleString()
-                            : String(item.value)}
+                        <span data-slot="chart-tooltip-value" className="pk-chart-tooltip-value whitespace-nowrap">
+                          {valueFormatter
+                            ? valueFormatter(item.value, item.name)
+                            : typeof item.value === "number"
+                              ? item.value.toLocaleString()
+                              : String(item.value)}
                         </span>
                       )}
                     </div>
                   </>
-                )}
               </div>
+              )
             )
           })}
       </div>

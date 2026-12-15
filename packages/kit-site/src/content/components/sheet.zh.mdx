@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/dialog#api-reference
 ---
 
-{/* en: sha256:f1067ed4a60a */}
+{/* en: sha256:cd5642f61e1f */}
 
 <ComponentPreview name="sheet-demo" />
 
@@ -22,6 +22,7 @@ links:
 ```tsx showLineNumbers
 import {
   Sheet,
+  SheetBody,
   SheetClose,
   SheetContent,
   SheetDescription,
@@ -55,10 +56,15 @@ Sheet
     ├── SheetHeader
     │   ├── SheetTitle
     │   └── SheetDescription
+    ├── SheetBody
     └── SheetFooter
 ```
 
 侧边面板停靠在所在的边上：紧贴边缘，直角，与页面相接的一侧有一条细线，阴影朝向页面。
+
+内容可能比侧边面板高时，把头部和底部栏之间的内容放进 `SheetBody`。这时只有它滚动：头部和底部栏留在原位，还能滚动的那一侧边缘渐隐，键盘用户可以用 Tab 聚焦它再滚动。
+
+左右两侧的面板里，底部栏的操作按钮按面板宽度纵向排列。顶部和底部的面板横跨整个窗口，按钮按自身宽度横排在末端。
 
 从侧边面板里打开对话框时，不会叠加第二层遮罩层。侧边面板会变暗（`--dialog-nested-dim`），只有对话框看起来处于活动状态。
 

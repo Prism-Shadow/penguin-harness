@@ -348,7 +348,8 @@ function PromptInputTextarea({
     const el = localRef.current
     if (!el || supportsFieldSizing) return
     el.style.height = "auto"
-    el.style.height = `${el.scrollHeight}px`
+    // scrollHeight leaves out the borders, and the text's top inset is a border (see the recipe).
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
   }, [])
 
   React.useLayoutEffect(() => {

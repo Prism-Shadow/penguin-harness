@@ -37,7 +37,7 @@ export function DatePickerTime() {
                 variant="outline"
                 id="date-picker-optional"
                 data-empty={!date}
-                className="w-36 justify-start font-normal data-[empty=true]:text-muted-foreground"
+                className="w-36 justify-start text-base/5 font-normal data-[empty=true]:text-muted-foreground md:text-sm"
               />
             }
           >

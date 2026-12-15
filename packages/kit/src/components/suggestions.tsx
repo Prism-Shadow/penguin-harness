@@ -22,7 +22,7 @@ function Suggestions({ className, ref, children, ...props }: React.ComponentProp
       ref={composedRef}
       data-slot="suggestions"
       className={cn(
-        "pk-suggestions relative flex w-full min-w-0 overflow-x-auto overscroll-x-contain scroll-fade-x scrollbar-none outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        "pk-suggestions relative flex min-w-0 overflow-x-auto overscroll-x-contain scroll-fade-x scrollbar-none outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
         className
       )}
       {...props}

@@ -1,9 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { BotIcon, EyeIcon, SearchIcon, WrenchIcon } from "lucide-react"
-
 import {
+  AgentAvatar,
   rollupSubagentStatus,
   SubagentChipAvatar,
   SubagentChipName,
@@ -31,7 +30,7 @@ export function SubagentTreeDemo() {
       <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", "waiting", "running", "error"])}>
         <SubagentTreeRow>
           <SubagentChipAvatar>
-            <BotIcon />
+            <AgentAvatar id="agent_supervisor" size="sm" />
           </SubagentChipAvatar>
           <SubagentChipName>Lead</SubagentChipName>
           <SubagentTreeMeta>{usd(agents.lead.cost)}</SubagentTreeMeta>
@@ -40,7 +39,7 @@ export function SubagentTreeDemo() {
           <SubagentTreeItem value="planner" status="done">
             <SubagentTreeRow>
               <SubagentChipAvatar>
-                <SearchIcon />
+                <AgentAvatar id="agent_planner" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>Planner</SubagentChipName>
               <SubagentChipTag>{agents.planner.tag}</SubagentChipTag>
@@ -50,7 +49,7 @@ export function SubagentTreeDemo() {
           <SubagentTreeItem value="coder" status={rollupSubagentStatus(["waiting", "running"])}>
             <SubagentTreeRow>
               <SubagentChipAvatar>
-                <WrenchIcon />
+                <AgentAvatar id="agent_coder" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>Coder</SubagentChipName>
               <SubagentChipTag>{agents.coder.tag}</SubagentChipTag>
@@ -60,7 +59,7 @@ export function SubagentTreeDemo() {
               <SubagentTreeItem value="reviewer" status="running">
                 <SubagentTreeRow>
                   <SubagentChipAvatar>
-                    <EyeIcon />
+                    <AgentAvatar id="agent_reviewer" size="sm" />
                   </SubagentChipAvatar>
                   <SubagentChipName>Reviewer</SubagentChipName>
                   <SubagentChipTag>{agents.reviewer.tag}</SubagentChipTag>
@@ -72,7 +71,7 @@ export function SubagentTreeDemo() {
           <SubagentTreeItem value="failed-coder" status="error">
             <SubagentTreeRow>
               <SubagentChipAvatar>
-                <WrenchIcon />
+                <AgentAvatar id="agent_coder" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>Coder</SubagentChipName>
               <SubagentChipTag>{agents.failedCoder.tag}</SubagentChipTag>

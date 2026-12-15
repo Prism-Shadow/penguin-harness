@@ -180,8 +180,9 @@ function toolNameOf(id: string) {
  * The line, the full width of its list: the state's mark, then `ToolTitle` (the tool's name, a
  * word or two), `ToolTarget` (the path, command or query it acts on; the part that truncates) and
  * `ToolMeta` (the duration, a count) at the row's end, before the chevron. Running states shimmer
- * the title; an error turns the mark destructive. A `ToolAction` child is drawn after the line,
- * outside it, since a button cannot sit inside the line's button.
+ * the title; an error turns the mark destructive. A `ToolAction` child is drawn on its own line
+ * under the row, outside the line's button (a button cannot sit inside it), so the figures and the
+ * chevron keep the list's column.
  *
  * It also takes AI SDK Elements' props: `type` (`tool-web_search`, or `dynamic-tool` with
  * `toolName`) names the call when there is no `title` and no children, and `state` sets the
@@ -247,7 +248,7 @@ function ToolHeader({
     <ToolContext.Provider value={context}>
       {actions.length > 0 ? (
         <TraceHeadRowContext.Provider value={true}>
-          <div data-slot="tool-header-row" className="pk-tool-header-row flex min-w-0 items-center" {...head}>
+          <div data-slot="tool-header-row" className="pk-tool-header-row flex min-w-0 flex-col" {...head}>
             {trigger}
             {actions}
           </div>
@@ -260,8 +261,10 @@ function ToolHeader({
 }
 
 /**
- * Controls beside the call's line, such as Cancel while it runs or Retry after it failed. Put it
- * inside ToolHeader; it sits outside the line's button.
+ * Controls for the call, such as Cancel while it runs or Retry after it failed. Put it inside
+ * ToolHeader; it sits on its own line under the row, from the title's edge, outside the line's
+ * button, so the row's figures and chevron stay in the list's column at every width. Use small
+ * buttons (`size="xs"`).
  */
 function ToolAction({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -394,7 +397,7 @@ function ToolParameter({
     <div
       data-slot="tool-parameter"
       role="listitem"
-      className={cn("pk-tool-parameter col-span-2 grid min-w-0 grid-cols-subgrid", className)}
+      className={cn("pk-tool-parameter col-span-full grid min-w-0 grid-cols-subgrid", className)}
       {...props}
     >
       <span data-slot="tool-parameter-label" className="pk-tool-parameter-label min-w-0 wrap-break-word">

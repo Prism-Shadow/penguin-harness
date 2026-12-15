@@ -209,9 +209,12 @@ describe("Changes (F1-a11y-014)", () => {
 describe("Markdown task lists (F1-a11y-020)", () => {
   it("hides the checkbox and says the state in words", () => {
     const el = render(<Markdown>{"- [x] Ship it\n- [ ] Write the notes"}</Markdown>)
-    const boxes = el.querySelectorAll("input[type=checkbox]")
+    // A drawn box in the Checkbox look, not the browser's disabled control (d2 K3-02).
+    expect(el.querySelectorAll("input[type=checkbox]").length).toBe(0)
+    const boxes = el.querySelectorAll("[data-slot=markdown-task-box]")
     expect(boxes.length).toBe(2)
     for (const box of boxes) expect(box.getAttribute("aria-hidden")).toBe("true")
+    expect([...boxes].map((box) => box.hasAttribute("data-checked"))).toEqual([true, false])
     const items = [...el.querySelectorAll("li")].map((li) => li.textContent?.trim())
     expect(items[0]).toMatch(/^Done: Ship it/)
     expect(items[1]).toMatch(/^To do: Write the notes/)

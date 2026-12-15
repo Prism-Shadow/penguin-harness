@@ -5,6 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import { ArrowDownIcon } from "lucide-react"
 import { loadHighlighter } from "../lib/highlighter"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -31,16 +32,19 @@ function LogViewHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function LogViewTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
+function LogViewTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+  const path = usePathTitle(children)
   const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)
   return (
     <div
       ref={composedRef}
       data-slot="log-view-title"
-      className={cn("pk-log-view-title min-w-0 truncate", className)}
+      className={cn("pk-log-view-title min-w-0 truncate", path.path && pathTitleRow, className)}
       {...props}
-    />
+    >
+      {path.children}
+    </div>
   )
 }
 

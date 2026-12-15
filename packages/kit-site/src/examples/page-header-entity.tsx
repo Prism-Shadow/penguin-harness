@@ -1,8 +1,7 @@
-import { BotIcon, CopyIcon, MoreHorizontalIcon } from "lucide-react"
+import { CopyIcon, MoreHorizontalIcon } from "lucide-react"
 
 import {
-  Avatar,
-  AvatarFallback,
+  AgentAvatar,
   Badge,
   Button,
   PageHeader,
@@ -19,11 +18,7 @@ export default function PageHeaderEntity() {
   return (
     <PageHeader className="w-full max-w-3xl">
       <PageHeaderMedia>
-        <Avatar size="lg">
-          <AvatarFallback>
-            <BotIcon />
-          </AvatarFallback>
-        </Avatar>
+        <AgentAvatar id="agent_reviewer" size="lg" />
       </PageHeaderMedia>
       <PageHeaderContent>
         <PageHeaderTitle>

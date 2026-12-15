@@ -1,6 +1,7 @@
 import {
   Button,
   Drawer,
+  DrawerBody,
   DrawerClose,
   DrawerContent,
   DrawerDescription,
@@ -50,16 +51,18 @@ export function DrawerWithSides() {
           <DrawerTitle>Sessions</DrawerTitle>
           <DrawerDescription>{`${week.length} this week, ${running} running now.`}</DrawerDescription>
         </DrawerHeader>
-        <ul className="min-h-0 flex-1 divide-y overflow-y-auto px-4 text-sm">
-          {week.map(({ session, title }) => (
-            <li key={session.id} className="flex flex-col gap-1 py-2.5">
-              <span className="line-clamp-2 font-medium">{title}</span>
-              <Status status={status[session.status].value}>
-                {status[session.status].label}
-              </Status>
-            </li>
-          ))}
-        </ul>
+        <DrawerBody>
+          <ul className="divide-y text-sm">
+            {week.map(({ session, title }) => (
+              <li key={session.id} className="flex flex-col gap-1 py-2.5">
+                <span className="line-clamp-2 font-medium">{title}</span>
+                <Status status={status[session.status].value}>
+                  {status[session.status].label}
+                </Status>
+              </li>
+            ))}
+          </ul>
+        </DrawerBody>
         <DrawerFooter>
           <DrawerClose render={<Button />}>Close</DrawerClose>
         </DrawerFooter>

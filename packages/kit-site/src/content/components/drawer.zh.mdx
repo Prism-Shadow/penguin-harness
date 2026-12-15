@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/drawer#api-reference
 ---
 
-{/* en: sha256:576d5eddf00b */}
+{/* en: sha256:5a3adafe329a */}
 
 <ComponentPreview name="drawer-demo" />
 
@@ -32,6 +32,7 @@ body {
 ```tsx showLineNumbers
 import {
   Drawer,
+  DrawerBody,
   DrawerClose,
   DrawerContent,
   DrawerDescription,
@@ -51,7 +52,7 @@ import {
       <DrawerTitle>Daily budget</DrawerTitle>
       <DrawerDescription>Sessions in this Project stop at the limit.</DrawerDescription>
     </DrawerHeader>
-    <div className="p-4">{/* Content here */}</div>
+    <DrawerBody>{/* Content here */}</DrawerBody>
     <DrawerFooter>
       <Button>Save</Button>
       <DrawerClose render={<Button variant="outline" />}>Cancel</DrawerClose>
@@ -71,6 +72,7 @@ Drawer
     ├── DrawerHeader
     │   ├── DrawerTitle
     │   └── DrawerDescription
+    ├── DrawerBody
     └── DrawerFooter
 ```
 
@@ -98,12 +100,12 @@ Drawer
 <DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
 ```
 
-要让抽屉里的某个区域可以滚动，就把滚动容器设为 flex 子项。`h-full` 在高度随内容而定的抽屉里不会生效，这里不要用它。
+把头部和底部栏之间的内容放进 `DrawerBody`。它与两者各隔 16px；内容比抽屉高时，只有它滚动：头部和底部栏留在原位，还能滚动的那一侧边缘渐隐，键盘用户可以用 Tab 聚焦它再滚动。
 
 ```tsx
 <DrawerContent>
   <DrawerHeader>...</DrawerHeader>
-  <div className="flex-1 overflow-y-auto p-4">{/* Scrollable content */}</div>
+  <DrawerBody>{/* Scrollable content */}</DrawerBody>
   <DrawerFooter>...</DrawerFooter>
 </DrawerContent>
 ```

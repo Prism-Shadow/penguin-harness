@@ -2,11 +2,13 @@
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { KitProvider } from "../src/components/kit-provider"
 import {
   MessageScroller,
   MessageScrollerContent,
+  MessageScrollerFloatingButton,
+  MessageScrollerFrame,
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
@@ -78,5 +80,54 @@ describe("MessageScrollerViewport", () => {
       </KitProvider>
     )
     expect(el.querySelector('[role="region"]')!.getAttribute("aria-label")).toBe("会话记录")
+  })
+})
+
+// d2 K1-01: a head counts as stuck from reaching its sticky line until it has fully left it, so a
+// head pushed up by the end of its own row keeps its fill over what slides under it.
+describe("stuck heads", () => {
+  function stuckAt(top: number, height = 32) {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb))
+    const el = render(
+      <MessageScrollerFrame>
+        <div data-sticky-head="" aria-expanded="true" style={{ position: "sticky", top: "10px" }}>
+          head
+        </div>
+      </MessageScrollerFrame>
+    )
+    const viewport = el.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!
+    const head = el.querySelector<HTMLElement>("[data-sticky-head]")!
+    Object.defineProperty(viewport, "scrollTop", { value: 200, configurable: true })
+    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
+    head.getBoundingClientRect = () => ({ top, bottom: top + height }) as DOMRect
+    act(() => {
+      viewport.dispatchEvent(new Event("scroll"))
+      for (const cb of frames.splice(0)) cb(0)
+    })
+    vi.unstubAllGlobals()
+    return head.hasAttribute("data-stuck")
+  }
+
+  it("is stuck pinned at its line and while its row's end pushes it up", () => {
+    expect(stuckAt(10)).toBe(true)
+    expect(stuckAt(-6)).toBe(true)
+    expect(stuckAt(-21)).toBe(true)
+  })
+
+  it("is not stuck in the flow below its line, or once it has fully left it", () => {
+    expect(stuckAt(40)).toBe(false)
+    expect(stuckAt(-22)).toBe(false)
+    expect(stuckAt(-40)).toBe(false)
+  })
+})
+
+describe("MessageScrollerFloatingButton", () => {
+  it("is the jump button's look and place, for a host with its own scroll", () => {
+    const el = render(<MessageScrollerFloatingButton aria-label="Back to latest" />)
+    const button = el.querySelector("button")!
+    expect(button.getAttribute("data-slot")).toBe("message-scroller-floating-button")
+    expect(button.className).toContain("pk-message-scroller-button")
+    expect(button.className).toContain("pk-button")
   })
 })

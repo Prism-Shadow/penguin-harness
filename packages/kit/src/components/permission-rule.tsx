@@ -47,22 +47,28 @@ function PermissionRule({
 const effectIcon = { allow: CheckIcon, ask: CircleHelpIcon, deny: BanIcon }
 const effectVariant = { allow: "success", ask: "warning", deny: "destructive" } as const
 
-/** The rule's effect as a badge, worded and with an icon, so it does not rest on color. */
+/**
+ * The rule's effect as a badge, worded and with an icon, so it does not rest on color. The badge
+ * sits in a column of one width for every row, so the patterns line up down the list whatever the
+ * label; props (a Tooltip trigger's included) go to the badge itself.
+ */
 function PermissionRuleEffect({ className, children, ...props }: React.ComponentProps<"span">) {
   const effect = React.useContext(PermissionRuleContext)
   const t = useKitStrings()
   const Icon = effectIcon[effect]
   const label = { allow: t.permissionAllow, ask: t.permissionAsk, deny: t.permissionDeny }[effect]
   return (
-    <Badge
-      data-slot="permission-rule-effect"
-      variant={effectVariant[effect]}
-      className={cn("pk-permission-rule-effect", className)}
-      {...props}
-    >
-      <Icon aria-hidden="true" />
-      {children ?? label}
-    </Badge>
+    <span data-slot="permission-rule-effect-cell" className="pk-permission-rule-effect-cell">
+      <Badge
+        data-slot="permission-rule-effect"
+        variant={effectVariant[effect]}
+        className={cn("pk-permission-rule-effect", className)}
+        {...props}
+      >
+        <Icon aria-hidden="true" />
+        {children ?? label}
+      </Badge>
+    </span>
   )
 }
 

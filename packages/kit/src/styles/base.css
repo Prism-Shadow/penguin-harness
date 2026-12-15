@@ -254,6 +254,15 @@
     --scroll-fade-t: var(--_scroll-fade-size-t);
     --scroll-fade-b: var(--_scroll-fade-size-b);
   }
+
+  /* A scroller the kit measures (useScrollOverflow / useScrollFocusable) says which axes overflow
+     in data-overflow. When the content stops overflowing, the scroll timeline goes inactive and a
+     browser may keep the last animated fade, so a measured box that fits has no fade. !important
+     outranks the animation without stopping the other axis's. */
+  &[data-overflow]:not([data-overflow~="y"]) {
+    --scroll-fade-t: 0px !important;
+    --scroll-fade-b: 0px !important;
+  }
 }
 
 @utility scroll-fade-x {
@@ -322,6 +331,12 @@
   @supports not (animation-timeline: scroll()) {
     --scroll-fade-s: var(--_scroll-fade-size-s);
     --scroll-fade-e: var(--_scroll-fade-size-e);
+  }
+
+  /* As scroll-fade-y: a measured box that fits sideways has no inline fade. */
+  &[data-overflow]:not([data-overflow~="x"]) {
+    --scroll-fade-s: 0px !important;
+    --scroll-fade-e: 0px !important;
   }
 }
 

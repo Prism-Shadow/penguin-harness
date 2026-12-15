@@ -110,7 +110,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 | `MessageScrollerViewport` | The scrolling element. |
 | `MessageScrollerContent` | Holds the rows. |
 | `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a "load earlier" row. Wrap every child of the content in one. |
-| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. |
+| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. It floats at the scroller's inline end with an opaque fill, so no text shows through it. |
 
 ## Core Concepts
 
@@ -340,6 +340,8 @@ Inside the viewport, the head of an open [Trace](/docs/components/trace) row sta
 
 While a head is pinned the viewport sets `data-stuck` on it, and it takes a fill and a hairline below. The fill is `--trace-sticky-background`, which defaults to `var(--background)`; set it when the scroller sits on another surface, such as a card. Both span the scroller's width, whatever the row's indent.
 
+A head stays stuck from the moment it reaches its line until it has fully left it, also while the end of its row pushes it up, so it keeps covering what slides under it. Only the lowest stuck head draws the hairline.
+
 Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar. Pass `sticky={false}` to a row to keep its head from sticking.
 
 <ComponentPreview
@@ -438,4 +440,4 @@ See the [@shadcn/react Message Scroller](https://ui.shadcn.com/docs/react/messag
 
 Use `MessageScrollerFrame` when the host already follows a stream and anchors older messages. The frame leaves the scroll position to the host.
 
-Its `ref`, `className`, label and native events go to the viewport. Set `contentClassName` on the inner log and pass a jump button or outline as `overlay` to keep it outside the scrolling content.
+Its `ref`, `className`, label and native events go to the viewport. Set `contentClassName` on the inner log and pass a jump button or outline as `overlay` to keep it outside the scrolling content. For the jump button, use `MessageScrollerFloatingButton`: the look and place of `MessageScrollerButton` without its scroll behaviour, so you wire `onClick` to your own scroll.

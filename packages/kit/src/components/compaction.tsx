@@ -4,6 +4,7 @@ import * as React from "react"
 import { FoldVerticalIcon } from "lucide-react"
 import { fill } from "../lib/duration"
 import { formatTokenCount } from "../lib/format"
+import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -14,7 +15,6 @@ import {
   TraceIcon,
   TraceLine,
   TraceMeta,
-  TraceTarget,
   TraceTitle,
 } from "./trace"
 
@@ -79,9 +79,23 @@ function Compaction({
 }
 
 /**
+ * Why a compaction failed: beside the title while both fit, else on the lines under it (up to
+ * three, the full text as its title past that). The title is never cut for it.
+ */
+function CompactionError({ children }: { children: string }) {
+  const ref = useOverflowTitle<HTMLSpanElement>({ lines: true })
+  return (
+    <span ref={ref} data-slot="compaction-error" className="pk-compaction-error min-w-0">
+      {children}
+    </span>
+  )
+}
+
+/**
  * The line: "Compacting the context" while it runs, "Compacted the context" with `182K → 24K`
  * at the row's end after, "Couldn't compact the context" and the reason (`errorText` on the
- * root) when it failed. Children replace the title.
+ * root) when it failed: the reason follows the title on its line while both fit, and otherwise
+ * wraps under it, so neither is cut. Children replace the title.
  */
 function CompactionTrigger({
   className,
@@ -105,10 +119,14 @@ function CompactionTrigger({
         <TraceIcon>
           <FoldVerticalIcon />
         </TraceIcon>
-        <TraceTitle>{children ?? title}</TraceTitle>
         {status === "error" && errorText ? (
-          <TraceTarget data-slot="compaction-error">{errorText}</TraceTarget>
-        ) : null}
+          <span data-slot="compaction-text" className="pk-compaction-text flex min-w-0 flex-1 flex-wrap">
+            <TraceTitle>{children ?? title}</TraceTitle>
+            <CompactionError>{errorText}</CompactionError>
+          </span>
+        ) : (
+          <TraceTitle>{children ?? title}</TraceTitle>
+        )}
         {figures && (
           <TraceMeta data-slot="compaction-figures" title={figures}>
             <span className="max-sm:hidden">{figures}</span>

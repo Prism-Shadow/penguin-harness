@@ -18,9 +18,19 @@ import { useKitStrings } from "./kit-provider"
  * laid out at the dock's full size and uncovered, so nothing in it reflows mid-motion. The reader
  * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root.
  *
- * In a window narrower than 38rem a right dock lies over the main column instead of beside it, at
- * most as wide as the window, the way the sidebar becomes a sheet on a phone: beside it, the main
- * column would have no room. `AppShellBody` is the box it lies in.
+ * In a window narrower than 38rem a right dock lies over the main column instead of beside it, the
+ * way the sidebar becomes a sheet on a phone: beside it, the main column would have no room. It
+ * lies in its parent, never over the page: the kit makes the dock's parent its containing block
+ * (`position: relative`, at zero specificity, so a parent's own positioning wins) and caps the dock
+ * at the parent's width. In an `AppShell` that box is `AppShellBody`.
+ *
+ * Inside, everything keeps one gutter, `--dock-gutter` (`--spacing(3)`): a `DockSubBar` pads to
+ * it, and a panel's body pads to it too (`px-(--dock-gutter)`), so switching tabs moves no text
+ * sideways. An icon button at either end of a bar pulls out by its own inset, so its glyph, not
+ * its box, sits on the gutter.
+ *
+ * Bar actions, in the header and in every sub-bar, are one size: ghost `icon-sm` buttons (a 16px
+ * glyph at the stock spacing unit). `DockClose` defaults to it.
  */
 type DockSide = "bottom" | "right"
 
@@ -79,7 +89,7 @@ function Dock({
             opens from, so its content is uncovered rather than reflowed. */}
         <div
           data-slot="dock-inner"
-          className="pk-dock-inner flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size) max-[38rem]:in-data-[side=right]:max-w-[100vw]"
+          className="pk-dock-inner flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size)"
         >
           {children}
         </div>
@@ -254,7 +264,10 @@ function DockTab({
   )
 }
 
-/** The cluster at the header's end: add, fullscreen, hide. Small ghost icon buttons. */
+/**
+ * The cluster at the header's end: add, fullscreen, hide. Ghost `icon-sm` buttons, the size of
+ * every bar action in the dock (a sub-bar's included), so neighbouring glyphs read as one set.
+ */
 function DockActions({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -271,6 +284,10 @@ function DockActions({ className, ...props }: React.ComponentProps<"div">) {
  * hairline, so the bars of two panes side by side end on one line. `size="sm"` is a 36px strip,
  * the height of a bottom dock's header, for a panel whose bar has no neighbour to line up with.
  * Put it first in a DockContent laid out as a column, or between the header and the content.
+ *
+ * It pads to the dock's gutter (`--dock-gutter`), the edge every panel body uses too. Its actions
+ * are ghost `icon-sm` buttons, as in the header; one at either end pulls out by its inset so the
+ * glyph lines up with the text under it.
  */
 function DockSubBar({
   className,
@@ -305,12 +322,15 @@ function DockContent({ className, keepMounted = true, ...props }: TabsPrimitive.
   )
 }
 
-/** Hides the dock (`onOpenChange(false)`): a ghost icon button with a close glyph by default. */
+/**
+ * Hides the dock (`onOpenChange(false)`): a ghost `icon-sm` button with a close glyph by default,
+ * the size of every bar action in the dock.
+ */
 function DockClose({
   onClick,
   children,
   variant = "ghost",
-  size = "icon-xs",
+  size = "icon-sm",
   ...props
 }: React.ComponentProps<typeof Button>) {
   const t = useKitStrings()

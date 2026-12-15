@@ -1,6 +1,7 @@
 import {
   Button,
   Sheet,
+  SheetBody,
   SheetClose,
   SheetContent,
   SheetFooter,
@@ -50,13 +51,13 @@ export default function SheetSide() {
             <SheetHeader>
               <SheetTitle>Sessions</SheetTitle>
             </SheetHeader>
-            <div className="no-scrollbar overflow-y-auto px-4">
+            <SheetBody>
               {sessions.map((session) => (
                 <p key={session} className="mb-2 leading-relaxed">
                   {session}
                 </p>
               ))}
-            </div>
+            </SheetBody>
             <SheetFooter>
               <SheetClose render={<Button variant="outline" />}>
                 Close

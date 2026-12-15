@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { splitTail, Truncate } from "../src/components/truncate"
+import { middleCut, splitTail, Truncate } from "../src/components/truncate"
 
 // A middle cut keeps what tells two items apart: the last path segment, or the end of an ID.
 describe("splitTail", () => {
@@ -23,7 +23,7 @@ describe("Truncate", () => {
   it("keeps the whole text in the DOM and adds no title before it is measured", () => {
     const html = renderToStaticMarkup(<Truncate position="middle">packages/kit/src/button.tsx</Truncate>)
     expect(html).toContain(">packages/kit/src</span>")
-    expect(html).toContain(">/button.tsx</span>")
+    expect(html).toContain(">/button.tsx</bdi>")
     expect(html).not.toContain("title=")
   })
   it("cuts at the end by default, in one part", () => {
@@ -33,5 +33,33 @@ describe("Truncate", () => {
   })
   it("keeps a caller's title", () => {
     expect(renderToStaticMarkup(<Truncate title="Full">Short</Truncate>)).toContain('title="Full"')
+  })
+})
+
+// d2 K1-02: at every width a middle cut shows the whole text, or an ellipsis and the end of the
+// text: never a head letter without its ellipsis, never a tail cut at its end.
+describe("middleCut", () => {
+  // 'src/auth/refresh.test.ts': head 'src/auth' 56px, tail '/refresh.test.ts' 125px, the first
+  // three head characters 21px, the ellipsis 8px (13px mono).
+  const parts = { head: 56, tail: 125, minHead: 21 + 8, dots: 8 }
+  it("walks the four states from full width down to 0", () => {
+    const seen: string[] = []
+    for (let room = 181; room >= 0; room--) {
+      const mode = middleCut(room, parts)
+      if (seen.at(-1) !== mode) seen.push(mode)
+      if (mode === "none") expect(room).toBeGreaterThanOrEqual(180.5)
+      if (mode === "head") expect(room - parts.tail).toBeGreaterThanOrEqual(parts.minHead)
+      if (mode === "collapsed") {
+        expect(room - parts.tail).toBeLessThan(parts.minHead)
+        expect(room - parts.tail).toBeGreaterThanOrEqual(parts.dots)
+      }
+      if (mode === "tail") expect(room - parts.tail).toBeLessThan(parts.dots)
+    }
+    expect(seen).toEqual(["none", "head", "collapsed", "tail"])
+  })
+  it("never cuts the head below its first characters plus the ellipsis", () => {
+    expect(middleCut(125 + 28, parts)).toBe("collapsed")
+    expect(middleCut(125 + 29, parts)).toBe("head")
+    expect(middleCut(125 + 7, parts)).toBe("tail")
   })
 })

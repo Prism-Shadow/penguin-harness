@@ -53,8 +53,9 @@ describe("Dock in a narrow window", () => {
     expect(root).toContain("max-[38rem]:data-[side=right]:absolute")
     expect(root).toContain("max-[38rem]:data-[side=right]:end-0")
     expect(root).toContain("max-[38rem]:data-[side=right]:max-w-full")
+    // Capped at its parent's width, not the window's: the parent is its containing block.
     const inner = html.match(/<div[^>]*data-slot="dock-inner"[^>]*>/)?.[0] ?? ""
-    expect(inner).toContain("max-[38rem]:in-data-[side=right]:max-w-[100vw]")
+    expect(inner).not.toContain("100vw")
   })
 })
 

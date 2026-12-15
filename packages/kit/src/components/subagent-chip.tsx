@@ -76,7 +76,12 @@ function SubagentChip({
   })
 }
 
-/** The agent's mark: an Avatar, an emoji or an icon. Decorative; the name carries it. */
+/**
+ * The agent's mark: its `<AgentAvatar id={…} size="sm" />` (the generated penguin, or its
+ * picture), drawn at 20px on a rounded square. A Lucide glyph belongs here only for a row that is
+ * not an agent (a tool, a step); never a letter taken from the name. Decorative; the name carries
+ * it.
+ */
 function SubagentChipAvatar({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span

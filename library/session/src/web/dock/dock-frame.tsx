@@ -410,7 +410,9 @@ export function DockFrame({
           style={boxStyle}
           className={
             lifted
-              ? "fixed flex flex-col overflow-hidden bg-background"
+              ? // Its own layer above the window's content: a stuck chat head or a floating
+                // control is positioned too, and with no z-index the lifted box would paint under it.
+                "fixed z-dock flex flex-col overflow-hidden bg-background"
               : "flex min-h-0 flex-1 flex-col overflow-hidden"
           }
         >

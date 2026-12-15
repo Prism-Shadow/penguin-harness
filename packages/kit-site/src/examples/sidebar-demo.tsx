@@ -415,7 +415,7 @@ export default function AppSidebar({
       {/* The page beside the sidebar, as in ui.shadcn.com's blocks: on a phone the sidebar is a
           sheet behind the trigger, and this is what fills the preview. */}
       <SidebarInset>
-        <header className="flex h-16 shrink-0 items-center gap-2 px-4">
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1">
             <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
           </SidebarTrigger>
@@ -432,7 +432,7 @@ export default function AppSidebar({
             </BreadcrumbList>
           </Breadcrumb>
         </header>
-        <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+        <div className="flex flex-1 flex-col gap-4 p-4">
           <div className="grid auto-rows-min gap-4 md:grid-cols-3">
             <div className="bg-muted/50 aspect-video rounded-xl" />
             <div className="bg-muted/50 aspect-video rounded-xl" />

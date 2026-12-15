@@ -7,6 +7,7 @@ import {
   clampValue,
   dateValue,
   formatDate,
+  formatDateRange,
   formatTime,
   hourCycleOf,
   intlLocale,
@@ -50,6 +51,11 @@ interface DatePickerBase {
   onOpenChange?: (open: boolean) => void
   /** Where the popover opens against the trigger. */
   align?: "start" | "center" | "end"
+  /**
+   * `default` is the form field (an Input's height and type); `sm` is the toolbar size, the
+   * height, radius and 13px medium text of a sm SelectTrigger beside it.
+   */
+  size?: "default" | "sm"
   "aria-label"?: string
   "aria-labelledby"?: string
   "aria-describedby"?: string
@@ -125,6 +131,7 @@ function DatePicker(props: DatePickerProps) {
     defaultOpen = false,
     onOpenChange,
     align = "start",
+    size = "default",
     "aria-label": ariaLabel,
     "aria-labelledby": ariaLabelledBy,
     "aria-describedby": ariaDescribedBy,
@@ -164,7 +171,7 @@ function DatePicker(props: DatePickerProps) {
   } else {
     const from = parseDate(range.from)
     const to = parseDate(range.to)
-    if (from && to) shown = `${formatDate(from, locale)} – ${formatDate(to, locale)}`
+    if (from && to) shown = formatDateRange(from, to, locale)
   }
   const empty = shown === ""
   const fallback = {
@@ -183,6 +190,7 @@ function DatePicker(props: DatePickerProps) {
       <div
         data-slot="date-picker"
         data-mode={mode}
+        data-size={size}
         data-empty={empty || undefined}
         className={cn("pk-date-picker relative flex w-full min-w-0 items-center", className)}
       >
@@ -190,6 +198,7 @@ function DatePicker(props: DatePickerProps) {
           render={
             <Button
               variant="outline"
+              size={size}
               id={id}
               disabled={disabled}
               aria-label={ariaLabel}
@@ -199,6 +208,7 @@ function DatePicker(props: DatePickerProps) {
             />
           }
           data-slot="date-picker-trigger"
+          data-size={size}
           data-empty={empty || undefined}
           data-clearable={canClear || undefined}
           className="pk-date-picker-trigger w-full min-w-0 justify-start text-left"
@@ -348,10 +358,18 @@ function RangePanel({
   const complete = draft?.from && draft.to
   return (
     <>
+      {/* Both ends picked: one span with the shared year and month written once, as on the
+          trigger. While an end is missing, two slots with the missing one named. */}
       <div data-slot="date-picker-headline" className="pk-date-picker-headline flex flex-wrap items-baseline">
-        <span data-empty={!draft?.from || undefined}>{draft?.from ? formatDate(draft.from, locale) : t.startDate}</span>
-        <span aria-hidden>–</span>
-        <span data-empty={!draft?.to || undefined}>{draft?.to ? formatDate(draft.to, locale) : t.endDate}</span>
+        {draft?.from && draft.to ? (
+          <span>{formatDateRange(draft.from, draft.to, locale)}</span>
+        ) : (
+          <>
+            <span data-empty={!draft?.from || undefined}>{draft?.from ? formatDate(draft.from, locale) : t.startDate}</span>
+            <span aria-hidden>–</span>
+            <span data-empty={!draft?.to || undefined}>{draft?.to ? formatDate(draft.to, locale) : t.endDate}</span>
+          </>
+        )}
       </div>
       <Calendar
         mode="range"

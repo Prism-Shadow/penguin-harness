@@ -56,11 +56,13 @@ Dialog
 
 `DialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
 
-`DialogBody` is optional. Put everything between the header and the footer in it when the content can be taller than the window. The body is then the one part that scrolls, and the header and the footer stay in place.
+Use a `DialogBody` for any dialog with more than about four fields, or with anything that can grow: a list, an expanding section, a fetched result. Put everything between the header and the footer in it. The body is then the one part that scrolls, and the header and the footer stay in place.
 
-The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls.
+The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls, but the header, the footer and the close button still stay on screen: they stick to the top and the bottom while the fields scroll between them.
 
-A dialog opened from inside another dialog draws no second scrim. The parent dims instead, so only the child reads as active. The parent’s brightness is `--dialog-nested-dim`, 0.9 in light mode and 0.55 in dark mode.
+A dialog opened over another dialog draws no second scrim. The parent dims instead, so only the child reads as active.
+
+The parent’s brightness is `--dialog-nested-dim`, 0.9 in light mode and 0.55 in dark mode. This holds whether the child is rendered inside the parent or elsewhere in the tree, such as an unsaved-changes prompt mounted once at the app root.
 
 ## Alert Dialog
 
@@ -134,7 +136,7 @@ An alert dialog opened from inside a dialog draws no second scrim. The dialog un
 
 A panel that slides in from an edge, for detail or settings beside the page.
 
-- Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`
+- Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetBody`, `SheetFooter`, `SheetTitle`, `SheetDescription`
 - Base UI: https://base-ui.com/react/components/dialog
 - Full page, every example's source inline: `/docs/components/sheet.md` on the kit site
 
@@ -143,6 +145,7 @@ A panel that slides in from an edge, for detail or settings beside the page.
 ```tsx
 import {
   Sheet,
+  SheetBody,
   SheetClose,
   SheetContent,
   SheetDescription,
@@ -176,10 +179,15 @@ Sheet
     ├── SheetHeader
     │   ├── SheetTitle
     │   └── SheetDescription
+    ├── SheetBody
     └── SheetFooter
 ```
 
 A sheet is docked to its edge: flush with it, square, with a hairline on the side that meets the page and a shadow that falls toward the page.
+
+Put the content between the header and the footer in a `SheetBody` when it can be taller than the sheet. It is then the one part that scrolls: the header and the footer stay, the edge it can scroll toward fades, and keyboard users can tab to it and scroll.
+
+In a left or right sheet the footer stacks its actions at the sheet’s width. A top or bottom sheet spans the window, so its actions sit in a row at the trailing edge at their own width.
 
 A dialog opened from inside a sheet draws no second scrim. The sheet dims instead (`--dialog-nested-dim`), so only the dialog reads as active.
 
@@ -209,7 +217,7 @@ export function Rename() {
 
 A panel that slides in from an edge of the screen and swipes away.
 
-- Exports: `Drawer`, `DrawerPortal`, `DrawerOverlay`, `DrawerSwipeHandle`, `DrawerTrigger`, `DrawerClose`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`
+- Exports: `Drawer`, `DrawerPortal`, `DrawerOverlay`, `DrawerSwipeHandle`, `DrawerTrigger`, `DrawerClose`, `DrawerContent`, `DrawerHeader`, `DrawerBody`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`
 - Base UI: https://base-ui.com/react/components/drawer
 - Full page, every example's source inline: `/docs/components/drawer.md` on the kit site
 
@@ -218,6 +226,7 @@ A panel that slides in from an edge of the screen and swipes away.
 ```tsx
 import {
   Drawer,
+  DrawerBody,
   DrawerClose,
   DrawerContent,
   DrawerDescription,
@@ -237,7 +246,7 @@ import {
       <DrawerTitle>Daily budget</DrawerTitle>
       <DrawerDescription>Sessions in this Project stop at the limit.</DrawerDescription>
     </DrawerHeader>
-    <div className="p-4">{/* Content here */}</div>
+    <DrawerBody>{/* Content here */}</DrawerBody>
     <DrawerFooter>
       <Button>Save</Button>
       <DrawerClose render={<Button variant="outline" />}>Cancel</DrawerClose>
@@ -257,6 +266,7 @@ Drawer
     ├── DrawerHeader
     │   ├── DrawerTitle
     │   └── DrawerDescription
+    ├── DrawerBody
     └── DrawerFooter
 ```
 

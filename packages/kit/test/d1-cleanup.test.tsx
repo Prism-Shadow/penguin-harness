@@ -77,8 +77,12 @@ describe("Fold", () => {
 
 describe("Trace", () => {
   it("keeps the chevron's column on a row with nothing to open", () => {
-    // The chevron is a 4-unit mark after a 2-unit gap.
-    expect(applied(".pk-trace-collapsible-trigger[data-static]")).toContain("pe-6")
+    // The chevron is a 4-unit mark after a 2-unit gap. Only where a sibling row opens (d2 K1-05):
+    // in a list where no row opens there is no column to keep.
+    const at = css.indexOf("\n  :is(.pk-trace, .pk-trace-collapsible-content-inner):has(.pk-trace-collapsible-trigger:not([data-static])) .pk-trace-collapsible-trigger[data-static],\n")
+    expect(at).toBeGreaterThan(0)
+    expect(css.slice(at, css.indexOf("\n  }", at))).toContain("@apply pe-6;")
+    expect(css).not.toContain("\n  .pk-trace-collapsible-trigger[data-static] {\n")
     expect(applied(".pk-trace-icon")).toContain("size-4")
     expect(applied(".pk-trace-collapsible-trigger")).toContain("gap-2")
   })

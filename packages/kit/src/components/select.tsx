@@ -91,7 +91,8 @@ function SelectContent({
             most of it in the first 50ms) both ways, so the trigger's value and the selected
             item are not both visible through each other for long. Base UI lines the item's text up with the
             trigger's value: 1px of popup padding matches the trigger's border, so the popup's
-            edge covers the trigger's instead of leaving a 1px sliver beside it. */}
+            edge covers the trigger's instead of leaving a 1px sliver beside it. The List is
+            the scroller; its scroll padding (MARK: Select) keeps options clear of the arrows. */}
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
@@ -169,7 +170,7 @@ function SelectScrollUpButton({
   return (
     <SelectPrimitive.ScrollUpArrow
       data-slot="select-scroll-up-button"
-      className={cn("pk-select-scroll-up-button top-0 w-full", className)}
+      className={cn("pk-select-scroll-up-button inset-x-0 top-0", className)}
       {...props}
     >
       <ChevronUpIcon />
@@ -184,7 +185,7 @@ function SelectScrollDownButton({
   return (
     <SelectPrimitive.ScrollDownArrow
       data-slot="select-scroll-down-button"
-      className={cn("pk-select-scroll-down-button bottom-0 w-full", className)}
+      className={cn("pk-select-scroll-down-button inset-x-0 bottom-0", className)}
       {...props}
     >
       <ChevronDownIcon />

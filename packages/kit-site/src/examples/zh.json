@@ -2615,5 +2615,12 @@
  "1.2M": "1.2M",
  "860K": "860K",
  "310K": "310K",
- "Cached input is billed at a tenth of the input rate.": "缓存命中的输入按输入单价的十分之一计费。"
+ "Cached input is billed at a tenth of the input rate.": "缓存命中的输入按输入单价的十分之一计费。",
+ "Add a machine": "添加机器",
+ "Sessions can run on it once it is connected.": "连接后，会话就可以在这台机器上运行。",
+ "From SSH config": "从 SSH 配置选择",
+ "Enter by hand": "手动填写",
+ "Build box": "构建机",
+ "Note": "备注",
+ "What runs on this machine": "这台机器上运行什么"
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { CheckIcon } from "lucide-react"
 import * as React from "react"
 import ReactMarkdown, { type Components, type ExtraProps, type Options } from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -375,23 +376,49 @@ function MarkdownListItem({ node, children, ...props }: React.ComponentProps<"li
   const after = useTrailer(node, true)
   return (
     <li {...props}>
-      {children}
+      {taskText(children)}
       {after}
     </li>
   )
 }
 
 /**
- * A GFM task's checkbox. A disabled box with no label reads as "checkbox, checked, dimmed", so the
- * box is hidden from screen readers and the item starts with its state in words ("Done:").
+ * A task item's text without the space Markdown leaves after `[ ]`: the box keeps its own 8px to
+ * the text, which the space would widen by a quarter em.
+ */
+function taskText(children: React.ReactNode) {
+  if (!Array.isArray(children)) return children
+  const at = children.findIndex(
+    (child) => React.isValidElement(child) && (child.props as { type?: string }).type === "checkbox"
+  )
+  const next = children[at + 1]
+  if (at < 0 || typeof next !== "string") return children
+  const out = [...children]
+  out[at + 1] = next.replace(/^\s+/, "")
+  return out
+}
+
+/**
+ * A GFM task's checkbox, drawn with the Checkbox look but not a control: the reader cannot tick it,
+ * and the browser's disabled box would read as dimmed (and alike in both states in dark). The box
+ * is hidden from screen readers and the item starts with its state in words ("Done:").
  */
 function MarkdownInput({ node: _node, type, checked, ...props }: React.ComponentProps<"input"> & ExtraProps) {
   const t = useKitStrings()
   if (type !== "checkbox") return <input type={type} checked={checked} {...props} />
   return (
     <>
-      <input type="checkbox" checked={checked} aria-hidden tabIndex={-1} {...props} />
-      <span className="sr-only">{checked ? t.taskDone : t.taskToDo}</span>
+      <span
+        aria-hidden
+        data-slot="markdown-task-box"
+        data-checked={checked || undefined}
+        className="pk-markdown-task-box"
+      >
+        {checked ? <CheckIcon /> : null}
+      </span>
+      {/* The space Markdown left after the box is moved in here (taskText), where it is read but
+          takes no room. */}
+      <span className="sr-only">{`${checked ? t.taskDone : t.taskToDo} `}</span>
     </>
   )
 }

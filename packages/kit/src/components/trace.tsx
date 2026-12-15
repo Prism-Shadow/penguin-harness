@@ -42,7 +42,7 @@ function TraceLine({
       data-slot="trace-line"
       data-status={status}
       className={cn(
-        "pk-trace-line flex w-full min-w-0 items-center text-muted-foreground transition-colors in-[a]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:*:data-[slot=trace-icon]:text-destructive data-[status=pending]:*:data-[slot=trace-icon]:opacity-60 data-[status=running]:*:data-[slot=trace-title]:shimmer",
+        "pk-trace-line flex w-full min-w-0 text-muted-foreground transition-colors in-[a]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:*:data-[slot=trace-icon]:text-destructive data-[status=pending]:*:data-[slot=trace-icon]:opacity-60 data-[status=running]:*:data-[slot=trace-title]:shimmer",
         className
       )}
       {...props}
@@ -82,20 +82,17 @@ function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) 
 
 /**
  * What the row acted on, after the title: a path, a command, a query, or a short description.
- * It takes the row's free space and is the part that gives way. `code` sets it in the code face
- * (a path, a command, an ID) and cuts it in the middle, so the file name at its end survives;
- * otherwise it is cut at the end. `position` overrides where the cut goes. The full text is the
- * title while it is cut. Pass a plain string to get the cut; other children are cut at the end.
+ * It takes the row's free space and is the part that gives way. `code` sets it in the code face.
+ * A code target with no space (a path, an ID) is cut in the middle, so the file name at its end
+ * survives (`src/…/refresh.ts`, `…/refresh.ts` when room is short); a command (it has a space)
+ * and any other target are cut at the end, so the command reads in order (`curl -T .env pas…`).
+ * `position` overrides where the cut goes. The full text is the title while it is cut. Pass a
+ * plain string to get the cut; other children are cut at the end.
  */
-/**
- * How many characters a middle cut keeps at the end of a target: the last path segment
- * (`…/field.tsx`), or for a command with no path its last word (`… --frozen-lockfile`).
- */
+/** How many characters a middle cut keeps at the end of a target: its last path segment. */
 function targetTail(text: string) {
   const slash = Math.max(text.lastIndexOf("/", text.length - 2), text.lastIndexOf("\\", text.length - 2))
-  const space = text.lastIndexOf(" ", text.length - 2)
-  const at = slash > 0 ? slash : space
-  return at > 0 ? text.length - at : undefined
+  return slash > 0 ? text.length - slash : undefined
 }
 
 function TraceTarget({
@@ -117,7 +114,7 @@ function TraceTarget({
       {...props}
     >
       {typeof children === "string" ? (
-        <Truncate position={position ?? (code ? "middle" : "end")} tail={targetTail(children)} title={title}>
+        <Truncate position={position ?? (code && !/\s/.test(children.trim()) ? "middle" : "end")} tail={targetTail(children)} title={title}>
           {children}
         </Truncate>
       ) : (

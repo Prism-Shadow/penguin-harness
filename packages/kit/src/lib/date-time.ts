@@ -70,6 +70,26 @@ export function formatDate(date: Date, locale: string) {
   return date.toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" })
 }
 
+/**
+ * A span of days with the parts both ends share written once: "Jun 24 – 30, 2026",
+ * "Jun 30 – Jul 7, 2026", "2026年6月24日至30日", "2026年6月30日至7月7日". One day reads as
+ * `formatDate`. Chinese is composed here: ICU's zh interval format writes both ends in full
+ * ("2026/6/24 – 2026/6/30").
+ */
+export function formatDateRange(from: Date, to: Date, locale: string) {
+  const [y1, m1, d1] = [from.getFullYear(), from.getMonth() + 1, from.getDate()]
+  const [y2, m2, d2] = [to.getFullYear(), to.getMonth() + 1, to.getDate()]
+  if (y1 === y2 && m1 === m2 && d1 === d2) return formatDate(from, locale)
+  if (locale.startsWith("zh")) {
+    const end = y1 !== y2 ? `${y2}年${m2}月${d2}日` : m1 !== m2 ? `${m2}月${d2}日` : `${d2}日`
+    return `${y1}年${m1}月${d1}日至${end}`
+  }
+  const format = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" })
+  return typeof format.formatRange === "function"
+    ? format.formatRange(from, to)
+    : `${formatDate(from, locale)} – ${formatDate(to, locale)}`
+}
+
 export function formatTime({ hour, minute }: ClockTime, locale: string, cycle: HourCycle) {
   return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(locale, {
     hour: "numeric",

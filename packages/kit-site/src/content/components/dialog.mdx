@@ -63,11 +63,19 @@ Dialog
 
 `DialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
 
-`DialogBody` is optional. Put everything between the header and the footer in it when the content can be taller than the window. The body is then the one part that scrolls, and the header and the footer stay in place.
+Use a `DialogBody` for any dialog with more than about four fields, or with anything that can grow: a list, an expanding section, a fetched result. Put everything between the header and the footer in it. The body is then the one part that scrolls, and the header and the footer stay in place.
 
-The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls.
+The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls, but the header, the footer and the close button still stay on screen: they stick to the top and the bottom while the fields scroll between them.
 
-A dialog opened from inside another dialog draws no second scrim. The parent dims instead, so only the child reads as active. The parent’s brightness is `--dialog-nested-dim`, 0.9 in light mode and 0.55 in dark mode.
+A dialog opened over another dialog draws no second scrim. The parent dims instead, so only the child reads as active.
+
+The parent’s brightness is `--dialog-nested-dim`, 0.9 in light mode and 0.55 in dark mode. This holds whether the child is rendered inside the parent or elsewhere in the tree, such as an unsaved-changes prompt mounted once at the app root.
+
+## Top Placement
+
+A dialog is centred, so when its height changes, its top edge moves by half the change. With tabs or a segmented control whose panels differ in height, that moves the tab strip away from the pointer. `placement="top"` pins the top edge 12% of the viewport down instead, so only the bottom edge moves.
+
+<ComponentPreview name="dialog-top-placement" />
 
 ## Initial Focus
 

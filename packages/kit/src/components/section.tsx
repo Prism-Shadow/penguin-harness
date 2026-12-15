@@ -19,16 +19,17 @@ function Section({ className, ...props }: React.ComponentProps<"section">) {
 }
 
 /**
- * The title row and its rule: the title and description at the start, a SectionAction at the end.
- * On a phone the action moves under the title, so a pair of buttons never squeezes the title into
- * breaking inside its words.
+ * The title row and its rule: the title and description at the start, a SectionAction at the end of
+ * the title's line. It lays out by its own width, not the viewport's: when the title and the action
+ * do not fit on one line, the action moves under the title, so a pair of buttons never squeezes the
+ * title into breaking inside its words.
  */
 function SectionHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="section-header"
       className={cn(
-        "pk-section-header grid grid-cols-[minmax(0,1fr)] items-center *:min-w-0 has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)_auto] max-sm:has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)]",
+        "pk-section-header flex flex-wrap items-center",
         className
       )}
       {...props}
@@ -46,7 +47,7 @@ function SectionTitle({ className, render, ...props }: useRender.ComponentProps<
     props: mergeProps<"h2">(
       {
         className: cn(
-          "pk-section-title pk-font-heading col-start-1 flex min-w-0 flex-wrap items-center",
+          "pk-section-title pk-font-heading flex flex-wrap items-center",
           className
         ),
       },
@@ -61,7 +62,7 @@ function SectionDescription({ className, ...props }: React.ComponentProps<"p">) 
   return (
     <p
       data-slot="section-description"
-      className={cn("pk-section-description col-start-1", className)}
+      className={cn("pk-section-description", className)}
       {...props}
     />
   )
@@ -73,7 +74,7 @@ function SectionAction({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="section-action"
       className={cn(
-        "pk-section-action col-start-2 row-span-2 row-start-1 flex flex-wrap items-center justify-self-end max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-1.5 max-sm:justify-self-start",
+        "pk-section-action flex flex-wrap items-center",
         className
       )}
       {...props}

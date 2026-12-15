@@ -5,6 +5,7 @@ import { loadHighlighter } from "../lib/highlighter"
 import { diffTexts, parsePatch, splitRows, type DiffLine, type DiffModel } from "../lib/diff"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { useScrollFocusable } from "../lib/scroll"
+import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -93,19 +94,19 @@ function DiffHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 /** The file's path or a label. It truncates, with the full text as a title. */
-function DiffTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
+function DiffTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+  const path = usePathTitle(children)
   const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)
   return (
     <div
       ref={composedRef}
       data-slot="diff-title"
-      className={cn(
-        "pk-diff-title min-w-0 truncate [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle",
-        className
-      )}
+      className={cn("pk-diff-title min-w-0 truncate [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle", path.path && pathTitleRow, className)}
       {...props}
-    />
+    >
+      {path.children}
+    </div>
   )
 }
 
@@ -256,16 +257,49 @@ function Sign({ kind }: { kind: DiffLine["kind"] | "empty" }) {
   )
 }
 
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect
+
+/**
+ * Whether a split view would not fit its box: each side needs at least 14rem plus its gutters. It
+ * measures the split layout while it shows, and keeps the width that layout needed, so the view
+ * goes back to split once the box is that wide again.
+ */
+function useSplitFits(ref: React.RefObject<HTMLDivElement | null>, split: boolean) {
+  const [narrow, setNarrow] = React.useState(false)
+  const need = React.useRef(0)
+  const narrowRef = React.useRef(narrow)
+  narrowRef.current = narrow
+  useIsomorphicLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !split) return
+    const check = () => {
+      if (!narrowRef.current) {
+        if (el.scrollWidth > el.clientWidth + 1) {
+          need.current = el.scrollWidth
+          setNarrow(true)
+        }
+      } else if (el.clientWidth >= need.current) setNarrow(false)
+    }
+    check()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(check)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, split, narrow])
+  return split && !narrow
+}
+
 /**
  * The lines. `view="unified"` interleaves removed and added lines in one column; `view="split"`
  * puts the old file on the left and the new on the right, and wraps long lines so both fit. Each side
- * keeps at least 14rem; in a narrower container the two scroll sideways instead of wrapping every
- * few characters.
+ * keeps at least 14rem: in a box too narrow for two such columns (a phone, a narrow dock) a split
+ * view shows as unified, wrapped, and `data-view` says which one shows.
  */
 function DiffContent({
   className,
   view = "unified",
   wrap = false,
+  ref,
   ...props
 }: React.ComponentProps<"div"> & {
   view?: "unified" | "split"
@@ -276,7 +310,9 @@ function DiffContent({
   const { model, language, totals } = useDiff()
   const tokens = useSideTokens(model, language)
   const scrollRef = useScrollFocusable<HTMLDivElement>()
+  const composedRef = useComposedRefs(scrollRef, ref)
   const wraps = wrap || view === "split"
+  const split = useSplitFits(scrollRef, view === "split")
 
   const lineTokens = (line: DiffLine) =>
     tokens ? (line.kind === "del" ? tokens.old : tokens.new)[line.at] : undefined
@@ -317,7 +353,7 @@ function DiffContent({
   model.hunks.forEach((hunk, h) => {
     const separator = fold(h, h === 0 ? undefined : hunk.header)
     if (separator) rows.push(separator)
-    if (view === "split") {
+    if (split) {
       splitRows(hunk.lines).forEach((row, r) => {
         rows.push(
           <div key={`${h}-${r}`} data-slot="diff-row" className="pk-diff-row col-span-full grid grid-cols-subgrid">
@@ -364,9 +400,9 @@ function DiffContent({
 
   return (
     <div
-      ref={scrollRef}
+      ref={composedRef}
       data-slot="diff-content"
-      data-view={view}
+      data-view={split ? "split" : "unified"}
       data-wrap={wraps || undefined}
       dir="ltr"
       className={cn(
@@ -384,7 +420,7 @@ function DiffContent({
           data-slot="diff-lines"
           className={cn(
             "pk-diff-lines grid",
-            view === "split"
+            split
               ? "grid-cols-[auto_auto_minmax(14rem,1fr)_auto_auto_minmax(14rem,1fr)]"
               : wraps
                 ? "grid-cols-[auto_auto_auto_minmax(0,1fr)]"

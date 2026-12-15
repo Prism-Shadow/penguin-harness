@@ -148,11 +148,11 @@ function Calendar({
         ),
         week: cn("mt-2 flex w-full", defaultClassNames.week),
         week_number_header: cn(
-          "w-(--cell-size) select-none",
+          "w-(--cell-size) font-normal select-none",
           defaultClassNames.week_number_header
         ),
         week_number: cn(
-          "text-[0.8rem] text-muted-foreground select-none",
+          "font-normal text-muted-foreground select-none",
           defaultClassNames.week_number
         ),
         day: cn(
@@ -221,8 +221,10 @@ function Calendar({
         WeekNumber: ({ children, week: _week, ...props }) => {
           // A row header, as react-day-picker's own: the `week` object is not an attribute.
           return (
+            // The digits are a quiet reference column: 12px regular, tabular, muted (a th is bold
+            // by default, so the cell resets the weight and the type sits on the inner box).
             <th scope="row" {...props}>
-              <div className="flex size-(--cell-size) items-center justify-center text-center">
+              <div className="flex size-(--cell-size) items-center justify-center text-center text-xs font-normal text-muted-foreground tabular-nums">
                 {children}
               </div>
             </th>

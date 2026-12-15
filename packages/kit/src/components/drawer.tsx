@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { useScrollFocusable } from "../lib/scroll"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 type DrawerContextProps = {
@@ -180,6 +182,24 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/**
+ * The part of a drawer between its header and its footer: 16px from each, and the one part that
+ * scrolls when the content is taller than the drawer. It fades the edge it can scroll toward, and
+ * while it overflows it is a tab stop, so the keyboard can scroll it.
+ */
+function DrawerBody({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const scrollRef = useScrollFocusable<HTMLDivElement>(props.tabIndex)
+  const composedRef = useComposedRefs(scrollRef, ref)
+  return (
+    <div
+      ref={composedRef}
+      data-slot="drawer-body"
+      className={cn("pk-drawer-body", className)}
+      {...props}
+    />
+  )
+}
+
 function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -225,6 +245,7 @@ export {
   DrawerClose,
   DrawerContent,
   DrawerHeader,
+  DrawerBody,
   DrawerFooter,
   DrawerTitle,
   DrawerDescription,

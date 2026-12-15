@@ -3,6 +3,7 @@
 @source inline("*:[img]:aspect-square");
 @source inline("*:[img]:object-cover");
 @source inline("*:[img]:w-full");
+@source inline("*:[svg]:shrink-0");
 @source inline("*:data-[slot=attachment]:flex-none");
 @source inline("*:data-[slot=attachment]:snap-start");
 @source inline("*:data-[slot=avatar]:ring-2");
@@ -50,7 +51,6 @@
 @source inline("@md/field-group:*:data-[slot=field-label]:flex-auto");
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
-@source inline("@md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:appearance-none");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
@@ -97,6 +97,7 @@
 @source inline("[&_.recharts-sector[stroke='#fff']]:stroke-transparent");
 @source inline("[&_.recharts-sector]:outline-hidden");
 @source inline("[&_.recharts-surface]:outline-hidden");
+@source inline("[&_[class*='recharts-zIndex-layer']]:outline-hidden");
 @source inline("[&_a]:hover:text-foreground");
 @source inline("[&_a]:underline");
 @source inline("[&_a]:underline-offset-3");
@@ -224,7 +225,6 @@
 @source inline("bottom-0");
 @source inline("bottom-3");
 @source inline("box-border");
-@source inline("col-span-2");
 @source inline("col-span-3");
 @source inline("col-span-full");
 @source inline("col-start-1");
@@ -585,7 +585,6 @@
 @source inline("h-max");
 @source inline("h-px");
 @source inline("h-svh");
-@source inline("has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px");
 @source inline("has-[>[data-slot=field]]:flex-col");
 @source inline("has-[>[data-slot=field]]:w-full");
 @source inline("has-[>[data-slot=select-group]]:p-0");
@@ -595,7 +594,6 @@
 @source inline("has-aria-expanded:bg-muted/50");
 @source inline("has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto]");
 @source inline("has-data-[slot=card-description]:grid-rows-[auto_auto]");
-@source inline("has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)_auto]");
 @source inline("has-data-[variant=inset]:bg-sidebar");
 @source inline("has-disabled:cursor-not-allowed");
 @source inline("has-disabled:opacity-50");
@@ -638,7 +636,6 @@
 @source inline("inline-flex");
 @source inline("inline-grid");
 @source inline("inset-0");
-@source inline("inset-s-1/2");
 @source inline("inset-x-0");
 @source inline("inset-x-4");
 @source inline("inset-y-0");
@@ -656,11 +653,7 @@
 @source inline("justify-self-end");
 @source inline("justify-self-start");
 @source inline("justify-start");
-@source inline("last:block");
-@source inline("last:min-w-0");
 @source inline("last:mt-0");
-@source inline("last:shrink");
-@source inline("last:truncate");
 @source inline("leading-none");
 @source inline("leading-normal");
 @source inline("leading-relaxed");
@@ -682,18 +675,11 @@
 @source inline("max-[38rem]:data-[side=right]:inset-y-0");
 @source inline("max-[38rem]:data-[side=right]:max-w-full");
 @source inline("max-[38rem]:data-[side=right]:z-20");
-@source inline("max-[38rem]:in-data-[side=right]:max-w-[100vw]");
 @source inline("max-h-(--available-height)");
 @source inline("max-h-(--drawer-content-max-height,none)");
 @source inline("max-h-72");
-@source inline("max-sm:col-start-1");
-@source inline("max-sm:has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)]");
 @source inline("max-sm:hidden");
-@source inline("max-sm:justify-self-start");
 @source inline("max-sm:min-h-11");
-@source inline("max-sm:mt-1.5");
-@source inline("max-sm:row-span-1");
-@source inline("max-sm:row-start-auto");
 @source inline("max-w-(--available-width)");
 @source inline("max-w-(--frimousse-viewport-width)");
 @source inline("max-w-(--skeleton-width)");
@@ -701,6 +687,7 @@
 @source inline("max-w-60");
 @source inline("max-w-[50cqw]");
 @source inline("max-w-[calc(100vw-2rem)]");
+@source inline("max-w-[min(20rem,90vw)]");
 @source inline("max-w-full");
 @source inline("max-w-max");
 @source inline("max-w-sm");
@@ -796,6 +783,7 @@
 @source inline("pt-3");
 @source inline("pt-4");
 @source inline("px-(--cell-size)");
+@source inline("px-(--dock-gutter)");
 @source inline("px-1");
 @source inline("px-2");
 @source inline("py-1");
@@ -811,6 +799,7 @@
 @source inline("ring-offset-background");
 @source inline("rotate-45");
 @source inline("rotate-90");
+@source inline("rounded");
 @source inline("rounded-(--cell-radius)");
 @source inline("rounded-[2px]");
 @source inline("rounded-[inherit]");
@@ -845,6 +834,7 @@
 @source inline("self-end");
 @source inline("self-start");
 @source inline("self-stretch");
+@source inline("shadow");
 @source inline("shadow-lg");
 @source inline("shadow-none");
 @source inline("shimmer");

@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 A chat scroll container that keeps the reader’s place while replies stream.
 
-- Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`
+- Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `MessageScrollerFloatingButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`
 - Types: `MessageScrollerFrameProps`
 - Full page, every example's source inline: `/docs/components/message-scroller.md` on the kit site
 
@@ -96,7 +96,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 | `MessageScrollerViewport` | The scrolling element. |
 | `MessageScrollerContent` | Holds the rows. |
 | `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a “load earlier” row. Wrap every child of the content in one. |
-| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. |
+| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. It floats at the scroller’s inline end with an opaque fill, so no text shows through it. |
 
 ## Message
 
@@ -403,6 +403,8 @@ import {
 ```
 
 The header reads name, target, figures: `ToolTitle` is the tool’s name in a word or two. `ToolTarget` is what the call acts on, such as a path, a command or a query; it takes the free space and is the part that truncates. `ToolMeta` holds the duration or a count at the row’s end.
+
+A path target is cut in the middle so its file name shows; a command is cut at the end so it reads in order. A row with nothing to open keeps the chevron’s column only when a sibling row opens; otherwise its figures end at the list’s edge.
 
 `ToolInput` shows an object of plain values as one row per key, and anything deeper as JSON in a code block labelled “Parameters” with a copy button. `ToolOutput` shows text or JSON in the same kind of block, labelled “Result”, or “Failed” for an error. A long block is capped at twelve lines and scrolls.
 

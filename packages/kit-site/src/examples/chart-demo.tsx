@@ -13,6 +13,7 @@ import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
+  formatTokenCount,
 } from "@prismshadow/penguin-kit"
 
 import { dailyTokensK } from "../blocks/demo-data"
@@ -71,11 +72,11 @@ export function ChartDemo() {
                 className="relative z-30 flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-left outline-none even:border-l focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[active=true]:bg-muted/50 sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
                 onClick={() => setActiveChart(chart)}
               >
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs whitespace-nowrap text-muted-foreground">
                   {chartConfig[chart].label}
                 </span>
                 <span className="text-lg leading-none font-bold sm:text-3xl">
-                  {`${(total[key as keyof typeof total] / 1_000_000).toFixed(1)}M`}
+                  {formatTokenCount(total[key as keyof typeof total])}
                 </span>
               </button>
             )
@@ -113,7 +114,7 @@ export function ChartDemo() {
             <ChartTooltip
               content={
                 <ChartTooltipContent
-                  className="w-[150px]"
+                  valueFormatter={(value) => formatTokenCount(Number(value))}
                   labelFormatter={(value) => {
                     return new Date(value).toLocaleDateString("en-US", {
                       month: "short",

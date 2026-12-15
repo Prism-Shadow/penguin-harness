@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:27ad9406ae19 */}
+{/* en: sha256:9dc737d19a4d */}
 
 
 <ComponentPreview
@@ -50,6 +50,8 @@ import {
 ```
 
 这一行依次是名称、目标和数字：`ToolTitle` 是工具的名称，一两个词。`ToolTarget` 是这次调用操作的对象，比如路径、命令或查询；它占用剩余空间，放不下时截断的是它。`ToolMeta` 在行尾放耗时或数量。
+
+路径目标从中间截断，保留文件名；命令从末尾截断，按顺序读得通。不能展开的行只在同列表里有能展开的行时才留出展开箭头那一列；否则它的数字一直排到列表的边缘。
 
 `ToolInput` 把值都是简单类型的对象显示为每个键一行，更深的结构则以 JSON 显示在标有「参数」并带复制按钮的代码块里。`ToolOutput` 把文字或 JSON 显示在同样的代码块里，标为「结果」，出错时标为「失败」。较长的代码块最多显示十二行，超出部分可滚动。
 
@@ -125,7 +127,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 ### 操作 \{#actions\}
 
-在 `ToolHeader` 里放一个 `ToolAction`，在这一行旁边加控件，比如给很慢的调用加「取消」。它位于这一行的按钮之外。被取消的调用状态为 `output-cancelled`；运行会跳过它继续。
+在 `ToolHeader` 里放一个 `ToolAction`，给这次调用加控件，比如给很慢的调用加「取消」。它在这一行下方单独占一行，位于这一行的按钮之外，所以耗时和展开箭头仍留在列表的那一列。被取消的调用状态为 `output-cancelled`；运行会跳过它继续。
 
 <ComponentPreview
   name="tool-action"
@@ -170,7 +172,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 ### ToolAction
 
-这一行后面的 `div`，位于按钮之外，最多占半行。在里面放「取消」或「重试」。
+这一行下方单独一行的 `div`，位于按钮之外，从标题的位置开始。在里面放「取消」或「重试」，按钮用 `size="xs"`。「后台」这类标记是事实而不是控件，放进 `ToolMeta`。
 
 ### ToolTitle, ToolTarget, ToolMeta, ToolDescription
 

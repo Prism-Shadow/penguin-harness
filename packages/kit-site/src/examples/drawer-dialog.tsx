@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
   Drawer,
+  DrawerBody,
   DrawerClose,
   DrawerContent,
   DrawerDescription,
@@ -62,8 +63,10 @@ export function DrawerDialogDemo() {
             Agents and teammates see this name when they pick where to run.
           </DrawerDescription>
         </DrawerHeader>
-        <MachineForm className="px-4" />
-        <DrawerFooter className="pt-2">
+        <DrawerBody>
+          <MachineForm />
+        </DrawerBody>
+        <DrawerFooter>
           <DrawerClose render={<Button variant="outline" />}>Cancel</DrawerClose>
         </DrawerFooter>
       </DrawerContent>

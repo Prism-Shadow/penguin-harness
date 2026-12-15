@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Drawer,
+  DrawerBody,
   DrawerClose,
   DrawerContent,
   DrawerFooter,
@@ -82,7 +83,7 @@ export function DrawerDemo() {
         <DrawerHeader>
           <DrawerTitle>When should the run start?</DrawerTitle>
         </DrawerHeader>
-        <div className="flex-1 scroll-fade overflow-y-auto p-4">
+        <DrawerBody>
           <RadioGroup
             value={runTime}
             onValueChange={setRunTime}
@@ -105,7 +106,7 @@ export function DrawerDemo() {
               </FieldLabel>
             ))}
           </RadioGroup>
-        </div>
+        </DrawerBody>
         <DrawerFooter>
           <Button onClick={handleConfirm}>
             Schedule run

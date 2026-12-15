@@ -32,7 +32,7 @@ function ComboboxTrigger({
       data-slot="combobox-trigger"
       // Icon-only (ComboboxInput's chevron): it needs a name of its own.
       aria-label={children == null ? t.showOptions : undefined}
-      className={cn("pk-combobox-trigger", className)}
+      className={cn("pk-combobox-trigger", children != null && "pk-combobox-trigger-field", className)}
       {...props}
     >
       {children}
@@ -67,8 +67,14 @@ function ComboboxInput({
   showTrigger?: boolean
   showClear?: boolean
 }) {
+  const insidePopup = React.useContext(ComboboxPopupContext)
+  const group = <InputGroup className={cn("pk-combobox-input w-auto", className)} />
+  // The field box (the group with the chevron) is the popup's anchor, so the list is as wide as the
+  // field and starts at its edge: Base UI anchors to the registered input group. A search field
+  // inside the popup stays a plain group; the popup is anchored to its trigger then.
+  const Group = insidePopup ? InputGroupShell : ComboboxPrimitive.InputGroup
   return (
-    <InputGroup className={cn("pk-combobox-input w-auto", className)}>
+    <Group render={group}>
       <ComboboxPrimitive.Input
         render={<InputGroupInput disabled={disabled} />}
         {...props}
@@ -91,8 +97,15 @@ function ComboboxInput({
         {showClear && <ComboboxClear disabled={disabled} />}
       </InputGroupAddon>
       {children}
-    </InputGroup>
+    </Group>
   )
+}
+
+/** True inside ComboboxContent: an input there is the popup's search field, not the anchor. */
+const ComboboxPopupContext = React.createContext(false)
+
+function InputGroupShell({ render, children }: { render: React.ReactElement; children?: React.ReactNode }) {
+  return React.cloneElement(render, undefined, children)
 }
 
 function ComboboxContent({
@@ -126,7 +139,9 @@ function ComboboxContent({
             className
           )}
           {...props}
-        />
+        >
+          <ComboboxPopupContext.Provider value={true}>{props.children}</ComboboxPopupContext.Provider>
+        </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
   )

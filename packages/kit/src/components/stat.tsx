@@ -1,8 +1,8 @@
 "use client"
 
-import type * as React from "react"
+import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { truncateText } from "../lib/text"
+import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
@@ -41,9 +41,10 @@ function Stat({
 /**
  * A row of stats. By default it fits as many columns as it can, each at least `--stat-min` (12rem)
  * wide, and leaves the rest of the row empty. With `columns` the stats share the row instead: that
- * many equal columns at most, fewer once a column would be narrower than `--stat-min` (9rem here),
- * so four tiles become a 2 by 2 grid on a phone, not four full-width blocks. The gap is
- * `--stat-gap` (16px); set the variable, not a `gap-*` class, so the column maths follows it.
+ * many equal columns while each is at least `--stat-min` (9rem here), otherwise one column, so a
+ * row never breaks into a short last row with an empty slot. Four or six columns step through half
+ * (2 by 2, 3 by 2) before one. The gap is `--stat-gap` (16px); set the variable, not a `gap-*`
+ * class, so the column maths follows it.
  */
 function StatGroup({
   className,
@@ -65,15 +66,48 @@ function StatGroup({
   )
 }
 
-/** What the reading is. An icon before the text names it at a glance; the text truncates with a title. */
+/** A run of label text: up to two lines, then an ellipsis, with the full text as a title while cut. */
+function StatLabelText({ children, titled }: { children: string; titled: boolean }) {
+  const ref = useOverflowTitle<HTMLSpanElement>({ enabled: titled, lines: true })
+  return (
+    <span ref={ref} data-slot="stat-label-text" className="min-w-0 line-clamp-2 wrap-break-word">
+      {children}
+    </span>
+  )
+}
+
+/**
+ * What the reading is. An icon before the text names it at a glance. The text wraps to a second
+ * line rather than lose the word that says what the number is, and is cut after two, with a title.
+ */
 function StatLabel({ className, children, ...props }: React.ComponentProps<"div">) {
+  const titled = props.title == null
+  const out: React.ReactNode[] = []
+  let run = ""
+  const flush = () => {
+    if (run.trim() !== "")
+      out.push(
+        <StatLabelText key={`text-${out.length}`} titled={titled}>
+          {run}
+        </StatLabelText>
+      )
+    run = ""
+  }
+  for (const child of React.Children.toArray(children)) {
+    if (typeof child === "string" || typeof child === "number") run += String(child)
+    else {
+      flush()
+      out.push(child)
+    }
+  }
+  flush()
   return (
     <div
       data-slot="stat-label"
-      className={cn("pk-stat-label flex min-w-0 items-center", className)}
+      className={cn("pk-stat-label flex min-w-0 items-start", className)}
       {...props}
     >
-      {truncateText(children, undefined, { titled: props.title == null })}
+      {out}
     </div>
   )
 }

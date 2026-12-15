@@ -20,6 +20,7 @@ links:
 ```tsx showLineNumbers
 import {
   Sheet,
+  SheetBody,
   SheetClose,
   SheetContent,
   SheetDescription,
@@ -53,10 +54,15 @@ Sheet
     ├── SheetHeader
     │   ├── SheetTitle
     │   └── SheetDescription
+    ├── SheetBody
     └── SheetFooter
 ```
 
 A sheet is docked to its edge: flush with it, square, with a hairline on the side that meets the page and a shadow that falls toward the page.
+
+Put the content between the header and the footer in a `SheetBody` when it can be taller than the sheet. It is then the one part that scrolls: the header and the footer stay, the edge it can scroll toward fades, and keyboard users can tab to it and scroll.
+
+In a left or right sheet the footer stacks its actions at the sheet’s width. A top or bottom sheet spans the window, so its actions sit in a row at the trailing edge at their own width.
 
 A dialog opened from inside a sheet draws no second scrim. The sheet dims instead (`--dialog-nested-dim`), so only the dialog reads as active.
 

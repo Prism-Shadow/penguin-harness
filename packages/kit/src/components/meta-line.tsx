@@ -35,7 +35,9 @@ function MetaLineItem({
     props: mergeProps<"span">(
       {
         className: cn(
-          "pk-meta-line-item inline-flex shrink-0 items-center last:min-w-0 last:shrink last:truncate last:block",
+          // Display and shrink live in the recipe, so a container (an EntityCard footer) can
+          // change them for its items.
+          "pk-meta-line-item",
           className
         ),
         title,

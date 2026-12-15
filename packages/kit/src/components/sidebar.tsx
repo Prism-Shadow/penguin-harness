@@ -391,7 +391,7 @@ function SidebarInset({
     defaultTagName: "main",
     props: mergeProps<"main">(
       {
-        className: cn("pk-sidebar-inset relative flex w-full flex-1 flex-col", className),
+        className: cn("pk-sidebar-inset relative flex w-full min-w-0 flex-1 flex-col", className),
       },
       props
     ),
@@ -744,7 +744,7 @@ function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {
     <ul
       data-slot="sidebar-menu-sub"
       data-sidebar="menu-sub"
-      className={cn("pk-sidebar-menu-sub flex min-w-0 flex-col", className)}
+      className={cn("pk-sidebar-menu-sub min-w-0 flex-col", className)}
       {...props}
     />
   )

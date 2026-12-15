@@ -159,6 +159,12 @@
 .pk-markdown .pk-table [data-cell="prose"] {
   min-width: 20rem;
 }
+/* Once the box scrolls sideways anyway (the container's data-overflow), a prose cell of up to 90
+   columns stays on one line: wrapped, it would only make its row taller than the rest while it
+   sits out of view. A table that fits keeps wrapping it. */
+.pk-markdown .pk-table-container[data-overflow~="x"] > .pk-table [data-cell="prose"][data-cell-line] {
+  white-space: nowrap;
+}
 .pk-markdown .pk-table-row {
   transition-duration: var(--duration-spring-effects-fast);
 }

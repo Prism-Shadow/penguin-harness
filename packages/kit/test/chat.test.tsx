@@ -188,7 +188,10 @@ describe("Tool (F1-api-004, F1-api-005)", () => {
       "tool-meta",
     ])
     expect(el.querySelector('[data-slot="tool-meta"]')!.className).toContain("ms-auto")
-    expect(el.querySelector('[data-truncate-part="tail"]')!.textContent).toBe(" --frozen-lockfile")
+    // A command (it has a space) is cut at the end, in reading order, never in the middle (d2 K1-05).
+    const cut = el.querySelector('[data-slot="tool-target"] [data-slot="truncate"]')!
+    expect(cut.getAttribute("data-position")).toBe("end")
+    expect(el.querySelector('[data-truncate-part="tail"]')).toBeNull()
   })
 
   it("is plain text, with no chevron, when there is nothing to open (d1 K3-09)", () => {

@@ -60,15 +60,74 @@ function TitleBar({
   )
 }
 
-/** The window's or the page's name: takes the free space and ends in an ellipsis. */
-function TitleBarTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
+/**
+ * The width kept clear at the bar's busier end, written to `--title-bar-title-reserve` on a
+ * centred title: the bar's own padding there (the traffic lights' gutter, the caption buttons'
+ * reserve) and whatever else is on the bar at that end, plus a gap. The title is then centred on the
+ * bar and at most as wide as the space between the two reserves, so it ends in an ellipsis before
+ * it reaches a control.
+ */
+function useCentredTitleReserve(enabled: boolean) {
+  const self = React.useRef<HTMLDivElement | null>(null)
+  React.useLayoutEffect(() => {
+    const title = self.current
+    const bar = title?.parentElement
+    if (!enabled || !title || !bar) return
+    let frame = 0
+    const measure = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const box = bar.getBoundingClientRect()
+        const style = getComputedStyle(bar)
+        const gap = parseFloat(style.columnGap) || 0
+        let reserve = Math.max(parseFloat(style.paddingLeft) || 0, parseFloat(style.paddingRight) || 0)
+        for (const child of Array.from(bar.children)) {
+          if (child === title || !(child instanceof HTMLElement)) continue
+          const rect = child.getBoundingClientRect()
+          if (rect.width === 0) continue
+          const left = rect.right - box.left
+          const right = box.right - rect.left
+          reserve = Math.max(reserve, (rect.left + rect.right) / 2 < (box.left + box.right) / 2 ? left : right)
+        }
+        title.style.setProperty("--title-bar-title-reserve", `${Math.ceil(reserve + gap)}px`)
+      })
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return () => cancelAnimationFrame(frame)
+    const resize = new ResizeObserver(measure)
+    resize.observe(bar)
+    for (const child of Array.from(bar.children)) if (child !== title) resize.observe(child)
+    return () => {
+      cancelAnimationFrame(frame)
+      resize.disconnect()
+    }
+  }, [enabled])
+  return self
+}
+
+/**
+ * The window's or the page's name: takes the free space and ends in an ellipsis. `align="center"`
+ * centres it on the bar itself, as macOS centres a window's title, not in the space the traffic
+ * lights and the controls beside them leave; it stays clear of both ends and truncates evenly.
+ */
+function TitleBarTitle({
+  className,
+  ref,
+  align = "start",
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** `center` centres the title on the whole bar (macOS), whatever sits at either end. */
+  align?: "start" | "center"
+}) {
   // Cut short, it carries its full text as a tooltip.
   const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
-  const composedRef = useComposedRefs(titleRef, ref)
+  const reserveRef = useCentredTitleReserve(align === "center")
+  const composedRef = useComposedRefs(titleRef, reserveRef, ref)
   return (
     <div
       ref={composedRef}
       data-slot="title-bar-title"
+      data-align={align}
       className={cn("pk-title-bar-title min-w-0 flex-1 truncate", className)}
       {...props}
     />

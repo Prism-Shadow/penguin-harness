@@ -19,8 +19,9 @@ import {
 import { today } from "../blocks/demo-data"
 
 /**
- * The range in the page's language: "Jun 30 – Jul 7, 2026", or 「2026年6月30日 – 7月7日」
- * (Chinese formatRange falls back to slashes, so the two ends are written out).
+ * The range in the page's language, the shared parts written once, as the DatePicker field writes
+ * it: "Jun 30 – Jul 7, 2026", or 「2026年6月30日至7月7日」 (Chinese formatRange falls back to
+ * slashes, so it is composed here).
  */
 function formatRange(from: Date, to: Date | undefined, locale: string) {
   const day = { year: "numeric", month: "short", day: "numeric" } as const
@@ -29,9 +30,14 @@ function formatRange(from: Date, to: Date | undefined, locale: string) {
     return to ? dates.formatRange(from, to) : dates.format(from)
   }
   const start = from.toLocaleDateString("zh-CN", day)
-  if (!to) return start
-  const sameYear = to.getFullYear() === from.getFullYear()
-  return `${start} – ${to.toLocaleDateString("zh-CN", sameYear ? { month: "short", day: "numeric" } : day)}`
+  if (!to || to.toDateString() === from.toDateString()) return start
+  const end =
+    to.getFullYear() !== from.getFullYear()
+      ? to.toLocaleDateString("zh-CN", day)
+      : to.getMonth() !== from.getMonth()
+        ? `${to.getMonth() + 1}月${to.getDate()}日`
+        : `${to.getDate()}日`
+  return `${start}至${end}`
 }
 
 export function DatePickerWithRange() {

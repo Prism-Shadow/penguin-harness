@@ -3,7 +3,9 @@
 import { CheckIcon, CopyIcon } from "lucide-react"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -56,19 +58,19 @@ function CodeBlockHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function CodeBlockTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
+function CodeBlockTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+  const path = usePathTitle(children)
   const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)
   return (
     <div
       ref={composedRef}
       data-slot="code-block-title"
-      className={cn(
-        "pk-code-block-title min-w-0 truncate [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle",
-        className
-      )}
+      className={cn("pk-code-block-title min-w-0 truncate [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle", path.path && pathTitleRow, className)}
       {...props}
-    />
+    >
+      {path.children}
+    </div>
   )
 }
 
@@ -130,6 +132,11 @@ function CodeBlockCopyButton({
   )
 }
 
+/**
+ * The code. While it overflows (a long line, a capped height) it is a tab stop so the keyboard
+ * can scroll it, with an inset ring; a well that fits stays out of the tab order. A `tabIndex`
+ * you pass wins.
+ */
 function CodeBlockContent({
   className,
   children,
@@ -137,22 +144,27 @@ function CodeBlockContent({
   wrap = false,
   lineNumbers = false,
   startLine = 1,
+  ref,
+  tabIndex,
   ...props
 }: React.ComponentProps<"pre"> & {
   wrap?: boolean
   lineNumbers?: boolean
   startLine?: number
 }) {
+  const scrollRef = useScrollFocusable<HTMLPreElement>(tabIndex)
+  const composedRef = useComposedRefs(scrollRef, ref)
   return (
     <pre
+      ref={composedRef}
       data-slot="code-block-content"
       data-wrap={wrap || undefined}
       data-numbered={lineNumbers || undefined}
       dir="ltr"
-      tabIndex={0}
+      tabIndex={tabIndex}
       style={{ counterReset: `line ${startLine - 1}`, ...style }}
       className={cn(
-        "pk-code-block-content min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto text-start font-mono outline-none data-wrap:scroll-fade-y data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
+        "pk-code-block-content min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto text-start font-mono data-wrap:scroll-fade-y data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
         className
       )}
       {...props}

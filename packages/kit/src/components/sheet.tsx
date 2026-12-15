@@ -4,6 +4,7 @@ import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -98,11 +99,34 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/**
+ * The part of a sheet that scrolls: put everything between SheetHeader and SheetFooter in it, and
+ * the header and the footer stay where they are while this scrolls between them. It fades the edge
+ * it can scroll toward, and while it overflows it is a tab stop, so the keyboard can scroll it.
+ */
+function SheetBody({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const scrollRef = useScrollFocusable<HTMLDivElement>(props.tabIndex)
+  const composedRef = useComposedRefs(scrollRef, ref)
+  return (
+    <div
+      ref={composedRef}
+      data-slot="sheet-body"
+      className={cn("pk-sheet-body", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The sheet's actions, at its bottom edge. In a left or right sheet they stack at the sheet's full
+ * width; in a top or bottom sheet, which spans the window, they sit in a row at the trailing edge
+ * at their own width.
+ */
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn("pk-sheet-footer mt-auto flex flex-col", className)}
+      className={cn("pk-sheet-footer mt-auto flex", className)}
       {...props}
     />
   )
@@ -137,6 +161,7 @@ export {
   SheetClose,
   SheetContent,
   SheetHeader,
+  SheetBody,
   SheetFooter,
   SheetTitle,
   SheetDescription,

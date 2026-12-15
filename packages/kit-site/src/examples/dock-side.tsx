@@ -37,7 +37,7 @@ const tabs = [
 export default function DockSide() {
   const [value, setValue] = React.useState("preview")
   return (
-    <div className="flex h-96 w-full max-w-3xl overflow-hidden rounded-xl border">
+    <div className="relative flex h-96 w-full max-w-3xl overflow-hidden rounded-xl border">
       <div className="flex min-w-0 flex-1 flex-col">
         <ChatHeader>
           <ChatHeaderContent>
@@ -60,17 +60,17 @@ export default function DockSide() {
             ))}
           </DockTabList>
           <DockActions>
-            <Button variant="ghost" size="icon-xs" aria-label="New terminal">
+            <Button variant="ghost" size="icon-sm" aria-label="New terminal">
               <PlusIcon />
             </Button>
             <DockClose />
           </DockActions>
         </DockHeader>
         <DockSubBar>
-          <span className="text-muted-foreground px-1 font-mono text-xs">{value}</span>
+          <span className="text-muted-foreground font-mono text-xs">{value}</span>
         </DockSubBar>
         {tabs.map((tab) => (
-          <DockContent key={tab.value} value={tab.value} className="p-3 font-mono text-xs leading-relaxed">
+          <DockContent key={tab.value} value={tab.value} className="px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">
             <pre>{`$ ${testRun.command}`}</pre>
           </DockContent>
         ))}

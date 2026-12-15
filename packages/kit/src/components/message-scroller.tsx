@@ -57,12 +57,17 @@ function useStuckHeads<T extends HTMLElement>() {
       }
       const edge = viewport.getBoundingClientRect().top
       for (const head of open) {
-        // Pinned, the head sits exactly at its `top` offset from the scroller's edge, with the
-        // scroller scrolled; anywhere else it is in the flow.
+        // A head is stuck from the moment it reaches its sticky line until it has fully left it:
+        // pinned at its `top` offset, and also while the end of its own row pushes it up past
+        // that line, so it keeps its fill over what slides under it. Fully above the line (an
+        // inner head gone under its group's head, a head scrolled off) it is not.
         const style = getComputedStyle(head)
         const offset = style.position === "sticky" ? parseFloat(style.top) : NaN
+        const rect = head.getBoundingClientRect()
         const stuck =
-          viewport.scrollTop > 0 && Math.abs(head.getBoundingClientRect().top - edge - offset) < 1
+          viewport.scrollTop > 0 &&
+          rect.top - edge <= offset + 0.5 &&
+          rect.bottom - edge > offset + 0.5
         head.toggleAttribute("data-stuck", stuck)
       }
     }
@@ -256,7 +261,7 @@ function MessageScrollerButton({
       data-size={size}
       direction={direction}
       className={cn(
-        "pk-message-scroller-button absolute data-initial:transition-none inset-s-1/2 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-(--duration-enter) hover:bg-muted hover:text-foreground data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-(--duration-exit) data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-out data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180",
+        "pk-message-scroller-button absolute data-initial:transition-none transition-[translate,scale,opacity] duration-(--duration-enter) data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-(--duration-exit) data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-out data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full data-[direction=start]:[&_svg]:rotate-180",
         className
       )}
       render={render ?? <Button variant={variant} size={size} />}
@@ -274,6 +279,30 @@ function MessageScrollerButton({
   )
 }
 
+/**
+ * The scroller's floating control on its own: the jump button's look (an opaque popover fill,
+ * hairline and small shadow in both modes) and place (the scroller's inline end, above its
+ * foot), with no scroll behaviour. For a host that drives its own scrolling (a
+ * `MessageScrollerFrame` transcript) and wires `onClick` itself; inside a `MessageScroller` use
+ * `MessageScrollerButton`.
+ */
+function MessageScrollerFloatingButton({
+  className,
+  variant = "secondary",
+  size = "icon-sm",
+  ...props
+}: React.ComponentProps<typeof Button>) {
+  return (
+    <Button
+      data-slot="message-scroller-floating-button"
+      variant={variant}
+      size={size}
+      className={cn("pk-message-scroller-button absolute", className)}
+      {...props}
+    />
+  )
+}
+
 export {
   MessageScrollerProvider,
   MessageScroller,
@@ -281,6 +310,7 @@ export {
   MessageScrollerContent,
   MessageScrollerItem,
   MessageScrollerButton,
+  MessageScrollerFloatingButton,
   useMessageScroller,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,

@@ -48,6 +48,8 @@ import {
 
 The header reads name, target, figures: `ToolTitle` is the tool’s name in a word or two. `ToolTarget` is what the call acts on, such as a path, a command or a query; it takes the free space and is the part that truncates. `ToolMeta` holds the duration or a count at the row’s end.
 
+A path target is cut in the middle so its file name shows; a command is cut at the end so it reads in order. A row with nothing to open keeps the chevron's column only when a sibling row opens; otherwise its figures end at the list's edge.
+
 `ToolInput` shows an object of plain values as one row per key, and anything deeper as JSON in a code block labelled “Parameters” with a copy button. `ToolOutput` shows text or JSON in the same kind of block, labelled “Result”, or “Failed” for an error. A long block is capped at twelve lines and scrolls.
 
 ## Composition
@@ -122,7 +124,7 @@ A call in `approval-requested` waits for a person. Put a [Confirmation](/docs/co
 
 ### Actions
 
-Put a `ToolAction` in the header for a control beside the line, such as Cancel on a slow call. It sits outside the line's button. A cancelled call takes `output-cancelled`; the run goes on without it.
+Put a `ToolAction` in the header for a control on the call, such as Cancel on a slow call. It takes a line of its own under the row, outside the line's button, so the duration and the chevron stay in the list's column. A cancelled call takes `output-cancelled`; the run goes on without it.
 
 <ComponentPreview
   name="tool-action"
@@ -167,7 +169,7 @@ The line, starting with `ToolStatusIcon`. The title shimmers while the call runs
 
 ### ToolAction
 
-A `div` after the line, outside its button, at most half the row. Put Cancel or Retry in it.
+A `div` on its own line under the row, outside the line's button, starting at the title. Put Cancel or Retry in it as `size="xs"` buttons. A mark such as "background" is a fact, not a control: it goes in `ToolMeta`.
 
 ### ToolTitle, ToolTarget, ToolMeta, ToolDescription
 

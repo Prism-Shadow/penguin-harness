@@ -1,6 +1,5 @@
-import { EyeIcon, SearchIcon, WrenchIcon } from "lucide-react"
-
 import {
+  AgentAvatar,
   SubagentChip,
   SubagentChipAvatar,
   SubagentChipDescription,
@@ -20,7 +19,7 @@ export function SubagentChipDemo() {
     <div className="flex w-full max-w-md flex-col gap-2">
       <SubagentChip status="running">
         <SubagentChipAvatar>
-          <EyeIcon />
+          <AgentAvatar id="agent_reviewer" size="sm" />
         </SubagentChipAvatar>
         <SubagentChipName>Reviewer</SubagentChipName>
         <SubagentChipTag>{agents.reviewer.tag}</SubagentChipTag>
@@ -30,7 +29,7 @@ export function SubagentChipDemo() {
       </SubagentChip>
       <SubagentChip status="waiting">
         <SubagentChipAvatar>
-          <WrenchIcon />
+          <AgentAvatar id="agent_coder" size="sm" />
         </SubagentChipAvatar>
         <SubagentChipName>Coder</SubagentChipName>
         <SubagentChipTag>{agents.coder.tag}</SubagentChipTag>
@@ -38,7 +37,7 @@ export function SubagentChipDemo() {
       </SubagentChip>
       <SubagentChip status="done">
         <SubagentChipAvatar>
-          <SearchIcon />
+          <AgentAvatar id="agent_planner" size="sm" />
         </SubagentChipAvatar>
         <SubagentChipName>Planner</SubagentChipName>
         <SubagentChipTag>{agents.planner.tag}</SubagentChipTag>
@@ -46,7 +45,7 @@ export function SubagentChipDemo() {
       </SubagentChip>
       <SubagentChip status="error">
         <SubagentChipAvatar>
-          <WrenchIcon />
+          <AgentAvatar id="agent_coder" size="sm" />
         </SubagentChipAvatar>
         <SubagentChipName>Coder</SubagentChipName>
         <SubagentChipTag>{agents.failedCoder.tag}</SubagentChipTag>

@@ -77,6 +77,87 @@ function closeGap(head: HTMLElement) {
 }
 
 /**
+ * How a middle cut spends the room it has (px), from the parts' natural widths:
+ *
+ * - `"none"`: everything fits.
+ * - `"head"`: the head is cut with an ellipsis and the tail shows whole (at least `minHead`, the
+ *   first few characters of the head plus the ellipsis, fits before the tail).
+ * - `"collapsed"`: the head is only the ellipsis, the tail shows whole (`…/refresh.ts`): never a
+ *   head letter without its ellipsis.
+ * - `"tail"`: the tail alone does not fit; it is cut at its start (`…esh.test.ts`) so its end,
+ *   the part the middle cut exists to keep, still shows.
+ */
+function middleCut(
+  room: number,
+  { head, tail, minHead, dots }: { head: number; tail: number; minHead: number; dots: number }
+): "none" | "head" | "collapsed" | "tail" {
+  if (room + 0.5 >= head + tail) return "none"
+  if (room - tail >= minHead) return "head"
+  if (room - tail >= dots) return "collapsed"
+  return "tail"
+}
+
+/** How far the first `count` characters of an element's text reach, or undefined unmeasurable. */
+function textReach(el: HTMLElement, count: number) {
+  const text = el.firstChild
+  if (!(text instanceof Text) || typeof document.createRange !== "function") return undefined
+  const range = document.createRange()
+  if (typeof range.getBoundingClientRect !== "function") return undefined
+  range.setStart(text, 0)
+  range.setEnd(text, Math.min(count, text.length))
+  return range.getBoundingClientRect().width
+}
+
+/** Inline styles a cut state sets on the parts; cleared before every measure. */
+const SR_ONLY: Partial<CSSStyleDeclaration> = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+}
+
+/**
+ * A tail cut at its start keeps whole characters, so up to one character of space is left before
+ * its ellipsis. This narrows the tail to the characters that show plus the ellipsis.
+ */
+function closeTailGap(tail: HTMLElement, dots: number) {
+  const text = tail.firstElementChild?.firstChild
+  if (!(text instanceof Text) || typeof document.createRange !== "function") return
+  const range = document.createRange()
+  if (typeof range.getBoundingClientRect !== "function") return
+  const room = tail.getBoundingClientRect().width - dots
+  const length = text.length
+  const reach = (count: number) => {
+    range.setStart(text, length - count)
+    range.setEnd(text, length)
+    return range.getBoundingClientRect().width
+  }
+  let low = 0
+  let high = length
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (reach(mid) <= room) low = mid
+    else high = mid - 1
+  }
+  if (low === 0) return
+  const shown = reach(low)
+  if (shown + dots + 0.5 < room + dots) tail.style.maxWidth = `${shown + dots + 0.5}px`
+}
+
+function resetParts(head: HTMLElement | undefined, tail: HTMLElement | undefined) {
+  if (head) {
+    for (const key of ["maxWidth", "minWidth", "position", "width", "height", "overflow", "clipPath"] as const) head.style[key] = ""
+    delete head.dataset.headCollapsed
+  }
+  if (tail) {
+    tail.style.direction = ""
+    tail.style.maxWidth = ""
+    delete tail.dataset.tailCut
+  }
+}
+
+/**
  * One line of text that never wraps and is cut with an ellipsis when it does not fit. `position`
  * says where the cut goes:
  *
@@ -104,6 +185,7 @@ function Truncate({
   const ref = React.useRef<HTMLSpanElement>(null)
   const [head, end] = position === "middle" ? splitTail(children, tail) : [children, ""]
   const [cut, setCut] = React.useState(false)
+  const [collapsed, setCollapsed] = React.useState(false)
 
   React.useEffect(() => {
     const el = ref.current
@@ -112,10 +194,48 @@ function Truncate({
       const parts = Array.from(el.querySelectorAll<HTMLElement>("[data-truncate-part]"))
       const headPart = parts.find((p) => p.dataset.truncatePart === "head")
       const tailPart = parts.find((p) => p.dataset.truncatePart === "tail")
-      // Measure the head at the width the row gives it, not at the width set below.
-      if (headPart) headPart.style.maxWidth = ""
-      setCut(parts.some((p) => p.scrollWidth > p.clientWidth + 1))
-      if (headPart && tailPart) closeGap(headPart)
+      // Measure at the widths the row gives, with no state of an earlier pass applied. Every
+      // decision below comes from the room (the container), never from a width set here, so a
+      // pass never undoes itself.
+      resetParts(headPart, tailPart)
+      if (!headPart || !tailPart) {
+        setCollapsed(false)
+        setCut(parts.some((p) => p.scrollWidth > p.clientWidth + 1))
+        return
+      }
+      const dots = ellipsisWidth(getComputedStyle(headPart))
+      const minHead = textReach(headPart, 3)
+      if (dots === undefined || minHead === undefined) {
+        setCollapsed(false)
+        setCut(parts.some((p) => p.scrollWidth > p.clientWidth + 1))
+        closeGap(headPart)
+        return
+      }
+      const mode = middleCut(el.clientWidth, {
+        head: headPart.scrollWidth,
+        tail: tailPart.scrollWidth,
+        minHead: minHead + dots,
+        dots,
+      })
+      setCut(mode !== "none")
+      setCollapsed(mode === "collapsed")
+      if (mode === "head") closeGap(headPart)
+      else if (mode === "collapsed") {
+        // The head leaves the line (a screen reader still reads it) and a literal ellipsis takes
+        // its place: a browser always draws a line's first character, so a head cut to one
+        // character would show a bare letter instead.
+        Object.assign(headPart.style, SR_ONLY)
+        headPart.dataset.headCollapsed = ""
+      } else if (mode === "tail") {
+        // The head leaves the line (a screen reader still reads it) and the tail is cut at its
+        // start: laid out right to left its overflow is at the start, while its own text stays
+        // in reading order inside an isolate.
+        Object.assign(headPart.style, SR_ONLY)
+        headPart.dataset.headCollapsed = ""
+        tailPart.style.direction = "rtl"
+        tailPart.dataset.tailCut = ""
+        closeTailGap(tailPart, dots)
+      }
     }
     update()
     const observer = new ResizeObserver(update)
@@ -138,13 +258,18 @@ function Truncate({
           {head}
         </span>
       ) : null}
+      {collapsed ? (
+        <span aria-hidden="true" data-truncate-ellipsis="" className="shrink-0">
+          …
+        </span>
+      ) : null}
       {end ? (
         <span data-truncate-part="tail" className="max-w-full min-w-0 shrink-0 truncate whitespace-pre">
-          {end}
+          <bdi dir="ltr">{end}</bdi>
         </span>
       ) : null}
     </span>
   )
 }
 
-export { Truncate, splitTail }
+export { Truncate, splitTail, middleCut }
