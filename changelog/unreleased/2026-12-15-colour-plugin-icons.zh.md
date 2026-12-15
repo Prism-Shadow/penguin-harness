@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** feature
 - **Scope:** `core`, `server`, `web`, `ui`, `skills`
+- **PR:** [#2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)
 
 [English](2026-12-15-colour-plugin-icons.md)
 
@@ -12,6 +13,6 @@ Workbench 的应用中心声明在 `icon` 之外可另写 `colorIcon`（`"colorI
 
 列表以 `colorIcon`（`{ url, tint: false }`）给出它，分别由 `GET /api/projects/:p/agents/:a/workbenches/:id/app-center/color-icon?rev=…` 与 `GET /api/plugins/:plugin/color-icon?rev=…` 提供，并像 `icon` 一样改由机器的代理访问。不合规的全彩图标只影响它自己：Workbench 保留快捷方式、改画 `icon`，加载提示写明如何修复；卡片上的则被丢弃并给出一条警告。不认识该字段的旧版服务器会忽略它，照常画 `icon`。
 
-应用中心图块的名称（分组内与停靠栏启动页上的图块同样如此）中，中文只在空格或标点处折行，不会把一个词拆到两行；一段长到一行放不下的文字仍会在其中折行，拉丁文名称照旧在空格处折行。
+应用中心图块的名称（分组内与停靠栏启动页上的图块同样如此）中，中文在空格或标点处折行，不会把一个词拆到两行。一段长到一行放不下的连续文字在其中两个词之间折行，词界取自平台的分词器（`Intl.Segmenter`）：被它逐字切开的字保持在一起，落单的一个字在段末并入前一个词、在别处并入后一个词。只有单个词一行放不下时才在词中折断。拉丁文名称照旧在空格处折行。
 
 `penguin-plugin` Skill 补充了 `colorIcon` 与单色标记的用途，并删去了「没有图标的图块显示彩色首字母」这条过时说明。

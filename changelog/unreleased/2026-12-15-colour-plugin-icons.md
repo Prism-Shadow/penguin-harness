@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** feature
 - **Scope:** `core`, `server`, `web`, `ui`, `skills`
+- **PR:** [#2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)
 
 [中文版](2026-12-15-colour-plugin-icons.zh.md)
 
@@ -12,6 +13,6 @@ The App Center tile and the sidebar's round mark draw the colour icon filling th
 
 The listings carry it as `colorIcon` (`{ url, tint: false }`), served at `GET /api/projects/:p/agents/:a/workbenches/:id/app-center/color-icon?rev=…` and `GET /api/plugins/:plugin/color-icon?rev=…`, and re-rooted onto a machine's proxy like `icon`. A colour icon that does not hold up costs only itself: the workbench keeps its shortcut, drawn with `icon`, and its load hints name the fix; a card's is dropped with one warning. Servers that predate the key ignore it and draw `icon`.
 
-An App Center tile's name, in a folder and on a dock's start page too, breaks a Chinese name only at a space or a punctuation mark, never between two characters of one word; a run too long for its line still breaks inside it, and Latin names wrap as before.
+An App Center tile's name, in a folder and on a dock's start page too, breaks a Chinese name at a space or a punctuation mark, never between two characters of one word. A run of characters too long for its line breaks between two of its words, found with the platform's word segmenter (`Intl.Segmenter`): characters it splits one by one stay together, and a single character binds to the word before it at the end of the run and to the word after it elsewhere. Only a single word too long for a line breaks inside it. Latin names wrap as before.
 
 The `penguin-plugin` Skill describes `colorIcon` and the mark's role, and drops the old note that a tile without an icon shows a coloured letter.
