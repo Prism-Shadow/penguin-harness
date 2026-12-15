@@ -188,11 +188,15 @@ export function AdminUsersSection() {
                     <Button size="sm" variant="ghost" onClick={() => setResetting(u)}>
                       {S.admin.resetPassword}
                     </Button>
-                    {!u.isAdmin && (
-                      <Button size="sm" variant="ghost" onClick={() => setDeleting(u)}>
-                        {S.common.delete}
-                      </Button>
-                    )}
+                    {/* Delete keeps its slot on rows that cannot be deleted (as Project members), so
+                        Reset password sits at one x on every row. */}
+                    <span className="flex w-16 justify-end">
+                      {!u.isAdmin && (
+                        <Button size="sm" variant="ghost" onClick={() => setDeleting(u)}>
+                          {S.common.delete}
+                        </Button>
+                      )}
+                    </span>
                   </div>
                 </TableCell>
               </TableRow>

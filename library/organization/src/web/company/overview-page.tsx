@@ -725,10 +725,16 @@ export function OverviewPage() {
                         at={a.pausedAt ?? a.warnedAt ?? null}
                         timeLabel={relative}
                         meta={
-                          <MetaLineItem className="text-warning">
-                            {a.pausedAt !== undefined
-                              ? S.company.finance.paused
-                              : S.company.finance.warned}
+                          // The tone is the mark's ink; the word keeps the line's muted ink
+                          // (the warning tone is a fill, not a text colour, on a light page).
+                          // flex: an inline Status sits on the line's baseline and grows the
+                          // meta line by its strut (16 -> 18.8px).
+                          <MetaLineItem>
+                            <Status status="warning" className="flex text-xs">
+                              {a.pausedAt !== undefined
+                                ? S.company.finance.paused
+                                : S.company.finance.warned}
+                            </Status>
                           </MetaLineItem>
                         }
                       />

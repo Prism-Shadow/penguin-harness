@@ -17,12 +17,12 @@
  * a strip above it. Two joins decorate the rows and are fetched best effort, so neither can hold
  * the page: the employees' live states come from the org chart, the ticket owners from the board.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSearchParams } from "react-router";
 import type {
   OrgBudgetAlert,
-  OrgEmployeeState,
+  OrgChartResponse,
   OrgFinanceResponse,
 } from "@prismshadow/penguin-library-organization/types";
 import {
@@ -80,6 +80,8 @@ import {
   formatDateTime,
   formatPercent,
   useDocumentTitle,
+  useLiveSessionStatuses,
+  orgKey,
   type Tone,
   useTheme,
   type Currency,
@@ -90,6 +92,7 @@ import {
 import { TrendChart } from "@prismshadow/penguin-library-observability/web";
 
 import { useCompany } from "./company-state";
+import { liveEmployeeStates } from "./org-sessions";
 
 import { EmployeeAvatar } from "./employee-avatar";
 
@@ -153,7 +156,7 @@ function SpendBar({ ratio, label }: { ratio?: number; label: string }) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Progress value={Math.round(value)} aria-label={label} className="w-full min-w-16" />
+          <Progress value={Math.round(value)} aria-label={label} className="w-full min-w-0" />
         }
       />
       <TooltipContent>{label}</TooltipContent>
@@ -374,8 +377,22 @@ export function FinancePage() {
   const [error, setError] = useState<ReactNode>(null);
   /** Ticket owners, joined from the board (best effort: the finance rows carry none). */
   const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
-  /** Live employee states, joined from the org chart (best effort, for the state column). */
-  const [states, setStates] = useState<ReadonlyMap<string, OrgEmployeeState>>(new Map());
+  /** The org chart's employees (best effort, for the state column). */
+  const [chartEmployees, setChartEmployees] = useState<OrgChartResponse["employees"]>([]);
+  /**
+   * Live employee states: the chart's snapshot corrected by the desk and ticket sessions' live
+   * statuses, the same join the org chart and the overview draw (a run ending moves no snapshot).
+   */
+  const liveStatuses = useLiveSessionStatuses();
+  const states = useMemo(
+    () =>
+      liveEmployeeStates(
+        chartEmployees,
+        company.orgSessions.get(orgKey(projectId, orgId)),
+        liveStatuses,
+      ),
+    [chartEmployees, company.orgSessions, projectId, orgId, liveStatuses],
+  );
   /** The employee whose budget is being typed. */
   const [editingId, setEditingId] = useState<string | null>(null);
   /**
@@ -406,7 +423,7 @@ export function FinancePage() {
       .getOrgChart(projectId, orgId)
       .then((res) => {
         if (my !== seq.current) return;
-        setStates(new Map(res.employees.map((e) => [e.agentId, e.state])));
+        setChartEmployees(res.employees);
       })
       .catch(() => undefined);
     try {
@@ -672,7 +689,10 @@ export function FinancePage() {
                     // Three fixed tracks, the same in every row: the bar, the figure (end-aligned,
                     // tabular) and the warning's own slot, which is kept when it is empty. So the
                     // bars are one length and the figures one column, with or without a warning.
-                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(8ch,auto)_--spacing(3.5)] items-center gap-2 @xl/main:min-w-40">
+                    // In the phone fold the figure's track is its own width (an 8ch track left a
+                    // narrow, indented bar ~33px short of its figure), so the bar ends one gap
+                    // before the figure; figures of one length still end every bar at one x.
+                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(8ch,auto)_--spacing(3.5)] items-center gap-2 @max-xl/main:grid-cols-[minmax(0,1fr)_auto_--spacing(3.5)] @xl/main:min-w-40">
                       <SpendBar
                         label={spendLabel(employee.cumulative, employee.budget, employee.ratio)}
                         {...(employee.ratio !== undefined ? { ratio: employee.ratio } : {})}

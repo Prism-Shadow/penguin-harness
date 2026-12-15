@@ -241,8 +241,11 @@ export function ChartCard({
           </EntityCardContent>
           <EntityCardFooter className="mt-0 w-full">
             {/* One line, always: the card's box is fixed by the layout, so a line that wrapped
-                would hang below it. The state's word gives way before the figures do. */}
-            <MetaLine className="w-full flex-nowrap text-xs">
+                would hang below it. The state's word gives way before the figures do. The kit
+                draws a footer line's items one rule (a unit plus its border) to the start of where
+                they lay out; the box is that much wider so the drawn line ends at the footer's end
+                (shrink-0, or the footer row shrinks it back). */}
+            <MetaLine className="w-[calc(100%+--spacing(4)+1px)] shrink-0 flex-nowrap text-xs">
               {/* No Agent, no run state: a dot would claim one. */}
               {!missing && (
                 <MetaLineItem className="min-w-0 shrink [&_[data-slot=status-label]]:truncate [&_[data-slot=status]]:min-w-0">

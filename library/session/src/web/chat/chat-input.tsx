@@ -3081,8 +3081,9 @@ export function ChatInput({
               />
             </PromptInputBody>
             {listsBelow && commandLists}
-            {/* One row at every width: the permission chip's name truncates first, then the
-                model pill, then the kit shows the selects as icons, and the context meter is the
+            {/* One row at every width, stepping down by composer width: the permission chip's
+                name goes first (below 48rem, a full-width composer), then the select values and
+                the context share (45rem), then the model name (30rem); the context meter is the
                 first to leave a composer too narrow for all of them. */}
             <PromptInputFooter>
               {/* While a dictation runs, its strip (cancel, time, level) stands in for the tools

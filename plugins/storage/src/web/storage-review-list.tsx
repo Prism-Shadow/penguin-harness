@@ -173,10 +173,14 @@ function ReviewRow({
         )}
       </ItemMedia>
       <ItemContent className="min-w-0">
-        {/* The title wraps rather than cuts: two chats are told apart by their whole names. */}
+        {/* The title wraps rather than cuts: two chats are told apart by their whole names. It
+            wraps beside its marks (the badge, the spinner) rather than pushing them to a line of
+            their own. */}
         <ItemTitle
           className={
-            disabled ? "w-full min-w-0 flex-wrap text-muted-foreground" : "w-full min-w-0 flex-wrap"
+            disabled
+              ? "w-full min-w-0 flex-nowrap items-baseline text-muted-foreground"
+              : "w-full min-w-0 flex-nowrap items-baseline"
           }
         >
           <span className="min-w-0 wrap-anywhere">{item.title}</span>

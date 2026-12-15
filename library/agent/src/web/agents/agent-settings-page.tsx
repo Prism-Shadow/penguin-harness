@@ -1480,12 +1480,15 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   // The stacked form (a column under 44rem): each row wraps as a flex line, reordered so the
   // name, the switch and delete share the first line, the permission takes the second and the
   // two numbers split the third.
-  // Half the kit's cell gutter between columns (the table's outer edges keep it), so every
-  // control shows its whole value and placeholder in a 44rem column in both languages.
+  // In the wide table only (from 44rem), half the kit's cell gutter between columns (the table's
+  // outer edges keep it), so every control shows its whole value and placeholder in a 44rem
+  // column in both languages. The stacked rows keep no cell padding, so the name and delete sit
+  // flush with the fields under them.
   // Every breakpoint below is the one width, 44rem (written out each time, since the class
   // scanner reads literal names): from 44rem the name column keeps at least 150px, a 14ch mono
   // name and its gutters; at 40rem it fell to ~103px and cut 'exec_command' to 'exec_comm…'.
-  const tightCells = "*:px-1 *:first:ps-2 *:last:pe-2";
+  const tightCells =
+    "@min-[44rem]/tools:*:px-1 @min-[44rem]/tools:*:first:ps-2 @min-[44rem]/tools:*:last:pe-2";
   const stackedOnly = "hidden @max-[44rem]/tools:block";
   const stackedRow =
     "@max-[44rem]/tools:flex @max-[44rem]/tools:flex-wrap @max-[44rem]/tools:items-start @max-[44rem]/tools:gap-x-2 @max-[44rem]/tools:gap-y-3 @max-[44rem]/tools:py-3 @max-[44rem]/tools:*:p-0 @max-[44rem]/tools:*:shadow-none @max-[44rem]/tools:not-last:border-b";

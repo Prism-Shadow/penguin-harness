@@ -7,7 +7,8 @@
  *   figures end on the header's edge.
  * - The permission chip's built-in "workspace-write-ask" preset reads "Write with ask" in
  *   English (whole beside the model's name at 1440); its name still truncates as the safety net
- *   d3 gave it, and it hides on the composer's own 45rem step, before the model name (35rem).
+ *   d3 gave it, and it hides below a full-width composer (48rem, d5), before the select values
+ *   (45rem) and the model name (30rem).
  * - The call graph's node times use the app's duration notation ("1m5s"), not the kit's
  *   default ("1m 05s" / "1 分 05 秒").
  */
@@ -43,12 +44,13 @@ describe("permission chip name", () => {
     expect(preset?.name).toBe("Write with ask");
     expect(preset?.nameZh).toBe("仅工作区可写并询问");
   });
-  it("keeps d3's truncate as the safety net and hides on the composer's 45rem step", () => {
+  it("keeps d3's truncate as the safety net and hides below the composer's 48rem step", () => {
     const select = source("../chat/permission-select.tsx");
     expect(select).toContain(
-      '<span className="hidden max-w-36 min-w-0 truncate @[45rem]/prompt-input:block" aria-hidden>',
+      '<span className="hidden max-w-36 min-w-0 truncate @[48rem]/prompt-input:block" aria-hidden>',
     );
-    expect(select).toContain("@max-[45rem]/prompt-input:w-8");
+    expect(select).toContain("@max-[48rem]/prompt-input:w-8");
+    expect(select).not.toContain("45rem");
     expect(select).not.toMatch(/@max-2xl|@2xl:/);
   });
 });
