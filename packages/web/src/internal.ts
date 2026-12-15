@@ -332,7 +332,6 @@ export { stripAnsi } from "./lib/strip-ansi";
 export * from "./lib/terminal-machines";
 export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
-export { versionBadgeFor } from "./lib/update-flow";
 export * from "./lib/upload-limits";
 export { useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";

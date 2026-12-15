@@ -76,7 +76,7 @@ export default defineConfig({
   // error classes the routes catch never match the instances the library throws. Pointing
   // the imports at the sources keeps the whole domain — the libraries, core, and hmr's
   // manifest — on the run's one module graph, where the symlinked workspace packages
-  // already are. core's two non-mirroring subpaths are pinned to their files before the
+  // already are. core's non-mirroring subpaths are pinned to their files before the
   // bare name: the entries match in order, and the bare name would otherwise swallow them
   // into src/plugin-index and src/model-connection, which do not exist.
   resolve: {
@@ -94,6 +94,18 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/platform/src", import.meta.url)),
       },
       {
+        find: "@prismshadow/penguin-core/plugin-index",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/model-connection",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core/plugin-host",
         replacement: fileURLToPath(
           new URL("../../packages/core/src/plugin/host.ts", import.meta.url),
@@ -109,18 +121,6 @@ export default defineConfig({
         find: "@prismshadow/penguin-core/version",
         replacement: fileURLToPath(
           new URL("../../packages/core/src/internal/version.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/plugin-index",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-core/model-connection",
-        replacement: fileURLToPath(
-          new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),
         ),
       },
       {
@@ -164,16 +164,8 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/auth/src", import.meta.url)),
       },
       {
-        find: "@prismshadow/penguin-library-benchmark",
-        replacement: fileURLToPath(new URL("../../library/benchmark/src", import.meta.url)),
-      },
-      {
         find: "@prismshadow/penguin-library-cli",
         replacement: fileURLToPath(new URL("../../library/cli/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-scope",
-        replacement: fileURLToPath(new URL("../../library/scope/src", import.meta.url)),
       },
       {
         find: "@prismshadow/penguin-library-db",
@@ -210,6 +202,10 @@ export default defineConfig({
       {
         find: "@prismshadow/penguin-library-project",
         replacement: fileURLToPath(new URL("../../library/project/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-scope",
+        replacement: fileURLToPath(new URL("../../library/scope/src", import.meta.url)),
       },
       {
         find: "@prismshadow/penguin-library-session",

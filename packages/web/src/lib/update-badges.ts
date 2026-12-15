@@ -1,7 +1,9 @@
 /**
  * What raises an update notification badge, and what the anchor carrying it says.
  *
- * One gate lives here: the *software* update, actionable in the sidebar user menu. The other
+ * One gate lives here: the *software* update, actionable through the update button beside the
+ * account. It raises no dot of its own there — the button is its anchor — and counts only toward
+ * the phone's menu button, whose drawer holds that button. The other
  * four trails are all dismissible and live in `todo-badges.ts` — the Agent kernel one moved
  * there when its page grew a notice with a way down, since a gate that can be waved away has to
  * produce a signature and not just a boolean. The outermost chrome (the mobile menu button)
@@ -26,12 +28,16 @@ export type SoftwareUpdate =
   | { kind: "ready"; version: string | null };
 
 /**
- * The one software gate behind every dot on that trail, read off the update flow. A download
- * in flight is deliberately not one: the row shows its progress, but there is nothing for the
- * user to do until it lands, and a badge that cannot be cleared by acting on it is noise.
+ * The software gate, read off the update flow. A download in flight is deliberately not one:
+ * the update button shows its progress, but there is nothing for the user to do until it lands,
+ * and a badge that cannot be cleared by acting on it is noise. Nor is a release this session may
+ * not fetch (a member on a server): the update button does not appear for it, so a dot leading
+ * there would end at nothing.
  */
 export function softwareUpdate(flow: UpdateFlow): SoftwareUpdate | null {
-  if (flow.kind === "available") return { kind: "available", version: flow.version };
+  if (flow.kind === "available") {
+    return flow.canInstall ? { kind: "available", version: flow.version } : null;
+  }
   if (flow.kind === "ready") return { kind: "ready", version: flow.version };
   return null;
 }
