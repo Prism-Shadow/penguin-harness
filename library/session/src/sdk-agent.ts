@@ -4,12 +4,11 @@
  *
  * The concrete opener implementation lives in the independent `@prismshadow/penguin-plugin-sdk-agent`
  * platform plugin (`library/session/plugin/`). This module declares only the kernel contract,
- * transport-free domain error (`AgentNotFoundError`), and the thin L3 folder-resolution binder so
- * neither the SDK nor its plugin depends on HTTP, server, HMR, or `web.db`.
+ * transport-free domain error (`AgentNotFoundError`), and the thin opener binder so neither the
+ * SDK nor its plugin depends on HTTP, server, HMR, or `web.db`.
  */
 import { Interface, type Opaque } from "@prismshadow/penguin-core/kernel";
 import {
-  agentDir,
   assertValidId,
   type Agent,
   type ControlEnvContext,
@@ -64,12 +63,12 @@ export interface SdkAgentBindings {
   };
 }
 
-/** Existing Agent coordinates (plus optional L3-resolved folder) supplied to L2 acquisition. */
+/** Existing Agent coordinates supplied to L2 acquisition. */
 export interface SdkAgentOpenTarget {
   root: string;
   projectId: string;
   agentId: string;
-  /** Existing Agent directory resolved by L3; verified without create-on-open by L2. */
+  /** Optional caller-supplied Agent directory; when provided, L2 verifies it matches the canonical path. */
   agentDir?: string;
 }
 
@@ -90,7 +89,7 @@ export abstract class SdkAgentAcquisition {
 
 /**
  * Binds `root` and host `SdkAgentBindings` to an injected `SdkAgentAcquisition` capability,
- * resolving the canonical Agent folder in L3 and supplying it to L2 on each fresh acquisition.
+ * validating IDs before delegating canonical path verification and opening to L2.
  */
 export function bindSdkAgentOpener(
   acquisition: SdkAgentAcquisition,
@@ -100,9 +99,6 @@ export function bindSdkAgentOpener(
   return (projectId: string, agentId: string): Promise<Agent> => {
     assertValidId("project_id", projectId);
     assertValidId("agent_id", agentId);
-    return acquisition.openExisting(
-      { root, projectId, agentId, agentDir: agentDir(root, projectId, agentId) },
-      bindings,
-    );
+    return acquisition.openExisting({ root, projectId, agentId }, bindings);
   };
 }

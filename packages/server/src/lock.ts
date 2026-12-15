@@ -31,10 +31,9 @@ export {
   type ServerLock,
 } from "@prismshadow/penguin-library-cli/server-lock";
 
-const CLAIM_STALE_MS = 5_000;
-const CLAIM_DEAD_PID_GRACE_MS = 200;
+const CLAIM_MALFORMED_GRACE_MS = 200;
 const CLAIM_RETRY_MS = 25;
-const CLAIM_MAX_ATTEMPTS = 40;
+const CLAIM_MAX_ATTEMPTS = 80;
 const SYNC_RELEASE_MAX_ATTEMPTS = 25;
 const SYNC_RELEASE_RETRY_MS = 10;
 
@@ -89,29 +88,40 @@ function claimPath(root: string): string {
   return `${serverLockPath(root)}.claim`;
 }
 
-/** Attempts to reclaim an abandoned `.claim` sentinel left by a crashed contender. */
+function newClaimBody(): string {
+  return `${process.pid}:${crypto.randomBytes(4).toString("hex")}\n`;
+}
+
+function parseClaimPid(raw: string): number | null {
+  const match = /^([1-9]\d*)(?::[0-9a-f]+)?$/.exec(raw.trim());
+  if (!match) return null;
+  const pid = Number(match[1]);
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+}
+
+/**
+ * Reclaims an abandoned `.claim` sentinel only when its holder is provably dead (or the sentinel
+ * remained empty/malformed past the brief write grace window). Never evicts a live PID by age.
+ */
 function clearStaleClaim(claim: string): void {
   try {
     const stat = fs.statSync(claim);
-    const age = Date.now() - stat.mtimeMs;
-    if (age > CLAIM_STALE_MS) {
+    const raw = fs.readFileSync(claim, "utf8");
+    const pid = parseClaimPid(raw);
+    const stale =
+      pid !== null ? !pidAlive(pid) : Date.now() - stat.mtimeMs > CLAIM_MALFORMED_GRACE_MS;
+    if (!stale) return;
+    if (fs.readFileSync(claim, "utf8") === raw) {
       fs.rmSync(claim, { force: true });
-      return;
-    }
-    if (age > CLAIM_DEAD_PID_GRACE_MS) {
-      const pid = Number(fs.readFileSync(claim, "utf8").trim());
-      if (Number.isInteger(pid) && pid > 0 && !pidAlive(pid)) {
-        fs.rmSync(claim, { force: true });
-      }
     }
   } catch {
     // Claim disappeared concurrently; next attempt will acquire it.
   }
 }
 
-function tryAcquireClaim(claim: string): boolean {
+function tryAcquireClaim(claim: string, body: string): boolean {
   try {
-    fs.writeFileSync(claim, `${process.pid}\n`, { flag: "wx" });
+    fs.writeFileSync(claim, body, { flag: "wx" });
     return true;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
@@ -119,12 +129,29 @@ function tryAcquireClaim(claim: string): boolean {
   }
 }
 
-function releaseClaim(claim: string): void {
+function releaseClaim(claim: string, body: string): void {
   try {
-    fs.rmSync(claim, { force: true });
+    if (fs.readFileSync(claim, "utf8") === body) {
+      fs.rmSync(claim, { force: true });
+    }
   } catch {
-    // Best-effort cleanup of the claim sentinel.
+    // Best-effort fenced cleanup of our own claim sentinel.
   }
+}
+
+function resolveRootLockSync(
+  root: string,
+): { resolved: true; owner: ServerLock | null } | { resolved: false; lock: ServerLock } {
+  const lock = readServerLock(root);
+  if (!lock) {
+    activeLocalOwners.delete(rootKey(root));
+    return { resolved: true, owner: null };
+  }
+  if (!pidAlive(lock.pid)) return { resolved: true, owner: null };
+  if (lock.pid !== process.pid) return { resolved: true, owner: lock };
+  const local = activeLocalOwners.get(rootKey(root));
+  if (local !== undefined && matchesOwner(lock, local)) return { resolved: true, owner: lock };
+  return { resolved: false, lock };
 }
 
 /**
@@ -141,22 +168,15 @@ function releaseClaim(claim: string): void {
  * - Same process (`lock.pid === process.pid`) -> active when held in `activeLocalOwners`;
  *   otherwise falls back to `isServerLockAlive` so directly seeded stale locks still recover.
  */
-async function isLockOwnerAlive(root: string, lock: ServerLock): Promise<boolean> {
-  if (!pidAlive(lock.pid)) return false;
-  if (lock.pid !== process.pid) return true;
-  const local = activeLocalOwners.get(rootKey(root));
-  if (local !== undefined && matchesOwner(lock, local)) return true;
-  return isServerLockAlive(lock);
+async function readActiveRootLock(root: string): Promise<ServerLock | null> {
+  const sync = resolveRootLockSync(root);
+  if (sync.resolved) return sync.owner;
+  return (await isServerLockAlive(sync.lock)) ? sync.lock : null;
 }
 
 /** Exclusive root pre-check: returns the active lock owning `root`, or null if absent/stale. */
 export async function activeRootLock(root: string): Promise<ServerLock | null> {
-  const lock = readServerLock(root);
-  if (!lock) {
-    activeLocalOwners.delete(rootKey(root));
-    return null;
-  }
-  return (await isLockOwnerAlive(root, lock)) ? lock : null;
+  return readActiveRootLock(root);
 }
 
 /** Writes the lock atomically (unique tmp + rename; the parent directory must already exist). */
@@ -174,58 +194,34 @@ export function acquireServerLock(root: string, lock: ServerLock): void {
 
 /**
  * Atomically claims `<root>/server.lock` for `lock` without clobbering a live owner or
- * exposing a partially written lock file. Returns `null` when claimed, or the existing
- * live owner's {@link ServerLock} when busy.
+ * exposing a partially written lock file. Every claim and release serializes through `.claim`
+ * so no contender can bypass an in-progress claim or release. Returns `null` when claimed, or
+ * the existing live owner's {@link ServerLock} when busy.
  */
 export async function claimServerLock(root: string, lock: ServerLock): Promise<ServerLock | null> {
   const target = serverLockPath(root);
   const claim = claimPath(root);
-  const body = JSON.stringify(lock) + "\n";
+  const claimBody = newClaimBody();
 
-  // Fast path: write complete JSON to a unique temp file and publish via atomic hard-link
-  // (`linkSync`) so `server.lock` never exists half-written and never overwrites an existing
-  // lock. Falls through to `.claim` on EEXIST or filesystems without hard links.
-  const tmp = uniqueTmpPath(target);
-  try {
-    fs.writeFileSync(tmp, body);
-    fs.linkSync(tmp, target);
-    rememberLocalOwner(root, lock);
-    return null;
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (
-      code !== "EEXIST" &&
-      code !== "EXDEV" &&
-      code !== "EPERM" &&
-      code !== "ENOTSUP" &&
-      code !== "ENOSYS"
-    ) {
-      throw err;
-    }
-  } finally {
-    fs.rmSync(tmp, { force: true });
-  }
-
-  // Existing file: quick ownership check before contending on stale-lock replacement.
-  const existing = await activeRootLock(root);
-  if (existing !== null) return existing;
-
-  // Serialize stale-lock replacement and lock release through `.claim` so concurrent starters
-  // (or a releasing previous owner) can never clobber a newly installed live lock.
   for (let attempt = 0; attempt < CLAIM_MAX_ATTEMPTS; attempt += 1) {
-    if (!tryAcquireClaim(claim)) {
+    if (!tryAcquireClaim(claim, claimBody)) {
       clearStaleClaim(claim);
       await new Promise((resolve) => setTimeout(resolve, CLAIM_RETRY_MS));
       continue;
     }
     try {
-      const live = await activeRootLock(root);
+      const sync = resolveRootLockSync(root);
+      const live = sync.resolved
+        ? sync.owner
+        : (await isServerLockAlive(sync.lock))
+          ? sync.lock
+          : null;
       if (live !== null) return live;
       acquireServerLock(root, lock);
       rememberLocalOwner(root, lock);
       return null;
     } finally {
-      releaseClaim(claim);
+      releaseClaim(claim, claimBody);
     }
   }
 
@@ -240,10 +236,11 @@ export async function claimServerLock(root: string, lock: ServerLock): Promise<S
  */
 export function releaseServerLock(root: string, expected?: ServerLock): void {
   const claim = claimPath(root);
+  const claimBody = newClaimBody();
   const waitBuf = new Int32Array(new SharedArrayBuffer(4));
   try {
     for (let attempt = 0; attempt < SYNC_RELEASE_MAX_ATTEMPTS; attempt += 1) {
-      if (!tryAcquireClaim(claim)) {
+      if (!tryAcquireClaim(claim, claimBody)) {
         clearStaleClaim(claim);
         Atomics.wait(waitBuf, 0, 0, SYNC_RELEASE_RETRY_MS);
         continue;
@@ -256,7 +253,7 @@ export function releaseServerLock(root: string, expected?: ServerLock): void {
         forgetLocalOwner(root, expected);
         return;
       } finally {
-        releaseClaim(claim);
+        releaseClaim(claim, claimBody);
       }
     }
   } catch {

@@ -1,7 +1,7 @@
 /** SQLite VFS ScopeNodes store (scope_inodes + scope_dentries) — direct WAL queries, zero stale dcache. */
 import crypto from "node:crypto";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { Db } from "@prismshadow/penguin-library-db";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import { ScopeNodes, type ScopeInode } from "./nodes.js";
 import type { ScopeContainer } from "./scope.js";
 
@@ -24,7 +24,6 @@ function mapInode(r: Row): ScopeInode {
 @Component()
 export class ScopeNodesRepo implements ScopeNodes {
   @Use() private readonly db!: Db;
-  private spSeq = 0;
 
   setup() {
     this.root();
@@ -40,24 +39,6 @@ export class ScopeNodesRepo implements ScopeNodes {
       .prepare("SELECT target_id FROM scope_dentries WHERE parent_id = ? AND kind = ? AND slug = ?")
       .get(parentId, kind, slug) as { target_id: number } | undefined;
     return r === undefined ? undefined : Number(r.target_id);
-  }
-
-  private tx<T>(fn: () => T): T {
-    const sp = `scope_nodes_${++this.spSeq}`;
-    this.db.exec(`SAVEPOINT ${sp}`);
-    try {
-      const out = fn();
-      this.db.exec(`RELEASE SAVEPOINT ${sp}`);
-      return out;
-    } catch (err) {
-      try {
-        this.db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
-        this.db.exec(`RELEASE SAVEPOINT ${sp}`);
-      } catch {
-        // Preserve original error if SQLite already rolled back the enclosing transaction.
-      }
-      throw err;
-    }
   }
 
   root(): ScopeInode {
@@ -134,7 +115,7 @@ export class ScopeNodesRepo implements ScopeNodes {
   }
 
   ensure(containers: readonly ScopeContainer[]): ScopeInode {
-    return this.tx(() => {
+    return withSavepoint(this.db, () => {
       let cur = this.root();
       for (const { kind, id: slug } of containers) {
         const hit = this.lookupEdge(cur.id, kind, slug);
@@ -166,7 +147,7 @@ export class ScopeNodesRepo implements ScopeNodes {
     slug: string,
     at = new Date().toISOString(),
   ): ScopeInode | null {
-    return this.tx(() => {
+    return withSavepoint(this.db, () => {
       const targetId = this.lookupEdge(parentId, kind, slug);
       if (targetId === undefined || targetId === this.root().id) return null;
       const delD = this.db.prepare(
