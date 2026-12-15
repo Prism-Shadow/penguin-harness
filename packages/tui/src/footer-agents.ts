@@ -12,15 +12,29 @@ import {
   type PendingApproval,
   type ToolCallEntry,
   type Transcript,
-  type TranscriptEntry,
 } from "@prismshadow/penguin-cli-runtime/transcript";
 import { stripCallerAgentPreamble } from "./child-label.js";
 import { formatToolSummary } from "./projection.js";
-import { sanitizeMultiline, sanitizeSingleLine } from "./screen/sanitize.js";
+import { sanitizeSingleLine } from "./screen/sanitize.js";
 import type { FooterAgent, ScreenLocale } from "./screen/types.js";
+import {
+  beginRootTrackingPass,
+  extractChildSpeedMetrics,
+  extractChildTokenMetrics,
+  finishRootTrackingPass,
+  isChildDecoding,
+  isToolExecuting,
+  isToolInFlight,
+  markNoLiveSubagents,
+  scanChildTranscript,
+  trackChildTimingInPass,
+  type ChildSpeedMetrics,
+  type ChildTimingMetrics,
+  type ChildTokenMetrics,
+  type SubagentTaskStatus,
+} from "./subagent-metrics.js";
 
-/** Truthful subagent run status (never infers success from idle). */
-export type SubagentTaskStatus = "waiting" | "running" | "idle";
+export { isToolInFlight, type SubagentTaskStatus };
 
 /** Authoritative read-only subagent state keyed strictly by full child Session id. */
 export interface SubagentSnapshot {
@@ -32,24 +46,21 @@ export interface SubagentSnapshot {
   readonly runtimeKnown: boolean;
   readonly waitingApprovals: readonly PendingApproval[];
   readonly transcript?: Transcript;
+  readonly hasTranscript: boolean;
   readonly toolCount: number;
+  readonly activeTools: readonly ToolCallEntry[];
+  readonly activeToolCount: number;
   readonly activeTool?: ToolCallEntry;
   readonly firstUserText?: string;
+  readonly timing: ChildTimingMetrics;
+  readonly tokens?: ChildTokenMetrics;
+  readonly speed?: ChildSpeedMetrics;
 }
 
 const EMPTY_AGENTS: readonly FooterAgent[] = [];
 const EMPTY_APPROVALS: readonly PendingApproval[] = [];
+const EMPTY_TOOLS: readonly ToolCallEntry[] = [];
 const MAX_DETAIL_CHARS = 80;
-
-interface ChildScanCache {
-  entriesRef: readonly TranscriptEntry[];
-  scannedIndex: number;
-  lastEntryRef: TranscriptEntry | undefined;
-  prevEntryRef: TranscriptEntry | undefined;
-  toolCount: number;
-  openTools: ToolCallEntry[];
-  firstUserText: string | undefined;
-}
 
 interface FooterCache {
   readonly version: number;
@@ -57,7 +68,6 @@ interface FooterCache {
   readonly result: readonly FooterAgent[];
 }
 
-const childCaches = new WeakMap<Transcript, ChildScanCache>();
 const footerCaches = new WeakMap<Transcript, FooterCache>();
 
 /** Sanitizes and clips untrusted text to a single bounded line. */
@@ -65,11 +75,6 @@ export function clipSingleLine(raw: string, maxChars = MAX_DETAIL_CHARS): string
   const clean = sanitizeSingleLine(raw);
   if (clean.length <= maxChars) return clean;
   return `${clean.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
-}
-
-/** True while a tool call has not finished and was not denied/forbidden. */
-export function isToolInFlight(entry: ToolCallEntry): boolean {
-  return !entry.outputComplete && entry.decision !== "deny" && entry.decision !== "forbidden";
 }
 
 /** Formats a sanitized single-line tool descriptor (`<name> <summary>`). */
@@ -86,74 +91,6 @@ export function formatToolDescriptor(
       ? `${cleanName} ${cleanSummary}`
       : cleanName || cleanSummary;
   return combined.length > 0 ? clipSingleLine(combined, maxChars) : undefined;
-}
-
-function scanChild(child: Transcript): ChildScanCache {
-  let cache = childCaches.get(child);
-  if (!cache) {
-    cache = {
-      entriesRef: child.entries,
-      scannedIndex: 0,
-      lastEntryRef: undefined,
-      prevEntryRef: undefined,
-      toolCount: 0,
-      openTools: [],
-      firstUserText: undefined,
-    };
-    childCaches.set(child, cache);
-  }
-
-  const entries = child.entries;
-  let start = 0;
-  let reset = false;
-  if (cache.entriesRef !== entries || entries.length < cache.scannedIndex) {
-    reset = true;
-  } else if (cache.scannedIndex === 0) {
-    start = 0;
-  } else if (entries[cache.scannedIndex - 1] === cache.lastEntryRef) {
-    start = cache.scannedIndex;
-  } else if (
-    cache.scannedIndex >= 2 &&
-    entries[cache.scannedIndex - 2] === cache.prevEntryRef &&
-    cache.lastEntryRef?.kind !== "tool_call" &&
-    cache.lastEntryRef?.kind !== "user_text"
-  ) {
-    start = cache.scannedIndex - 1;
-  } else {
-    reset = true;
-  }
-
-  if (reset) {
-    cache.toolCount = 0;
-    cache.openTools = [];
-    cache.firstUserText = undefined;
-  }
-
-  for (let i = start; i < entries.length; i += 1) {
-    const entry = entries[i]!;
-    if (entry.kind === "tool_call") {
-      cache.toolCount += 1;
-      if (isToolInFlight(entry)) cache.openTools.push(entry);
-    } else if (
-      cache.firstUserText === undefined &&
-      entry.kind === "user_text" &&
-      entry.sender !== "harness"
-    ) {
-      const clean = sanitizeMultiline(entry.text).trim();
-      if (sanitizeSingleLine(clean).length > 0) cache.firstUserText = clean;
-    }
-  }
-
-  cache.entriesRef = entries;
-  cache.scannedIndex = entries.length;
-  cache.lastEntryRef = entries.length > 0 ? entries[entries.length - 1] : undefined;
-  cache.prevEntryRef = entries.length > 1 ? entries[entries.length - 2] : undefined;
-
-  if (cache.openTools.length > 0) {
-    cache.openTools = cache.openTools.filter(isToolInFlight);
-  }
-
-  return cache;
 }
 
 function findChildTranscript(root: Transcript, sessionId: string): Transcript | undefined {
@@ -249,12 +186,16 @@ function resolveStatus(
  */
 export function collectSubagentSnapshots(
   transcript: Transcript,
-  options: { readonly liveOnly?: boolean } = {},
+  options: { readonly liveOnly?: boolean; readonly nowMs?: number } = {},
 ): SubagentSnapshot[] {
   const liveOnly = options.liveOnly === true;
+  const nowMs = options.nowMs ?? Date.now();
   const runtime = transcript.subagentRuntime;
   const pendingApprovals = transcript.pendingApprovals;
-  if (liveOnly && !hasAnyLiveSubagent(runtime, pendingApprovals)) return [];
+  if (liveOnly && !hasAnyLiveSubagent(runtime, pendingApprovals)) {
+    markNoLiveSubagents(transcript);
+    return [];
+  }
 
   const runtimeById = new Map<string, SubagentRuntimeInfo>();
   for (const rt of runtime) {
@@ -282,18 +223,38 @@ export function collectSubagentSnapshots(
     for (const id of approvalsById.keys()) addId(id);
   }
 
+  const pass = beginRootTrackingPass(transcript);
+  const activeIds = new Set<string>();
   const out: SubagentSnapshot[] = [];
   for (const sessionId of orderedIds) {
     const rt = runtimeById.get(sessionId);
     const waitingApprovals = approvalsById.get(sessionId) ?? EMPTY_APPROVALS;
     const status = resolveStatus(rt, waitingApprovals);
     if (liveOnly && status === "idle") continue;
+    if (status !== "idle") activeIds.add(sessionId);
 
     const childRec = liveOnly ? undefined : tree!.get(sessionId);
     const child = liveOnly ? findChildTranscript(transcript, sessionId) : childRec?.transcript;
-    const scan = child ? scanChild(child) : undefined;
-    const activeTool =
-      scan && scan.openTools.length > 0 ? scan.openTools[scan.openTools.length - 1] : undefined;
+    const scan = child ? scanChildTranscript(child) : undefined;
+    const pendingToolIds =
+      waitingApprovals.length > 0 ? new Set(waitingApprovals.map((a) => a.toolCallId)) : undefined;
+    const activeTools =
+      status !== "idle" && scan && scan.openTools.length > 0
+        ? scan.openTools.filter((tool) => isToolExecuting(tool, pendingToolIds))
+        : EMPTY_TOOLS;
+    const activeTool = activeTools.length > 0 ? activeTools[activeTools.length - 1] : undefined;
+    const decoding =
+      status === "running" && scan !== undefined && isChildDecoding(scan.openNonTools, activeTools);
+    const timing = trackChildTimingInPass(pass, {
+      sessionId,
+      status,
+      child,
+      scan,
+      waitingApprovals,
+      nowMs,
+    });
+    const tokens = extractChildTokenMetrics(child?.usage);
+    const speed = extractChildSpeedMetrics(child?.usage, status, decoding);
     const cleanSubagentId = rt?.subagentId ? sanitizeSingleLine(rt.subagentId) : "";
 
     out.push({
@@ -307,12 +268,24 @@ export function collectSubagentSnapshots(
       runtimeKnown: rt !== undefined,
       waitingApprovals,
       ...(child !== undefined ? { transcript: child } : {}),
+      hasTranscript: child !== undefined,
       toolCount: scan?.toolCount ?? 0,
+      activeTools,
+      activeToolCount: activeTools.length,
       ...(activeTool !== undefined ? { activeTool } : {}),
       ...(scan?.firstUserText !== undefined ? { firstUserText: scan.firstUserText } : {}),
+      timing,
+      ...(tokens !== undefined ? { tokens } : {}),
+      ...(speed !== undefined ? { speed } : {}),
     });
   }
+  finishRootTrackingPass(pass, activeIds);
   return out;
+}
+
+/** Passively observes live subagent mutations so elapsed/activity anchors stay warm. */
+export function observeSubagentActivity(transcript: Transcript, nowMs = Date.now()): void {
+  collectSubagentSnapshots(transcript, { liveOnly: true, nowMs });
 }
 
 function formatFooterLabel(
@@ -325,14 +298,15 @@ function formatFooterLabel(
   return locale === "zh" ? `子 Agent ${short}` : `Subagent ${short}`;
 }
 
-function formatWaitingDetail(toolName: string, locale: ScreenLocale): string {
+function formatWaitingDetail(toolName: string, extraCount: number, locale: ScreenLocale): string {
   const cleanTool = sanitizeSingleLine(toolName);
+  const extra = extraCount > 0 ? ` (+${extraCount})` : "";
   if (cleanTool.length > 0) {
     return clipSingleLine(
-      locale === "zh" ? `等待审批：${cleanTool}` : `waiting approval: ${cleanTool}`,
+      locale === "zh" ? `等待审批：${cleanTool}${extra}` : `waiting approval: ${cleanTool}${extra}`,
     );
   }
-  return locale === "zh" ? "等待审批" : "waiting approval";
+  return locale === "zh" ? `等待审批${extra}` : `waiting approval${extra}`;
 }
 
 function formatLiveTailDetail(child: Transcript, locale: ScreenLocale): string | undefined {
@@ -350,7 +324,7 @@ function formatLiveTailDetail(child: Transcript, locale: ScreenLocale): string |
   if (last.kind === "mcp_connect" && last.running) {
     return locale === "zh" ? "连接 MCP" : "connecting MCP";
   }
-  if (last.kind === "reconnect" && last.retrying) {
+  if (last.kind === "reconnect" && !last.gaveUp) {
     return locale === "zh" ? "重连中" : "reconnecting";
   }
   return undefined;
@@ -375,22 +349,30 @@ export function projectFooterAgents(
       ? EMPTY_AGENTS
       : snapshots.map((snap): FooterAgent => {
           const waiting = snap.status === "waiting";
+          let activeToolDetail: string | undefined;
+          if (!waiting && snap.activeTool) {
+            const desc = formatToolDescriptor(snap.activeTool.name, snap.activeTool.preview);
+            if (desc !== undefined) {
+              activeToolDetail =
+                snap.activeToolCount > 1
+                  ? clipSingleLine(`${desc} (+${snap.activeToolCount - 1})`)
+                  : desc;
+            }
+          }
           const detail = waiting
-            ? formatWaitingDetail(snap.waitingApprovals[0]?.toolCall.payload.name ?? "", locale)
-            : ((snap.activeTool
-                ? formatToolDescriptor(snap.activeTool.name, snap.activeTool.preview)
-                : undefined) ??
+            ? formatWaitingDetail(
+                snap.waitingApprovals[0]?.toolCall.payload.name ?? "",
+                snap.waitingApprovals.length - 1,
+                locale,
+              )
+            : (activeToolDetail ??
               (snap.transcript ? formatLiveTailDetail(snap.transcript, locale) : undefined) ??
               (snap.firstUserText !== undefined
                 ? clipSingleLine(stripCallerAgentPreamble(snap.firstUserText) ?? "") || undefined
                 : undefined));
 
-          const rawTokens = snap.transcript
-            ? snap.transcript.usage.totalTokens > 0
-              ? snap.transcript.usage.totalTokens
-              : snap.transcript.usage.taskTokens
-            : 0;
-          const tokens = rawTokens > 0 ? rawTokens : undefined;
+          const ownTokens = snap.tokens?.totalTokens;
+          const tokens = ownTokens !== undefined && ownTokens > 0 ? ownTokens : undefined;
 
           return {
             id: snap.sessionId,
