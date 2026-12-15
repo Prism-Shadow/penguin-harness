@@ -224,7 +224,7 @@ export function TooltipItem({
         >
           {label}
         </span>
-        <span className="font-mono font-medium text-foreground tabular-nums">
+        <span className="font-medium text-foreground tabular-nums">
           {values.join(" · ")}
         </span>
       </div>

@@ -21,6 +21,7 @@
  * each row (STACKED / WIDE below), so nothing the row is for is ever off-screen.
  */
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -174,6 +175,30 @@ function sumSessionResources(sessions: readonly TaskSessionInfo[]): {
 }
 
 /** Short tail of a session id (`session-2026-11-25-16-15-22-9efce196` → `9efce196`). */
+/**
+ * Counted phrases ('2 个应用', '1 idle') joined by a separator, each phrase unbroken: a line
+ * may break only between phrases, never between a count's measure word and its noun.
+ */
+function Phrases({ parts, sep }: { parts: readonly string[]; sep: string }) {
+  // A separator's trailing space (en ', ') stays outside the unbroken spans, as the break point;
+  // after zh '，' the line may break on its own.
+  const mark = sep.trimEnd();
+  const gap = sep.slice(mark.length);
+  return (
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && gap}
+          <span className="whitespace-nowrap">
+            {part}
+            {i < parts.length - 1 && mark}
+          </span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function shortSessionId(sessionId: string): string {
   const dash = sessionId.lastIndexOf("-");
   return dash >= 0 && dash < sessionId.length - 1 ? sessionId.slice(dash + 1) : sessionId;
@@ -554,7 +579,9 @@ export function TaskManagerPage() {
           <StatValue className="min-w-0">
             <Truncate>{tree.machine}</Truncate>
           </StatValue>
-          <StatDescription>{words.machineSummary(tree.users.length, appCount)}</StatDescription>
+          <StatDescription>
+            <Phrases parts={words.machineSummary(tree.users.length, appCount)} sep={words.listSep} />
+          </StatDescription>
         </Stat>
         <Stat variant="outline">
           <StatLabel>{words.totalTokens}</StatLabel>
@@ -571,8 +598,13 @@ export function TaskManagerPage() {
           <StatLabel>{words.sessionCount}</StatLabel>
           <StatValue className="tabular-nums">{totalSessionCount}</StatValue>
           <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
-            <span>{words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}</span>
-            <span>{words.processCount(processCount)}</span>
+            <span>
+              <Phrases
+                parts={words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}
+                sep={words.listSep}
+              />
+            </span>
+            <span className="whitespace-nowrap">{words.processCount(processCount)}</span>
           </StatDescription>
         </Stat>
       </StatGroup>

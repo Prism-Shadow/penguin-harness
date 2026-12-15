@@ -20,7 +20,12 @@ import {
   type ChartConfig,
 } from "@prismshadow/penguin-kit";
 
-import { formatMoney, bucketFullLabel, type Currency } from "@prismshadow/penguin-web/internal";
+import {
+  formatMoney,
+  bucketFullLabel,
+  useLocale,
+  type Currency,
+} from "@prismshadow/penguin-web/internal";
 import { Empty, TooltipItem, axisBreaks, closeOnEscape } from "./chart-parts";
 import { CHART_CLASS, bucketAxis } from "./usage-charts";
 
@@ -61,6 +66,7 @@ export function TrendChart({
   money?: (usd: number) => string;
 }) {
   // An id of the chart's own: two cost charts on one page must not share a gradient.
+  const { locale } = useLocale();
   const fillId = `cost-fill${useId().replace(/[^\w-]/g, "")}`;
   // Nothing was recorded anywhere in the range: an empty grid would read as a flat zero cost,
   // so say there is nothing rather than draw nothing.
@@ -86,7 +92,7 @@ export function TrendChart({
         margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
-        {bucketAxis(granularity, { left: 12, right: 12 })}
+        {bucketAxis(granularity, locale, { left: 12, right: 12 })}
         <YAxis
           tickFormatter={(v: number) => money(v)}
           tickLine={false}
@@ -99,7 +105,7 @@ export function TrendChart({
           content={
             <ChartTooltipContent
               labelFormatter={(_, payload) =>
-                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""))
+                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
               }
               formatter={(value) => (
                 <TooltipItem color={COST_COLOR} label={label} values={[money(Number(value))]} />

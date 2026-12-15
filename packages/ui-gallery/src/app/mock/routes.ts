@@ -95,6 +95,7 @@ import type {
   UpdateCheckResponse,
   UpdateJobStatus,
   UpdateProfileResponse,
+  UsageErrorItem,
   UsageErrorsClearResponse,
   UsageErrorsPage,
   UsageGranularity,
@@ -194,7 +195,7 @@ import { distinctPromptLabels } from "../../../../../library/trace/src/trace-pro
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
 import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
-import { amspTryStream, dayKey, effectiveOf } from "./fixtures";
+import { amspTryStream, dayKey, effectiveOf, type UsageErrorFixture } from "./fixtures";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
 import type { ApprovalsResponse } from "../../../../amsp/src/types";
 import type { UsageDay } from "./fixtures";
@@ -2066,6 +2067,32 @@ function filterUsage(store: DemoStore, query: URLSearchParams, withModel: boolea
   );
 }
 
+/**
+ * The error rows a usage read covers, as the server's error filter picks them: the date range
+ * (and a trailing window's instants) and the Agent, never the model (an HTTP or process error
+ * has no model). An Agent filter leaves out the unattributed rows.
+ */
+function filterUsageErrors(store: DemoStore, query: URLSearchParams): UsageErrorFixture[] {
+  const from = query.get("from");
+  const to = query.get("to");
+  const fromTs = query.get("fromTs");
+  const toTs = query.get("toTs");
+  const agentId = query.get("agentId");
+  return store.f.usageErrors.filter((e) => {
+    const date = dayKey(Date.parse(e.ts));
+    return (
+      (!from || date >= from) &&
+      (!to || date <= to) &&
+      (!fromTs || e.ts >= fromTs) &&
+      (!toTs || e.ts <= toTs) &&
+      (!agentId || e.agentId === agentId)
+    );
+  });
+}
+
+/** An error fixture as the wire carries it: the mock-only attribution stays behind. */
+const errorItem = ({ agentId: _agentId, ...item }: UsageErrorFixture): UsageErrorItem => item;
+
 /** A day's Tokens as the Token figures count them: a tool request's are not (see UsageDay.purpose). */
 const chatTokens = (d: UsageDay): number =>
   d.purpose === undefined ? d.cacheRead + d.cacheWrite + d.output : 0;
@@ -2100,6 +2127,30 @@ function toolRows(days: UsageDay[]): UsageResponse["tools"] {
   return [...rows.values()].sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0));
 }
 
+/** A query with its date range taken out: the summary's today / last-7-days cards pick their own dates. */
+function withoutRange(query: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(query);
+  for (const key of ["from", "to", "fromTs", "toTs"]) next.delete(key);
+  return next;
+}
+
+/** Descending by total requests (the server's per-entity series order). */
+const byRequests = (a: { requests: number[] }, b: { requests: number[] }) =>
+  b.requests.reduce((s, n) => s + n, 0) - a.requests.reduce((s, n) => s + n, 0);
+
+/** Every model the Project has used, by provider then id, whatever the filters (the server's distinctModels). */
+function projectModels(store: DemoStore): UsageResponse["models"] {
+  const refs = new Map<string, { provider: string; modelId: string }>();
+  for (const d of store.f.usage) refs.set(`${d.provider}\u0000${d.modelId}`, d);
+  return [...refs.values()]
+    .map(({ provider, modelId }) => ({ provider, modelId }))
+    .sort((a, b) =>
+      a.provider === b.provider
+        ? a.modelId < b.modelId ? -1 : a.modelId > b.modelId ? 1 : 0
+        : a.provider < b.provider ? -1 : 1,
+    );
+}
+
 /** The series bucket a day falls in at a granularity: the day, its ISO week's Monday, or its month. */
 function bucketKey(date: string, granularity: UsageGranularity): string {
   if (granularity === "month") return date.slice(0, 7);
@@ -2115,11 +2166,11 @@ function bucketKey(date: string, granularity: UsageGranularity): string {
 router
   .get("/api/projects/:projectId/usage/errors", ({ store, query }): UsageErrorsPage => {
     const kind = query.get("kind");
-    const items = store.f.usageErrors.filter((e) => !kind || e.kind === kind);
+    const items = filterUsageErrors(store, query).filter((e) => !kind || e.kind === kind);
     const offset = Number(query.get("offset")) || 0;
     const limit = Number(query.get("limit")) || items.length;
     return {
-      items: items.slice(offset, offset + limit),
+      items: items.slice(offset, offset + limit).map(errorItem),
       total: items.reduce((n, e) => n + e.count, 0),
       rows: items.length,
     };
@@ -2149,8 +2200,13 @@ router
     const groupBy = (query.get("groupBy") ?? "date") as UsageGroupBy;
     const granularity = (query.get("granularity") ?? "day") as UsageGranularity;
     const days = filterUsage(store, query, true);
+    // The summary cards honour the Agent and model filters as the server's do (its `win()`):
+    // today and the last 7 days on their own dates, the total over the range.
+    const scoped = filterUsage(store, new URLSearchParams(withoutRange(query)), true);
+    const errorRows = filterUsageErrors(store, query);
     const today = dayKey(store.f.now);
-    const weekAgo = dayKey(store.f.now - 7 * 86_400_000);
+    // Today and the six days before it, as the server's last-7-days card counts them.
+    const weekAgo = dayKey(store.f.now - 6 * 86_400_000);
     const keyOf = (d: UsageDay) =>
       groupBy === "date"
         ? d.date
@@ -2242,11 +2298,11 @@ router
     }
     // Counted like the server's error repo (repos/errors.ts): records, not table rows — a row
     // folds `count` records — and the top code is the source · code · kind with the most.
-    const unexpected = store.f.usageErrors
+    const unexpected = errorRows
       .filter((e) => e.kind === "unexpected")
       .reduce((n, e) => n + e.count, 0);
     const codeCounts = new Map<string, { source: string; code: string; kind: string; count: number }>();
-    for (const e of store.f.usageErrors) {
+    for (const e of errorRows) {
       const key = `${e.source}\u0000${e.code}\u0000${e.kind}`;
       const entry = codeCounts.get(key) ?? { source: e.source, code: e.code, kind: e.kind, count: 0 };
       entry.count += e.count;
@@ -2258,26 +2314,29 @@ router
       )[0] ?? null;
     return {
       summary: {
-        today: bucket(store.f.usage.filter((d) => d.date === today)),
-        last7d: bucket(store.f.usage.filter((d) => d.date >= weekAgo)),
-        total: bucket(store.f.usage),
+        today: bucket(scoped.filter((d) => d.date === today)),
+        last7d: bucket(scoped.filter((d) => d.date >= weekAgo)),
+        total: bucket(days),
       },
       groupBy,
       groups: [...groups.values()],
       granularity,
       series: keys.map((key) => buckets.get(key)!),
-      byAgentSeries: [...perAgent.values()],
-      byModelSeries: [...perModel.values()],
+      // Sorted by total requests, descending: the server's contract the charts fold by.
+      byAgentSeries: [...perAgent.values()].sort(byRequests),
+      byModelSeries: [...perModel.values()].sort(byRequests),
       tools: toolRows(days),
       errors: {
-        total: store.f.usageErrors.reduce((n, e) => n + e.count, 0),
-        rows: store.f.usageErrors.length,
+        total: errorRows.reduce((n, e) => n + e.count, 0),
+        rows: errorRows.length,
         unexpected,
         topCode,
-        recent: store.f.usageErrors,
+        recent: errorRows.map(errorItem),
       },
-      agentIds: [...new Set(store.f.usage.map((d) => d.agentId))],
-      models: [...perModel.values()].map(({ provider, modelId }) => ({ provider, modelId })),
+      // Both lists are Project-wide, as the server's are (distinct over the Project, sorted,
+      // never filtered): the filter menus and the charts' colour slots read them.
+      agentIds: [...new Set(store.f.usage.map((d) => d.agentId))].sort(),
+      models: projectModels(store),
     };
   });
 

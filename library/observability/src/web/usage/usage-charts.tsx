@@ -41,6 +41,8 @@ import {
 
 import {
   S,
+  CHART_SLOTS,
+  useLocale,
   humanizeTokens,
   bucketAxisLabel,
   bucketFullLabel,
@@ -120,9 +122,13 @@ function useSeriesHighlight(config: ChartConfig) {
   return { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems };
 }
 
-/** The i-th drawn entity's colour: chart slot i, or the neutral for the folded tail. */
+/**
+ * A drawn entity's colour: its own slot (EntityCounts.slot, keyed to the entity, so a filter
+ * never repaints the series that stay), or the neutral for the folded tail. A series without a
+ * slot falls back to its place among the drawn ones.
+ */
 function entityColor(s: EntitySeries, i: number): string {
-  return s.other ? NEUTRAL_COLOR : `var(--chart-${(i % 5) + 1})`;
+  return s.other ? NEUTRAL_COLOR : `var(--chart-${((s.slot ?? i) % CHART_SLOTS) + 1})`;
 }
 
 /** Smallest multiple of 4 that covers the data (at least 4), so quartered gridlines land on integers. */
@@ -133,6 +139,7 @@ function niceCountMax(...values: number[]): number {
 /** The x axis every usage chart shares: the bucket's short label. */
 export function bucketAxis(
   granularity: UsageGranularity,
+  locale: "zh" | "en",
   padding?: { left: number; right: number },
 ) {
   return (
@@ -146,7 +153,7 @@ export function bucketAxis(
       // Every label or an even subset (every other, every third…): Recharts' default drops
       // whichever label collides, which leaves uneven gaps on a narrow plot.
       interval="equidistantPreserveStart"
-      tickFormatter={(b: string) => bucketAxisLabel(granularity, b)}
+      tickFormatter={(b: string) => bucketAxisLabel(granularity, b, locale)}
     />
   );
 }
@@ -197,6 +204,7 @@ export function RequestsChart({
   /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
 }) {
+  const { locale } = useLocale();
   const otherLabel = S.usage.legendOther;
   const rateLegendLabel = S.usage.legendSuccessRate;
 
@@ -261,7 +269,7 @@ export function RequestsChart({
         margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
-        {bucketAxis(granularity)}
+        {bucketAxis(granularity, locale)}
         <YAxis
           domain={[0, niceCountMax(...totals.requests)]}
           tickCount={5}
@@ -277,7 +285,7 @@ export function RequestsChart({
           content={
             <ChartTooltipContent
               labelFormatter={(_, payload) =>
-                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""))
+                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
               }
               // Each entity's row carries its requests and its success rate; the last one is
               // followed by the bucket's total when there is more than one entity.
@@ -390,6 +398,7 @@ export function TokenBarChart({
   /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
 }) {
+  const { locale } = useLocale();
   const outputLabel = bucketLabel("output");
   const cacheWriteLabel = bucketLabel("cacheWrite");
   const cacheReadLabel = bucketLabel("cacheRead");
@@ -444,7 +453,7 @@ export function TokenBarChart({
         margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
-        {bucketAxis(granularity)}
+        {bucketAxis(granularity, locale)}
         <YAxis
           tickFormatter={(v: number) => humanizeTokens(Math.round(v))}
           tickLine={false}
@@ -458,7 +467,7 @@ export function TokenBarChart({
           content={
             <ChartTooltipContent
               labelFormatter={(_, payload) =>
-                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""))
+                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
               }
               // The three Token kinds, then the bucket's hit rate (a dash where nothing was cached).
               formatter={(value, _name, item, index) => {

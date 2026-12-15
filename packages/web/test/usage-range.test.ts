@@ -16,6 +16,8 @@ import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ProjectProvider } from "../src/state/project";
 import { ThemeProvider } from "../src/state/theme";
+import { LocaleProvider } from "../src/state/locale";
+import { LANG_KEY } from "../src/state/locale-pref";
 import { button, click, mount, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
@@ -103,6 +105,7 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   setActiveStrings(en);
+  localStorage.setItem(LANG_KEY, "en");
   localStorage.setItem("penguin.lastProjectId", PROJECT.projectId);
 });
 afterEach(async () => {
@@ -115,7 +118,12 @@ describe("the Cost Center's date range", () => {
   it("shows its range picker only while the range is Custom, and reads the span confirmed in it", async () => {
     const api = server();
     await mount(
-      h(MemoryRouter, null, h(ThemeProvider, null, h(ProjectProvider, null, h(UsagePage)))),
+      // The charts and the errors table write dates in the UI language (LocaleProvider).
+      h(
+        LocaleProvider,
+        null,
+        h(MemoryRouter, null, h(ThemeProvider, null, h(ProjectProvider, null, h(UsagePage)))),
+      ),
     );
     await waitFor(() => api.spans().length > 0);
     expect(api.spans()).toEqual(["2026-11-06..2026-11-12"]);

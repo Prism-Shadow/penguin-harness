@@ -97,6 +97,8 @@ import {
   useTheme,
   compactCounts,
   compactSeries,
+  entitySlots,
+  MAX_NAMED_SERIES,
   isoDate,
   presetDefaultGranularity,
   presetRange,
@@ -325,6 +327,13 @@ export function UsagePage() {
   const [dataRead, setData] = useState<Scoped<UsageResponse> | null>(null);
   const data = scopedValue(dataRead, projectId);
   /**
+   * The Project's models as the last answer listed them (Project-wide, never filtered). The
+   * model filter's options are indices into this list, and it must outlive the reload a pick
+   * starts: read from `data`, which is cleared while the next answer is on its way, the list
+   * emptied under the pick, the select fell back to "all models" and the filter never applied.
+   */
+  const [modelsRead, setModels] = useState<Scoped<ModelRefDto[]> | null>(null);
+  /**
    * The range the dashboard actually READ, which is not always the one the picker holds. A
    * trailing preset computes its window at load time and deliberately leaves `from`/`to` on
    * whatever the last calendar preset put there, so the two diverge the moment "last hour" is
@@ -363,6 +372,7 @@ export function UsagePage() {
       // A late answer — for the Project just left, or for filters changed since — is dropped.
       if (ask !== asked.current) return;
       setData(scoped(projectId, res));
+      setModels(scoped(projectId, res.models));
       setLoaded({ preset, ...range });
     } catch (e) {
       if (ask === asked.current) {
@@ -397,7 +407,7 @@ export function UsagePage() {
   if (!projectId) return null;
 
   // Model filter candidates and the currently selected item's index (the option value uses the index, avoiding concatenating an id as the key).
-  const modelOptions = data?.models ?? [];
+  const modelOptions = data?.models ?? scopedValue(modelsRead, projectId) ?? [];
   // A model is named by its catalog name; where two providers sell one name, the provider joins
   // it, so the filter and the requests chart never show two identical labels.
   const modelName = (ref: ModelRefDto) =>
@@ -442,12 +452,29 @@ export function UsagePage() {
   // sorted by total requests descending and arriving index-aligned with the
   // full `series` (the server's contract) — compactCounts moves it onto the
   // drawn buckets; the charts fold their own tails.
-  const agentEntities: EntityCounts[] = (data?.byAgentSeries ?? []).map((s) => ({
+  //
+  // Each named entity's colour slot comes from the Project-wide lists (`agentIds`, `models`:
+  // distinct over the Project, never filtered), not from its place among the drawn ones, so a
+  // filter that removes one entity leaves every other entity's colour where it was.
+  const refKey = (ref: ModelRefDto) => `${ref.provider}\u0000${ref.modelId}`;
+  const agentSeries = data?.byAgentSeries ?? [];
+  const modelSeries = data?.byModelSeries ?? [];
+  const agentSlots = entitySlots(
+    agentSeries.slice(0, MAX_NAMED_SERIES).map((s) => s.agentId),
+    data?.agentIds ?? [],
+  );
+  const modelSlots = entitySlots(
+    modelSeries.slice(0, MAX_NAMED_SERIES).map(refKey),
+    (data?.models ?? []).map(refKey),
+  );
+  const agentEntities: EntityCounts[] = agentSeries.map((s, i) => ({
     label: agentName(s.agentId),
+    ...(i < agentSlots.length ? { slot: agentSlots[i] } : {}),
     ...compactCounts(s, plotted.kept),
   }));
-  const modelEntities: EntityCounts[] = (data?.byModelSeries ?? []).map((s) => ({
+  const modelEntities: EntityCounts[] = modelSeries.map((s, i) => ({
     label: modelLabel(s),
+    ...(i < modelSlots.length ? { slot: modelSlots[i] } : {}),
     ...compactCounts(s, plotted.kept),
   }));
   const rangeItems: { value: RangePreset; label: string }[] = [

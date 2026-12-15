@@ -26,15 +26,20 @@ const zh = {
     viewTree: "树形",
     /** The single-line machine summary strip at the top of the page. */
     machine: "机器",
-    machineSummary: (users: number, apps: number): string => `${users} 位用户，${apps} 个应用`,
+    /**
+     * Counted phrases come as parts, each set unbroken and joined with `listSep`: CJK text may
+     * otherwise break between a measure word and its noun ('2 个' / '应用').
+     */
+    listSep: "，",
+    machineSummary: (users: number, apps: number): string[] => [`${users} 位用户`, `${apps} 个应用`],
     totalTokens: "Token",
     requestCount: (n: number): string => `${n} 次请求`,
     totalCost: "费用",
     sessionCount: "会话",
-    sessionBreakdown: (running: number, shownIdle: number, totalIdle: number): string =>
+    sessionBreakdown: (running: number, shownIdle: number, totalIdle: number): string[] =>
       totalIdle > shownIdle
-        ? `${running} 个运行中，空闲显示 ${shownIdle}/${totalIdle}`
-        : `${running} 个运行中，${shownIdle} 个空闲`,
+        ? [`${running} 个运行中`, `空闲显示 ${shownIdle}/${totalIdle}`]
+        : [`${running} 个运行中`, `${shownIdle} 个空闲`],
     processCount: (n: number): string => `${n} 个进程`,
     /** Column headers of the monitor table. */
     colStatus: "状态",
@@ -124,16 +129,19 @@ const en: typeof zh = {
     viewFlat: "Flat",
     viewTree: "Tree",
     machine: "Machine",
-    machineSummary: (users: number, apps: number): string =>
-      `${users} ${users === 1 ? "user" : "users"}, ${apps} ${apps === 1 ? "app" : "apps"}`,
+    listSep: ", ",
+    machineSummary: (users: number, apps: number): string[] => [
+      `${users} ${users === 1 ? "user" : "users"}`,
+      `${apps} ${apps === 1 ? "app" : "apps"}`,
+    ],
     totalTokens: "Tokens",
     requestCount: (n: number): string => `${n} ${n === 1 ? "request" : "requests"}`,
     totalCost: "Cost",
     sessionCount: "Sessions",
-    sessionBreakdown: (running: number, shownIdle: number, totalIdle: number): string =>
+    sessionBreakdown: (running: number, shownIdle: number, totalIdle: number): string[] =>
       totalIdle > shownIdle
-        ? `${running} running, ${shownIdle}/${totalIdle} idle shown`
-        : `${running} running, ${shownIdle} idle`,
+        ? [`${running} running`, `${shownIdle}/${totalIdle} idle shown`]
+        : [`${running} running`, `${shownIdle} idle`],
     processCount: (n: number): string => `${n} ${n === 1 ? "process" : "processes"}`,
     colStatus: "Status",
     colTokens: "Tokens",

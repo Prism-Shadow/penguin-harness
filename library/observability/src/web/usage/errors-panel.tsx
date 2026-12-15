@@ -58,7 +58,13 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, formatDateTime, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  formatMessageTime,
+  toastApiError,
+  failureNode,
+  useLocale,
+} from "@prismshadow/penguin-web/internal";
 import { Empty } from "./usage-charts";
 
 /** The two error categories. */
@@ -179,6 +185,9 @@ export function ErrorsPanel({
   onCleared: () => void;
 }) {
   const { total, unexpected, topCode, recent, rows } = errors;
+  // An error's time in the app's message-time form (en `Dec 15, 10:58 AM`, zh `12月15日 10:58`).
+  const { locale } = useLocale();
+  const when = (iso: string) => formatMessageTime(Date.parse(iso), locale) || iso;
   // Page size is read off the first page rather than duplicating the server's ERROR_RECENT_N:
   // whenever a second page exists at all, `recent` is exactly that many rows, so the two cannot
   // drift apart into skipping or repeating rows. (Empty means a single empty page anyway.)
@@ -347,7 +356,7 @@ export function ErrorsPanel({
             <TableBody>
               {items.map((e, i) => {
                 const key = kindOf(e.kind);
-                const time = formatDateTime(e.ts);
+                const time = when(e.ts);
                 const open = expanded.has(i);
                 const timeCell =
                   e.count > 1 ? (
@@ -355,11 +364,11 @@ export function ErrorsPanel({
                       <TooltipTrigger render={<span tabIndex={0} />}>
                         {time}
                         <span className="sr-only">
-                          {` (${S.usage.errorsFirstAt(formatDateTime(e.firstTs))})`}
+                          {` (${S.usage.errorsFirstAt(when(e.firstTs))})`}
                         </span>
                       </TooltipTrigger>
                       <TooltipContent>
-                        {S.usage.errorsFirstAt(formatDateTime(e.firstTs))}
+                        {S.usage.errorsFirstAt(when(e.firstTs))}
                       </TooltipContent>
                     </Tooltip>
                   ) : (

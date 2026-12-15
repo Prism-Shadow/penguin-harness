@@ -5,7 +5,10 @@
  *   instant bounds plus the local dates they span; a range counts both ends.
  * - The range picks the precision: one per preset, a custom range scaling day → week → month,
  *   never more buckets than the server returns, timestamp precisions only for trailing presets.
- * - A bucket key reads short on the axis and in full in the bubble.
+ * - A bucket key reads short on the axis and in full in the bubble, in the UI language (no ISO
+ *   fragments).
+ * - A named entity's colour slot is keyed to the entity through the Project-wide order, so a
+ *   filter only removes series.
  * - The requests chart keeps its top entities and folds a tail of two or more into one summed,
  *   counted tail (success counts included); a tail of one keeps its name; by default every named
  *   series fits the palette.
@@ -19,9 +22,11 @@ import type { UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
   bucketAxisLabel,
   bucketFullLabel,
+  CHART_SLOTS,
   compactCounts,
   compactSeries,
   defaultGranularity,
+  entitySlots,
   foldEntitySeries,
   hitRateValues,
   isoDate,
@@ -140,14 +145,68 @@ describe("the range picks the precision (there is no precision control)", () => 
 });
 
 describe("bucket labels", () => {
-  it("axis form is short; bubble form is the full key with a minute/hour key's T opened up", () => {
-    expect(bucketAxisLabel("minute", "2026-08-20T09:05")).toBe("09:05");
-    expect(bucketAxisLabel("hour", "2026-08-20T09:00")).toBe("09:00");
-    expect(bucketAxisLabel("day", "2026-08-20")).toBe("08-20");
-    expect(bucketAxisLabel("week", "2026-08-17")).toBe("08-17");
-    expect(bucketAxisLabel("month", "2026-08")).toBe("2026-08");
-    expect(bucketFullLabel("minute", "2026-08-20T09:05")).toBe("2026-08-20 09:05");
-    expect(bucketFullLabel("week", "2026-08-17")).toBe("2026-08-17");
+  it("axis form is short and in the UI language: hours as HH:mm, days as the app's month-day form", () => {
+    expect(bucketAxisLabel("minute", "2026-08-20T09:05", "en")).toBe("09:05");
+    expect(bucketAxisLabel("hour", "2026-08-20T09:00", "zh")).toBe("09:00");
+    expect(bucketAxisLabel("day", "2026-12-09", "en")).toBe("Dec 9");
+    expect(bucketAxisLabel("day", "2026-12-09", "zh")).toBe("12月9日");
+    expect(bucketAxisLabel("week", "2026-08-17", "en")).toBe("Aug 17");
+    expect(bucketAxisLabel("month", "2026-08", "en")).toBe("Aug 2026");
+    expect(bucketAxisLabel("month", "2026-08", "zh")).toBe("2026年8月");
+  });
+
+  it("tooltip head names the day in locale form, with the time for a minute or hour bucket", () => {
+    expect(bucketFullLabel("day", "2026-12-10", "en")).toBe("Dec 10");
+    expect(bucketFullLabel("day", "2026-12-10", "zh")).toBe("12月10日");
+    expect(bucketFullLabel("hour", "2026-12-10T14:00", "en")).toBe("Dec 10, 14:00");
+    expect(bucketFullLabel("minute", "2026-12-10T14:05", "zh")).toBe("12月10日 14:05");
+    expect(bucketFullLabel("week", "2026-08-17", "zh")).toBe("8月17日");
+    expect(bucketFullLabel("month", "2026-08", "en")).toBe("Aug 2026");
+    // No raw ISO fragment survives in any form.
+    for (const locale of ["en", "zh"] as const) {
+      expect(bucketFullLabel("day", "2026-12-10", locale)).not.toMatch(/\d{4}-\d{2}/);
+      expect(bucketAxisLabel("day", "2026-12-10", locale)).not.toMatch(/\d{2}-\d{2}/);
+    }
+  });
+});
+
+describe("entitySlots", () => {
+  const order = ["claude", "deepseek-flash", "deepseek-search", "gpt-image"];
+
+  it("an entity's slot is its place in the Project-wide order, not among the drawn ones", () => {
+    expect(entitySlots(["deepseek-flash", "claude", "gpt-image", "deepseek-search"], order)).toEqual(
+      [1, 0, 3, 2],
+    );
+  });
+
+  it("a filter that removes one entity leaves every other entity's slot where it was", () => {
+    const all = ["deepseek-flash", "claude", "gpt-image", "deepseek-search"];
+    const before = new Map(all.map((k, i) => [k, entitySlots(all, order)[i]]));
+    const filtered = ["deepseek-flash", "gpt-image", "deepseek-search"];
+    const after = entitySlots(filtered, order);
+    filtered.forEach((k, i) => expect(after[i]).toBe(before.get(k)));
+  });
+
+  it("two drawn entities on one slot (more entities than colours): the later in the order moves to a free slot", () => {
+    const wide = ["a", "b", "c", "d", "e", "f", "g"];
+    // a → 0, f → 5 % 5 = 0 taken, so f moves on to 1 (b is not drawn).
+    expect(entitySlots(["f", "a", "c"], wide)).toEqual([1, 0, 2]);
+    // Distinct slots for every drawn entity, up to the palette size.
+    const slots = entitySlots(["a", "f", "b", "g"], wide);
+    expect(new Set(slots).size).toBe(4);
+    expect(slots.every((s) => s >= 0 && s < CHART_SLOTS)).toBe(true);
+  });
+
+  it("an entity missing from the order comes after it", () => {
+    expect(entitySlots(["new", "claude"], order)).toEqual([4, 0]);
+  });
+
+  it("foldEntitySeries keeps each named entity's slot", () => {
+    const folded = foldEntitySeries(
+      [{ label: "x", slot: 3, requests: [1], completed: [1], denominator: [1] }],
+      (n) => `other:${n}`,
+    );
+    expect(folded[0]!.slot).toBe(3);
   });
 });
 

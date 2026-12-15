@@ -351,10 +351,17 @@ export interface DemoFixtures {
   dirs: Record<string, DirListResponse>;
   context: SessionContextResponse;
   usage: UsageDay[];
-  usageErrors: UsageErrorItem[];
+  usageErrors: UsageErrorFixture[];
   /** The App Center: a tile in each build state, and a folder in the viewer's arrangement. */
   appCenter: AppCenterResponse;
 }
+
+/**
+ * An error row as the usage routes store it: the wire row plus the Agent it is attributed to
+ * (mock-only; the server's error repo keeps it in a column), so the routes can filter by Agent
+ * as the server does. An unattributed error has none.
+ */
+export type UsageErrorFixture = UsageErrorItem & { agentId?: string };
 
 /** One day of one Agent on one model, the grain the usage routes aggregate from. */
 export interface UsageDay {
@@ -2170,8 +2177,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       });
     }
   }
-  const usageErrors: UsageErrorItem[] = [
+  const usageErrors: UsageErrorFixture[] = [
     {
+      agentId: IDS.agents.docs,
       ts: iso(ago(0, 95)),
       firstTs: iso(ago(0, 180)),
       count: 4,
@@ -2181,6 +2189,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       message: "429 Too Many Requests from api.deepseek.com; retried after 8s.",
     },
     {
+      agentId: IDS.agents.notes,
       ts: iso(ago(2, 40)),
       firstTs: iso(ago(2, 40)),
       count: 1,
