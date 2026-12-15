@@ -191,7 +191,7 @@ export function TraceImportRow() {
             toastError(reason === "size" ? S.settings.importTraceTooLarge : S.common.unknownError)
           }
         >
-          <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
+          <FileUploadTrigger render={<Button variant="outline" />}>
             {importing ? <Spinner /> : <UploadIcon />}
             {importing ? S.settings.importTraceRunning : S.settings.importTracePick}
           </FileUploadTrigger>

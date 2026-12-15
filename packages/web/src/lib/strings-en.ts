@@ -1999,7 +1999,7 @@ export const en: Strings = {
     takesEffectSuffix:
       " — new conversations pick it up right away, running ones after their next compaction",
     listTitle: "Agents",
-    searchPlaceholder: "Search agents",
+    searchPlaceholder: "Search Agents",
     searchEmpty: "No agent matches that.",
     groupByLabel: "Group agents by",
     groupBy: { author: "Group by author", none: "No grouping" },
@@ -2357,7 +2357,7 @@ export const en: Strings = {
     replaceOpen: "Replace from file…",
     exportAgent: "Export agent",
     importAgent: "Import agent",
-    exportTitle: (name: string): string => `Export agent: ${name}`,
+    exportTitle: (name: string): string => `Export Agent: ${name}`,
     exportInclude: "Include",
     exportSkills: "Skills",
     exportHooks: "Hooks",

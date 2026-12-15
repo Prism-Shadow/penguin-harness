@@ -114,14 +114,15 @@ export function AdminUsersSection() {
           ))}
         </div>
       ) : (
-        // Fixed layout: the username takes what the role and the actions leave and wraps
-        // anywhere, so a long name never pushes the actions out of the dialog.
-        <Table className="table-fixed">
+        // The role and the actions are as wide as their content; the username takes the rest and
+        // wraps anywhere, so a long name never pushes the actions out of the dialog and the
+        // created line has the room it needs.
+        <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{S.common.username}</TableHead>
-              <TableHead className="w-20">{S.common.role}</TableHead>
-              <TableHead className="w-12 text-right sm:w-52">
+              <TableHead className="w-full">{S.common.username}</TableHead>
+              <TableHead className="w-px">{S.common.role}</TableHead>
+              <TableHead className="w-px text-right">
                 <span className="max-sm:sr-only">{S.common.actions}</span>
               </TableHead>
             </TableRow>
@@ -153,7 +154,7 @@ export function AdminUsersSection() {
                     {u.isAdmin ? S.admin.roleAdmin : S.admin.roleUser}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right whitespace-normal">
+                <TableCell className="text-right">
                   {/* At phone width the two actions fold into the row's menu. */}
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -179,7 +180,9 @@ export function AdminUsersSection() {
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  <div className="flex flex-wrap justify-end gap-1 max-sm:hidden">
+                  {/* Pulled out by the small ghost button's own inset (its padding and its 1px
+                      border), so the last label ends on the head's right edge. */}
+                  <div className="-me-[calc(var(--spacing)*2.5+1px)] flex min-w-max justify-end gap-1 max-sm:hidden">
                     <Button size="sm" variant="ghost" onClick={() => setResetting(u)}>
                       {S.admin.resetPassword}
                     </Button>

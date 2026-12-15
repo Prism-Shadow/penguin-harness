@@ -147,12 +147,7 @@ export function ConfigListEditor({
           </div>
         ))}
         <div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={disabled || lines.length >= cap}
-            onClick={add}
-          >
+          <Button variant="outline" disabled={disabled || lines.length >= cap} onClick={add}>
             <PlusIcon />
             {S.settings.pluginListAdd}
           </Button>

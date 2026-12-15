@@ -75,6 +75,7 @@ export function BackgroundControls() {
       className="flex flex-col gap-4"
     >
       <SettingRow
+        inline
         label={words.title}
         info={words.info}
         description={words.formats}

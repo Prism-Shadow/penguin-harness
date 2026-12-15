@@ -105,12 +105,11 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
         onValueChange={onPickFile}
         onFileReject={() => onError(S.profile.avatarUnreadable)}
       >
-        <FileUploadTrigger render={<Button size="sm" variant="outline" className="shrink-0" />}>
+        <FileUploadTrigger render={<Button variant="outline" className="shrink-0" />}>
           {S.profile.changeAvatar}
         </FileUploadTrigger>
       </FileUpload>
       <Button
-        size="sm"
         variant="outline"
         className="shrink-0"
         aria-label={restoreLabel}
@@ -127,9 +126,8 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
             <AlertDialogDescription>{S.profile.avatarResetConfirm}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel size="sm">{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
-              size="sm"
               onClick={() => {
                 setConfirming(false);
                 restore();

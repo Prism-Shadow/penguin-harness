@@ -115,7 +115,9 @@ export function ConfigMachinePicker({
     // The machine whose settings the page shows, as the page's first row.
     <Field orientation="horizontal" className="items-center justify-between">
       <FieldTitle>{S.settings.pluginConfigMachine}</FieldTitle>
+      {/* A select in a form column of fields: the field size, not the filter bar's sm. */}
       <MachinePicker
+        size="default"
         aria-label={S.settings.pluginConfigMachine}
         choices={[
           { value: THIS_SERVER_KEY, label: S.plugins.thisServer },
@@ -464,6 +466,9 @@ export function PluginsSection({
             cards.length === 0 && (
               <Empty className="border">
                 <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <PackageIcon />
+                  </EmptyMedia>
                   <EmptyDescription>
                     {/* On this server, only a plugin a machine alone has shows nothing here; a machine
                     that names any group's plugin is new enough that this one has none there. */}

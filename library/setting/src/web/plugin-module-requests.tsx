@@ -35,8 +35,9 @@ import {
   AlertDescription,
   Button,
   Empty,
+  EmptyDescription,
   EmptyHeader,
-  EmptyTitle,
+  EmptyMedia,
   Item,
   ItemActions,
   ItemContent,
@@ -52,7 +53,7 @@ import {
   TooltipTrigger,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
-import { TriangleAlertIcon } from "lucide-react";
+import { InboxIcon, TriangleAlertIcon } from "lucide-react";
 import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -229,7 +230,10 @@ export function PluginModuleRequests({
       {!loading && rows.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>{words.empty}</EmptyTitle>
+            <EmptyMedia variant="icon">
+              <InboxIcon />
+            </EmptyMedia>
+            <EmptyDescription>{words.empty}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

@@ -17,7 +17,7 @@ export function AccountSection() {
   return (
     <SettingsSection>
       <FieldGroup>
-        <SettingRow label={S.account.password}>
+        <SettingRow inline label={S.account.password}>
           <Button size="sm" variant="outline" onClick={() => setChangePasswordOpen(true)}>
             {S.account.changePassword}
           </Button>

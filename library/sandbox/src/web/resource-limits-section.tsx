@@ -183,6 +183,7 @@ export function ResourceLimitsSection() {
               {/* The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
                   integers) is said under it rather than silently clamped. */}
               <NumberInput
+                className="max-w-48"
                 value={draftNumber(form.draft[field])}
                 onValueChange={(value) =>
                   form.patch({ [field]: value === null ? "" : String(value) })

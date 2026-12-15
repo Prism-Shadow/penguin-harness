@@ -18,7 +18,9 @@
  * Everything else a page needs it composes from the kit directly: FieldGroup for a run of rows,
  * Field / FieldLabel (with `info` for the "?") / FieldDescription / FieldError for a stacked
  * field. An instant control commits on the spot and draws no Save; a typed form saves explicitly.
- * Field controls are the kit's default size; buttons on these pages are its small size.
+ * Field controls are the kit's default size, and so is any button or select that shares a row or a
+ * form column with them (Choose file beside two selects, Add under a list of inputs). The small
+ * size is for a row's own action inside a list (Remove on a member) and the fixed action row.
  */
 import {
   createContext,
@@ -204,8 +206,11 @@ export function SettingsGroup({
 /**
  * One setting with one control: the label (with the "?" when `info` is given) and the line under
  * it at the start, the control at the content's end edge, so every control on a page ends on one
- * line. A control too wide to share the line with its label (a segmented control on a phone)
- * moves under the label and keeps the end edge.
+ * line. The row decides by the width of the field group it sits in (the kit Field's responsive
+ * orientation, a container query at 28rem), not by the viewport: narrower than that it stacks,
+ * the label block on top and the control under it at the start edge, a select taking the full
+ * width and a segmented control or swatches keeping their own. An `inline` row (a switch, a
+ * single small button) stays on one line at every width.
  */
 export function SettingRow({
   label,
@@ -215,6 +220,7 @@ export function SettingRow({
   description,
   error,
   disabled,
+  inline = false,
   children,
 }: {
   label: ReactNode;
@@ -228,13 +234,18 @@ export function SettingRow({
   /** What is wrong with the value, in the destructive ink under the label. */
   error?: ReactNode;
   disabled?: boolean | undefined;
+  /** The control is small enough to share the label's line at any width (a Switch, one button). */
+  inline?: boolean;
   children: ReactNode;
 }) {
   const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
   return (
     <Field
-      orientation="horizontal"
-      className="flex-wrap gap-x-4"
+      orientation={inline ? "horizontal" : "responsive"}
+      className={cn(
+        "gap-x-4",
+        inline ? "flex-wrap" : "@md/field-group:flex-wrap @md/field-group:gap-y-2",
+      )}
       data-disabled={disabled || undefined}
       data-invalid={shown(error) || undefined}
     >
@@ -251,7 +262,13 @@ export function SettingRow({
       </FieldContent>
       <div
         data-slot="setting-control"
-        className="ms-auto flex max-w-full min-w-0 items-center justify-end gap-2"
+        className={cn(
+          "flex max-w-full min-w-0 items-center gap-2",
+          inline
+            ? "ms-auto justify-end"
+            : // Stacked: from the start edge, a select across the row. Side by side: at the end edge.
+              "flex-wrap justify-start @max-md/field-group:[&>[data-slot=select-trigger]]:w-full @md/field-group:ms-auto @md/field-group:justify-end",
+        )}
       >
         {children}
       </div>
@@ -287,6 +304,7 @@ export function SwitchField({
   const switchId = id ?? fallbackId;
   return (
     <SettingRow
+      inline
       label={label}
       htmlFor={switchId}
       info={info}

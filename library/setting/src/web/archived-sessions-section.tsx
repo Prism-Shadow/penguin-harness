@@ -272,7 +272,7 @@ export function ArchivedSessionsSection() {
         {state.groups === null ? (
           <WaitingRows rows={4} />
         ) : state.groups.length === 0 ? (
-          <Empty>
+          <Empty className="border">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <ArchiveIcon />
@@ -384,13 +384,20 @@ function ArchiveGroup({
   const pageCount = pageCountOf(group.count, page);
   const turning = rows?.turning === true;
   const heading = (
-    // One line at every width: the whole name is the tooltip's when it is cut.
-    <h3 className="min-w-0 flex-1 truncate text-sm font-medium">
-      {group.projectName}
-      <span className="px-1.5 text-muted-foreground">›</span>
-      {workspace}
+    // One line at every width, and the workspace is what it keeps: the Project's name (the same
+    // in many heads) gives up its room first and drops, with its ›, once the head is narrow; the
+    // workspace (what tells two heads apart) is cut only when it alone is wider than the head.
+    // The whole name is the tooltip's.
+    <h3 className="@container/archived-head flex min-w-0 flex-1 items-baseline text-sm font-medium whitespace-nowrap">
+      <span className="min-w-0 truncate @max-[13rem]/archived-head:hidden">
+        {group.projectName}
+      </span>
+      <span className="shrink-0 px-1.5 text-muted-foreground @max-[13rem]/archived-head:hidden">
+        ›
+      </span>
+      <span className="max-w-full shrink-0 truncate">{workspace}</span>
       {machine !== null && (
-        <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+        <span className="ml-1.5 min-w-0 truncate text-xs font-normal text-muted-foreground">
           {S.chat.machineTag(machine)}
         </span>
       )}

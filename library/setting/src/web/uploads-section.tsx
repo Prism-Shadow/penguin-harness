@@ -27,7 +27,11 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  Input,
+  NumberInput,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputInput,
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
@@ -51,8 +55,6 @@ function LimitField({
   label,
   hint,
   value,
-  min,
-  max,
   disabled,
   error,
   invalid,
@@ -62,8 +64,6 @@ function LimitField({
   label: string;
   hint: string;
   value: string;
-  min: number;
-  max: number;
   disabled: boolean;
   error?: string | undefined;
   invalid?: boolean;
@@ -74,20 +74,22 @@ function LimitField({
   return (
     <Field data-invalid={bad || undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        required
-        type="number"
-        inputMode="numeric"
-        className="max-w-40"
-        min={min}
-        max={max}
-        value={value}
+      {/* The kit's number field at the width the Limits page uses. The range is checked on Save
+          and said under the box, not clamped on blur, so no min or max goes to the field. */}
+      <NumberInput
+        className="max-w-48"
+        value={draftNumber(value)}
+        onValueChange={(next) => onChange(next === null ? "" : String(next))}
+        step={1}
         disabled={disabled}
-        aria-invalid={bad || undefined}
-        aria-describedby={under}
-        onChange={(e) => onChange(e.target.value)}
-      />
+        required
+      >
+        <NumberInputGroup>
+          <NumberInputDecrement />
+          <NumberInputInput id={id} aria-invalid={bad || undefined} aria-describedby={under} />
+          <NumberInputIncrement />
+        </NumberInputGroup>
+      </NumberInput>
       {error !== undefined ? (
         <FieldError id={under}>{error}</FieldError>
       ) : (
@@ -95,6 +97,13 @@ function LimitField({
       )}
     </Field>
   );
+}
+
+/** A box's text as the number field shows it: empty, or the number it reads as. */
+function draftNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 /** The two boxes as typed. Kept as strings: a number input that clears to NaN cannot be typed into. */
@@ -252,8 +261,6 @@ export function UploadsSection() {
             uploadLimits.attachmentLimitMinMb,
             uploadLimits.attachmentLimitMaxMb,
           )}
-          min={uploadLimits.attachmentLimitMinMb}
-          max={uploadLimits.attachmentLimitMaxMb}
           value={form.draft.max}
           disabled={!hydrated}
           error={shown.max}
@@ -269,8 +276,6 @@ export function UploadsSection() {
             uploadLimits.attachmentLimitMinMb,
             uploadLimits.attachmentLimitMaxMb,
           )}
-          min={uploadLimits.attachmentLimitMinMb}
-          max={uploadLimits.attachmentLimitMaxMb}
           value={form.draft.total}
           disabled={!hydrated}
           // The server's refusal is said once, under the first box; the second is marked.
