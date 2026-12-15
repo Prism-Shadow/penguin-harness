@@ -49,7 +49,8 @@ import { ProjectConfigService } from "@prismshadow/penguin-library-project/proje
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
-import type { ServerEvent, UtilityCompletion } from "@prismshadow/penguin-library-project";
+import type { CompanyServerEvent } from "../src/organization.js";
+import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import { makeTempRoot } from "./org-harness.js";
 
 const P = "p1";
@@ -104,7 +105,7 @@ describe("organization runtime", () => {
   let agentsCreated: Array<{ agentId: string; plugins: readonly string[] }>;
   let briefs: Map<string, string>;
   let costs: Map<string, number>;
-  let events: ServerEvent[];
+  let events: CompanyServerEvent[];
   let errors: ErrorRecordArgs[];
   let logs: string[];
   let companyMode: boolean;

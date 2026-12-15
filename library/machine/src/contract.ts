@@ -5,7 +5,6 @@
  * socket's address. The server re-exports these unchanged (api/types.ts); this package owns
  * the words so its services and routes speak the same shapes.
  */
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
 
 export type {
   DirEntryInfo,
@@ -71,9 +70,36 @@ export interface MachineSocketFact {
  * machine it came from — one stream carries many machines, and the tag is what keeps their
  * events apart (docs: /docs/server-api § "One event stream per machine").
  */
-export interface MachineEvent {
+export interface MachineEvent<Event> {
   machineId: string;
-  event: ServerEvent;
+  event: Event;
+}
+
+/**
+ * The machines' events on the user channel, published to admins only — the Machines page,
+ * and the `/server/<id>` proxy everything else about a machine goes through, are admin-only.
+ */
+export type MachinesChangedEvent =
+  /**
+   * Something the machines list reports changed — a job queued, started, moved to its next
+   * step, logged a line or ended; a connection was held or dropped; a reconnect began, failed
+   * or succeeded; a machine joined or left a Project; a checkout's install image started or
+   * finished building. No payload: a page re-reads `GET …/machines`, which is its one account
+   * of every machine. Coalesced, so a burst of log lines costs a few reads, not one per line.
+   */
+  { type: "machines_changed" };
+
+/**
+ * One of a connected machine's own user-channel events, tagged with the machine it came
+ * from. They ride the machines aggregate (event-hub.ts, `GET …/machines/events`) — ONE
+ * stream for every connected machine, whose per-machine frames have this same shape; the
+ * page that re-publishes them on its own channel wraps them this way too. One stream, not
+ * a stream per machine: five of those once took the browser's whole HTTP/1.1 allowance of
+ * six connections to one origin, and every other request of the page then waited behind
+ * them for good.
+ */
+export interface MachineRelayEvent<Event> extends MachineEvent<Event> {
+  type: "machine_event";
 }
 
 /** One `Host` entry of the server's `~/.ssh/config`, as the Machines page lists it.

@@ -24,7 +24,6 @@
  * contract and its extension seams — keep the page in sync when changing signatures here.
  */
 export type * from "./shared.js";
-export type * from "./server-event-payloads.js";
 export * from "./llm.js";
 export * from "./environment.js";
 export * from "./history-elision.js";
