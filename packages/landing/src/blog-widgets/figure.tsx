@@ -12,7 +12,8 @@ import { AgentTakeoverEvolutionWidget } from "./agent-takeover-evolution";
 import { SkillAdamWidget } from "./gdpevo-skilladam";
 import { GdpevoOrchestrationWidget } from "./gdpevo-orchestration";
 import { RouterLabThreshold } from "./router-lab-threshold";
-import { RouterLabReproduce } from "./router-lab-reproduce";
+import { RouterLabPrompt } from "./router-lab-reproduce";
+import { RouterLabOutcomes, RouterLabRuns } from "./router-lab-results";
 
 type MdFigureProps = ComponentPropsWithoutRef<"figure"> &
   ExtraProps & {
@@ -28,8 +29,13 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "skilladam-loop" && <SkillAdamWidget />}
       {widget === "gdpevo-orchestration" && <GdpevoOrchestrationWidget />}
       {widget === "router-lab-threshold" && <RouterLabThreshold />}
-      {widget === "router-lab-reproduce" && <RouterLabReproduce />}
-      {children}
+      {widget === "router-lab-outcomes" && <RouterLabOutcomes />}
+      {widget === "router-lab-runs" && <RouterLabRuns />}
+      {widget === "router-lab-prompt" && typeof children === "string" ? (
+        <RouterLabPrompt label={figureProps["aria-label"] ?? ""} text={children} />
+      ) : (
+        children
+      )}
     </figure>
   );
 }
