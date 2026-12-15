@@ -153,13 +153,13 @@ penguin chat --tui [options]
 
 `penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
 
-The TUI runs fullscreen by default with the editor and footer pinned at the bottom, and restores your original terminal screen on exit. Use the mouse wheel or `PageUp` / `PageDown` to scroll the transcript only. Streaming output follows the bottom automatically without pulling you away while you scroll up to read; press `Ctrl+Home` to jump to the top and `Ctrl+End` to return to the latest output.
+The TUI runs fullscreen by default with the editor and footer pinned at the bottom, and restores your original terminal screen on exit. Use the mouse wheel or `PageUp` / `PageDown` to scroll the transcript only. Streaming output follows the bottom automatically without pulling you away while you scroll up to read; press `Ctrl+Home` to jump to the top and `Ctrl+End` to return to the latest output. When a turn scrolls past the top and the current user prompt (or steering message) is completely above the viewport, a single-line header pins that prompt at the top while at least three transcript rows remain; it stays hidden while any part of the prompt is still in view.
 
-By default, Markdown renders to fit the terminal width and reasoning stays collapsed. Headings, emphasis, inline code, links, and table headers use distinct colors, and `NO_COLOR` disables color styling. Menus and pickers show the selected item's details in a fixed area below the list, so rows do not shift during keyboard navigation.
+By default, Markdown renders to fit the terminal width and reasoning stays collapsed. Fenced code blocks (`ts`, `python`, `shell`, `json`, `diff`) and tool headers, commands, paths, diffs, and outputs use linear-time highlighting that strips unsafe terminal sequences and masks common secret patterns in tool text before display, falling back to plain text on very long lines or when the per-frame time budget is reached. Secret masking in tool text is best-effort display redaction only and does not protect pasted prompts, transcripts, or logs. `NO_COLOR` disables color styling. Menus and pickers show the selected item's details in a fixed area below the list, so rows do not shift during keyboard navigation.
 
-Tool calls show compact summaries, and only consecutive successful calls to recognized read, list, or search tools are grouped. Use `Ctrl+O` (or `--verbose`) to expand tool outputs and reveal each grouped call, `Ctrl+T` for reasoning, and `F1` (or `/hotkeys`) for keyboard shortcuts.
+Tool calls show compact summaries, and only consecutive successful calls to recognized read, list, or search tools are grouped. Use `Ctrl+O` (or `--verbose`) to expand or collapse bounded tool outputs and reveal each grouped call, `Ctrl+T` for reasoning, and `F1` (or `/help`, `/hotkeys`) for the scrollable shortcuts and metrics reference.
 
-Long-running tasks display elapsed time. Successful copies and model selections before starting a Session show a temporary notice.
+Each tool call displays its own status and runtime row separately from turn elapsed time. Per-tool runtime elapsed starts after approval when execution begins (excluding argument streaming and approval waits). While a tool streams live output, it shows the recent client-received UTF-8 rate (`B/s` / `KiB/s` over the last 1 second) and time since the last output, distinguishing `no output` (never received yet) from `0 B/s` (paused after earlier output) and `—` (unknown); live rates and output ages are suppressed during history replay or reconnect catch-up. When the server attaches structured optional `command` metadata on `exec_command` or `input_command`, the row shows process exit code, terminating signal, or `background` handoff (plus handle and pre-truncation bytes when present), treating absence as unknown rather than assuming `exit 0`. For recognized search commands (`rg`, `grep`, `git grep`), exit `1` with no output renders neutrally as zero matches rather than an error, and file or search result counts appear only when verified without truncation. Long-running turns display elapsed time separately, and successful copies or pre-session model picks show temporary notices in the controls row.
 
 ### First launch and model setup
 
@@ -175,15 +175,17 @@ Only the Project owner can save or clear Project credentials or change the Proje
 
 ### Footer and metrics
 
-Subagent activity appears above the input, while the footer below organizes status into left- and right-aligned groups. On wide terminals, model, thinking effort, and Workspace path sit on the left with Session title and local Git branch on the right when available. Permission mode and tokens appear on the left with `CH`, cost, and context on the right, while speed and shortcuts share the last line when space permits. Compact terminals omit secondary details to fit.
+Subagent activity appears above the input (with a `/tasks` pointer), while the footer below separates session identity, controls, and one dedicated last row of global usage metrics. On full-height terminals, the first row shows model, thinking effort, and Workspace path on the left with Session title and local Git branch on the right when available; the second row shows permission mode, pending approvals, remote tag, and status on the left with contextual shortcuts (or temporary notices) on the right; the last row holds global usage alone and is never displaced by notices. Short terminals merge identity and controls above that single usage row, and very short terminals or overlays collapse to one compact line (an active inline approval panel replaces the composer and footer). Before usage arrives, the last row stays minimal with `ctx—` and `$—`; missing secondary metrics are generally omitted rather than padded with dashes, and narrow widths progressively hide secondary details (`μ` / `p10` / `p95`, then sparkline, then `R` / `W`, then `↑` / `↓` and `TTFT`) so core fields stay on one row.
 
-As terminal width allows, the footer adds these metrics and omits unavailable fields:
+Press `F1` (`/help`, `/hotkeys`) at any time to view the in-TUI metrics legend. Where `—` appears, it marks an unknown value (never `0`):
 
-- `↑`, `↓`, `R`, `W`: Cumulative main-Session input (`↑`) and output (`↓`) tokens. Cached input (`R`, `cache_read`) and uncached input (`W`, `cache_write`) sum to `R + W = ↑`.
-- `CH`, `ctx`: Cache hit percentage for the last normal main request (from that request alone, separate from cumulative counts) and current context window occupancy.
-- `$…`, `$…+`, `unpriced`: Server-priced Session total refreshed while idle. It can include other recorded usage; `$…+` marks a partial total, and `unpriced` means pricing is missing.
-- `TTFT`, `tok/s`, `~`: First-output latency and output speed, excluding approval waits. Live streaming estimates `tok/s` from deltas (marked `~`) and settles to completed provider tokens. Replays without deltas use an approximate whole-request rate (marked `~`) with no fake `TTFT`.
-- `μ`, `p10`, `p95`, sparkline: Mean, percentiles, and recent trend of completed live main-request speeds, shown after sufficient live samples. Approximate whole-request replays are excluded from this distribution.
+- `↑`, `↓`, `R`, `W`: Cumulative main-Session tokens. `↑` is total input (`R` cache read + `W` uncached / cache write, `R + W = ↑`), and `↓` is output including reasoning.
+- `CH` (`last CH`): Prompt cache hit rate `R / (R + W)` for the **last** normal (non-compaction) main request alone, not a Session-wide cumulative average.
+- `ctx`: Current main-Session context window occupancy (kept while subagents run). Prefixed with `~` after compaction until the next normal request reports updated occupancy, or `ctx—` when unknown.
+- `$`, `$…+`, `unpriced`: Server-priced Session total refreshed on attach, when idle, and when a background subagent finishes. It includes subagents and other recorded Session usage and may briefly lag active runs; `$…+` marks partial pricing, `unpriced` means pricing is missing, and long tiny server-reported costs compress to `<$0.001` (retaining `+`) to stay within 8 columns.
+- `TTFT`: Time to first non-empty streamed payload (including reasoning or tool-call arguments) for the last normal main request, excluding approval waits. Replays without streaming deltas omit `TTFT` rather than fabricating latency.
+- `tok/s`, `last …/s`, `~`, `μ`, `p10`, `p95`, `n20`, sparkline: Output speed in `tok/s`, excluding approval waits. Live streaming shows `~… tok/s` estimated from streamed UTF-8 bytes before settling to completed provider output tokens; settled speeds display as `last 290/s` (units `tok/s`), or `last ~50/s` for an estimate such as a replay without streaming deltas. `μ` (mean), `p10` / `p95` (shown once 20 measured live runs are collected, `n20`), and the sparkline include only completed live measured requests and exclude estimated replays.
+- Markers: `~` marks an estimate or stale post-compaction context, `+` partial pricing, `—` unknown (distinct from `0`), and `last` the latest settled request rather than live decoding.
 
 ### Session lifecycle
 
@@ -193,7 +195,7 @@ The TUI connects as a thin client using [Server connection](#server-connection).
 
 To leave while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. When idle with an empty draft, pressing `Ctrl+C` twice also leaves. Leaving detaches without aborting the Task, so you can reattach with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log).
 
-`Escape` never exits the TUI. It interrupts an active run, cancels completion or history search, closes an open overlay, or denies just that tool call during approval. When a tool call asks for approval, the inline approval prompt temporarily replaces the composer and busy hints while preserving your draft. Even when the parent Session is idle, the TUI still handles pending approvals from background subagents. The prompt labels any project-rule reason separately from the model's explanation and from the actual full command and arguments.
+`Escape` never exits the TUI. It interrupts an active run, cancels completion or history search, closes an open overlay, or denies just that tool call during approval. When a tool call asks for approval, the inline approval panel replaces the composer and footer (including busy hints) while preserving your draft. Even when the parent Session is idle, the TUI still handles pending approvals from background subagents. The prompt labels any project-rule reason separately from the model's explanation and from the actual full command and arguments.
 
 For long approval payloads, press `PgUp` or `PgDn` to page through the prompt and review the last arguments before deciding. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first, while `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
 
@@ -214,11 +216,11 @@ For long approval payloads, press `PgUp` or `PgDn` to page through the prompt an
 | `Ctrl+L` | Open the model picker (ready chat models plus setup entry). Press `Ctrl+S` on a ready model to save it as the Project default without switching this Session. |
 | `Ctrl+P` / `Shift+Ctrl+P` | Cycle forward or backward across ready chat models (or the current session's `/scoped-models` subset). |
 | `Shift+Tab` | Cycle the Session's thinking level across the active model's levels when it lists two or more, falling back to all six (`none`, `low`, `medium`, `high`, `xhigh`, `max`). |
-| `Ctrl+O` | Toggle between compact tool summaries (default) and expanded tool outputs, expanding grouped recognized read, list, or search calls into individual entries. |
+| `Ctrl+O` | Toggle between compact tool summaries (default) and expanded bounded tool outputs, revealing individual entries for grouped recognized read, list, or search calls. |
 | `Ctrl+R` | Search prompts submitted during this run and restore a match into the draft. |
 | `Ctrl+T` | Show or hide reasoning (collapsed by default). |
 | `Ctrl+X` | Copy the latest visible assistant reply to the local clipboard when the draft is empty and no overlay, prompt, approval, or completion menu is open. |
-| `F1` | Toggle the keyboard shortcuts overlay. |
+| `F1` | Toggle the scrollable keyboard shortcuts and metrics reference overlay. |
 | `/` / `@` | Complete slash commands, or insert local Workspace file paths (disabled on a remote `--server`). |
 
 The TUI supports the shared commands under [In-REPL commands](#in-repl-commands) (plus installed plugin composer modes) and adds interactive pickers and setup commands.
@@ -235,7 +237,7 @@ The TUI supports the shared commands under [In-REPL commands](#in-repl-commands)
 | `/session` | Show current Session details (Session id, title, status, Project, Agent, model, thinking level, approval mode, Workspace, server connection, active composer modes, token and context usage, and resume command). |
 | `/thinking [level]` | Open the thinking-level picker using the active model's levels when it lists two or more, falling back to all six (including `none`). Passing `<level>` pins any of the six levels directly and notes the level it applies as when the model does not list it. |
 | `/agent [agent_id]` | Open a searchable picker of the Project's Agents (or switch by id) and start a fresh conversation on that Agent. |
-| `/tasks` | Inspect read-only subagent status and task details for the current Session (available while busy), distinct from `/agent` (which switches the active Agent). |
+| `/tasks` | Open a read-only searchable list of subagents for the current Session (available while busy), ordered active-first (`waiting approval`, `running`, `idle`) by full child Session id; press `Enter` to inspect a child (`Enter` refreshes, `Esc` closes; no kill or message actions). Shows each child's own status (without inferring success from `idle`), pending approvals, tool counts, elapsed time and live activity age (omitted on replay), own tokens / `last CH` / `ctx` (nested descendants shown separately), measured speed (`last` when not decoding; `p10`/`p95` hidden below `n20`), server cost when available, and recent activity. Distinct from `/agent`. |
 | `/resume [session_id]` | Open a searchable picker of the current Agent's recent Sessions, or switch by full id or unique fragment. |
 | `/new` | Start a fresh blank conversation in place (alias for `/clear`). Unavailable while a run is active. |
 | `/fork [turn]` | Pick a completed assistant reply in the current Session, fork through that turn into a new Session on the server, and switch to it. Unavailable while a run is active. |
@@ -245,7 +247,7 @@ The TUI supports the shared commands under [In-REPL commands](#in-repl-commands)
 | `/copy` | Copy the latest visible root assistant reply to the local clipboard (`pbcopy`, `wl-copy`, `xclip`, `xsel`, `clip.exe`, or PowerShell). |
 | `/export [path]` | Export visible transcript entries (including thinking only while shown) to a new `.md` or `.html` file inside the current local directory without overwriting existing files. Common credential patterns are scrubbed on a best-effort basis. Review the file before sharing. |
 | `/reload` | Reload Project models and the current Agent's installed plugin commands from the live server, refreshing completions and UI state without restarting. |
-| `/help`, `/hotkeys` | Open the keyboard shortcuts overlay (same as `F1`). |
+| `/help`, `/hotkeys` | Open the scrollable keyboard shortcuts and metrics reference overlay (same as `F1`). |
 
 `/compact`, `/clear`, `/new`, `/goal`, model setup, and model switching wait until an active run finishes or is interrupted. `Ctrl+G` requires `$VISUAL` or `$EDITOR` to be set and loads the saved file back into the draft when the editor exits cleanly.
 
