@@ -82,6 +82,7 @@ describe("renderToolStats", () => {
     const rg = rc(ex(1, 18, undefined, { category: "search", result: rgRes }));
     expect(rg).not.toContain("\x1b[31m");
     expect(strip(rg)).toBe("  exit 1 · 18ms · 0 matches");
+    expect(rc(ex(1, 25, undefined, { category: "search" }))).toContain("\x1b[31mexit 1\x1b[0m");
     expect(rc(ex(1, 50))).toContain("\x1b[31mexit 1\x1b[0m");
     const bg = { background: true, processId: "proc-7a", rawOutputBytes: 2_048 };
     const bgM = live(60_000, null, 0, {

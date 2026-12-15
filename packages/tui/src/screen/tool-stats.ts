@@ -151,9 +151,7 @@ function buildSegments(m: ToolCallMetrics, zh: boolean, t: ScreenTheme): string[
       outcome = t.danger(sig ? `${zh ? "信号" : "signal"} ${sig}` : zh ? "信号终止" : "signaled");
     } else if (typeof m.command.exitCode === "number" && Number.isFinite(m.command.exitCode)) {
       const c = Math.trunc(m.command.exitCode);
-      const neutral1 =
-        c === 1 &&
-        (m.category === "search" || (m.result?.kind === "search" && m.result.count === 0));
+      const neutral1 = c === 1 && m.result?.kind === "search" && m.result.count === 0;
       outcome = (c === 0 ? t.success : neutral1 ? t.dim : t.danger)(`${zh ? "退出" : "exit"} ${c}`);
     }
   }

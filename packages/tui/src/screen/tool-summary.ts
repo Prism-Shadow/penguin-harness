@@ -195,14 +195,12 @@ function pickDiffLines(retained: readonly string[], pool: readonly string[]): st
   return pool.length <= 2 ? [...pool] : [pool[0]!, pool.at(-1)!];
 }
 
-const GREP_CMD_RE = /^(?:[A-Za-z_]\w*=\S+\s+)*(?:\S*\/)?(?:rg|grep|git\s+grep)(?:\s|$)/i;
 const FAILED_PHASES = new Set(["failed", "aborted", "denied", "forbidden"]);
 
 function resolveExitAuthority(
   item: Pick<ToolTranscriptItem, "status" | "metrics">,
   toolName: string,
   retained: readonly string[],
-  cmd?: string,
 ) {
   const res = (
     failed: boolean,
@@ -220,9 +218,7 @@ function resolveExitAuthority(
       if (meta.signal != null) return res(true, null, `[terminated by signal ${meta.signal}]`);
       if (typeof meta.exitCode === "number" && meta.exitCode !== 0) {
         const neutralExit1 =
-          meta.exitCode === 1 &&
-          ((m.result?.kind === "search" && m.result.count === 0) ||
-            (m.category === "search" && cmd !== undefined && GREP_CMD_RE.test(cmd.trim())));
+          meta.exitCode === 1 && m.result?.kind === "search" && m.result.count === 0;
         return res(!neutralExit1, null, `[exit code: ${meta.exitCode}]`);
       }
     }
@@ -247,7 +243,7 @@ export function summarizeToolOutput(
   const diffMode = isDiffContent(retained, { toolName: item.name, explicit: item.isDiff });
   const cmd =
     toolName === "exec_command" ? (command ?? formatToolHeader(item, locale).command) : undefined;
-  const { failed, exitMarker, stripMarker } = resolveExitAuthority(item, toolName, retained, cmd);
+  const { failed, exitMarker, stripMarker } = resolveExitAuthority(item, toolName, retained);
   const out = (
     texts: readonly string[],
     tone: CollapsedToolRow["tone"] = "dim",
@@ -283,12 +279,14 @@ export function summarizeToolOutput(
   }
   if (short) return out(effective, diffMode ? "diff" : "dim", diffMode);
   if (item.status === "running") return out(pool.slice(-2), diffMode ? "diff" : "dim", diffMode);
-  if (cmd && item.metrics?.result?.kind !== "search") {
-    const truncated = bounded.droppedMiddle > 0 || retained.some((l) => TRUNCATED_RE.test(l));
-    const searchText = !truncated ? summarizeSearch(cmd, nonEmpty, zh) : null;
-    if (searchText) return out([searchText], "dim", false, total);
-  } else if (cmd && item.metrics?.result?.kind === "search") {
-    return out([], "dim", false, total);
+  if (cmd) {
+    if (item.metrics !== undefined) {
+      if (item.metrics.result?.kind === "search") return out([], "dim", false, total);
+    } else {
+      const truncated = bounded.droppedMiddle > 0 || retained.some((l) => TRUNCATED_RE.test(l));
+      const searchText = !truncated ? summarizeSearch(cmd, nonEmpty, zh) : null;
+      if (searchText) return out([searchText], "dim", false, total);
+    }
   }
   if (diffMode) return out(pickDiffLines(effective, pool), "diff", true);
 
