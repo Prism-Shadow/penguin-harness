@@ -338,6 +338,8 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
   fs.writeFileSync(legacySentinel, "keep-me", "utf8");
 
   // Pre-seed a pre-Scope 0.2.x web.db with an admin user and an existing project before booting.
+  const insertProject =
+    "INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, 'admin', ?)";
   const seedDb = openDatabase(dbPath);
   try {
     seedDb
@@ -345,11 +347,7 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
         "INSERT INTO users (user_id, password_hash, is_admin, password_is_initial, created_at) VALUES ('admin', ?, 1, 0, ?)",
       )
       .run(await hashPassword(TEST_ADMIN_PASSWORD), now);
-    seedDb
-      .prepare(
-        "INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, 'admin', ?)",
-      )
-      .run("legacy_proj", now);
+    seedDb.prepare(insertProject).run("legacy_proj", now);
   } finally {
     seedDb.close();
   }
@@ -368,6 +366,7 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
   });
   try {
     let nodes = boot.tree.api<ScopeNodes>("RuntimeModule", "ScopeNodes");
+    const rootId = nodes.root().id;
     let identity = boot.tree.api<ServerIdentity>("RuntimeModule", "ServerIdentity");
     const serverId = identity.serverId;
     expect(fs.readFileSync(serverIdPath(root), "utf8").trim()).toBe(serverId);
@@ -377,13 +376,19 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
     expect(legacyNode).not.toBeNull();
     expect(legacyNode!.deletedAt).toBeNull();
 
+    // A deletion below another parent must not block root backfill on restart.
+    const other = { kind: "project", id: "other_proj" };
+    const nested = nodes.ensure([{ kind: "project", id: "legacy_proj" }, other]);
+    expect(nodes.unlink(legacyNode!.id, other.kind, other.id)?.id).toBe(nested.id);
+    boot.db.prepare(insertProject).run(other.id, now);
+
     // 2. Direction A: Scope unlink is strictly non-destructive (keeps physical dir and projects row)
     //    and tombstones are never resurrected across restart/reload.
-    const unlinked = nodes.unlink(nodes.root().id, "project", "legacy_proj");
+    const unlinked = nodes.unlink(rootId, "project", "legacy_proj");
     expect(unlinked?.id).toBe(legacyNode!.id);
     expect(unlinked?.deletedAt).not.toBeNull();
     expect(nodes.walk([{ kind: "project", id: "legacy_proj" }])).toBeNull();
-    expect(nodes.tombstonedIds("project", "legacy_proj")).toEqual([legacyNode!.id]);
+    expect(nodes.tombstonedIds(rootId, "project", "legacy_proj")).toEqual([legacyNode!.id]);
     expect(fs.readFileSync(legacySentinel, "utf8")).toBe("keep-me");
     expect(
       boot.db.prepare("SELECT project_id FROM projects WHERE project_id = ?").get("legacy_proj"),
@@ -397,9 +402,10 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
     });
     nodes = boot.tree.api<ScopeNodes>("RuntimeModule", "ScopeNodes");
     identity = boot.tree.api<ServerIdentity>("RuntimeModule", "ServerIdentity");
+    expect(nodes.walk([other])).not.toBeNull();
     expect(identity.serverId).toBe(serverId);
     expect(nodes.walk([{ kind: "project", id: "legacy_proj" }])).toBeNull();
-    expect(nodes.tombstonedIds("project", "legacy_proj")).toEqual([legacyNode!.id]);
+    expect(nodes.tombstonedIds(rootId, "project", "legacy_proj")).toEqual([legacyNode!.id]);
     expect(fs.readFileSync(legacySentinel, "utf8")).toBe("keep-me");
     expect(
       boot.db.prepare("SELECT project_id FROM projects WHERE project_id = ?").get("legacy_proj"),
@@ -420,7 +426,7 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
     expect(deleteRes.status).toBe(204);
     expect(nodes.walk([{ kind: "project", id: "garden" }])).toBeNull();
     expect(nodes.path(firstGarden!.id)).toBeNull();
-    expect(nodes.tombstonedIds("project", "garden")).toEqual([firstGarden!.id]);
+    expect(nodes.tombstonedIds(rootId, "project", "garden")).toEqual([firstGarden!.id]);
 
     // 5. Re-creating the same name mints a new Scope inode (isolates stale references).
     const recreateRes = await client.post("/api/projects", {
@@ -434,7 +440,7 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
     expect(secondGarden!.uid).not.toBe(firstGarden!.uid);
     expect(nodes.path(secondGarden!.id)).toEqual([{ kind: "project", id: "garden" }]);
     expect(nodes.path(firstGarden!.id)).toBeNull();
-    expect(nodes.tombstonedIds("project", "garden")).toEqual([firstGarden!.id]);
+    expect(nodes.tombstonedIds(rootId, "project", "garden")).toEqual([firstGarden!.id]);
     expect(fs.existsSync(path.join(root, "l1.db"))).toBe(false);
   } finally {
     await closeBoot(boot);
