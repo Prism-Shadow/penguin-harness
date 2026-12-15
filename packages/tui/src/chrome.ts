@@ -459,6 +459,7 @@ function sameUsage(a: UsageSummary | undefined, b: UsageSummary | undefined): bo
     a.elapsed === b.elapsed &&
     a.tps === b.tps &&
     a.tpsEstimated === b.tpsEstimated &&
+    a.tpsLast === b.tpsLast &&
     a.ttftMs === b.ttftMs &&
     a.tpsMean === b.tpsMean &&
     a.tpsP10 === b.tpsP10 &&

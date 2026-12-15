@@ -525,6 +525,7 @@ export function projectUsage(usage: UsageSnapshot): UsageSummary | undefined {
     ...(speed?.tps !== undefined && speed.tpsEstimated !== undefined
       ? { tpsEstimated: speed.tpsEstimated }
       : {}),
+    ...(speed?.tps !== undefined && speed.tpsLast === true ? { tpsLast: true } : {}),
     ...(speed?.ttftMs !== undefined ? { ttftMs: speed.ttftMs } : {}),
     ...(speed?.speedTrend !== undefined && speed.speedTrend.length > 0
       ? { speedTrend: speed.speedTrend }

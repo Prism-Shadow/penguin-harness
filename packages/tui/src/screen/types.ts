@@ -123,6 +123,7 @@ export interface UsageSummary {
   readonly elapsed?: string;
   readonly tps?: number;
   readonly tpsEstimated?: boolean;
+  readonly tpsLast?: true;
   readonly ttftMs?: number;
   readonly speedTrend?: readonly number[];
   readonly tpsMean?: number;

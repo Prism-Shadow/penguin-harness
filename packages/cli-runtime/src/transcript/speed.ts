@@ -29,6 +29,7 @@ interface ApprovalRecord {
 export interface SpeedSnapshot {
   readonly tps?: number;
   readonly tpsEstimated?: boolean;
+  readonly tpsLast?: true;
   readonly ttftMs?: number;
   readonly speedTrend?: readonly number[];
   readonly tpsMean?: number;
@@ -319,6 +320,7 @@ export class SpeedTracker {
   snapshot(): SpeedSnapshot | undefined {
     let tps: number | undefined;
     let tpsEstimated: boolean | undefined;
+    let tpsLast: true | undefined;
     let ttftMs: number | undefined;
 
     if (this.active !== null) {
@@ -331,6 +333,7 @@ export class SpeedTracker {
     } else {
       tps = this.lastTps;
       tpsEstimated = this.lastTpsEstimated;
+      if (tps !== undefined) tpsLast = true;
       ttftMs = this.lastTtftMs;
     }
 
@@ -341,6 +344,7 @@ export class SpeedTracker {
     return {
       ...(tps !== undefined ? { tps } : {}),
       ...(tps !== undefined && tpsEstimated !== undefined ? { tpsEstimated } : {}),
+      ...(tps !== undefined && tpsLast === true ? { tpsLast: true } : {}),
       ...(ttftMs !== undefined ? { ttftMs } : {}),
       ...(this.trend.length > 0 ? { speedTrend: this.trend } : {}),
       ...(this.mean !== undefined ? { tpsMean: this.mean } : {}),
