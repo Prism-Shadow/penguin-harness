@@ -59,6 +59,7 @@ import {
   ItemFooter,
   ItemGroup,
   ItemTitle,
+  PageFrameBleed,
   SearchInput,
   Skeleton,
   Spinner,
@@ -464,9 +465,13 @@ export function TicketsPage() {
           </Empty>
         )}
 
-        <div
+        {/* The board scrolls sideways out to the frame's edges (PageFrameBleed): at rest its
+            first column is on the gutter line, and a column past an edge fades instead of
+            being cut at the gutter. */}
+        <PageFrameBleed
           ref={drag.boardRef}
-          className={cn("-mx-1 overflow-x-auto px-1 pb-2", noneMatch && "hidden")}
+          aria-label={S.company.tickets.boardLabel}
+          className={cn(noneMatch && "hidden")}
         >
           <div className="grid min-w-[60rem] grid-cols-5 gap-4">
             {columns === null
@@ -508,7 +513,7 @@ export function TicketsPage() {
                   );
                 })}
           </div>
-        </div>
+        </PageFrameBleed>
 
         {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
           <Alert variant="destructive">

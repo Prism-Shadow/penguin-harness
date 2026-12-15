@@ -1047,9 +1047,30 @@ function TicketDialog({
                             <TimelineHeader>
                               <TimelineTitle>
                                 <span className="font-medium">{historyPrincipal(h.by)}</span>{" "}
-                                <span className="text-muted-foreground">
-                                  {S.company.tickets.historyActions[h.action] ?? h.action}
-                                </span>
+                                {/* A move names the column it went to and an assignment its
+                                    owner; an entry without that object takes the verb form
+                                    that needs none, so no line ends on "moved to". */}
+                                {h.action === "moved" && h.to !== null ? (
+                                  <>
+                                    <span className="text-muted-foreground">
+                                      {S.company.tickets.historyActions.moved}
+                                    </span>{" "}
+                                    <TicketStatusBadge status={h.to} />
+                                  </>
+                                ) : h.action === "assigned" && h.owner !== null ? (
+                                  <>
+                                    <span className="text-muted-foreground">
+                                      {S.company.tickets.historyActions.assigned}
+                                    </span>{" "}
+                                    <span className="font-medium">{historyPrincipal(h.owner)}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-muted-foreground">
+                                    {(h.action === "moved" || h.action === "assigned"
+                                      ? S.company.tickets.historyActionsBare[h.action]
+                                      : S.company.tickets.historyActions[h.action]) ?? h.action}
+                                  </span>
+                                )}
                               </TimelineTitle>
                               {/* A ticket converted from the format that predates the history
                                   has no time on its first entry. */}
@@ -1341,7 +1362,10 @@ export function TicketSelectField({
   const id = useId();
   // "" is a choice like the others ("Yourself", "None"), so it is held as a value of its own:
   // the kit's Select draws null, "nothing chosen", in the placeholder's colour.
-  const options = items.map((i) => ({ value: i.value === "" ? NO_VALUE : i.value, label: i.label }));
+  const options = items.map((i) => ({
+    value: i.value === "" ? NO_VALUE : i.value,
+    label: i.label,
+  }));
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -1407,7 +1431,9 @@ export function DueField({
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id} optional>{S.company.tickets.due}</FieldLabel>
+      <FieldLabel htmlFor={id} optional>
+        {S.company.tickets.due}
+      </FieldLabel>
       <DatePicker id={id} className="w-full" value={value} onValueChange={onChange} />
     </Field>
   );

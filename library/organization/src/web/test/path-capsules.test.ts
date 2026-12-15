@@ -280,8 +280,9 @@ describe("ticket Markdown with capsules", () => {
     const html = render(`Open \`${LAB}/workspace/a.md\` or run \`ls ${LAB}/workspace\``);
     expect(capsuleCount(html)).toBe(1);
     expect(html).toContain(">a.md</span></button>");
+    // A command stays code; the kit's inline code wraps it at its spaces, one chip per word.
     expect(html).toContain(
-      "<code>ls &lt;app_data_dir&gt;/organizations/co_research_paper_lab/workspace</code>",
+      '<code data-wrap="true"><span data-code-word="">ls</span> <span data-code-word="">&lt;app_data_dir&gt;/organizations/co_research_paper_lab/workspace</span></code>',
     );
   });
 

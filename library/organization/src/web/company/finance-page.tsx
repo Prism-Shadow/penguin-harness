@@ -904,19 +904,29 @@ export function FinancePage() {
           {data.alerts.length === 0 ? (
             <CardDescription>{S.company.finance.alertsEmpty}</CardDescription>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2">
-              <AlertGroup
-                title={S.company.finance.pausedGroup}
-                paused
-                alerts={alerts.paused}
-                names={names}
-              />
-              <AlertGroup
-                title={S.company.finance.warnedGroup}
-                paused={false}
-                alerts={alerts.warned}
-                names={names}
-              />
+            // Side by side only when both groups have alerts and the card's own width holds two
+            // columns: an empty group renders nothing, and a viewport step split a 400px card.
+            <div className="@container/alerts">
+              <div
+                className={`grid gap-6 ${
+                  alerts.paused.length > 0 && alerts.warned.length > 0
+                    ? "@xl/alerts:grid-cols-2"
+                    : ""
+                }`}
+              >
+                <AlertGroup
+                  title={S.company.finance.pausedGroup}
+                  paused
+                  alerts={alerts.paused}
+                  names={names}
+                />
+                <AlertGroup
+                  title={S.company.finance.warnedGroup}
+                  paused={false}
+                  alerts={alerts.warned}
+                  names={names}
+                />
+              </div>
             </div>
           )}
           <p className="mt-4 text-xs text-muted-foreground">{S.company.finance.alertsHint}</p>

@@ -77,6 +77,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  PageFrameBleed,
   Sheet,
   SheetBody,
   SheetContent,
@@ -178,22 +179,24 @@ const DAY_FACE = 12;
 
 /**
  * The chip's forms follow its own width (a container query on the chip, so the month cell, a
- * week column and a lane all get it): from 8rem the title and the time, from 5.5rem the title
- * alone (the time is in the hint, and a week column's rows already give it), below that the face
- * alone. The steps keep a title's visible stem at four CJK characters or eight Latin ones at
- * least, after the 16px face and the paddings.
+ * week column and a lane all get it): from 5rem the face and the title, below that the face
+ * alone. A month chip adds the time from 8rem; a week or day grid chip never prints it, since
+ * the grid's rows already give it (it stays in the hint), so the title gets the width. The 5rem
+ * step keeps a title's visible stem at four CJK characters or eight Latin ones at least, after
+ * the 16px face, the gap and the paddings.
  */
-const CHIP_TITLE = "hidden @min-[5.5rem]/chip:block";
+const CHIP_TITLE = "hidden @min-[5rem]/chip:block";
 const CHIP_TIME = "hidden @min-[8rem]/chip:inline";
 /**
- * A month cell under 6.25rem (a phone, or a 768 window with the sidebar open) draws the day as
- * faces and a count instead of chips: the chip's title step plus the cell's padding. Both forms
- * are in the cell; the cell's width shows one (class names spelled out for the compiler).
+ * A month cell under 5.5rem (a phone, or a 768 window with the sidebar open) draws the day as
+ * faces and a count instead of chips: the chip's title step plus the cell's padding, at either
+ * spacing unit. Both forms are in the cell; the cell's width shows one (class names spelled out
+ * for the compiler).
  */
-const DAY_COMPACT = "@min-[6.25rem]/day:hidden";
-const DAY_FULL = "hidden @min-[6.25rem]/day:block";
+const DAY_COMPACT = "@min-[5.5rem]/day:hidden";
+const DAY_FULL = "hidden @min-[5.5rem]/day:block";
 /** The weekday heading over such a column: centred over the compact form, inset over chips. */
-const DAY_HEAD = "text-center @min-[6.25rem]/day:px-2 @min-[6.25rem]/day:text-left";
+const DAY_HEAD = "text-center @min-[5.5rem]/day:px-2 @min-[5.5rem]/day:text-left";
 
 /** The filter's value for "every employee" (a Select item needs a non-empty value). */
 const ALL = "*";
@@ -525,7 +528,7 @@ export function CalendarPage() {
                 size="xs"
                 aria-label={summary}
                 onClick={() => openEdit(i.event)}
-                className={`w-full min-w-0 justify-center gap-1 px-1 font-normal @min-[5.5rem]/chip:justify-start ${
+                className={`w-full min-w-0 justify-center gap-1 px-1 font-normal @min-[5rem]/chip:justify-start ${
                   opts.block ? "h-full items-start py-0.5" : ""
                 } ${(i.past && i.outcome === null) || inert ? "text-muted-foreground" : ""} ${
                   inert ? "line-through" : ""
@@ -542,12 +545,15 @@ export function CalendarPage() {
                 <span data-cal-title className={`${CHIP_TITLE} min-w-0 flex-1 truncate text-left`}>
                   {label}
                 </span>
-                <span
-                  data-cal-time
-                  className={`${CHIP_TIME} shrink-0 tabular-nums text-muted-foreground`}
-                >
-                  {timeLabel(i.atMs)}
-                </span>
+                {/* A grid chip sits on its time's row, so only a month chip prints the time. */}
+                {!opts.block && (
+                  <span
+                    data-cal-time
+                    className={`${CHIP_TIME} shrink-0 tabular-nums text-muted-foreground`}
+                  >
+                    {timeLabel(i.atMs)}
+                  </span>
+                )}
               </Button>
             }
           />
@@ -588,7 +594,8 @@ export function CalendarPage() {
   /**
    * A month cell too narrow for a chip's title (a phone, a 768 window with the sidebar open):
    * the day number, the faces of up to three employees with something that day, and how many
-   * events there are. The whole cell is one button that opens the day, where the events are
+   * events there are when that is more than the faces drawn (a lone face needs no "1"). The
+   * whole cell is one button that opens the day, where the events are
    * listed in full.
    */
   const monthCellCompact = (day: GridDay) => {
@@ -623,7 +630,7 @@ export function CalendarPage() {
             {faces.map((agentId) => (
               <EmployeeAvatar key={agentId} id={agentId} size={DAY_FACE} className="rounded-sm" />
             ))}
-            <span className="ml-1 tabular-nums">{list.length}</span>
+            {list.length > faces.length && <span className="ml-1 tabular-nums">{list.length}</span>}
           </span>
         )}
       </Button>
@@ -833,7 +840,9 @@ export function CalendarPage() {
   const timeGrid = (days: GridDay[]) => {
     const cols = days.length === 1 ? "grid-cols-[3rem_1fr]" : "grid-cols-[3rem_repeat(7,1fr)]";
     return (
-      <div className="h-full overflow-x-auto">
+      // The week runs out to the frame's edges when it scrolls sideways (PageFrameBleed); its
+      // focus padding sits above and below, so the box is that much taller than the room.
+      <PageFrameBleed aria-label={heading} className="h-[calc(100%+--spacing(2))]">
         <div className={`h-full ${days.length === 1 ? "" : "min-w-[52rem]"}`}>
           {/* The day header is the frame's fixed first row; the hours under it are the page's
               one scroller, as tall as the window leaves. */}
@@ -884,7 +893,7 @@ export function CalendarPage() {
             </div>
           </Card>
         </div>
-      </div>
+      </PageFrameBleed>
     );
   };
 
@@ -1004,10 +1013,12 @@ export function CalendarPage() {
           filters to it (the others read struck through), pressing it again shows everyone. The
           hint says what the press does and lists every cadence, which the entry may cut. */}
       {employees.length > 0 && (
-        // One row on a phone, scrolled sideways, so the grid keeps the height.
-        <div
+        // One row on a phone, scrolled sideways out to the frame's edges, so the grid keeps
+        // the height; from sm it wraps. The bleed's focus padding takes 4px of the gap under it.
+        <PageFrameBleed
           data-cal-legend
-          className="mb-4 flex shrink-0 gap-1 max-sm:scroll-fade-x max-sm:overflow-x-auto max-sm:scrollbar-none sm:flex-wrap"
+          aria-label={S.company.calendar.filterEmployee}
+          className="mb-3 flex shrink-0 gap-1 sm:flex-wrap"
         >
           {employees.map((e) => {
             const own = (events ?? []).filter((ev) => ev.agentId === e.agentId);
@@ -1063,7 +1074,7 @@ export function CalendarPage() {
               </Tooltip>
             );
           })}
-        </div>
+        </PageFrameBleed>
       )}
 
       {error !== null && (
@@ -1117,7 +1128,9 @@ export function CalendarPage() {
         </Alert>
       )}
 
-      <div className="min-h-64 flex-1 overflow-hidden">
+      {/* Not a clip: the week grid bleeds over the gutters (min-h-64 already stops the flex
+          item growing to its content). */}
+      <div className="min-h-64 flex-1">
         {events === null && error === null ? <CalendarSkeleton view={view} /> : grid}
       </div>
 

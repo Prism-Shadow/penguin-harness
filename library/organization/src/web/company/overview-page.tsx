@@ -383,6 +383,7 @@ export function OverviewPage() {
   const inbox = inboxRows({
     inbox: detail.inbox,
     names: (principal) => principalLabel(principal, names),
+    employeeNames: names,
   });
   const inboxTotals = inboxCounts(inbox);
   const visibleInbox = inbox.filter((row) => inboxMatches(row, inboxFilter));
