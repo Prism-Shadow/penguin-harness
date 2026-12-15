@@ -1,4 +1,4 @@
-# Chat loaded only the memories relevant to the session
+# Chat lists only the memories relevant to the Session
 
 - **Date:** 2026-12-12
 - **Type:** fix
@@ -7,8 +7,8 @@
 
 [中文版](2026-12-12-session-memory.zh.md)
 
-Chat listed user memory, the current workspace and other scopes changed in the conversation in one request. Agent settings kept the full list. Edit drafts included the file name when it differed from the title.
+The Memory panel in a conversation now lists the User memory, the memory of the Session's own Workspace, and any other scope the conversation changed, and it loads them in one request. The Agent settings Memory tab still lists every scope. An edit draft names the topic's file when it differs from the title.
 
-Imports checked that `MEMORY.md` was readable before writing topics and excluded skipped entries from new indexes. Memory views removed stray quotes from titles and repeated frontmatter from the body. Change cards recognized Windows paths with different capitalization.
+An import checks that `MEMORY.md` is a readable file before it writes any topic, and an index it creates leaves out the memories it skipped. Memory views drop the quotes around a quoted title and no longer repeat the frontmatter in the body, and the change card recognizes a Windows path whatever its capitalization.
 
-Linked Git worktrees began sharing memory with the corresponding directory in the main checkout. Existing worktree notes stayed in their original scopes. To carry them over, export them in Agent settings and import them into the main checkout’s scope.
+A directory in a linked Git worktree now shares memory with the same directory in the main checkout. Memory saved in the worktree before this change stays in its own scope. To carry it over, export that scope in Agent settings and import it into the main checkout's scope.

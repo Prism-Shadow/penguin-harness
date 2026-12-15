@@ -4,8 +4,8 @@
  * (features/chat/use-memory-listing.ts), its Agent's Skills (features/chat/use-agent-skills.ts)
  * and the models a Session there can take (lib/machine-models.ts).
  *
- * - While historical changes load, the previous listing cannot mark the new rows deleted.
- * - Opening a Session takes one listing request. Switching Sessions clears the previous listing.
+ * - While a listing for newer changes loads, the previous listing stays on screen but is not
+ *   settled, so it cannot mark the new rows deleted; one request asks for the changed scope.
  * - Given a Session on a machine, its memory listing is read from that machine and nothing is
  *   asked of this server; the same Agent id on this server is another Agent, so its listing never
  *   stands in for the machine's while the page moves between them.
@@ -117,7 +117,7 @@ describe("a Session's memory on a machine", () => {
     };
   }
 
-  it("refreshes once for a changed scope and withholds stale rows until it loads", async () => {
+  it("refreshes once for a changed scope, keeping the last listing but never settling on it", async () => {
     const server = memoryServer();
     const { useMemoryListing } =
       await import("@prismshadow/penguin-library-session/web/chat/use-memory-listing");
@@ -128,7 +128,7 @@ describe("a Session's memory on a machine", () => {
       file,
     }));
     function Probe({ changed }: { changed: boolean }) {
-      const { scopes } = useMemoryListing(
+      const { scopes, settled } = useMemoryListing(
         PROJECT,
         AGENT,
         null,
@@ -136,17 +136,22 @@ describe("a Session's memory on a machine", () => {
         changed ? changes : NO_CHANGES,
         "note",
       );
-      return h("p", null, scopes === null ? "pending" : "loaded");
+      return h(
+        "p",
+        null,
+        `${scopes === null ? "pending" : "loaded"}/${settled ? "settled" : "stale"}`,
+      );
     }
     const mounted = await mount(h(Probe, { changed: false }));
     await settle();
-    expect(mounted.container.textContent).toBe("loaded");
+    expect(mounted.container.textContent).toBe("loaded/settled");
     server.hold();
     await mounted.rerender(h(Probe, { changed: true }));
-    expect(mounted.container.textContent).toBe("pending");
+    // The panel keeps its rows, but the old listing cannot mark the new changes deleted.
+    expect(mounted.container.textContent).toBe("loaded/stale");
     await server.release();
     expect(server.fetch.requests.at(-1)?.query.getAll("scope")).toEqual(["old"]);
-    expect(mounted.container.textContent).toBe("loaded");
+    expect(mounted.container.textContent).toBe("loaded/settled");
   });
 
   it("reads the memory of the machine the Session is on, and never stands one server's in for the other's", async () => {

@@ -1,4 +1,18 @@
-/** Shared by the panel and deleted-row filtering. The caller stabilizes changes across streaming ticks. */
+/**
+ * The open Session's memory listing, owned by chat-page and shared by two consumers: the Memory
+ * panel's list/detail views, and the memory-changes card's deleted-row filtering (a changed file
+ * the loaded listing doesn't carry no longer exists, so the card drops its rows — see
+ * memory-nav.ts deletedChangeKeys).
+ *
+ * One request per load (GET …/memory/sessions/:sessionId): the User scope, the Session's own
+ * Workspace scope and every scope the conversation changed — never the Agent's other Workspaces,
+ * which the Agent settings Memory tab still lists in full.
+ *
+ * Fetches only when wanted (the panel is open, or this conversation has memory changes to
+ * mark), and refetches when `changes` moves — the caller passes an identity-stable array, so
+ * streaming ticks never re-fire this. Read from the server the conversation's Agent lives on
+ * (`machineId`; null for this server): an Agent of the same id elsewhere is another Agent.
+ */
 import { useEffect, useState, type ReactNode } from "react";
 import { api, failureNode, type MemoryChangeRow } from "@prismshadow/penguin-web/internal";
 import type { ScopeFiles } from "./memory-nav";
@@ -50,8 +64,15 @@ export function useMemoryListing(
     };
   }, [wanted, projectId, agentId, machineId, key, changes, sessionId]);
 
-  // Only the matching response can establish whether a changed file was deleted.
-  if (state?.key !== key || state.changes !== changes)
-    return { machineId, scopes: null, error: null };
-  return { machineId, scopes: state.scopes, error: state.error };
+  // A listing for another Session, Agent or server is not this one's: not loaded.
+  if (state?.key !== key) return { machineId, scopes: null, error: null, settled: false };
+  // While a refetch for newer changes is on its way the panel keeps showing the last listing
+  // (no flash on every Task that touched memory), but only the listing answered for these
+  // exact changes may say that a changed file was deleted (`settled`).
+  return {
+    machineId,
+    scopes: state.scopes,
+    error: state.error,
+    settled: state.changes === changes,
+  };
 }

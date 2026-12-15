@@ -1,11 +1,10 @@
 /**
- * A Session reads User, its own Workspace and distinct changed scopes, even with only orphan files.
- * A temporary workspace only receives the User scope.
- * A missing or unrelated Session cannot be used to select another Agent's memory.
- * An unreadable or non-file index aborts import before any topic is written.
- * An import into a scope without an index never copies skipped topics.
-
  * The Memory routes (agent_state/memory/).
+ *
+ * A Session's listing:
+ * - A Session reads the User scope, its own Workspace scope and each distinct changed scope,
+ *   even one holding only orphan files; a temporary Workspace receives the User scope only.
+ * - A missing or unrelated Session cannot be used to select another Agent's memory.
  *
  * Reading and curating:
  * - The overview reports the Agent-level switch and one entry per scope, the user scope first
@@ -42,6 +41,8 @@
  * - The untrusted zip is checked whole before anything is written: an entry that is no memory
  *   file, climbs out or hides, a link, two names one disk takes for one, a non-zip; and so is an
  *   import whose memory folder is not a directory. No temporary file stays.
+ * - An index that is unreadable or not a regular file refuses the import before any topic is
+ *   written; an import into a scope with no index never lists the topics it skipped.
  * - A version 1 JSON document (exported before the zip) still imports, with its own checks.
  * - Any member exports, only the owner imports, and a non-member learns nothing.
  *

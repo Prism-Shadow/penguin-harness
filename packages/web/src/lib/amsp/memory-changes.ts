@@ -85,6 +85,10 @@ export function orderUnderTopics(rows: readonly MemoryChangeRow[]): MemoryChange
   return ordered;
 }
 
+/**
+ * Splits an absolute path into non-empty segments, tolerating either separator (server paths
+ * may be Windows-style) and resolving `.` and `..` lexically; `..` never climbs above a drive.
+ */
 function segments(p: string): string[] {
   const out: string[] = [];
   for (const seg of p.split(/[\\/]/)) {
@@ -96,6 +100,13 @@ function segments(p: string): string[] {
   return out;
 }
 
+/**
+ * Classifies one file-tool path against the Memory root. Returns null when the path is not a
+ * display-worthy memory change: outside `<agent_state>/memory/`, the scope directory itself,
+ * a scope's `MEMORY.md` index under any casing (rewritten alongside almost every topic change —
+ * listing it would double every row), or any dotfile or dot-directory (the `.workspace` marker,
+ * temporary writes). A Windows-style Memory root is compared case-insensitively.
+ */
 export function classifyMemoryPath(filePath: string, agentState: string): MemoryPathClass | null {
   const root = [...segments(agentState), "memory"];
   const parts = segments(filePath);

@@ -136,7 +136,11 @@ function safeKeyBase(dirName: string): string {
  * path's sha256>`. The hyphen before the hash is what makes `USER_SCOPE_KEY` safe to reserve —
  * every generated key carries one, so a hyphen-free name is unreachable from here.
  *
- * The caller has already resolved symlinks and linked Git worktrees.
+ * Identity is the directory itself: two symlinks pointing at one directory resolve to the same
+ * real path and therefore the same key, and a directory inside a linked Git worktree resolves
+ * to its counterpart in the main checkout (see `mainWorktreePath`), while moving or renaming a
+ * directory makes it a new Workspace (its old Memory stays on disk under the old key). The
+ * caller has already done that resolution; prefer `workspaceMemoryKey`, which does it first.
  */
 export function workspaceMemoryKeyForRealPath(realPath: string): string {
   const hash = createHash("sha256").update(realPath).digest("hex").slice(0, KEY_HASH_LENGTH);
@@ -326,6 +330,15 @@ export async function resolveSessionMemory(args: {
   }
 }
 
+/**
+ * Parses a Memory topic file's frontmatter, in the same line-oriented way as Skill
+ * frontmatter (values are plain scalars, not full YAML; one pair of matching surrounding quotes
+ * is stripped). Returns `null` when the file has no frontmatter block at all; individual missing
+ * fields are simply left out, and unknown fields (including the retired `type:` earlier files
+ * may carry) are ignored, so a hand-edited file never fails to list. `fallbackName` (normally
+ * the file name) stands in for a missing `name`. A UTF-8 BOM and blank lines may precede the
+ * block, and the closing `---` may carry trailing whitespace or end the file.
+ */
 export function parseMemoryFrontmatter(
   content: string,
   fallbackName: string,

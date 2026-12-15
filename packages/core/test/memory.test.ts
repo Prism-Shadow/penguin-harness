@@ -1,9 +1,11 @@
 /**
- * Linked Git worktrees share each corresponding directory, but broken links stay local.
- * A closing delimiter with spaces ends metadata before any body fields.
  * Memory: key derivation, temporary-Workspace exclusion, directory preparation, frontmatter
  * parsing, and the `{{MEMORY}}` prompt block (heading-led scope sections, the line and char
  * caps, the rendered Workspace dir, and the no-placeholder / no-workspace_prompt degradations).
+ *
+ * A linked Git worktree shares each corresponding directory's key with the main checkout; a
+ * broken worktree pointer keeps the directory's own key. A closing delimiter with trailing
+ * spaces ends the frontmatter before any body fields.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -101,6 +103,27 @@ describe("workspace key", () => {
     const key = await workspaceMemoryKey(workspace);
     await fs.writeFile(path.join(workspace, ".git"), "gitdir: ../other/.git/worktrees/missing");
     expect(await workspaceMemoryKey(workspace)).toBe(key);
+  });
+
+  it("follows relative worktree pointers, and keeps a worktree its admin entry disowns local", async () => {
+    // The layout `git worktree add --relative-paths` writes: every pointer is relative.
+    const main = path.join(root, "rel-main");
+    const linked = path.join(root, "rel-linked");
+    const admin = path.join(main, ".git", "worktrees", "linked");
+    await fs.mkdir(admin, { recursive: true });
+    await fs.mkdir(linked);
+    await fs.writeFile(path.join(admin, "commondir"), "../..\n");
+    await fs.writeFile(path.join(admin, "gitdir"), "../../../../rel-linked/.git\n");
+    await fs.writeFile(path.join(linked, ".git"), "gitdir: ../rel-main/.git/worktrees/linked\n");
+    expect(await workspaceMemoryKey(linked)).toBe(await workspaceMemoryKey(main));
+
+    // The admin entry now names another checkout (this one was moved or copied): not a link.
+    await fs.mkdir(path.join(root, "rel-elsewhere"));
+    await fs.writeFile(path.join(root, "rel-elsewhere", ".git"), "gitdir: unused\n");
+    await fs.writeFile(path.join(admin, "gitdir"), "../../../../rel-elsewhere/.git\n");
+    expect(await workspaceMemoryKey(linked)).toBe(
+      workspaceMemoryKeyForRealPath(await fs.realpath(linked)),
+    );
   });
 });
 

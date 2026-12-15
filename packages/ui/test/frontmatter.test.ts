@@ -1,9 +1,9 @@
 /**
- * Leading blank lines and trailing delimiter whitespace are removed with the header.
  * The frontmatter helper (src/components/content/prose/frontmatter.ts): stripping the leading YAML
  * block from a Markdown file's content, shared by the memory views and the file browser. The cases
  * that matter are the ones a hand-written topic file actually produces — no block, an unterminated
- * block, CRLF, a BOM, and a `---` rule further down the body.
+ * block, CRLF, a BOM, leading blank lines, trailing whitespace after the closing delimiter, and a
+ * `---` rule further down the body.
  */
 import { describe, expect, it } from "vitest";
 import { bodyWithoutFrontmatter } from "../src/components/content/prose/frontmatter";
