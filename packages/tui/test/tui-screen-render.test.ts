@@ -16,12 +16,13 @@
  *   thinking is hidden completely; pressing Ctrl+T reveals the thinking body and emits
  *   `toggle-thinking`.
  * - Given diff content in a file tool, a fenced `diff` Markdown block, or an approval payload,
- *   added (`+`), removed (`-`), and hunk (`@@`) lines receive distinct native ANSI colors.
+ *   added (`+`), removed (`-`), and hunk (`@@`) lines receive theme-aware semantic diff colors
+ *   (dark/light truecolor and 16-color fallback) on tools/Markdown and native ANSI colors on approvals.
  * - Given CJK Markdown, CJK tool output, CJK queued items, and CJK footer metadata at narrow and
  *   standard widths, every rendered line fits strictly within the viewport column budget.
  * - Given Agent, model, thinking level, workspace, remote flag, and usage metrics, the adaptive
- *   footer displays identity, permission/metrics (with cost coexisting alongside context while
- *   omitting redundant total tokens), and optional timing/hints without overflowing columns.
+ *   3-row footer displays identity, permission/actions, and colored fixed-slot stats (coexisting
+ *   cost + `ctx` while omitting redundant total tokens) without overflowing columns.
  * - Given `locale: "zh"` (or switching via `setLocale("zh")`), banner, thinking, tool statuses,
  *   queued header, approval, footer hints, and help render in localized Chinese copy.
  * - Given untrusted OSC/CSI/C1/DCS/APC escape sequences, carriage-return overwrite payloads,
@@ -110,14 +111,18 @@ class FakeTerminal implements Terminal {
   }
 }
 
-function extractFooterLines(rendered: readonly string[]): string[] {
+function extractRawFooterLines(rendered: readonly string[]): string[] {
   const plain = rendered.map((line) => stripTerminalSequences(line));
   for (let i = plain.length - 1; i >= 0; i -= 1) {
     if (plain[i]!.startsWith("›")) {
-      return plain.slice(i + 2);
+      return rendered.slice(i + 2);
     }
   }
   throw new Error("Expected composer prompt line before footer");
+}
+
+function extractFooterLines(rendered: readonly string[]): string[] {
+  return extractRawFooterLines(rendered).map((line) => stripTerminalSequences(line));
 }
 
 function captureOverlayFrame(term: FakeTerminal, screen: PenguinTuiScreen): string[] {
@@ -298,7 +303,7 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(hiddenAgain).not.toContain("Step 1: inspect layout");
   });
 
-  it("applies native ANSI diff colors to file tools and approvals, and theme-aware diff colors to fenced diff Markdown blocks", () => {
+  it("applies semantic theme-aware diff colors to file tools and fenced diff Markdown blocks, and native ANSI diff colors to approvals", () => {
     const diffInitialState = {
       items: [
         {
@@ -335,22 +340,24 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     screen.start();
 
     const raw = screen.getRenderedLines(90).join("\n");
-    // File tool & approval diffs keep native ANSI diff colors; fenced diff uses dark truecolor palette.
-    expect(raw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
-    expect(raw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
+    // File tools and fenced diff blocks use dark truecolor semantic highlighting; approvals keep native ANSI diff colors.
+    expect(raw).toContain("Edit \x1b[38;2;118;224;196msrc/app.ts\x1b[39m");
+    expect(raw).toContain("\x1b[38;2;243;139;168m-const oldVal = 1;\x1b[39m");
+    expect(raw).toContain("\x1b[38;2;166;227;161m+const newVal = 2;\x1b[39m");
     expect(raw).toContain("\x1b[38;2;243;139;168m-removed line\x1b[39m");
     expect(raw).toContain("\x1b[38;2;166;227;161m+added line\x1b[39m");
+    expect(raw).toContain("\x1b[36m@@ -4 +4 @@\x1b[0m");
     expect(raw).toContain("\x1b[31m-before\x1b[0m");
     expect(raw).toContain("\x1b[32m+after\x1b[0m");
 
-    // Ctrl+O reveals the original unified diff including cyan hunk headers
+    // Ctrl+O reveals the original unified diff including semantic hunk headers
     term.send("\x0f");
     const expandedRaw = screen.getRenderedLines(90).join("\n");
-    expect(expandedRaw).toContain("\x1b[36m@@ -1,2 +1,2 @@\x1b[0m");
-    expect(expandedRaw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
-    expect(expandedRaw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
+    expect(expandedRaw).toContain("\x1b[38;2;137;220;235m@@ -1,2 +1,2 @@\x1b[39m");
+    expect(expandedRaw).toContain("\x1b[38;2;243;139;168m-const oldVal = 1;\x1b[39m");
+    expect(expandedRaw).toContain("\x1b[38;2;166;227;161m+const newVal = 2;\x1b[39m");
 
-    // Light truecolor switches fenced diff to light-calibrated colors while keeping native tool/approval diffs.
+    // Light truecolor switches file tool and fenced diff to light-calibrated colors while keeping native approval diffs.
     vi.stubEnv("COLORFGBG", "0;15");
     const lightScreen = trackScreen(
       createTuiScreen({
@@ -361,12 +368,15 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     lightScreen.start();
     const lightRaw = lightScreen.getRenderedLines(90).join("\n");
-    expect(lightRaw).toContain("\x1b[31m-const oldVal = 1;\x1b[0m");
-    expect(lightRaw).toContain("\x1b[32m+const newVal = 2;\x1b[0m");
+    expect(lightRaw).toContain("Edit \x1b[38;2;12;128;106msrc/app.ts\x1b[39m");
+    expect(lightRaw).toContain("\x1b[38;2;207;34;46m-const oldVal = 1;\x1b[39m");
+    expect(lightRaw).toContain("\x1b[38;2;26;127;55m+const newVal = 2;\x1b[39m");
     expect(lightRaw).toContain("\x1b[38;2;207;34;46m-removed line\x1b[39m");
     expect(lightRaw).toContain("\x1b[38;2;26;127;55m+added line\x1b[39m");
+    expect(lightRaw).toContain("\x1b[31m-before\x1b[0m");
+    expect(lightRaw).toContain("\x1b[32m+after\x1b[0m");
 
-    // Basic 16-color uses native ANSI colors for fenced diff blocks as well.
+    // Basic 16-color uses standard ANSI colors for file tools, fenced diffs, and approvals.
     vi.stubEnv("FORCE_COLOR", "1");
     const basicScreen = trackScreen(
       createTuiScreen({
@@ -377,6 +387,9 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     basicScreen.start();
     const basicRaw = basicScreen.getRenderedLines(90).join("\n");
+    expect(basicRaw).toContain("Edit \x1b[36msrc/app.ts\x1b[39m");
+    expect(basicRaw).toContain("\x1b[31m-const oldVal = 1;\x1b[39m");
+    expect(basicRaw).toContain("\x1b[32m+const newVal = 2;\x1b[39m");
     expect(basicRaw).toContain("\x1b[31m-removed line\x1b[39m");
     expect(basicRaw).toContain("\x1b[32m+added line\x1b[39m");
     expect(basicRaw).toContain("\x1b[31m-before\x1b[0m");
@@ -384,6 +397,8 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
   });
 
   it("keeps every rendered line within terminal columns for CJK Markdown, tools, queues, and footer", () => {
+    vi.stubEnv("FORCE_COLOR", "3");
+    vi.stubEnv("COLORFGBG", "15;0");
     const narrowWidth = 48;
     const term = new FakeTerminal(narrowWidth, 24);
     const items: TranscriptItem[] = [
@@ -454,30 +469,38 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(plain).toContain("代码助手");
     expect(plain).toContain("待发送（1）");
     expect(plain).toContain("运行中……");
-    // Adaptive footer shows identity + remote/cost/context (coexisting, omitting redundant total tokens) and whole F1 help.
-    expect(narrowFooterLines.length).toBeGreaterThanOrEqual(2);
+    // Redesigned 3-row footer: identity, permission/actions, and colored fixed-slot stats.
+    expect(narrowFooterLines).toHaveLength(3);
     expect(narrowFooterLines[0]).toContain("deepseek-v4-pro");
-    expect(narrowFooter).toContain("上下文");
-    expect(narrowFooter).toContain("6%");
-    expect(narrowFooter).toContain("$0.14");
-    expect(narrowFooter).toContain("远程");
-    expect(narrowFooter).not.toContain("tokens 18.5k");
-    if (narrowFooter.includes("F1")) {
-      expect(narrowFooter).toContain("F1 帮助");
+    expect(narrowFooterLines[1]).toContain("远程");
+    if (narrowFooterLines[1]!.includes("F1")) {
+      expect(narrowFooterLines[1]).toContain("F1 帮助");
     }
+    expect(narrowFooterLines[2]).toContain("ctx6%");
+    expect(narrowFooterLines[2]).toContain("$0.14");
+    expect(narrowFooter).not.toContain("tokens 18.5k");
 
     const wideRendered = screen.getRenderedLines(100);
     for (const line of wideRendered) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(100);
     }
-    const wideFooterLines = extractFooterLines(wideRendered);
+    const wideRawFooterLines = extractRawFooterLines(wideRendered);
+    const wideFooterLines = wideRawFooterLines.map((line) => stripTerminalSequences(line));
     const wideFooter = wideFooterLines.join("\n");
+    expect(wideFooterLines).toHaveLength(3);
     expect(wideFooterLines[0]).toContain("deepseek-v4-pro");
-    expect(wideFooter).toContain("上下文 12.4k/200k (6%)");
-    expect(wideFooter).toContain("$0.14");
-    expect(wideFooter).toContain("远程");
-    expect(wideFooter).toContain("F1 帮助");
+    expect(wideFooterLines[0]).toContain("penguin-harness");
+    expect(wideFooterLines[1]).toContain("远程");
+    expect(wideFooterLines[1]).toContain("F1 帮助");
+    expect(wideFooterLines[2]).toContain("ctx12.4k/200k 6%");
+    expect(wideFooterLines[2]).toContain("$0.14");
     expect(wideFooter).not.toContain("tokens 18.5k");
+    // Semantic footer colors on identity (gold model, green path) and stats (lavender ctx, gold cost).
+    expect(wideRawFooterLines[0]).toContain("\x1b[1;38;2;242;201;107mdeepseek-v4-pro high\x1b[0m");
+    expect(wideRawFooterLines[0]).toContain("\x1b[38;2;134;210;142m");
+    expect(wideRawFooterLines[1]).toContain("\x1b[36m远程\x1b[0m");
+    expect(wideRawFooterLines[2]).toContain("\x1b[38;2;196;167;231mctx12.4k/200k 6%\x1b[0m");
+    expect(wideRawFooterLines[2]).toContain("\x1b[38;2;242;201;107m$0.14\x1b[0m");
   });
 
   it("switches bilingual copy dynamically between English and Chinese", () => {
@@ -515,13 +538,21 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     screen.start();
 
-    const enCollapsed = screen.getRenderedLines(100).join("\n");
+    const enCollapsedLines = screen.getRenderedLines(100);
+    const enCollapsed = enCollapsedLines.join("\n");
+    const enFooterLines = extractFooterLines(enCollapsedLines);
     expect(enCollapsed).not.toContain("Thinking");
     expect(enCollapsed).not.toContain("Plan next step");
     expect(enCollapsed).toContain("Run command");
     expect(enCollapsed).toContain("approved");
     expect(enCollapsed).toContain("Queued (1)");
-    expect(enCollapsed).toContain("ctx 4k");
+    expect(enFooterLines).toHaveLength(3);
+    expect(enFooterLines[0]).toContain("claude-opus-4");
+    expect(enFooterLines[0]).toContain("/repo/app");
+    expect(enFooterLines[1]).toContain("Ctrl+L model");
+    expect(enFooterLines[1]).toContain("/ commands");
+    expect(enFooterLines[1]).toContain("F1 help");
+    expect(enFooterLines[2]).toContain("ctx4k");
 
     screen.setThinkingVisible(true);
     const enText = screen.getRenderedLines(100).join("\n");
@@ -529,13 +560,19 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(enText).toContain("Ctrl+T to hide");
 
     screen.setLocale("zh");
-    const zhText = screen.getRenderedLines(100).join("\n");
+    const zhLines = screen.getRenderedLines(100);
+    const zhText = zhLines.join("\n");
+    const zhFooterLines = extractFooterLines(zhLines);
     expect(zhText).toContain("思考过程");
     expect(zhText).toContain("Ctrl+T 收起");
     expect(zhText).toContain("运行命令");
     expect(zhText).toContain("已批准");
     expect(zhText).toContain("待发送（1）");
-    expect(zhText).toContain("上下文 4k");
+    expect(zhFooterLines).toHaveLength(3);
+    expect(zhFooterLines[1]).toContain("Ctrl+L 模型");
+    expect(zhFooterLines[1]).toContain("/ 命令");
+    expect(zhFooterLines[1]).toContain("F1 帮助");
+    expect(zhFooterLines[2]).toContain("ctx4k");
   });
 
   it("strips untrusted escape sequences, C0/C1 controls, CR overwrites, and bidi overrides across all surfaces", () => {
@@ -686,30 +723,44 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
       usage: { contextLabel: "8k", tokensLabel: "10k", costLabel: "$0.02", elapsed: "1.2s" },
     };
 
-    // Setup / no-active-model state stays compact (2 rows) when metrics and hints fit inline.
+    // Setup / no-active-model state stays compact (2 rows: identity + permission/actions) before metrics arrive.
     screen.update({
       activity: { status: "idle" },
       queued: [],
-      footer: baseFooter,
+      footer: { ...baseFooter, usage: undefined },
     });
+    const setupEmptyLines = screen.getRenderedLines(110);
+    for (const line of setupEmptyLines) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(110);
+    }
+    const setupEmptyFooterLines = extractFooterLines(setupEmptyLines);
+    expect(setupEmptyFooterLines).toHaveLength(2);
+    expect(setupEmptyFooterLines[0]).toContain("https://remote.example");
+    expect(setupEmptyFooterLines[1]).toContain("Read-only");
+    expect(setupEmptyFooterLines[1]).toContain("remote");
+    expect(setupEmptyFooterLines[1]).toContain("ready");
+    expect(setupEmptyFooterLines[1]).toContain("F1 help");
+
+    // Once metrics arrive, full height renders the 3rd dedicated fixed-slot stats row even without an active model.
+    screen.update({ footer: baseFooter });
     const setupLines = screen.getRenderedLines(110);
     for (const line of setupLines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(110);
     }
     const setupFooterLines = extractFooterLines(setupLines);
     const setupFooter = setupFooterLines.join("\n");
-    expect(setupFooterLines).toHaveLength(2);
+    expect(setupFooterLines).toHaveLength(3);
     expect(setupFooterLines[0]).toContain("https://remote.example");
     expect(setupFooterLines[1]).toContain("Read-only");
     expect(setupFooterLines[1]).toContain("remote");
     expect(setupFooterLines[1]).toContain("ready");
-    expect(setupFooterLines[1]).toContain("$0.02");
-    expect(setupFooterLines[1]).toContain("ctx 8k");
     expect(setupFooterLines[1]).toContain("F1 help");
+    expect(setupFooterLines[2]).toContain("ctx8k");
+    expect(setupFooterLines[2]).toContain("$0.02");
     expect(setupFooter).not.toContain("1.2s");
     expect(setupFooter).not.toContain("tokens 10k");
 
-    // Active model at >= 21 rows renders the full 3-row footer.
+    // Active model at >= 21 rows renders the redesigned 3-row footer (identity, permission/actions, fixed-slot stats).
     screen.update({
       footer: { ...baseFooter, model: "gpt-5.4 (openai)" },
     });
@@ -725,9 +776,11 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(wideFooterLines[1]).toContain("Read-only");
     expect(wideFooterLines[1]).toContain("remote");
     expect(wideFooterLines[1]).toContain("ready");
-    expect(wideFooterLines[1]).toContain("$0.02");
-    expect(wideFooterLines[1]).toContain("ctx 8k");
-    expect(wideFooterLines.at(-1)).toContain("F1 help");
+    expect(wideFooterLines[1]).toContain("F1 help");
+    expect(wideFooterLines[1]).not.toContain("ctx8k");
+    expect(wideFooterLines[1]).not.toContain("$0.02");
+    expect(wideFooterLines[2]).toContain("ctx8k");
+    expect(wideFooterLines[2]).toContain("$0.02");
     expect(wideFooter).not.toContain("1.2s");
     expect(wideFooter).not.toContain("tokens 10k");
 
@@ -737,31 +790,33 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     }
     const narrowFooterLines = extractFooterLines(narrowLines);
     const narrowFooter = narrowFooterLines.join("\n");
-    expect(narrowFooter).toContain("https://remote.example");
-    expect(narrowFooter).toContain("Read-only");
-    expect(narrowFooter).toContain("remote");
-    expect(narrowFooter).toContain("$0.02");
-    expect(narrowFooter).toContain("ctx 8k");
+    expect(narrowFooterLines).toHaveLength(3);
+    expect(narrowFooterLines[0]).toContain("gpt-5.4");
+    expect(narrowFooterLines[0]).toContain("https://remote.example");
+    expect(narrowFooterLines[1]).toContain("Read-only");
+    expect(narrowFooterLines[1]).toContain("remote");
+    if (narrowFooterLines[1]!.includes("F1")) {
+      expect(narrowFooterLines[1]).toContain("F1 help");
+    }
+    expect(narrowFooterLines[2]).toContain("ctx8k");
+    expect(narrowFooterLines[2]).toContain("$0.02");
     expect(narrowFooter).not.toContain("1.2s");
     expect(narrowFooter).not.toContain("tokens 10k");
-    if (narrowFooter.includes("F1")) {
-      expect(narrowFooter).toContain("F1 help");
-    }
     for (const line of screen.getRenderedLines(80)) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
 
-    // Short terminal (16-20 rows) preserves the 2-row footer layout with active model signals.
+    // Short terminal (16-20 rows) merges identity + permission/actions into row 1 and keeps row 2 for stats.
     term.resize(110, 20);
     const shortFooterLines = extractFooterLines(screen.getRenderedLines(110));
     expect(shortFooterLines).toHaveLength(2);
     expect(shortFooterLines[0]).toContain("gpt-5.4");
     expect(shortFooterLines[0]).toContain("https://remote.example");
-    expect(shortFooterLines[1]).toContain("Read-only");
-    expect(shortFooterLines[1]).toContain("remote");
+    expect(shortFooterLines[0]).toContain("Read-only");
+    expect(shortFooterLines[0]).toContain("remote");
+    expect(shortFooterLines[0]).toContain("F1 help");
+    expect(shortFooterLines[1]).toContain("ctx8k");
     expect(shortFooterLines[1]).toContain("$0.02");
-    expect(shortFooterLines[1]).toContain("ctx 8k");
-    expect(shortFooterLines[1]).toContain("F1 help");
 
     // Very short terminal (< 16 rows) collapses footer to a single compact row while keeping key signals.
     term.resize(80, 14);
@@ -769,7 +824,8 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(compactFooterLines).toHaveLength(1);
     expect(compactFooterLines[0]).toContain("Read-only");
     expect(compactFooterLines[0]).toContain("remote");
-    expect(compactFooterLines[0]).toContain("ctx 8k");
+    expect(compactFooterLines[0]).toContain("ctx8k");
+    expect(compactFooterLines[0]).toContain("$0.02");
     expect(compactFooterLines[0]).toContain("F1 help");
   });
 

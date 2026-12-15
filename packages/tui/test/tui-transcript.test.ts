@@ -63,16 +63,26 @@ const makeTranscript = (
   maxLines = 2000,
   themeOptions?: ScreenThemeOptions,
 ) =>
-  new TranscriptView(null, {
-    theme: createScreenTheme(color, themeOptions),
-    copy: getScreenCopy(locale),
-    toolsExpanded: false,
-    thinkingVisible: false,
-    toolCollapseHead: 4,
-    toolCollapseTail: 4,
-    maxExpandedToolLines: maxLines < 2000 ? Math.max(8, maxLines - 2) : 400,
-    maxStoredToolLines: maxLines,
-  });
+  new TranscriptView(
+    null,
+    {
+      theme: createScreenTheme(color, themeOptions),
+      copy: getScreenCopy(locale),
+      toolsExpanded: false,
+      thinkingVisible: false,
+      toolCollapseHead: 4,
+      toolCollapseTail: 4,
+      maxExpandedToolLines: maxLines < 2000 ? Math.max(8, maxLines - 2) : 400,
+      maxStoredToolLines: maxLines,
+    },
+    {
+      createFrameBudget: () => ({
+        now: () => 0,
+        deadlineMs: Number.POSITIVE_INFINITY,
+        exhausted: false,
+      }),
+    },
+  );
 
 const expectAll = (text: string, needles: readonly string[]): void => {
   for (const needle of needles) expect(text).toContain(needle);
@@ -424,25 +434,29 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
   });
 
   it("marks failed commands via [exit code: 2] and statuses without misclassifying read_file", () => {
-    const view = makeTranscript(true, "en");
     const tscFail =
       "> tsc --noEmit\nsrc/app.ts(18,5): error TS2322: bad type\n    at compile (tsc.js:12:4)\n[exit code: 2]";
     const readLiteral = "const m = '[exit code: 2]';\n[exit code: 2]";
-    view.setItems([
+    const items: TranscriptItem[] = [
       tool("f1", "exec_command", "exec_command <- $ pnpm typecheck", "done", tscFail),
       tool("f2", "exec_command", "$ sleep 99", "done", "worker\n[terminated by signal SIGKILL]"),
       tool("f3", "exec_command", "$ rm -rf /", "denied"),
       tool("f4", "read_file", "src/missing.ts", "error"),
       tool("ok1", "read_file", "src/session.ts", "done", readLiteral),
       tool("ok2", "exec_command", "pnpm test ($ pnpm test)"),
-    ]);
+    ];
+
+    const view = makeTranscript(true, "en", 2000, { colorDepth: "truecolor", appearance: "dark" });
+    view.setItems(items);
 
     const raw = view.render(95).join("\n");
     const plain = stripTerminalSequences(raw);
     expectAll(raw, [
-      "\x1b[31m✗\x1b[0m pnpm typecheck",
-      "\x1b[31m[exit code: 2]\x1b[0m",
-      "\x1b[32m✓\x1b[0m Read src/session.ts",
+      "\x1b[31m✗\x1b[0m \x1b[38;2;122;186;255mpnpm\x1b[39m typecheck",
+      "\x1b[38;2;118;224;196msrc/app.ts\x1b[39m",
+      "\x1b[1;38;2;243;139;168merror TS2322\x1b[22;39m",
+      "\x1b[1;38;2;243;139;168m[exit code: 2]\x1b[22;39m",
+      "\x1b[32m✓\x1b[0m Read \x1b[38;2;118;224;196msrc/session.ts\x1b[39m",
     ]);
     expectAll(plain, [
       "error TS2322",
@@ -454,6 +468,14 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
       "✓ pnpm test",
     ]);
     expect(plain).not.toMatch(/at compile \(tsc\.js:12:4\)|exec_command| {2}done/);
+
+    const basicView = makeTranscript(true, "en", 2000, { colorDepth: "basic" });
+    basicView.setItems(items);
+    expectAll(basicView.render(95).join("\n"), [
+      "\x1b[31m✗\x1b[0m \x1b[36mpnpm\x1b[39m typecheck",
+      "\x1b[1;31m[exit code: 2]\x1b[22;39m",
+      "\x1b[32m✓\x1b[0m Read \x1b[36msrc/session.ts\x1b[39m",
+    ]);
 
     view.updateRenderOptions({ toolsExpanded: true });
     expect(renderPlain(view, 95)).toContain("at compile (tsc.js:12:4)");

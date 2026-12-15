@@ -42,7 +42,11 @@ export interface FooterTheme {
   readonly hint: (text: string) => string;
   readonly metric: (text: string) => string;
   readonly metricStrong: (text: string) => string;
+  readonly cacheHit: (text: string) => string;
+  readonly speed: (text: string) => string;
   readonly sparkline: (text: string) => string;
+  readonly context: (text: string) => string;
+  readonly cost: (text: string) => string;
   readonly permissionAllowAll: (text: string) => string;
   readonly permissionReadOnly: (text: string) => string;
   readonly permissionAlwaysAsk: (text: string) => string;
@@ -332,7 +336,11 @@ interface FooterSgrPalette {
   readonly path: string;
   readonly title: string;
   readonly branch: string;
+  readonly cacheHit: string;
+  readonly speed: string;
   readonly sparkline: string;
+  readonly context: string;
+  readonly cost: string;
   readonly permissionAllowAll: string;
   readonly permissionReadOnly: string;
   readonly permissionAlwaysAsk: string;
@@ -347,7 +355,11 @@ const FOOTER_PALETTE_TRUECOLOR_DARK: FooterSgrPalette = {
   path: "\x1b[38;2;134;210;142m",
   title: "\x1b[38;2;244;169;124m",
   branch: "\x1b[38;2;196;167;231m",
+  cacheHit: "\x1b[38;2;126;214;168m",
+  speed: "\x1b[38;2;116;199;212m",
   sparkline: "\x1b[38;2;116;199;212m",
+  context: "\x1b[38;2;196;167;231m",
+  cost: "\x1b[38;2;242;201;107m",
   permissionAllowAll: "\x1b[1;38;2;243;108;108m",
   permissionReadOnly: "\x1b[1;38;2;126;214;148m",
   permissionAlwaysAsk: "\x1b[1;38;2;118;196;240m",
@@ -362,7 +374,11 @@ const FOOTER_PALETTE_TRUECOLOR_LIGHT: FooterSgrPalette = {
   path: "\x1b[38;2;26;127;55m",
   title: "\x1b[38;2;188;76;0m",
   branch: "\x1b[38;2;111;66;193m",
+  cacheHit: "\x1b[38;2;18;128;92m",
+  speed: "\x1b[38;2;14;116;144m",
   sparkline: "\x1b[38;2;14;116;144m",
+  context: "\x1b[38;2;111;66;193m",
+  cost: "\x1b[38;2;154;103;0m",
   permissionAllowAll: "\x1b[1;38;2;207;34;46m",
   permissionReadOnly: "\x1b[1;38;2;26;127;55m",
   permissionAlwaysAsk: "\x1b[1;38;2;9;105;218m",
@@ -377,7 +393,11 @@ const FOOTER_PALETTE_256_DARK: FooterSgrPalette = {
   path: "\x1b[38;5;114m",
   title: "\x1b[38;5;216m",
   branch: "\x1b[38;5;183m",
+  cacheHit: "\x1b[38;5;115m",
+  speed: "\x1b[38;5;80m",
   sparkline: "\x1b[38;5;80m",
+  context: "\x1b[38;5;183m",
+  cost: "\x1b[38;5;221m",
   permissionAllowAll: "\x1b[1;38;5;203m",
   permissionReadOnly: "\x1b[1;38;5;78m",
   permissionAlwaysAsk: "\x1b[1;38;5;117m",
@@ -392,7 +412,11 @@ const FOOTER_PALETTE_256_LIGHT: FooterSgrPalette = {
   path: "\x1b[38;5;28m",
   title: "\x1b[38;5;166m",
   branch: "\x1b[38;5;98m",
+  cacheHit: "\x1b[38;5;29m",
+  speed: "\x1b[38;5;30m",
   sparkline: "\x1b[38;5;30m",
+  context: "\x1b[38;5;98m",
+  cost: "\x1b[38;5;136m",
   permissionAllowAll: "\x1b[1;38;5;160m",
   permissionReadOnly: "\x1b[1;38;5;28m",
   permissionAlwaysAsk: "\x1b[1;38;5;25m",
@@ -407,7 +431,11 @@ const FOOTER_PALETTE_BASIC: FooterSgrPalette = {
   path: "\x1b[32m",
   title: "\x1b[33m",
   branch: "\x1b[35m",
+  cacheHit: "\x1b[32m",
+  speed: "\x1b[36m",
   sparkline: "\x1b[36m",
+  context: "\x1b[35m",
+  cost: "\x1b[33m",
   permissionAllowAll: "\x1b[1;31m",
   permissionReadOnly: "\x1b[1;32m",
   permissionAlwaysAsk: "\x1b[1;36m",
@@ -449,7 +477,11 @@ function buildFooterTheme(
     hint: dim,
     metric: dim,
     metricStrong: plain,
+    cacheHit: wrapSgr(colorEnabled, palette.cacheHit),
+    speed: wrapSgr(colorEnabled, palette.speed),
     sparkline: wrapSgr(colorEnabled, palette.sparkline),
+    context: wrapSgr(colorEnabled, palette.context),
+    cost: wrapSgr(colorEnabled, palette.cost),
     permissionAllowAll: wrapSgr(colorEnabled, palette.permissionAllowAll),
     permissionReadOnly: wrapSgr(colorEnabled, palette.permissionReadOnly),
     permissionAlwaysAsk: wrapSgr(colorEnabled, palette.permissionAlwaysAsk),

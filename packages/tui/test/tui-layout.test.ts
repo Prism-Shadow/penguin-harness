@@ -244,7 +244,8 @@ describe("TUI fullscreen bottom-docked layout", () => {
     expect(emptyFooter).toHaveLength(3);
     expect(emptyFooter[0]).toContain("claude-opus-4");
     expect(emptyFooter[0]).toContain("/repo/app");
-    expect(emptyFooter.at(-1)).toContain("F1 help");
+    expect(emptyFooter.at(-2)).toContain("F1 help");
+    expect(emptyFooter.at(-1)).toContain("ctx—");
 
     // Short transcript (banner + 1 turn): stays at top while activity/queue/editor/footer dock at bottom.
     screen.update({
@@ -278,7 +279,8 @@ describe("TUI fullscreen bottom-docked layout", () => {
     const busyFooter = busyLines.slice(busyBottomRuleIdx + 1);
     expect(busyFooter).toHaveLength(3);
     expect(busyFooter[0]).toContain("claude-opus-4");
-    expect(busyFooter.at(-1)).toContain("F1 help");
+    expect(busyFooter.at(-2)).toContain("F1 help");
+    expect(busyFooter.at(-1)).toContain("ctx—");
 
     // Inline approval replaces bottom chrome and stays docked to the bottom row while preserving draft.
     screen.setDraft("keep my draft");
@@ -305,7 +307,8 @@ describe("TUI fullscreen bottom-docked layout", () => {
     expect(restoredBottomRuleIdx).toBe(restoredPromptIdx + 1);
     const restoredFooter = restored.slice(restoredBottomRuleIdx + 1);
     expect(restoredFooter[0]).toContain("claude-opus-4");
-    expect(restoredFooter.at(-1)).toContain("F1 help");
+    expect(restoredFooter.at(-2)).toContain("F1 help");
+    expect(restoredFooter.at(-1)).toContain("ctx—");
   });
 
   it("inserts zero spacer rows when transcript plus bottom chrome meets or exceeds terminal.rows", () => {
@@ -471,7 +474,8 @@ describe("TUI fullscreen bottom-docked layout", () => {
     expect(withMenu.some((line) => line.includes("Switch active model"))).toBe(true);
     const menuFooter = withMenu.slice(-footerRows);
     expect(menuFooter[0]).toContain("claude-opus-4");
-    expect(menuFooter.at(-1)).toContain("F1 help");
+    expect(menuFooter.at(-2)).toContain("F1 help");
+    expect(menuFooter.at(-1)).toContain("ctx—");
     const menuPromptRow = withMenu.findIndex((line) => line.trimEnd() === "› /m");
     expect(menuPromptRow).toBeLessThan(promptRow);
     expect(screen.getRenderedLines(80)[menuPromptRow]).toContain(CURSOR_MARKER);
@@ -486,7 +490,8 @@ describe("TUI fullscreen bottom-docked layout", () => {
     const dismissedFooter = afterDismiss.slice(promptRow + 2);
     expect(dismissedFooter).toHaveLength(footerRows);
     expect(dismissedFooter[0]).toContain("claude-opus-4");
-    expect(dismissedFooter.at(-1)).toContain("F1 help");
+    expect(dismissedFooter.at(-2)).toContain("F1 help");
+    expect(dismissedFooter.at(-1)).toContain("ctx—");
   });
 
   it("replaces the editor at the bottom with picker or help panels above the compact footer and restores prompt and cursor on Esc", async () => {
@@ -541,7 +546,8 @@ describe("TUI fullscreen bottom-docked layout", () => {
     const afterPicker = screen.getRenderedLines(80);
     expect(stripTerminalSequences(afterPicker[promptRow]!).trimEnd()).toBe("› / for commands");
     expect(afterPicker[promptRow]).toContain(CURSOR_MARKER);
-    expect(stripTerminalSequences(afterPicker.at(-1)!)).toContain("F1 help");
+    expect(stripTerminalSequences(afterPicker.at(-2)!)).toContain("F1 help");
+    expect(stripTerminalSequences(afterPicker.at(-1)!)).toContain("ctx—");
 
     // Open Help panel: frame stays 24 rows, replaces the editor at the bottom with full-width
     // horizontal rules (no side walls), and collapses footer to 1 compact row at the bottom.
@@ -599,8 +605,9 @@ describe("TUI fullscreen bottom-docked layout", () => {
     const tallerFooter = taller.slice(taller.lastIndexOf("─".repeat(80)) + 1);
     expect(tallerFooter.length).toBeGreaterThanOrEqual(2);
     expect(tallerFooter[0]).toContain("claude-opus-4");
-    expect(tallerFooter.at(-1)).toContain("Ctrl+L model");
-    expect(tallerFooter.at(-1)).toContain("F1 help");
+    expect(tallerFooter.at(-2)).toContain("Ctrl+L model");
+    expect(tallerFooter.at(-2)).toContain("F1 help");
+    expect(tallerFooter.at(-1)).toContain("ctx—");
 
     // Resizing shorter below natural height removes all flexible spacers and collapses footer to 1 row.
     term.resize(80, 7);
@@ -690,11 +697,11 @@ describe("TUI fullscreen bottom-docked layout", () => {
     );
     expect(promptIdx).toBeGreaterThan(5);
     const standardFooter = standardPlain.slice(promptIdx + 2);
-    expect(standardFooter.length).toBeGreaterThanOrEqual(2);
+    expect(standardFooter).toHaveLength(3);
     expect(standardFooter[0]).toContain("deepseek-v4-pro");
-    expect(standardFooter.join("\n")).toContain("上下文");
-    expect(standardFooter.join("\n")).toContain("远程");
-    expect(standardFooter.at(-1)?.trim().length).toBeGreaterThan(0);
+    expect(standardFooter.at(-2)).toContain("远程");
+    expect(standardFooter.at(-2)).toContain("F1 帮助");
+    expect(standardFooter.at(-1)).toContain("ctx8.2k/128k 6%");
 
     // Narrow 44x16 terminal with longer CJK conversation overflows without extra spacer rows and stays within width bounds.
     term.resize(44, 16);
@@ -717,7 +724,7 @@ describe("TUI fullscreen bottom-docked layout", () => {
     // Only the last assistant message's single trailing gap separates transcript from activity bar.
     expect(narrowPlain[runningIdx - 1]).toBe("");
     expect(narrowPlain[runningIdx - 2]).not.toBe("");
-    expect(narrowPlain.at(-1)).toContain("上下文");
+    expect(narrowPlain.at(-1)).toContain("ctx6%");
   });
 
   it.each([
@@ -774,7 +781,8 @@ describe("TUI fullscreen bottom-docked layout", () => {
       const baseFooterLines = baseline.lines.slice(baseline.cursorRow + 2);
       expect(baseFooterLines).toHaveLength(3);
       expect(baseFooterLines[0]).toContain("claude-opus-4");
-      expect(baseFooterLines.at(-1)).toContain("F1 help");
+      expect(baseFooterLines.at(-2)).toContain("F1 help");
+      expect(baseFooterLines.at(-1)).toContain("ctx—");
 
       const assertSteady = (expectedDraft = "keep steady draft") => {
         const frame = captureFrameWithCursor();
@@ -897,13 +905,15 @@ describe("TUI fullscreen bottom-docked layout", () => {
       // 7. Footer flash and automatic expiry keep footer height and cursor row steady
       screen.flashFooter!("Saved configuration", { tone: "success", durationMs: 300 });
       const flashLines = assertSteady();
-      expect(flashLines.slice(baseline.cursorRow + 2).join("\n")).toContain("Saved configuration");
+      expect(flashLines.at(-2)).toContain("Saved configuration");
+      expect(flashLines.at(-1)).toContain("ctx12k/200k 6%");
       vi.advanceTimersByTime(350);
       const afterFlashLines = assertSteady();
       expect(afterFlashLines.slice(baseline.cursorRow + 2).join("\n")).not.toContain(
         "Saved configuration",
       );
-      expect(afterFlashLines.at(-1)).toContain("F1 help");
+      expect(afterFlashLines.at(-2)).toContain("F1 help");
+      expect(afterFlashLines.at(-1)).toContain("ctx12k/200k 6%");
 
       // 8. Busy with queued message -> back to idle
       screen.setQueued([{ id: "q1", mode: "followup", text: "verify next" }]);
@@ -1239,11 +1249,12 @@ describe("TUI fullscreen bottom-docked layout", () => {
       screen.renderNow(!size);
       return term.renderedFrameLines();
     };
-    for (let i = 0; i < 80 && !draw()[0]?.includes("MSG28"); i += 1) term.send("\x1b[<64;10;3M");
+    for (let i = 0; i < 80 && !draw()[1]?.includes("MSG28"); i += 1) term.send("\x1b[<64;10;3M");
     for (const size of [undefined, [48, 24], [48, 18], [120, 24]] as const) {
       const frame = draw(size);
       expect(term.rawOutput().split("\x1b[?2026h").length - 1).toBe(1);
-      expect(frame[0]).toContain("MSG28");
+      expect(frame[0]).toContain("› MSG27");
+      expect(frame[1]).toContain("MSG28");
       expect(frame.join("\n")).toContain("Latest");
       for (const l of frame) expect(visibleWidth(l)).toBeLessThanOrEqual(size?.[0] ?? 120);
     }

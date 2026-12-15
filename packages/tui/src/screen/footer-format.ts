@@ -7,12 +7,25 @@ import type { FooterFlash, FooterState, ScreenLocale, UsageSummary } from "./typ
 
 export const HIGH_CONTEXT_WARNING_PERCENT = 85;
 export const MAX_SPARKLINE_SAMPLES = 8;
-export const MIN_SPEED_STATS_SAMPLES = 3;
+export const MIN_SPEED_MEAN_SAMPLES = 3;
+export const MIN_SPEED_PERCENTILE_SAMPLES = 20;
+export const MAX_SPEED_STATS_WINDOW = 20;
+export const UNKNOWN_MARK = "—";
+
+const LEFT_GUTTER = "  ";
+const LEFT_GUTTER_WIDTH = 2;
+const RIGHT_GUTTER_WIDTH = 2;
+const MIN_LEFT_GUTTER_COLS = 8;
+const MIN_BOTH_GUTTERS_COLS = 12;
+export const RIGHT_GAP_WIDTH = 2;
 
 const SPARK_BARS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"] as const;
 const TRAILING_PROVIDER_RE = /^(.*\S)\s+(\([^()]*\))$/;
 const WORD_BOUNDARY_RE = /[\s/_\-:.()（）]/;
 const TRAILING_SEP_RE = /[\s/_\-:.(（]+$/;
+const UNPRICED_LABELS = new Set(["unpriced", "未定价"]);
+const COST_SLOT_MAX_WIDTH = 8;
+const COMPACTABLE_COST_LABEL_RE = /^(<?)\$(\d+(?:\.\d+)?(?:e[+-]?\d+)?)(\+?)$/i;
 
 export interface StyledChunk {
   readonly plain: string;
@@ -27,6 +40,7 @@ export interface ChunkPair {
 
 export interface FormattedPermission extends ChunkPair {
   readonly style: (text: string) => string;
+  readonly danger: boolean;
 }
 
 export interface FormattedContext extends ChunkPair {
@@ -39,15 +53,18 @@ export interface FormattedUsage {
   readonly output?: StyledChunk | undefined;
   readonly cacheRead?: StyledChunk | undefined;
   readonly cacheWrite?: StyledChunk | undefined;
-  readonly cacheHit?: ChunkPair | undefined;
+  readonly cacheHit?: StyledChunk | undefined;
   readonly cost?: StyledChunk | undefined;
   readonly context?: FormattedContext | undefined;
   readonly tokensFallback?: StyledChunk | undefined;
   readonly speedTrend: readonly number[];
+  readonly speedSampleCount: number;
   readonly tps?: StyledChunk | undefined;
+  readonly tpsLast?: boolean | undefined;
   readonly tpsMean?: StyledChunk | undefined;
   readonly tpsP10?: StyledChunk | undefined;
   readonly tpsP95?: StyledChunk | undefined;
+  readonly tpsSampleLabel?: StyledChunk | undefined;
   readonly ttft?: StyledChunk | undefined;
   readonly hasMetrics: boolean;
   readonly hasSpeedOrTiming: boolean;
@@ -80,6 +97,62 @@ export function padRightChunk(chunk: StyledChunk, minWidth: number): StyledChunk
   if (pad <= 0) return chunk;
   const spaces = " ".repeat(pad);
   return { plain: `${chunk.plain}${spaces}`, styled: `${chunk.styled}${spaces}`, width: minWidth };
+}
+
+export function pairChunks(a?: StyledChunk, b?: StyledChunk): StyledChunk | undefined {
+  return a && b
+    ? {
+        plain: `${a.plain} ${b.plain}`,
+        styled: `${a.styled} ${b.styled}`,
+        width: a.width + 1 + b.width,
+      }
+    : (a ?? b);
+}
+
+export function measureList(chunks: readonly StyledChunk[], sepWidth: number): number {
+  if (chunks.length === 0) return 0;
+  let total = (chunks.length - 1) * sepWidth;
+  for (const c of chunks) total += c.width;
+  return total;
+}
+
+export function gutterFor(safeWidth: number): {
+  readonly prefix: string;
+  readonly innerWidth: number;
+  readonly rightGutter: number;
+} {
+  if (safeWidth >= MIN_BOTH_GUTTERS_COLS) {
+    return {
+      prefix: LEFT_GUTTER,
+      innerWidth: safeWidth - LEFT_GUTTER_WIDTH - RIGHT_GUTTER_WIDTH,
+      rightGutter: RIGHT_GUTTER_WIDTH,
+    };
+  }
+  if (safeWidth >= MIN_LEFT_GUTTER_COLS) {
+    return { prefix: LEFT_GUTTER, innerWidth: safeWidth - LEFT_GUTTER_WIDTH, rightGutter: 0 };
+  }
+  return { prefix: "", innerWidth: safeWidth, rightGutter: 0 };
+}
+
+export function alignLeftRight(
+  prefix: string,
+  innerWidth: number,
+  leftStyled: string,
+  leftWidth: number,
+  rightStyled: string,
+  rightWidth: number,
+): string {
+  if (rightWidth === 0) {
+    return leftWidth > 0 ? `${prefix}${leftStyled}`.replace(/ +$/, "") : "";
+  }
+  if (leftWidth === 0) {
+    return `${prefix}${" ".repeat(Math.max(0, innerWidth - rightWidth))}${rightStyled}`.replace(
+      / +$/,
+      "",
+    );
+  }
+  const gap = Math.max(RIGHT_GAP_WIDTH, innerWidth - leftWidth - rightWidth);
+  return `${prefix}${leftStyled}${" ".repeat(gap)}${rightStyled}`.replace(/ +$/, "");
 }
 
 export function formatCompactTokens(count: number): string {
@@ -260,7 +333,7 @@ export function formatPermissionMode(
   const labels = PERMISSION_SPEC[key];
   if (!labels) {
     const chunk = makeChunk(clean, theme.footer.permissionOther);
-    return { full: chunk, compact: chunk, style: theme.footer.permissionOther };
+    return { full: chunk, compact: chunk, style: theme.footer.permissionOther, danger: false };
   }
   const style =
     key === "allow-all"
@@ -275,11 +348,20 @@ export function formatPermissionMode(
     full: makeChunk(locale === "zh" ? zhFull : enFull, style),
     compact: makeChunk(locale === "zh" ? zhCompact : enCompact, style),
     style,
+    danger: key === "allow-all",
   };
 }
 
 const formatSpeed = (v: number): string =>
   v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "");
+
+function formatLastTps(tps: number, estimated: boolean, locale: ScreenLocale): string {
+  const prefix = locale === "zh" ? "上次" : "last";
+  const tilde = estimated ? "~" : "";
+  // Drop the decimal on estimated 10..99 speeds so `last ~42/s` / `上次 ~42/s` fits the 11-col slot.
+  const value = estimated && tps >= 10 && tps < 100 ? String(Math.round(tps)) : formatSpeed(tps);
+  return `${prefix} ${tilde}${value}/s`;
+}
 
 function formatTtftMs(ms: number): string {
   const rounded = Math.round(ms);
@@ -288,10 +370,57 @@ function formatTtftMs(ms: number): string {
   return `${s >= 10 ? Math.round(s) : s.toFixed(1).replace(/\.0$/, "")}s`;
 }
 
+function formatLargeCostUsd(costUsd: number, suffix: string): string {
+  const twoDec = `$${costUsd.toFixed(2)}${suffix}`;
+  if (twoDec.length <= COST_SLOT_MAX_WIDTH) return twoDec;
+  const rounded = Math.round(costUsd);
+  const whole = `$${rounded}${suffix}`;
+  if (whole.length <= COST_SLOT_MAX_WIDTH) return whole;
+  if (rounded >= 1_000_000_000_000_000) return `>$999T${suffix}`;
+  const units: readonly (readonly [number, string])[] = [
+    [1_000_000_000_000, "T"],
+    [1_000_000_000, "B"],
+    [1_000_000, "M"],
+    [1_000, "k"],
+  ];
+  for (const [divisor, unit] of units) {
+    if (rounded >= divisor) {
+      const scaled = costUsd / divisor;
+      for (const digits of [2, 1, 0] as const) {
+        const num = scaled
+          .toFixed(digits)
+          .replace(/\.0+$/, "")
+          .replace(/(\.\d*[1-9])0+$/, "$1");
+        const candidate = `$${num}${unit}${suffix}`;
+        if (candidate.length <= COST_SLOT_MAX_WIDTH) return candidate;
+      }
+      break;
+    }
+  }
+  return `>$999T${suffix}`;
+}
+
 function formatCostUsd(costUsd: number): string {
   if (costUsd === 0) return "$0.00";
   if (costUsd < 0.0001) return "<$0.0001";
-  return `$${costUsd.toFixed(costUsd < 0.01 ? 4 : 2)}`;
+  if (costUsd < 0.01) return `$${costUsd.toFixed(4).replace(/0+$/, "")}`;
+  if (costUsd < 1) return `$${costUsd.toFixed(3).replace(/0$/, "")}`;
+  return formatLargeCostUsd(costUsd, "");
+}
+
+function formatFooterCostLabel(costLabel: string): string {
+  if (visibleWidth(costLabel) <= COST_SLOT_MAX_WIDTH) return costLabel;
+  const match = COMPACTABLE_COST_LABEL_RE.exec(costLabel);
+  if (!match) return costLabel;
+  const [, lt, digits, suffix] = match;
+  const value = Number(digits);
+  if (!Number.isFinite(value) || value < 0) return costLabel;
+  if (value === 0) return `$0.00${suffix}`;
+  if (value < 0.001) return `<$0.001${suffix}`;
+  if (lt) return costLabel;
+  if (value < 0.01) return `$${value.toFixed(4).replace(/0+$/, "")}${suffix}`;
+  if (value < 1) return `$${value.toFixed(3).replace(/0$/, "")}${suffix}`;
+  return formatLargeCostUsd(value, suffix!);
 }
 
 export function formatSparkline(samples: readonly number[], maxLen: number): string {
@@ -301,13 +430,21 @@ export function formatSparkline(samples: readonly number[], maxLen: number): str
   const tail = valid.length > maxLen ? valid.slice(-maxLen) : valid;
   const max = Math.max(...tail);
   if (max <= 0) return "";
+  const min = Math.min(...tail);
+  const span = max - min;
+  if (tail.length === 1 || span / max < 0.05) {
+    return SPARK_BARS[3]!.repeat(tail.length);
+  }
   return tail
     .map(
       (v) =>
         SPARK_BARS[
           Math.max(
             0,
-            Math.min(SPARK_BARS.length - 1, Math.floor((v / max) * (SPARK_BARS.length - 0.001))),
+            Math.min(
+              SPARK_BARS.length - 1,
+              Math.floor(((v - min) / span) * (SPARK_BARS.length - 0.001)),
+            ),
           )
         ]!,
     )
@@ -316,17 +453,16 @@ export function formatSparkline(samples: readonly number[], maxLen: number): str
 
 function formatContextSummary(
   usage: UsageSummary,
-  copy: ScreenCopy,
   theme: ScreenTheme,
 ): FormattedContext | undefined {
   const stale = usage.contextStale === true;
   const prefix = stale ? "~" : "";
   const styleFor = (high: boolean): ((t: string) => string) =>
-    stale ? theme.dim : high ? theme.warning : theme.footer.metricStrong;
+    stale ? theme.dim : high ? theme.warning : theme.footer.context;
 
   const contextLabel = usage.contextLabel ? sanitizeSingleLine(usage.contextLabel) : "";
   if (contextLabel) {
-    const chunk = makeChunk(copy.footerContext(`${prefix}${contextLabel}`), styleFor(false));
+    const chunk = makeChunk(`ctx${prefix}${contextLabel}`, styleFor(false));
     return { full: chunk, compact: chunk, highPressure: false, stale };
   }
 
@@ -342,10 +478,8 @@ function formatContextSummary(
   if (isNonNeg(usage.contextTokens)) {
     const used = formatCompactTokens(usage.contextTokens);
     const win = isPos(usage.contextWindow) ? `/${formatCompactTokens(usage.contextWindow)}` : "";
-    const fullText = copy.footerContext(
-      `${prefix}${used}${win}${pct !== undefined ? ` (${pct}%)` : ""}`,
-    );
-    const compactText = pct !== undefined ? copy.footerContext(`${prefix}${pct}%`) : fullText;
+    const fullText = `ctx${prefix}${used}${win}${pct !== undefined ? ` ${pct}%` : ""}`;
+    const compactText = pct !== undefined ? `ctx${prefix}${pct}%` : fullText;
     return {
       full: makeChunk(fullText, style),
       compact: makeChunk(compactText, style),
@@ -354,7 +488,7 @@ function formatContextSummary(
     };
   }
   if (pct !== undefined) {
-    const chunk = makeChunk(copy.footerContext(`${prefix}${pct}%`), style);
+    const chunk = makeChunk(`ctx${prefix}${pct}%`, style);
     return { full: chunk, compact: chunk, highPressure, stale };
   }
   return undefined;
@@ -365,71 +499,89 @@ export function formatUsageSummary(
   copy: ScreenCopy,
   theme: ScreenTheme,
 ): FormattedUsage {
-  if (!usage) return { speedTrend: [], hasMetrics: false, hasSpeedOrTiming: false };
+  if (!usage) {
+    return { speedTrend: [], speedSampleCount: 0, hasMetrics: false, hasSpeedOrTiming: false };
+  }
 
-  const metric = theme.footer.metric;
-  const strong = theme.footer.metricStrong;
+  const defaultVal = theme.footer.metricStrong;
   const input = isNonNeg(usage.inputTokens)
-    ? makeChunk(`↑${formatCompactTokens(usage.inputTokens)}`, metric)
+    ? makeChunk(`↑${formatCompactTokens(usage.inputTokens)}`, defaultVal)
     : undefined;
   const output = isNonNeg(usage.outputTokens)
-    ? makeChunk(`↓${formatCompactTokens(usage.outputTokens)}`, metric)
+    ? makeChunk(`↓${formatCompactTokens(usage.outputTokens)}`, defaultVal)
     : undefined;
   const cacheRead = isNonNeg(usage.cacheRead)
-    ? makeChunk(`R${formatCompactTokens(usage.cacheRead)}`, metric)
+    ? makeChunk(`R${formatCompactTokens(usage.cacheRead)}`, defaultVal)
     : undefined;
   const cacheWrite = isNonNeg(usage.cacheWrite)
-    ? makeChunk(`W${formatCompactTokens(usage.cacheWrite)}`, metric)
+    ? makeChunk(`W${formatCompactTokens(usage.cacheWrite)}`, defaultVal)
     : undefined;
 
-  let cacheHit: ChunkPair | undefined;
-  if (usage.cacheHitPercent !== undefined && Number.isFinite(usage.cacheHitPercent)) {
-    const rounded = Math.round(Math.max(0, Math.min(100, usage.cacheHitPercent)) * 10) / 10;
-    const pct = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-    cacheHit = {
-      full: makeChunk(copy.locale === "zh" ? `最近 CH ${pct}%` : `last CH ${pct}%`, strong),
-      compact: makeChunk(`CH ${pct}%`, strong),
-    };
-  }
+  const cacheHit =
+    usage.cacheHitPercent !== undefined && Number.isFinite(usage.cacheHitPercent)
+      ? makeChunk(
+          `CH ${Math.round(Math.max(0, Math.min(100, usage.cacheHitPercent)))}%`,
+          theme.footer.cacheHit,
+        )
+      : undefined;
 
   const costLabel = usage.costLabel ? sanitizeSingleLine(usage.costLabel) : "";
   const cost = costLabel
-    ? makeChunk(costLabel, strong)
+    ? makeChunk(
+        formatFooterCostLabel(costLabel),
+        UNPRICED_LABELS.has(costLabel) ? theme.dim : theme.footer.cost,
+      )
     : isNonNeg(usage.costUsd)
-      ? makeChunk(formatCostUsd(usage.costUsd), strong)
+      ? makeChunk(formatCostUsd(usage.costUsd), theme.footer.cost)
       : undefined;
 
-  const context = formatContextSummary(usage, copy, theme);
+  const context = formatContextSummary(usage, theme);
   const tokensLabel =
     !input && !output && !context && usage.tokensLabel ? sanitizeSingleLine(usage.tokensLabel) : "";
   const tokensFallback =
     !input && !output && !context
       ? tokensLabel
-        ? makeChunk(copy.footerTokens(tokensLabel), metric)
+        ? makeChunk(copy.footerTokens(tokensLabel), theme.footer.metric)
         : isNonNeg(usage.totalTokens)
-          ? makeChunk(copy.footerTokens(formatCompactTokens(usage.totalTokens)), metric)
+          ? makeChunk(
+              copy.footerTokens(formatCompactTokens(usage.totalTokens)),
+              theme.footer.metric,
+            )
           : undefined
       : undefined;
 
   const speedTrend = (usage.speedTrend ?? []).filter((v) => Number.isFinite(v) && v >= 0);
-  const hasStatsSamples = speedTrend.filter((v) => v > 0).length >= MIN_SPEED_STATS_SAMPLES;
+  const speedSampleCount = Math.min(MAX_SPEED_STATS_WINDOW, speedTrend.filter((v) => v > 0).length);
+  const hasMeanSamples = speedSampleCount >= MIN_SPEED_MEAN_SAMPLES;
+  const hasPercentileSamples = speedSampleCount >= MIN_SPEED_PERCENTILE_SAMPLES;
+
+  const tpsLast = isPos(usage.tps) && usage.tpsLast === true;
   const tps = isPos(usage.tps)
-    ? makeChunk(`${usage.tpsEstimated ? "~" : ""}${formatSpeed(usage.tps)} tok/s`, strong)
+    ? makeChunk(
+        tpsLast
+          ? formatLastTps(usage.tps, usage.tpsEstimated === true, copy.locale)
+          : `${usage.tpsEstimated ? "~" : ""}${formatSpeed(usage.tps)} tok/s`,
+        theme.footer.speed,
+      )
     : undefined;
   const tpsMean =
-    hasStatsSamples && isPos(usage.tpsMean)
-      ? makeChunk(`μ${formatSpeed(usage.tpsMean)}`, metric)
+    hasMeanSamples && isPos(usage.tpsMean)
+      ? makeChunk(`μ${formatSpeed(usage.tpsMean)}`, theme.footer.speed)
       : undefined;
   const tpsP10 =
-    hasStatsSamples && isPos(usage.tpsP10)
-      ? makeChunk(`p10 ${formatSpeed(usage.tpsP10)}`, metric)
+    hasPercentileSamples && isPos(usage.tpsP10)
+      ? makeChunk(`p10 ${formatSpeed(usage.tpsP10)}`, theme.footer.speed)
       : undefined;
   const tpsP95 =
-    hasStatsSamples && isPos(usage.tpsP95)
-      ? makeChunk(`p95 ${formatSpeed(usage.tpsP95)}`, metric)
+    hasPercentileSamples && isPos(usage.tpsP95)
+      ? makeChunk(`p95 ${formatSpeed(usage.tpsP95)}`, theme.footer.speed)
+      : undefined;
+  const tpsSampleLabel =
+    hasMeanSamples && (tpsMean || (tpsP10 && tpsP95))
+      ? makeChunk(`n${speedSampleCount}`, theme.footer.speed)
       : undefined;
   const ttft = isNonNeg(usage.ttftMs)
-    ? makeChunk(`TTFT ${formatTtftMs(usage.ttftMs)}`, metric)
+    ? makeChunk(`TTFT ${formatTtftMs(usage.ttftMs)}`, defaultVal)
     : undefined;
 
   const hasMetrics = Boolean(
@@ -454,10 +606,13 @@ export function formatUsageSummary(
     context,
     tokensFallback,
     speedTrend,
+    speedSampleCount,
     tps,
+    ...(tpsLast ? { tpsLast: true } : {}),
     tpsMean,
     tpsP10,
     tpsP95,
+    tpsSampleLabel,
     ttft,
     hasMetrics,
     hasSpeedOrTiming,
@@ -489,6 +644,7 @@ export function buildFooterCacheKey(
         u.costUsd,
         u.tps,
         u.tpsEstimated,
+        u.tpsLast,
         u.ttftMs,
         u.speedTrend?.join(","),
         u.tpsMean,
