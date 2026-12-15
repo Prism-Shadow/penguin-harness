@@ -19,8 +19,8 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { openDatabase, runMigrationPacks } from "@prismshadow/penguin-library-db";
-import { SCOPE_MIGRATION_PACK, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -146,7 +146,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const db = openDatabase(
     options.durableDatabase === true ? path.join(root, "web.db") : ":memory:",
   );
-  runMigrationPacks(db, [SCOPE_MIGRATION_PACK]);
+  db.exec(SCOPE_SCHEMA_SQL);
   const scopeNodes = wire(ScopeNodesRepo, { db });
   scopeNodes.setup();
 

@@ -22,8 +22,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { openDatabase, runMigrationPacks } from "@prismshadow/penguin-library-db";
-import { SCOPE_MIGRATION_PACK, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
@@ -141,7 +141,7 @@ describe("organization runtime", () => {
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
     db = openDatabase(":memory:");
-    runMigrationPacks(db, [SCOPE_MIGRATION_PACK]);
+    db.exec(SCOPE_SCHEMA_SQL);
     const scopeNodes = wire(ScopeNodesRepo, { db });
     scopeNodes.setup();
     wire(UsersRepo, { db }).insert({

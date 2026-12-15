@@ -4,7 +4,7 @@
  * Provides `DataRoot` (`DataRootModule`), canonical 48-bit Base58 `ServerIdentity`
  * (`ServerIdentityModule`), scoped resource IDs (`ScopeIds`, `ScopeIdsRepo`), inode/dentry
  * scope tree (`ScopeNodes`, `ScopeNodesRepo`), and self-contained `ScopeSchema`
- * (`DbModule.migrations`).
+ * (`DbModule.schemas`).
  */
 export * from "./data-root.js";
 export * from "./server-id.js";

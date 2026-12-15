@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { openBareDatabase, runMigrationPacks, type Db } from "@prismshadow/penguin-library-db";
+import { openBareDatabase, type Db } from "@prismshadow/penguin-library-db";
 import {
   decodeScopeSuffix,
   encodeScopeSuffix,
@@ -12,7 +12,7 @@ import {
   isValidScopeSuffix,
   parsePageId,
   RESOURCE_SUFFIX_CHARS,
-  SCOPE_MIGRATION_PACK,
+  SCOPE_SCHEMA_SQL,
   ScopeIdsRepo,
   ServerIdentityModule,
 } from "../src/index.js";
@@ -81,7 +81,7 @@ describe("PRFC-0029 80-bit scope suffix codec", () => {
 describe("ScopeIdsRepo durable per-day reservation on web.db", () => {
   function bootIds(root: string, dbPath: string, nextEntropy?: () => number) {
     const raw = openBareDatabase(dbPath);
-    runMigrationPacks(raw, [SCOPE_MIGRATION_PACK]);
+    raw.exec(SCOPE_SCHEMA_SQL);
     const db: Db = { prepare: raw.prepare.bind(raw), exec: raw.exec.bind(raw) };
     const idMod = new ServerIdentityModule();
     Object.assign(idMod, { db, dataRoot: { root } });
@@ -180,7 +180,7 @@ describe("ScopeIdsRepo durable per-day reservation on web.db", () => {
       // Missing identity refuses instead of inventing a fallback.
       const raw2 = openBareDatabase(":memory:");
       try {
-        runMigrationPacks(raw2, [SCOPE_MIGRATION_PACK]);
+        raw2.exec(SCOPE_SCHEMA_SQL);
         const missingIdentity = new ScopeIdsRepo();
         Object.assign(missingIdentity, {
           db: { prepare: raw2.prepare.bind(raw2), exec: raw2.exec.bind(raw2) },
