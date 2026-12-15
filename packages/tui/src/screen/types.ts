@@ -54,6 +54,10 @@ export interface ToolTranscriptItem {
   readonly kind: "tool";
   readonly name: string;
   readonly summary?: string;
+  /** Structured shell command extracted from tool call arguments (authoritative over `summary` heuristics). */
+  readonly command?: string;
+  /** Structured human description extracted from tool call arguments (never promoted to a shell command). */
+  readonly description?: string;
   readonly origin?: string;
   /** Stable full origin-chain key for same-origin grouping when `origin` is shortened for display. */
   readonly originKey?: string;

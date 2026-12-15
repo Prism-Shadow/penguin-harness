@@ -1,7 +1,11 @@
 import { isDiffContent } from "./diff.js";
-import { sanitizeSingleLine } from "./sanitize.js";
+import { sanitizeMultiline, sanitizeSingleLine } from "./sanitize.js";
 import {
+  boundLineLength,
+  MAX_RAW_TOOL_LINE_CHARS,
   MAX_STORED_TOOL_LINE_CHARS,
+  MAX_TOOL_HEADER_CHARS,
+  redactSanitizedLine,
   sanitizeAndRedactLines,
   sanitizeAndRedactSingleLine,
 } from "./tool-redact.js";
@@ -89,37 +93,89 @@ export function normalizeToolName(name: string): string {
   return sanitizeSingleLine(name).toLowerCase();
 }
 
+const DIRECT_PROMPT_RE = /^\$(?:\s+|$)/;
+const LEADING_PROMPT_RE = /^\$(?:\s|$)/;
+
+function sliceSafeRaw(text: string): string {
+  if (text.length <= MAX_RAW_TOOL_LINE_CHARS) return text;
+  let end = MAX_RAW_TOOL_LINE_CHARS;
+  const hi = text.charCodeAt(end - 1);
+  const lo = text.charCodeAt(end);
+  if (hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff) end -= 1;
+  return text.slice(0, end);
+}
+
+function sanitizeAndRedactCommand(text: string): string {
+  if (text.length === 0) return "";
+  // Preserve internal/quoted spaces while stripping escapes/controls, flattening newlines, and redacting secrets.
+  const single = sanitizeMultiline(sliceSafeRaw(text)).replace(/\n+/g, " ").trim();
+  if (single.length === 0) return "";
+  return boundLineLength(redactSanitizedLine(single), MAX_TOOL_HEADER_CHARS);
+}
+
 /** Strip repeated leading `<name>`, `<name> <- `, or `<name>(` prefixes from a tool summary. */
 export function stripToolPrefix(name: string, summary: string): string {
   let rest = summary.trim();
   const lower = name.toLowerCase();
+  const cmdTool = isCommandTool(lower);
   for (let i = 0; i < 3 && rest && lower; i += 1) {
     const lr = rest.toLowerCase();
     if (lr === lower) return "";
     if (lr.startsWith(`${lower} <- `)) rest = rest.slice(name.length + 4).trim();
-    else if (lr.startsWith(`${lower} `)) rest = rest.slice(name.length + 1).trim();
-    else if (lr.startsWith(`${lower}(`)) rest = rest.slice(name.length).trim();
-    else break;
+    else if (lr === `${lower} <-`) return "";
+    else if (lr.startsWith(`${lower} `)) {
+      const after = rest.slice(name.length + 1).trimStart();
+      if (after === "<-") return "";
+      if (after.startsWith("<- ")) rest = after.slice(3).trim();
+      else if (!cmdTool || LEADING_PROMPT_RE.test(after)) rest = after.trim();
+      else break;
+    } else if (!cmdTool && lr.startsWith(`${lower}(`)) {
+      rest = rest.slice(name.length).trim();
+    } else {
+      break;
+    }
   }
   return rest;
 }
 
 /** Format a tool call header into concise sanitized, secret-redacted action text plus optional command. */
 export function formatToolHeader(
-  item: Pick<ToolTranscriptItem, "name" | "summary">,
+  item: Pick<ToolTranscriptItem, "name" | "summary" | "command" | "description">,
   locale: ScreenLocale,
 ): ToolHeaderParts {
   const rawName = sanitizeSingleLine(item.name);
   const name = rawName.toLowerCase();
-  const summary = item.summary
-    ? stripToolPrefix(rawName, sanitizeAndRedactSingleLine(item.summary))
-    : "";
   const fallback = locale === "zh" ? "运行命令" : "Run command";
 
   if (isCommandTool(name)) {
+    const hasStructured = item.command !== undefined || item.description !== undefined;
+    if (hasStructured) {
+      const command = item.command ? sanitizeAndRedactCommand(item.command) : "";
+      const desc = item.description ? sanitizeAndRedactSingleLine(item.description) : "";
+      if (desc && command) {
+        return desc.toLowerCase() === command.toLowerCase()
+          ? { primary: command, command }
+          : { primary: desc, secondary: command, command };
+      }
+      if (command) return { primary: command, command };
+      if (desc) return { primary: desc };
+      return { primary: fallback };
+    }
+
+    const summary = item.summary
+      ? stripToolPrefix(rawName, sanitizeAndRedactCommand(item.summary))
+      : "";
+    if (!summary) return { primary: fallback };
+
+    // Direct `$ ` prompt summaries represent an explicit command and must not be split on ` ($ `.
+    if (DIRECT_PROMPT_RE.test(summary)) {
+      const command = stripLeadingPrompt(summary);
+      return command ? { primary: command, command } : { primary: fallback };
+    }
+
     const idx = summary.indexOf(" ($ ");
     if (idx > 0) {
-      const desc = summary.slice(0, idx).trim();
+      const desc = summary.slice(0, idx).replace(/\s+/g, " ").trim();
       const tail = summary.slice(idx + 4);
       const rawCmd = (tail.endsWith(")") ? tail.slice(0, -1) : tail).trim();
       const command = stripLeadingPrompt(rawCmd);
@@ -131,12 +187,15 @@ export function formatToolHeader(
       return command ? { primary: command, command } : { primary: fallback };
     }
     if (summary.endsWith(" ($)")) {
-      const desc = summary.slice(0, -4).trim();
+      const desc = summary.slice(0, -4).replace(/\s+/g, " ").trim();
       return { primary: desc || fallback };
     }
     const command = stripLeadingPrompt(summary);
     return command ? { primary: command, command } : { primary: fallback };
   }
+  const summary = item.summary
+    ? stripToolPrefix(rawName, sanitizeAndRedactSingleLine(item.summary))
+    : "";
   const verb = TOOL_VERBS[name]?.[locale === "zh" ? 1 : 0];
   if (verb) return { primary: summary ? `${verb} ${summary}` : verb };
   if (!summary) return { primary: rawName || fallback };

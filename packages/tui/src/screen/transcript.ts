@@ -616,6 +616,8 @@ class ToolCallComponent implements Component {
     const contentSame =
       this.item.name === item.name &&
       this.item.summary === item.summary &&
+      this.item.command === item.command &&
+      this.item.description === item.description &&
       this.item.origin === item.origin &&
       this.item.originKey === item.originKey &&
       this.item.status === item.status &&
@@ -649,6 +651,8 @@ class ToolCallComponent implements Component {
     const headerChanged =
       this.item.name !== item.name ||
       this.item.summary !== item.summary ||
+      this.item.command !== item.command ||
+      this.item.description !== item.description ||
       this.opts.copy.locale !== opts.copy.locale;
     const originChanged =
       this.item.origin !== item.origin || this.item.originKey !== item.originKey;

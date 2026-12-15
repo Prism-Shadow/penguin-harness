@@ -9,8 +9,10 @@
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { humanizeTokens, type Messages } from "@prismshadow/penguin-server/cli";
 import {
+  extractPartialCommandArgs,
   renderFileToolApprovalPayload,
   renderPartialToolCall,
+  type PartialCommandArgs,
 } from "@prismshadow/penguin-cli-runtime/tool-render";
 import {
   callKey,
@@ -47,6 +49,49 @@ export interface LocalNotice {
   readonly afterIndex: number;
 }
 
+const COMMAND_TOOL_NAMES = new Set(["exec_command", "bash", "shell", "run_command"]);
+const MAX_PARTIAL_EXEC_ARGS_SCAN_CHARS = 65_536;
+
+const execArgsCache = new WeakMap<
+  ToolCallEntry,
+  { readonly argumentsText: string; readonly extracted: PartialCommandArgs }
+>();
+
+function ownNonBlankString(obj: Record<string, unknown>, key: string): string | undefined {
+  const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
+  return typeof val === "string" && val.trim().length > 0 ? val : undefined;
+}
+
+function extractExecCommandArgs(entry: ToolCallEntry): PartialCommandArgs {
+  const argsText = entry.argumentsText;
+  if (!argsText) return {};
+  const cached = execArgsCache.get(entry);
+  if (cached && cached.argumentsText === argsText) return cached.extracted;
+
+  const trimmed = argsText.trim();
+  let extracted: PartialCommandArgs = {};
+  if (trimmed.length > 0) {
+    if (trimmed.startsWith("{")) {
+      const parsed = trimmed.endsWith("}") ? parseJsonArgs(argsText) : undefined;
+      if (parsed !== undefined) {
+        const obj = asRecord(parsed);
+        const command = obj
+          ? (ownNonBlankString(obj, "cmd") ?? ownNonBlankString(obj, "command"))
+          : undefined;
+        const description = obj ? ownNonBlankString(obj, "description") : undefined;
+        extracted = { ...(command ? { command } : {}), ...(description ? { description } : {}) };
+      } else {
+        extracted = extractPartialCommandArgs(trimmed, MAX_PARTIAL_EXEC_ARGS_SCAN_CHARS);
+      }
+    }
+    if (extracted.command === undefined && extracted.description === undefined) {
+      extracted = { command: "" };
+    }
+  }
+  execArgsCache.set(entry, { argumentsText: argsText, extracted });
+  return extracted;
+}
+
 /**
  * Strips the leading tool name (and `<-` arrow, when present) from `renderPartialToolCall`'s
  * preview so `ToolCallComponent` (which already renders `item.name` ahead of `item.summary`)
@@ -64,6 +109,9 @@ export function formatToolSummary(name: string, preview: string | null): string 
   }
   if (trimmed.startsWith(`${name} `)) {
     const rest = trimmed.slice(name.length + 1).trim();
+    if (COMMAND_TOOL_NAMES.has(name.toLowerCase()) && !/^\$(?:\s|$)/.test(rest)) {
+      return trimmed;
+    }
     return rest || undefined;
   }
   if (trimmed.startsWith(`${name}(`)) {
@@ -117,6 +165,9 @@ function mapToolEntry(
       ? `${entry.output.replace(/\n$/, "")}\n${imageLines}`
       : entry.output || imageLines;
   const summary = formatToolSummary(entry.name, entry.preview);
+  const execArgs = COMMAND_TOOL_NAMES.has(entry.name.trim().toLowerCase())
+    ? extractExecCommandArgs(entry)
+    : undefined;
   const rawOrigin = entry.origin && entry.origin.length > 0 ? entry.origin : undefined;
   const origin = rawOrigin
     ? `agent-${childDisplayId(rawOrigin[rawOrigin.length - 1]!)}`
@@ -133,6 +184,8 @@ function mapToolEntry(
     kind: "tool",
     name: entry.name || entry.tag,
     ...(summary !== undefined ? { summary } : {}),
+    ...(execArgs?.command !== undefined ? { command: execArgs.command } : {}),
+    ...(execArgs?.description !== undefined ? { description: execArgs.description } : {}),
     ...(origin !== undefined ? { origin } : {}),
     ...(originKey !== undefined ? { originKey } : {}),
     status: mapToolStatus(entry),
