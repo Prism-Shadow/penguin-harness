@@ -71,11 +71,12 @@ function applyBoundedOutput(entry: ToolCallEntry, bounded: BoundedToolOutput): v
 export function reduceModelMessage(
   scope: TranscriptScope,
   msg: ModelMessage,
-  opts: { visible: boolean },
+  opts: { visible: boolean; replay?: boolean },
 ): void {
   const p = msg.payload;
   const atMs = parseTimestampMs(msg.timestamp);
   const nowMs = Date.now();
+  const replay = opts.replay === true;
 
   // Compaction-internal model messages stay off the main timeline (draft text/thinking updates
   // the open CompactionEntry so TUI compaction banners can show live progress).
@@ -129,11 +130,11 @@ export function reduceModelMessage(
       return;
     case "partial_tool_call":
       noteTurnActivity(scope, atMs, nowMs);
-      handlePartialToolCall(scope, p, atMs);
+      handlePartialToolCall(scope, p, atMs, replay);
       return;
     case "partial_tool_call_output":
       noteTurnActivity(scope, atMs, nowMs);
-      handlePartialToolOutput(scope, p);
+      handlePartialToolOutput(scope, p, atMs, replay);
       return;
     case "text":
       handleCompleteText(scope, p, opening, atMs, nowMs);
@@ -147,11 +148,11 @@ export function reduceModelMessage(
       return;
     case "tool_call":
       noteTurnActivity(scope, atMs, nowMs);
-      handleCompleteToolCall(scope, p, atMs);
+      handleCompleteToolCall(scope, p, atMs, replay);
       return;
     case "tool_call_output":
       noteTurnActivity(scope, atMs, nowMs);
-      handleCompleteToolOutput(scope, p, atMs);
+      handleCompleteToolOutput(scope, p, atMs, replay);
       return;
     default:
       // inline_data / inline_thinking: not rendered as standalone entries.
@@ -465,6 +466,7 @@ function createToolCallEntry(
   name: string,
   argumentsText: string,
   startedAtMs?: number,
+  replay = false,
 ): ToolCallEntry {
   const entry: ToolCallEntry = {
     kind: "tool_call",
@@ -488,11 +490,20 @@ function createToolCallEntry(
   };
   const pendingDecision = scope.pendingDecisions.get(toolCallId);
   if (pendingDecision !== undefined) {
-    entry.decision = pendingDecision;
+    entry.decision = pendingDecision.decision;
+    if (pendingDecision.decision === "allow" && pendingDecision.atMs !== undefined) {
+      entry.approvedAtMs = pendingDecision.atMs;
+    }
     scope.pendingDecisions.delete(toolCallId);
   }
   scope.entries.push(entry);
   scope.toolCalls.set(toolCallId, entry);
+  scope.toolMetrics.syncEntry(entry, { replay });
+  if (pendingDecision !== undefined) {
+    scope.toolMetrics.onApprovalDecision(entry, pendingDecision.decision, pendingDecision.atMs, {
+      replay,
+    });
+  }
   return entry;
 }
 
@@ -500,6 +511,7 @@ function handlePartialToolCall(
   scope: TranscriptScope,
   p: PartialToolCallPayload,
   atMs: number | undefined,
+  replay: boolean,
 ): void {
   if (scope.seededByApproval.has(p.tool_call_id)) return;
 
@@ -511,7 +523,7 @@ function handlePartialToolCall(
 
   if (!entry) {
     if (p.event_type === "stop") return;
-    entry = createToolCallEntry(scope, p.tool_call_id, p.name, "", atMs);
+    entry = createToolCallEntry(scope, p.tool_call_id, p.name, "", atMs, replay);
     entry.callStreaming = true;
   }
 
@@ -521,6 +533,7 @@ function handlePartialToolCall(
     scope.toolNames.set(p.tool_call_id, p.name);
   }
   if (p.arguments) entry.argumentsText += p.arguments;
+  scope.toolMetrics.syncEntry(entry, { replay });
 
   if (p.event_type === "stop") {
     entry.callStreaming = false;
@@ -541,6 +554,7 @@ function handleCompleteToolCall(
   scope: TranscriptScope,
   p: ToolCallPayload,
   atMs: number | undefined,
+  replay: boolean,
 ): void {
   scope.toolNames.set(p.tool_call_id, p.name);
   const wasSeeded = scope.seededByApproval.delete(p.tool_call_id);
@@ -563,8 +577,9 @@ function handleCompleteToolCall(
       existing.outputStreaming = false;
       existing.outputStatus ??= "aborted";
       scope.toolOutputBuffers.delete(p.tool_call_id);
+      scope.toolMetrics.onCloseOpenStreams([existing], atMs);
     }
-    entry = createToolCallEntry(scope, p.tool_call_id, p.name, p.arguments, atMs);
+    entry = createToolCallEntry(scope, p.tool_call_id, p.name, p.arguments, atMs, replay);
   }
 
   entry.name = p.name;
@@ -576,18 +591,26 @@ function handleCompleteToolCall(
   const started = parseTimestampMs(p.started_at);
   if (started !== undefined) entry.startedAtMs = started;
   else if (entry.startedAtMs === undefined && atMs !== undefined) entry.startedAtMs = atMs;
+  scope.toolMetrics.syncEntry(entry, { replay });
 }
 
-function handlePartialToolOutput(scope: TranscriptScope, p: PartialToolCallOutputPayload): void {
+function handlePartialToolOutput(
+  scope: TranscriptScope,
+  p: PartialToolCallOutputPayload,
+  atMs: number | undefined,
+  replay: boolean,
+): void {
   let entry = scope.toolCalls.get(p.tool_call_id);
   if (entry?.outputComplete) return; // late partial after complete output
 
   if (!entry) {
     if (p.event_type === "stop") return;
     const name = scope.toolNames.get(p.tool_call_id) ?? "";
-    entry = createToolCallEntry(scope, p.tool_call_id, name, "");
+    entry = createToolCallEntry(scope, p.tool_call_id, name, "", undefined, replay);
     entry.outputOnly = true;
   }
+
+  scope.toolMetrics.onPartialOutput(entry, p.event_type, p.output ?? "", atMs, { replay });
 
   if (p.event_type === "stop") {
     entry.outputStreaming = false;
@@ -615,12 +638,15 @@ function handleCompleteToolOutput(
   scope: TranscriptScope,
   p: ToolCallOutputPayload,
   atMs: number | undefined,
+  replay: boolean,
 ): void {
-  scope.toolOutputBuffers.delete(p.tool_call_id);
   let entry = scope.toolCalls.get(p.tool_call_id);
+  if (entry?.outputComplete) return; // Deduplicate repeated terminal tool_call_output (e.g. reconnect replay).
+
+  scope.toolOutputBuffers.delete(p.tool_call_id);
   if (!entry) {
     const name = scope.toolNames.get(p.tool_call_id) ?? "";
-    entry = createToolCallEntry(scope, p.tool_call_id, name, "");
+    entry = createToolCallEntry(scope, p.tool_call_id, name, "", undefined, replay);
     entry.outputOnly = true;
   }
 
@@ -630,15 +656,25 @@ function handleCompleteToolOutput(
     entry.imageCount = img.count;
     entry.images = img.placeholders;
   }
+  const status = p.status ?? "completed";
   entry.outputStreaming = false;
   entry.outputComplete = true;
-  entry.outputStatus = p.status ?? "completed";
+  entry.approvalPending = false;
+  entry.outputStatus = status;
   if (atMs !== undefined) {
     entry.completedAtMs = atMs;
     if (entry.startedAtMs !== undefined) {
       entry.durationMs = Math.max(0, atMs - entry.startedAtMs);
     }
   }
+  scope.toolMetrics.onCompleteOutput(entry, {
+    rawOutput: p.output,
+    status,
+    imageCount: entry.imageCount,
+    ...(p.command !== undefined ? { command: p.command } : {}),
+    ...(atMs !== undefined ? { atServerMs: atMs } : {}),
+    replay,
+  });
 }
 
 /** Seeds or updates a `ToolCallEntry` from an `approval_request` or early local decision. */
@@ -669,6 +705,8 @@ export function seedApprovalToolCall(
   }
   if (reason !== undefined) entry.approvalReason = reason;
   if (entry.decision === undefined) entry.approvalPending = true;
+  scope.toolMetrics.syncEntry(entry);
+  scope.toolMetrics.onApprovalPending(entry, entry.approvalPending);
   if (!scope.isNested && !scope.compactionSpans.isActive() && !scope.usage.isCompacting) {
     scope.speed.onToolCall(p.tool_call_id, parseTimestampMs(tc.timestamp));
   }
@@ -680,18 +718,27 @@ export function applyApprovalDecision(
   scope: TranscriptScope,
   toolCallId: string,
   decision: ApprovalDecision,
+  atMs?: number,
+  replay = false,
 ): void {
   const entry = scope.toolCalls.get(toolCallId);
   if (entry) {
     entry.decision = decision;
     entry.approvalPending = false;
+    if (decision === "allow" && atMs !== undefined && entry.approvedAtMs === undefined) {
+      entry.approvedAtMs = atMs;
+    }
+    scope.toolMetrics.onApprovalDecision(entry, decision, atMs, { replay });
   } else {
-    scope.pendingDecisions.set(toolCallId, decision);
+    scope.pendingDecisions.set(toolCallId, {
+      decision,
+      ...(atMs !== undefined ? { atMs } : {}),
+    });
   }
 }
 
 /** Closes any open streaming text/thinking/tool entries on `abort` or `endTask`. */
-export function closeOpenStreams(scope: TranscriptScope): void {
+export function closeOpenStreams(scope: TranscriptScope, atMs?: number): void {
   if (scope.openText) {
     if (scope.openTextFilter) {
       scope.openText.displayText += scope.openTextFilter.flush();
@@ -722,4 +769,5 @@ export function closeOpenStreams(scope: TranscriptScope): void {
       entry.outputStatus ??= "aborted";
     }
   }
+  scope.toolMetrics.onCloseOpenStreams(scope.toolCalls.values(), atMs);
 }

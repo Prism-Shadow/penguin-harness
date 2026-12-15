@@ -39,6 +39,7 @@
     "./transcript/port": "./src/transcript/port.ts",
     "./transcript/shared": "./src/transcript/shared.ts",
     "./transcript/speed": "./src/transcript/speed.ts",
+    "./transcript/tool-metrics": "./src/transcript/tool-metrics.ts",
     "./transcript/tool-output": "./src/transcript/tool-output.ts",
     "./transcript/turn-timing": "./src/transcript/turn-timing.ts",
     "./transcript/types": "./src/transcript/types.ts",

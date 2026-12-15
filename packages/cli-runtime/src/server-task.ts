@@ -357,6 +357,10 @@ export class SessionStream {
   queuedAtReady: ReadonlySet<string> = new Set();
   /** Full initial `task_state` snapshot received by `waitReady`, when available. */
   readyTaskState: TaskStateEvent | null = null;
+  /** True once at least one SSE frame has arrived (distinguishes initial connect from reconnect). */
+  private connectedOnce = false;
+  /** Set when the SSE connection drops after connecting; consumed once on the first post-reconnect frame. */
+  private pendingReconnect = false;
 
   /** Context window reported by the initial `task_state` snapshot on `waitReady`, when present. */
   get readyContextWindow(): number | string | undefined {
@@ -374,6 +378,13 @@ export class SessionStream {
   close(): void {
     this.closed = true;
     this.abort.abort();
+  }
+
+  /** Consumes and clears the reconnect flag raised when a dropped SSE stream re-established. */
+  consumeReconnected(): boolean {
+    if (!this.pendingReconnect) return false;
+    this.pendingReconnect = false;
+    return true;
   }
 
   /**
@@ -442,16 +453,19 @@ export class SessionStream {
         const { done, value } = await this.iterator.next();
         if (done) {
           // Server closed the stream (restart/shutdown): treat like a drop and retry.
+          if (this.connectedOnce) this.pendingReconnect = true;
           this.iterator = null;
           await this.backoff();
           continue;
         }
+        this.connectedOnce = true;
         this.attempts = 0;
         if (value.id !== undefined) this.lastEventId = value.id;
         if (this.covered(value)) continue;
         return value;
       } catch (err) {
         if (this.closed) return null;
+        if (this.connectedOnce) this.pendingReconnect = true;
         this.iterator = null;
         await this.backoff(err);
       }
@@ -613,6 +627,9 @@ export async function watchTask(
       break;
     }
     if (frame === null) break;
+    if (stream.consumeReconnected()) {
+      renderer?.onReconnect?.();
+    }
     if (frame.event === "server_event") {
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && waiting && queued !== undefined) {

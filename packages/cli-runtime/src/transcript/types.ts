@@ -31,6 +31,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 
 import type { GoalOutcomeStatus, ReconnectStatus } from "./shared.js";
+import type { ToolCommandOutcome, ToolMetricResult } from "./tool-result-facts.js";
 import type { TaskUsageSummary, UsageSnapshot } from "./usage.js";
 
 /** Model reference reported by `session_meta` or `session_update`. */
@@ -200,6 +201,18 @@ export interface ToolCallEntry {
   startedAtMs?: number;
   completedAtMs?: number;
   durationMs?: number;
+  /** Server timestamp (ms) of `approval_decision("allow")`, when observed. */
+  approvedAtMs?: number;
+  /** Server timestamp (ms) of post-approval `partial_tool_call_output.start`, when observed. */
+  executionStartedAtMs?: number;
+  /** Server timestamp (ms) of terminal `tool_call_output`, when observed. */
+  executionCompletedAtMs?: number;
+  /** Runtime execution span (ms) from post-approval start to settlement (excludes arg streaming & approval wait). */
+  executionDurationMs?: number;
+  /** Structured command outcome metadata when provided by core/server (never scraped from stdout). */
+  command?: ToolCommandOutcome;
+  /** Verified tool-specific result counts (file read/write/edit, search), omitted when unconfirmed. */
+  resultMetrics?: ToolMetricResult;
 }
 
 /** Standalone subagent entry emitted when child records arrive without an unbound `run_subagent` call. */
@@ -354,6 +367,12 @@ export interface TranscriptOptions {
   sessionId?: string;
   /** Maximum retained characters per tool call output (defaults to 64 KiB). */
   maxToolOutputChars?: number;
+  /** Optional monotonic clock (ms) for live tool metrics (defaults to `performance.now`). */
+  now?: () => number;
+  /** Silence threshold (ms) before a running tool transitions to `"quiet"` (defaults to 5000ms). */
+  toolQuietThresholdMs?: number;
+  /** Post-reconnect guard window (ms) suppressing burst rate calculation (defaults to 250ms). */
+  reconnectRateGuardMs?: number;
 }
 
 /** Options for `Transcript.loadHistory`. */

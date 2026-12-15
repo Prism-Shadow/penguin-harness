@@ -31,7 +31,7 @@ import type { CompactionEntry, McpConnectEntry, ReconnectEntry } from "./types.j
 export function reduceEventMessage(
   scope: TranscriptScope,
   msg: EventMessage,
-  opts: { history: boolean; visible: boolean },
+  opts: { history: boolean; visible: boolean; replay?: boolean },
   onMainAbort: () => void,
 ): void {
   const p = msg.payload;
@@ -211,7 +211,15 @@ export function reduceEventMessage(
         scope.speed.onApprovalDecision(p.tool_call_id, atMs);
       }
       scope.pendingApprovals.delete(callKey(p.tool_call_id, scope.originPrefix));
-      if (opts.visible) applyApprovalDecision(scope, p.tool_call_id, p.decision);
+      if (opts.visible) {
+        applyApprovalDecision(
+          scope,
+          p.tool_call_id,
+          p.decision,
+          atMs,
+          opts.history || opts.replay === true,
+        );
+      }
       return;
 
     case "task_end":
@@ -242,7 +250,7 @@ export function reduceEventMessage(
         scope.pendingReconnect.gaveUp = true;
       }
       scope.pendingReconnect = null;
-      closeOpenStreams(scope);
+      closeOpenStreams(scope, atMs);
       if (!scope.isNested) onMainAbort();
       scope.entries.push({
         kind: "abort",

@@ -196,7 +196,10 @@ export class SessionView {
       renderer.setContextWindow?.(initial.contextWindow);
     }
     renderer.onTaskState?.(initial);
-    for (const record of this.joinedRun) renderer.handle(record);
+    if (this.joinedRun.length > 0) {
+      if (renderer.handleReplay) renderer.handleReplay(this.joinedRun);
+      else for (const record of this.joinedRun) renderer.handle(record);
+    }
     this.joinedRun = [];
     void this.follow();
   }
@@ -328,6 +331,9 @@ export class SessionView {
     for (;;) {
       const frame = await this.stream.next();
       if (frame === null) return null;
+      if (this.stream.consumeReconnected()) {
+        this.opts.renderer().onReconnect?.();
+      }
       if (frame.event === "server_event") {
         const ev = JSON.parse(frame.data) as {
           type?: string;

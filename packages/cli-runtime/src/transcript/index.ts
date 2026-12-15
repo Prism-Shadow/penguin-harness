@@ -43,6 +43,13 @@ import {
   type TranscriptScope,
 } from "./state.js";
 import {
+  extractSubagentIdArg,
+  type SubagentActivitySnapshot,
+  type ToolCallMetrics,
+  type ToolMetricsLookupOptions,
+  type ToolMetricsQueryOptions,
+} from "./tool-metrics.js";
+import {
   advanceTurnServerTime,
   finishHistoryTurnTiming,
   finishIdleTurnTiming,
@@ -86,6 +93,33 @@ export {
   type ReconnectStatus,
   type RequestEndClassification,
 } from "./shared.js";
+export {
+  DEFAULT_RECONNECT_RATE_GUARD_MS,
+  DEFAULT_TOOL_QUIET_THRESHOLD_MS,
+  TOOL_RATE_WINDOW_MS,
+  ToolMetricsTracker,
+  classifyToolCategory,
+  extractCommandText,
+  extractSubagentIdArg,
+  isSubagentBackgroundOutput,
+  normalizeCommandOutcome,
+  parseMcpToolName,
+  parseToolMetricResult,
+  type SubagentActivitySnapshot,
+  type ToolCallMetrics,
+  type ToolCommandOutcome,
+  type ToolDiffLineCounts,
+  type ToolMcpInfo,
+  type ToolMetricCategory,
+  type ToolMetricPhase,
+  type ToolMetricResult,
+  type ToolMetricResultInput,
+  type ToolMetricsLookupOptions,
+  type ToolMetricsQueryOptions,
+  type ToolMetricsTrackerOptions,
+  type ToolOutputState,
+  type ToolSubagentMetrics,
+} from "./tool-metrics.js";
 export {
   DEFAULT_MAX_TOOL_OUTPUT_CHARS,
   IMAGE_PLACEHOLDER,
@@ -271,6 +305,42 @@ export class Transcript implements SessionRenderer {
     return target?.scope.toolCalls.get(toolCallId);
   }
 
+  /** Evaluates live or settled observability metrics for `toolCallId` (main or nested `origin`). */
+  getToolMetrics(
+    toolCallId: string,
+    opts: ToolMetricsLookupOptions = {},
+  ): ToolCallMetrics | undefined {
+    const chain = normalizeOrigin(opts.origin);
+    const target = chain ? this.findSubagent(chain) : this;
+    if (!target) return undefined;
+    const entry = target.scope.toolCalls.get(toolCallId);
+    if (!entry) return undefined;
+    return this.snapshotMetricsInTarget(target, entry, opts);
+  }
+
+  /** Evaluates live or settled observability metrics for a specific `ToolCallEntry` (safe across legacy id reuse and nested origins). */
+  getToolMetricsForEntry(
+    entry: ToolCallEntry,
+    opts: ToolMetricsQueryOptions = {},
+  ): ToolCallMetrics {
+    const chain = normalizeOrigin(entry.origin);
+    const target = chain ? this.findSubagent(chain) : this;
+    if (!target) {
+      return this.scope.toolMetrics.snapshotForEntry(entry, opts);
+    }
+    return this.snapshotMetricsInTarget(target, entry, opts);
+  }
+
+  /** True when main or any nested subagent currently has a live running tool or active child session. */
+  hasLiveToolMetrics(): boolean {
+    if (this.scope.toolMetrics.hasLiveTools()) return true;
+    if (this.scope.subagentRuntime.some((s) => s.running)) return true;
+    for (const child of this.subagentMap.values()) {
+      if (child.hasLiveToolMetrics()) return true;
+    }
+    return false;
+  }
+
   /** Clears all entries and runtime state (keeps subscribers; optionally binds a new `sessionId`). */
   reset(sessionId?: string): void {
     this.batch(() => {
@@ -290,13 +360,27 @@ export class Transcript implements SessionRenderer {
       this.clearState(nextSessionId);
       const first = opts.tail === undefined ? 0 : Math.max(0, records.length - opts.tail);
       for (let i = 0; i < records.length; i++) {
-        this.ingestRecord(records[i]!, { history: true, visible: i >= first });
+        this.ingestRecord(records[i]!, { history: true, replay: true, visible: i >= first });
       }
       if (!opts.activeRun) {
         this.scope.usage.settleHistoryBaseline();
         this.scope.speed.discardActive();
       }
       finishHistoryTurnTiming(this.scope, opts.activeRun === true);
+      this.markDirty();
+    });
+  }
+
+  /**
+   * Ingests a replayed backlog batch (e.g. `SessionView` joined-run records) without computing
+   * fake live output delivery rates or synthetic live output ages (`SessionRenderer.handleReplay`).
+   */
+  handleReplay(records: readonly AmspRecord[]): void {
+    if (records.length === 0) return;
+    this.batch(() => {
+      for (const rec of records) {
+        this.ingestRecord(rec, { history: false, replay: true, visible: true });
+      }
       this.markDirty();
     });
   }
@@ -311,7 +395,7 @@ export class Transcript implements SessionRenderer {
   /** Consumes one AMSP record incrementally (`SessionRenderer.handle`). */
   handle(msg: AmspRecord): void {
     this.batch(() => {
-      this.ingestRecord(msg, { history: false, visible: true });
+      this.ingestRecord(msg, { history: false, replay: false, visible: true });
       this.markDirty();
     });
   }
@@ -409,6 +493,7 @@ export class Transcript implements SessionRenderer {
       const entry = seedApprovalToolCall(target.scope, toolCall);
       entry.decision = decision;
       entry.approvalPending = false;
+      target.scope.toolMetrics.onApprovalDecision(entry, decision, undefined);
       this.markDirty();
     });
   }
@@ -425,6 +510,8 @@ export class Transcript implements SessionRenderer {
         this.deletePendingApproval(key, pending);
       } else if (entry?.approvalPending) {
         entry.approvalPending = false;
+        const target = chain ? this.findSubagent(chain) : this;
+        target?.scope.toolMetrics.onApprovalPending(entry, false);
       }
       this.markDirty();
     });
@@ -465,9 +552,18 @@ export class Transcript implements SessionRenderer {
     });
   }
 
+  /**
+   * Resets volatile live rate/age state across main and nested subagents on SSE reconnect so
+   * post-reconnect catch-up bursts never fabricate live output rates (`SessionRenderer.onReconnect`).
+   */
+  onReconnect(): void {
+    this.resetLiveToolMetrics();
+  }
+
   /** Notes a stream buffer eviction (`SessionRenderer.onResync`). */
   onResync(): void {
     this.batch(() => {
+      this.resetLiveToolMetrics();
       this.scope.resynced = true;
       this.scope.entries.push({
         kind: "notice",
@@ -537,7 +633,10 @@ export class Transcript implements SessionRenderer {
   // Internal record dispatch & subagent routing
   // -------------------------------------------------------------------------
 
-  private ingestRecord(msg: AmspRecord, opts: { history: boolean; visible: boolean }): void {
+  private ingestRecord(
+    msg: AmspRecord,
+    opts: { history: boolean; replay: boolean; visible: boolean },
+  ): void {
     const nestedOrigin = normalizeOrigin(msg.origin);
     if (nestedOrigin) {
       this.ingestNested(msg, nestedOrigin, opts);
@@ -602,7 +701,7 @@ export class Transcript implements SessionRenderer {
   private ingestNested(
     msg: AmspRecord,
     origin: readonly MessageOrigin[],
-    opts: { history: boolean; visible: boolean },
+    opts: { history: boolean; replay: boolean; visible: boolean },
   ): void {
     if (this.scope.turn.open) {
       advanceTurnServerTime(this.scope.turn, parseTimestampMs(msg.timestamp), Date.now());
@@ -627,6 +726,7 @@ export class Transcript implements SessionRenderer {
     const childId = origin[0]!;
     const rest = origin.slice(1);
     const child = this.ensureSubagent(childId, opts.visible);
+    child.scope.toolMetrics.noteLiveActivity({ replay: opts.history || opts.replay });
     const forwarded: AmspRecord =
       rest.length > 0 ? { ...msg, origin: rest } : { ...msg, origin: undefined };
     child.ingestRecord(forwarded, opts);
@@ -636,7 +736,19 @@ export class Transcript implements SessionRenderer {
     let child = this.subagentMap.get(childId);
     const childOrigin = [...(this.scope.originPrefix ?? []), childId];
     if (!child) {
-      child = new Transcript({ maxToolOutputChars: this.scope.maxToolOutputChars }, childOrigin);
+      child = new Transcript(
+        {
+          maxToolOutputChars: this.scope.maxToolOutputChars,
+          ...(this.scope.customNow !== undefined ? { now: this.scope.customNow } : {}),
+          ...(this.scope.toolQuietThresholdMs !== undefined
+            ? { toolQuietThresholdMs: this.scope.toolQuietThresholdMs }
+            : {}),
+          ...(this.scope.reconnectRateGuardMs !== undefined
+            ? { reconnectRateGuardMs: this.scope.reconnectRateGuardMs }
+            : {}),
+        },
+        childOrigin,
+      );
       this.subagentMap.set(childId, child);
     }
     if (visible && !this.boundSubagents.has(childId)) {
@@ -757,8 +869,92 @@ export class Transcript implements SessionRenderer {
 
   private deletePendingApproval(key: string, pending: PendingApproval): void {
     const entry = this.findToolCall(pending.toolCallId, pending.origin);
-    if (entry) entry.approvalPending = false;
+    if (entry) {
+      entry.approvalPending = false;
+      const target = pending.origin ? this.findSubagent(pending.origin) : this;
+      target?.scope.toolMetrics.onApprovalPending(entry, false);
+    }
     this.scope.pendingApprovals.delete(key);
+  }
+
+  private resetLiveToolMetrics(): void {
+    this.scope.toolMetrics.onReconnect();
+    for (const child of this.subagentMap.values()) {
+      child.resetLiveToolMetrics();
+    }
+  }
+
+  private snapshotMetricsInTarget(
+    target: Transcript,
+    entry: ToolCallEntry,
+    opts: ToolMetricsQueryOptions,
+  ): ToolCallMetrics {
+    const subagentCtx =
+      entry.name === "run_subagent" || entry.name === "input_subagent"
+        ? this.resolveSubagentActivity(target, entry, opts)
+        : undefined;
+    return target.scope.toolMetrics.snapshotForEntry(entry, opts, subagentCtx);
+  }
+
+  private resolveSubagentActivity(
+    owner: Transcript,
+    entry: ToolCallEntry,
+    opts: ToolMetricsQueryOptions,
+  ): SubagentActivitySnapshot {
+    let childSessionId = entry.subagentSessionId;
+    if (childSessionId === undefined && entry.name === "input_subagent") {
+      const sidArg = extractSubagentIdArg(entry.argumentsText);
+      if (sidArg !== undefined) {
+        const fromRuntime = this.scope.subagentRuntime.find(
+          (s) => s.subagentId === sidArg || s.sessionId === sidArg,
+        );
+        if (fromRuntime) {
+          childSessionId = fromRuntime.sessionId;
+        } else {
+          for (const id of owner.subagentMap.keys()) {
+            if (id === sidArg || id.endsWith(sidArg)) {
+              childSessionId = id;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    const child = childSessionId !== undefined ? owner.subagentMap.get(childSessionId) : undefined;
+    const runtimeEntry =
+      childSessionId !== undefined
+        ? this.scope.subagentRuntime.find((s) => s.sessionId === childSessionId)
+        : undefined;
+
+    const activeToolCount = child ? countRecursiveActiveTools(child) : 0;
+    const childOrigin =
+      childSessionId !== undefined
+        ? [...(owner.scope.originPrefix ?? []), childSessionId]
+        : undefined;
+    const pendingApprovalCount =
+      childOrigin !== undefined
+        ? countPendingApprovalsForPrefix(this.scope.pendingApprovals, childOrigin)
+        : 0;
+
+    const lastMono = child?.scope.toolMetrics.lastActivityMonoMs ?? null;
+    const nowMono = opts.nowMonoMs ?? this.scope.now();
+    const lastActivityAgeMs = lastMono !== null ? Math.max(0, nowMono - lastMono) : null;
+
+    const running =
+      runtimeEntry !== undefined
+        ? runtimeEntry.running
+        : child !== undefined
+          ? child.hasLiveToolMetrics() || (!entry.outputComplete && entry.outputStreaming)
+          : !entry.outputComplete && entry.outputStreaming;
+
+    return {
+      ...(childSessionId !== undefined ? { sessionId: childSessionId } : {}),
+      running,
+      activeToolCount,
+      pendingApprovalCount,
+      lastActivityAgeMs,
+    };
   }
 
   private prunePendingApprovalsForState(prevRuntime?: readonly SubagentRuntimeInfo[]): void {
@@ -825,4 +1021,40 @@ export class Transcript implements SessionRenderer {
     this.rev += 1;
     for (const listener of this.listeners) listener();
   }
+}
+
+function countRecursiveActiveTools(transcript: Transcript): number {
+  let count = 0;
+  for (const entry of transcript.entries) {
+    if (
+      entry.kind === "tool_call" &&
+      !entry.outputComplete &&
+      entry.decision !== "deny" &&
+      entry.decision !== "forbidden" &&
+      (entry.outputStreaming || (!entry.approvalPending && entry.callComplete))
+    ) {
+      count += 1;
+    }
+  }
+  for (const nested of transcript.subagents.values()) {
+    count += countRecursiveActiveTools(nested);
+  }
+  return count;
+}
+
+function countPendingApprovalsForPrefix(
+  approvals: ReadonlyMap<string, PendingApproval>,
+  prefix: readonly MessageOrigin[],
+): number {
+  let count = 0;
+  for (const pending of approvals.values()) {
+    if (
+      pending.origin !== undefined &&
+      pending.origin.length >= prefix.length &&
+      prefix.every((hop, i) => pending.origin![i] === hop)
+    ) {
+      count += 1;
+    }
+  }
+  return count;
 }

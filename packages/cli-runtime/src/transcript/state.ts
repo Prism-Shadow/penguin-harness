@@ -15,6 +15,7 @@ import type {
 import type { A2uiStreamFilter } from "../a2ui-stream.js";
 import { CompactionSpanTracker, normalizeOrigin } from "./shared.js";
 import { SpeedTracker } from "./speed.js";
+import { ToolMetricsTracker } from "./tool-metrics.js";
 import { DEFAULT_MAX_TOOL_OUTPUT_CHARS, type StreamingToolOutput } from "./tool-output.js";
 import {
   createTurnTimingState,
@@ -37,10 +38,19 @@ import type {
 } from "./types.js";
 import { UsageTracker, type TaskUsageSummary } from "./usage.js";
 
+export interface PendingDecisionRecord {
+  readonly decision: ApprovalDecision;
+  readonly atMs?: number;
+}
+
 export interface TranscriptScope {
   readonly originPrefix: readonly MessageOrigin[] | undefined;
   readonly isNested: boolean;
   readonly maxToolOutputChars: number;
+  readonly now: () => number;
+  readonly customNow: (() => number) | undefined;
+  readonly toolQuietThresholdMs: number | undefined;
+  readonly reconnectRateGuardMs: number | undefined;
 
   nextEntryId: number;
   sessionMeta: TranscriptSessionMeta;
@@ -48,6 +58,7 @@ export interface TranscriptScope {
   entries: TranscriptEntry[];
   readonly usage: UsageTracker;
   readonly speed: SpeedTracker;
+  readonly toolMetrics: ToolMetricsTracker;
   readonly turn: TurnTimingState;
   lastTaskUsage: TaskUsageSummary | null;
   readonly pendingApprovals: Map<string, PendingApproval>;
@@ -67,7 +78,7 @@ export interface TranscriptScope {
   readonly toolNames: Map<string, string>;
   readonly toolOutputBuffers: Map<string, StreamingToolOutput>;
   readonly seededByApproval: Set<string>;
-  readonly pendingDecisions: Map<string, ApprovalDecision>;
+  readonly pendingDecisions: Map<string, PendingDecisionRecord>;
 
   openText: AssistantTextEntry | null;
   openTextFilter: A2uiStreamFilter | null;
@@ -87,10 +98,15 @@ export function createTranscriptScope(
   originPrefix?: readonly MessageOrigin[],
 ): TranscriptScope {
   const normalizedOrigin = normalizeOrigin(originPrefix);
+  const now = opts.now ?? (() => performance.now());
   return {
     originPrefix: normalizedOrigin,
     isNested: normalizedOrigin !== undefined,
     maxToolOutputChars: opts.maxToolOutputChars ?? DEFAULT_MAX_TOOL_OUTPUT_CHARS,
+    now,
+    customNow: opts.now,
+    toolQuietThresholdMs: opts.toolQuietThresholdMs,
+    reconnectRateGuardMs: opts.reconnectRateGuardMs,
 
     nextEntryId: 1,
     sessionMeta: opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {},
@@ -98,6 +114,16 @@ export function createTranscriptScope(
     entries: [],
     usage: new UsageTracker(),
     speed: new SpeedTracker(),
+    toolMetrics: new ToolMetricsTracker({
+      ...(normalizedOrigin !== undefined ? { origin: normalizedOrigin } : {}),
+      ...(opts.now !== undefined ? { now: opts.now } : {}),
+      ...(opts.toolQuietThresholdMs !== undefined
+        ? { quietThresholdMs: opts.toolQuietThresholdMs }
+        : {}),
+      ...(opts.reconnectRateGuardMs !== undefined
+        ? { reconnectGuardMs: opts.reconnectRateGuardMs }
+        : {}),
+    }),
     turn: createTurnTimingState(),
     lastTaskUsage: null,
     pendingApprovals: new Map(),
@@ -149,6 +175,7 @@ export function resetTranscriptScope(scope: TranscriptScope, sessionId?: string)
   scope.entries = [];
   scope.usage.reset();
   scope.speed.reset();
+  scope.toolMetrics.reset();
   resetTurnTimingState(scope.turn);
   scope.lastTaskUsage = null;
   scope.pendingApprovals.clear();

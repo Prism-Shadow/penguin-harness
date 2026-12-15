@@ -36,6 +36,8 @@ export interface SessionRenderer {
   readonly acceptsIdleOriginFrames?: boolean;
   /** Consume one AMSP record from a joined run or live SSE stream. */
   handle(msg: AmspRecord): void;
+  /** Consume a batch of replayed/backlogged AMSP records (e.g. joined run tail) without computing fake live rates. */
+  handleReplay?(records: readonly AmspRecord[]): void;
   /** Name the active Session id ahead of any `session_meta` record. */
   followSession?(sessionId: string): void;
   /** Adopt the effective context window reported by `task_state` (number or `"unknown"`). */
@@ -46,6 +48,8 @@ export interface SessionRenderer {
   onApprovalRequest?(event: ApprovalRequestEvent): void;
   /** Observe a `goal_started` / `goal_round` / `goal_finished` server event. */
   onGoalEvent?(event: GoalServerEvent): void;
+  /** Observe an SSE stream reconnection before post-reconnect catch-up frames are delivered. */
+  onReconnect?(): void;
   /** Observe a `resync_required` event (server replay buffer evicted on reconnect). */
   onResync?(): void;
   /** Enter an interactive approval prompt for `toolCall` (plain CLI screen lock). */
