@@ -17,15 +17,17 @@ const EDGE =
 
 /**
  * The list head's sticking: at the scroller's top, on the sidebar's fill, bled to the sidebar's
- * edges (the scroller pads its sides by 2) so the rule under it runs the column's width.
+ * edges (the scroller pads its sides by 2) so the rule under it runs the column's width. The head
+ * is one row plus the ring's room (`h-9 pt-1`), so a focused search field's ring is never clipped
+ * by the scroller's top edge, at rest or stuck.
  */
 export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-4 ${EDGE}`;
 
 /**
- * A group head's sticking: under the list head (one row, `h-8`), bled past the group's and the
- * scroller's side padding (2 + 2) for the same full-width rule.
+ * A group head's sticking: under the list head (one row plus the ring's room, `h-9`), bled past
+ * the group's and the scroller's side padding (2 + 2) for the same full-width rule.
  */
-export const GROUP_HEAD_STICKY = `sticky top-8 z-sticky -mx-4 bg-sidebar px-4 ${EDGE}`;
+export const GROUP_HEAD_STICKY = `sticky top-9 z-sticky -mx-4 bg-sidebar px-4 ${EDGE}`;
 
 const HEADS = "[data-session-list-head], [data-session-group-head]";
 

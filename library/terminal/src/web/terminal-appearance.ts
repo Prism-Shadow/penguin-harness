@@ -96,6 +96,20 @@ export function terminalFontFamily(wide: boolean): string {
     : `${BASE_FONT_FAMILY}, monospace`;
 }
 
+/**
+ * The screen's punctuation spacing. Chrome's default `text-spacing-trim: normal` halves a
+ * fullwidth mark next to another one, and xterm measures a glyph's width from a run of that one
+ * glyph, so 。：、 measured one cell and the renderer padded each drawn mark by another cell and
+ * a half. `space-all` keeps every wide character at its full advance: two cells, measured and
+ * drawn alike.
+ */
+export const TERMINAL_TEXT_SPACING_TRIM = "space-all";
+
+/** Sets the screen's text spacing on the element xterm opens into, before it first measures. */
+export function applyTerminalTextSpacing(element: HTMLElement): void {
+  element.style.setProperty("text-spacing-trim", TERMINAL_TEXT_SPACING_TRIM);
+}
+
 let wideFace: Promise<boolean> | null = null;
 
 /**

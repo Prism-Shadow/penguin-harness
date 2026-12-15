@@ -37,7 +37,12 @@ import {
   machineForTerminal,
   probeJson,
 } from "@prismshadow/penguin-web/internal";
-import { loadTerminalWideFace, screenSurface, terminalFontFamily } from "./terminal-appearance";
+import {
+  applyTerminalTextSpacing,
+  loadTerminalWideFace,
+  screenSurface,
+  terminalFontFamily,
+} from "./terminal-appearance";
 import { TerminalKeyBar, type TerminalControl } from "./terminal-keybar";
 import {
   NO_MODIFIERS,
@@ -331,6 +336,8 @@ export function TerminalView({
         }),
       );
       termRef.current = term;
+      // Before open: xterm's width cache measures inside the container.
+      applyTerminalTextSpacing(container);
       term.open(container);
       fit.fit();
 

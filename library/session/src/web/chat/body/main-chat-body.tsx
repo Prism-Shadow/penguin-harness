@@ -272,9 +272,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           }
                           className="shrink-0"
                         >
+                          {/* The transcript's box: the same side pads and the same stable
+                              scrollbar gutter as MessageStream's scroller, so the goal bar,
+                              notices and composer share its centred column to the pixel. */}
                           <div
                             data-wallpaper-surface="canvas"
-                            className="shrink-0 border-t bg-background px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3"
+                            className="shrink-0 overflow-hidden border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] scrollbar-thin [scrollbar-gutter:stable] md:px-6 md:pb-3"
                           >
                             <div className="mx-auto max-w-3xl">
                               {/* Goal banner docked above the composer: an in-flight goal's progress

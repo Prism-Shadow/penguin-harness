@@ -14,6 +14,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  Truncate,
 } from "@prismshadow/penguin-kit";
 import {
   S,
@@ -25,7 +26,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
-import { resolveAgentLabel, shortSessionId } from "./agent-topology";
+import { resolveAgentLabel } from "./agent-topology";
 import type { StreamRenderContext } from "./message-stream";
 
 export function SessionSubagentChip({
@@ -68,9 +69,15 @@ export function SessionSubagentChip({
           <AgentAvatar id={resolvedAgentId ?? sessionId} src={src} size="sm" />
         </SubagentChipAvatar>
         <SubagentChipName>{label}</SubagentChipName>
-        {sessionId && <SubagentChipTag>{shortSessionId(sessionId)}</SubagentChipTag>}
+        {/* The whole id when it fits, else a middle cut that keeps its tail; never a fixed
+            slice, which reads as a word fragment for readable ids. */}
+        {sessionId && (
+          <SubagentChipTag className="min-w-0 shrink">
+            <Truncate position="middle">{sessionId}</Truncate>
+          </SubagentChipTag>
+        )}
       </TooltipTrigger>
-      <TooltipContent>{name}</TooltipContent>
+      <TooltipContent>{sessionId ? `${name} · ${sessionId}` : name}</TooltipContent>
     </Tooltip>
   );
 }
