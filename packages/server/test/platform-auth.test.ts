@@ -21,6 +21,13 @@
  * - Given a preset with a platform promotion, adding presets preserves it, Restore defaults
  *   clears it, and a subsequent group sync restores it on the platform's own list price.
  * - A later sync also adds newly listed models with their price, routing and promotion.
+ * - Given the platform's DeepSeek row with its peak/off-peak schedule, a sync stores the schedule
+ *   beside the platform's list price and promotion, and usage on it is priced on that schedule —
+ *   at the figure Penguin Go charged for the same request — although the platform's price is not
+ *   the catalog's to the digit. A save that changes the row's price drops the schedule with the
+ *   promotion, Restore defaults drops it, and the next sync brings it back.
+ * - A sync names the group's built-in presets the table lacks and the platform's catalog does not
+ *   list (Nano Banana 2.1), which only "Add new models" can add.
  * - An added model stores its protocol and endpoint per field against the group's table as
  *   the file holds it (never the catalog's): a field the table holds is followed — a group
  *   pointed at a proxy takes the new model along, with its key — and one the table lacks is
@@ -43,6 +50,7 @@ import type {
   ProjectCreateResponse,
 } from "../src/api/types.js";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
+import { ratesAt, requestCostUsd } from "../src/services/usage-service.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -582,6 +590,135 @@ describe("Penguin Go key authorization routes", () => {
     expect(stored).toMatchObject({ pricing: { cache_read: 0.1, cache_write: 2, output: 10 } });
     expect(stored).not.toHaveProperty("discount");
     expect(await sync()).toMatchObject({ added: 0, updated: 0 });
+  });
+
+  it("prices Penguin Go's DeepSeek row on the schedule the platform sends, at what the platform charged", async () => {
+    await authorize();
+    /** Penguin Go's DeepSeek V4.1 Flash as its catalog listed it on 2026-12-14. */
+    const flash = {
+      provider: "deepseek",
+      modelId: "deepseek-flash",
+      displayName: "DeepSeek V4.1 Flash",
+      contextWindow: 1_000_000,
+      maxOutputTokens: 393_216,
+      supportsVision: true,
+      pricing: {
+        unit: "usd_per_mtok",
+        cacheRead: 0.00342857142857,
+        cacheWrite: 0.171428571428,
+        output: 0.685714285716,
+      },
+      listPricing: {
+        unit: "usd_per_mtok",
+        cacheRead: 0.00571428571429,
+        cacheWrite: 0.285714285714,
+        output: 1.14285714286,
+      },
+      discount: 0.4,
+      offPeakDiscount: {
+        rate: 0.5,
+        utcOffsetMinutes: 480,
+        peakDays: [1, 2, 3, 4, 5],
+        peakHours: [
+          [9, 12],
+          [14, 18],
+        ],
+      },
+    };
+    const schedule = flash.offPeakDiscount;
+    currentCatalogModels = [...currentCatalogModels, flash];
+    const synced = await sync();
+    expect(synced).toMatchObject({ added: 0, updated: 1 });
+    const ref = (m: { provider: string; modelId: string }) =>
+      m.provider === "penguin-go" && m.modelId === "deepseek-flash";
+    // The file holds the platform's list price, which is the catalog's only to six decimals.
+    expect(synced.models.find(ref)).toMatchObject({
+      pricing: { cacheRead: 0.00571428571429, cacheWrite: 0.285714285714, output: 1.14285714286 },
+      discount: 0.4,
+      offPeak: schedule,
+    });
+
+    // Requests Penguin Go billed (the key's balance delta, in CNY; the Harness prices in USD at
+    // 7 per USD): 4,734 uncached input and 12 output Tokens at 16:49 Beijing on a Monday cost
+    // CNY 0.0057384; the same at 19:00 bills half of it. The Harness rounds each rate to six
+    // decimals of a USD, which is the only gap.
+    const tiered = (await t.deps.projectConfigService.getPricing(
+      projectId,
+      "penguin-go",
+      "deepseek-flash",
+    ))!;
+    const request = { cacheRead: 0, cacheWrite: 4_734, output: 12 };
+    const cny = (at: string) =>
+      requestCostUsd(request, ratesAt(tiered, "penguin-go", "deepseek-flash", new Date(at))) * 7;
+    expect(cny("2026-12-14T08:49:33Z")).toBeCloseTo(0.0057384, 7);
+    expect(cny("2026-12-14T11:00:00Z")).toBeCloseTo(0.0057384 / 2, 7);
+    expect(await sync()).toMatchObject({ added: 0, updated: 0 });
+
+    // A new price is not the price the platform's schedule was synced against.
+    const table = (await models()).models.map((m) =>
+      ref(m)
+        ? {
+            provider: m.provider,
+            modelId: m.modelId,
+            pricing: { cacheRead: 0.01, cacheWrite: 0.3, output: 1.2 },
+          }
+        : {
+            provider: m.provider,
+            modelId: m.modelId,
+            ...(m.pricing ? { pricing: m.pricing } : {}),
+          },
+    );
+    expect((await owner.put(`/api/projects/${projectId}/models`, { models: table })).status).toBe(
+      200,
+    );
+    const edited = (await models()).models.find(ref);
+    expect(edited).not.toHaveProperty("offPeak");
+    expect(edited).not.toHaveProperty("discount");
+    const flat = (await t.deps.projectConfigService.getPricing(
+      projectId,
+      "penguin-go",
+      "deepseek-flash",
+    ))!;
+    expect(flat.offPeak).toEqual(flat.peak);
+
+    await sync();
+    expect((await models()).models.find(ref)).toMatchObject({ offPeak: schedule });
+    const restore = await owner.post(`/api/projects/${projectId}/models/sync-presets`, {
+      mode: "restore",
+    });
+    expect(restore.status).toBe(200);
+    expect((await models()).models.find(ref)).not.toHaveProperty("offPeak");
+    await sync();
+    expect((await models()).models.find(ref)).toMatchObject({ offPeak: schedule });
+  });
+
+  it("names the group's presets the platform's catalog does not list, which the sync cannot add", async () => {
+    await authorize();
+    const NANO_BANANA = "gemini-nano-banana-2.1";
+    // Nothing is missing yet: every preset is in the table.
+    expect(await sync()).not.toHaveProperty("unlisted");
+    const table = (await models()).models
+      .filter((m) => !(m.provider === "penguin-go" && m.modelId === NANO_BANANA))
+      .map((m) => ({
+        provider: m.provider,
+        modelId: m.modelId,
+        ...(m.pricing ? { pricing: m.pricing } : {}),
+      }));
+    expect((await owner.put(`/api/projects/${projectId}/models`, { models: table })).status).toBe(
+      200,
+    );
+    const synced = await sync();
+    expect(synced.unlisted).toEqual([NANO_BANANA]);
+    expect(
+      synced.models.some((m) => m.provider === "penguin-go" && m.modelId === NANO_BANANA),
+    ).toBe(false);
+    // "Add new models" adds it, and the next sync has nothing left to name.
+    const add = await owner.post(`/api/projects/${projectId}/models/sync-presets`, { mode: "add" });
+    expect(add.status).toBe(200);
+    expect(
+      (await models()).models.some((m) => m.provider === "penguin-go" && m.modelId === NANO_BANANA),
+    ).toBe(true);
+    expect(await sync()).not.toHaveProperty("unlisted");
   });
 
   it("a platform model is stored against the group's table field by field: a group pointed at a proxy takes a new model along with its key, and a field the table lacks is written on the model", async () => {

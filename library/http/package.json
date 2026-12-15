@@ -35,6 +35,10 @@
       "types": "./dist/avatar-limits.d.ts",
       "import": "./dist/avatar-limits.js"
     },
+    "./contained-file": {
+      "types": "./dist/contained-file.d.ts",
+      "import": "./dist/contained-file.js"
+    },
     "./data-dirs": {
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
@@ -104,6 +108,10 @@
       "types": "./dist/public-origin.d.ts",
       "import": "./dist/public-origin.js"
     },
+    "./remove-tree": {
+      "types": "./dist/remove-tree.d.ts",
+      "import": "./dist/remove-tree.js"
+    },
     "./settle": {
       "types": "./dist/settle.d.ts",
       "import": "./dist/settle.js"
@@ -111,6 +119,10 @@
     "./skill-import-limits": {
       "types": "./dist/skill-import-limits.d.ts",
       "import": "./dist/skill-import-limits.js"
+    },
+    "./skipped-paths": {
+      "types": "./dist/skipped-paths.d.ts",
+      "import": "./dist/skipped-paths.js"
     },
     "./socket-compression": {
       "types": "./dist/socket-compression.d.ts",

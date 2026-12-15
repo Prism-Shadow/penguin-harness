@@ -132,6 +132,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     sessions,
     usage: usageRepo,
     errors: errorsRepo,
+    errorRecorder,
     schedules: { deleteByProject: () => undefined },
     orgCache: { deleteProject: () => undefined },
     projectConfig: projectConfigService,

@@ -22,6 +22,11 @@ export interface PlatformAuthRouteDeps extends ModelConfigChangeDeps {
 export interface PlatformModelSyncResponse extends ModelsResponse {
   added: number;
   updated: number;
+  /**
+   * The ids of Penguin Go's built-in presets the table lacks and the platform's catalog did not
+   * list, which this sync therefore could not add ("Add new models" can). Absent when none.
+   */
+  unlisted?: string[];
 }
 
 const FLOW_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -69,6 +74,7 @@ export function platformAuthRoutes(deps: PlatformAuthRouteDeps): Hono<AppEnv> {
       ...(await deps.projectConfigService.getModels(projectId)),
       added: synced.added,
       updated: synced.updated,
+      ...(synced.unlisted !== undefined ? { unlisted: synced.unlisted } : {}),
     } satisfies PlatformModelSyncResponse);
   });
 

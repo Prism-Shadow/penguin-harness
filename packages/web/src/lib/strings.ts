@@ -2797,6 +2797,9 @@ export const zh = {
       return `已新增 ${added} 个模型，更新 ${updated} 个模型`;
     },
     platformUpToDate: "已是最新",
+    /** After Penguin Go's "Sync models": built-in Penguin Go models the table lacks that the platform's catalog does not list, so the sync could not add them. */
+    platformUnlisted: (n: number): string =>
+      `${n} 个内置模型不在 Penguin Go 的目录里，「同步模型」不会补入，可用「同步新增模型」补入`,
     homepage: "模型主页",
     speedTest: "测速",
     /** The same icon button while its group's run is going: stops after the probe in flight. */
@@ -4759,7 +4762,8 @@ export const zh = {
         label: "优化已有应用",
         desc: "选择一个已有的工作台应用，改进它的界面设计、交互体验或功能",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
-          `优化当前应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）的<输入你的需求>。如果没有对应的 benchmark，可以直接阅读现有工作台代码开始优化过程，完成后重新加载并验证效果。
+          `优化当前应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）。如果没有对应的 benchmark，可以直接阅读现有工作台代码开始优化过程，完成后重新加载并验证效果。要优化的内容：
+<输入你的需求>
 
 示例：优化当前应用的界面，让新手小白、不懂计算机的人也可以快速学会使用，必要时候添加引导教程。`,
       },
@@ -4882,6 +4886,8 @@ export const zh = {
     loadEarlierFailed: (error: string) => `[加载失败]：未能加载更早的对话（${error}）`,
     /** Top-of-stream marker once the loaded history reaches the very beginning (shown only after a backfill happened). */
     historyBeginning: "已是对话开头",
+    /** Top-of-stream action once the page holds as much history as it loads by itself: loads the previous window. */
+    loadEarlier: "加载更早的内容",
     /** Conversation minimap (tick rail over the stream's left gutter): rail aria-label. */
     outlineTitle: "对话索引",
     /** Tick accessible name: turn number + the question (or the no-text placeholder). */
@@ -5666,7 +5672,7 @@ export const zh = {
     uploadImage: "上传图片",
     uploadImageDesc: "为本条消息附加图片",
     uploadFile: "上传文件",
-    uploadFileDesc: "文件存入会话临时目录，模型按路径读取",
+    uploadFileDesc: "文件存入会话临时目录，模型按路径读取；照片随图片发送",
     removeFile: "移除文件",
     /**
      * Toast for a picked file rejected before reading. The limit is admin-settable and differs
@@ -5695,6 +5701,8 @@ export const zh = {
     attachmentProcessing: "正在处理",
     attachmentUploading: (percent: number): string => `正在上传 ${percent}%`,
     attachmentUnreadable: "无法读取这张图片",
+    attachmentHeic:
+      "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
     attachmentUploadFailed: "上传失败，点击重试",
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
@@ -7188,6 +7196,24 @@ export const zh = {
     crashed: "[出错了]：这部分页面没能显示",
     reload: "重新加载",
   },
+  /**
+   * A deletion that went through but left files on disk the server was not allowed to remove:
+   * the dialog that names them so a person can remove them by hand.
+   */
+  leftovers: {
+    /** Title, by what was deleted. */
+    title: { session: "对话已删除", project: "Project 已删除" },
+    /** Lead: how many stayed, and why — every one refused for want of rights, or not. */
+    permission: (n: number) => `有 ${n} 个文件因权限不足未能删除，可手动处理：`,
+    mixed: (n: number) => `有 ${n} 个文件因权限不足或正被占用未能删除，可手动处理：`,
+    /** Under the list, when the answer named only the first of them. */
+    more: (n: number) => `另有 ${n} 个未列出。`,
+    label: "未能删除的文件",
+    copy: "复制路径",
+    copied: "已复制路径",
+    copyFailed: "没能复制，请选中路径手动复制",
+    close: "知道了",
+  },
   errors: {
     networkError: "网络错误，请检查连接",
     /**
@@ -7224,6 +7250,7 @@ export const zh = {
       themes_unavailable: "这个服务端的构建不含内置主题包的源文件，暂时无法导入或导出主题包。",
       not_found: "资源不存在，或你没有访问权限。",
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
+      history_too_large: "这段对话的历史太大，无法一次读取；请分页读取。",
       machine_refused: "机器拒绝了这次读取。",
       machine_no_answer: "机器没有回应。",
       /** The hub holds no connection to the machine a call is addressed to. */

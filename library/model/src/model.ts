@@ -5,6 +5,7 @@
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { OffPeakDiscount } from "./model-catalog/catalog.js";
 
 // ---------------------------------------------------------------------------
 // Pricing (per-model list price and its promotion fractions)
@@ -20,6 +21,12 @@ export interface PricingRates {
 export interface TieredRates {
   peak: PricingRates;
   offPeak: PricingRates;
+  /**
+   * The schedule that decides which of the two a record ran at, when the Project prices the row
+   * on one: the platform's stored schedule for the row, else the catalog's while the row stores
+   * the catalog's price. Absent when the two tiers are one price.
+   */
+  schedule?: OffPeakDiscount;
 }
 
 /** From packages/server (services/platform-auth-types.ts): the pricing unit row. */
@@ -56,6 +63,11 @@ export interface PlatformCatalogModel {
   pricing: PlatformCatalogPricing;
   /** Fraction off `pricing` the platform is running (0.5 = half price); absent when none. */
   discount?: number;
+  /**
+   * The platform's peak/off-peak schedule for the model: `pricing` is then its PEAK list price,
+   * and the rate comes off outside the windows. Absent when the model has one price all day.
+   */
+  offPeak?: OffPeakDiscount;
   baseUrl: string;
   clientType: "mmsp";
 }
@@ -70,6 +82,12 @@ export interface PlatformModelApplyResult {
   added: number;
   updated: number;
   applied: number;
+  /**
+   * The ids of the group's built-in presets (retired ones never) the table lacks and the
+   * platform's catalog did not list, so the merge could not add them: "Add new models" can.
+   * Absent when there are none.
+   */
+  unlisted?: string[];
   defaultOffer?: DefaultModelOffer;
 }
 
@@ -123,6 +141,13 @@ export interface ModelInfo {
   pricing?: ModelPricingDto;
   /** Running promotion for this row — a fraction in (0, 1) off `pricing`, which is the list price — read from web.db. Absent when the row has none. */
   discount?: number;
+  /**
+   * The platform's peak/off-peak schedule this row is priced on (Penguin Go's sync stores it in
+   * web.db): `pricing` is its peak price, and the rate comes off outside the windows whatever
+   * the catalog says about the row. Absent when the platform sent none; a catalog schedule may
+   * still apply then, to a row that stores the catalog's price.
+   */
+  offPeak?: OffPeakDiscount;
   /**
    * Environment variable name the entry falls back to when api_key is empty (e.g.
    * ANTHROPIC_API_KEY): only for a row with no key in the file whose routed MMSP client reads
@@ -588,6 +613,31 @@ export interface ModelProviderAuthToken {
 // ---------------------------------------------------------------------------
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
+
+/** One Project row's platform peak/off-peak schedule (web.db `model_off_peak`). */
+export interface ModelOffPeak {
+  provider: string;
+  modelId: string;
+  schedule: OffPeakDiscount;
+}
+
+/**
+ * Per-Project platform peak/off-peak schedules (web.db `model_off_peak`): what Penguin Go's
+ * catalog said each row it lists is billed on, as of the last authorization or sync.
+ */
+@Interface()
+export abstract class ModelOffPeakSchedules {
+  abstract get(projectId: string, provider: string, modelId: string): OffPeakDiscount | undefined;
+  abstract list(projectId: string): ModelOffPeak[];
+  /** Replaces every schedule of the Project, in one transaction. */
+  abstract replaceAll(projectId: string, rows: readonly ModelOffPeak[]): void;
+  /** Replaces the schedules of one provider group, in one transaction. */
+  abstract replaceProvider(
+    projectId: string,
+    provider: string,
+    rows: readonly ModelOffPeak[],
+  ): void;
+}
 
 /** Per-Project model promotions (web.db `model_promotions`). */
 @Interface()

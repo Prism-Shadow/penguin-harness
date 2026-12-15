@@ -5,6 +5,9 @@
  * - A delivery is accepted only for this client with a connection API key; its models are
  *   normalized to their list price with the promotion stored beside it, and a delivery with a
  *   malformed model (no output length, a negative or non-USD price) is refused.
+ * - A model's peak/off-peak schedule (Penguin Go's DeepSeek rows) travels with its peak list
+ *   price; a malformed schedule (a fractional hour, a day out of range, a rate of 1) refuses the
+ *   delivery, since its numbers end up in the cost aggregations' SQL.
  * - A stored key the platform rejects asks for reauthorization and applies nothing.
  * - A failed write retries with the key already claimed, without polling the platform again.
  * - A rate-limited poll stays pending and polls again only after the platform's backoff.
@@ -163,6 +166,84 @@ describe("Penguin Go key delivery validation", () => {
         },
       }),
     ).toThrow("unsupported effective pricing unit");
+  });
+});
+
+describe("a platform model's peak/off-peak schedule", () => {
+  /** Penguin Go's DeepSeek V4.1 Flash as its catalog listed it (read 2026-12-14). */
+  const scheduled = {
+    provider: "deepseek",
+    modelId: "deepseek-flash",
+    displayName: "DeepSeek V4.1 Flash",
+    contextWindow: 1_000_000,
+    maxOutputTokens: 393_216,
+    supportsVision: true,
+    pricing: {
+      unit: "usd_per_mtok",
+      cacheRead: 0.00342857142857,
+      cacheWrite: 0.171428571428,
+      output: 0.685714285716,
+    },
+    listPricing: {
+      unit: "usd_per_mtok",
+      cacheRead: 0.00571428571429,
+      cacheWrite: 0.285714285714,
+      output: 1.14285714286,
+    },
+    discount: 0.4,
+    offPeakDiscount: {
+      rate: 0.5,
+      utcOffsetMinutes: 480,
+      peakDays: [1, 2, 3, 4, 5],
+      peakHours: [
+        [9, 12],
+        [14, 18],
+      ],
+    },
+  };
+  const deliver = (model: unknown) =>
+    platformConnection({
+      ...deliveryBody,
+      connection: { ...deliveryBody.connection, models: [model] },
+    });
+
+  it("is kept beside the peak list price and the promotion", () => {
+    expect(deliver(scheduled).catalog.models[0]).toMatchObject({
+      modelId: "deepseek-flash",
+      pricing: { cacheRead: 0.00571428571429, cacheWrite: 0.285714285714, output: 1.14285714286 },
+      discount: 0.4,
+      offPeak: {
+        rate: 0.5,
+        utcOffsetMinutes: 480,
+        peakDays: [1, 2, 3, 4, 5],
+        peakHours: [
+          [9, 12],
+          [14, 18],
+        ],
+      },
+    });
+    // A model sent without one has one price all day.
+    for (const model of deliveryBody.connection.models) {
+      expect(deliver(model).catalog.models[0]).not.toHaveProperty("offPeak");
+    }
+  });
+
+  it("refuses the delivery when the schedule is malformed", () => {
+    for (const offPeakDiscount of [
+      { ...scheduled.offPeakDiscount, rate: 1 },
+      { ...scheduled.offPeakDiscount, utcOffsetMinutes: 480.5 },
+      { ...scheduled.offPeakDiscount, peakDays: [0, 1] },
+      { ...scheduled.offPeakDiscount, peakDays: [1, 1] },
+      { ...scheduled.offPeakDiscount, peakHours: [[9.5, 12]] },
+      { ...scheduled.offPeakDiscount, peakHours: [[12, 9]] },
+      { ...scheduled.offPeakDiscount, peakHours: "9-12" },
+      "half price at night",
+    ]) {
+      expect(
+        () => deliver({ ...scheduled, offPeakDiscount }),
+        JSON.stringify(offPeakDiscount),
+      ).toThrow("invalid off-peak schedule");
+    }
   });
 });
 

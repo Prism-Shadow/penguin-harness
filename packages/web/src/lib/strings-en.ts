@@ -2638,6 +2638,10 @@ export const en: Strings = {
       return `Added ${models(added)}, updated ${models(updated)}`;
     },
     platformUpToDate: "Already up to date",
+    platformUnlisted: (n: number): string =>
+      n === 1
+        ? "1 built-in model isn't in Penguin Go's catalog, so Sync models can't add it. Add new models adds it"
+        : `${n} built-in models aren't in Penguin Go's catalog, so Sync models can't add them. Add new models adds them`,
     homepage: "Model page",
     speedTest: "Speed test",
     /** The same icon button while its group's run is going: stops after the probe in flight. */
@@ -4547,7 +4551,8 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
         label: "Optimize App",
         desc: "Pick an existing workbench app to improve its design, usability or features",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
-          `Optimize <enter your requirements> of the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result.
+          `Optimize the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result. What to optimize:
+<Enter your requirements>
 
 Example: Optimize the current app's interface so complete beginners with no technical background can learn to use it right away, adding a tutorial when helpful.`,
       },
@@ -4680,6 +4685,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `[Load failed]: could not load earlier messages (${error})`,
     /** Top-of-stream marker once the loaded history reaches the very beginning (shown only after a backfill happened). */
     historyBeginning: "Beginning of conversation",
+    /** Top-of-stream action once the page holds as much history as it loads by itself: loads the previous window. */
+    loadEarlier: "Load earlier",
     /** Conversation minimap (tick rail over the stream's left gutter): rail aria-label. */
     outlineTitle: "Outline",
     /** Tick accessible name: turn number + the question (or the no-text placeholder). */
@@ -5368,7 +5375,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     uploadImage: "Upload image",
     uploadImageDesc: "Attach images to this message",
     uploadFile: "Upload file",
-    uploadFileDesc: "Saved to the session scratchpad; the model reads them by path",
+    uploadFileDesc:
+      "Saved to the session scratchpad; the model reads them by path. Photos join the images",
     removeFile: "Remove file",
     attachmentTooLarge: (name: string, limitMb: number): string =>
       `${name} exceeds the ${limitMb}MB limit and was not attached.`,
@@ -5394,6 +5402,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentProcessing: "Processing",
     attachmentUploading: (percent: number): string => `Uploading ${percent}%`,
     attachmentUnreadable: "This image can't be read",
+    attachmentHeic:
+      "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
     attachmentUploadFailed: "Upload failed; click to retry",
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
@@ -6912,6 +6922,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
     crashed: "[Error]: this part of the page could not be shown",
     reload: "Reload",
   },
+  leftovers: {
+    title: { session: "Chat deleted", project: "Project deleted" },
+    permission: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission. You can remove them by hand:`,
+    mixed: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission, or it is in use. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission, or they are in use. You can remove them by hand:`,
+    more: (n: number) => `${n} more not listed.`,
+    label: "Files not removed",
+    copy: "Copy paths",
+    copied: "Paths copied",
+    copyFailed: "Could not copy; select the paths and copy them by hand",
+    close: "OK",
+  },
   errors: {
     networkError: "Network error, please check your connection",
     notTheServer: {
@@ -6945,6 +6972,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "This server's build carries no built-in theme pack sources, so theme packs cannot be imported or exported for now.",
       not_found: "This resource does not exist, or you do not have access.",
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
+      history_too_large:
+        "This conversation's history is too large to read at once; read it page by page.",
       machine_refused: "The machine refused this read.",
       machine_no_answer: "The machine didn't answer.",
       not_connected: "This machine isn't connected right now; try again once it is.",

@@ -54,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const last = () => FakeSocket.instances[FakeSocket.instances.length - 1]!;
@@ -686,6 +687,128 @@ describe("robustness", () => {
     await Promise.resolve();
     expect(FakeSocket.instances).toHaveLength(2);
     expect(socket.isUnavailable()).toBe(false); // a watchdog close is never a refusal
+  });
+
+  it("replaces a silent socket at once, without waiting for a close handshake that never ends", async () => {
+    // A half-open connection (a phone whose network changed under the page): closing it
+    // starts a handshake nobody answers, so the browser's close event does not come.
+    const h = handlers();
+    socket.stream("/api/sessions/s1/stream", h);
+    await settle(2);
+    const stranded = last();
+    stranded.open();
+    stranded.close = () => {};
+    vi.advanceTimersByTime(41_000); // two beats of silence
+    expect(socket.isOpen()).toBe(false);
+    expect(h.errors).toEqual([false]);
+
+    // A call made now waits for the next socket instead of vanishing into the stranded one.
+    const call = socket.call("POST", "/api/sessions/s1/tasks", { body: { input: [] } });
+    vi.advanceTimersByTime(1_000); // the reconnect backoff
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().open();
+    const paths = last()
+      .frames()
+      .map((f) => (f.call as { path?: string } | undefined)?.path);
+    expect(paths).toContain("/api/sessions/s1/stream");
+    expect(paths).toContain("/api/sessions/s1/tasks");
+    expect(stranded.sent.some((f) => f.includes("/tasks"))).toBe(false);
+    const sent = last()
+      .frames()
+      .find((f) => (f.call as { path?: string }).path === "/api/sessions/s1/tasks")!;
+    last().receive({ id: sent.id, status: 202, headers: {}, body: { sessionId: "s1" } });
+    await expect(call).resolves.toMatchObject({ status: 202 });
+  });
+
+  it("checks the socket when the page comes back, and replaces one that went quiet meanwhile", async () => {
+    // Behind the camera app the page's timers were frozen: the watchdog never ran.
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("window", new EventTarget());
+    const resumed = new ApiSocket(
+      (userId) => `ws://test/socket/${userId}`,
+      async () => "admin",
+    );
+    const h = handlers();
+    resumed.stream("/api/sessions/s1/stream", h);
+    await settle(2);
+    const stranded = last();
+    stranded.open();
+    stranded.close = () => {};
+    const back = performance.now() + 45_000;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(back);
+    page.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(1_000); // the frames held while away are given their moment
+    expect(resumed.isOpen()).toBe(false);
+    vi.advanceTimersByTime(1_000);
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(2);
+    clock.mockRestore();
+  });
+
+  it("replaces a socket that missed a beat before a call goes out on it", async () => {
+    // The link went half-open a while ago; the watchdog's two beats have not run out yet.
+    let now = 1_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const h = handlers();
+    socket.stream("/api/sessions/s1/stream", h);
+    await settle(2);
+    const stranded = last();
+    stranded.open();
+    stranded.close = () => {};
+    vi.advanceTimersByTime(35_000);
+    now += 35_000;
+
+    const call = socket.call("POST", "/api/sessions/s1/tasks", { body: { input: [] } });
+    expect(stranded.sent.some((f) => f.includes("/tasks"))).toBe(false);
+    vi.advanceTimersByTime(1_000); // the reconnect backoff
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().open();
+    const sent = last()
+      .frames()
+      .find((f) => (f.call as { path?: string } | undefined)?.path === "/api/sessions/s1/tasks")!;
+    expect(sent).toBeDefined();
+    last().receive({ id: sent.id, status: 202, headers: {}, body: { sessionId: "s1" } });
+    await expect(call).resolves.toMatchObject({ status: 202 });
+    clock.mockRestore();
+  });
+
+  it("puts a call straight on a socket that heard a beat", async () => {
+    let now = 1_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    socket.stream("/api/sessions/s1/stream", handlers());
+    await settle(2);
+    last().open();
+    vi.advanceTimersByTime(25_000);
+    now += 25_000;
+    last().receive({ heartbeat: true });
+    vi.advanceTimersByTime(10_000);
+    now += 10_000;
+    void socket.call("POST", "/api/sessions/s1/tasks", { body: { input: [] } });
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(last().sent.some((f) => f.includes("/tasks"))).toBe(true);
+    clock.mockRestore();
+  });
+
+  it("keeps a socket that still speaks when the page comes back", async () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("window", new EventTarget());
+    const resumed = new ApiSocket(
+      (userId) => `ws://test/socket/${userId}`,
+      async () => "admin",
+    );
+    resumed.stream("/api/sessions/s1/stream", handlers());
+    await settle(2);
+    last().open();
+    vi.advanceTimersByTime(15_000);
+    last().receive({ heartbeat: true });
+    page.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(1_000);
+    expect(resumed.isOpen()).toBe(true);
+    expect(FakeSocket.instances).toHaveLength(1);
   });
 
   it("keeps trying a server that is down instead of giving the socket up", async () => {

@@ -10,7 +10,8 @@
 import { randomBytes } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import { PENGUIN_GO_PROVIDER_ID } from "./model-catalog/catalog.js";
+import { PENGUIN_GO_PROVIDER_ID, type OffPeakDiscount } from "./model-catalog/catalog.js";
+import { offPeakScheduleOf } from "./off-peak-schedule.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import type { DefaultModelOffer } from "./model.js";
 import {
@@ -162,6 +163,22 @@ function platformPromotion(
   return { listPricing, discount };
 }
 
+/**
+ * The peak/off-peak schedule a platform model carries, if any. Its `pricing` (and `listPricing`)
+ * is then the PEAK price, and the schedule's rate comes off outside the windows — on top of any
+ * promotion, the two multiplying. A schedule that is present must be a valid one: it is written
+ * into the usage aggregations' SQL (see offPeakScheduleOf), so a malformed one fails the whole
+ * catalog, as a malformed discount does.
+ */
+function platformOffPeak(model: Record<string, unknown>): OffPeakDiscount | undefined {
+  if (model.offPeakDiscount === undefined) return undefined;
+  const schedule = offPeakScheduleOf(model.offPeakDiscount);
+  if (schedule === undefined) {
+    throw new Error("The platform returned an invalid off-peak schedule.");
+  }
+  return schedule;
+}
+
 function platformCatalog(value: unknown, requireEnvelope: boolean): PlatformModelCatalog {
   const body = asRecord(value);
   if ((requireEnvelope || body.schemaVersion !== undefined) && body.schemaVersion !== 1) {
@@ -211,6 +228,7 @@ function platformCatalog(value: unknown, requireEnvelope: boolean): PlatformMode
     }
     const billed = platformPricing(model.pricing, "effective");
     const promotion = platformPromotion(model, billed);
+    const offPeak = platformOffPeak(model);
     return {
       modelId,
       displayName,
@@ -220,6 +238,7 @@ function platformCatalog(value: unknown, requireEnvelope: boolean): PlatformMode
       // A Project stores the list price; the promotion travels apart, as the fraction.
       pricing: promotion?.listPricing ?? billed,
       ...(promotion !== undefined ? { discount: promotion.discount } : {}),
+      ...(offPeak !== undefined ? { offPeak } : {}),
       baseUrl,
       clientType: "mmsp" as const,
     };

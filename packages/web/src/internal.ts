@@ -78,6 +78,7 @@ export * from "./lib/system-app-notes";
 export * from "./lib/system-apps";
 export * from "./lib/todo-dismissals";
 export * from "./lib/toast-api-error";
+export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
 export * from "./lib/use-document-title";
 export * from "./lib/use-opened-in-project";
@@ -203,7 +204,13 @@ export {
 export type { DraftUploads } from "./lib/draft-uploads";
 export { AttachmentTray } from "./lib/attachment-tray";
 export type { IntakeRefusal, TrayFile, TrayImage, TraySnapshot } from "./lib/attachment-tray";
-export { dropRegionAction, isFileDrag, splitDroppedFiles } from "./lib/file-drop";
+export {
+  dropRegionAction,
+  isFileDrag,
+  isImageFile,
+  isPhotoFile,
+  splitDroppedFiles,
+} from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";

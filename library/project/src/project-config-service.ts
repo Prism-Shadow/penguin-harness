@@ -63,10 +63,13 @@ import type {
   TieredRates,
   GroupKeyApplied,
   ModelPromotion,
+  ModelOffPeak,
+  ModelOffPeakSchedules,
   ModelProviderAuthToken,
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
+import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -104,6 +107,7 @@ import {
   PENGUIN_GO_PROVIDER_ID,
   catalogEntryFor,
   fixedClientType,
+  type OffPeakDiscount,
   fixedClientTypeRefuses,
   providerInfo,
   retainedCatalogPricing,
@@ -159,6 +163,7 @@ import {
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
 import { migrateMaxOutputTokensOnce } from "./max-output-tokens-migration.js";
+import { migratePenguinGoOffPeakOnce } from "./penguin-go-off-peak-migration.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 // Re-exported from library-http so project-config callers keep their import path.
@@ -238,22 +243,23 @@ function promotedRates(rates: PricingRates, discount: number): PricingRates {
  * pricing a finished week at whichever tier happened to be in force when someone opened the
  * page, which moves a settled number twice a day.
  *
- * The two tiers differ only while the stored price is still exactly the catalog's peak: once
- * the user has typed their own number, nothing here knows whether it is a peak rate, and
- * halving it would invent a discount. The models page's badge bails on the same condition, so
- * the card and the bill always agree about what this row costs.
+ * The schedule comes from one of two places. A platform that sells the row (Penguin Go) sends
+ * its own with its catalog, and its sync stores it beside the row (`platform`): the stored price
+ * is then the platform's peak list price — the platform wrote it too — and the schedule applies
+ * to it whatever the catalog says. Without one, the catalog's schedule applies only while the
+ * stored price is still exactly the catalog's peak: once the user has typed their own number,
+ * nothing here knows whether it is a peak rate, and halving it would invent a discount. The
+ * models page's badge decides by the same two rules, so the card and the bill always agree about
+ * what this row costs.
  */
-function tieredRates(provider: string, modelId: string, rates: PricingRates): TieredRates {
-  const entry = catalogEntryFor(provider, modelId);
-  const schedule = entry?.offPeakDiscount;
-  if (schedule === undefined || entry?.pricing === undefined)
-    return { peak: rates, offPeak: rates };
-  const peak = entry.pricing;
-  const untouched =
-    rates.cacheRead === peak.cache_read &&
-    rates.cacheWrite === peak.cache_write &&
-    rates.output === peak.output;
-  if (!untouched) return { peak: rates, offPeak: rates };
+function tieredRates(
+  provider: string,
+  modelId: string,
+  rates: PricingRates,
+  platform: OffPeakDiscount | undefined,
+): TieredRates {
+  const schedule = platform ?? catalogScheduleFor(provider, modelId, rates);
+  if (schedule === undefined) return { peak: rates, offPeak: rates };
   const off = (v: number): number => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6;
   return {
     peak: rates,
@@ -262,7 +268,25 @@ function tieredRates(provider: string, modelId: string, rates: PricingRates): Ti
       cacheWrite: off(rates.cacheWrite),
       output: off(rates.output),
     },
+    schedule,
   };
+}
+
+/** The catalog's schedule for the row, when it has one and the row stores the catalog's peak price. */
+function catalogScheduleFor(
+  provider: string,
+  modelId: string,
+  rates: PricingRates,
+): OffPeakDiscount | undefined {
+  const entry = catalogEntryFor(provider, modelId);
+  const schedule = entry?.offPeakDiscount;
+  const peak = entry?.pricing;
+  if (schedule === undefined || peak === undefined) return undefined;
+  const untouched =
+    rates.cacheRead === peak.cache_read &&
+    rates.cacheWrite === peak.cache_write &&
+    rates.output === peak.output;
+  return untouched ? schedule : undefined;
 }
 
 function optStr(v: unknown): string | undefined {
@@ -606,6 +630,27 @@ function presetAdditions(raw: RawTable): { providers: RawTable; added: ModelEntr
 }
 
 /**
+ * The ids of `provider`'s built-in presets (retired rows never, as "Add new models" would add
+ * them) that `models` lacks and the platform's catalog (`advertised`) did not list: a merge of
+ * that catalog cannot add them, and "Add new models" can. Penguin Go sells some models its
+ * catalog does not list, Nano Banana 2.1 among them (read 2026-12-14).
+ */
+function unlistedPresets(
+  provider: string,
+  models: readonly RawTable[],
+  advertised: ReadonlyMap<string, unknown>,
+): string[] {
+  const stored = new Set(
+    models.filter((m) => m.provider === provider).map((m) => String(m.model_id)),
+  );
+  return presetModelEntries()
+    .filter(
+      (m) => m.provider === provider && !stored.has(m.model_id) && !advertised.has(m.model_id),
+    )
+    .map((m) => m.model_id);
+}
+
+/**
  * The one value every model the platform advertises shares (an endpoint or a protocol, compared
  * with `same`) — the platform's value for its group, as the catalog derives a group's from its
  * rows — or undefined when they differ or there are none.
@@ -841,6 +886,8 @@ export class ProjectConfigService implements ProjectConfigStore {
   @Use() private readonly paths!: ProjectPaths;
   /** Optional for narrow service tests; the production Projects module always provides it. */
   @Use() private readonly promotions?: ModelPromotions;
+  /** Optional for narrow service tests; the production Projects module always provides it. */
+  @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
@@ -926,7 +973,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    *
    * Each file read is then given the output-limit migration, once per Project as the ledger
    * records it (max-output-tokens-migration.ts; kept until 1.0): an unparseable file is not, and
-   * is tried again at the next start, as is one whose write fails.
+   * is tried again at the next start, as is one whose write fails. A Project connected to
+   * Penguin Go is then given its DeepSeek rows' off-peak schedules, once as the ledger records
+   * it (penguin-go-off-peak-migration.ts; kept until 1.0).
    */
   async migrateStoredConfigs(): Promise<void> {
     for (const { id } of await listProjectDirs(this.root)) {
@@ -949,6 +998,20 @@ export class ProjectConfigService implements ProjectConfigStore {
       } catch (err) {
         console.error(
           `[max-output-tokens] ${id}: output limits not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      if (this.offPeakSchedules === undefined) continue;
+      try {
+        migratePenguinGoOffPeakOnce({
+          ledger: this.dataMigrations,
+          schedules: this.offPeakSchedules,
+          projectId: id,
+          table: await this.readTable(id),
+          now: () => new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error(
+          `[penguin-go-off-peak] ${id}: off-peak schedules not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
@@ -1308,7 +1371,8 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * Pricing lookup for usage-recorder: the current pricing for this paired reference (undefined
-   * if none -> cost is NULL). The file holds the list price; a stored promotion takes its
+   * if none -> cost is NULL). The file holds the list price; the tiers follow the platform's
+   * stored schedule for the row, else the catalog's (tieredRates); a stored promotion takes its
    * fraction off both tiers, so a scheduled row on a promotion bills the two factors multiplied.
    * A pair the file no longer stores is uncosted, except a model that is or was the default of
    * new Projects: its usage keeps the catalog's price (retainedCatalogPricing), so deleting the
@@ -1325,12 +1389,16 @@ export class ProjectConfigService implements ProjectConfigStore {
       entry === undefined ? retainedCatalogPricing(provider, modelId) : entry.pricing,
     );
     if (rates === undefined) return undefined;
-    const tiered = tieredRates(provider, modelId, rates);
+    // A schedule is stored for a row the file holds; a deleted row's went with it.
+    const platform =
+      entry === undefined ? undefined : this.offPeakSchedules?.get(projectId, provider, modelId);
+    const tiered = tieredRates(provider, modelId, rates, platform);
     const discount = this.promotions?.get(projectId, provider, modelId);
     if (discount === undefined) return tiered;
     return {
       peak: promotedRates(tiered.peak, discount),
       offPeak: promotedRates(tiered.offPeak, discount),
+      ...(tiered.schedule !== undefined ? { schedule: tiered.schedule } : {}),
     };
   }
 
@@ -1728,6 +1796,12 @@ export class ProjectConfigService implements ProjectConfigStore {
         p.discount,
       ]),
     );
+    const schedules = new Map(
+      (this.offPeakSchedules?.list(projectId) ?? []).map((p) => [
+        refKey(p.provider, p.modelId),
+        p.schedule,
+      ]),
+    );
     const models: ModelInfo[] = asArray(raw.models)
       // An entry is valid only if both provider and model_id are strings (an entry in the old concatenated format lacks provider and is ignored).
       .filter((m) => typeof m.provider === "string" && typeof m.model_id === "string")
@@ -1736,6 +1810,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         const modelId = m.model_id as string;
         const pricingDto = pricingDtoOf(m.pricing);
         const discount = discounts.get(refKey(provider, modelId));
+        const offPeak = schedules.get(refKey(provider, modelId));
         // Normalized on read: entries stored before AgentHub 0.4.2's openai -> openai-chat
         // rename report the canonical spelling without a disk rewrite (the next models PUT
         // persists it).
@@ -1815,6 +1890,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           ...(envKeyMasked !== undefined ? { envKeyMasked } : {}),
           ...(pricingDto ? { pricing: pricingDto } : {}),
           ...(discount !== undefined ? { discount } : {}),
+          ...(offPeak !== undefined ? { offPeak } : {}),
           ...(apiKey !== undefined || credBaseUrl !== undefined
             ? {
                 credential: {
@@ -2008,6 +2084,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       modelId: string;
       declared: number | null | undefined;
       keep: boolean;
+      /** The same row at the same price: what a platform schedule needs to survive the save. */
+      samePrice: boolean;
     }> = [];
     for (const entry of req.models) {
       const key = refKey(entry.provider, entry.modelId);
@@ -2040,14 +2118,14 @@ export class ProjectConfigService implements ProjectConfigStore {
       const prev = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId)) ?? {};
       // An omitted promotion survives only on the row it was taken off, at the price it was
       // taken off: a renamed row is another row, and a changed price is not that price.
+      const samePrice =
+        renamedFrom === undefined && samePricing(entry.pricing, pricingDtoOf(prev.pricing));
       promotionPlan.push({
         provider: entry.provider,
         modelId: entry.modelId,
         declared: entry.discount,
-        keep:
-          entry.discount === undefined &&
-          renamedFrom === undefined &&
-          samePricing(entry.pricing, pricingDtoOf(prev.pricing)),
+        keep: entry.discount === undefined && samePrice,
+        samePrice,
       });
       const next: RawTable = { ...prev, provider: entry.provider, model_id: entry.modelId };
       delete next.context_window;
@@ -2227,6 +2305,22 @@ export class ProjectConfigService implements ProjectConfigStore {
         // Built from the new table alone, so a dropped row's promotion is gone with it.
         this.promotions.replaceAll(projectId, rows);
       }
+      if (this.offPeakSchedules !== undefined) {
+        // A platform schedule is never declared by a save: it stays exactly where an omitted
+        // promotion would (the same row, at the same price), since it describes the peak price
+        // the platform synced, and a changed price is not that price.
+        const stored = new Map(
+          this.offPeakSchedules
+            .list(projectId)
+            .map((p) => [refKey(p.provider, p.modelId), p.schedule]),
+        );
+        const rows: ModelOffPeak[] = [];
+        for (const { provider, modelId, samePrice } of promotionPlan) {
+          const schedule = samePrice ? stored.get(refKey(provider, modelId)) : undefined;
+          if (schedule !== undefined) rows.push({ provider, modelId, schedule });
+        }
+        this.offPeakSchedules.replaceAll(projectId, rows);
+      }
       if (clearModelScopeProviderAuthToken) {
         this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
       }
@@ -2381,17 +2475,21 @@ export class ProjectConfigService implements ProjectConfigStore {
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
    * group value (the relay URL every model shares); a field the table lacks is written on the
-   * row in full. Existing advertised rows receive the platform's list price and promotion (an
-   * ended promotion is cleared); all other metadata and rows absent from the response are kept. Go-managed routes switch to
-   * MMSP, including model overrides; user-redirected endpoints retain their configuration.
+   * row in full. Existing advertised rows receive the platform's list price, promotion and
+   * off-peak schedule (an ended promotion and a schedule no longer sent are cleared; both live in
+   * web.db); all other metadata and rows absent from the response are kept. Go-managed routes
+   * switch to MMSP, including model overrides; user-redirected endpoints retain their
+   * configuration.
    *
    * Authorization (`applyKeyToExisting`) also writes the delivered key once, as the group's
    * key (`[providers.penguin-go]`); new rows carry no key of their own and follow it.
    *
-   * Returns how many rows were added, `updated` (price, promotion or route changed),
+   * Returns how many rows were added, `updated` (price, promotion, schedule or route changed),
    * and `applied`: on authorization, how many of the group's rows now use the group key;
    * otherwise the rows added. An authorization that writes the group's first key reports the
-   * default it offers as `defaultOffer` (connectOfferOf), without writing it.
+   * default it offers as `defaultOffer` (connectOfferOf), without writing it. `unlisted` names
+   * the group's built-in presets the table still lacks because the platform did not list them
+   * (unlistedPresets), so the page can point at "Add new models" instead of saying nothing.
    */
   async mergePlatformModels(
     projectId: string,
@@ -2417,6 +2515,11 @@ export class ProjectConfigService implements ProjectConfigStore {
         .filter((promotion) => promotion.provider === provider)
         .map((promotion) => [promotion.modelId, promotion.discount]),
     );
+    const storedSchedules = new Map(
+      (this.offPeakSchedules?.list(projectId) ?? [])
+        .filter((row) => row.provider === provider)
+        .map((row) => [row.modelId, row.schedule]),
+    );
     const changedIds = new Set<string>();
     let pricesChanged = false;
     const current = asArray(raw.models).map((model) => {
@@ -2427,7 +2530,10 @@ export class ProjectConfigService implements ProjectConfigStore {
       const priceChanged = !platformPricingMatches(model.pricing, remote.pricing);
       const promotionChanged =
         this.promotions !== undefined && storedPromotions.get(model.model_id) !== remote.discount;
-      if (priceChanged || promotionChanged) changedIds.add(model.model_id);
+      const scheduleChanged =
+        this.offPeakSchedules !== undefined &&
+        !sameOffPeakSchedule(storedSchedules.get(model.model_id), remote.offPeak);
+      if (priceChanged || promotionChanged || scheduleChanged) changedIds.add(model.model_id);
       if (!priceChanged) return model;
       pricesChanged = true;
       return { ...model, pricing: platformPricingTable(remote.pricing) };
@@ -2509,13 +2615,33 @@ export class ProjectConfigService implements ProjectConfigStore {
         .filter((p) => p.provider === provider && !advertised.has(p.modelId));
       this.promotions.replaceProvider(projectId, provider, [...kept, ...promoted]);
     }
+    // Like the promotions: each advertised row takes the platform's schedule, or none when the
+    // platform sends none; unadvertised rows keep theirs.
+    if (
+      this.offPeakSchedules !== undefined &&
+      catalog.models.some(
+        (model) => !sameOffPeakSchedule(storedSchedules.get(model.modelId), model.offPeak),
+      )
+    ) {
+      const kept = this.offPeakSchedules
+        .list(projectId)
+        .filter((row) => row.provider === provider && !advertised.has(row.modelId));
+      const scheduled = catalog.models.flatMap((model) =>
+        model.offPeak !== undefined
+          ? [{ provider, modelId: model.modelId, schedule: model.offPeak }]
+          : [],
+      );
+      this.offPeakSchedules.replaceProvider(projectId, provider, [...kept, ...scheduled]);
+    }
     const applied = applyKeyToExisting
       ? rowsFollowingGroupKey({ providers: raw.providers, models: nextModels }, provider)
       : added.length;
+    const unlisted = unlistedPresets(provider, nextModels, advertised);
     return {
       added: added.length,
       updated: Math.max(routesUpdated, changedIds.size),
       applied,
+      ...(unlisted.length > 0 ? { unlisted } : {}),
       ...(defaultOffer !== undefined ? { defaultOffer } : {}),
     };
   }
@@ -2537,11 +2663,12 @@ export class ProjectConfigService implements ProjectConfigStore {
    *   (custom's base URL included; vLLM's returns to the catalog's local address). Promotions
    *   become the catalog's.
    *
-   *   Penguin Go gets no exception. Its rows beyond the presets and its promotions came from
-   *   the platform, which prices against its own list: keeping a promotion on a row whose price
-   *   went back to the catalog's would bill a discount the platform never set on that price. So
-   *   the group is reset like the others, and the platform's next sync (connect, or "Sync
-   *   models") brings its models and promotions back under the key that is kept.
+   *   Penguin Go gets no exception. Its rows beyond the presets, its promotions and its off-peak
+   *   schedules came from the platform, which prices against its own list: keeping a promotion
+   *   on a row whose price went back to the catalog's would bill a discount the platform never
+   *   set on that price. So the group is reset like the others, and the platform's next sync
+   *   (connect, or "Sync models") brings its models, promotions and schedules back under the
+   *   key that is kept.
    *
    *   Keys stay where they were: a group's on its group, if the group is built-in; a row's on
    *   the same row, if that row is a preset. Then relocateSharedKeys runs over every row the
@@ -2630,6 +2757,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     if (changed) await this.writeRaw(projectId, next);
 
     this.promotions?.replaceAll(projectId, presetPromotions());
+    // Only a platform writes schedules, and the restored rows carry the catalog's prices: the
+    // platform's next sync brings its schedules back with its prices.
+    this.offPeakSchedules?.replaceAll(projectId, []);
     return { ...(await this.getModels(projectId)), added, restored };
   }
 }

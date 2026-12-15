@@ -6,7 +6,8 @@
  * thread (prepare-image.ts), then uploaded on its own (`uploading`, with progress) to the server
  * the conversation runs on (stage-upload.ts), and is `ready` once the server holds it. A file
  * skips the image step. Anything that fails stops at `error` with its reason; an upload that
- * failed can be retried. A message names a ready item by its upload id; an item whose upload
+ * failed can be retried; one that lost its connection is first retried by itself, a few times
+ * (upload-retry.ts). A message names a ready item by its upload id; an item whose upload
  * lives on another server than the message's target (a draft moved to another machine, a
  * hand-off), or whose server has no staging at all, goes inline as a data URL instead.
  *
@@ -21,17 +22,20 @@
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
 import { MB_BYTES } from "../upload-limits";
 import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
+import { UnreadableImage } from "./image-process";
 import { prepareImage, type PreparedImage } from "./prepare-image";
 import { StageError, stageUpload, unstage, type UploadKind } from "./stage-upload";
+import { UPLOAD_ATTEMPTS, waitToRetry } from "./upload-retry";
 
 export type TrayItemState = "processing" | "uploading" | "ready" | "error";
 
 /**
  * Why an item stopped: `unreadable` (the browser could not decode the image — not retryable),
- * `too_large` (over a per-file ceiling the server named), `refused` (another reason the server
- * named, in `message`), `network` (no answer).
+ * `heic` (the same, for a HEIC photo, which most browsers cannot decode: the tile says how to get
+ * a JPEG instead), `too_large` (over a per-file ceiling the server named), `refused` (another
+ * reason the server named, in `message`), `network` (no answer, after the automatic retries).
  */
-export type TrayErrorReason = "unreadable" | "too_large" | "refused" | "network";
+export type TrayErrorReason = "unreadable" | "heic" | "too_large" | "refused" | "network";
 
 interface TrayItemBase {
   /** This tray's key for the item (stable across state changes). */
@@ -87,7 +91,13 @@ export interface IntakeContext {
 export type IntakeRefusal =
   | { kind: "too_many_images"; max: number; dropped: number }
   | { kind: "too_many_files"; max: number; dropped: number }
-  | { kind: "too_large"; name: string; limitMb: number };
+  | { kind: "too_large"; name: string; limitMb: number }
+  /**
+   * Images of the batch the browser could not decode (`heic` when any was a HEIC photo). Their
+   * tiles say so too, but only as a hint, which a touch screen never shows: this is the words a
+   * phone gets. Said once per batch, when the first one fails.
+   */
+  | { kind: "unreadable"; heic: boolean };
 
 /** The parts of a message the tray contributes, in the shapes the task and steer routes take. */
 export type ImagePart = { uploadId: string } | { imageUrl: string };
@@ -108,6 +118,8 @@ export interface TrayPorts {
   /** Releases an object URL the tray made (a thumbnail, a lightbox picture). */
   revoke(url: string): void;
   readDataUrl(blob: Blob): Promise<string>;
+  /** Waits before the next try of an upload whose `attempt`-th try lost its connection; rejects when `signal` aborts. */
+  waitToRetry(attempt: number, signal: AbortSignal): Promise<void>;
 }
 
 function readDataUrl(blob: Blob): Promise<string> {
@@ -128,6 +140,7 @@ const BROWSER_PORTS: TrayPorts = {
     if (url.startsWith("blob:")) URL.revokeObjectURL(url);
   },
   readDataUrl,
+  waitToRetry,
 };
 
 /** Approximate decoded size of a base64 data URL (a restored file's tile; display only). */
@@ -238,7 +251,13 @@ export class AttachmentTray {
     }));
     this.#images = [...this.#images, ...added];
     this.#emit();
-    added.forEach((item, i) => void this.#prepareThenUpload(item.id, taken[i]!));
+    let said = false;
+    const unreadable = (heic: boolean) => {
+      if (said) return;
+      said = true;
+      ctx.refuse({ kind: "unreadable", heic });
+    };
+    added.forEach((item, i) => void this.#prepareThenUpload(item.id, taken[i]!, unreadable));
   }
 
   /**
@@ -380,12 +399,20 @@ export class AttachmentTray {
     }
   }
 
-  async #prepareThenUpload(id: string, source: File): Promise<void> {
+  async #prepareThenUpload(
+    id: string,
+    source: File,
+    unreadable?: (heic: boolean) => void,
+  ): Promise<void> {
     let prepared: PreparedImage;
     try {
       prepared = await this.ports.prepare(source);
-    } catch {
-      if (this.#find(id)) this.#patch(id, { state: "error", error: { reason: "unreadable" } });
+    } catch (err) {
+      const heic = err instanceof UnreadableImage && err.heif;
+      if (this.#find(id)) {
+        this.#patch(id, { state: "error", error: { reason: heic ? "heic" : "unreadable" } });
+        unreadable?.(heic);
+      }
       return;
     }
     if (!this.#find(id)) {
@@ -409,14 +436,38 @@ export class AttachmentTray {
     if (!item || item.blob === null) return;
     const abort = new AbortController();
     this.#aborts.set(id, abort);
+    try {
+      for (let attempt = 1; ; attempt++) {
+        const outcome = await this.#try(id, item, abort.signal);
+        if (outcome !== "lost") return;
+        if (attempt >= UPLOAD_ATTEMPTS) {
+          this.#patch(id, { state: "error", error: { reason: "network" } });
+          return;
+        }
+        // Still uploading as far as the tile is concerned: it starts over from the first byte.
+        this.#patch(id, { progress: 0 });
+        try {
+          await this.ports.waitToRetry(attempt, abort.signal);
+        } catch {
+          return; // removed while it waited
+        }
+        if (!this.#find(id)) return;
+      }
+    } finally {
+      if (this.#aborts.get(id) === abort) this.#aborts.delete(id);
+    }
+  }
+
+  /** One try of an upload: settles the item, or says the connection was lost (`lost`). */
+  async #try(id: string, item: TrayItem, signal: AbortSignal): Promise<"settled" | "lost"> {
     let shown = 0;
     try {
       const { uploadId } = await this.ports.stage(
-        item.blob,
+        item.blob!,
         {
           kind: item.kind,
           name: item.name,
-          type: item.kind === "image" ? item.blob.type : item.type,
+          type: item.kind === "image" ? item.blob!.type : item.type,
         },
         item.server,
         (fraction) => {
@@ -425,20 +476,21 @@ export class AttachmentTray {
             this.#patch(id, { progress: fraction });
           }
         },
-        abort.signal,
+        signal,
       );
       if (!this.#find(id)) {
         // Removed while it uploaded: the server holds a copy nothing will name.
         this.ports.unstage(uploadId, item.server);
-        return;
+        return "settled";
       }
       this.#patch(id, {
         state: "ready",
         progress: 1,
         upload: { server: item.server, uploadId },
       });
+      return "settled";
     } catch (err) {
-      if (!this.#find(id) || abort.signal.aborted) return;
+      if (!this.#find(id) || signal.aborted) return "settled";
       if (
         err instanceof StageError &&
         (err.kind === "unsupported" || err.code === "too_many_uploads")
@@ -447,17 +499,17 @@ export class AttachmentTray {
         // left in closed tabs wait out their day there): the bytes go inline with the message,
         // as they always did — a normalized image is small enough for that.
         this.#patch(id, { state: "ready", progress: 1 });
-        return;
+        return "settled";
       }
-      const error =
-        err instanceof StageError && err.kind === "refused"
-          ? err.code === "image_too_large" || err.code === "file_too_large"
-            ? { reason: "too_large" as const, message: err.message }
-            : { reason: "refused" as const, message: err.message }
-          : { reason: "network" as const };
-      this.#patch(id, { state: "error", error });
-    } finally {
-      if (this.#aborts.get(id) === abort) this.#aborts.delete(id);
+      if (err instanceof StageError && err.kind === "refused") {
+        const tooLarge = err.code === "image_too_large" || err.code === "file_too_large";
+        this.#patch(id, {
+          state: "error",
+          error: { reason: tooLarge ? "too_large" : "refused", message: err.message },
+        });
+        return "settled";
+      }
+      return "lost";
     }
   }
 

@@ -12,6 +12,7 @@ import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanis
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "@prismshadow/penguin-library-project/max-output-tokens-migration";
+import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "@prismshadow/penguin-library-project/penguin-go-off-peak-migration";
 import type {
   Access,
   AgentIndex,
@@ -23,7 +24,7 @@ import type {
 import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { SessionIndex, Schedules } from "@prismshadow/penguin-library-session";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
-import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
+import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
@@ -43,6 +44,8 @@ export class ProjectServiceProvider {
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
+  /** Where a destroyed Project that left files on disk is recorded. */
+  @Use() private readonly errorRecorder!: Errors;
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
   @Use() private readonly orgCache!: OrgCache;
@@ -75,6 +78,7 @@ export class ProjectServiceProvider {
       sessions: this.sessions,
       usage: this.usage,
       errors: this.errors,
+      errorRecorder: this.errorRecorder,
       schedules: this.schedules,
       orgCache: this.orgCache,
       projectConfig: this.projectConfig,
@@ -87,6 +91,8 @@ export class ProjectServiceProvider {
           recordMigrated(this.dataMigrations, projectId, at);
           // Its rows are seeded with the output limits already: nothing for that migration.
           this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
+          // Not connected to Penguin Go yet: connecting stores the platform's schedules.
+          this.dataMigrations.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, at);
         },
       },
       pluginModules: this.pluginModules,
