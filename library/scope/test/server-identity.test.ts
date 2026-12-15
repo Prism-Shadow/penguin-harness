@@ -157,7 +157,7 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
       expect(repo.unlink(rootId, "project", s)?.deletedAt).not.toBeNull();
     }
     for (const s of slugs) {
-      expect(repo.tombstonedIds("project", s)).toEqual([ids.get(s)!]);
+      expect(repo.tombstonedIds(rootId, "project", s)).toEqual([ids.get(s)!]);
     }
 
     const deep = Array.from({ length: 40 }, (_, i) => ({ kind: "dir", id: `d${i}` }));
@@ -198,18 +198,22 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
     }
     expect(repo.unlink(p1.id, "agent", "shared")).toBeNull();
     expect(repo.unlink(childA.id, "session", "s1")).toBeNull();
-    expect(repo.tombstonedIds("project", "p1")).toEqual([p1.id]);
-    expect(repo.tombstonedIds("agent", "shared")).toEqual([]);
+    expect(repo.tombstonedIds(rootId, "project", "p1")).toEqual([p1.id]);
+    expect(repo.tombstonedIds(p1.id, "agent", "shared")).toEqual([]);
 
     // Unrelated same-named child stays live; recreating the old slug yields a distinct live inode.
     expect(repo.path(childB.id)).toEqual(c(["project", "p2"], ["agent", "shared"]));
     expect(repo.subtreeIds(p2.id)).toEqual([p2.id, childB.id]);
 
+    expect(repo.unlink(p2.id, "agent", "shared")?.id).toBe(childB.id);
+    expect(repo.tombstonedIds(p2.id, "agent", "shared")).toEqual([childB.id]);
+    expect(repo.tombstonedIds(p1.id, "agent", "shared")).toEqual([]);
+
     const p1New = repo.ensure(c(["project", "p1"]));
     expect(p1New.id).not.toBe(p1.id);
     expect(repo.path(p1New.id)).toEqual(c(["project", "p1"]));
-    expect(repo.tombstonedIds("project", "p1")).toEqual([p1.id]);
+    expect(repo.tombstonedIds(rootId, "project", "p1")).toEqual([p1.id]);
     expect(repo.unlink(rootId, "project", "p1")?.deletedAt).not.toBeNull();
-    expect(repo.tombstonedIds("project", "p1")).toEqual([p1.id, p1New.id]);
+    expect(repo.tombstonedIds(rootId, "project", "p1")).toEqual([p1.id, p1New.id]);
   });
 });

@@ -30,4 +30,4 @@ An in-memory dcache drifts across hot swaps and concurrent transactions, risking
 
 > Unlinking the last live entry moves only that entry into `scope_trash` (keyed by `target_id`), leaving descendant dentries and inodes intact while `deleted_at` stays on the trashed inode.
 
-Live queries (`walk`, `path`, `subtreeIds`) and `unlink` verify live-root ancestry so detached subtrees are unreachable and immutable via stale IDs; `tombstonedIds` reads deletion records without resurrecting unlinked slugs.
+Live queries (`walk`, `path`, `subtreeIds`) and `unlink` verify live-root ancestry so detached subtrees are unreachable and immutable via stale IDs; `tombstonedIds` matches the former parent ID, kind and slug so deletions under different parents stay separate.
