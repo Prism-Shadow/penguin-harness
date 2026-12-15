@@ -32,15 +32,16 @@ export class ProjectsRepo implements Projects {
 
   /**
    * COMPAT(0.3.0): Backfill pre-Scope 0.2.x `projects` rows that have neither a live Scope
-   * binding nor an existing tombstone. Tombstoned slugs are skipped so Scope `unlink` is never
-   * resurrected across restarts or reloads.
+   * binding nor a tombstone under the root. A deletion under another parent must not block
+   * backfill of a root project with the same slug.
    * Removal owner: L1 and Scope.
    */
   setup(): void {
+    const rootId = this.scopeNodes.root().id;
     for (const row of this.listAll()) {
       if (
         this.scopeNodes.walk([{ kind: "project", id: row.projectId }]) === null &&
-        this.scopeNodes.tombstonedIds("project", row.projectId).length === 0
+        this.scopeNodes.tombstonedIds(rootId, "project", row.projectId).length === 0
       ) {
         this.scopeNodes.ensure([{ kind: "project", id: row.projectId }]);
       }
