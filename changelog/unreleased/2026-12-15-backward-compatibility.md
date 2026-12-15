@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** feature
 - **Scope:** `web`, `cli`, `server`, `library/plugin`
+- **PR:** [#2257](https://github.com/Prism-Shadow/penguin-harness/pull/2257)
 
 [中文版](2026-12-15-backward-compatibility.zh.md)
 
