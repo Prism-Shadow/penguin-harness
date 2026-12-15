@@ -164,6 +164,11 @@ Settings › Backup & move's backup of the whole data root, contributed by the p
 | POST | `/api/admin/backup/reveal` | Shows the last backup's file (`{target: "backup"}`) or a data root a restore moved aside (`{target: "aside", name}`) in the file manager; the desktop app's own window only |
 | GET | `/api/admin/backup/download` | The last finished backup's file |
 | POST | `/api/admin/backup/first-run/dismiss` | No admin is offered the first-run notice again; kept in the server's settings. Answers the status |
+| GET | `/api/admin/backup/schedule` | Automatic backups: the settings (`{enabled, folder, every: "daily" \| "weekly", at: "HH:MM", keep, secrets}`, never the key), the last run, the last success, the failures in a row, the next run, whether one runs now, and whether the page suggests turning them on |
+| PUT | `/api/admin/backup/schedule` | Saves the settings, with `passphrase` when the secrets are turned on (it makes a new key pair; left out, the key stays). `400` for a folder that is not absolute or not there, a time that is not `HH:MM`, `keep` outside 1–100, or the secrets without a passphrase (`passphrase_required`). Answers the status |
+| POST | `/api/admin/backup/schedule/suggestion/dismiss` | The page no longer suggests turning automatic backups on. Answers the status |
+
+Every change of automatic backups (a save, a run starting or ending) reaches each admin as a `backup_schedule` event on the user channel, carrying the same status. Each backup's `backup.json` names what made it (`trigger`: `manual` or `schedule`), and retention deletes only this install's `schedule` ones.
 
 ## After a Restore (admin only)
 

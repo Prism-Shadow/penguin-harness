@@ -164,6 +164,11 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 | POST | `/api/admin/backup/reveal` | 在文件管理器中显示上一次备份的文件（`{target: "backup"}`）或恢复挪开保留的数据根（`{target: "aside", name}`）；仅限桌面应用自身的窗口 |
 | GET | `/api/admin/backup/download` | 下载上一次完成的备份文件 |
 | POST | `/api/admin/backup/first-run/dismiss` | 不再向任何管理员显示首次启动提示，记录在服务端设置中。返回状态 |
+| GET | `/api/admin/backup/schedule` | 自动备份：设置（`{enabled, folder, every: "daily" \| "weekly", at: "HH:MM", keep, secrets}`，从不含密钥）、上一次运行、上一次成功、连续失败次数、下一次时间、是否正在进行，以及页面是否提示开启 |
+| PUT | `/api/admin/backup/schedule` | 保存设置；开启密钥时附 `passphrase`（生成一对新的密钥；省略则沿用现有密钥）。文件夹不是绝对路径或不存在、时刻不是 `HH:MM`、`keep` 不在 1–100 之间，或开启密钥却没有口令（`passphrase_required`）时为 `400`。返回状态 |
+| POST | `/api/admin/backup/schedule/suggestion/dismiss` | 页面不再提示开启自动备份。返回状态 |
+
+自动备份的每次变化（保存、开始或结束一次运行）都以 `backup_schedule` 事件经用户通道发给每位管理员，携带同样的状态。每份备份的 `backup.json` 记录它由什么产生（`trigger`：`manual` 或 `schedule`），保留策略只删除本安装的 `schedule` 备份。
 
 ## 恢复之后（仅管理员）
 
