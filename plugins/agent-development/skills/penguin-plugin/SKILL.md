@@ -1,19 +1,20 @@
 ---
 name: penguin-plugin
-description: Use for PenguinHarness plugins and workbenches — what a plugin package is and how to build, test, share and submit one, and the workbenches (the tabs and pages beside the chat, with server code behind them) an Agent keeps in its Agent State — building one, changing it, showing it as the whole app, restoring an earlier version, and removing it when the user wants the custom UI gone.
-version: 2026.11.26.2
+description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
+version: 2026.12.09.2
 ---
 
 # Penguin Plugins
 
-Inside PenguinHarness an Agent can hold *workbenches*: small plugin packages in its own Agent State, written in TypeScript, that the server boots as module trees, shows as tabs beside the chat, reloads on every file change, and versions so any edit can be undone. This is the same module mechanism the server itself is built from — manifests as data, everything checked before any code runs — so a workbench that does not type-check, that was written against an interface version this server no longer fits, or whose manifests do not hold together fails to load with the problem named, while the previous version keeps serving.
+Inside PenguinHarness an app is a *plugin package with a workbench*: an npm package whose `workbenches/<id>/` holds a small module tree written in TypeScript, pages under `ui/` and a handler behind them. Installed on an Agent, the workbench is copied into that Agent's State, where the server boots it as a module tree, shows it as a tab beside the chat and as a tile on the App Center, reloads it on every change, and versions it so any change can be undone. This is the same module mechanism the server itself is built from — manifests as data, everything checked before any code runs — so a workbench that does not type-check, that was written against an interface version this server no longer fits, or whose manifests do not hold together fails to load with the problem named, while the previous version keeps serving.
 
-A workbench is a plugin of the server's own kind, which is where this skill's name comes from; the same skill covers standalone plugin packages — how to design, test and share one. A workbench is not a program that reaches an agent from outside, so it takes neither of the penguin-sdk skill's two ways, and that skill's question does not apply to it.
+The package is the source and the Agent's copy is its installation: you edit the package, and one run of the check helper brings the edit onto the Agent. A workbench can also live in one Agent's State alone, with no package, when the user asks for only that (*Just a workbench on one Agent*). The same skill covers plugin packages of every other kind — Skills, hooks, MCP servers, server modules — and how to test and share one. A workbench is not a program that reaches an agent from outside, so it takes neither of the penguin-sdk skill's two ways, and that skill's question does not apply to it.
 
 ## References
 
 - [Before you start](#before-you-start)
-  - [Build a new Agent and its workbench](#build-a-new-agent-and-its-workbench)
+  - [Build an app: a plugin package with a workbench](#build-an-app-a-plugin-package-with-a-workbench)
+  - [Just a workbench on one Agent](#just-a-workbench-on-one-agent)
   - [Background jobs: launch, poll, persist](#background-jobs-launch-poll-persist)
   - [Follow the Agent live (AMSP)](#follow-the-agent-live-amsp)
 - [Design a plugin](#design-a-plugin)
@@ -42,22 +43,40 @@ A workbench is a plugin of the server's own kind, which is where this skill's na
 
 ## Before you start
 
-If the user's message only invokes this skill (e.g. "use penguin-plugin skill") without saying what the workbench is for, ask the user what they want it to do. Once the request is concrete, do **not** ask follow-up questions: build it end to end and list the assumptions you made in your final reply. A request to undo, revert or remove the UI is the exception: work out which of the four in *Undoing, reverting, removing* is meant first.
+If the user's message only invokes this skill (e.g. "use penguin-plugin skill") without saying what the app is for, ask the user what they want it to do. Once the request is concrete, do **not** ask follow-up questions: build it end to end and list the assumptions you made in your final reply. Unless the user asks for something else, an app, tool or UI inside PenguinHarness is built as the next section says: a plugin package with a workbench, installed on the Agent the request names (the current Agent when it names none), its App Center tile on. A request for just a workbench on one Agent, or for no App Center tile, is honoured as asked. A request to undo, revert or remove the UI is the exception to building at once: work out which of the four in *Undoing, reverting, removing* is meant first.
 
-### Build a new Agent and its workbench
+### Build an app: a plugin package with a workbench
 
-For an app inside PenguinHarness, use this skill with `agent-initialization`. The Plugin host already runs the Agent; do not ask the user to choose SDK/API architecture or enable Agent API keys. If the request says **new Agent**, create that target first and put all workbench files in **its** directory, not the Builder's. Keep the resolved target path for the whole task.
+For an app inside PenguinHarness, the Plugin host already runs the Agent; do not ask the user to choose SDK/API architecture or enable Agent API keys. The target is the Agent the request names, else the current one (the Environment's Agent ID). If the request says **new Agent**, create it first with `agent-initialization`: list existing agent ids, choose an unused id (letters, digits and underscores), and write its role. Give a contract reviewer domain instructions, not app-building skills. Inherit the current runtime unless the user specified another. Keep the resolved target id for the whole task.
 
-1. Read the Environment's App Data Dir and Agent ID; use `agent-initialization` to create the requested target. List existing agent ids, choose an unused id (letters, digits and underscores), and write its role. Give a contract reviewer domain instructions, not app-building skills. Inherit the current runtime unless the user specified another.
-2. Under `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, write the three-file scaffold below. Every visible app needs a `WebModule.sessionTabs` contribution.
-3. **Activate and check the target**, including a new Agent nobody has opened yet:
+1. **Write the package** in the Workspace, at `<Workspace>/<name>/`, where `<name>` is the plugin's name and its npm `name`, unscoped (letters, digits, `-` and `_`, and not the name of a plugin that ships with PenguinHarness): `package.json`, `tsconfig.json`, `src/index.ts`, `icon.svg` and `workbenches/<workbench_id>/` with the three-file scaffold (*Layout*, *The manifest and the handler*). Every visible app needs a `WebModule.sessionTabs` contribution. Keep only source under `workbenches/<id>/`: no `state.json`, dot files or `node_modules`, which the library refuses.
+2. **Build it**: `penguin plugin build <Workspace>/<name>`. It writes `ifaces.json` with this PenguinHarness's own generator, needing neither npm nor the network, and prints what the package carries; a warning names a part the library will not install, and why.
+3. **Put it on the server**: `penguin plugin link <Workspace>/<name>`. The directory stays where it is and the server's library reads it in place, so moving or deleting it takes the plugin out of the library (installed copies keep running). A server without npm (the desktop app, unless Node.js is installed) cannot link: `penguin plugin install <Workspace>/<name>` uploads a copy instead.
+4. **Install it on the target**: `penguin agent plugin add <name> --agent-id <target_agent_id>` copies each workbench into `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, which the server loads, versions and puts on the App Center. The copy's `.plugin.json` records the package's npm `version` it came from.
+5. **Check it**, and after **every** edit of the package sync and check it again with one command, which repeats steps 2 to 4 as needed:
+   ```bash
+   node "<this skill directory>/scripts/check.mjs" --sync <Workspace>/<name> <target_agent_id>
+   ```
+   It builds the package; leaves a link as it is, re-uploads an uploaded copy at the same version, or, the first time, links or uploads it; installs it on the Agent again, which rewrites the Agent's copy; and prints each workbench's load result and App Center tile. Success means exit 0 — `error: null`, your tab present, no hints, and the tile there unless the manifest turns it off — not merely files on disk. The helper uses only this Session's injected server URL/token/Project and `penguin`, registers Agents created through file tools, and bypasses shell HTTP proxies. Never print tokens, scan ports, read project credentials, or use another running Penguin instance. If the injected variables are unavailable, ask the user to open the target Agent's new conversation once. An edit needs no new version; raise the workbench's `penguin.version` when you hand a change over, which is how other Agents' copies learn they are behind, and the npm `version` when you share the package.
+6. Read the installed copy's `.harness/plugin.d.ts` for exact host types and `.build/status.json` for compiler feedback. `.harness/README.md` is the running server's contract. Fix named diagnostics in the package, never in the installed copy, which the next sync overwrites, then sync again.
+7. Exercise a real request through your handler, wait for a terminal result, and inspect the returned answer or downloaded report. For HTTP tests use the injected URL with `curl --noproxy '*'`, bearer token only in the header. Check malformed input and empty/loading/failed states too. A compiler pass is not an end-to-end test. If browser automation is unavailable, report that limitation; finish the HTTP and script-syntax checks and state that the visual check remains unverified. Do not launch a separate system browser or install a DOM/browser test environment for a one-off workbench.
+8. Hand off with the App Center tile: name it by its title, say it is on the App Center (**Apps** in the sidebar, `/apps`), and give the full page it opens (`/app/<project>/<target_agent_id>/<workbench_id>`). Mention the tab beside the target Agent's chat (`/agents/<target_agent_id>`, New chat), which works before the user sends a message, and that the package is in `<Workspace>/<name>/` and on the Plugins page.
+
+If `penguin plugin build` says this PenguinHarness carries no generator (a harness pushed to a machine as one file), build the package with its own toolchain instead, which needs npm and the network: `npm install --no-save @prismshadow/penguin-core typescript`, then `npx penguin-kit build --project tsconfig.json --out ifaces.json`.
+
+### Just a workbench on one Agent
+
+When the user asks for a workbench on one Agent only — no plugin, nothing on the Plugins page — write it straight into that Agent's State, where the folder itself is the source:
+
+1. Under `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, write the three-file scaffold below.
+2. Check it, and again after every edit; the server reloads the folder on every change by itself:
    ```bash
    node "<this skill directory>/scripts/check.mjs" <target_agent_id> <workbench_id>
    ```
-   The helper uses only this Session's injected server URL/token/Project and registers Agents created through file tools, then starts the target watcher. It bypasses shell HTTP proxies. Never print tokens, scan ports, read project credentials, or use another running Penguin instance. If the injected variables are unavailable, ask the user to open the target Agent's new conversation once.
-4. Read the target's `.harness/plugin.d.ts` for exact host types and `.build/status.json` for compiler feedback. `.harness/README.md` is the running server's contract. Fix named diagnostics; re-run the helper after edits. Success means `error: null`, your contributed tab present and no hints, not merely an HTML file on disk.
-5. Exercise a real request through your handler, wait for a terminal result, and inspect the returned answer or downloaded report. For HTTP tests use the injected URL with `curl --noproxy '*'`, bearer token only in the header. Check malformed input and empty/loading/failed states too. A compiler pass is not an end-to-end test. If browser automation is unavailable, report that limitation; finish the HTTP and script-syntax checks and state that the visual check remains unverified. Do not launch a separate system browser or install a DOM/browser test environment for a one-off workbench.
-6. Hand off through **Agents → target Agent → New chat → the named workbench tab**. The workbench works in a new conversation before the user sends a chat message. Include the target Agent's link (`/agents/<target_agent_id>`) and tab name. Full-page mode is optional.
+   The helper's rules are those of step 5 above, and so is success, without the tile check.
+3. Hand off through its App Center tile, or **Agents → target Agent → New chat → the named workbench tab** (`/agents/<target_agent_id>`).
+
+Such a workbench has no `server` or `machine` data level (*A workbench's folders*) and nothing to share until it is wrapped in a package.
 
 ### Background jobs: launch, poll, persist
 
@@ -153,32 +172,56 @@ To see what a page will see, start a turn through your handler and run `node "<t
 
 ### Layout
 
-Layout, under `<App Data Dir>/agents/<agent_id>/agent_state/workbenches/<workbench_id>/` (inside the Agent State):
+A **plugin package** is an npm package. For an app it carries a card and one workbench:
 
 ```
-package.json    "type": "module" and "penguin": { "modules": [ …manifests ] } — no dependency to install
+package.json            npm's own fields only: "name", "version", "description", "type": "module", "files": ["icon.svg", "workbenches", "ifaces.json"] (plus "skills" or "hooks" when it carries them)
+tsconfig.json           what the build compiles: { "compilerOptions": { "target": "ES2022", "module": "NodeNext", "strict": true, "noEmit": true }, "include": ["src"] }
+src/index.ts            @Component({ contributes: { "PluginLibraryModule.cards": […], "PluginLibraryModule.workbenches": […], … } }) and export default { modules: […] } satisfies Plugin
+ifaces.json             written by penguin plugin build; what the server reads without running the package
+icon.svg                the plugin's icon (plain SVG, ≤ 64 KiB)
+workbenches/<id>/       one workbench's source, laid out as below, with a YYYY.MM.DD.N penguin.version in its own package.json
+skills/<name>/SKILL.md  optional Skills, each with its own YYYY.MM.DD.N version
+hooks/*.mjs             optional hook scripts
+test/*.test.ts          optional unit and e2e tests (see Test a plugin)
+```
+
+`src/index.ts` of an app:
+
+```ts
+import { Component } from "@prismshadow/penguin-core/plugin";
+import type { Plugin } from "@prismshadow/penguin-core/plugin";
+
+@Component({
+  contributes: {
+    "PluginLibraryModule.cards": [
+      { id: "tickets.card", title: "Tickets", titleZh: "工单", shortDescription: "Answer support tickets.", shortDescriptionZh: "处理支持工单。", category: "utilities", icon: "icon.svg" },
+    ],
+    "PluginLibraryModule.workbenches": [
+      { id: "tickets.workbench.tickets", name: "tickets", path: "workbenches/tickets" },
+    ],
+  },
+})
+export class TicketsPlugin {}
+
+export default { modules: [TicketsPlugin] } satisfies Plugin;
+```
+
+The build reads the decorator's literal without running it, so the package needs no `node_modules` and the import may stay unresolved; write every value under `contributes` out in full (no constants, spreads or shorthand).
+
+A **workbench's folder** is `workbenches/<id>/` in the package, and the installed copy the server runs is `<App Data Dir>/agents/<agent_id>/agent_state/workbenches/<id>/` (inside the Agent State); a workbench made in place is only the latter:
+
+```
+package.json    "type": "module" and "penguin": { "version": "YYYY.MM.DD.N", "modules": [ …manifests ] } — no dependency to install
 index.ts        default export { modules: { <Name>: { create(ctx) } } } satisfies WorkbenchPackage — TypeScript only
 ui/             the workbench's pages and their assets, plain JS or TSX (see Pages in TSX); which of them are tabs is what the manifest contributes; ui/icon.svg is its App Center icon when the manifest names it
-state.json      the workbench's own document, kept by the server across reloads and rollbacks
-.harness/       the server's: the types this workbench was written against (plugin.d.ts) and their interface table — read plugin.d.ts, never edit it; ui/ holds the types TSX pages compile against
-.build/         the server's: emitted JavaScript per revision (<revision>/ui/ for TSX pages), and status.json — the result of the last load; read it, never edit it
+state.json      installed copy only: the workbench's own document, kept by the server across reloads, rollbacks and syncs
+.harness/       installed copy only, the server's: the types this workbench was written against (plugin.d.ts) and their interface table — read plugin.d.ts, never edit it; ui/ holds the types TSX pages compile against
+.build/         installed copy only, the server's: emitted JavaScript per revision (<revision>/ui/ for TSX pages), and status.json — the result of the last load; read it, never edit it
+.plugin.json    installed copy only: the install's receipt, naming the plugin that owns the copy
 ```
 
-The versions are kept beside the Agent State, not in it: `<App Data Dir>/agents/<agent_id>/agent_state.git/` is a bare git repository, the server's record of workbench versions, created at the first successful load; `agent_state/` itself holds no git files. Each successful load that changed a workbench's source commits that folder as `workbenches/<id>/`, and nothing else: not its `state.json`, `.harness/`, `.build/`, `.plugin.json` or `node_modules/`, and none of the rest of the Agent State. A workbench's revision is git's tree id of its folder. Never delete or rewrite `agent_state.git`, and do not commit to it (the server writes it without an index). Use git on it only to read — `log`, `show` — and to write one version's files back into `agent_state/` with a path-limited `checkout` (see *Undoing, reverting, removing*).
-
-A **standalone plugin package** (shared through npm, the plugin index or `penguin plugin link`) wraps Skills, a hook package, MCP servers, workbenches or server modules into a normal npm package:
-
-```
-package.json            npm's own fields only ("name", "version", "description", "files", "scripts": { "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json", "test": "vitest run" })
-tsconfig.json           what the build compiles (src/)
-src/index.ts            @Component({ contributes: { "PluginLibraryModule.cards": […], "PluginLibraryModule.skills": […], … } }) and export default { modules: […] } satisfies Plugin
-ifaces.json             generated by penguin-gen-ifaces; what the server reads without running the package
-icon.svg                the plugin's icon (plain SVG, ≤ 64 KiB)
-skills/<name>/SKILL.md  contributed Skills, each with its own YYYY.MM.DD.N version
-hooks/*.mjs             optional hook scripts
-workbenches/<id>/       optional workbench directories (same layout as above, with a YYYY.MM.DD.N penguin.version in the workbench's own package.json)
-test/*.test.ts          unit and e2e tests (see Test a plugin)
-```
+The versions are kept beside the Agent State, not in it: `<App Data Dir>/agents/<agent_id>/agent_state.git/` is a bare git repository, the server's record of workbench versions, created at the first successful load; `agent_state/` itself holds no git files. Each successful load that changed a workbench's source commits that folder as `workbenches/<id>/`, and nothing else: not its `state.json`, `.harness/`, `.build/`, `.plugin.json` or `node_modules/`, and none of the rest of the Agent State. So every sync that changed a plugin's workbench is a version of it. A workbench's revision is git's tree id of its folder. Never delete or rewrite `agent_state.git`, and do not commit to it (the server writes it without an index). Use git on it only to read — `log`, `show` — and to write one version's files back with a path-limited `checkout` (see *Undoing, reverting, removing*).
 
 ### The manifest and the handler
 
@@ -281,11 +324,11 @@ successful TypeScript load alone is not UI/UX validation.
 
 ### TypeScript, checked by the server
 
-There is no build step to run, no `tsconfig.json` to write and nothing to `npm install`: the server builds one program from `index.ts` (and the `.ts` files it imports, with `.js` in the import specifier as NodeNext asks) under options it fixes itself — `strict` among them — refuses the load on any diagnostic, reporting file, line and reason, and otherwise emits into `.build/<revision>/` and imports that. `satisfies WorkbenchPackage` is what types `use.host` and `req`; without it `strict` refuses the untyped parameters. A folder holding `index.js` or `index.mjs` instead is refused outright. When `ui/` holds a `.tsx` file, the pages are a second program, checked and emitted the same way (*Pages in TSX*); a diagnostic in either refuses the whole load. Pages in plain JS are served as written and never checked.
+A workbench's code has no build step of yours, no `tsconfig.json` (the package's covers `src/` only) and nothing to `npm install`: the server builds one program from `index.ts` (and the `.ts` files it imports, with `.js` in the import specifier as NodeNext asks) under options it fixes itself — `strict` among them — refuses the load on any diagnostic, reporting file, line and reason, and otherwise emits into `.build/<revision>/` and imports that. `satisfies WorkbenchPackage` is what types `use.host` and `req`; without it `strict` refuses the untyped parameters. A folder holding `index.js` or `index.mjs` instead is refused outright. When `ui/` holds a `.tsx` file, the pages are a second program, checked and emitted the same way (*Pages in TSX*); a diagnostic in either refuses the whole load. Pages in plain JS are served as written and never checked.
 
 ### Types come from the harness that runs you
 
-One machine can run several harnesses — a release, a checkout, a platform someone pushed with interfaces of its own — and none of them is a version on npm, so `@prismshadow/penguin-server/plugin` is not a package here: the first time the server loads the folder it writes `.harness/plugin.d.ts`, rendered from ITS OWN interface table, and that is what the import resolves to. Create `package.json` and a minimal `index.ts`, let the server load it once, then read `.harness/plugin.d.ts` for the exact `WorkbenchHost` this harness offers. The server then leaves `.harness/` alone: it is the record of what the workbench was written against, and a later generation of the platform is COMPARED with it, by the TypeScript compiler, both for what the workbench requires and what it provides — a host method you rely on that has since gone is a load error naming it, not a failure on the first call. To move a workbench onto the harness that runs it now, delete `.harness/` and fix what the compiler then reports.
+One machine can run several harnesses — a release, a checkout, a platform someone pushed with interfaces of its own — and none of them is a version on npm, so `@prismshadow/penguin-server/plugin` is not a package here: the first time the server loads the folder it writes `.harness/plugin.d.ts`, rendered from ITS OWN interface table, and that is what the import resolves to. Create `package.json` and a minimal `index.ts`, let the server load it once, then read `.harness/plugin.d.ts` for the exact `WorkbenchHost` this harness offers. The server then leaves `.harness/` alone: it is the record of what the workbench was written against, and a later generation of the platform is COMPARED with it, by the TypeScript compiler, both for what the workbench requires and what it provides — a host method you rely on that has since gone is a load error naming it, not a failure on the first call. To move a workbench onto the harness that runs it now, delete `.harness/` and fix what the compiler then reports. In a copy installed from a plugin, every install deletes `.harness/` and the server writes it again, so a synced copy is always checked against the harness that runs it: read the installed copy's `.harness/plugin.d.ts`, and never put a `.harness/` in the package.
 
 ### Pages in TSX
 
@@ -398,12 +441,16 @@ HTTP, all under `/api/projects/:projectId/agents/:agentId/workbenches` (Project 
 
 ### Undoing, reverting, removing
 
-When the user asks to undo the UI, revert it, clean it up or get the chat page back the way it was, they are asking you to TAKE SOMETHING AWAY — never to build something. Do not answer such a request by adding a feature (a reset button, an undo stack, a new route). Work out which of the four below they mean; if it is not obvious from what they said, ask in one line before touching anything. Everything about a workbench is files in your own Agent State, so each of these is a change to files, made by you or by the user in the app — list `agent_state/workbenches/` first to see what exists. The server notices within a moment and the user's tabs follow without a refresh.
+When the user asks to undo the UI, revert it, clean it up or get the chat page back the way it was, they are asking you to TAKE SOMETHING AWAY — never to build something. Do not answer such a request by adding a feature (a reset button, an undo stack, a new route). Work out which of the four below they mean; if it is not obvious from what they said, ask in one line before touching anything. List the Agent's `agent_state/workbenches/` first to see what exists: a folder with a `.plugin.json` is a plugin's installed copy (its `plugin` names the package), and for it the package is the source — you change the package and sync (*Build an app*). A folder without one is a workbench made in place, and the folder is its source. Either way the server notices within a moment and the user's tabs follow without a refresh.
 
-1. *"Get rid of it" / "back to before there was any custom UI" / 回到没定义 UI 的状态* — remove the workbench entirely: delete its folder `agent_state/workbenches/<id>/`. The tabs disappear and nothing else of the Agent is touched; its data (`state.json`) goes with the folder for good. Say so in one line first, and never delete a workbench you were not asked to remove. Leave `agent_state.git` alone: it holds the history of every workbench, not only this one. A folder deleted by hand keeps its listed history: a workbench made again under that id shows its old versions. The user's *Remove* (in the tab's bar or on the Agent settings Workbenches tab, two clicks) and `DELETE /:id` cut it, so a new one under that id starts clean.
-2. *"Undo your last change" / "it was better before"* — go back to an earlier version of the CODE. Ask the user to use *History → Restore* in the tab's bar or on the Agent settings Workbenches tab: it makes the folder exactly that version and the server reloads it; `POST /:id/rollback` with a `revision` from `GET /:id/history` does the same (see *HTTP*). With `git` installed you can also do it yourself: `git --git-dir=<App Data Dir>/agents/<agent_id>/agent_state.git log --oneline -- workbenches/<id>` lists the versions, newest first; `git --git-dir=<App Data Dir>/agents/<agent_id>/agent_state.git show <commit>:workbenches/<id>/<file>` prints one file as it was; and `git --git-dir=<App Data Dir>/agents/<agent_id>/agent_state.git --work-tree=<App Data Dir>/agents/<agent_id>/agent_state checkout <commit> -- workbenches/<id>` writes that version's files back, after which the server reloads it and records it as the newest version. Files added since that version stay, because git writes back only the files the version has: delete them yourself, or use the app's Restore, which is exact.
-3. *"Remove that tab" / "I only want the first page"* — delete its entry under `WebModule.sessionTabs` in `package.json` (and its page under `ui/` if nothing else uses it). With `"contributes": {}` the workbench keeps its server code and has no UI at all.
-4. *"Bring back the data"* — you cannot: `state.json` is never part of a version (restoring code leaves the data as it is) and it has no history of its own. Say so plainly rather than inventing a recovery.
+1. *"Get rid of it" / "back to before there was any custom UI" / 回到没定义 UI 的状态* — remove the app entirely. Say in one line first what goes and what stays, and never remove a workbench you were not asked to remove.
+   - **A plugin's app**: `penguin agent plugin rm <name> --agent-id <agent_id>` uninstalls the plugin from the Agent — its tabs and tile, and the workbench with its history, its `state.json` and its cache and runtime folders, nothing else of the Agent. The workbench's data folder (its `dataDir`, `app/data/<id>` in the Agent's folder) stays: the command prints its path, and adding the plugin again finds it. Add `--delete-data` only when the user asks for that data to go too. It takes the Project owner: if it is refused, ask the user to select **Uninstall** on the Agent's Plugins tab, whose confirmation has an unticked box that deletes the data as well. Then `penguin plugin remove <name>` takes the package off the server; a link goes and the directory stays. Leave the package directory unless the user asks you to delete it.
+   - **A workbench made in place**: delete its folder `agent_state/workbenches/<id>/`. Leave `agent_state.git` alone: it holds the history of every workbench, not only this one. A folder deleted by hand keeps its listed history: a workbench made again under that id shows its old versions. The user's *Remove* (in the tab's bar or the Agent's settings, two clicks) and `DELETE /:id` cut it, so a new one under that id starts clean.
+2. *"Undo your last change" / "it was better before"* — go back to an earlier version of the CODE. With `git` installed: `git --git-dir=<App Data Dir>/agents/<agent_id>/agent_state.git log --oneline -- workbenches/<id>` lists the versions that loaded, newest first, and `git --git-dir=<App Data Dir>/agents/<agent_id>/agent_state.git show <commit>:workbenches/<id>/<file>` prints one file as it was.
+   - **A plugin's app**: every sync that changed it is one of those versions, so they are the package's versions too. Write the chosen version's files back into the package's `workbenches/<id>/` (and delete the files it did not have), then sync. The user's *History → Restore* (in the tab's bar or the Agent's settings; `POST /:id/rollback`) restores the installed copy at once, but only the copy: the next sync brings the package's code back. So after a Restore, before you edit or sync again, copy the restored source from `agent_state/workbenches/<id>/` — everything but `state.json`, `.harness/`, `.build/` and `.plugin.json` — into the package.
+   - **A workbench made in place**: ask the user to use *History → Restore*: it makes the folder exactly that version and the server reloads it; `POST /:id/rollback` with a `revision` from `GET /:id/history` does the same (see *HTTP*). Or write the version back yourself: `git --git-dir=<App Data Dir>/agents/<agent_id>/agent_state.git --work-tree=<App Data Dir>/agents/<agent_id>/agent_state checkout <commit> -- workbenches/<id>`, after which the server reloads it and records it as the newest version. Files added since that version stay, because git writes back only the files the version has: delete them yourself, or use the app's Restore, which is exact.
+3. *"Remove that tab" / "I only want the first page"* — delete its entry under `WebModule.sessionTabs` in the workbench's `package.json` (and its page under `ui/` if nothing else uses it): in the package and then sync, or in the folder of a workbench made in place. With `"contributes": {}` the workbench keeps its server code and has no UI at all.
+4. *"Bring back the data"* — you cannot: `state.json` is never part of a version (restoring code leaves the data as it is, and so does a sync) and it has no history of its own. Say so plainly rather than inventing a recovery.
 
 One constraint follows from 4, and it is a constraint on you, not a task to go and do: the workbench's data is only ever changed through `host.setState` from its handler. Never edit or delete `state.json` by hand — not to reset a board, not to fix a record — because what you overwrite is gone for good.
 
@@ -424,21 +471,22 @@ The host takes either message only from its own frame and origin; take one only 
 
 ### The App Center
 
-The App Center (`/apps` in the sidebar) is the Project's home screen: a grid of tiles, each a workbench's icon and name, that open the workbench in a window over the grid (or full screen from the tile's menu). The user arranges the tiles and folders themselves. A workbench is on it when its `package.json` says so, beside `penguin.version` and `penguin.modules`:
+The App Center (`/apps` in the sidebar) is the Project's home screen: a grid of tiles, each a workbench's icon and name, that open the workbench in a window over the grid (or full screen from the tile's menu). The user arranges the tiles and folders themselves. Every workbench with a tab is on it unless its `package.json` says otherwise; `penguin.appCenter`, beside `penguin.version` and `penguin.modules`, says how it is shown:
 
 ```json
 "penguin": {
-  "appCenter": { "show": true, "title": "Tickets", "titleZh": "工单", "icon": "ui/icon.svg", "tab": "main" },
+  "version": "2026.11.29.1",
+  "appCenter": { "title": "Tickets", "titleZh": "工单", "icon": "ui/icon.svg", "tab": "main" },
   "modules": [ … ]
 }
 ```
 
-- `show` is required when `appCenter` is there; `false`, or no `appCenter`, keeps the workbench off the App Center.
+- `show` is optional: `false` keeps the workbench off the App Center, which is what a user who asks for no tile wants; without it, or without `appCenter`, the workbench is shown.
 - `title` and `titleZh` are optional, at most 60 characters each; without them the shortcut takes the first tab's titles, then the package name.
 - `icon` is optional: an SVG, PNG, JPEG, WebP, GIF or AVIF file under `ui/`, at most 256 KB, shown at 56 px as an image (never put into the page as markup). The server checks the file's bytes, so its extension must match what it is (`.jpg` or `.jpeg` for JPEG); an SVG must be plain (no script, animation, event handlers, links or external references). An SVG whose every paint is `currentColor` or `none` is drawn in the text colour; any other icon is drawn as itself, so a tile reads best as a filled rounded square with the glyph on it in its own colours. Without one the tile is a coloured letter.
 - `tab` is optional: the key of the tab the shortcut opens; the first tab without it.
 
-When you build a workbench for the user, set `"appCenter": { "show": true }` unless they say otherwise, so they find it again. While the server is loading your files the tile shows a building ring and does not open; a failed load leaves it marked, and its menu shows the error from `.build/status.json`. A declaration that does not hold up does not stop the load: the workbench loads, has no shortcut, and `.build/status.json` lists the fix in `hints`. The user turns the shortcut on or off with the switch on the workbench's row in Agent settings, which rewrites `penguin.appCenter.show` in this file and records a version; read the file before editing it again. The App Center lists the Agents of the server it runs on, so a workbench of an Agent on a connected machine opens from that Agent's settings instead.
+When you build an app, give it a `title`, a `titleZh` and an `icon` so its tile reads well, and leave `show` out unless the user asks for no tile. While the server is loading your files the tile shows a building ring and does not open; a failed load leaves it marked, and its menu shows the error from `.build/status.json`. A declaration that does not hold up does not stop the load: the workbench loads, has no shortcut, and `.build/status.json` lists the fix in `hints`. A tile installed from a plugin links to the plugin in the market. The user turns the shortcut on or off with the switch on the workbench's row in the Agent's settings, which rewrites `penguin.appCenter.show` in the installed copy and records a version: read that file before editing it again, and for a plugin's app carry the value into the package's workbench `package.json` before your next sync, or the sync turns it back. For an administrator the App Center also lists the apps of the Project's connected machines, each labelled with its machine; one out of reach keeps the tiles it last showed, which do not open until it answers again.
 
 ## Data and storage
 
@@ -482,12 +530,12 @@ const { mtimeMs, size } = await stat(deck);
 
 - `dataDir`: files kept for good. `cacheDir`: what can be made again, never exported. `stateDir`: runtime-only files — Unix sockets, pipes, locks — never exported. A Unix socket path holds at most 103 bytes (macOS's limit; Linux allows 108), so listen on `host.socketPath("dev.sock", level?)`, which throws naming the limit when the path would be longer. On Windows it answers a named pipe, `\\.\pipe\penguin-…-dev.sock`, which is no file on disk: `net.createServer().listen(host.socketPath(…))` works on every platform. The state folder survives a restart, so unlink a stale socket before listening.
 - **Choose the level by who shares the files.**
-  - `"agent"` (the default) is this Agent's copy of the app: `<agent>/app/{data,cache}/<id>/`. The Agent edits these files with its own file tools, even in a sandbox. The Agent export carries `dataDir` only with **With their data**, and removing the workbench removes all three folders. The user's documents go here, and nothing private goes anywhere else.
+  - `"agent"` (the default) is this Agent's copy of the app: `<agent>/app/{data,cache}/<id>/`. The Agent edits these files with its own file tools, even in a sandbox. The Agent export carries `dataDir` only with **With their data**. Removing the workbench removes all three folders; uninstalling its plugin keeps `dataDir` unless the uninstall asks to delete the data. The user's documents go here, and nothing private goes anywhere else.
   - `"server"` is every copy of the same app on this server, across its Projects and Agents: a TTS model's weights, a local language model. It lives under the data root's `app/`.
   - `"machine"` is every PenguinHarness on this computer for this OS user (the installed app and a dev instance alike): a minimal server one computer runs once. It lives under `~/.penguin/machine/`. Other OS users never share it: anything they need is a system package an administrator installs.
   - The two shared levels are never exported and never removed with a workbench; a user clears them by hand. Only an app installed from a plugin has them, since the plugin's name is what makes two copies one app; a workbench made in place gets an error and keeps to the agent level.
   - Only the handler writes the shared levels. The Agent's sandboxed commands may read them but not write them, so a download step or a long-running process for them runs from the handler: `fetch`, or a child process it spawns. Anything written there is seen by every Project's copy of the app, so store only what is the same for everyone.
-- A write in these folders reloads nothing and records no version; restoring a version or updating the plugin leaves them alone. Removing the workbench, or uninstalling its plugin, removes its agent-level folders: say so before a removal that would discard documents the user made.
+- A write in these folders reloads nothing and records no version; restoring a version or updating the plugin leaves them alone. Removing the workbench removes its agent-level folders, and so does uninstalling its plugin with its data (`--delete-data`); a plain uninstall keeps `dataDir`. Say so before a removal that would discard documents the user made.
 - Under a `workspace-write` sandbox the Agent's commands can write the agent-level folders. So the handler never follows a link the Agent may have left: `lstat` a path before reading or writing through it, and refuse a link or a path that leaves the folder. The host itself refuses a link where one of the folders belongs.
 - The handler names every path it gives the Agent. Never have the Agent work a path out from its `# Environment` block, and never put code in these folders.
 
@@ -497,7 +545,7 @@ const { mtimeMs, size } = await stat(deck);
 
 Unit tests live under `test/*.test.ts` in the plugin package and run with `vitest run` (`"test": "vitest run"` in `package.json`), without starting a server or a desktop shell.
 
-- **Declarations and shipped files.** Rebuild `ifaces.json` first (`penguin-gen-ifaces`), then check what the package declares: pass each skill directory under `skills/` to `validateSkillDir(dir)` from `@prismshadow/skills` (it validates `SKILL.md` frontmatter and body and returns `[]` on success), and pass the package directory to `readLibraryPackage(dir)` from `@prismshadow/penguin-core` to run the same checks the plugin library runs on load (version, `ifaces.json`, card fields, icon bytes, hook manifest and MCP declarations).
+- **Declarations and shipped files.** Rebuild `ifaces.json` first (`penguin plugin build`, or the package's own `build`), then check what the package declares: pass each skill directory under `skills/` to `validateSkillDir(dir)` from `@prismshadow/skills` (it validates `SKILL.md` frontmatter and body and returns `[]` on success), and pass the package directory to `readLibraryPackage(dir)` from `@prismshadow/penguin-core` to run the same checks the plugin library runs on load (version, `ifaces.json`, card fields, icon bytes, hook manifest and MCP declarations).
 - **Module logic.** Import your module functions directly and test command arguments, profile builders, parsers and failure paths with injected probes or mocked child processes so the suite runs deterministically on any host.
 
 ### E2E testing using electron
@@ -510,31 +558,32 @@ End-to-end tests drive a real PenguinHarness desktop shell over Playwright's Ele
 
 ### Integration testing using a separate penguin instance
 
-A workbench is tested against the host it runs in (the check helper above). A plugin package you are building is tested the same way every deployment will see it: loaded by a real server through the plugin prefix. Run that against a **separate instance**, never against the user's own data root:
+An app's workbench is tested against the host it runs in (the check helper above). A plugin package you are building for others is tested the same way every deployment will see it: loaded by a real server through the plugin prefix. Run that against a **separate instance**, never against the user's own data root:
 
 1. Start an isolated instance with its own data root, on a free port. Pick a path to keep using, not the user's data root and not a temporary directory — a `.data/` directory inside the repository you are building the plugin in, for example `.data/penguin-plugin` (add it to `.gitignore`). The install cache, the linked plugins and the instance's own state are worth keeping across rounds of testing, and a directory the system may clean loses them:
    ```bash
    PENGUIN_HOME=<repo>/.data/penguin-plugin penguin server --port 7365
    ```
    `PENGUIN_HOME` moves the whole data root (`~/.penguin/data` by default) — a fresh one has no Project, no agents and no server yet, so nothing of the user's is touched. The first boot prints the first-login link; `penguin auth login --server http://127.0.0.1:7365 --user-id admin` signs in and sets a password. Between test rounds, stop the server with `penguin server stop --root <repo>/.data/penguin-plugin` (or Ctrl+C the supervisor) and start it again on the same `PENGUIN_HOME`: the linked plugins and everything the instance recorded are still there.
-2. Link the package into that instance's plugin prefix — no publishing, no copying; the directory stays where you are editing it:
+2. Build the package and link it into that instance's plugin prefix — no publishing, no copying; the directory stays where you are editing it:
    ```bash
+   penguin plugin build /path/to/your-plugin
    PENGUIN_HOME=<repo>/.data/penguin-plugin penguin plugin link /path/to/your-plugin
    ```
-   The command reads the directory as a plugin package first (a `package.json`, a buildable `ifaces.json`, contributions that pass the library's checks — the same read an install goes through) and refuses in place with the reason if it is not one. A link is a symlink into `<PENGUIN_HOME>/plugins/node_modules/`; the loader follows it to the real directory, so the loaded plugin is the files you are editing. It does not run the package's install scripts; dependencies you need are yours to install in the package directory.
+   Any kind of plugin links: server modules, or Skills, hooks, MCP servers and workbenches alone. The command reads the directory as a plugin package first (a `package.json`, a built `ifaces.json`, contributions that pass the library's checks — the same read an install goes through) and refuses in place with the reason if it is not one. A link is a symlink into `<PENGUIN_HOME>/plugins/node_modules/`; the loader follows it to the real directory, so the loaded plugin is the files you are editing. It does not run the package's install scripts; dependencies you need are yours to install in the package directory.
 3. List the plugin where a Project can load it: on the Web App's **Plugins** page of that instance (install it on an agent from the library, or add it to the Project when the package carries server modules), or through `penguin plugin list --server http://127.0.0.1:7365`. A Project change re-assembles the App without a restart; the **Plugins** page row shows the version read from your directory, and a link row is marked as linked.
-4. Exercise the capability for real, then edit and reload: the Skills and hooks a package contributes install on an agent — start a chat and check the behavior; the server modules it lists load with the next App — check the row's status and the server log. After an edit, rebuild the package's `ifaces.json` if its declaration changed (`penguin-gen-ifaces` as its `build` script does), then reinstall or re-list so the copy is refreshed; the page reads the new version straight from the directory. `penguin plugin remove <name>` removes the link and its record and leaves your directory untouched.
+4. Exercise the capability for real, then edit and reload: the Skills, hooks and workbenches a package contributes install on an agent (`penguin agent plugin add <name> --agent-id <id>`) — start a chat and check the behavior; the server modules it lists load with the next App — check the row's status and the server log. After an edit, rebuild `ifaces.json` if the declaration changed (`penguin plugin build`), then add it to the agent again or re-list it so the copy is refreshed; the page reads the new version straight from the directory. `penguin plugin remove <name>` removes the link and its record and leaves your directory untouched.
 
 ## Sharing a plugin
 
-The package is the same whatever way you share it: an npm package whose `package.json` carries npm's own fields only, whose entry declares its card, Skills, hook package, MCP servers and workbenches, whose default export may list the server modules it adds, and whose build writes that declaration into `ifaces.json` — the table every reader reads instead of running the package. Build and test it (*Test a plugin* above) before sharing.
+The package is the same whatever way you share it: an npm package whose `package.json` carries npm's own fields only, whose entry declares its card, Skills, hook package, MCP servers and workbenches, whose default export may list the server modules it adds, and whose build writes that declaration into `ifaces.json` — the table every reader reads instead of running the package. Build and test it (*Test a plugin* above) before sharing. A package others build without PenguinHarness needs a build of its own: `"scripts": { "build": "penguin-kit build --project tsconfig.json --out ifaces.json" }` with `@prismshadow/penguin-core` and `typescript` in its `devDependencies`. Raise its npm `version`, and each changed workbench's `penguin.version`, before you share a change.
 
 Where plugins come from — four sources, four rules, which are also the four places a plugin you built can go:
 
 1. **The harness's own modules** are not yours to list or submit: they live in the main packages today and are being regrouped into per-function modules (the open pull request Prism-Shadow/penguin-harness#1550), and they will land in the repository's plugin library directory — they are part of PenguinHarness itself, not someone else's package. Yours is not one of these unless you are building the harness.
-2. **Built-in plugins** ship with the repository under `plugins/` — one npm package per plugin, listed by category in the built-in library. Installing one fetches it from npm or its repository; the desktop app packs its own set of them into the bundle. A plugin built around someone else's product carries a `use-` prefix (`use-firecrawl`), and a self-evolution toolkit's name ends in `-rsi-toolkit`.
+2. **Built-in plugins** ship with PenguinHarness — one npm package per plugin, most of them developed in this repository under `plugins/`, the rest published from other repositories and pinned to one release — and are listed by category in the built-in library. They are already on the computer or server, so installing one on an agent downloads nothing and works offline. A plugin built around someone else's product carries a `use-` prefix (`use-firecrawl`), and a self-evolution toolkit's name ends in `-rsi-toolkit`.
 3. **Third-party plugins** are collected into the plugin index — one entry per pull request, under that repository's submission protocol (CONTRIBUTING.md is the authority; the steps are below). The server merges the index with its built-in list on the **Plugins** page; an entry is for discovery only, and the package still installs from the channel the entry names.
-4. **Your own or unlisted plugins** need no index at all: link a local directory into the server's plugin prefix with `penguin plugin link` — the directory stays where it is, referenced in place, loaded through the same path as an installed plugin (see *Integration testing using a separate penguin instance* above for the mechanics); for a published package, install it by npm name.
+4. **Your own or unlisted plugins** need no index at all: link a local directory into the server's plugin prefix with `penguin plugin link` — the directory stays where it is, referenced in place, loaded through the same path as an installed plugin (see *Integration testing using a separate penguin instance* above for the mechanics) — or upload a copy with `penguin plugin install <directory>`, as an app's package is (*Build an app*); for a published package, install it by npm name.
 
 **Listing in the index** (for anyone besides you) — the protocol's authority is the index repository's [CONTRIBUTING.md](https://github.com/Prism-Shadow/penguin-harness-plugins/blob/main/CONTRIBUTING.md); these steps drive it and do not restate its rules, and when they disagree, it wins:
 

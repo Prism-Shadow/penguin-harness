@@ -70,17 +70,9 @@ import {
   type TieredRates,
 } from "@prismshadow/penguin-library-trace/cost";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
-
-/** Structural pricing lookup satisfied by ProjectConfigStore. */
-@Interface()
-export abstract class UsagePricing {
-  abstract getPricing(
-    scopeId: number,
-    provider: string,
-    modelId: string,
-  ): Promise<TieredRates | undefined>;
-}
+import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
 
 /**
  * Number of most-recent rows kept in the error detail table. Also the page size the whole
@@ -132,26 +124,53 @@ function refKey(provider: string, modelId: string): string {
 export class UsageService implements UsageQueries {
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
-  @Use() private readonly projectConfig!: UsagePricing;
+  @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly clock!: UsageClock;
-  private lookupPricing = (scopeId: number, provider: string, modelId: string) =>
-    this.projectConfig.getPricing(scopeId, provider, modelId);
+  /** The platform schedules Penguin Go's sync stored; optional for narrow service tests. */
+  @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
+  private lookupPricing: PricingLookup = (projectId, provider, modelId) =>
+    this.projectConfig.getPricing(projectId, provider, modelId);
 
   /**
-   * The catalog's time-based schedules, as the aggregations want them.
+   * The time-based schedules a Project's usage is split by, as the aggregations want them: the
+   * platform's stored ones for the rows it prices (Penguin Go's sync writes them), then the
+   * catalog's.
    *
    * Split by the SCHEDULE, not by whether this Project is on the catalog's price: a Project
    * that edited the price gets one rate for both halves from {@link lookupPricing}, so the extra
    * dimension costs a row and changes no number. Doing it the other way round would need the
-   * config read before the query that discovers which references occur.
+   * config read before the query that discovers which references occur. The platform's come
+   * first because the aggregation takes the first schedule a reference matches, and a row priced
+   * on the platform's schedule must be split by that one, not by the catalog's for the same id.
    */
-  private tiers(): PeakTier[] {
-    return offPeakScheduledRefs().map(({ schedule, refs }) => ({
+  private tiers(projectId: string): PeakTier[] {
+    const catalog = offPeakScheduledRefs().map(({ schedule, refs }) => ({
       refs,
       utcOffsetMinutes: schedule.utcOffsetMinutes,
       peakDays: schedule.peakDays,
       peakHours: schedule.peakHours,
     }));
+    const platform = new Map<
+      string,
+      PeakTier & { refs: Array<{ provider: string; modelId: string }> }
+    >();
+    for (const { provider, modelId, schedule } of this.offPeakSchedules?.list(projectId) ?? []) {
+      // The rate does not move the boundary, so schedules that differ only in it split as one.
+      const key = JSON.stringify([
+        schedule.utcOffsetMinutes,
+        schedule.peakDays,
+        schedule.peakHours,
+      ]);
+      const tier = platform.get(key) ?? {
+        refs: [],
+        utcOffsetMinutes: schedule.utcOffsetMinutes,
+        peakDays: schedule.peakDays,
+        peakHours: schedule.peakHours,
+      };
+      tier.refs.push({ provider, modelId });
+      platform.set(key, tier);
+    }
+    return [...platform.values(), ...catalog];
   }
 
   /**
@@ -161,7 +180,7 @@ export class UsageService implements UsageQueries {
    * are a lower bound.
    */
   async costBySession(
-    scopeId: number,
+    projectId: string,
     sessionIds: readonly string[],
     fromTs: string,
     toTs: string,
@@ -169,17 +188,17 @@ export class UsageService implements UsageQueries {
     const bySession = new Map<string, number>();
     if (sessionIds.length === 0) return { bySession, unpriced: false };
     const rows = this.usage.groupsByModel(
-      scopeId,
+      projectId,
       "session",
       { sessionIds, fromTs, toTs },
-      this.tiers(),
+      this.tiers(projectId),
     );
     const rates = new Map<string, TieredRates | undefined>();
     let unpriced = false;
     for (const r of rows) {
       const key = refKey(r.provider, r.modelId);
       if (!rates.has(key)) {
-        rates.set(key, await this.lookupPricing(scopeId, r.provider, r.modelId));
+        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
       }
       const rate = rates.get(key);
       if (!rate) {
@@ -193,24 +212,24 @@ export class UsageService implements UsageQueries {
 
   /** Daily cost of a set of sessions over a window (the organization finance trend). */
   async dailyCostForSessions(
-    scopeId: number,
+    projectId: string,
     sessionIds: readonly string[],
     fromTs: string,
     toTs: string,
   ): Promise<Array<{ date: string; cost: number }>> {
     if (sessionIds.length === 0) return [];
     const rows = this.usage.seriesByModel(
-      scopeId,
+      projectId,
       "day",
       { sessionIds, fromTs, toTs },
-      this.tiers(),
+      this.tiers(projectId),
     );
     const rates = new Map<string, TieredRates | undefined>();
     const byDate = new Map<string, number>();
     for (const r of rows) {
       const key = refKey(r.provider, r.modelId);
       if (!rates.has(key)) {
-        rates.set(key, await this.lookupPricing(scopeId, r.provider, r.modelId));
+        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
       }
       const rate = rates.get(key);
       if (!rate) continue;
@@ -221,7 +240,7 @@ export class UsageService implements UsageQueries {
       .map(([date, cost]) => ({ date, cost }));
   }
 
-  async query(scopeId: number, q: UsageQuery): Promise<UsageResponse> {
+  async query(projectId: string, q: UsageQuery): Promise<UsageResponse> {
     const today = formatLocalDate(this.clock.now());
     // Top-level filter: agent + model (the cost center switches views by agent/model; the model filter is always sent as a pair).
     const base: UsageFilter = {};
@@ -242,24 +261,24 @@ export class UsageService implements UsageQueries {
       ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
       ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
     };
-    const tiers = this.tiers();
-    const todayRows = this.usage.bucketByModel(scopeId, win(today, today), tiers);
+    const tiers = this.tiers(projectId);
+    const todayRows = this.usage.bucketByModel(projectId, win(today, today), tiers);
     const last7dRows = this.usage.bucketByModel(
-      scopeId,
+      projectId,
       win(localDateMinusDays(this.clock.now(), 6)),
       tiers,
     );
-    const totalRows = this.usage.bucketByModel(scopeId, { ...win(q.from, q.to), ...ts }, tiers);
+    const totalRows = this.usage.bucketByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
     // An Agent or a Session row is that Agent's or Session's: a tool request with no Session
     // counts toward the Project's totals alone.
     const perSession = q.groupBy === "agent" || q.groupBy === "session";
     const groupRows = this.usage.groupsByModel(
-      scopeId,
+      projectId,
       q.groupBy,
       { ...win(q.from, q.to), ...ts, ...(perSession ? { withSession: true } : {}) },
       tiers,
     );
-    const toolRows = this.usage.toolsByModel(scopeId, { ...win(q.from, q.to), ...ts }, tiers);
+    const toolRows = this.usage.toolsByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
     // Time series at the requested precision, zero-filled over the requested
     // range, defaulting to the last 30 days when no range is given.
     const granularity = q.granularity ?? "day";
@@ -288,7 +307,7 @@ export class UsageService implements UsageQueries {
       );
     }
     const seriesRows = this.usage.seriesByModel(
-      scopeId,
+      projectId,
       granularity,
       { ...win(seriesFrom, seriesTo), ...ts },
       tiers,
@@ -303,7 +322,7 @@ export class UsageService implements UsageQueries {
       ...(q.to !== undefined ? { to: q.to } : {}),
       ...ts,
     };
-    const agentBucketRows = this.usage.agentSeries(scopeId, granularity, {
+    const agentBucketRows = this.usage.agentSeries(projectId, granularity, {
       ...agentFree,
       from: seriesFrom,
       to: seriesTo,
@@ -314,7 +333,7 @@ export class UsageService implements UsageQueries {
     // heaviest query on this route (bucket x model) a second time.
     const modelFiltered = q.provider !== undefined || q.modelId !== undefined;
     const modelBucketRows = modelFiltered
-      ? this.usage.seriesByModel(scopeId, granularity, {
+      ? this.usage.seriesByModel(projectId, granularity, {
           ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
           from: seriesFrom,
           to: seriesTo,
@@ -346,7 +365,7 @@ export class UsageService implements UsageQueries {
       allRefs.set(refKey(r.provider, r.modelId), { provider: r.provider, modelId: r.modelId });
     }
     for (const [key, ref] of allRefs) {
-      rates.set(key, await this.lookupPricing(scopeId, ref.provider, ref.modelId));
+      rates.set(key, await this.lookupPricing(projectId, ref.provider, ref.modelId));
     }
 
     return {
@@ -362,9 +381,9 @@ export class UsageService implements UsageQueries {
       byAgentSeries: foldAgentSeries(bucketKeys, agentBucketRows),
       byModelSeries: foldModelSeries(bucketKeys, modelBucketRows),
       tools: this.foldTools(toolRows, rates),
-      errors: this.foldErrors(scopeId, errorFilter, q.utcOffsetMinutes),
-      agentIds: this.usage.distinctAgentIds(scopeId),
-      models: this.usage.distinctModels(scopeId),
+      errors: this.foldErrors(projectId, errorFilter, q.utcOffsetMinutes),
+      agentIds: this.usage.distinctAgentIds(projectId),
+      models: this.usage.distinctModels(projectId),
     };
   }
 
@@ -384,7 +403,7 @@ export class UsageService implements UsageQueries {
    * be walked exhaustively, and keying off the newest row's id would cost a cursor the caller
    * has no other use for.
    */
-  queryErrors(scopeId: number, q: UsageErrorsQuery): UsageErrorsPage {
+  queryErrors(projectId: string, q: UsageErrorsQuery): UsageErrorsPage {
     const f: ErrorFilter = {
       ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
       ...(q.from !== undefined ? { from: q.from } : {}),
@@ -395,9 +414,9 @@ export class UsageService implements UsageQueries {
       ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
     };
     return {
-      items: this.errors.recent(scopeId, f, q.limit, q.offset, q.utcOffsetMinutes),
-      total: this.errors.summary(scopeId, f).total,
-      rows: this.errors.rowCount(scopeId, f, q.utcOffsetMinutes),
+      items: this.errors.recent(projectId, f, q.limit, q.offset, q.utcOffsetMinutes),
+      total: this.errors.summary(projectId, f).total,
+      rows: this.errors.rowCount(projectId, f, q.utcOffsetMinutes),
     };
   }
 
@@ -411,8 +430,8 @@ export class UsageService implements UsageQueries {
    * that said "clear", and an admin whose panel showed unattributed rows is not left holding
    * them after clearing it (see ErrorsRepo.deleteFiltered).
    */
-  clearErrors(scopeId: number, q: UsageErrorsClearQuery): number {
-    return this.errors.deleteFiltered(scopeId, {
+  clearErrors(projectId: string, q: UsageErrorsClearQuery): number {
+    return this.errors.deleteFiltered(projectId, {
       ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
       ...(q.from !== undefined ? { from: q.from } : {}),
       ...(q.to !== undefined ? { to: q.to } : {}),
@@ -423,14 +442,14 @@ export class UsageService implements UsageQueries {
   }
 
   /** Error statistics: summary info (total / unexpected / most common error code) + the table's first N rows and its row count, all filtered by the selected range. */
-  private foldErrors(scopeId: number, f: ErrorFilter, utcOffsetMinutes?: number): UsageErrors {
-    const { total, unexpected } = this.errors.summary(scopeId, f);
+  private foldErrors(projectId: string, f: ErrorFilter, utcOffsetMinutes?: number): UsageErrors {
+    const { total, unexpected } = this.errors.summary(projectId, f);
     return {
       total,
       unexpected,
-      topCode: this.errors.topCode(scopeId, f),
-      recent: this.errors.recent(scopeId, f, ERROR_RECENT_N, 0, utcOffsetMinutes),
-      rows: this.errors.rowCount(scopeId, f, utcOffsetMinutes),
+      topCode: this.errors.topCode(projectId, f),
+      recent: this.errors.recent(projectId, f, ERROR_RECENT_N, 0, utcOffsetMinutes),
+      rows: this.errors.rowCount(projectId, f, utcOffsetMinutes),
     };
   }
 
@@ -440,11 +459,11 @@ export class UsageService implements UsageQueries {
    * scoped to a range the way the cost center's is; a model with no records is simply absent,
    * so the caller renders nothing rather than a zero.
    */
-  modelTotals(scopeId: number): UsageModelTotals {
+  modelTotals(projectId: string): UsageModelTotals {
     // A model's chat turns and its tool requests (a chat model also serves text tools) come back
     // as two sums: one entry per model.
     const byRef = new Map<string, UsageModelTotals["totals"][number]>();
-    for (const r of this.usage.bucketByModel(scopeId)) {
+    for (const r of this.usage.bucketByModel(projectId)) {
       const key = refKey(r.provider, r.modelId);
       const acc = byRef.get(key) ?? {
         provider: r.provider,
@@ -457,6 +476,31 @@ export class UsageService implements UsageQueries {
       byRef.set(key, acc);
     }
     return { totals: [...byRef.values()] };
+  }
+
+  /**
+   * One Session's lifetime usage row: the row `query` returns for it under `groupBy=session` with
+   * no range — its own requests and its child sessions' (stored under the top-level Session),
+   * priced the same way — or null when it has no records yet. Read through the session index,
+   * so its cost follows the Session's own record count rather than the Project's: the chat
+   * header reads it on every conversation open and every return to idle, where the dashboard's
+   * whole aggregate grows with every conversation the Project has ever had.
+   */
+  async sessionUsage(projectId: string, sessionId: string): Promise<UsageGroupRow | null> {
+    const rows = this.usage.groupsByModel(
+      projectId,
+      "session",
+      { sessionIds: [sessionId], withSession: true },
+      this.tiers(projectId),
+    );
+    const rates = new Map<string, TieredRates | undefined>();
+    for (const r of rows) {
+      const key = refKey(r.provider, r.modelId);
+      if (!rates.has(key)) {
+        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
+      }
+    }
+    return this.foldGroups(rows, rates, "session")[0] ?? null;
   }
 
   private foldBucket(

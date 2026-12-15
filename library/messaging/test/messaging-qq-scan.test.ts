@@ -347,7 +347,6 @@ describe("qq scan routes", () => {
   let db: ReturnType<typeof makeStores>["db"];
   let messagingRepo: ReturnType<typeof makeStores>["messagingRepo"];
   let sessionsRepo: ReturnType<typeof makeStores>["sessionsRepo"];
-  let insertSession: ReturnType<typeof makeStores>["insertSession"];
   let membersRepo: ReturnType<typeof makeStores>["members"];
 
   /**
@@ -360,7 +359,6 @@ describe("qq scan routes", () => {
     db = stores.db;
     messagingRepo = stores.messagingRepo;
     sessionsRepo = stores.sessionsRepo;
-    insertSession = stores.insertSession;
     membersRepo = stores.members;
     seedUser(db, owner.userId);
     stores.projects.insert({
@@ -368,7 +366,7 @@ describe("qq scan routes", () => {
       ownerUserId: owner.userId,
       createdAt: new Date().toISOString(),
     });
-    stores.insertSession(SID, { projectId: PROJECT });
+    sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
     const identities = new TestIdentities();
     const app = new Hono<AppEnv>();
     app.onError(handleError);
@@ -379,7 +377,6 @@ describe("qq scan routes", () => {
         messaging: stubBridge(),
         messagingRepo,
         access: stores.access,
-        scopeNodes: stores.scopeNodes,
         sessionsRepo,
         scanFlows: [{ channel: "qq", accountIdField: "appId", flow: new QQScanService(transport) }],
       }),
@@ -490,7 +487,7 @@ describe("qq scan routes", () => {
 
     // The task id is not the authorization, and it is not a bearer handle either: the same
     // owner polling their OWN second Session with it gets nothing.
-    insertSession(SID2, { projectId: PROJECT });
+    sessionsRepo.insert(sessionRow(SID2, { projectId: PROJECT }));
     const mine = (await (await api.post(SCAN(SID), {})).json()) as { taskId: string };
     const crossed = await api.post(`${SCAN(SID2)}/poll`, { taskId: mine.taskId });
     expect(crossed.status).toBe(404);
@@ -563,7 +560,7 @@ describe("qq scan routes", () => {
     const start = (await (await api.post(SCAN(SID), {})).json()) as { taskId: string };
 
     // Another Session holds the very account this scan is about to land on...
-    insertSession(SID2, { projectId: PROJECT });
+    sessionsRepo.insert(sessionRow(SID2, { projectId: PROJECT }));
     messagingRepo.upsert({
       sessionId: SID2,
       channel: "qq",

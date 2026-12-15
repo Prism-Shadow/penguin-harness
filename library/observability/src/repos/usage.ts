@@ -12,7 +12,7 @@ import type { Db } from "@prismshadow/penguin-library-db";
 export interface UsageRecordInsert {
   ts: string;
   date: string;
-  scopeId: number;
+  projectId: string;
   agentId: string;
   sessionId: string;
   originSessionId: string | null;
@@ -214,15 +214,15 @@ export class UsageRepo implements UsageStore {
   insert(r: UsageRecordInsert): void {
     this.db
       .prepare(
-        `INSERT INTO scope_usage_records
-           (ts, date, scope_id, agent_id, session_id, origin_session_id, provider, model_id,
+        `INSERT INTO usage_records
+           (ts, date, project_id, agent_id, session_id, origin_session_id, provider, model_id,
             cache_read, cache_write, output, total, status, purpose)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         r.ts,
         r.date,
-        r.scopeId,
+        r.projectId,
         r.agentId,
         r.sessionId,
         r.originSessionId,
@@ -239,11 +239,15 @@ export class UsageRepo implements UsageStore {
 
   /** WHERE fragment (project + optional date/agent/model) plus named params. */
   private conds(
-    scopeId: number,
+    projectId: string,
     f: UsageFilter,
-  ): { where: string; params: Record<string, string | number> } {
-    const conds = ["scope_id = :sid"];
-    const params: Record<string, string | number> = { sid: scopeId };
+  ): { where: string; params: Record<string, string> } {
+    // Narrowed to named Sessions, the rows are found through idx_usage_session_ts; the unary `+`
+    // keeps the planner off idx_usage_project_date, which it otherwise prefers for the Project
+    // term and which walks every record the Project has ever written to find one Session's few.
+    const narrowedToSessions = f.sessionIds !== undefined && f.sessionIds.length > 0;
+    const conds = [narrowedToSessions ? "+project_id = :pid" : "project_id = :pid"];
+    const params: Record<string, string> = { pid: projectId };
     if (f.from !== undefined) {
       conds.push("date >= :from");
       params.from = f.from;
@@ -292,16 +296,16 @@ export class UsageRepo implements UsageStore {
    * optional agent/model filter.
    */
   bucketByModel(
-    scopeId: number,
+    projectId: string,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
   ): UsageModelSums[] {
-    const { where, params } = this.conds(scopeId, f);
+    const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
     const rows = this.db
       .prepare(
         `SELECT provider, model_id, ${peak.sql} AS peak, ${TOOL_EXPR} AS tool, ${SUM_COLUMNS}
-         FROM scope_usage_records WHERE ${where}
+         FROM usage_records WHERE ${where}
          GROUP BY provider, model_id, peak, tool`,
       )
       .all({ ...params, ...peak.params });
@@ -310,19 +314,19 @@ export class UsageRepo implements UsageStore {
 
   /** Grouped aggregation (group key x paired reference breakdown): date range + optional agent/model filter. */
   groupsByModel(
-    scopeId: number,
+    projectId: string,
     groupBy: UsageGroupBy,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
   ): UsageGroupModelSums[] {
     const col = GROUP_COLUMNS[groupBy];
-    const { where, params } = this.conds(scopeId, f);
+    const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
     const rows = this.db
       .prepare(
         `SELECT ${col} AS key, provider, model_id, ${peak.sql} AS peak, ${TOOL_EXPR} AS tool,
                 ${SUM_COLUMNS}
-         FROM scope_usage_records WHERE ${where}
+         FROM usage_records WHERE ${where}
          GROUP BY ${col}, provider, model_id, peak, tool`,
       )
       .all({ ...params, ...peak.params });
@@ -336,13 +340,13 @@ export class UsageRepo implements UsageStore {
    * denominator excludes aborted.
    */
   seriesByModel(
-    scopeId: number,
+    projectId: string,
     granularity: UsageSeriesGranularity,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
   ): UsageSeriesModelSums[] {
     const expr = BUCKET_EXPRS[granularity];
-    const { where, params } = this.conds(scopeId, f);
+    const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
     const rows = this.db
       .prepare(
@@ -350,7 +354,7 @@ export class UsageRepo implements UsageStore {
                 ${SUM_COLUMNS},
                 COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
                 COALESCE(SUM(CASE WHEN status <> 'aborted' THEN 1 ELSE 0 END), 0) AS denominator
-         FROM scope_usage_records WHERE ${where}
+         FROM usage_records WHERE ${where}
          GROUP BY key, provider, model_id, peak, tool`,
       )
       .all({ ...params, ...peak.params });
@@ -367,16 +371,16 @@ export class UsageRepo implements UsageStore {
    * where one applies: the Cost Center's list of tool requests.
    */
   toolsByModel(
-    scopeId: number,
+    projectId: string,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
   ): UsageToolModelSums[] {
-    const { where, params } = this.conds(scopeId, f);
+    const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
     const rows = this.db
       .prepare(
         `SELECT purpose, provider, model_id, ${peak.sql} AS peak, 1 AS tool, ${SUM_COLUMNS}
-         FROM scope_usage_records WHERE ${where} AND purpose IS NOT NULL
+         FROM usage_records WHERE ${where} AND purpose IS NOT NULL
          GROUP BY purpose, provider, model_id, peak`,
       )
       .all({ ...params, ...peak.params });
@@ -385,18 +389,18 @@ export class UsageRepo implements UsageStore {
 
   /** Per-Agent counts per time bucket (the by-Agent requests chart's series; the denominator excludes aborted). */
   agentSeries(
-    scopeId: number,
+    projectId: string,
     granularity: UsageSeriesGranularity,
     f: UsageFilter = {},
   ): UsageAgentBucketCount[] {
     const expr = BUCKET_EXPRS[granularity];
-    const { where, params } = this.conds(scopeId, f);
+    const { where, params } = this.conds(projectId, f);
     const rows = this.db
       .prepare(
         `SELECT ${expr} AS key, agent_id, COUNT(*) AS requests,
                 COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
                 COALESCE(SUM(CASE WHEN status <> 'aborted' THEN 1 ELSE 0 END), 0) AS denominator
-         FROM scope_usage_records WHERE ${where}
+         FROM usage_records WHERE ${where}
          GROUP BY key, agent_id`,
       )
       .all(params);
@@ -410,29 +414,27 @@ export class UsageRepo implements UsageStore {
   }
 
   /** Distinct agent_id values seen for this Project (for filter dropdowns); a Session-less request's empty one is no Agent. */
-  distinctAgentIds(scopeId: number): string[] {
+  distinctAgentIds(projectId: string): string[] {
     const rows = this.db
       .prepare(
-        "SELECT DISTINCT agent_id AS v FROM scope_usage_records WHERE scope_id = ? AND agent_id <> '' ORDER BY agent_id",
+        "SELECT DISTINCT agent_id AS v FROM usage_records WHERE project_id = ? AND agent_id <> '' ORDER BY agent_id",
       )
-      .all(scopeId);
+      .all(projectId);
     return rows.map((r) => r.v as string);
   }
 
   /** Distinct Model paired references seen for this Project (for filter dropdowns). */
-  distinctModels(scopeId: number): Array<{ provider: string; modelId: string }> {
+  distinctModels(projectId: string): Array<{ provider: string; modelId: string }> {
     const rows = this.db
       .prepare(
-        `SELECT DISTINCT provider, model_id FROM scope_usage_records
-         WHERE scope_id = ? ORDER BY provider, model_id`,
+        `SELECT DISTINCT provider, model_id FROM usage_records
+         WHERE project_id = ? ORDER BY provider, model_id`,
       )
-      .all(scopeId);
+      .all(projectId);
     return rows.map((r) => ({ provider: r.provider as string, modelId: r.model_id as string }));
   }
 
-  deleteByScopeIds(scopeIds: readonly number[]): void {
-    if (scopeIds.length === 0) return;
-    const ph = scopeIds.map(() => "?").join(", ");
-    this.db.prepare(`DELETE FROM scope_usage_records WHERE scope_id IN (${ph})`).run(...scopeIds);
+  deleteByProject(projectId: string): void {
+    this.db.prepare("DELETE FROM usage_records WHERE project_id = ?").run(projectId);
   }
 }

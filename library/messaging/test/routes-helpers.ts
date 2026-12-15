@@ -7,14 +7,14 @@
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase, runMigrationPacks } from "@prismshadow/penguin-library-db";
+import { SCOPE_MIGRATION_PACK, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
-import { ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { MessagingRouteDeps } from "../src/routes.js";
@@ -27,15 +27,11 @@ export interface TestUser {
 }
 
 /** One stored Session row, the shape the suite seeds (`fields` overrides what it depends on). */
-export function sessionRow(
-  sessionId: string,
-  fields: Partial<SessionRow> & { projectId?: string } = {},
-): SessionRow {
-  const { projectId: _projectId, ...rest } = fields;
+export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
   const now = new Date().toISOString();
   return {
     sessionId,
-    scopeId: 1,
+    projectId: "default_project",
     agentId: "default_agent",
     provider: "custom",
     modelId: "m1",
@@ -44,7 +40,7 @@ export function sessionRow(
     title: null,
     createdAt: now,
     lastActiveAt: now,
-    ...rest,
+    ...fields,
   };
 }
 
@@ -62,41 +58,19 @@ export function stubBridge(): MessagingRouteDeps["messaging"] {
 /** The repos and the access decision one suite shares, on one in-memory database. */
 export function makeStores() {
   const db = openDatabase(":memory:");
+  runMigrationPacks(db, [SCOPE_MIGRATION_PACK]);
   const scopeNodes = wire(ScopeNodesRepo, { db });
+  scopeNodes.setup();
   const sessionsRepo = wire(SessionsRepo, { db });
   const messagingRepo = wire(MessagingBindingsRepo, { db });
-  const projects = wire(ProjectsRepo, { db });
+  const projects = wire(ProjectsRepo, { db, scopeNodes });
   const members = wire(MembersRepo, { db });
   // Display names only reach listProjects, which no route test here asks for.
   const projectConfig = wire(ProjectConfigService, {
     paths: { root: "/nonexistent-messaging-test-root" },
   });
   const access = wire(ProjectAccess, { projects, members, projectConfig });
-  const scopeId = (projectId: string) => scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
-  const insertSession = (
-    sid: string,
-    fields: Partial<SessionRow> & { projectId?: string } = {},
-  ) => {
-    const { projectId, scopeId: explicitScopeId, ...rest } = fields;
-    const row = sessionRow(sid, {
-      ...rest,
-      scopeId: explicitScopeId ?? scopeId(projectId ?? "default_project"),
-    });
-    sessionsRepo.insert(row);
-    return row;
-  };
-  return {
-    db,
-    scopeNodes,
-    scopeId,
-    insertSession,
-    sessionsRepo,
-    messagingRepo,
-    projects,
-    members,
-    access,
-    close: () => db.close(),
-  };
+  return { db, sessionsRepo, messagingRepo, projects, members, access, close: () => db.close() };
 }
 
 /**

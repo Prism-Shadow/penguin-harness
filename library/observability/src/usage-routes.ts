@@ -12,9 +12,15 @@
  * DELETE /api/projects/:p/usage/errors?from&to&fromTs&toTs&agentId — empties that table for
  * the filter the panel is showing (owner only; `from`/`to` are required, unlike on the reads;
  * an admin's clear also takes the unattributed rows an admin's read shows);
- * GET /api/projects/:p/usage/model-totals — lifetime Token total per Model, unfiltered.
+ * GET /api/projects/:p/usage/model-totals — lifetime Token total per Model, unfiltered;
+ * GET /api/projects/:p/usage/sessions/:sessionId — one Session's lifetime usage row.
  */
-import type { UsageGroupBy, UsageGranularity, UsageQueries } from "./observability.js";
+import type {
+  UsageGroupBy,
+  UsageGranularity,
+  UsageQueries,
+  UsageSessionResponse,
+} from "./observability.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
@@ -25,7 +31,6 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import type { Access } from "@prismshadow/penguin-library-project";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 
 /**
  * The two categories an error record is filed under: `unexpected` is a 500 or an unforeseen
@@ -55,7 +60,6 @@ export interface UsageErrorsClearResponse {
 export interface UsageRouteDeps {
   access: Access;
   usageService: UsageQueries;
-  scopeNodes: ScopeNodes;
 }
 
 const GROUP_BYS: readonly UsageGroupBy[] = ["date", "agent", "model", "session"];
@@ -115,8 +119,6 @@ function tsWindowQuery(c: Context<AppEnv>): { fromTs?: string; toTs?: string } {
 
 export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const scopeIdOf = (projectId: string): number =>
-    deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
 
   app.get("/", async (c) => {
     // Defensive id validation.
@@ -139,7 +141,7 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
     const provider = c.req.query("provider");
     const modelId = c.req.query("modelId");
     return c.json(
-      await deps.usageService.query(scopeIdOf(projectId), {
+      await deps.usageService.query(projectId, {
         groupBy: groupByRaw as UsageGroupBy,
         granularity,
         ...window,
@@ -165,7 +167,21 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
   app.get("/model-totals", (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    return c.json(deps.usageService.modelTotals(scopeIdOf(projectId)));
+    return c.json(deps.usageService.modelTotals(projectId));
+  });
+
+  // One Session's lifetime row, for the chat header's cost: the dashboard's `groupBy=session` row
+  // for it, read through the session index. The header used to take it out of the Agent's whole
+  // per-Session list, a response and a scan that grow with every conversation the Agent has had
+  // and that it asked for on each conversation open. Membership is the check, as for the
+  // dashboard, which lists every Session's row to any member.
+  app.get("/sessions/:sessionId", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const sessionId = requireValidId(c, "sessionId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    return c.json({
+      usage: await deps.usageService.sessionUsage(projectId, sessionId),
+    } satisfies UsageSessionResponse);
   });
 
   // One page of the error detail table, newest first. The dashboard response above already
@@ -194,7 +210,7 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
       throw badRequest(`kind must be one of ${ERROR_KINDS.join(" / ")}.`);
     }
     return c.json(
-      deps.usageService.queryErrors(scopeIdOf(projectId), {
+      deps.usageService.queryErrors(projectId, {
         offset,
         limit,
         // Same admin-only rule as the dashboard: a regular member seeing another tenant's
@@ -239,7 +255,7 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
     // caller's panel showed. An admin's panel shows the unattributed rows (login failures,
     // process crashes) and so an admin's clear takes them; a member's never shows them, so a
     // clear can never become a way to remove a row its caller was not allowed to see.
-    const deleted = deps.usageService.clearErrors(scopeIdOf(projectId), {
+    const deleted = deps.usageService.clearErrors(projectId, {
       includeGlobalErrors: c.var.user.isAdmin,
       from,
       to,

@@ -1,19 +1,30 @@
-/** Scope-native company-mode cache repo backed by scope_org_* tables (INTEGER scope_id). */
+/**
+ * Company-mode caches. Every table here is a projection of an organization's files (which
+ * desk session an employee has, which sessions contribute to a ticket, how far a calendar
+ * event or a channel scan has got, what a ticket looked like when it was last notified) or a
+ * user's own read cursor. The service rebuilds the projections every reconcile pass, so a
+ * dropped table costs one pass of silence, never a wrong answer. `org_desk_notices` is the
+ * one queue in the family: the ticket changes an employee has not been told about yet, held
+ * until its next calendar sweep carries them, so dropping it loses those digests and nothing
+ * else — the changes themselves live in the ticket files and the all-hands channel.
+ */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { OrgCache, OrgCalendarOutcome, OrgTicketChange } from "./organization.js";
 
 export interface OrgSessionRow {
   sessionId: string;
-  scopeId: number;
+  projectId: string;
   orgId: string;
   agentId: string;
+  /** The employee's current desk (renewed desks stay for cost attribution). */
   current: boolean;
+  /** Hop of the last mention-chain trigger delivered to this session. */
   triggerHop: number;
 }
 
 export interface OrgTicketSessionRow {
-  scopeId: number;
+  projectId: string;
   orgId: string;
   ticketId: string;
   sessionId: string;
@@ -22,7 +33,7 @@ export interface OrgTicketSessionRow {
 }
 
 export interface OrgCalendarStateRow {
-  scopeId: number;
+  projectId: string;
   orgId: string;
   agentId: string;
   name: string;
@@ -37,7 +48,7 @@ export interface OrgCalendarStateRow {
 }
 
 export interface OrgTicketStateRow {
-  scopeId: number;
+  projectId: string;
   orgId: string;
   ticketId: string;
   status: string;
@@ -47,7 +58,7 @@ export interface OrgTicketStateRow {
 }
 
 export interface OrgBudgetStateRow {
-  scopeId: number;
+  projectId: string;
   orgId: string;
   agentId: string;
   period: string;
@@ -55,9 +66,13 @@ export interface OrgBudgetStateRow {
   pausedAt: string | null;
 }
 
+/**
+ * One ticket change waiting for an employee's next calendar sweep. `seq` is the delivery
+ * order (a rowid alias, so it never repeats) and `at` is when the change was noticed.
+ */
 export interface OrgDeskNoticeRow {
   seq: number;
-  scopeId: number;
+  projectId: string;
   orgId: string;
   agentId: string;
   ticketId: string;
@@ -65,29 +80,17 @@ export interface OrgDeskNoticeRow {
   at: string;
 }
 
+/** Where a session belongs, when it belongs to an organization at all. */
 export interface OrgSessionOwner {
-  scopeId: number;
+  projectId: string;
   orgId: string;
   agentId: string;
   kind: "desk" | "ticket";
   triggerHop: number;
 }
 
-const ORG_TABLES = [
-  "scope_org_sessions",
-  "scope_org_ticket_sessions",
-  "scope_org_calendar_state",
-  "scope_org_ticket_state",
-  "scope_org_channel_state",
-  "scope_org_channel_reads",
-  "scope_org_budget_state",
-  "scope_org_desk_notices",
-] as const;
-
-type Row = Record<string, unknown>;
-
-const calendarRow = (r: Row): OrgCalendarStateRow => ({
-  scopeId: Number(r.scope_id),
+const calendarRow = (r: Record<string, unknown>): OrgCalendarStateRow => ({
+  projectId: r.project_id as string,
   orgId: r.org_id as string,
   agentId: r.agent_id as string,
   name: r.name as string,
@@ -101,28 +104,21 @@ const calendarRow = (r: Row): OrgCalendarStateRow => ({
   lastOutcome: (r.last_outcome as OrgCalendarOutcome | null) ?? null,
 });
 
-const budgetRow = (r: Row): OrgBudgetStateRow => ({
-  scopeId: Number(r.scope_id),
-  orgId: r.org_id as string,
-  agentId: r.agent_id as string,
-  period: r.period as string,
-  warnedAt: (r.warned_at as string | null) ?? null,
-  pausedAt: (r.paused_at as string | null) ?? null,
-});
-
 @Component()
 export class OrgCacheRepo implements OrgCache {
   @Use() private readonly db!: Db;
 
-  deskSessions(scopeId: number, orgId: string): OrgSessionRow[] {
+  // ---- desk sessions ----
+
+  deskSessions(projectId: string, orgId: string): OrgSessionRow[] {
     const rows = this.db
       .prepare(
-        "SELECT * FROM scope_org_sessions WHERE scope_id = ? AND org_id = ? ORDER BY agent_id, current DESC",
+        "SELECT * FROM org_sessions WHERE project_id = ? AND org_id = ? ORDER BY agent_id, current DESC",
       )
-      .all(scopeId, orgId) as Row[];
+      .all(projectId, orgId) as Record<string, unknown>[];
     return rows.map((r) => ({
       sessionId: r.session_id as string,
-      scopeId: Number(r.scope_id),
+      projectId: r.project_id as string,
       orgId: r.org_id as string,
       agentId: r.agent_id as string,
       current: Number(r.current) === 1,
@@ -130,36 +126,37 @@ export class OrgCacheRepo implements OrgCache {
     }));
   }
 
+  /** Makes the table match the ledger: unknown rows are added, rows for sessions no longer in it removed, hops kept. */
   syncDeskSessions(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     rows: Array<{ sessionId: string; agentId: string; current: boolean }>,
   ): void {
     const keep = new Set(rows.map((r) => r.sessionId));
-    for (const existing of this.deskSessions(scopeId, orgId)) {
+    for (const existing of this.deskSessions(projectId, orgId)) {
       if (!keep.has(existing.sessionId)) {
-        this.db
-          .prepare("DELETE FROM scope_org_sessions WHERE session_id = ?")
-          .run(existing.sessionId);
+        this.db.prepare("DELETE FROM org_sessions WHERE session_id = ?").run(existing.sessionId);
       }
     }
     const upsert = this.db.prepare(
-      `INSERT INTO scope_org_sessions (session_id, scope_id, org_id, agent_id, current)
+      `INSERT INTO org_sessions (session_id, project_id, org_id, agent_id, current)
        VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(session_id) DO UPDATE SET scope_id = excluded.scope_id, org_id = excluded.org_id,
+       ON CONFLICT(session_id) DO UPDATE SET project_id = excluded.project_id, org_id = excluded.org_id,
          agent_id = excluded.agent_id, current = excluded.current`,
     );
-    for (const r of rows) upsert.run(r.sessionId, scopeId, orgId, r.agentId, r.current ? 1 : 0);
+    for (const r of rows) upsert.run(r.sessionId, projectId, orgId, r.agentId, r.current ? 1 : 0);
   }
 
-  ticketSessions(scopeId: number, orgId: string): OrgTicketSessionRow[] {
+  // ---- ticket sessions ----
+
+  ticketSessions(projectId: string, orgId: string): OrgTicketSessionRow[] {
     const rows = this.db
       .prepare(
-        "SELECT * FROM scope_org_ticket_sessions WHERE scope_id = ? AND org_id = ? ORDER BY ticket_id, session_id",
+        "SELECT * FROM org_ticket_sessions WHERE project_id = ? AND org_id = ? ORDER BY ticket_id, session_id",
       )
-      .all(scopeId, orgId) as Row[];
+      .all(projectId, orgId) as Record<string, unknown>[];
     return rows.map((r) => ({
-      scopeId: Number(r.scope_id),
+      projectId: r.project_id as string,
       orgId: r.org_id as string,
       ticketId: r.ticket_id as string,
       sessionId: r.session_id as string,
@@ -169,30 +166,30 @@ export class OrgCacheRepo implements OrgCache {
   }
 
   syncTicketSessions(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     rows: Array<{ ticketId: string; sessionId: string; agentId: string }>,
   ): void {
     const keep = new Set(rows.map((r) => `${r.ticketId}\0${r.sessionId}`));
-    for (const existing of this.ticketSessions(scopeId, orgId)) {
+    for (const existing of this.ticketSessions(projectId, orgId)) {
       if (!keep.has(`${existing.ticketId}\0${existing.sessionId}`)) {
         this.db
           .prepare(
-            "DELETE FROM scope_org_ticket_sessions WHERE scope_id = ? AND org_id = ? AND ticket_id = ? AND session_id = ?",
+            "DELETE FROM org_ticket_sessions WHERE project_id = ? AND org_id = ? AND ticket_id = ? AND session_id = ?",
           )
-          .run(scopeId, orgId, existing.ticketId, existing.sessionId);
+          .run(projectId, orgId, existing.ticketId, existing.sessionId);
       }
     }
     const upsert = this.db.prepare(
-      `INSERT INTO scope_org_ticket_sessions (scope_id, org_id, ticket_id, session_id, agent_id)
+      `INSERT INTO org_ticket_sessions (project_id, org_id, ticket_id, session_id, agent_id)
        VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(scope_id, org_id, ticket_id, session_id) DO UPDATE SET agent_id = excluded.agent_id`,
+       ON CONFLICT(project_id, org_id, ticket_id, session_id) DO UPDATE SET agent_id = excluded.agent_id`,
     );
-    for (const r of rows) upsert.run(scopeId, orgId, r.ticketId, r.sessionId, r.agentId);
+    for (const r of rows) upsert.run(projectId, orgId, r.ticketId, r.sessionId, r.agentId);
   }
 
   addTicketSession(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     ticketId: string,
     sessionId: string,
@@ -200,19 +197,20 @@ export class OrgCacheRepo implements OrgCache {
   ): void {
     this.db
       .prepare(
-        `INSERT OR IGNORE INTO scope_org_ticket_sessions (scope_id, org_id, ticket_id, session_id, agent_id)
+        `INSERT OR IGNORE INTO org_ticket_sessions (project_id, org_id, ticket_id, session_id, agent_id)
          VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(scopeId, orgId, ticketId, sessionId, agentId);
+      .run(projectId, orgId, ticketId, sessionId, agentId);
   }
 
+  /** Which organization a session belongs to (desk first, then ticket), or null. */
   ownerOfSession(sessionId: string): OrgSessionOwner | null {
     const desk = this.db
-      .prepare("SELECT * FROM scope_org_sessions WHERE session_id = ?")
-      .get(sessionId) as Row | undefined;
+      .prepare("SELECT * FROM org_sessions WHERE session_id = ?")
+      .get(sessionId) as Record<string, unknown> | undefined;
     if (desk) {
       return {
-        scopeId: Number(desk.scope_id),
+        projectId: desk.project_id as string,
         orgId: desk.org_id as string,
         agentId: desk.agent_id as string,
         kind: "desk",
@@ -220,107 +218,114 @@ export class OrgCacheRepo implements OrgCache {
       };
     }
     const ticket = this.db
-      .prepare(
-        "SELECT * FROM scope_org_ticket_sessions WHERE session_id = ? ORDER BY ticket_id LIMIT 1",
-      )
-      .get(sessionId) as Row | undefined;
-    return ticket
-      ? {
-          scopeId: Number(ticket.scope_id),
-          orgId: ticket.org_id as string,
-          agentId: ticket.agent_id as string,
-          kind: "ticket",
-          triggerHop: Number(ticket.trigger_hop),
-        }
-      : null;
+      .prepare("SELECT * FROM org_ticket_sessions WHERE session_id = ? ORDER BY ticket_id LIMIT 1")
+      .get(sessionId) as Record<string, unknown> | undefined;
+    if (!ticket) return null;
+    return {
+      projectId: ticket.project_id as string,
+      orgId: ticket.org_id as string,
+      agentId: ticket.agent_id as string,
+      kind: "ticket",
+      triggerHop: Number(ticket.trigger_hop),
+    };
   }
 
-  orgIdsOfScope(scopeId: number): Map<string, string> {
+  /**
+   * Every organization-owned session of a Project, session id -> organization id, desk and
+   * ticket sessions together. Two queries for the whole Project, so a session list can stamp
+   * `SessionInfo.orgId` on its rows without a lookup per row; `ownerOfSession` stays the
+   * point query for the single-session GET. Desk rows win a collision, as they do there.
+   */
+  orgIdsOfProject(projectId: string): Map<string, string> {
     const ids = new Map<string, string>();
-    for (const table of ["scope_org_ticket_sessions", "scope_org_sessions"] as const) {
+    for (const table of ["org_ticket_sessions", "org_sessions"]) {
       const rows = this.db
-        .prepare(`SELECT session_id, org_id FROM ${table} WHERE scope_id = ?`)
-        .all(scopeId) as Array<{ session_id: string; org_id: string }>;
+        .prepare(`SELECT session_id, org_id FROM ${table} WHERE project_id = ?`)
+        .all(projectId) as Array<{ session_id: string; org_id: string }>;
       for (const r of rows) ids.set(r.session_id, r.org_id);
     }
     return ids;
   }
 
+  /** Records the hop of the trigger just delivered to a session (both tables, whichever holds it). */
   setTriggerHop(sessionId: string, hop: number): void {
     this.db
-      .prepare("UPDATE scope_org_sessions SET trigger_hop = ? WHERE session_id = ?")
+      .prepare("UPDATE org_sessions SET trigger_hop = ? WHERE session_id = ?")
       .run(hop, sessionId);
     this.db
-      .prepare("UPDATE scope_org_ticket_sessions SET trigger_hop = ? WHERE session_id = ?")
+      .prepare("UPDATE org_ticket_sessions SET trigger_hop = ? WHERE session_id = ?")
       .run(hop, sessionId);
   }
 
+  // ---- calendar state (mirrors schedule_state) ----
+
   findCalendar(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     agentId: string,
     name: string,
   ): OrgCalendarStateRow | null {
     const r = this.db
       .prepare(
-        "SELECT * FROM scope_org_calendar_state WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?",
+        "SELECT * FROM org_calendar_state WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?",
       )
-      .get(scopeId, orgId, agentId, name) as Row | undefined;
+      .get(projectId, orgId, agentId, name) as Record<string, unknown> | undefined;
     return r ? calendarRow(r) : null;
   }
 
-  listCalendar(scopeId: number, orgId: string): OrgCalendarStateRow[] {
+  listCalendar(projectId: string, orgId: string): OrgCalendarStateRow[] {
     const rows = this.db
       .prepare(
-        "SELECT * FROM scope_org_calendar_state WHERE scope_id = ? AND org_id = ? ORDER BY agent_id, name",
+        "SELECT * FROM org_calendar_state WHERE project_id = ? AND org_id = ? ORDER BY agent_id, name",
       )
-      .all(scopeId, orgId) as Row[];
+      .all(projectId, orgId) as Record<string, unknown>[];
     return rows.map(calendarRow);
   }
 
+  /** Same identity rule as schedules: a `start_at` change resets the run state, a content change only clears the invalid mark. */
   registerCalendar(args: {
-    scopeId: number;
+    projectId: string;
     orgId: string;
     agentId: string;
     name: string;
     startAtMs: number;
     defHash: string;
   }): { row: OrgCalendarStateRow; fresh: boolean } {
-    const existing = this.findCalendar(args.scopeId, args.orgId, args.agentId, args.name);
+    const existing = this.findCalendar(args.projectId, args.orgId, args.agentId, args.name);
     let fresh = false;
     if (!existing) {
       this.db
         .prepare(
-          `INSERT INTO scope_org_calendar_state (scope_id, org_id, agent_id, name, start_at_ms, def_hash)
+          `INSERT INTO org_calendar_state (project_id, org_id, agent_id, name, start_at_ms, def_hash)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .run(args.scopeId, args.orgId, args.agentId, args.name, args.startAtMs, args.defHash);
+        .run(args.projectId, args.orgId, args.agentId, args.name, args.startAtMs, args.defHash);
       fresh = true;
     } else if (existing.startAtMs !== args.startAtMs) {
       this.db
         .prepare(
-          `UPDATE scope_org_calendar_state
+          `UPDATE org_calendar_state
              SET start_at_ms = ?, def_hash = ?, last_slot_ms = NULL, last_fired_at = NULL,
                  fired_once = 0, missed = 0, invalid_reason = NULL, last_outcome = NULL
-           WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
+           WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
         )
-        .run(args.startAtMs, args.defHash, args.scopeId, args.orgId, args.agentId, args.name);
+        .run(args.startAtMs, args.defHash, args.projectId, args.orgId, args.agentId, args.name);
       fresh = true;
     } else if (existing.defHash !== args.defHash) {
       this.db
         .prepare(
-          `UPDATE scope_org_calendar_state SET def_hash = ?, invalid_reason = NULL
-           WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
+          `UPDATE org_calendar_state SET def_hash = ?, invalid_reason = NULL
+           WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
         )
-        .run(args.defHash, args.scopeId, args.orgId, args.agentId, args.name);
+        .run(args.defHash, args.projectId, args.orgId, args.agentId, args.name);
     }
-    const row = this.findCalendar(args.scopeId, args.orgId, args.agentId, args.name);
-    if (!row) throw new Error("Failed to read back scope_org_calendar_state after registration");
+    const row = this.findCalendar(args.projectId, args.orgId, args.agentId, args.name);
+    if (!row) throw new Error("Failed to read back org_calendar_state after registration");
     return { row, fresh };
   }
 
   markCalendarSlot(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     agentId: string,
     name: string,
@@ -328,14 +333,14 @@ export class OrgCacheRepo implements OrgCache {
   ): void {
     this.db
       .prepare(
-        `UPDATE scope_org_calendar_state SET last_slot_ms = ?
-         WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
+        `UPDATE org_calendar_state SET last_slot_ms = ?
+         WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(slotMs, scopeId, orgId, agentId, name);
+      .run(slotMs, projectId, orgId, agentId, name);
   }
 
   markCalendarFired(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     agentId: string,
     name: string,
@@ -344,24 +349,24 @@ export class OrgCacheRepo implements OrgCache {
   ): void {
     this.db
       .prepare(
-        `UPDATE scope_org_calendar_state
+        `UPDATE org_calendar_state
            SET last_fired_at = ?, fired_once = CASE WHEN ? THEN 1 ELSE fired_once END
-         WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
+         WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(firedAt, oneShot ? 1 : 0, scopeId, orgId, agentId, name);
+      .run(firedAt, oneShot ? 1 : 0, projectId, orgId, agentId, name);
   }
 
-  markCalendarMissed(scopeId: number, orgId: string, agentId: string, name: string): void {
+  markCalendarMissed(projectId: string, orgId: string, agentId: string, name: string): void {
     this.db
       .prepare(
-        `UPDATE scope_org_calendar_state SET missed = 1
-         WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
+        `UPDATE org_calendar_state SET missed = 1
+         WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(scopeId, orgId, agentId, name);
+      .run(projectId, orgId, agentId, name);
   }
 
   markCalendarOutcome(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     agentId: string,
     name: string,
@@ -369,42 +374,49 @@ export class OrgCacheRepo implements OrgCache {
   ): void {
     this.db
       .prepare(
-        `UPDATE scope_org_calendar_state SET last_outcome = ?
-         WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
+        `UPDATE org_calendar_state SET last_outcome = ?
+         WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(outcome, scopeId, orgId, agentId, name);
+      .run(outcome, projectId, orgId, agentId, name);
   }
 
+  /** Reconciliation cleanup: rows whose file is gone. */
   deleteMissingCalendar(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     present: Array<{ agentId: string; name: string }>,
   ): void {
     const keep = new Set(present.map((p) => `${p.agentId}\0${p.name}`));
-    for (const row of this.listCalendar(scopeId, orgId)) {
+    for (const row of this.listCalendar(projectId, orgId)) {
       if (!keep.has(`${row.agentId}\0${row.name}`)) {
-        this.deleteCalendar(scopeId, orgId, row.agentId, row.name);
+        this.db
+          .prepare(
+            "DELETE FROM org_calendar_state WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?",
+          )
+          .run(projectId, orgId, row.agentId, row.name);
       }
     }
   }
 
-  deleteCalendar(scopeId: number, orgId: string, agentId: string, name: string): void {
+  deleteCalendar(projectId: string, orgId: string, agentId: string, name: string): void {
     this.db
       .prepare(
-        "DELETE FROM scope_org_calendar_state WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND name = ?",
+        "DELETE FROM org_calendar_state WHERE project_id = ? AND org_id = ? AND agent_id = ? AND name = ?",
       )
-      .run(scopeId, orgId, agentId, name);
+      .run(projectId, orgId, agentId, name);
   }
 
-  findTicketState(scopeId: number, orgId: string, ticketId: string): OrgTicketStateRow | null {
+  // ---- ticket state ----
+
+  findTicketState(projectId: string, orgId: string, ticketId: string): OrgTicketStateRow | null {
     const r = this.db
       .prepare(
-        "SELECT * FROM scope_org_ticket_state WHERE scope_id = ? AND org_id = ? AND ticket_id = ?",
+        "SELECT * FROM org_ticket_state WHERE project_id = ? AND org_id = ? AND ticket_id = ?",
       )
-      .get(scopeId, orgId, ticketId) as Row | undefined;
+      .get(projectId, orgId, ticketId) as Record<string, unknown> | undefined;
     return r
       ? {
-          scopeId: Number(r.scope_id),
+          projectId: r.project_id as string,
           orgId: r.org_id as string,
           ticketId: r.ticket_id as string,
           status: r.status as string,
@@ -418,41 +430,51 @@ export class OrgCacheRepo implements OrgCache {
   upsertTicketState(row: OrgTicketStateRow): void {
     this.db
       .prepare(
-        `INSERT INTO scope_org_ticket_state (scope_id, org_id, ticket_id, status, owner, blocked, blocked_by)
+        `INSERT INTO org_ticket_state (project_id, org_id, ticket_id, status, owner, blocked, blocked_by)
          VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(scope_id, org_id, ticket_id) DO UPDATE SET status = excluded.status,
+         ON CONFLICT(project_id, org_id, ticket_id) DO UPDATE SET status = excluded.status,
            owner = excluded.owner, blocked = excluded.blocked, blocked_by = excluded.blocked_by`,
       )
-      .run(row.scopeId, row.orgId, row.ticketId, row.status, row.owner, row.blocked, row.blockedBy);
+      .run(
+        row.projectId,
+        row.orgId,
+        row.ticketId,
+        row.status,
+        row.owner,
+        row.blocked,
+        row.blockedBy,
+      );
   }
 
-  deleteMissingTicketState(scopeId: number, orgId: string, presentIds: string[]): void {
+  deleteMissingTicketState(projectId: string, orgId: string, presentIds: string[]): void {
     const keep = new Set(presentIds);
     const rows = this.db
-      .prepare("SELECT ticket_id FROM scope_org_ticket_state WHERE scope_id = ? AND org_id = ?")
-      .all(scopeId, orgId) as Array<{ ticket_id: string }>;
+      .prepare("SELECT ticket_id FROM org_ticket_state WHERE project_id = ? AND org_id = ?")
+      .all(projectId, orgId) as Array<{ ticket_id: string }>;
     for (const r of rows) {
       if (!keep.has(r.ticket_id)) {
         this.db
           .prepare(
-            "DELETE FROM scope_org_ticket_state WHERE scope_id = ? AND org_id = ? AND ticket_id = ?",
+            "DELETE FROM org_ticket_state WHERE project_id = ? AND org_id = ? AND ticket_id = ?",
           )
-          .run(scopeId, orgId, r.ticket_id);
+          .run(projectId, orgId, r.ticket_id);
       }
     }
   }
 
-  channelOffset(scopeId: number, orgId: string, channelId: string, date: string): number {
+  // ---- channel cursors ----
+
+  channelOffset(projectId: string, orgId: string, channelId: string, date: string): number {
     const r = this.db
       .prepare(
-        "SELECT offset_bytes FROM scope_org_channel_state WHERE scope_id = ? AND org_id = ? AND channel_id = ? AND date = ?",
+        "SELECT offset_bytes FROM org_channel_state WHERE project_id = ? AND org_id = ? AND channel_id = ? AND date = ?",
       )
-      .get(scopeId, orgId, channelId, date) as { offset_bytes: number } | undefined;
+      .get(projectId, orgId, channelId, date) as { offset_bytes: number } | undefined;
     return r ? Number(r.offset_bytes) : 0;
   }
 
   setChannelOffset(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     channelId: string,
     date: string,
@@ -460,23 +482,23 @@ export class OrgCacheRepo implements OrgCache {
   ): void {
     this.db
       .prepare(
-        `INSERT INTO scope_org_channel_state (scope_id, org_id, channel_id, date, offset_bytes) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(scope_id, org_id, channel_id, date) DO UPDATE SET offset_bytes = excluded.offset_bytes`,
+        `INSERT INTO org_channel_state (project_id, org_id, channel_id, date, offset_bytes) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(project_id, org_id, channel_id, date) DO UPDATE SET offset_bytes = excluded.offset_bytes`,
       )
-      .run(scopeId, orgId, channelId, date, offset);
+      .run(projectId, orgId, channelId, date, offset);
   }
 
-  readCursor(scopeId: number, orgId: string, channelId: string, userId: string): string | null {
+  readCursor(projectId: string, orgId: string, channelId: string, userId: string): string | null {
     const r = this.db
       .prepare(
-        "SELECT last_read_id FROM scope_org_channel_reads WHERE scope_id = ? AND org_id = ? AND channel_id = ? AND user_id = ?",
+        "SELECT last_read_id FROM org_channel_reads WHERE project_id = ? AND org_id = ? AND channel_id = ? AND user_id = ?",
       )
-      .get(scopeId, orgId, channelId, userId) as { last_read_id: string } | undefined;
+      .get(projectId, orgId, channelId, userId) as { last_read_id: string } | undefined;
     return r ? r.last_read_id : null;
   }
 
   setReadCursor(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     channelId: string,
     userId: string,
@@ -484,37 +506,39 @@ export class OrgCacheRepo implements OrgCache {
   ): void {
     this.db
       .prepare(
-        `INSERT INTO scope_org_channel_reads (scope_id, org_id, channel_id, user_id, last_read_id) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(scope_id, org_id, channel_id, user_id) DO UPDATE SET last_read_id = excluded.last_read_id`,
+        `INSERT INTO org_channel_reads (project_id, org_id, channel_id, user_id, last_read_id) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(project_id, org_id, channel_id, user_id) DO UPDATE SET last_read_id = excluded.last_read_id`,
       )
-      .run(scopeId, orgId, channelId, userId, lastReadId);
+      .run(projectId, orgId, channelId, userId, lastReadId);
   }
 
+  // ---- budget marks ----
+
   budgetState(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     agentId: string,
     period: string,
   ): OrgBudgetStateRow | null {
     const r = this.db
       .prepare(
-        "SELECT * FROM scope_org_budget_state WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND period = ?",
+        "SELECT * FROM org_budget_state WHERE project_id = ? AND org_id = ? AND agent_id = ? AND period = ?",
       )
-      .get(scopeId, orgId, agentId, period) as Row | undefined;
+      .get(projectId, orgId, agentId, period) as Record<string, unknown> | undefined;
     return r ? budgetRow(r) : null;
   }
 
-  listBudgetStates(scopeId: number, orgId: string, period: string): OrgBudgetStateRow[] {
+  listBudgetStates(projectId: string, orgId: string, period: string): OrgBudgetStateRow[] {
     const rows = this.db
       .prepare(
-        "SELECT * FROM scope_org_budget_state WHERE scope_id = ? AND org_id = ? AND period = ? ORDER BY agent_id",
+        "SELECT * FROM org_budget_state WHERE project_id = ? AND org_id = ? AND period = ? ORDER BY agent_id",
       )
-      .all(scopeId, orgId, period) as Row[];
+      .all(projectId, orgId, period) as Record<string, unknown>[];
     return rows.map(budgetRow);
   }
 
   markBudget(
-    scopeId: number,
+    projectId: string,
     orgId: string,
     agentId: string,
     period: string,
@@ -522,53 +546,60 @@ export class OrgCacheRepo implements OrgCache {
   ): void {
     this.db
       .prepare(
-        `INSERT INTO scope_org_budget_state (scope_id, org_id, agent_id, period) VALUES (?, ?, ?, ?)
-         ON CONFLICT(scope_id, org_id, agent_id, period) DO NOTHING`,
+        `INSERT INTO org_budget_state (project_id, org_id, agent_id, period) VALUES (?, ?, ?, ?)
+         ON CONFLICT(project_id, org_id, agent_id, period) DO NOTHING`,
       )
-      .run(scopeId, orgId, agentId, period);
+      .run(projectId, orgId, agentId, period);
     if (patch.warnedAt !== undefined) {
       this.db
         .prepare(
-          "UPDATE scope_org_budget_state SET warned_at = ? WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND period = ?",
+          "UPDATE org_budget_state SET warned_at = ? WHERE project_id = ? AND org_id = ? AND agent_id = ? AND period = ?",
         )
-        .run(patch.warnedAt, scopeId, orgId, agentId, period);
+        .run(patch.warnedAt, projectId, orgId, agentId, period);
     }
     if (patch.pausedAt !== undefined) {
       this.db
         .prepare(
-          "UPDATE scope_org_budget_state SET paused_at = ? WHERE scope_id = ? AND org_id = ? AND agent_id = ? AND period = ?",
+          "UPDATE org_budget_state SET paused_at = ? WHERE project_id = ? AND org_id = ? AND agent_id = ? AND period = ?",
         )
-        .run(patch.pausedAt, scopeId, orgId, agentId, period);
+        .run(patch.pausedAt, projectId, orgId, agentId, period);
     }
   }
 
+  // ---- desk notices (the queue delivered in the next calendar sweep) ----
+
+  /** Records a ticket change for an employee. Nothing is sent: the next sweep carries it. */
   queueDeskNotice(row: Omit<OrgDeskNoticeRow, "seq">): void {
     this.db
       .prepare(
-        `INSERT INTO scope_org_desk_notices (scope_id, org_id, agent_id, ticket_id, change, at)
+        `INSERT INTO org_desk_notices (project_id, org_id, agent_id, ticket_id, change, at)
          VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .run(row.scopeId, row.orgId, row.agentId, row.ticketId, row.change, row.at);
+      .run(row.projectId, row.orgId, row.agentId, row.ticketId, row.change, row.at);
   }
 
-  takeDeskNotices(scopeId: number, orgId: string, agentId: string): OrgDeskNoticeRow[] {
+  /**
+   * The employee's queued changes in delivery order, removed as they are read: one
+   * transaction, so a sweep never carries a notice a second sweep also carries.
+   */
+  takeDeskNotices(projectId: string, orgId: string, agentId: string): OrgDeskNoticeRow[] {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const rows = this.db
         .prepare(
-          `SELECT * FROM scope_org_desk_notices
-           WHERE scope_id = ? AND org_id = ? AND agent_id = ? ORDER BY seq`,
+          `SELECT * FROM org_desk_notices
+           WHERE project_id = ? AND org_id = ? AND agent_id = ? ORDER BY seq`,
         )
-        .all(scopeId, orgId, agentId) as Row[];
+        .all(projectId, orgId, agentId) as Record<string, unknown>[];
       this.db
         .prepare(
-          "DELETE FROM scope_org_desk_notices WHERE scope_id = ? AND org_id = ? AND agent_id = ?",
+          "DELETE FROM org_desk_notices WHERE project_id = ? AND org_id = ? AND agent_id = ?",
         )
-        .run(scopeId, orgId, agentId);
+        .run(projectId, orgId, agentId);
       this.db.exec("COMMIT");
       return rows.map((r) => ({
         seq: Number(r.seq),
-        scopeId: Number(r.scope_id),
+        projectId: r.project_id as string,
         orgId: r.org_id as string,
         agentId: r.agent_id as string,
         ticketId: r.ticket_id as string,
@@ -581,25 +612,53 @@ export class OrgCacheRepo implements OrgCache {
     }
   }
 
-  deleteDeskNotices(scopeId: number, orgId: string, agentId: string): void {
+  /** An employee that left takes its undelivered notices with it: no sweep will ever carry them. */
+  deleteDeskNotices(projectId: string, orgId: string, agentId: string): void {
     this.db
-      .prepare(
-        "DELETE FROM scope_org_desk_notices WHERE scope_id = ? AND org_id = ? AND agent_id = ?",
-      )
-      .run(scopeId, orgId, agentId);
+      .prepare("DELETE FROM org_desk_notices WHERE project_id = ? AND org_id = ? AND agent_id = ?")
+      .run(projectId, orgId, agentId);
   }
 
-  deleteOrg(scopeId: number, orgId: string): void {
-    for (const table of ORG_TABLES) {
-      this.db.prepare(`DELETE FROM ${table} WHERE scope_id = ? AND org_id = ?`).run(scopeId, orgId);
+  // ---- lifecycle ----
+
+  deleteOrg(projectId: string, orgId: string): void {
+    for (const table of [
+      "org_sessions",
+      "org_ticket_sessions",
+      "org_calendar_state",
+      "org_ticket_state",
+      "org_channel_state",
+      "org_channel_reads",
+      "org_budget_state",
+      "org_desk_notices",
+    ]) {
+      this.db
+        .prepare(`DELETE FROM ${table} WHERE project_id = ? AND org_id = ?`)
+        .run(projectId, orgId);
     }
   }
 
-  deleteByScopeIds(scopeIds: readonly number[]): void {
-    if (scopeIds.length === 0) return;
-    const ph = scopeIds.map(() => "?").join(", ");
-    for (const table of ORG_TABLES) {
-      this.db.prepare(`DELETE FROM ${table} WHERE scope_id IN (${ph})`).run(...scopeIds);
+  deleteProject(projectId: string): void {
+    for (const table of [
+      "org_sessions",
+      "org_ticket_sessions",
+      "org_calendar_state",
+      "org_ticket_state",
+      "org_channel_state",
+      "org_channel_reads",
+      "org_budget_state",
+      "org_desk_notices",
+    ]) {
+      this.db.prepare(`DELETE FROM ${table} WHERE project_id = ?`).run(projectId);
     }
   }
 }
+
+const budgetRow = (r: Record<string, unknown>): OrgBudgetStateRow => ({
+  projectId: r.project_id as string,
+  orgId: r.org_id as string,
+  agentId: r.agent_id as string,
+  period: r.period as string,
+  warnedAt: (r.warned_at as string | null) ?? null,
+  pausedAt: (r.paused_at as string | null) ?? null,
+});

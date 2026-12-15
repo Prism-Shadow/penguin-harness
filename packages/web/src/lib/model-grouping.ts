@@ -67,6 +67,11 @@ export interface ModelRowLike {
    * file and applies it when it prices usage. Absent when the row has none.
    */
   discount?: number;
+  /**
+   * The platform's peak/off-peak schedule the server prices the row on (Penguin Go's sync stores
+   * it), as the models endpoint reports it. Absent when the platform sent none.
+   */
+  offPeak?: OffPeakDiscount;
 }
 
 /** Synthesized vendor info for a user-defined group: OpenAI protocol semantics (env fallback OPENAI_*), no external links or gateway endpoint. */
@@ -325,11 +330,14 @@ export function turnPricing(
  *   presets are seeded and synced with the catalog's, a platform sync writes the platform's, and
  *   a save that changes the row's price clears it. Keeping it true to the price stored beside
  *   it is the server's job, so it is taken as given here.
- * - An **off-peak tier** comes from the catalog entry's schedule. It changes twice a day, so
- *   nothing stores it: the reduction is applied here, against `now`, and inside the peak windows
- *   the row is simply at list price. It applies only while the stored price is still exactly the
- *   catalog's peak price. Prices are editable, and a hand-typed number has nothing to do with the
- *   seller's peak price — halving it would invent a saving the user is not getting.
+ * - An **off-peak tier** comes from a schedule: the platform's, when the server reports one for
+ *   the row (`offPeak`, which Penguin Go's sync stores beside the price it writes), else the
+ *   catalog entry's. The reduction changes twice a day, so nothing stores it: it is applied here,
+ *   against `now`, and inside the peak windows the row is simply at list price. The catalog's
+ *   schedule applies only while the stored price is still exactly the catalog's peak price.
+ *   Prices are editable, and a hand-typed number has nothing to do with the seller's peak price —
+ *   halving it would invent a saving the user is not getting. The server prices usage by the
+ *   same two rules (project-config-service's `tieredRates`).
  *
  * When both apply, the two reductions multiply.
  */
@@ -344,17 +352,18 @@ export function discountedPrice(
   if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
   const promotion = fractionOff(row.discount) ?? 0;
   const entry = catalogEntryFor(row.provider, row.modelId);
-  const schedule = entry?.offPeakDiscount;
   const peak = entry?.pricing;
-  const tier =
-    schedule !== undefined &&
+  const schedule =
+    row.offPeak ??
+    (entry?.offPeakDiscount !== undefined &&
     peak !== undefined &&
     cacheRead === peak.cache_read &&
     cacheWrite === peak.cache_write &&
-    output === peak.output &&
-    offPeakAt(schedule, now)
-      ? (fractionOff(schedule.rate) ?? 0)
-      : 0;
+    output === peak.output
+      ? entry.offPeakDiscount
+      : undefined);
+  const tier =
+    schedule !== undefined && offPeakAt(schedule, now) ? (fractionOff(schedule.rate) ?? 0) : 0;
   if (promotion === 0 && tier === 0) return undefined;
   const off = (v: number): number => Math.round(v * (1 - promotion) * (1 - tier) * 1e6) / 1e6;
   return {

@@ -25,14 +25,12 @@ import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sess
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AgentApi, AgentApiRow } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
-import { sessionProjectId, type SessionIndex } from "@prismshadow/penguin-library-session";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { hashAgentApiKey } from "./keys.js";
 
 /** What the gate resolved a request to: the Agent it is for, the key it presented, the Session it names. */
 export interface AmspContext {
-  scopeId: number;
   projectId: string;
   agentId: string;
   /** The key that authenticated the request; null for a keyless request to an open Agent. */
@@ -47,7 +45,6 @@ export type AmspEnv = { Variables: AppEnv["Variables"] & { amsp: AmspContext } }
 export interface AmspGateDeps {
   settings: Pick<Settings, "getAgentApiEnabled">;
   agentApi: AgentApi;
-  scopeNodes: ScopeNodes;
   sessions: Pick<SessionIndex, "findById">;
   agentConfig: Pick<AgentConfig, "exists">;
 }
@@ -74,14 +71,12 @@ export function requireAgentApiOn(settings: Pick<Settings, "getAgentApiEnabled">
  * Anything else is the one 404 `agent_not_found`, which says nothing about which it was.
  */
 export async function requireExposedAgent(
-  deps: Pick<AmspGateDeps, "agentApi" | "agentConfig" | "scopeNodes">,
+  deps: Pick<AmspGateDeps, "agentApi" | "agentConfig">,
   projectId: string,
   agentId: string,
 ): Promise<AgentApiRow> {
   if (!isValidId(projectId) || !isValidId(agentId)) throw agentNotFound();
-  const scopeId = deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
-  if (scopeId === undefined) throw agentNotFound();
-  const api = deps.agentApi.get(scopeId, agentId);
+  const api = deps.agentApi.get(projectId, agentId);
   if (api === null || !api.enabled) throw agentNotFound();
   if (!(await deps.agentConfig.exists(projectId, agentId))) throw agentNotFound();
   return api;
@@ -114,7 +109,7 @@ function authenticate(
   const token = bearerToken(header);
   const key = token === null ? null : deps.agentApi.findKeyByHash(hashAgentApiKey(token));
   if (key === null) throw unauthorized("Invalid API key.");
-  if (key.scopeId !== api.scopeId || key.agentId !== api.agentId) throw notTheKeys();
+  if (key.projectId !== api.projectId || key.agentId !== api.agentId) throw notTheKeys();
   return key.keyId;
 }
 
@@ -127,13 +122,10 @@ export function requireApiSession(
   if (!isValidId(sessionId)) throw sessionNotFound();
   const row = deps.sessions.findById(sessionId);
   if (row === null || row.client !== "api") throw sessionNotFound();
-  const projectId = sessionProjectId(deps.scopeNodes, row);
-  if (projectId === undefined) throw sessionNotFound();
-  const scopeId = row.scopeId;
-  const api = deps.agentApi.get(scopeId, row.agentId);
+  const api = deps.agentApi.get(row.projectId, row.agentId);
   if (api === null || !api.enabled) throw sessionNotFound();
   const keyId = authenticate(deps, header, api, sessionNotFound);
-  return { scopeId, projectId, agentId: row.agentId, keyId, session: row };
+  return { projectId: row.projectId, agentId: row.agentId, keyId, session: row };
 }
 
 export function amspGate(prefix: string, deps: AmspGateDeps): MiddlewareHandler<AmspEnv> {
@@ -145,7 +137,7 @@ export function amspGate(prefix: string, deps: AmspGateDeps): MiddlewareHandler<
       const [, projectId, agentId] = segments as [string, string, string];
       const api = await requireExposedAgent(deps, projectId, agentId);
       const keyId = authenticate(deps, header, api, agentNotFound);
-      c.set("amsp", { scopeId: api.scopeId, projectId, agentId, keyId, session: null });
+      c.set("amsp", { projectId, agentId, keyId, session: null });
     } else if (segments !== null && segments[0] === "sessions" && segments.length >= 2) {
       c.set("amsp", requireApiSession(deps, segments[1]!, header));
     }

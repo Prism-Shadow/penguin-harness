@@ -24,10 +24,7 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type {
-  ApprovalReason as CoreApprovalReason,
-  ModelRefDto,
-} from "@prismshadow/penguin-core/interfaces";
+import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
@@ -171,29 +168,6 @@ export interface SessionSandbox {
  */
 export type ApprovalReason = CoreApprovalReason;
 
-/** Structural slice of ScopeNodes used at edges converting between scopeId and projectId. */
-export interface ScopePathLookup {
-  path(scopeId: number): ReadonlyArray<{ kind: string; id: string }> | null;
-  walk(scope: ReadonlyArray<{ kind: string; id: string }>): { id: number } | null;
-  ensure(scope: ReadonlyArray<{ kind: string; id: string }>): { id: number };
-}
-
-/** Resolves the enclosing projectId of a Scope-native row via its ScopePathLookup, if any. */
-export function sessionProjectId(
-  scopeNodes: Pick<ScopePathLookup, "path">,
-  row: { scopeId: number },
-): string | undefined {
-  return scopeNodes.path(row.scopeId)?.find((c) => c.kind === "project")?.id;
-}
-
-/** Resolves an existing project scope's numeric id without allocating one. */
-export function scopeIdOfProject(
-  scopeNodes: Pick<ScopePathLookup, "walk">,
-  projectId: string,
-): number | undefined {
-  return scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
-}
-
 /** SessionIndex: the mechanism SessionsRepo implements. */
 @Interface()
 export abstract class SessionIndex {
@@ -205,9 +179,9 @@ export abstract class SessionIndex {
   abstract markDriven(sessionId: string, at: string): void;
   abstract touchLastActive(sessionId: string, at: string): void;
   abstract findById(sessionId: string): SessionRow | null;
-  abstract listByAgent(scopeId: number, agentId: string): SessionRow[];
-  abstract listByScope(scopeId: number): SessionRow[];
-  abstract findBySuffix(scopeId: number, suffix: string): SessionRow[];
+  abstract listByAgent(projectId: string, agentId: string): SessionRow[];
+  abstract listByProject(projectId: string): SessionRow[];
+  abstract findBySuffix(projectId: string, suffix: string): SessionRow[];
   abstract updateApprovalMode(sessionId: string, mode: ApprovalMode): void;
   abstract updateSandbox(sessionId: string, sandbox: SandboxSettings): void;
   abstract updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void;
@@ -220,8 +194,8 @@ export abstract class SessionIndex {
     at: string,
   ): void;
   abstract replaceId(oldSessionId: string, newSessionId: string): void;
-  abstract deleteByAgent(scopeId: number, agentId: string): void;
-  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
+  abstract deleteByAgent(projectId: string, agentId: string): void;
+  abstract deleteByProject(projectId: string): void;
   abstract deleteById(sessionId: string): void;
 }
 
@@ -352,7 +326,10 @@ export interface SessionBackgroundTasks {
  * definition lives with the session contract (SessionInfo and the runtime port name it); the
  * agent API domain re-exports it unchanged.
  */
-export type { ModelRefDto };
+export interface ModelRefDto {
+  provider: string;
+  modelId: string;
+}
 
 /**
  * The chat channels a Session can be bound to. The definition lives with the session contract
@@ -805,31 +782,33 @@ export abstract class SessionOrigins {
 /** Schedules: the mechanism SchedulesRepo implements. */
 @Interface()
 export abstract class Schedules {
-  abstract find(scopeId: number, agentId: string, name: string): ScheduleStateRow | null;
-  abstract listByAgent(scopeId: number, agentId: string): ScheduleStateRow[];
+  abstract find(projectId: string, agentId: string, name: string): ScheduleStateRow | null;
+  abstract listByAgent(projectId: string, agentId: string): ScheduleStateRow[];
   abstract registerOrSync(args: {
-    scopeId: number;
+    projectId: string;
     agentId: string;
     name: string;
     startAtMs: number;
     defHash: string;
+    /** Who vouches for the file as it stands: a person's own save; null for the token or a file found on disk. */
     creatorUserId: string | null;
+    /** A person's save through the schedules route: the creator is written even when nothing changed. */
     attested?: boolean;
   }): { row: ScheduleStateRow; fresh: boolean };
-  abstract markSlot(scopeId: number, agentId: string, name: string, slotMs: number): void;
+  abstract markSlot(projectId: string, agentId: string, name: string, slotMs: number): void;
   abstract markFired(
-    scopeId: number,
+    projectId: string,
     agentId: string,
     name: string,
     firedAt: string,
     oneShot: boolean,
   ): void;
-  abstract markMissed(scopeId: number, agentId: string, name: string): void;
-  abstract markInvalid(scopeId: number, agentId: string, name: string, reason: string): void;
-  abstract delete(scopeId: number, agentId: string, name: string): void;
-  abstract deleteMissing(scopeId: number, agentId: string, presentNames: string[]): string[];
-  abstract deleteByAgent(scopeId: number, agentId: string): void;
-  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
+  abstract markMissed(projectId: string, agentId: string, name: string): void;
+  abstract markInvalid(projectId: string, agentId: string, name: string, reason: string): void;
+  abstract delete(projectId: string, agentId: string, name: string): void;
+  abstract deleteMissing(projectId: string, agentId: string, presentNames: string[]): string[];
+  abstract deleteByAgent(projectId: string, agentId: string): void;
+  abstract deleteByProject(projectId: string): void;
 }
 
 /** Scheduling: the mechanism Scheduler implements. */

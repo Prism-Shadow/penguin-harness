@@ -12,6 +12,13 @@ export abstract class ProjectPaths {
   abstract root: string;
 }
 
+/** The preinstalled built-in modules a new Project lists (PRFC-0030). The server's `PluginModules` satisfies this structurally. */
+@Interface()
+export abstract class ProjectPreinstall {
+  /** Lists the Project's preinstalled built-in modules in its own plugin table, which may re-assemble the App. */
+  abstract preinstall(projectId: string): Promise<void>;
+}
+
 /** The seeds built-in plugins ship for their system apps' data, written once at creation. The server's `AppSeeds` satisfies this structurally. */
 @Interface()
 export abstract class ProjectAppSeeds {
@@ -77,4 +84,14 @@ export abstract class IdSuggestOrgService {
 @Interface()
 export abstract class ProjectMachines {
   abstract syncConfigEverywhere(projectId: string): Promise<void>;
+}
+
+/**
+ * Company-mode caches for a Project, as Project destruction reaches them: the organization
+ * domain sits above this package in the DAG, so ProjectService takes the shape and the
+ * server's `OrgCache` satisfies it structurally (the assembly binds it).
+ */
+@Interface()
+export abstract class ProjectOrgCache {
+  abstract deleteProject(projectId: string): void;
 }

@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-auth",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The auth domain: the Users, AuthSessions, Auth and Admin mechanisms, the SessionVia vocabulary, the UserInfo view, the users/auth_sessions repos, and what an account keeps beside its preferences (the UserDraftsStore and BackgroundImageStore mechanisms and their repos). A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -47,10 +47,6 @@
     "./me-routes": {
       "types": "./dist/me-routes.d.ts",
       "import": "./dist/me-routes.js"
-    },
-    "./ports": {
-      "types": "./dist/ports.d.ts",
-      "import": "./dist/ports.js"
     },
     "./auth": {
       "types": "./dist/auth.d.ts",
@@ -134,11 +130,12 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-scope": "workspace:*",
-    "hono": "^4.13.11"
+    "@prismshadow/penguin-library-trace": "workspace:*",
+    "hono": "^4.13.24"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",

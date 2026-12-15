@@ -9,7 +9,6 @@
  */
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Access, ProjectEvents } from "@prismshadow/penguin-library-project";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type {
@@ -46,7 +45,6 @@ export class HostAgentTasksProvider {
   @Use() private readonly access!: Access;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly sessionIndex!: SessionIndex;
-  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly projectEvents!: ProjectEvents;
   @Use() private readonly traces!: Traces;
@@ -77,7 +75,6 @@ export class HostAgentTasksProvider {
       },
       drivers: this.drivers,
       sessionIndex: this.sessionIndex,
-      scopeNodes: this.scopeNodes,
       projectEvents: this.projectEvents,
       traces: this.traces,
       outcome: {

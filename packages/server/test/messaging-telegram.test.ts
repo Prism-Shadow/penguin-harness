@@ -31,7 +31,9 @@
  *   mention stripped) as the text; a failed download degrades to a notice. A document lands in
  *   the scratchpad as a path line (caption first), past Telegram's own ceiling is a size
  *   refusal, and a nameless one gets a placeholder; video, audio and voice get the
- *   not-supported notice.
+ *   not-supported notice, caption and all. An album is one input — its caption wherever it sat,
+ *   its pictures in order, a video in it named as left out — and an item redelivered is in it
+ *   once; a voice message never takes the text after it down with it.
  * - Mentioned files leave as a photo and a document after the text; a long reply is chunked
  *   under the shared cap; formatting renders what Telegram has (degrading the rest, escaping
  *   the model's HTML), plain when renderMarkdown is off, falls back to plain on a refusal,
@@ -65,7 +67,7 @@ import type {
   TelegramBindingResponse,
   TelegramTestResponse,
 } from "../src/api/types.js";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import type { Projects } from "@prismshadow/penguin-library-project";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { INLINE_IMAGE_MAX_BYTES } from "@prismshadow/penguin-library-setting/attachment-limits";
 import {
@@ -74,6 +76,7 @@ import {
   MESSAGING_TEST_MESSAGE,
   messagingImageFailedNotice,
   messagingInboundFileTooLargeNotice,
+  messagingPartsLeftOutNotice,
 } from "@prismshadow/penguin-library-messaging/bridge";
 import { MessagingChannelError } from "@prismshadow/penguin-library-messaging/connector";
 import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
@@ -103,13 +106,7 @@ import {
 import { FakeFeishuSdk } from "./fixtures/feishu.js";
 import { fakeFetch, jsonResponse } from "./fixtures/fetch.js";
 import { forwardingTo } from "./fixtures/forwarding.js";
-import {
-  fakeSession,
-  sessionRow,
-  uniqueSessionId,
-  insertSession,
-  scopedSessionRow,
-} from "./fixtures/session.js";
+import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -566,21 +563,21 @@ describe("telegram binding routes and connector loop", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    wire(ProjectsRepo, { db: t.deps.db }).insert({
+    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),
     });
     SID = uniqueSessionId();
     SID2 = uniqueSessionId();
-    const row = scopedSessionRow(t.deps, SID, { projectId });
+    const row = sessionRow(SID, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
   });
   afterEach(() => {
     // What the case bound goes with it, poll loop and all, and so does the error log it wrote.
     for (const row of t.deps.messagingRepo.listAll()) t.deps.messaging.unbindSession(row.sessionId);
-    t.deps.db.prepare("DELETE FROM scope_error_records").run();
+    t.deps.db.prepare("DELETE FROM error_records").run();
   });
 
   it("PUT saves the token only (masked, bot id extracted, disabled, no poll); blank keeps the stored token", async () => {
@@ -653,7 +650,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("a token swap cannot re-point an ENABLED binding at a bot another Session has enabled", async () => {
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     // Two Sessions, each polling its own bot.
     await bindEnabled(SID);
     await bindEnabled(SID2, "7000000002:test-secret-BBBB-2222");
@@ -711,7 +708,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("the account is the bot id: a rotated secret saves freely and collides only on enable", async () => {
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     await bindEnabled(SID);
     // Different secret half, same id half: the identity is the id, not the whole token. It
     // saves without a murmur — saving is never exclusive across Sessions...
@@ -1130,7 +1127,7 @@ describe("telegram binding routes and connector loop", () => {
   it("remembers the topic, and every later message of the run reaches it", async () => {
     // Three completed messages in ONE run: the first threads onto the inbound message, the
     // two after it are plain sends — which is precisely where the topic used to be lost.
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["first", "second", "third"]));
     await bindEnabled(SID2);
@@ -1168,7 +1165,7 @@ describe("telegram binding routes and connector loop", () => {
     // reply anchor. Addressed at delivery time, the WHOLE answer to the first question would
     // land in their topic, quoted onto their message — the every-message relay can misplace
     // the tail of a reply that way, never the entire thing.
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -1216,7 +1213,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("sends the approval notice and the test message into the remembered topic", async () => {
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     // The approval only becomes an event when something is actually asked.
     row.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row);
@@ -1245,7 +1242,7 @@ describe("telegram binding routes and connector loop", () => {
   it("a topic that has been deleted degrades to a plain send instead of losing the reply", async () => {
     // Three completed messages in one run: the topic is gone for every one of them, which is
     // what the trace has to survive without turning into a line per send.
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["first", "second", "third"]));
     await bindEnabled(SID2);
@@ -1305,7 +1302,7 @@ describe("telegram binding routes and connector loop", () => {
     expect(t.deps.messaging.statusOf(SID, "telegram").lastDeliveryError?.detail).toContain(
       "chat not found",
     );
-    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map((r) => r.code)).toContain(
+    expect(t.deps.errorsRepo.recent(projectId).map((r) => r.code)).toContain(
       "messaging_send_failed",
     );
   });
@@ -1582,6 +1579,7 @@ describe("telegram binding routes and connector loop", () => {
     fake.push({
       message_id: 48,
       chat: { id: 42424242, type: "private" },
+      video: { file_id: "video-48" },
       caption: "transcribe this",
       from: { first_name: "Ada" },
     });
@@ -1601,7 +1599,7 @@ describe("telegram binding routes and connector loop", () => {
     const ws = await fs.mkdtemp(path.join(t.root, "ws-"));
     await fs.writeFile(path.join(ws, "chart.png"), PHOTO_BYTES);
     await fs.writeFile(path.join(ws, "notes.md"), "hello");
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     row2.workspace = ws;
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(
@@ -1625,7 +1623,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("relays each completed assistant message separately, in order, as it completes", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     let release = () => {};
     const gate = new Promise<void>((r) => {
@@ -1647,7 +1645,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("in a group only the run's first message carries the reply ref", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, ["first", "second"]));
     await bindEnabled(SID2, "7000000004:test-secret-FFFF-6666");
@@ -1666,7 +1664,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("chunks a long reply under the shared 4000-char cap (inside Telegram's 4096 limit)", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, echoFakeSession(SID2, runs, "x".repeat(9000)));
     await bindEnabled(SID2, "7000000002:test-secret-DDDD-4444");
@@ -1682,7 +1680,7 @@ describe("telegram binding routes and connector loop", () => {
 
   /** SID2 replying with one fixed text, bound and connected, ready to be messaged. */
   const bindReplying = async (text: string, token: string, put: Record<string, unknown> = {}) => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, echoFakeSession(SID2, runs, text));
     expect((await api.put(BASE(SID2), { botToken: token, ...put })).status).toBe(200);
@@ -1747,7 +1745,7 @@ describe("telegram binding routes and connector loop", () => {
     // Two requests, one delivery: the refusal cost a retry, not the message.
     expect(fake.allSendCalls()).toBe(2);
     expect(fake.allSends()).toEqual([{ chatId: "42424242", text: raw }]);
-    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map((r) => r.code)).not.toContain(
+    expect(t.deps.errorsRepo.recent(projectId).map((r) => r.code)).not.toContain(
       "messaging_send_failed",
     );
   });
@@ -1985,6 +1983,102 @@ class ConflictTransport implements TelegramTransport {
     return client;
   }
 }
+
+/**
+ * An album: Telegram delivers it as one update per item, every item carrying the same
+ * `media_group_id`, the caption on whichever item the sender captioned — and nothing marks the
+ * last item, so the bridge composes them once the chat has been quiet for a moment. Its own app,
+ * for that moment: the shared one waits for nothing. The same moment is what a text sent right
+ * after other media could join, which a voice message must not let it do.
+ */
+describe("a telegram album, and media sent a moment apart", () => {
+  let t: TestApp;
+  let api: ReturnType<typeof apiClient>;
+  let fake: FakeTelegramTransport;
+  let runs: InputPayload[][];
+  let SID: string;
+
+  const item = (
+    messageId: number,
+    media: Partial<NonNullable<TelegramUpdate["message"]>>,
+  ): TelegramUpdate["message"] => ({
+    message_id: messageId,
+    chat: { id: 42424242, type: "private" },
+    media_group_id: "13579",
+    from: { id: 7, first_name: "Ada" },
+    ...media,
+  });
+  const photo = (id: string) => ({ photo: [{ file_id: id, width: 1280, height: 960 }] });
+
+  beforeAll(async () => {
+    t = await createTestApp({
+      telegramTransport: forwardingTo(() => fake),
+      telegramRetryDelayMs: () => 1,
+      messagingInboundQuietMs: 50,
+    });
+    api = apiClient(t.app, (await provisionUser(t.app, "birder")).cookie);
+  });
+  afterAll(async () => {
+    await t.cleanup();
+  });
+  beforeEach(async () => {
+    fake = new FakeTelegramTransport();
+    runs = [];
+    SID = uniqueSessionId();
+    const row = sessionRow(SID, { projectId: "birder-default_project" });
+    t.deps.sessionsRepo.insert(row);
+    t.deps.manager.adopt(row, echoFakeSession(SID, runs));
+    expect((await api.put(BASE(SID), { botToken: TOKEN })).status).toBe(200);
+    expect((await api.post(`${BASE(SID)}/state`, { enabled: true })).status).toBe(200);
+    await waitFor(() => t.deps.messaging.statusOf(SID, "telegram").state === "connected");
+  });
+  afterEach(() => {
+    t.deps.messaging.unbindSession(SID);
+  });
+
+  it("arrives as one input: its caption, then every picture in order, the video named", async () => {
+    fake.push(item(301, photo("photo-301")));
+    fake.push(item(302, photo("photo-302")));
+    fake.push(item(303, { video: { file_id: "video-303" }, caption: "which is sharper?" }));
+    await waitFor(() => runs.length === 1 && fake.allTexts().length >= 2);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.map((p) => p.type)).toEqual(["text", "image_url", "image_url"]);
+    // The caption sat on the video, and it is the whole album's text all the same.
+    expect(runs[0]![0]!.text).toBe("which is sharper?");
+    expect(fake.allFileFetches().map((f) => f.fileId)).toEqual(["photo-301", "photo-302"]);
+    expect(fake.allTexts().map((s) => s.text)).toContain(
+      messagingPartsLeftOutNotice([], ["video"]),
+    );
+  });
+
+  it("an item delivered twice is in that input once", async () => {
+    const first = item(311, photo("photo-311"));
+    fake.push(first);
+    fake.push(item(312, photo("photo-312")));
+    // The same message again under a fresh update id: a redelivery, not a third picture.
+    fake.push(first);
+    await waitFor(() => runs.length === 1 && fake.allTexts().length >= 1);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.map((p) => p.type)).toEqual(["image_url", "image_url"]);
+    expect(fake.allFileFetches().map((f) => f.fileId)).toEqual(["photo-311", "photo-312"]);
+  });
+
+  it("a voice message does not swallow the text sent right after it", async () => {
+    // Nothing of a voice message reaches the Agent, so it waits for no note: joined, the
+    // message would carry no attachment that arrived and the words would be refused with it.
+    fake.push({
+      message_id: 321,
+      chat: { id: 42424242, type: "private" },
+      voice: { file_id: "v" },
+    });
+    fake.push(privateText("and check the logs", 322));
+    await waitFor(() => runs.length === 1);
+    expect(runs[0]).toEqual([
+      expect.objectContaining({ type: "text", text: "and check the logs" }),
+    ]);
+    await waitFor(() => fake.allTexts().some((s) => s.text === MESSAGING_UNSUPPORTED_NOTICE));
+  });
+});
 
 const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

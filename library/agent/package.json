@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-agent",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The agent domain: the AgentConfig and Memory mechanisms and their services (the Web App's Agent config, vault, skills/schedules prompt templates and Memory tabs), the Agent package import/export/zip caps, the avatar plumbing and the API vocabulary. One package, no server dependencies — the server imports these; nothing here imports the server. Its web half (./web, the Agent settings pages) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -193,7 +193,6 @@
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
-    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
@@ -201,10 +200,10 @@
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
-    "hono": "^4.13.11",
+    "hono": "^4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0",
-    "tar": "^7.5.21",
+    "react-router": "^8.5.3",
+    "tar": "^8.1.6",
     "yaml": "^2.5.0"
   },
   "devDependencies": {

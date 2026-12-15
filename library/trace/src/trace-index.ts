@@ -43,6 +43,7 @@ import {
   agentsDir,
   isSessionMeta,
   normalizeSessionSource,
+  parseTraceFileName,
   relocatedWorkspace,
   tracesDir,
 } from "@prismshadow/penguin-core";
@@ -54,12 +55,9 @@ import { traceFilePath } from "@prismshadow/penguin-library-session/trace-file-p
 import { readTraceHead } from "./trace-head.js";
 import { fallbackTitle } from "./titles.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { TracePaths } from "./ports.js";
 import type { TraceIndex, TraceIndexStore } from "./trace.js";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
-
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
 
 /** Absolute path of an indexed shard (reconstructed — rows never store paths; the data root may move). */
 export { traceFilePath };
@@ -85,7 +83,7 @@ async function listFiles(dir: string): Promise<string[]> {
 /** Session facts extracted from a shard's records (registration-time classification). */
 function factsFromRecords(
   root: string,
-  scopeId: number,
+  projectId: string,
   agentId: string,
   sessionId: string,
   records: AmspRecord[],
@@ -102,7 +100,7 @@ function factsFromRecords(
   }
   return {
     sessionId,
-    scopeId,
+    projectId,
     agentId,
     // Narrowed (an old head's `benchmark` reads as `cli`), except that a head recording no source
     // keeps none: what it reads as depends on the Session's index row (readRecordedSource).
@@ -145,49 +143,54 @@ export class TraceIndexService implements TraceIndex {
     return this.paths.root;
   }
   @Use() readonly repo!: TraceIndexStore;
-  @Use() private readonly scopeNodes!: ScopeNodes;
+  /** Shared origin registry: registration-time classification publishes into it (single source of truth for `source`). */
   @Use() private readonly sources?: SessionOrigins;
 
-  private projectSlug(scopeId: number): string | null {
-    const p = this.scopeNodes.path(scopeId);
-    return p && p.length === 1 && p[0]!.kind === "project" ? p[0]!.id : null;
-  }
-
-  reconcileAgent(scopeId: number, agentId: string, opts: { force?: boolean } = {}): Promise<void> {
-    const key = `${scopeId}\0${agentId}`;
+  /**
+   * Brings one Agent's index in step with disk. Hot path: one root stat, then the
+   * newest date dir — a change there short-circuits — else the remaining N-1 date dirs
+   * concurrently; zero readdir either way. `force` ignores the mtime gate and diffs
+   * every date dir (the consumers' miss-retry path).
+   */
+  reconcileAgent(
+    projectId: string,
+    agentId: string,
+    opts: { force?: boolean } = {},
+  ): Promise<void> {
+    const key = `${projectId}\0${agentId}`;
     const existing = this.inflight.get(key);
     if (existing) {
+      // A forced request must observe disk AFTER the point it was issued: chain a fresh
+      // pass behind the in-flight one instead of piggybacking on possibly-gated work.
       return opts.force === true
-        ? existing.then(() => this.reconcileAgent(scopeId, agentId, opts))
+        ? existing.then(() => this.reconcileAgent(projectId, agentId, opts))
         : existing;
     }
-    const run = this.doReconcile(scopeId, agentId, opts.force === true).finally(() => {
+    const run = this.doReconcile(projectId, agentId, opts.force === true).finally(() => {
       this.inflight.delete(key);
     });
     this.inflight.set(key, run);
     return run;
   }
 
-  async reconcileScope(scopeId: number, opts: { force?: boolean } = {}): Promise<void> {
-    const slug = this.projectSlug(scopeId);
-    if (slug === null) return;
-    for (const agentId of await listDirs(agentsDir(this.root, slug))) {
+  /** Reconciles every Agent of a Project (the subagent-pointer resolver's miss path). */
+  async reconcileProject(projectId: string, opts: { force?: boolean } = {}): Promise<void> {
+    for (const agentId of await listDirs(agentsDir(this.root, projectId))) {
+      // A dot-directory (`.deleting/`, where a deleted Agent's files wait) is never an Agent.
       if (agentId.startsWith(".")) continue;
-      await this.reconcileAgent(scopeId, agentId, opts);
+      await this.reconcileAgent(projectId, agentId, opts);
     }
   }
 
-  private async doReconcile(scopeId: number, agentId: string, force: boolean): Promise<void> {
-    const slug = this.projectSlug(scopeId);
-    if (slug === null) return;
-    const key = `${scopeId}\0${agentId}`;
-    const dir = tracesDir(this.root, slug, agentId);
+  private async doReconcile(projectId: string, agentId: string, force: boolean): Promise<void> {
+    const key = `${projectId}\0${agentId}`;
+    const dir = tracesDir(this.root, projectId, agentId);
     const cached = this.seen.get(key);
     this.counters.gateStats += 1;
     const rootMtime = await statMtime(dir);
     if (rootMtime === null) {
       // No traces directory: whatever the index still holds for this Agent is stale.
-      this.repo.deleteByAgent(scopeId, agentId);
+      this.repo.deleteByAgent(projectId, agentId);
       this.seen.set(key, { root: -1, dates: new Map() });
       return;
     }
@@ -220,7 +223,7 @@ export class TraceIndexService implements TraceIndex {
     this.counters.dirScans += 1;
     const next: SeenDirs = { root: cacheable(rootMtime), dates: new Map() };
     const knownByDate = new Map<string, TraceFileRow[]>();
-    for (const row of this.repo.listFilesByAgent(scopeId, agentId)) {
+    for (const row of this.repo.listFilesByAgent(projectId, agentId)) {
       const list = knownByDate.get(row.date) ?? [];
       list.push(row);
       knownByDate.set(row.date, list);
@@ -238,10 +241,9 @@ export class TraceIndexService implements TraceIndex {
         (knownByDate.get(date) ?? []).map((r) => [`${r.sessionId}\0${r.fileIndex}`, r]),
       );
       for (const file of await listFiles(path.join(dir, date))) {
-        const match = TRACE_FILE_RE.exec(file);
-        if (!match) continue;
-        const sessionId = match[1]!;
-        const fileIndex = Number(match[2]);
+        const parsed = parseTraceFileName(file);
+        if (!parsed) continue;
+        const { sessionId, index: fileIndex } = parsed;
         const fileKey = `${sessionId}\0${fileIndex}`;
         let size = 0;
         try {
@@ -249,47 +251,57 @@ export class TraceIndexService implements TraceIndex {
         } catch {
           continue; // Vanished between readdir and stat: skip; a later pass settles it.
         }
-        this.repo.upsertFile({ scopeId, agentId, sessionId, fileIndex, date, sizeBytes: size });
+        this.repo.upsertFile({ projectId, agentId, sessionId, fileIndex, date, sizeBytes: size });
         known.delete(fileKey);
         if (this.repo.getSession(sessionId)?.metaRead !== true) newSessions.add(sessionId);
       }
+      // Rows whose files vanished from this dir (external delete / rename).
       for (const row of known.values()) {
-        this.repo.deleteFile(scopeId, agentId, row.sessionId, row.fileIndex);
+        this.repo.deleteFile(projectId, agentId, row.sessionId, row.fileIndex);
       }
     }
+    // Whole date dirs deleted from disk.
     for (const [date, rows] of knownByDate) {
       if (next.dates.has(date)) continue;
-      for (const row of rows) this.repo.deleteFile(scopeId, agentId, row.sessionId, row.fileIndex);
+      for (const row of rows)
+        this.repo.deleteFile(projectId, agentId, row.sessionId, row.fileIndex);
     }
+    // Registration-time classification: ONCE per newly seen Session (bounded head-read
+    // of its earliest shard) — listings afterwards never touch file contents.
     for (const sessionId of newSessions) {
-      await this.classifySession(scopeId, slug, agentId, sessionId);
+      await this.classifySession(projectId, agentId, sessionId);
     }
     this.seen.set(key, next);
   }
 
+  /** Head-reads the Session's earliest indexed shard and stores its facts (origin/workspace/title/model ref). */
   private async classifySession(
-    scopeId: number,
-    slug: string,
+    projectId: string,
     agentId: string,
     sessionId: string,
   ): Promise<void> {
-    const files = this.repo.listFilesBySession(scopeId, agentId, sessionId);
+    const files = this.repo.listFilesBySession(projectId, agentId, sessionId);
     const earliest = files[0];
     if (earliest === undefined) return;
     this.counters.headReads += 1;
     let records: AmspRecord[];
     try {
-      records = await readTraceHead(traceFilePath(this.root, slug, earliest));
+      records = await readTraceHead(traceFilePath(this.root, earliest));
     } catch {
-      records = [];
+      records = []; // Unreadable head: facts stay unknown (meta_read=0 → retried by a later reconcile pass).
     }
-    const facts = factsFromRecords(this.root, scopeId, agentId, sessionId, records);
+    const facts = factsFromRecords(this.root, projectId, agentId, sessionId, records);
     this.repo.upsertSession(facts);
     if (facts.metaRead) this.sources?.set(sessionId, facts.source);
   }
 
+  /**
+   * Write-time registration for the Trace import route: the caller has the file's
+   * identity AND parsed records in hand, so the row and facts are stored synchronously
+   * with zero additional IO.
+   */
   registerImportedFile(args: {
-    scopeId: number;
+    projectId: string;
     agentId: string;
     sessionId: string;
     fileIndex: number;
@@ -298,7 +310,7 @@ export class TraceIndexService implements TraceIndex {
     records: AmspRecord[];
   }): void {
     this.repo.upsertFile({
-      scopeId: args.scopeId,
+      projectId: args.projectId,
       agentId: args.agentId,
       sessionId: args.sessionId,
       fileIndex: args.fileIndex,
@@ -307,24 +319,28 @@ export class TraceIndexService implements TraceIndex {
     });
     const facts = factsFromRecords(
       this.root,
-      args.scopeId,
+      args.projectId,
       args.agentId,
       args.sessionId,
       args.records,
     );
     this.repo.upsertSession(facts);
     if (facts.metaRead) this.sources?.set(args.sessionId, facts.source);
-    this.seen.delete(`${args.scopeId}\0${args.agentId}`);
+    // The write moved the directory mtimes: drop the gate so the next reconcile re-syncs
+    // (cheap — the import's own rows are already upserted; the pass just confirms).
+    this.seen.delete(`${args.projectId}\0${args.agentId}`);
   }
 
-  removeSession(scopeId: number, agentId: string, sessionId: string): void {
+  /** Write-time removal for Session deletion (files are being rm'ed by the caller). */
+  removeSession(projectId: string, agentId: string, sessionId: string): void {
     this.repo.deleteBySession(sessionId);
-    this.seen.delete(`${scopeId}\0${agentId}`);
+    this.seen.delete(`${projectId}\0${agentId}`);
   }
 
-  removeAgent(scopeId: number, agentId: string): void {
-    this.repo.deleteByAgent(scopeId, agentId);
-    this.seen.delete(`${scopeId}\0${agentId}`);
+  /** Agent deletion: its whole tree is going away with it. */
+  removeAgent(projectId: string, agentId: string): void {
+    this.repo.deleteByAgent(projectId, agentId);
+    this.seen.delete(`${projectId}\0${agentId}`);
   }
 
   /** Keys currently cached in the reconcile gate (test observability alongside `counters`). */
@@ -332,12 +348,11 @@ export class TraceIndexService implements TraceIndex {
     return [...this.seen.keys()];
   }
 
-  removeScopeIds(scopeIds: readonly number[]): void {
-    if (scopeIds.length === 0) return;
-    this.repo.deleteByScopeIds(scopeIds);
-    const prefixes = scopeIds.map((id) => `${id}\0`);
+  /** Project deletion. */
+  removeProject(projectId: string): void {
+    this.repo.deleteByProject(projectId);
     for (const key of this.seen.keys()) {
-      if (prefixes.some((p) => key.startsWith(p))) this.seen.delete(key);
+      if (key.startsWith(`${projectId}\0`)) this.seen.delete(key);
     }
   }
 }

@@ -5,5 +5,8 @@
       "@prismshadow/penguin-library-db": ["../db/src/index.ts"]
     }
   },
-  "include": ["src", "test"]
+  "include": [
+    "src",
+    "test"
+  ]
 }

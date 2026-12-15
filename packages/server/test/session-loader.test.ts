@@ -16,7 +16,6 @@ import { createCoreSessionLoader } from "@prismshadow/penguin-library-platform/s
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { fakeScopeNodes } from "./fixtures/session.js";
 import { makeTempRoot, writeTraceFile } from "./helpers.js";
 
 const PROJECT = "project-loader";
@@ -37,12 +36,10 @@ function meta(overrides: Partial<SessionMetaPayload> = {}): SessionMetaPayload {
   };
 }
 
-const SCOPE_NODES = fakeScopeNodes(PROJECT);
-
 function row(workspace: string): SessionRow {
   return {
     sessionId: SID,
-    scopeId: 1,
+    projectId: PROJECT,
     agentId: AGENT,
     modelId: "custom/m1",
     provider: "custom",
@@ -76,7 +73,7 @@ describe("session-loader", () => {
       sessionMeta(meta()), // workspace points to a nonexistent directory
       userText("hi"),
     ]);
-    const loader = createCoreSessionLoader(root, undefined, { scopeNodes: SCOPE_NODES });
+    const loader = createCoreSessionLoader(root);
     const err = await loader.load(row("/tmp/does-not-exist-xyz")).catch((e) => e);
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
@@ -91,7 +88,7 @@ describe("session-loader", () => {
       sessionMeta(meta({ model_id: "removed-model", workspace: ws })),
       userText("hi"),
     ]);
-    const loader = createCoreSessionLoader(root, undefined, { scopeNodes: SCOPE_NODES });
+    const loader = createCoreSessionLoader(root);
     const err = await loader.load(row(ws)).catch((e) => e);
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
@@ -100,7 +97,7 @@ describe("session-loader", () => {
   });
 
   it("no Trace and the Workspace deleted (self-heal branch) → 409 workspace_missing", async () => {
-    const loader = createCoreSessionLoader(root, undefined, { scopeNodes: SCOPE_NODES });
+    const loader = createCoreSessionLoader(root);
     const err = await loader.load(row("/tmp/gone-workspace-abc")).catch((e) => e);
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
@@ -127,9 +124,7 @@ describe("session-loader", () => {
     // rebuilt Session's Trace is the only place the origin can survive.
     const sources = new SessionSources();
     sources.set(SID, "schedule");
-    const known = await createCoreSessionLoader(root, sources, { scopeNodes: SCOPE_NODES }).load(
-      healRow,
-    );
+    const known = await createCoreSessionLoader(root, sources).load(healRow);
     // Under the row's own id: everything keyed by it (a messaging binding, a terminal) stays.
     expect(known.sessionId).toBe(SID);
     const knownMeta = (known as unknown as { metaMessage: { payload: { source?: string } } })
@@ -139,9 +134,7 @@ describe("session-loader", () => {
 
     // No registry entry (e.g. the process restarted and no Trace was ever written): the
     // rebuilt Session takes core's default, a person's conversation.
-    const unknown = await createCoreSessionLoader(root, new SessionSources(), {
-      scopeNodes: SCOPE_NODES,
-    }).load(healRow);
+    const unknown = await createCoreSessionLoader(root, new SessionSources()).load(healRow);
     const unknownMeta = (unknown as unknown as { metaMessage: { payload: { source?: string } } })
       .metaMessage;
     expect(unknownMeta.payload.source).toBe("user");
@@ -154,9 +147,7 @@ describe("session-loader", () => {
       ["org", "company"],
       ["api", "api"],
     ] as const) {
-      const rebuilt = await createCoreSessionLoader(root, new SessionSources(), {
-        scopeNodes: SCOPE_NODES,
-      }).load({
+      const rebuilt = await createCoreSessionLoader(root, new SessionSources()).load({
         ...healRow,
         client,
       });

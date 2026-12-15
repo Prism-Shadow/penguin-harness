@@ -18,7 +18,13 @@
  * - raw CDP goes through the user's-Chrome refusal list whatever the backend (the machine sees no
  *   cookie or store of the person's), and a navigation only to a web page; CDP events of the
  *   network and of the refused domains are not relayed;
- * - cookie, data and throttle commands are not relayed (`unknown_op`).
+ * - cookie, data and throttle commands are not relayed (`unknown_op`);
+ * - the input switch (`Input.setIgnoreInputEvents`) is never relayed: blocking the person's input
+ *   is this server's (input-gate.ts), and the machine's agent input goes through that gate here;
+ * - while the person holds control of a page's turn lease, its raw CDP is refused
+ *   `user_in_control`, and each take or hand back is told to the machine as a `control` event.
+ *   A machine's `activity` renews the lease of its Session here; `lease: "end"` ends it, and so
+ *   does the channel closing.
  *
  * The admin switching backend closes every channel and dials again, so each machine's next hello
  * names the browser driven now. A machine whose build has no hub endpoint (404) is not dialled
@@ -30,12 +36,14 @@ import type { RawData } from "ws";
 import type {
   BrowserBackend,
   BuiltinBrowserAction,
+  BuiltinBrowserPointer,
   BuiltinBrowserTab,
   DesktopBrowserCommand,
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
 import { isHttpError } from "@prismshadow/penguin-server/plugin";
-import { refusedOutsideOwnStore } from "./backend-runtime.js";
+import { heardOutsideOwnStore, refusedOutsideOwnStore } from "./cdp-policy.js";
+import { reservedCdpMethod } from "./input-gate.js";
 import type { BrowserBackendRuntime } from "./backend-runtime.js";
 import { HUB_WS_PATH } from "./hub-ws.js";
 import { BrowserLinkError, BrowserUnavailableError } from "./link.js";
@@ -94,9 +102,24 @@ const MAX_FRAME_BYTES = 64 * 1024 * 1024;
 /** The longest a relayed command may run here: the machine gives up on its own clock first. */
 const RELAY_TIMEOUT_MS = 120_000;
 
-/** A CDP event a machine may hear: not the network's (cookies ride its headers), nor a refused domain's. */
-function relayedEvent(method: string): boolean {
-  return !method.startsWith("Network.") && !refusedOutsideOwnStore(method);
+/** The most points one pointer gesture carries (a move plans at most 26). */
+const MAX_POINTER_POINTS = 64;
+const POINTER_KINDS = new Set<unknown>(["move", "click", "wheel"]);
+
+/** A machine's pointer gesture as the windows are told it, or undefined when it is not one. */
+function pointerOf(value: unknown): BuiltinBrowserPointer | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { kind, points } = value as { kind?: unknown; points?: unknown };
+  if (!POINTER_KINDS.has(kind) || !Array.isArray(points)) return undefined;
+  if (points.length === 0 || points.length > MAX_POINTER_POINTS) return undefined;
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  const clean: BuiltinBrowserPointer["points"] = [];
+  for (const point of points as unknown[]) {
+    const { x, y, at } = (point ?? {}) as { x?: unknown; y?: unknown; at?: unknown };
+    if (!finite(x) || !finite(y) || !finite(at)) return undefined;
+    clean.push({ x, y, at });
+  }
+  return { kind: kind as BuiltinBrowserPointer["kind"], points: clean };
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -293,6 +316,8 @@ class MachineChannel {
     number,
     { action: BuiltinBrowserAction; sessionId: string | undefined }
   >();
+  /** The machine's Sessions whose turn leases this server holds, ended when the channel closes. */
+  private readonly leased = new Set<string>();
   private runtime: BrowserBackendRuntime | null = null;
   private unsubscribe: (() => void) | null = null;
   private closed = false;
@@ -391,8 +416,14 @@ class MachineChannel {
       }
       case "cdp": {
         this.page(command.tabId);
-        if (refusedOutsideOwnStore(command.method)) {
+        if (
+          refusedOutsideOwnStore(command.method, command.params) ||
+          reservedCdpMethod(command.method)
+        ) {
           throw new BrowserLinkError("refused", "cdp_refused");
+        }
+        if (this.browser().userHolds(command.tabId)) {
+          throw new BrowserLinkError("refused", "user_in_control");
         }
         if (command.method === "Page.navigate") {
           try {
@@ -401,7 +432,7 @@ class MachineChannel {
             throw new BrowserLinkError("refused", "bad_url");
           }
         }
-        const events = command.events?.filter(relayedEvent);
+        const events = command.events?.filter(heardOutsideOwnStore);
         return this.browser().relay(
           { ...command, ...(events !== undefined ? { events } : {}) },
           RELAY_TIMEOUT_MS,
@@ -411,6 +442,15 @@ class MachineChannel {
         const tab = this.page(command.tabId);
         const runtime = this.browser();
         const was = this.busy.get(tab.id);
+        if (command.lease === "end") {
+          this.endActivity(tab.id);
+          if (tab.sessionId !== undefined) {
+            this.leased.delete(tab.sessionId);
+            runtime.machineLeaseEnd(tab.sessionId);
+          }
+          return {};
+        }
+        if (command.busy && tab.sessionId !== undefined) this.leased.add(tab.sessionId);
         if (command.busy && was === undefined) {
           this.busy.set(tab.id, { action: command.action, sessionId: tab.sessionId });
           runtime.machineActivity(tab.id, command.action, tab.sessionId, true);
@@ -418,6 +458,8 @@ class MachineChannel {
           this.busy.delete(tab.id);
           runtime.machineActivity(tab.id, was.action, was.sessionId, false);
         }
+        const pointer = command.busy ? pointerOf(command.pointer) : undefined;
+        if (pointer !== undefined) runtime.pointer(tab.id, pointer);
         return {};
       }
       default:
@@ -438,9 +480,18 @@ class MachineChannel {
         this.told.add(tab.id);
         this.send({ kind: "tab", tab });
       });
+      // The person took control of a page here, or handed it back: the machine's agent is told.
+      const control = runtime.onControl((_sessionId, lease, before) => {
+        if (this.closed) return;
+        const to = lease?.control ?? "agent";
+        for (const tabId of lease?.tabIds ?? before) {
+          if (this.told.has(tabId)) this.send({ kind: "control", tabId, to });
+        }
+      });
       this.unsubscribe = () => {
         events();
         owned();
+        control();
       };
     }
     return this.runtime;
@@ -480,7 +531,7 @@ class MachineChannel {
         if (!this.told.has(event.tabId)) return;
         return this.send(event);
       case "cdp-event":
-        if (!this.told.has(event.tabId) || !relayedEvent(event.method)) return;
+        if (!this.told.has(event.tabId) || !heardOutsideOwnStore(event.method)) return;
         return this.send(event);
       default:
         // Popups become tabs here (open-request), and the load is this server's to watch.
@@ -523,6 +574,8 @@ class MachineChannel {
     if (this.closed) return;
     this.closed = true;
     for (const tabId of [...this.busy.keys()]) this.endActivity(tabId);
+    for (const sessionId of this.leased) this.runtime?.machineLeaseEnd(sessionId);
+    this.leased.clear();
     this.unsubscribe?.();
     this.unsubscribe = null;
     for (const listener of this.closeListeners) {
@@ -546,6 +599,7 @@ function refusalOf(err: unknown): string {
   if (isHttpError(err)) {
     if (err.code === "no_such_tab" || err.code === "no_tab") return "no_such_tab";
     if (err.code === "tab_crashed" || err.code === "tab_released") return err.code;
+    if (err.code === "user_in_control") return err.code;
     if (err.code === "invalid_url") return "bad_url";
     return err.message;
   }

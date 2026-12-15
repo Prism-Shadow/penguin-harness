@@ -112,7 +112,12 @@ describe("session-index", () => {
         defaultModel: { provider: "custom", modelId: "no-key-model" },
         models: [{ provider: "custom", modelId: "no-key-model", clientType: "openai" }],
       });
+      // Refused before anything is sent: no request to the provider, so no network timeout or
+      // retry stands between the first message and the error.
+      const outbound = vi.spyOn(globalThis, "fetch");
       const res = await api.post(base(), {});
+      expect(outbound).not.toHaveBeenCalled();
+      outbound.mockRestore();
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: { code: string; message: string } };
       expect(body.error.code).toBe("model_credential_missing");
@@ -162,7 +167,7 @@ describe("session-index", () => {
     // computes: every mapped read coalesces to created_at, so a row written NULL would
     // answer all three assertions above identically.
     const stored = t.deps.db
-      .prepare("SELECT last_active_at AS v FROM scope_sessions WHERE session_id = ?")
+      .prepare("SELECT last_active_at AS v FROM sessions WHERE session_id = ?")
       .get(session.sessionId) as { v: unknown } | undefined;
     expect(stored?.v).toBe(session.createdAt);
   });
@@ -188,7 +193,7 @@ describe("session-index", () => {
     // Three sessions with distinct createdAt ordering (insert directly for deterministic times).
     const mk = (n: number) => ({
       sessionId: `session-2026-07-0${n}-08-00-00-aaaa000${n}`,
-      scopeId: t.deps.scopeId(projectId),
+      projectId,
       agentId,
       provider: "custom",
       modelId: "m-page",
@@ -230,7 +235,7 @@ describe("session-index", () => {
       const stamp = at + "T00:00:00.000Z";
       t.deps.sessionsRepo.insert({
         sessionId: id,
-        scopeId: t.deps.scopeId(projectId),
+        projectId,
         agentId,
         provider: "custom",
         modelId: "m1",
@@ -275,7 +280,7 @@ describe("session-index", () => {
     const seed = async (sessionId: string, workspace: string, createdAt: string) =>
       t.deps.sessionsRepo.insert({
         sessionId,
-        scopeId: t.deps.scopeId(projectId),
+        projectId,
         agentId,
         provider: "custom",
         modelId: "m-x",
@@ -385,7 +390,7 @@ describe("session-index", () => {
     ) =>
       t.deps.sessionsRepo.insert({
         sessionId,
-        scopeId: t.deps.scopeId(projectId),
+        projectId,
         agentId,
         provider: "custom",
         modelId: "m-x",
@@ -646,7 +651,7 @@ describe("session-index", () => {
     const deskSession = "session-2026-07-03-09-00-00-0abc0002";
     t.deps.sessionsRepo.insert({
       sessionId: deskSession,
-      scopeId: t.deps.scopeId(projectId),
+      projectId,
       agentId,
       provider: "custom",
       modelId: "m-desk",
@@ -665,7 +670,7 @@ describe("session-index", () => {
     const legacyId = "session-2026-07-03-10-00-00-0abc0003";
     t.deps.sessionsRepo.insert({
       sessionId: legacyId,
-      scopeId: t.deps.scopeId(projectId),
+      projectId,
       agentId,
       provider: "custom",
       modelId: "m-legacy",
@@ -683,7 +688,7 @@ describe("session-index", () => {
     const legacy = "session-2026-07-02-09-00-00-0abc0001";
     t.deps.sessionsRepo.insert({
       sessionId: legacy,
-      scopeId: t.deps.scopeId(projectId),
+      projectId,
       agentId,
       provider: "custom",
       modelId: "m-legacy",
@@ -777,12 +782,11 @@ describe("session-index", () => {
     const plainSession = await create();
     // The organization caches are the source: a desk row for the employee, a ticket row for
     // a session contributing to one of the organization's tickets.
-    const scopeId = t.deps.scopeId(projectId);
-    t.deps.orgCacheRepo.syncDeskSessions(scopeId, "acme", [
+    t.deps.orgCacheRepo.syncDeskSessions(projectId, "acme", [
       { sessionId: deskSession, agentId: "acme_ceo", current: true },
     ]);
     t.deps.orgCacheRepo.addTicketSession(
-      scopeId,
+      projectId,
       "acme",
       "2026-09-02-site",
       ticketSession,
@@ -824,7 +828,7 @@ describe("session-index", () => {
     ] as const) {
       t.deps.sessionsRepo.insert({
         sessionId,
-        scopeId: t.deps.scopeId(projectId),
+        projectId,
         agentId,
         provider: "custom",
         modelId: "m-org",
@@ -836,13 +840,7 @@ describe("session-index", () => {
         lastActiveAt: createdAt,
       });
     }
-    t.deps.orgCacheRepo.addTicketSession(
-      t.deps.scopeId(projectId),
-      "acme",
-      "2026-09-02-site",
-      ticket,
-      agentId,
-    );
+    t.deps.orgCacheRepo.addTicketSession(projectId, "acme", "2026-09-02-site", ticket, agentId);
     const list = async (qs: string) => {
       const res = await api.get(`${base()}${qs}`);
       expect(res.status, qs).toBe(200);
@@ -962,7 +960,7 @@ describe("session-index", () => {
     const createdAt = new Date().toISOString();
     const row = {
       sessionId: "session-2026-07-02-00-00-00-11223344",
-      scopeId: t.deps.scopeId(projectId),
+      projectId,
       agentId,
       modelId: "cli-model",
       provider: "custom",

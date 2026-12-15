@@ -9,9 +9,9 @@
  * - Given this server's helper has charts and a connected machine is held, the card reads
  *   Installed and "used by 1 agent" until the machine answers, then "used by 2 agents" (its
  *   helper has charts too); this server's helper is asked once.
- * - Given a machine whose Agent list fails, its helper remembered holding charts, the card keeps
- *   "used by 2 agents" with a hover that counts one as last seen, and the machine's row in the
- *   dialog is held with the failure; brought back, the machine is asked again and this server's
+ * - Given a machine whose Agent list fails, its helper remembered holding charts, the row keeps
+ *   "used by 2 agents", and the machine's Agent in the detail's 「Installed on」 is held with the
+ *   failure; brought back, the machine is asked again and this server's
  *   Agents are not.
  * - Given the machine blinks (reconnecting, then back) while the page is open, no status text
  *   changes and this server's Agents are not asked again.
@@ -19,9 +19,9 @@
  *   a re-read answering the same changes no text.
  * - Given a machine leaves the Project's list, its Agents stop counting and what was remembered
  *   of their installs is forgotten; this server's stays.
- * - Given a machine in the Project, the header's machine picker is there from the first paint and
- *   stays in its place, reading "This server", while the machine drops out of reach and comes
- *   back; meanwhile the machine's entry says it is out of reach.
+ * - Given a machine in the Project, the header's overflow menu is there from the first paint and
+ *   stays in its place while the machine drops out of reach and comes back; meanwhile the menu's
+ *   entry for the machine says it is out of reach.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -92,26 +92,31 @@ const GPU_HELPER = {
 /** The machine's `helper`, as the dialog's buttons name it. */
 const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
-// Installed counts now appear on the first text action. Detailed status is in the plugin details.
-const COUNT = '[data-plugin="charts"] .showcase-card-bar button:first-child';
-const textOf = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? null;
-const counts = () => watchText(COUNT, (node) => node.textContent?.trim() ?? "");
+// The row's meta line counts the Agents that carry the plugin; the detail lists them.
+const COUNT = '[data-plugin="charts"] [data-store-meta]';
+/** The meta line's "used by" part, or "" while it has none. */
+const usedPart = (words: string) =>
+  words.split(" · ").find((part) => part.startsWith("used by")) ?? "";
+const textOf = (selector: string) => {
+  const words = document.querySelector(selector)?.textContent?.trim();
+  return words === undefined ? null : usedPart(words);
+};
+const counts = () => watchText(COUNT, (node) => usedPart(node.textContent?.trim() ?? ""));
 const offlineNotice = () =>
   document.body.textContent?.includes(en.appCenter.machinesOffline("gpu-box"));
-const PICKER = `button[aria-label="${en.plugins.viewMachine}"]`;
-/** The page header's controls, in the order they sit. */
-const headerControls = () =>
-  [...document.querySelectorAll("button")]
-    .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "")
-    .filter((name) =>
-      [en.plugins.viewMachine, en.plugins.importPlugin, en.plugins.openSettings].includes(name),
-    );
-/** The entries of the open machine picker. */
-const pickerEntries = () =>
-  [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.trim() ?? "");
+const MORE = `button[aria-label="${en.plugins.market.more}"]`;
+/** The machines the header's overflow menu offers, opening and closing it around the read. */
+const machineEntries = async () => {
+  await click(button(en.plugins.market.more));
+  const entries = [...document.querySelectorAll('[role="menuitemradio"]')].map(
+    (o) => o.textContent?.trim() ?? "",
+  );
+  await click(button(en.plugins.market.more));
+  return entries;
+};
 
-const USED_BY_1 = en.plugins.marketAgentInstalls(1);
-const USED_BY_2 = en.plugins.marketAgentInstalls(2);
+const USED_BY_1 = en.plugins.usedByAgents(1);
+const USED_BY_2 = en.plugins.usedByAgents(2);
 
 /** Reads of an Agent's installed plugins answered so far on that server (null: this one). */
 const installsReads = (server: AgentServer, machine: string | null) =>
@@ -174,14 +179,11 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     await openPage();
     await waitFor(() => textOf(COUNT) === USED_BY_1, 40);
     for (let i = 0; i < 5; i++) await settle();
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_1]);
+    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_1]);
 
     await run(() => gpu.release());
     await waitFor(() => textOf(COUNT) === USED_BY_2, 40);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([
-      USED_BY_1,
-      USED_BY_2,
-    ]);
+    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_1, USED_BY_2]);
     expect(installsReads(server, null)).toBe(1);
   });
 
@@ -193,20 +195,16 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     const usedBy = counts();
     await openPage();
     await waitFor(() => listReads(server, "gpu1") >= 1 && textOf(COUNT) === USED_BY_2, 40);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
 
-    await click(document.querySelector(COUNT)!);
-    const selectAgent = (key: string) =>
-      click(topDialog().querySelector<HTMLInputElement>(`input[value="${key}"]`)!);
-    await selectAgent(`gpu1/${AGENT_ID}`);
+    // The detail's 「Installed on」 holds the machine's Agent with the failure, not this server's.
+    await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
     const machineRow = () => button(`${en.skills.uninstall} ${MACHINE_HELPER}`);
     expect(machineRow().disabled).toBe(true);
     expect(machineRow().getAttribute("data-tooltip")).toContain(
       en.machines.composer.failed("").trim(),
     );
-    await selectAgent(AGENT_ID);
-    expect(button(`${en.skills.uninstall} ${AGENT_ID}`).disabled).toBe(false);
-    await selectAgent(`gpu1/${AGENT_ID}`);
+    expect(button(`${en.skills.uninstall} Helper`).disabled).toBe(false);
     expect(topDialog().textContent).not.toContain(en.common.loading);
 
     const localReads = installsReads(server, null);
@@ -215,7 +213,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     await setReachable(server, true);
     await waitFor(() => listReads(server, "gpu1") > machineReads && !machineRow().disabled, 40);
     expect(installsReads(server, null)).toBe(localReads);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
   });
 
   it("changes no status text and asks this server nothing when the machine blinks", async () => {
@@ -229,7 +227,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(offlineNotice()).toBe(true);
     await setReachable(server, true);
     await waitFor(() => !offlineNotice(), 40);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
     expect(installsReads(server, null)).toBe(localReads);
   });
 
@@ -249,7 +247,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(textOf(COUNT)).toBe(USED_BY_2);
     await waitFor(() => installsReads(server, null) === localReads + 1, 40);
     for (let i = 0; i < 5; i++) await settle();
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
   });
 
   it("forgets what it remembered of a machine that leaves the Project's list", async () => {
@@ -273,33 +271,30 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(cachedAgentInstalls(PROJECT_ID, null, AGENT_ID)).not.toBeNull();
   });
 
-  it("keeps the machine picker in its place while the machine drops out of reach and comes back", async () => {
+  it("keeps the overflow menu in its place while the machine drops out of reach and comes back", async () => {
     const { server } = await serverWithCharts(false);
-    const picker = watchText(PICKER);
+    const more = watchText(MORE, (node) => node.getAttribute("aria-label") ?? "");
     await openPage();
-    await waitFor(() => hasButton(en.plugins.viewMachine) && textOf(COUNT) !== null, 40);
-    const controls = headerControls();
-    expect(controls).toEqual([
-      en.plugins.viewMachine,
-      en.plugins.importPlugin,
-      en.plugins.openSettings,
+    await waitFor(() => hasButton(en.plugins.market.more) && textOf(COUNT) !== null, 40);
+    expect(await machineEntries()).toEqual([
+      en.plugins.allMachines,
+      en.plugins.thisServer,
+      "gpu-box",
     ]);
 
     await setReachable(server, false);
-    expect(headerControls()).toEqual(controls);
-    await click(button(en.plugins.viewMachine));
-    expect(pickerEntries()).toEqual([
+    expect(await machineEntries()).toEqual([
       en.plugins.allMachines,
       en.plugins.thisServer,
       en.plugins.machineOutOfReach("gpu-box"),
     ]);
-    await click(button(en.plugins.viewMachine));
 
     await setReachable(server, true);
-    await click(button(en.plugins.viewMachine));
-    expect(pickerEntries()).toEqual([en.plugins.allMachines, en.plugins.thisServer, "gpu-box"]);
-    await click(button(en.plugins.viewMachine));
-    expect(headerControls()).toEqual(controls);
-    expect(picker.texts()).toEqual([en.plugins.allMachines]);
+    expect(await machineEntries()).toEqual([
+      en.plugins.allMachines,
+      en.plugins.thisServer,
+      "gpu-box",
+    ]);
+    expect(more.texts()).toEqual([en.plugins.market.more]);
   });
 });

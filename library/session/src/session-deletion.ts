@@ -14,18 +14,25 @@
  * source — and that the source's history still shows. A pointer recorded before the Session was
  * created is one of those copies, and the child it names is left where it is. Moved from the
  * server's services (services+http+cli restack S14) with the deletion paths that call it.
+ *
+ * Files go before records, and an entry the OS will not let the server remove does not stop the
+ * deletion. A scratchpad holds whatever the Session's commands wrote — a process running as
+ * another user included — so its removal is tolerant (`removeTree`): what it may not remove is
+ * left and reported, and the deletion goes on. The order keeps a failure part-way consistent: the
+ * scratchpad first (work files, no record of anything), then the Trace files, then the index row
+ * and what hangs off it. A Session whose deletion stopped on an unexpected error is therefore
+ * still listed and still opens, and deleting it again picks up where this one stopped; one whose
+ * row is gone was deleted, whatever it left on disk.
  */
-import fs from "node:fs/promises";
 import path from "node:path";
 import { scratchpadDir } from "@prismshadow/penguin-core";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
+import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
-import {
-  sessionProjectId,
-  type ScopePathLookup,
-  type SessionIndex,
-  type SessionOrigins,
-} from "./session.js";
+import type { SessionIndex, SessionOrigins } from "./session.js";
 
 /** What deleting a Session reaches. */
 export interface SessionDeletionDeps {
@@ -38,18 +45,19 @@ export interface SessionDeletionDeps {
   };
   traces: Pick<Traces, "subagentChildren" | "deleteSessionTraces">;
   sessions: Pick<SessionIndex, "findById" | "deleteById">;
-  scopeNodes: Pick<ScopePathLookup, "path">;
   /** Closes and drops the Session's messaging bindings (no-op when unbound). */
   unbindMessaging(sessionId: string): void;
   sources: Pick<SessionOrigins, "delete">;
   /** Every user's unsent drafts of the Session (its composer, its form answers). */
   drafts: Pick<UserDraftsStore, "deleteBySession">;
+  /** Where a deletion that left files on disk is recorded (one error per deleted tree). */
+  errors: ErrorSink;
 }
 
 /** The Session to delete: its id, where its files live, and when it was created. */
 export interface DeletedSession {
   sessionId: string;
-  scopeId: number;
+  projectId: string;
   agentId: string;
   /** ISO time; a `subagent` pointer recorded before it was copied in by a fork. */
   createdAt: string;
@@ -64,16 +72,27 @@ const MAX_CHILD_DEPTH = 4;
 /**
  * Deletes `row` and every subagent child below it: each one's running work is aborted first
  * (new Tasks are refused with 409 meanwhile, so nothing recreates the Trace under the deletion),
- * then its Trace files, its scratchpad, its index row, its messaging bindings, its source
- * entry and every user's drafts of it go. Children are deleted before their parent. `onDeleted` hears each id as it goes, so a
- * failure part-way still announces what is already gone.
+ * then its scratchpad, its Trace files, its index row, its messaging bindings, its source entry
+ * and every user's drafts of it go. Children are deleted before their parent. `onDeleted` hears
+ * each id as it goes, so a failure part-way still announces what is already gone.
+ *
+ * Resolves with the entries the OS refused to remove, across the whole tree (empty when nothing
+ * stayed); when there are any, one error is recorded for them against `row`.
  */
 export async function deleteSessionTree(
   deps: SessionDeletionDeps,
   row: DeletedSession,
   onDeleted: (sessionId: string) => void,
-): Promise<void> {
-  await deleteOne(deps, row, onDeleted, new Set([row.sessionId]), 0);
+): Promise<SkippedPath[]> {
+  const skipped: SkippedPath[] = [];
+  await deleteOne(deps, row, onDeleted, new Set([row.sessionId]), 0, skipped);
+  recordSkipped(deps.errors, {
+    source: "session",
+    what: `Deleting Session ${row.sessionId}`,
+    ctx: { projectId: row.projectId, agentId: row.agentId, sessionId: row.sessionId },
+    skipped,
+  });
+  return skipped;
 }
 
 async function deleteOne(
@@ -82,8 +101,8 @@ async function deleteOne(
   onDeleted: (sessionId: string) => void,
   visited: Set<string>,
   depth: number,
+  skipped: SkippedPath[],
 ): Promise<void> {
-  const projectId = sessionProjectId(deps.scopeNodes, row);
   const runnings = deps.manager.beginSessionDeletion(row.sessionId);
   try {
     // Interrupt cleanup writes the Trace asynchronously: wait for it (capped) before reading
@@ -94,37 +113,51 @@ async function deleteOne(
         new Promise<void>((resolve) => setTimeout(resolve, RUN_SETTLE_MS).unref?.()),
       ]);
     }
-    if (projectId !== undefined && depth < MAX_CHILD_DEPTH) {
-      const children = await deps.traces.subagentChildren(projectId, row.agentId, row.sessionId);
+    if (depth < MAX_CHILD_DEPTH) {
+      const children = await deps.traces.subagentChildren(
+        row.projectId,
+        row.agentId,
+        row.sessionId,
+      );
       for (const child of children) {
         if (visited.has(child.sessionId)) continue;
+        // A pointer older than this Session came in with a fork's copy of its source's
+        // history: the child is the source's. An unreadable time proves nothing either way,
+        // and a child left behind costs less than one deleted from under another Session.
         if (!(Date.parse(child.spawnedAt) >= Date.parse(row.createdAt))) continue;
         visited.add(child.sessionId);
+        // The index row is the better witness of where the child lives; a child that never
+        // got one (a Trace another process wrote) is found through the Trace index instead.
         const childRow = deps.sessions.findById(child.sessionId);
-        if (childRow !== null && childRow.scopeId !== row.scopeId) continue;
+        if (childRow !== null && childRow.projectId !== row.projectId) continue;
         const agentId = childRow?.agentId ?? child.agentId;
         if (agentId === null) continue;
         await deleteOne(
           deps,
           {
             sessionId: child.sessionId,
-            scopeId: row.scopeId,
+            projectId: row.projectId,
             agentId,
+            // A child with no row was created when its pointer was recorded.
             createdAt: childRow?.createdAt ?? child.spawnedAt,
           },
           onDeleted,
           visited,
           depth + 1,
+          skipped,
         );
       }
     }
-    if (projectId !== undefined) {
-      await deps.traces.deleteSessionTraces(projectId, row.agentId, row.sessionId);
-      await fs.rm(path.join(scratchpadDir(deps.root, projectId, row.agentId), row.sessionId), {
-        recursive: true,
-        force: true,
-      });
-    }
+    // The session-level scratchpad (model temp files, attachments, whatever its commands wrote)
+    // goes with the Session, as far as the OS lets it: what stays is reported, not fatal.
+    skipped.push(
+      ...(await removeTree(
+        path.join(scratchpadDir(deps.root, row.projectId, row.agentId), row.sessionId),
+      )),
+    );
+    skipped.push(
+      ...(await deps.traces.deleteSessionTraces(row.projectId, row.agentId, row.sessionId)),
+    );
     deps.sessions.deleteById(row.sessionId);
     // A bound Session takes its messaging bindings with it: close the channel connection and
     // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next

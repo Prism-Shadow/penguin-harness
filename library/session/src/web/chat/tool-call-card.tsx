@@ -309,7 +309,7 @@ function extractOutputSessionIds(output: string): string[] {
  * that stand on a line of their own in the whole output.
  */
 export function sessionBadgeIds(item: ToolCallItem): string[] {
-  if (item.subagent) return [];
+  if (item.subagent || item.subagentPointer !== undefined) return [];
   if (!item.outputComplete) return [];
   const folded = (item.elidedOutput?.entries ?? []).some(
     (e) => e.path === "payload.output" && e.head > 0 && e.head < item.output.length,
@@ -347,7 +347,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const outputSessionIds = useMemo(
     () => sessionBadgeIds(item),
     // The read inputs, not the item's identity: the stream re-creates the item on every delta.
-    [item.subagent, item.output, item.elidedOutput, item.outputComplete],
+    [item.subagent, item.subagentPointer, item.output, item.elidedOutput, item.outputComplete],
   );
   // A child's inline image that came folded has no picture to draw until it is fetched.
   const images = item.images?.filter((src) => src !== "") ?? [];
@@ -439,12 +439,13 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       }
       bodyNote={hasElidedNote(item) ? <ElidedBodyNote item={item} /> : undefined}
       // A bound subagent: a shortcut row into the subagents panel, shown whatever the card's
-      // collapsed state (the nested conversation itself no longer renders inline).
+      // collapsed state (the nested conversation itself no longer renders inline). A child the
+      // history page named only by its pointer gets the same row; the panel reads its history.
       footer={
-        item.subagent ? (
+        item.subagent || item.subagentPointer !== undefined ? (
           <SessionSubagentChip
-            sessionId={item.subagentSessionId ?? ""}
-            model={item.subagent}
+            sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
+            model={item.subagent ?? null}
             running={!item.outputComplete}
             agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
             ctx={ctx}

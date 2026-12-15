@@ -405,7 +405,14 @@ export const zh = {
     duplicateNames: "同一路径的多个名字",
     iconMarks: "组件标记",
     appIcons: "应用图标",
-    appIconsAside: "系统应用：页面字形画在应用图标的形状上，各尺寸同一形状",
+    appIconsAside:
+      "每个应用一枚自己的全彩图标，像手机桌面一样：一个精心绘制的物体，两三个色调，光从上方来，一道柔和阴影把它托离底板。约一半用饱和底配白色物体，一半用白底配鲜艳物体，颜色固定、不随主题变化；侧边栏把同一幅画放进小圆，其他界面画它的线条字形。没有自带图标的应用一律用默认应用图标，从不用首字母",
+    appIconForm: { tile: "应用中心", favicon: "侧边栏", bare: "其他界面" },
+    appIconDefault: "默认应用图标",
+    appIconSheet: "应用图标总表",
+    appIconSheetAside: (n: number) => `${n} 个图标，128 / 64 / 32 / 20 / 16 / 14 px`,
+    appIconGrey: "灰度 20 px",
+    appIconGreyAside: "去掉颜色只看轮廓：任意两个图标都不应读成同一个",
     durations: "时长 × 缓动",
     reducedNote: "已减弱动效：每个变化直接呈现终态。",
     liveSignal: "实时信号",
@@ -569,7 +576,10 @@ export const zh = {
           "徽标与计数、状态点、运行状态图标、状态标记、会话活动标记与更新点，以及统计卡与统计值。",
       },
       empty: { title: "空状态", description: "列表或详情为空时的占位文字，可带操作。" },
-      loading: { title: "加载", description: "转圈、等待状态、进度条、分段进度条与传输进度。" },
+      loading: {
+        title: "加载",
+        description: "转圈、等待状态、进度条、分段进度条、传输进度与下载面板。",
+      },
       streaming: {
         title: "流式输出",
         description: "助手回答随流到达时怎样显现：朴素即时显示，白领按词淡入，极客逐字打出。",
@@ -622,6 +632,11 @@ export const zh = {
         title: "状态页",
         description:
           "插件设置页的部件：版本元素的每种状态（已安装、准备中、安装失败、未安装、此机器不支持）、检查清单的四种状态及其行内操作与折叠详情，以及带汇总胶囊与主要操作的状态行。",
+      },
+      driving: {
+        title: "Agent 操作",
+        description:
+          "Agent 操作一个不属于应用的页面时，应用在页面之上画的东西：Agent 光标及其标签与点击圈、挡住用户输入的遮罩，以及页面上方带「接管」与「交还给 Agent」的提示条。",
       },
       retry: {
         title: "重试",
@@ -1131,6 +1146,23 @@ export const zh = {
       transferFill: "更早的历史正在同步",
       transferOlder: "正在加载更早的对话…",
       transferBodyLabel: "正在加载完整内容",
+      downloads: "下载面板",
+      downloadsHint: "进行中、等待中、已完成与失败的下载各一行；宽窗口吸附在右侧，窄窗口吸附在底部",
+      downloadsTitle: "下载",
+      downloadsCounts: "1 项进行中，1 项等待",
+      downloadsList: "下载",
+      downloadsClose: "关闭下载面板",
+      downloadsClear: "清除已完成",
+      downloadsRunning: "1.2 MB/s，剩余 8 秒",
+      downloadsWaiting: "等待中",
+      downloadsFailed: "错误 413：文件超出大小上限",
+      downloadsCancel: "取消",
+      downloadsRetry: "重试",
+      downloadsOpen: "打开",
+      downloadsShow: "在文件夹中显示",
+      downloadsRemove: "从列表中移除",
+      downloadsSide: "吸附在右侧",
+      downloadsBottom: "吸附在底部（窄窗口）",
       transferTrying: (n: number) => `机器没有回应，正在重新请求（第 ${n} 次）`,
       transferRetryIn: (s: number, n: number) => `机器没有回应，${s} 秒后重新请求（第 ${n} 次）`,
       transferRetryNow: "立即重试",
@@ -1358,7 +1390,8 @@ export const zh = {
       appIcon: "应用图标的形状",
       appIconAside:
         "所有应用与分组共用一个圆角方形；圆角随图标缩放，小图标与大图标是同一个形状。切换主题可看到各主题的圆角",
-      appIconLetter: "首字母方块",
+      userPicture: "上传的头像",
+      appIconDefault: "默认应用图标",
       appIconFolder: "分组",
       userNames: ["admin", "演示管理员"] as readonly string[],
       agents: [
@@ -1511,6 +1544,11 @@ export const zh = {
       newFolder: "新建文件夹",
       editor: "编辑器",
       editorLabel: (name: string) => `编辑 ${name}`,
+      media: "音视频",
+      mediaHint: "浏览器自带的播放器，从文件地址按需取段；浏览器解不了的编码改为提示下载",
+      mediaAudio: "音频",
+      mediaUnplayable: "浏览器解不了的视频",
+      unplayable: "浏览器无法播放该文件，请下载查看",
       drop: "拖放反馈",
       dropAttach: "松开以添加附件",
       dropAttachHint: "图片与文件将添加到输入框",
@@ -1625,6 +1663,23 @@ export const zh = {
       patch: "读取补丁",
       diffLabel: "src/config.ts 的改动",
       patchLabel: "src/limits.ts 的改动",
+      composer: "输入框的 Markdown",
+      composerHint:
+        "高亮只是显示：标记符保留可见，任何样式都不改变字宽；发送、草稿与回填都是键入的原文。草稿可以直接编辑。",
+      composerDraft: [
+        "# 发布说明",
+        "这是**粗体**、*强调*、***粗斜体***和`行内代码`，还有[链接](https://example.test/docs)。",
+        "> 引用里的**粗体**",
+        "- [ ] 待办事项",
+        "- [x] 已完成，见 https://example.test/a_(b)。",
+        "1. 第一",
+        "---",
+        "```ts",
+        "const x = 2 * 3; // *不是*强调",
+        "```",
+        "原样：C:\\temp\\*.txt、2*3*4、snake_case、约 ~5 分钟",
+      ].join("\n"),
+      composerSent: "发送后的气泡：原文照录",
       a2ui: "A2UI 组件",
       a2uiHint:
         "模型写进回复的组件：天气、时钟、倒计时、指标和系统资源小组件，从数据画出的统计图，以及选择、表单、步骤、提示框和 Mermaid 图。小组件是模型给出的快照，只有时钟和倒计时会走动；在这里点选或提交，要填入输入框的文字会以提示消息显示。",
@@ -1950,7 +2005,8 @@ export const zh = {
     },
     layout: {
       page: "页面与页头",
-      pageHint: "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾。",
+      pageHint:
+        "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾，页面搜索框排在操作之首。",
       pageTitle: "智能体",
       pageInfo: "每个智能体有自己的提示词、工具、技能与记忆。",
       pageDescription: "当前项目里的 4 个智能体。",
@@ -2036,9 +2092,9 @@ export const zh = {
       appsRunning: "运行中",
       appsBuilding: "构建中",
       appsFailed: "加载失败",
-      appsRestore: "恢复",
-      appsMinimize: "最小化",
-      appsSettings: "在 Agent 设置中查看",
+      appsFullScreen: "全屏",
+      appsReload: "刷新",
+      appsClose: "关闭",
       launch: "启动图块",
       launchHint:
         "打开东西用的图块：应用图标在上、名称在下，最多两行，停靠栏的启动页与应用中心同用这一种。启动页的图块一律是中性底色上的主题字形，与「+」菜单相同；应用自己的图标只出现在应用中心。列数按网格自身的宽度取，每行尽量一样多；矮的底部停靠栏改为图标与名称并排的行。方向键按网格移动焦点，Enter 打开。",
@@ -2142,6 +2198,13 @@ export const zh = {
       log: "日志",
       logHint: "仍在运行的任务：最后一行用正文墨色。",
       logLabel: "更新输出",
+      steps: "步骤线与日志折叠",
+      stepsHint:
+        "一次运行的步骤，每步一行：完成、进行中、失败、未开始；步骤名在运行中不改写。其下是默认收起的日志，展开后可整体复制。机器任务与插件安装共用。",
+      stepNames: ["下载插件包", "启动服务端模块", "添加到「写作助手」", "准备应用"],
+      stepFailed: "npm 没有回应：registry.example.com 无法连接。",
+      showLog: "显示日志",
+      copyLog: "复制日志",
       cards: "条目卡片",
       cardsHint:
         "卡片主体是一个打开详情的按钮，操作在主体之外；卡片够宽时操作显示文字，否则只显示图形，文字作为悬停提示。下方同一组卡片放在 360px 宽的栏里。",
@@ -2306,6 +2369,31 @@ export const zh = {
       },
       checkState: { ok: "通过", action: "需要处理", unknown: "未知", na: "不适用" },
     },
+    driving: {
+      cursor: "Agent 光标",
+      cursorHint:
+        "与系统指针同形的深色箭头，旁边的标签先写是谁、再写在做什么；颜色固定，放在任何网页上都看得清。点击时从箭头尖扩散一圈，靠右边缘时标签移到箭头左侧。",
+      resting: "刚开始，还没有动作",
+      acting: "正在做事",
+      pressed: "点击的一瞬",
+      flipped: "靠近右边缘",
+      shield: "Agent 操作期间",
+      shieldHint:
+        "页面上方的提示条始终显示，始终一行、高度不变：Agent 在做什么与「接管」，用户接管后换成「交还给 Agent」，允许用户同时操作时不带按钮。其下的遮罩挡住页面上的点击、滚动与右键，指针显示为「禁止」；按下页面时提示条再弹出一次。",
+      watching: "Agent 正在操作",
+      userHolds: "用户已接管",
+      shared: "允许用户同时操作：没有可接管的",
+      name: "Agent",
+      click: "点击页面",
+      type: "输入文字",
+      busy: "Agent 正在点击页面",
+      takeControl: "接管",
+      userHoldsText: "由你操作，Agent 正在等待",
+      handBack: "交还给 Agent",
+      pageTitle: "订单结算",
+      pageLine: "商品 3 件，合计 ¥268.00",
+      pageAction: "提交订单",
+    },
     machines: {
       pills: "状态胶囊",
       pillsHint:
@@ -2407,9 +2495,17 @@ export const zh = {
       boxServerStopped: (alias: string) => `${alias} 上的服务已停止`,
       boxNote: "连上之前不能发送消息，已输入的内容会保留。",
       boxRefreshing: (alias: string) => `${alias} 已重新连接，正在更新对话记录`,
+      boxWorking: (alias: string) => `正在重启 ${alias} 上的服务`,
+      boxWorkingStep: "等待服务启动",
+      inDock: "在停靠面板上",
+      inDockHint:
+        "同一时刻，停靠面板与输入框说同一件事：同一套遮罩盖住面板的内容区（每个面板都盖，标签条与收起、关闭按钮照常可用），面板留在原处、不画出来，终端的回滚内容与未保存的文字都不丢；末行淡色说明连上后面板自动恢复。机器回来即撤下，面板接着工作。",
+      dockNote: "连上后面板自动恢复。",
+      dockPane:
+        "$ tail -f build.log\n[12:04:11] 编译 packages/ui …\n[12:04:19] 编译 packages/web …",
       inChat: "在对话中",
       inChatHint:
-        "模型请求重试时是对话里的一行文字，与「[已中断]」同一样式：中括号标签、第几次请求与倒计时、括号里的简短原因与 HTTP 状态码，再是同一行里的中括号文字操作。等待时有「立即重试」「放弃重试」，每个状态都有「详情」。重试用尽或在等待中被中断时为「[请求失败]」，作为最后一行带「重试」；无法重试的错误为「[错误]」。服务方原话不写在行里，在详情里。更早的对话加载失败时，对话顶部也是这样一行。",
+        "模型请求重试时是对话里的一行文字，与「[已中断]」同一样式：中括号标签、第几次请求与倒计时、括号里的简短原因与 HTTP 状态码，再是同一行里的中括号文字操作。等待时有「立即重试」「放弃重试」，每个状态都有「详情」。重试用尽或在等待中被中断时为「[请求失败]」，作为最后一行带「重试」；无法重试的错误为「[错误]」。用户中断的一轮为「[已中断]」，作为最后一行带「重试」与「修改」——「修改」把开启这一轮的消息放回输入框。服务方原话不写在行里，在详情里。更早的对话加载失败时，对话顶部也是这样一行。",
       report: "失败详情",
       reportHint:
         "「详情」打开的对话框：报告按发送时的样子显示（英文、等宽、只读），已去掉密钥一类的内容；「复制」复制成 Markdown，「到 GitHub 提交 issue」打开预填好的 bug 表单。",
@@ -2436,6 +2532,7 @@ export const zh = {
       retryNow: "立即重试",
       stop: "放弃重试",
       retry: "重试",
+      edit: "修改",
       refused: (alias: string) => `${alias} 拒绝了连接：那个地址和端口上没有 ssh 服务。`,
       hostKey:
         "mini 的主机密钥和记录的不一致，ssh 拒绝连接。如果那台机器重装过，请用 ssh-keygen -R 删掉旧密钥，再连接一次。",
@@ -2462,7 +2559,7 @@ export const zh = {
       openDetails: "详情",
       reportTitle: "请求失败详情",
       reportLead:
-        "这类失败多数来自模型服务或网络。如果你认为问题出在 PenguinHarness，欢迎到 GitHub 提交 issue，帮助改进这个开源项目。",
+        "这类失败多数来自模型服务或网络。如果问题出在 PenguinHarness，请到 GitHub 提交 issue。",
       reportCheck: "报告已去掉密钥一类的内容，发送前仍请检查有没有不想公开的信息。",
       reportLabel: "失败报告",
       copy: "复制",
@@ -2499,7 +2596,7 @@ export const zh = {
     attachments: {
       composer: "输入框",
       composerHint:
-        "待发送的图片与文件在输入框顶部排成一行：图片按原比例、等高，文件带类型图标、名称与大小；移除按钮常驻。",
+        "待发送的图片与文件在输入框顶部排成一行：图片都是同一尺寸的图块、裁切填满（点开看完整原图），文件带类型图标、名称与大小；移除按钮常驻。",
       sent: "发出的消息",
       sentHint: "与输入框里同一套图块，排在正文气泡上方：图片一行、文件一行，只有一个时间页脚。",
       steer: "插话",
@@ -2511,6 +2608,13 @@ export const zh = {
         "横图、竖图、方图、极小与超宽的图都保持原比例；超出边界或小于图块时完整放进图块，不拉伸、不裁切、不放大。",
       failed: "加载失败",
       failedHint: "加载不出来的图片保留方形图块，显示图片图标，悬停说明原因。",
+      states: "处理与上传",
+      statesHint:
+        "待发送的图块在处理中显示转圈，上传中显示按已传比例填充的圆环，失败时显示警示图标，悬停说明原因，可重试的点击即重试。",
+      processing: "正在处理",
+      uploading: "正在上传 40%",
+      uploadFailed: "上传失败，点击重试",
+      unreadable: "无法读取这张图片",
       reset: "恢复全部附件",
       imageAlt: "用户上传的图片",
       removeImage: "移除图片",
@@ -2524,16 +2628,20 @@ export const zh = {
       placeholder: "输入消息…",
     },
     showcase: {
-      generated: "生成封面",
-      generatedHint: "每种色调配每种底纹：图块上是一个内置插件自己的图标，角上是产品标志。",
-      logoOnly: "没有图标",
-      logoOnlyHint: "插件没有自己的图标时，产品标志占据中间的图块，角上不再重复；四种底纹各一。",
-      states: "状态",
-      statesHint:
-        "图片在途时先铺它主色的底，不画生成封面；加载完成后图片淡入；加载失败时换成生成封面。",
-      loading: "加载中：主色的底",
-      loaded: "已加载",
-      fallback: "加载失败：生成封面",
+      generated: "图标封面",
+      generatedHint:
+        "没有截图的插件用自己的全彩应用图标作封面：图标放大居中，底色是取自图标主色的浅色调；没有底纹与角标。",
+      logoOnly: "第三方插件的图标",
+      logoOnlyHint:
+        "第三方的单色线条图标以白色画在按其地址选定的饱和底板上；位图图标铺满图块，底色不着色；没有图标或图标加载失败时为默认应用图标。",
+      lineIcon: "线条图标",
+      pictureIcon: "位图图标",
+      noIcon: "没有图标",
+      screenshotCover: "截图封面",
+      screenshotCoverHint:
+        "界面确有特色的插件可选用一张自己界面的真实截图作封面：截图铺满同一个框，顶部对齐，带一圈细边；加载失败时退回图标封面。",
+      screenshot: "截图",
+      screenshotBroken: "截图加载失败",
       layoutLabel: "布局",
       cardView: "卡片视图",
       listView: "列表视图",
@@ -2541,7 +2649,15 @@ export const zh = {
       cardsHint:
         "短文字、带来源机器的超长文字、带标签与信息行和两个操作的卡片、什么都不带的卡片、Web App 市场的卡片（版本标签与两个单行文字操作的操作条，第二个不可用，悬停说明原因），以及列表读取中的占位。右上角的图标把本板的各个网格在卡片与列表之间切换。",
       marketCaption:
-        "Web App 市场的卡片：列表里每张一行——图标块、名称与其下的描述，同一行末是安装操作（「安装」或几个 Agent 已装）与「快速调用」——放得下两行时并排两行。",
+        "Web App 市场的卡片视图：每张卡片只有一个操作——未安装时「安装」，已装到 Agent 时「打开」。",
+      storeList: "商店列表",
+      storeListHint:
+        "Web App 插件市场的默认视图：每行是应用图标、名称、一行描述、可选的浅色信息行，行末恰好一个操作（安装 / 打开 / 已安装）；点行的其余部分打开详情。放得下时并排两列。下方是安装导引的步骤条：已完成、当前与未到三种状态。",
+      storeOpen: "打开",
+      storeInstalled: "已安装",
+      storeMeta: (agents: number) => `v0.2.18 · ${agents} 个 Agent 在用`,
+      stepTrailCaption: "安装导引的步骤条，停在第二步",
+      steps: ["概览", "安装位置", "安装", "完成"],
       shortTitle: "目标模式",
       shortDescription: "让会话循环推进一个目标直到完成。",
       longTitle: "智能体公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",
@@ -2555,7 +2671,6 @@ export const zh = {
       barTitle: "Bento 幻灯片",
       barDescription: "一句话生成可直接演示的幻灯片。",
       barInstall: "安装",
-      barInstalledOn: (n: number) => `${n} 个 Agent 已装`,
       barQuickHint: "请先为当前智能体安装",
       tagSelected: "精选",
       tagCategory: "办公效率",

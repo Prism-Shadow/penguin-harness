@@ -59,7 +59,7 @@ const DEFAULT_PRESETS = (
 
 const ROW: SessionRow = {
   sessionId: "session-1",
-  scopeId: 1,
+  projectId: "p",
   agentId: "a",
   provider: "prov",
   modelId: "m",

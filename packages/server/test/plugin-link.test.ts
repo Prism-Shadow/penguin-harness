@@ -8,7 +8,8 @@
  * The tests run a real npm against a real temp root: the link is npm's own act, so what is
  * pinned is what npm records and puts on disk — the manifest entry, the node_modules link, the
  * refusal face, and what the page's answer carries for a linked row, including the disk-truth
- * reading after the author edits or deletes the directory.
+ * reading after the author edits or deletes the directory, and a link to a package of content
+ * alone, which has no entry to boot and so reports no fault for one.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
@@ -21,7 +22,7 @@ import {
   prefixDependencies,
   PluginInstallError,
 } from "@prismshadow/penguin-library-plugin/install";
-import { decorators, lower } from "./plugin-fixtures.js";
+import { contentTable, decorators, lower } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -185,6 +186,29 @@ describe("plugin link", () => {
     const gone = await view();
     const goneRow = gone.plugins.find((p) => p.specifier === "@acme/live");
     expect(goneRow?.error ?? "").toContain("@acme");
+  });
+
+  it("lists a link to a package of workbenches alone as a link, with no fault for the entry it does not need", async () => {
+    const dir = path.join(scratch, "desk");
+    const files: Record<string, string> = {
+      "package.json": JSON.stringify({ name: "@acme/desk", version: "0.1.0" }),
+      "ifaces.json": contentTable("@acme/desk", { workbenches: ["desk"] }),
+      "workbenches/desk/package.json": JSON.stringify({
+        name: "desk",
+        version: "1.0.0",
+        type: "module",
+        penguin: { version: "2026.11.29.1", modules: [{ name: "Workbench" }] },
+      }),
+      "workbenches/desk/index.ts": "export default { modules: {} };\n",
+    };
+    for (const [rel, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+      await fs.writeFile(path.join(dir, rel), text, "utf8");
+    }
+    await linkPluginDirectory(t.root, dir);
+    const row = (await view()).plugins.find((p) => p.specifier === "@acme/desk");
+    expect(row).toMatchObject({ linked: true, linkPath: dir, active: false, modules: [] });
+    expect(row).not.toHaveProperty("error");
   });
 
   it("remove runs npm's uninstall: the link and its manifest entry go; the author directory stays byte for byte", async () => {

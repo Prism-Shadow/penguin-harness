@@ -50,6 +50,9 @@ export default defineConfig({
       "@prismshadow/penguin-library-sandbox": fileURLToPath(
         new URL("../sandbox/src", import.meta.url),
       ),
+      "@prismshadow/penguin-library-scope": fileURLToPath(
+        new URL("../scope/src/index.ts", import.meta.url),
+      ),
       "@prismshadow/penguin-library-session": fileURLToPath(
         new URL("../session/src", import.meta.url),
       ),

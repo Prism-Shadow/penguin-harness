@@ -48,8 +48,9 @@ const AGENT = "default_agent";
 beforeAll(async () => {
   t = await makeTraceApp({ users: [uniqueUser("admin")] });
   t.access.grant("admin", "default_project");
-  const row = t.insertSession(SID, { projectId: "default_project" });
-  await writeTraceFile(t.root, "default_project", AGENT, "2026-10-29", SID, 1, [
+  const row = sessionRow(SID);
+  t.sessions.insert(row);
+  await writeTraceFile(t.root, row.projectId, AGENT, "2026-10-29", SID, 1, [
     sessionMeta({
       session_id: SID,
       provider: "custom",
@@ -174,8 +175,9 @@ describe("the history stream of a local Session", () => {
 
   it("never continues another Session's window, or another query's, under a resume id", async () => {
     const other = uniqueSessionId();
-    t.insertSession(other, { projectId: "default_project" });
-    await writeTraceFile(t.root, "default_project", AGENT, "2026-10-29", other, 1, [
+    const row = sessionRow(other);
+    t.sessions.insert(row);
+    await writeTraceFile(t.root, row.projectId, AGENT, "2026-10-29", other, 1, [
       userText("the other conversation"),
       assistantText("plain"),
     ]);

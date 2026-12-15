@@ -1,4 +1,3 @@
-import { SCOPE_TABLES_DDL, SCOPE_VFS_DDL } from "./schema-scope.js";
 /**
  * SQLite table-creation SQL.
  *
@@ -23,6 +22,16 @@ CREATE TABLE IF NOT EXISTS model_promotions ( -- NOT a cache rebuildable from fi
   PRIMARY KEY (project_id, provider, model_id)
 );`;
 
+export const MODEL_OFF_PEAK_SQL = `
+CREATE TABLE IF NOT EXISTS model_off_peak ( -- NOT a cache rebuildable from files: the only record of the peak/off-peak schedule a platform (Penguin Go) bills a Project row on (.project_config.toml keeps the row's peak list price), written by Penguin Go authorization / sync and read by cost; lost rows price usage at list until the next sync writes them back
+  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  provider   TEXT NOT NULL,
+  model_id   TEXT NOT NULL,
+  schedule   TEXT NOT NULL,  -- JSON { rate, utcOffsetMinutes, peakDays, peakHours }: billed = list × (1 − rate) outside the peak windows
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, provider, model_id)
+);`;
+
 export const MODEL_PROVIDER_AUTH_TOKENS_SQL = `
 CREATE TABLE IF NOT EXISTS model_provider_auth_tokens ( -- Server-side OAuth refresh metadata for provider groups. The current request token remains in .project_config.toml as api_key; this table holds only the refresh material that must never be returned to the frontend or written into Project files.
   project_id              TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
@@ -33,7 +42,7 @@ CREATE TABLE IF NOT EXISTS model_provider_auth_tokens ( -- Server-side OAuth ref
   PRIMARY KEY (project_id, provider)
 );`;
 
-export const SCHEMA_SQL = `
+export const L1_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
   user_id             TEXT PRIMARY KEY,            -- semantic id doubles as login name: ^[a-z][a-z0-9_-]{1,31}$
   password_hash       TEXT NOT NULL,               -- scrypt$N$r$p$salt$hash(base64)
@@ -57,7 +66,18 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 -- these both scan the whole table.
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
+CREATE TABLE IF NOT EXISTS ui_prefs (
+  user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+  prefs_json TEXT NOT NULL                    -- {theme?, lastProjectId?, ...} free-form JSON
+);
+CREATE TABLE IF NOT EXISTS server_settings (   -- admin-level server-global settings (GET/PUT /api/admin/settings)
+  key   TEXT PRIMARY KEY,                     -- setting name, e.g. 'proxy_for_app'
+  value TEXT NOT NULL                         -- JSON-encoded value; an absent row means the setting's built-in default
+);
+`;
 
+export const SCHEMA_SQL = `
+${L1_SCHEMA_SQL}
 CREATE TABLE IF NOT EXISTS projects (
   project_id    TEXT PRIMARY KEY,            -- directory name doubles as id; display name lives in project_config.toml
   owner_user_id TEXT NOT NULL REFERENCES users(user_id),
@@ -70,6 +90,7 @@ CREATE TABLE IF NOT EXISTS project_members (  -- member grants only; owners are 
   PRIMARY KEY (project_id, user_id)
 );
 ${MODEL_PROMOTIONS_SQL}
+${MODEL_OFF_PEAK_SQL}
 ${MODEL_PROVIDER_AUTH_TOKENS_SQL}
 CREATE TABLE IF NOT EXISTS agents (           -- index only; name/description live in system_config.yaml
   project_id TEXT NOT NULL,
@@ -123,7 +144,7 @@ CREATE TABLE IF NOT EXISTS error_records (     -- server-side error capture (the
   project_id TEXT,                     -- nullable: sign-in/registration and process-level errors have no Project context
   agent_id   TEXT,
   session_id TEXT,
-  source     TEXT NOT NULL,            -- http | session | usage | title | subagent | process | llm | environment | compaction | schedule | messaging | organization | id_suggest | plugin
+  source     TEXT NOT NULL,            -- http | session | usage | title | subagent | process | llm | environment | compaction | schedule | messaging | organization | id_suggest | plugin | project
   kind       TEXT NOT NULL,            -- expected (HttpError, business 4xx) | unexpected (500/runtime)
   code       TEXT NOT NULL,            -- HttpError.code / internal / session_run_failed / ...
   status     INTEGER,                  -- HTTP status code; NULL for non-HTTP sources
@@ -168,10 +189,6 @@ CREATE TABLE IF NOT EXISTS messaging_conversations ( -- per-(bot, chat) delivery
   state_json TEXT NOT NULL,                     -- connector-owned JSON (wechat: {contextToken, tokenAt, spent, held, heldSince}); the token is a conversation handle at rest, same trade-off as config_json's credentials
   updated_at TEXT NOT NULL,
   PRIMARY KEY (channel, account_id, chat_id)
-);
-CREATE TABLE IF NOT EXISTS ui_prefs (
-  user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-  prefs_json TEXT NOT NULL                    -- {theme?, lastProjectId?, ...} free-form JSON
 );
 CREATE TABLE IF NOT EXISTS user_drafts ( -- a user's unsent drafts (composer text, parked conversations, form answers), so they follow the account to another browser; bounded per user, dropped with the Session or Project they belong to
   user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -227,10 +244,6 @@ CREATE TABLE IF NOT EXISTS agent_api_keys (     -- one row per key the API tab o
   last_used_at TEXT                             -- stamped once per run request that authenticated with it; NULL = never
 );
 CREATE INDEX IF NOT EXISTS idx_agent_api_keys_agent ON agent_api_keys(project_id, agent_id);
-CREATE TABLE IF NOT EXISTS server_settings (   -- admin-level server-global settings (GET/PUT /api/admin/settings)
-  key   TEXT PRIMARY KEY,                     -- setting name, e.g. 'proxy_for_app'
-  value TEXT NOT NULL                         -- JSON-encoded value; an absent row means the setting's built-in default
-);
 CREATE TABLE IF NOT EXISTS plugin_module_requests ( -- who asked this server to run a plugin's server module, and what an administrator decided; one row per package. The record of asks and decisions, not of what runs: the plugin tables are that
   package      TEXT PRIMARY KEY,              -- npm package name, as a plugin table lists it
   plugin       TEXT NOT NULL,                 -- the library plugin's name, for display
@@ -378,6 +391,4 @@ CREATE TABLE IF NOT EXISTS org_desk_notices (   -- DERIVED CACHE (company mode):
   at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_org_desk_notices_agent ON org_desk_notices(project_id, org_id, agent_id);
-${SCOPE_VFS_DDL}
-${SCOPE_TABLES_DDL}
 `;

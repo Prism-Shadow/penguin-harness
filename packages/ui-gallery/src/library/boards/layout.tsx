@@ -10,6 +10,8 @@ import { useState } from "react";
 import {
   AgentAvatar,
   APP_ROW_ICON_PX,
+  AppFaviconIcon,
+  appArtOf,
   AppRow,
   AppShell,
   AppWindowBar,
@@ -22,18 +24,18 @@ import {
   Count,
   DockPicker,
   EntityHeader,
-  GlyphAppIcon,
   GlyphIcon,
   GroupHeader,
   ICONS,
   ICON_SIZE,
   IconButton,
-  Input,
+  LaunchGlyph,
   ListRow,
   NavList,
   NavRow,
   PageFrame,
   PageHeader,
+  PageSearch,
   ProviderLogo,
   Rail,
   RailItem,
@@ -50,8 +52,8 @@ import { useGallery } from "../../state";
 
 /**
  * The start page's choices, as a conversation's right dock offers them: the App Center, then the
- * panels by their order. Each is its "+" row's glyph on the neutral tile, Session tools included:
- * the start page is the dock's chrome, and only the App Center draws an app's own art.
+ * panels by their order. Each is its "+" row's glyph, bare, Session tools included: only the App
+ * Center draws an app on its tile.
  */
 const LAUNCH = [
   { key: "appCenter", glyph: ICONS.tiles },
@@ -102,15 +104,12 @@ export function LayoutBoard() {
               back={{ label: t.back, onClick: () => {} }}
               actions={
                 <>
-                  <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-                    <Input
-                      size="sm"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder={t.search}
-                      aria-label={t.search}
-                    />
-                  </div>
+                  <PageSearch
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={t.search}
+                    aria-label={t.search}
+                  />
                   <Button
                     size="sm"
                     variant="primary"
@@ -292,10 +291,31 @@ export function LayoutBoard() {
               <ul aria-label={t.appsGroup} className="space-y-px">
                 {(
                   [
-                    { key: "board", glyph: ICONS.tiles, build: "ready", running: false },
-                    { key: "notes", glyph: ICONS.penLine, build: "ready", running: true },
-                    { key: "build", glyph: ICONS.chip, build: "building", running: false },
-                    { key: "broken", glyph: ICONS.alarmClock, build: "failed", running: false },
+                    // A third party's app with no artwork of its own: the default app icon.
+                    {
+                      key: "board",
+                      art: undefined,
+                      build: "ready",
+                      running: false,
+                    },
+                    {
+                      key: "notes",
+                      art: appArtOf("use-bento-slides/slides"),
+                      build: "ready",
+                      running: true,
+                    },
+                    {
+                      key: "build",
+                      art: appArtOf("models"),
+                      build: "building",
+                      running: false,
+                    },
+                    {
+                      key: "broken",
+                      art: appArtOf("schedules"),
+                      build: "failed",
+                      running: false,
+                    },
                   ] as const
                 ).map((app) => {
                   const state = app.running
@@ -311,7 +331,7 @@ export function LayoutBoard() {
                     <AppRow
                       key={app.key}
                       appKey={app.key}
-                      icon={<GlyphAppIcon d={app.glyph} size={APP_ROW_ICON_PX} />}
+                      icon={<AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />}
                       name={name}
                       {...(label !== undefined ? { label, hint: label } : {})}
                       active={frontApp === app.key}
@@ -319,20 +339,22 @@ export function LayoutBoard() {
                       build={app.build}
                       menuActions={[
                         {
-                          id: frontApp === app.key ? "minimize" : "restore",
-                          label: frontApp === app.key ? t.appsMinimize : t.appsRestore,
-                          glyph: frontApp === app.key ? ICONS.minus : ICONS.appWindow,
-                          onSelect: () => setFrontApp(frontApp === app.key ? null : app.key),
+                          id: "fullscreen",
+                          label: t.appsFullScreen,
+                          glyph: ICONS.cornersOut,
+                          onSelect: () => setFrontApp(app.key),
                         },
                         {
-                          id: "settings",
-                          label: t.appsSettings,
-                          glyph: ICONS.gear,
+                          id: "reload",
+                          label: t.appsReload,
+                          glyph: ICONS.refresh,
                           onSelect: () => {},
                         },
                       ]}
                       moreLabel={t.appsMore}
+                      closeLabel={t.appsClose}
                       onOpen={() => setFrontApp(app.key)}
+                      onClose={() => setFrontApp(frontApp === app.key ? null : frontApp)}
                     />
                   );
                 })}
@@ -356,7 +378,7 @@ export function LayoutBoard() {
                   choices={LAUNCH.map((choice) => ({
                     key: choice.key,
                     name: t.launchNames[choice.key],
-                    icon: (size) => <GlyphAppIcon d={choice.glyph} size={size} />,
+                    icon: (size) => <LaunchGlyph d={choice.glyph} size={size} />,
                     ...(choice.key === "terminal"
                       ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
                       : {}),

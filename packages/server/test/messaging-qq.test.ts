@@ -42,7 +42,7 @@ import type {
   QQBindingResponse,
   QQTestResponse,
 } from "../src/api/types.js";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import type { Projects } from "@prismshadow/penguin-library-project";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   MESSAGING_APPROVAL_NOTICE,
@@ -79,13 +79,7 @@ import {
   qqConfigOf,
 } from "@prismshadow/penguin-library-messaging/qq-connector";
 import { forwardingTo } from "./fixtures/forwarding.js";
-import {
-  fakeSession,
-  sessionRow,
-  uniqueSessionId,
-  insertSession,
-  scopedSessionRow,
-} from "./fixtures/session.js";
+import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -441,21 +435,21 @@ describe("qq binding routes and the passive reply budget", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    wire(ProjectsRepo, { db: t.deps.db }).insert({
+    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),
     });
     SID = uniqueSessionId();
     SID2 = uniqueSessionId();
-    const row = scopedSessionRow(t.deps, SID, { projectId });
+    const row = sessionRow(SID, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
   });
   afterEach(() => {
     // What the case bound goes with it, gateway and all, and so does the error log it wrote.
     for (const row of t.deps.messagingRepo.listAll()) t.deps.messaging.unbindSession(row.sessionId);
-    t.deps.db.prepare("DELETE FROM scope_error_records").run();
+    t.deps.db.prepare("DELETE FROM error_records").run();
   });
 
   // —— Routes ——————————————————————————————————————————————————————————————
@@ -505,7 +499,7 @@ describe("qq binding routes and the passive reply budget", () => {
   });
 
   it("the account is the App ID: saving never collides, enabling does", async () => {
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     await bindEnabled(SID);
     expect(
       (await api.put(BASE(SID2), { appId: APP_ID, appSecret: "other-secret-9999" })).status,
@@ -528,7 +522,7 @@ describe("qq binding routes and the passive reply budget", () => {
     // an App ID somebody else has enabled would stand two gateways on one bot's single
     // event stream without ever passing the gate above.
     const other = "102000002";
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     await bindEnabled(SID, other);
     await bindEnabled(SID2, APP_ID);
 
@@ -637,7 +631,7 @@ describe("qq binding routes and the passive reply budget", () => {
   // —— renderMarkdown: the per-binding formatting option ————————————————————————
 
   it("renders the constructs QQ has, and degrades the two it does not", async () => {
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(
       row,
@@ -658,7 +652,7 @@ describe("qq binding routes and the passive reply budget", () => {
 
   it("renderMarkdown off reproduces the plain msg_type 0 send, byte for byte", async () => {
     const raw = "## Result\n\nRan **2** tests.";
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, [raw]));
     await bindEnabled(SID2, APP_ID, { renderMarkdown: false });
@@ -673,7 +667,7 @@ describe("qq binding routes and the passive reply budget", () => {
 
   it("a markdown send the platform REFUSES falls back to plain text, at the cost of one slot", async () => {
     const raw = "**bold** and more";
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, [raw]));
     await bindEnabled(SID2);
@@ -692,7 +686,7 @@ describe("qq binding routes and the passive reply budget", () => {
   });
 
   it("a refusal that was not about the body is not retried, so the reserved slot is kept", async () => {
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["**bold**"]));
     await bindEnabled(SID2);
@@ -704,9 +698,7 @@ describe("qq binding routes and the passive reply budget", () => {
     );
     await fake.lastGateway().fire(c2cText("go", "msg_md_nobody"));
     await waitFor(() =>
-      t.deps.errorsRepo
-        .recent(t.deps.scopeId(projectId))
-        .some((r) => r.code === "messaging_send_failed"),
+      t.deps.errorsRepo.recent(projectId).some((r) => r.code === "messaging_send_failed"),
     );
     expect(fake.allSends()).toEqual([]);
   });
@@ -714,7 +706,7 @@ describe("qq binding routes and the passive reply budget", () => {
   // —— The budget ——————————————————————————————————————————————————————————
 
   it("a run of six messages reaches QQ as four, the last carrying the remainder", async () => {
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["m1", "m2", "m3", "m4", "m5", "m6"]));
     await bindEnabled(SID2);
@@ -733,7 +725,7 @@ describe("qq binding routes and the passive reply budget", () => {
   });
 
   it("a group chat gets the platform's larger budget", async () => {
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["g1", "g2", "g3", "g4", "g5", "g6"]));
     await bindEnabled(SID2);
@@ -755,7 +747,7 @@ describe("qq binding routes and the passive reply budget", () => {
   it("the approval notice takes the reserved slot rather than being lost behind it", async () => {
     // Three messages spend every immediate slot; the notice then has only the reserved one
     // left — and it must not wait for the run, which is parked until a human acts.
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, parkingAfterMessagesSession(SID2, ["a1", "a2", "a3"]));
@@ -782,7 +774,7 @@ describe("qq binding routes and the passive reply budget", () => {
 
   it("one-message-per-line is clamped to the budget, not to the channel-neutral 20", async () => {
     const lines = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`);
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, [lines.join("\n")]));
     await api.put(BASE(SID2), { appId: APP_ID, appSecret: APP_SECRET, linePerMessage: true });
@@ -889,7 +881,7 @@ describe("qq binding routes and the passive reply budget", () => {
 
   it("a file the reply mentions is uploaded and sent as a rich-media passive reply", async () => {
     const ws = await fs.mkdtemp(path.join(t.root, "ws-"));
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.workspace = ws;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["The notes are in xx.md."]));
@@ -912,12 +904,12 @@ describe("qq binding routes and the passive reply budget", () => {
       fileName: "xx.md",
       data: "notes",
     });
-    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId))).toEqual([]);
+    expect(t.deps.errorsRepo.recent(projectId)).toEqual([]);
   });
 
   it("a picture is registered as file_type 1, in a group as well as a single chat", async () => {
     const ws = await fs.mkdtemp(path.join(t.root, "ws-"));
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.workspace = ws;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["Chart saved as chart.png."]));
@@ -943,7 +935,7 @@ describe("qq binding routes and the passive reply budget", () => {
 
   it("a picture format the platform will not show falls back to a file card instead of failing", async () => {
     const ws = await fs.mkdtemp(path.join(t.root, "ws-"));
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.workspace = ws;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["Saved anim.gif."]));
@@ -957,12 +949,12 @@ describe("qq binding routes and the passive reply budget", () => {
     await waitFor(() => fake.allSends().length === 2);
     expect(fake.clients.flatMap((c) => c.uploads).map((u) => u.fileType)).toEqual([4]);
     expect(fake.allSends()[1]).toMatchObject({ fileInfo: "file_info_1" });
-    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId))).toEqual([]);
+    expect(t.deps.errorsRepo.recent(projectId)).toEqual([]);
   });
 
   it("a platform refusal leaves a note in the chat AND an error record, never a silent drop", async () => {
     const ws = await fs.mkdtemp(path.join(t.root, "ws-"));
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.workspace = ws;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["Report is report.zip."]));
@@ -977,15 +969,13 @@ describe("qq binding routes and the passive reply budget", () => {
       "[File not sent 文件未发送: report.zip — Upload failed: 上传文件超过大小限制 (code 850031)]",
     );
     await waitFor(() =>
-      t.deps.errorsRepo
-        .recent(t.deps.scopeId(projectId))
-        .some((r) => r.code === "messaging_file_send_failed"),
+      t.deps.errorsRepo.recent(projectId).some((r) => r.code === "messaging_file_send_failed"),
     );
   });
 
   it("a file with no free reply slot is noted and filed as expected, and the text keeps its slot", async () => {
     const ws = await fs.mkdtemp(path.join(t.root, "ws-"));
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.workspace = ws;
     t.deps.sessionsRepo.insert(row);
     // Five completed messages: three immediate, the rest withheld for the final slot — so the
@@ -998,9 +988,7 @@ describe("qq binding routes and the passive reply budget", () => {
     await fs.writeFile(path.join(ws, "xx.md"), "notes");
     await fake.lastGateway().fire(c2cText("go", "msg_full"));
     await waitFor(() =>
-      t.deps.errorsRepo
-        .recent(t.deps.scopeId(projectId))
-        .some((r) => r.code === "messaging_file_send_failed"),
+      t.deps.errorsRepo.recent(projectId).some((r) => r.code === "messaging_file_send_failed"),
     );
     await waitFor(() => fake.allSends().length === 4);
     expect(fake.clients.flatMap((c) => c.uploads)).toEqual([]);
@@ -1010,9 +998,7 @@ describe("qq binding routes and the passive reply budget", () => {
     expect(last.msgSeq).toBe(4);
     expect(last.content).toContain("five xx.md");
     expect(last.content).toContain("[File not sent 文件未发送: xx.md —");
-    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map(({ kind }) => kind)).toEqual([
-      "expected",
-    ]);
+    expect(t.deps.errorsRepo.recent(projectId).map(({ kind }) => kind)).toEqual(["expected"]);
   });
 
   // —— Nothing to reply to ——————————————————————————————————————————————————

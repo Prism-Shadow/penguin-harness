@@ -102,7 +102,7 @@ function metaPayload(over: Partial<SessionMetaPayload> = {}): SessionMetaPayload
 /** A sessions-table row for the paginated listing's index fake (only the listing-relevant fields vary per test). */
 function dbRow(over: Partial<SessionRow> & { sessionId: string }): SessionRow {
   return {
-    scopeId: 1,
+    projectId: P,
     agentId: A,
     provider: "custom",
     modelId: "m1",
@@ -312,7 +312,7 @@ describe("trace-service", () => {
           rows.insert({
             ts: at,
             date: at.slice(0, 10),
-            scopeId: 1,
+            projectId: P,
             agentId: A,
             sessionId: S,
             originSessionId: null,
@@ -327,11 +327,10 @@ describe("trace-service", () => {
         const center = wire(UsageService, {
           usage: rows,
           errors: wire(ErrorsRepo, { db }),
-          lookupPricing: (_sid: number, provider: string, modelId: string) =>
-            lookup(P, provider, modelId),
+          lookupPricing: lookup,
           clock: { now: () => new Date() },
         });
-        const res = await center.query(1, { groupBy: "session" });
+        const res = await center.query(P, { groupBy: "session" });
         const row = res.groups.find((g) => g.key === S);
         expect(row?.cost).toBeCloseTo(a.cost!, 12);
         for (const k of ["cacheRead", "cacheWrite", "output"] as const) {

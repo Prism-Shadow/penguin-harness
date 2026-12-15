@@ -13,24 +13,28 @@
 import type {
   ProjectRole,
   Access,
+  AgentIndex,
   Members,
   ProjectConfigStore,
   ProjectLifecycle,
   Projects,
   MemberInfo,
 } from "./project.js";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
+  linkProjectOldPlace,
   projectDir,
   projectRunDir,
   projectsDir,
   RESERVED_PROJECT_IDS,
+  unlinkProjectOldPlace,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { removeBelow } from "@prismshadow/penguin-library-agent/workbench-dirs";
 import {
   isNewSemanticId,
   NEW_ID_RULE,
@@ -38,20 +42,24 @@ import {
   PROJECT_SUFFIX_PATTERN,
   SEMANTIC_ID_RULE,
 } from "@prismshadow/penguin-library-agent/ids";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
 import type {
-  ScopeDeletionMode,
-  ScopeDeletionReason,
-  ScopeLifecycle,
-  ScopeNodes,
-  ScopeRegistry,
-  Scope,
-} from "@prismshadow/penguin-library-scope";
-import { PROJECT_SCOPE_KIND } from "./scope-provider.js";
-import type { ProjectPaths, ProjectAppSeeds, ProjectDataMigrationLedger } from "./ports.js";
-import type { ProjectSummary } from "@prismshadow/penguin-library-session";
+  ProjectPaths,
+  ProjectPreinstall,
+  ProjectAppSeeds,
+  ProjectDataMigrationLedger,
+  ProjectOrgCache,
+} from "./ports.js";
+import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
+import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
+import type { TraceIndex } from "@prismshadow/penguin-library-trace";
+import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 
 /** Fallback timeout for waiting on runs to settle before deleting a Project. */
+const ABORT_SETTLE_TIMEOUT_MS = 5000;
 
 async function dirExists(path: string): Promise<boolean> {
   try {
@@ -72,19 +80,39 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly users!: Users;
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
+  @Use() private readonly agents!: AgentIndex;
+  @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly usage!: UsageStore;
+  @Use() private readonly errors!: ErrorLog;
+  /** Where a destroyed Project that left files on disk is recorded. */
+  @Use() private readonly errorRecorder!: Errors;
+  @Use() private readonly schedules!: Schedules;
+  /** Company-mode caches: a destroyed Project takes its organization projections with it. */
+  @Use() private readonly orgCache!: ProjectOrgCache;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  /**
-   * The scope domain's services, as the cascade driver and the root-scope answerer
-   * (PRFC-0029): optional, so a tree built without the ScopeModule falls back to the
-   * owner's own removal.
-   */
-  @Use() private readonly scopeLifecycle?: ScopeLifecycle;
-  @Use() private readonly scopeRegistry?: ScopeRegistry;
-  @Use() private readonly scopeNodes?: ScopeNodes;
+  /** What destroying a Project needs of the session runtime — declared at the consumer. */
+  @Use() private readonly manager!: ProjectRuns;
+  /** Trace-index cleanup on Project destruction (rows describe files removed with the Project dir). */
+  @Use() private readonly traceIndex!: TraceIndex;
+  /** The Project's Agents' API settings and keys (web.db): a destroyed Project exposes nothing. */
+  @Use() private readonly agentApi!: AgentApi;
+  /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
+  @Use() private readonly drafts!: UserDraftsStore;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
   @Use() private readonly dataMigrations!: ProjectDataMigrationLedger;
+  /** The preinstalled built-in modules a new Project lists (PRFC-0030). */
+  @Use() private readonly pluginModules!: ProjectPreinstall;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
   @Use() private readonly appSeeds!: ProjectAppSeeds;
+  /**
+   * The Project preset writer, injected by the assembly: the host's core instance owns the
+   * plugin library host a hot-pushed platform configures — a library-bundled core would
+   * preset from its own unconfigured defaults (`No plugin library`).
+   */
+  private readonly provisionAgents!: (opts: {
+    root: string;
+    projectId: string;
+  }) => Promise<string[]>;
 
   // Access control lives in ProjectAccess (access.ts); these delegate so
   // in-package callers keep one entry point.
@@ -176,22 +204,24 @@ export class ProjectService implements ProjectLifecycle {
     // <username>-default_project directory was left behind).
     try {
       await fs.mkdir(projectDir(this.root, projectId), { recursive: true });
+      await this.linkOldPlace(projectId);
       await this.projectConfig.writeInitialConfig(projectId, displayName);
       // The presets' promotions live in web.db, keyed to the row inserted above (and removed
       // with it by the rollback below).
       await this.projectConfig.seedPresetPromotions(projectId);
-      this.scopeNodes?.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
-      await this.notifyProjectCreated(projectId);
+      await this.provisionProjectDefaults(projectId);
     } catch (err) {
       this.projects.delete(projectId);
       await fs
         .rm(projectDir(this.root, projectId), { recursive: true, force: true })
         .catch(() => {});
+      await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
       throw err;
     }
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
     // never acts on it, so a removal of the workbench stands.
     this.dataMigrations.recordMigrated(projectId, createdAt);
+    await this.pluginModules.preinstall(projectId);
     // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
     // it back (the app seeds).
     await this.appSeeds.seedProject(projectId);
@@ -234,7 +264,10 @@ export class ProjectService implements ProjectLifecycle {
     }
     const projectId = DEFAULT_PROJECT_ID;
     const adopted = await dirExists(projectDir(this.root, projectId));
-    await fs.mkdir(projectDir(this.root, projectId), { recursive: true });
+    // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
+    // ensures the directory exists.
+    await this.provisionProjectDefaults(projectId);
+    await this.linkOldPlace(projectId);
     // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
     // older, and the startup migration looks at it.
     if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
@@ -251,10 +284,9 @@ export class ProjectService implements ProjectLifecycle {
     // Presets written just now bring their promotions, once the row they reference exists; a
     // Project that kept its own models keeps its own pricing.
     if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
-    this.scopeNodes?.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
-    await this.notifyProjectCreated(projectId);
+    await this.pluginModules.preinstall(projectId);
     await this.appSeeds.seedProject(projectId);
   }
 
@@ -285,11 +317,7 @@ export class ProjectService implements ProjectLifecycle {
    * Project provisioned at signup); active runs are drained first, then the DB and
    * directory are cleared.
    */
-  async deleteProject(
-    userId: string,
-    projectId: string,
-    mode: ScopeDeletionMode = "soft",
-  ): Promise<void> {
+  async deleteProject(userId: string, projectId: string): Promise<SkippedPath[]> {
     this.requireProjectOwner(userId, projectId);
     if (projectId === DEFAULT_PROJECT_ID) {
       throw new HttpError(
@@ -305,7 +333,7 @@ export class ProjectService implements ProjectLifecycle {
         "This is the account's last Project; deleting it would leave no Project available. Create a new Project first.",
       );
     }
-    await this.destroyProject(projectId, "user_delete", mode);
+    return this.destroyProject(projectId);
   }
 
   /**
@@ -315,97 +343,45 @@ export class ProjectService implements ProjectLifecycle {
    * asynchronously: waits for runs to settle (capped at 5s) before deleting the
    * directory, to avoid the Trace writer recreating the directory after deletion.
    *
-   * The removal runs as the unified cascade (PRFC-0029's ScopeLifecycle): this domain is
-   * the project scope's single-writer owner — the owner-supplied step removes the scope's
-   * own data (the Projects row, its Agents' index rows and the folder) — and every other
-   * domain that held data inside the scope tears its own down in the participants' phases.
-   * The owner still drains active runs first: aborting a run is the owner's settling of
-   * the scope, not a participant's cleanup. A cascade that was aborted in the deleting
-   * phase, or whose removal failed, reports the failure — the scope's fate is the caller's
-   * to surface, not cleanup's to guess. Where the scope services are absent (a tree built
-   * without them), the removal falls back to the owner's own step alone.
+   * The records go first and the directory after them, removed as far as the OS allows
+   * (`removeTree`): anything a Project's commands wrote may sit in it, another user's folder
+   * included, and an entry the server may not remove must not turn a deleted Project into a
+   * failed request. What stays is returned and recorded once, unattributed — the Project is gone,
+   * and only an admin can act on its leftovers.
    */
-  async destroyProject(
-    projectId: string,
-    reason: ScopeDeletionReason = "cascade",
-    mode: ScopeDeletionMode = "soft",
-  ): Promise<void> {
-    const scope = this.projectScope(projectId);
-    if (this.scopeLifecycle === undefined || scope === null) {
-      await this.removeProjectData(projectId, undefined, mode);
-      return;
+  async destroyProject(projectId: string): Promise<SkippedPath[]> {
+    const runnings = this.manager.abortProject(projectId);
+    if (runnings.length > 0) {
+      await Promise.race([
+        Promise.allSettled(runnings).then(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
+      ]);
     }
-    const layout =
-      this.scopeRegistry === undefined
-        ? null
-        : await this.scopeRegistry.layout(scope).catch(() => null);
-    const liveInode = this.scopeNodes?.walk([{ kind: PROJECT_SCOPE_KIND, id: projectId }]) ?? null;
-    const tombstoned =
-      liveInode === null && mode === "purge" && this.scopeNodes !== undefined
-        ? this.scopeNodes.tombstonedIds(PROJECT_SCOPE_KIND, projectId)
-        : [];
-    const scopeId = liveInode?.id ?? tombstoned[0];
-    const subtreeIds =
-      liveInode !== null && this.scopeNodes !== undefined
-        ? this.scopeNodes.subtreeIds(liveInode.id)
-        : tombstoned.length > 0
-          ? tombstoned
-          : undefined;
-    const fallbackLayout = layout ?? {
-      dir: projectDir(this.root, projectId),
-      runDir: projectRunDir(this.root, projectId),
-    };
-    const outcome = await this.scopeLifecycle.deleteScope(
-      scope,
-      { reason, mode, scopeId, subtreeIds, layout: fallbackLayout },
-      () => this.removeProjectData(projectId, fallbackLayout.dir, mode),
-    );
-    if (!outcome.deleted) {
-      throw new HttpError(
-        500,
-        outcome.phase === "removing" ? "project_delete_failed" : "project_delete_aborted",
-        outcome.error ?? `the ${outcome.failed} step of the cascade did not complete`,
-      );
-    }
-  }
-
-  /** Notifies scope-lifecycle participants that a new Project scope was created or adopted. */
-  private async notifyProjectCreated(projectId: string): Promise<void> {
-    const scope = this.projectScope(projectId);
-    if (this.scopeLifecycle !== undefined && scope !== null) {
-      await this.scopeLifecycle.notifyCreated(scope);
-    }
-  }
-
-  /** The project scope this service owns, addressed through the server's own identity. */
-  private projectScope(projectId: string): Scope | null {
-    const root = this.scopeRegistry?.rootScope() ?? null;
-    if (root === null) return null;
-    return { serverId: root.serverId, containers: [{ kind: PROJECT_SCOPE_KIND, id: projectId }] };
-  }
-
-  /**
-   * The owner's own removal: the Projects row (project_members, machine_project and
-   * model_promotions cascade-deleted in the database), the Project's Agents' index rows,
-   * and the folder — addressed by the scope's resolved layout when the caller resolved it,
-   * the core helper otherwise. Everything else inside the scope belongs to the participants.
-   */
-  private async removeProjectData(
-    projectId: string,
-    dir?: string,
-    mode: ScopeDeletionMode = "soft",
-  ): Promise<void> {
-    if (this.scopeNodes !== undefined) {
-      this.scopeNodes.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
-      this.scopeNodes.unlink(this.scopeNodes.root().id, PROJECT_SCOPE_KIND, projectId);
-    }
-    if (mode === "purge") {
-      this.projects.delete(projectId);
-      await fs.rm(dir ?? projectDir(this.root, projectId), { recursive: true, force: true });
-    } else if (this.scopeNodes === undefined) {
-      // Fallback when ScopeNodes is not mounted in a minimal test tree.
-      this.projects.delete(projectId);
-    }
+    this.projects.delete(projectId); // project_members, machine_project, model_promotions and model_off_peak cascade-deleted
+    this.agents.deleteByProject(projectId);
+    // Reads the Session index to find the Sessions' drafts, so before its rows go.
+    this.drafts.deleteByProject(projectId);
+    this.sessions.deleteByProject(projectId);
+    this.usage.deleteByProject(projectId);
+    this.errors.deleteByProject(projectId);
+    this.schedules.deleteByProject(projectId);
+    // Before the owner's user row can go (deleteUser destroys their Projects first): a key
+    // names its creator.
+    this.agentApi.deleteByProject(projectId);
+    this.orgCache.deleteProject(projectId);
+    this.traceIndex.removeProject(projectId);
+    const skipped = await removeTree(projectDir(this.root, projectId));
+    // The link at its old place, from the migration or from linkOldPlace, now reaches nothing.
+    await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
+    // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
+    // A link where a level belongs is left alone rather than followed; the deletion stands.
+    await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
+    recordSkipped(this.errorRecorder, {
+      source: "project",
+      what: `Deleting Project ${projectId}`,
+      skipped,
+    });
+    return skipped;
   }
 
   // —— Member authorization ——
@@ -458,4 +434,39 @@ export class ProjectService implements ProjectLifecycle {
     }
     this.members.delete(projectId, targetUserId);
   }
+
+  /**
+   * The link at the Project's old place, `<root>/<id>`, for a build from before the `projects/`
+   * level that opens it there (core's old-place-link.ts, until 1.0). Without it that build's first
+   * write makes a second folder for the Project, and this build's next start stops on the two
+   * (issue #2192). A compatibility aid only: when it cannot be made, the Project is still created.
+   */
+  private async linkOldPlace(projectId: string): Promise<void> {
+    await linkProjectOldPlace(this.root, projectId).catch(() => false);
+  }
+
+  /**
+   * The Project's built-in Agent; existing directories are adopted, never overwritten. The
+   * built-in Agent (the sole one, default_agent) is initialized if its directory is empty,
+   * otherwise loaded, and indexed: createdAt increments by 1ms in preset order, so built-in
+   * Agents stably sort first; other Agents backfilled by directory scanning are sorted by
+   * their own createdAt and are outside the scope of this guarantee.
+   */
+  private async provisionProjectDefaults(projectId: string): Promise<void> {
+    const agentIds = await this.provisionAgents({ root: this.root, projectId });
+    const base = Date.now();
+    agentIds.forEach((agentId, i) => {
+      this.agents.insertOrIgnore({
+        projectId,
+        agentId,
+        createdAt: new Date(base + i).toISOString(),
+      });
+    });
+  }
+}
+
+/** What destroying a Project needs of the session runtime — declared at the consumer. */
+@Interface("@prismshadow/penguin-server#ProjectRuns")
+export abstract class ProjectRuns {
+  abstract abortProject(projectId: string): Promise<void>[];
 }

@@ -134,7 +134,7 @@ describe("the archive page", () => {
     const traced = opts.trace !== false;
     t.deps.sessionsRepo.insert({
       sessionId,
-      scopeId: t.deps.scopeId(projectId),
+      projectId,
       agentId: AGENT,
       provider: "custom",
       modelId: "m-x",

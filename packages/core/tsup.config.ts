@@ -28,6 +28,8 @@ export default defineConfig([
       "src/llm/context-limits.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
+      // Minimal Node-only runtime defaults shared by CLI and server pre-bind paths.
+      "src/runtime-env.ts",
     ],
     format: ["esm"],
     target: "node24",

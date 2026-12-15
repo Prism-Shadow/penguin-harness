@@ -3,7 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
-import { copyMarketCovers } from "../../scripts/market-covers.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
@@ -28,6 +27,9 @@ export default defineConfig({
     "api/types": "src/api/types.ts",
     "ticket-id": "src/organization/ticket-id.ts",
     lock: "src/lock.ts",
+    // "./start-progress": the start-progress line format the desktop app reads while it waits
+    // for the port announcement — side-effect free, like the lock.
+    "start-progress": "src/start-progress.ts",
     // "./machine-status": what `penguin server status` prints. A CONTROLLER runs that command
     // over ssh to ask a machine what it is, so the reader has to be importable without a
     // server — see src/machine-status.ts.
@@ -120,9 +122,6 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
-    // The built-in plugins' market covers, read beside the bundle the same way
-    // (scripts/market-covers.mjs); an empty or missing folder fails the build.
-    copyMarketCovers(repo, path.join(here, "dist"));
     if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

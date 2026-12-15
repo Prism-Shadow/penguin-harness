@@ -2,9 +2,8 @@
  * The market's cards and list, as only a real engine lays them out.
  *
  * The showcase board (`lib.html?topic=showcase`) holds four market cards as the Web App draws
- * them: a version chip and a bar of two text actions, Install or how many Agents have it, and
- * Quick start. Its icon switch at the top end moves every grid on the board between cards and
- * the list.
+ * them in their card view: a version chip and a bar of one text action, Install or Open. Its icon
+ * switch at the top end moves every grid on the board between cards and the list.
  *
  * - Given the cards layout, each bar action is one line of words: no action stacks a second line
  *   under its label.

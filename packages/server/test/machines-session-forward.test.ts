@@ -157,7 +157,7 @@ beforeAll(async () => {
   admin = (await loginAdmin(t.app)).cookie;
   t.deps.sessionsRepo.insert({
     sessionId: LOCAL,
-    scopeId: t.deps.scopeId(PROJECT),
+    projectId: PROJECT,
     agentId: "default_agent",
     provider: "custom",
     modelId: "m-x",

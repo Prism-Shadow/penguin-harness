@@ -231,7 +231,9 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
       <ListRow
         key={`workbench:${workbench.id}`}
         as="li"
-        leading={<WorkbenchMark workbench={workbench} pluginIcon={source?.icon} />}
+        leading={
+          <WorkbenchMark workbench={workbench} plugin={source?.name} pluginIcon={source?.icon} />
+        }
         title={title}
         onClick={open}
         onBodyClick={cardBodyClick(open)}

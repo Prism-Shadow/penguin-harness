@@ -17,7 +17,6 @@ import type {
   SessionCategory,
   SessionIndex,
   SessionRow,
-  ScopeNodes,
   TraceIndex,
   TraceIndexStore,
 } from "@prismshadow/penguin-server/plugin";
@@ -30,12 +29,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface StorageSessionsDeps {
   /** The Projects the user can open, with their display names. */
   listProjects(userId: string): Promise<ProjectSummary[]>;
-  sessions: Pick<SessionIndex, "listByScope">;
+  sessions: Pick<SessionIndex, "listByProject">;
   /** The listing rule's answer for a row (SessionService.listingOf). */
   listingOf(row: SessionRow, view: ListingView): Promise<SessionCategory | null>;
-  traceIndex: Pick<TraceIndex, "reconcileScope">;
+  traceIndex: Pick<TraceIndex, "reconcileProject">;
   traceStore: Pick<TraceIndexStore, "listFilesByAgent" | "listSessionsByAgent">;
-  scopeNodes: Pick<ScopeNodes, "walk">;
   /** Whether a Session is in use now (SessionActivity.sessionInUse): the page does not offer it. */
   sessionInUse(sessionId: string): boolean;
   /** An Agent's display name (its id when it has none). */
@@ -71,11 +69,10 @@ export class StorageSessionsService {
       query.olderThanDays === undefined ? null : this.deps.now() - query.olderThanDays * DAY_MS;
     const matched: StorageSessionRow[] = [];
     for (const project of inScope) {
-      const sid = this.deps.scopeNodes.walk([{ kind: "project", id: project.projectId }])?.id;
-      if (sid !== undefined) await this.deps.traceIndex.reconcileScope(sid);
-      const rows = (sid === undefined ? [] : this.deps.sessions.listByScope(sid)).filter(
-        (row) => query.agentId === undefined || row.agentId === query.agentId,
-      );
+      await this.deps.traceIndex.reconcileProject(project.projectId);
+      const rows = this.deps.sessions
+        .listByProject(project.projectId)
+        .filter((row) => query.agentId === undefined || row.agentId === query.agentId);
       const byAgent = new Map<string, SessionRow[]>();
       for (const row of rows) {
         const list = byAgent.get(row.agentId) ?? [];
@@ -84,9 +81,7 @@ export class StorageSessionsService {
       }
       for (const [agentId, agentRows] of byAgent) {
         const traceBytes = new Map<string, number>();
-        for (const file of sid === undefined
-          ? []
-          : this.deps.traceStore.listFilesByAgent(sid, agentId)) {
+        for (const file of this.deps.traceStore.listFilesByAgent(project.projectId, agentId)) {
           traceBytes.set(file.sessionId, (traceBytes.get(file.sessionId) ?? 0) + file.sizeBytes);
         }
         let titles: Map<string, string | null> | null = null;
@@ -96,10 +91,10 @@ export class StorageSessionsService {
           const category = await this.deps.listingOf(row, view);
           if (category === null) continue;
           if (listing !== "all" && listing !== category) continue;
-          if (row.title === null && titles === null && sid !== undefined) {
+          if (row.title === null && titles === null) {
             titles = new Map(
               this.deps.traceStore
-                .listSessionsByAgent(sid, agentId)
+                .listSessionsByAgent(project.projectId, agentId)
                 .map((facts) => [facts.sessionId, facts.title]),
             );
           }

@@ -5,21 +5,44 @@
  * these name. One package, no server dependencies.
  */
 import type { SessionSource } from "@prismshadow/amsp";
+import type {
+  BrowserBackend,
+  BrowserExtensionRecord,
+  BuiltinBrowserAction,
+  BuiltinBrowserControl,
+  BuiltinBrowserLease,
+  BuiltinBrowserLoadWarning,
+  BuiltinBrowserMetrics,
+  BuiltinBrowserPointer,
+  BuiltinBrowserPointerKind,
+  BuiltinBrowserServerEvent,
+  BuiltinBrowserTab,
+  BuiltinBrowserTabMetrics,
+  BuiltinBrowserViewport,
+} from "@prismshadow/penguin-core/interfaces";
 
-/** The browser an agent drives: the desktop's built-in one, or the user's own Chrome. */
-export type BrowserBackend = "builtin" | "chrome";
+export type {
+  BrowserBackend,
+  BrowserExtensionRecord,
+  BuiltinBrowserAction,
+  BuiltinBrowserControl,
+  BuiltinBrowserLease,
+  BuiltinBrowserLoadWarning,
+  BuiltinBrowserMetrics,
+  BuiltinBrowserPointer,
+  BuiltinBrowserPointerKind,
+  BuiltinBrowserServerEvent,
+  BuiltinBrowserTab,
+  BuiltinBrowserTabMetrics,
+  BuiltinBrowserViewport,
+};
 
-/** One Chrome paired to the caller's account (a row of `browser_extensions`). */
-export interface BrowserExtensionRecord {
-  id: string;
-  /** As the extension names itself, e.g. "Chrome 130 on macOS". */
-  name: string;
-  version: string;
-  createdAt: string;
-  lastSeenAt: string | null;
-  /** Whether this one holds the caller's connection now (one at a time per user). */
-  connected: boolean;
-}
+/**
+ * Where a plain click on a web link in a conversation opens, as the user chose it
+ * (`ui_prefs.browserLinks`): a new tab of the built-in browser (the default), or the system's
+ * default browser. It applies only in a desktop window that shows the built-in browser.
+ */
+export type BrowserLinks = "builtin" | "system";
 
 /**
  * The `hello` reply. Built-in: `{ version: 1, partition }` (an older shell sends no `backend`).
@@ -33,102 +56,6 @@ export interface BrowserHello {
   partition?: string;
   extension?: { version: string; chrome: string; name: string };
   hub?: true;
-}
-
-export type BuiltinBrowserAction =
-  "navigate" | "scan" | "exec" | "click" | "type" | "screenshot" | "cdp" | "resize";
-
-/**
- * A tab's fixed page size, set by `resize` (the user's or an agent's); a tab without one fits the
- * Browser panel. Held per tab in the server's registry, in memory only. Built-in: the page's
- * `<webview>` box is laid out at `width` × `height` and scaled down to fit the panel. Chrome: the
- * tab sits alone in a window the extension sized so its content area is that size.
- */
-export interface BuiltinBrowserViewport {
-  /** CSS px. */
-  width: number;
-  height: number;
-  /** The device pixel ratio the page renders at; absent for the screen's own. */
-  scale?: number;
-  /**
-   * Chrome only: its window could not be given this size (beyond the screen, under Chrome's
-   * smallest window, an extension too old to size windows), so the size is emulated over the
-   * debugger while the agent acts, and the tab shows at its window's size otherwise.
-   */
-  emulated?: true;
-}
-
-/**
- * The built-in browser's load: GET /status's `metrics`, and the `builtin_browser_metrics` event
- * after each of the shell's measurements (every ~10 s while tabs are open, and soon after one
- * closes). The thresholds are the server's; the UI and the CLI only word what it concluded.
- */
-/** One tab's share of the built-in browser's load, as the shell last measured it. */
-export interface BuiltinBrowserTabMetrics {
-  tabId: number;
-  /** The memory held by the processes behind the page (its own and its cross-site frames'), KB. */
-  memoryKB: number;
-  /** Their CPU use since the previous measurement, in percent of one core. */
-  cpuPercent: number;
-}
-
-/** Why the built-in browser should be lighter. */
-export type BuiltinBrowserLoadWarning =
-  /** Its pages together hold more memory than they should. */
-  | "memory"
-  /** This computer is running out of memory. */
-  | "low_system_memory"
-  /** More tabs are open than the browser should hold. */
-  | "many_tabs";
-
-export interface BuiltinBrowserMetrics {
-  /** When the server received the measurement (epoch ms). */
-  at: number;
-  tabs: BuiltinBrowserTabMetrics[];
-  /** All the pages' memory, a process two tabs share counted once, KB. */
-  totalKB: number;
-  /**
-   * This computer's memory, KB. Absent on macOS, whose free count leaves out the memory it would
-   * readily hand back, so that "free" there reads as nearly none on a healthy machine.
-   */
-  system?: { freeKB: number; totalKB: number };
-  /** What to warn about now; empty when all is well. */
-  warnings: BuiltinBrowserLoadWarning[];
-  /** While a memory warning stands: the tabs holding the most memory, heaviest first. */
-  heavyTabIds: number[];
-}
-
-/**
- * One tab of the agent browser. Built-in: a guest page, `id` its webContents id. Chrome: a tab
- * the extension drives (one it created in the Penguin tab group, or one the user added), `id`
- * Chrome's tab id; `canGoBack`/`canGoForward` are always false there (the tabs API cannot read
- * them).
- */
-export interface BuiltinBrowserTab {
-  id: number;
-  /** The built-in tab belongs to this conversation; absent for pages opened outside a conversation. */
-  sessionId?: string;
-  /**
-   * The machine that conversation runs on, for a page this server opened for a machine's Session
-   * (relayed over that machine's channel); absent for this server's own conversations.
-   */
-  machineId?: string;
-  /** Electron storage partition, shared only within this tab's Project. */
-  partition?: string;
-  url: string;
-  title: string;
-  loading: boolean;
-  canGoBack: boolean;
-  canGoForward: boolean;
-  favicon?: string;
-  /** The tab's fixed page size; absent while it fits the Browser panel. */
-  viewport?: BuiltinBrowserViewport;
-  /**
-   * Present while the page's renderer is gone, with Electron's reason (`crashed`, `oom`,
-   * `killed`, …): the panel shows the crash until the page is reloaded, and an agent action on
-   * the tab answers 409 `tab_crashed`.
-   */
-  crashed?: string;
 }
 
 /**
@@ -200,6 +127,26 @@ export type DesktopBrowserCommand =
       busy: boolean;
       action: BuiltinBrowserAction;
       sessionId?: string;
+      /** With `busy`: a pointer gesture of the action, for the hub's window to draw. */
+      pointer?: BuiltinBrowserPointer;
+      /**
+       * `end`: the Session's turn lease on the machine ended (sent with `busy: false` for each
+       * tab it covered), so the hub ends its own. A busy activity starts or renews it; an older
+       * machine never ends one, and the hub's lease then runs out after its idle time.
+       */
+      lease?: "end";
+    }
+  /**
+   * Chrome only. Reply: `{}`. A driven tab's turn lease (BuiltinBrowserLease) as it changes:
+   * `none` once it ended. While a tab is leased the extension keeps its debugger attached (no
+   * idle detach), and while `control` is `agent` without `allowWhileDriving` its popup offers
+   * "Take control"; under `user`, "Hand back to Agent". An older extension answers `unknown_op`.
+   */
+  | {
+      op: "control";
+      tabId: number;
+      control: BuiltinBrowserControl | "none";
+      allowWhileDriving: boolean;
     }
   /**
    * Chrome only, for the built-in browser's import. Reply: `{ cookies: ChromeExtensionCookie[] }`,
@@ -256,52 +203,8 @@ export interface ChromeExtensionCookie {
   partitioned?: boolean;
 }
 
-/**
- * User-channel events of the agent browser. The built-in backend's go to every admin; a chrome
- * backend's go to the user whose Chrome it is, as do `builtin_browser_backend` and
- * `builtin_browser_extension`.
- */
-export type BuiltinBrowserServerEvent =
-  /**
-   * A backend's whole tab list. `backend` names whose: a desktop admin hears both the built-in
-   * browser's and their own Chrome's, and the two lists must not overwrite each other.
-   */
-  | {
-      type: "builtin_browser_tabs";
-      tabs: BuiltinBrowserTab[];
-      activeTabId: number | null;
-      backend: BrowserBackend;
-    }
-  /** Create a guest for `url`, then POST /tabs/claim with `requestId` once it has a webContents id. */
-  | {
-      type: "builtin_browser_open";
-      partition?: string;
-      requestId: string;
-      url: string;
-      activate: boolean;
-      openerTabId?: number;
-      sessionId?: string;
-    }
-  | { type: "builtin_browser_close"; tabId: number }
-  /** A draft or healed conversation acquired its permanent id. */
-  | { type: "builtin_browser_session"; fromSessionId: string; sessionId: string }
-  | {
-      type: "builtin_browser_activity";
-      tabId: number;
-      busy: boolean;
-      action: BuiltinBrowserAction;
-      sessionId?: string;
-    }
-  /** The shell measured the browser's load (see BuiltinBrowserMetrics). */
-  | { type: "builtin_browser_metrics"; metrics: BuiltinBrowserMetrics }
-  /** The user switched backend (PUT /backend); every window of theirs follows. */
-  | { type: "builtin_browser_backend"; backend: BrowserBackend }
-  /** The user's Chrome connected, went away, was replaced by another Chrome of theirs, or was revoked. */
-  | {
-      type: "builtin_browser_extension";
-      state: "connected" | "disconnected" | "replaced" | "revoked";
-      extension?: BrowserExtensionRecord;
-    };
+// BuiltinBrowserServerEvent and the shared user-channel event payloads it carries are defined
+// in @prismshadow/penguin-core/interfaces and re-exported above.
 
 // ---------------------------------------------------------------------------
 // The browser routes' wire shapes (GET|PUT /api/builtin-browser/* and the
@@ -375,12 +278,29 @@ export interface BuiltinBrowserStatus {
   activeTabId: number | null;
   /** The shell's latest measurement of the built-in browser's load; absent before its first one, and on chrome. */
   metrics?: BuiltinBrowserMetrics;
+  /**
+   * The backend's turn leases: with a `sessionId`, that Session's alone (its `control` says
+   * whether the user holds the browser now). Absent from an older server.
+   */
+  leases?: BuiltinBrowserLease[];
+  /** Where this user's link clicks open (`ui_prefs.browserLinks`, built-in when unset). */
+  links?: BrowserLinks;
+}
+
+/** GET / PUT /api/builtin-browser/user-input: the caller's "Let me use the browser while the Agent drives". */
+export interface BrowserUserInputResponse {
+  allowWhileDriving: boolean;
 }
 
 /** GET / PUT /api/builtin-browser/backend: the caller's backend and the ones they may choose. */
 export interface BrowserBackendResponse {
   backend: BrowserBackend;
   choices: BrowserBackend[];
+}
+
+/** PUT /api/builtin-browser/links: where this user's link clicks open from now on. */
+export interface BrowserLinksResponse {
+  links: BrowserLinks;
 }
 
 /** GET /api/builtin-browser/extension. */
@@ -475,10 +395,37 @@ export interface BuiltinBrowserExecResult {
   transients?: string[];
   diff?: { changed: number; topChange?: string };
   suggestion?: string;
-  /** click only: where the trusted click landed. */
+  /**
+   * click only: where the trusted click landed and the element the hit test found there — the
+   * target itself, or the label or control it sits in.
+   */
   clicked?: { x: number; y: number; tag?: string; text?: string };
+  /**
+   * type only: what the field held once the text was typed. `match`: `exact` (it holds the text,
+   * or ends with it when typing went where focus was), `changed` (the page reformatted or cut it),
+   * `unchanged` (it did not take the text; the call failed). `value` is absent for a password
+   * field, and cut at 200 characters.
+   */
+  typed?: { match: "exact" | "changed" | "unchanged"; value?: string };
   /** The page's dialogs the call answered, in order (see BuiltinBrowserDialog). */
   dialogs?: BuiltinBrowserDialog[];
+}
+
+/**
+ * POST /api/builtin-browser/tabs/:tab/wait: whether what the call waited for came about — an
+ * element visible, a text shown, an element gone — and when. A wait that ran out is `failed` with
+ * an `error`, not an HTTP error.
+ */
+export interface BuiltinBrowserWaitResult {
+  status: "success" | "failed";
+  tabId: number;
+  /** How long the call waited, ms. */
+  waitedMs: number;
+  /** The element that appeared (a wait for an element). */
+  matched?: { tag: string; text: string };
+  error?: string;
+  /** The page navigated while the call waited. */
+  reloaded?: boolean;
 }
 
 /**
@@ -661,7 +608,12 @@ export type DesktopBrowserEvent =
    * (`detached`), or the page is one Chrome lets no extension attach to (`restricted`). The
    * extension fails that tab's pending commands with the error `tab_released`.
    */
-  | { kind: "tab-released"; tabId: number; reason: "user" | "detached" | "restricted" };
+  | { kind: "tab-released"; tabId: number; reason: "user" | "detached" | "restricted" }
+  /**
+   * The user took control of a leased tab, or handed it back to the Agent: from the extension's
+   * popup (chrome), or — on a machine — told by the hub, whose window the user did it in.
+   */
+  | { kind: "control"; tabId: number; to: BuiltinBrowserControl };
 
 export interface DesktopBrowserEventMessage {
   type: "desktop-browser-event";

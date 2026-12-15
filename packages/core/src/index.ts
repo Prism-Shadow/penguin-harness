@@ -24,9 +24,6 @@ export * from "@prismshadow/amsp/records";
 export * from "@prismshadow/amsp/markers";
 export * from "./engine/rejected-images.js";
 export * from "./interfaces/index.js";
-
-/** Where the public AMSP agent-api group is mounted; the wire version is in the path. */
-export const AMSP_PREFIX = "/api/amsp/v1";
 // Build/harness identity: not an interface contract, so it sits outside interfaces/ (see version-info.ts).
 export type * from "./version-info.js";
 
@@ -194,7 +191,7 @@ export type {
 } from "./agent.js";
 
 /** SDK version number. */
-export const VERSION = "0.2.21";
+export const VERSION = "0.2.22";
 /** Release build date (UTC yyyy-mm-dd), stamped by the release workflow next to VERSION; null in a dev/source build. */
 export const BUILD_DATE: string | null = null;
 /** Full commit sha the release was built from, stamped by the release workflow next to VERSION; null in a dev/source build. */

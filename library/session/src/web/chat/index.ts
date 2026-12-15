@@ -54,3 +54,11 @@ export { useNewChat } from "./use-new-chat";
 export { STEER_MODE_KEY } from "./steer-mode";
 
 export { HistoryFileLoading } from "./history-loading";
+
+// A machine's cover for a folder browser on it: the Files panel outside a covered dock, the
+// part-files browser and the Workspace picker wait for the machine with the conversation's words.
+export { MachineCover } from "./machine-cover";
+export type { MachineCoverReading } from "./machine-cover";
+export { machineAway } from "./machine-away";
+export { useMachineReach } from "./machine-reach";
+export type { MachineReach } from "./machine-reach";

@@ -17,7 +17,24 @@ import type { HistoryLinesRouteDeps } from "../src/routes.js";
 import { HISTORY_LINES_BEAT_MS } from "../src/history-lines.js";
 import { initialScanState } from "../src/message-window.js";
 import type { HistoryWindowRead } from "../src/index.js";
-import { fakeScopeNodes, sessionRow } from "./route-app.js";
+
+/** An index row for `sessionId`; the scenario overrides what it depends on. */
+function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
+  const now = new Date().toISOString();
+  return {
+    sessionId,
+    projectId: "default_project",
+    agentId: "default_agent",
+    provider: "custom",
+    modelId: "m1",
+    workspace: "/tmp/w",
+    approvalMode: "allow-all",
+    title: null,
+    createdAt: now,
+    lastActiveAt: now,
+    ...fields,
+  };
+}
 
 describe("history-lines while it plans", () => {
   beforeEach(() => {
@@ -29,9 +46,8 @@ describe("history-lines while it plans", () => {
 
   it("beats from the start, and the window follows the plan", async () => {
     let release: (read: HistoryWindowRead) => void = () => undefined;
-    const row: SessionRow = sessionRow("s1", { scopeId: 1, agentId: "a" });
+    const row: SessionRow = sessionRow("s1", { projectId: "p", agentId: "a" });
     const deps: HistoryLinesRouteDeps = {
-      scopeNodes: fakeScopeNodes("p"),
       traces: {
         readHistoryWindow: () => new Promise((resolve) => (release = resolve)),
         historyTraceFiles: async () => [],

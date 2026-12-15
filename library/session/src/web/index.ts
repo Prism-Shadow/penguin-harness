@@ -36,6 +36,7 @@ export {
   ChatDrafts,
   DRAFT_SESSION_ID,
   HistoryFileLoading,
+  MachineCover,
   STEER_MODE_KEY,
   clearDraft,
   clearDraftChatDefaults,
@@ -45,14 +46,23 @@ export {
   draftKey,
   layoutTopology,
   loadDraft,
+  machineAway,
   parkActiveDraft,
   prepareNewChatDraft,
   saveDraft,
   stickToBottom,
+  useMachineReach,
   useNewChat,
   useProjectApps,
 } from "./chat";
-export type { ChatDefaultsChangedDetail, DraftCache, DraftStorage, TopologyNode } from "./chat";
+export type {
+  ChatDefaultsChangedDetail,
+  DraftCache,
+  DraftStorage,
+  MachineCoverReading,
+  MachineReach,
+  TopologyNode,
+} from "./chat";
 
 // The session list's public face: the sidebar controller the frame binds and the rows and
 // dialogs it renders.
@@ -84,6 +94,7 @@ export {
   ownTerminals,
   panelLabel,
   readLauncherHidden,
+  revealDockPage,
   selectTerminal,
   setCloseGuard,
   shownTerminalId,
@@ -91,7 +102,9 @@ export {
   subscribeLauncherHidden,
   subscribeTerminalPanelOffered,
   tabKey,
+  terminalMachineOf,
   terminalPanelOffered,
+  useDockCovered,
   useDockSessionId,
   writeLauncherHidden,
 } from "./dock";

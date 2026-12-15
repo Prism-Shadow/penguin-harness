@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-session",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The sessions domain: the SessionIndex, SessionDrivers, SessionOrigins and Schedules mechanisms, the ApprovalMode vocabulary, the SessionInfo view, the session index/deletion/archive-page services and the listing rule. A library package - the server imports it; nothing here imports the server. The domain's web half (the chat, session-list and dock pages) lives under src/web/, compiled by the Web App's build.",
   "license": "Apache-2.0",
   "author": {
@@ -211,6 +211,7 @@
     "./web/chat/link-actions": "./src/web/chat/link-actions.ts",
     "./web/chat/machine-away": "./src/web/chat/machine-away.ts",
     "./web/chat/machine-cover": "./src/web/chat/machine-cover.tsx",
+    "./web/chat/machine-reach": "./src/web/chat/machine-reach.ts",
     "./web/chat/main-agents-panel": "./src/web/chat/main-agents-panel.tsx",
     "./web/chat/main-memory-panel": "./src/web/chat/main-memory-panel.tsx",
     "./web/chat/memory-changes-card": "./src/web/chat/memory-changes-card.tsx",
@@ -261,6 +262,7 @@
     "./web/dock": "./src/web/dock/index.ts",
     "./web/dock/bottom-dock-size": "./src/web/dock/bottom-dock-size.ts",
     "./web/dock/browse-files": "./src/web/dock/browse-files.ts",
+    "./web/dock/dock-cover": "./src/web/dock/dock-cover.tsx",
     "./web/dock/dock-launcher-state": "./src/web/dock/dock-launcher-state.ts",
     "./web/dock/dock-listeners": "./src/web/dock/dock-listeners.ts",
     "./web/dock/dock-panel": "./src/web/dock/dock-panel.tsx",
@@ -311,10 +313,9 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "commander": "^13.0.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
@@ -324,7 +325,7 @@
     "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",

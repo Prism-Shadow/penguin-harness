@@ -19,7 +19,8 @@
  * Authorization mirrors the vault's split, through the sessions routes' resolveSession
  * pattern (404 never leaks a Session's existence): any Project member can read bindings
  * and run the two tests; the secret-mutating writes — PUT, the state toggle and DELETE —
- * are Project-owner-only.
+ * are Project-owner-only. A test falls back to a stored secret only toward the host the
+ * stored binding already uses (Feishu's `baseDomain` is the one host a request can name).
  *
  * Two channels offer a scan-to-connect flow, and the server holds what makes it safe in both:
  * QQ's (`/qq/scan…`) keeps the AES key that decrypts the App Secret, WeChat's
@@ -93,15 +94,8 @@ import { isMessagingChannel } from "./enabled-channel.js";
 import { registerScanRoutes, type MessagingScanFlow, type ScanRouteHost } from "./scan-routes.js";
 import type { MessagingBridge } from "./bridge.js";
 import type { MessagingBindings } from "./messaging.js";
-import {
-  sessionProjectId,
-  type ScopePathLookup,
-  type SessionIndex,
-} from "@prismshadow/penguin-library-session";
-export interface MessagingProjectAccess {
-  requireProjectAccess(userId: string, projectId: string): unknown;
-  requireProjectOwner(userId: string, projectId: string): unknown;
-}
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { Access } from "@prismshadow/penguin-library-project";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MessagingRouteDeps {
@@ -110,11 +104,10 @@ export interface MessagingRouteDeps {
     "statusOf" | "sync" | "unbind" | "sendTestMessage" | "testCredentials"
   >;
   messagingRepo: MessagingBindings;
-  access: MessagingProjectAccess;
+  access: Access;
   /** The contributed scan-to-connect flows, one per channel that binds by scanning a QR code. */
   scanFlows: readonly MessagingScanFlow[];
   sessionsRepo: SessionIndex;
-  scopeNodes: Pick<ScopePathLookup, "path">;
 }
 
 /** The stored feishu config, tolerated loosely (a malformed document reads as blanks). */
@@ -267,18 +260,6 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   /** Same lookup-and-authz shape as the sessions routes: 404 without leaking existence. */
-  const projectOf = (row: SessionRow): string => {
-    const pid = sessionProjectId(deps.scopeNodes, row);
-    if (pid === undefined) {
-      throw new HttpError(
-        404,
-        "session_not_found",
-        "Session does not exist or you do not have access.",
-      );
-    }
-    return pid;
-  };
-
   const resolveSession = (c: Context<AppEnv>): SessionRow => {
     const sessionId = c.req.param("sessionId");
     const row = sessionId ? deps.sessionsRepo.findById(sessionId) : null;
@@ -290,7 +271,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
       );
     }
     try {
-      deps.access.requireProjectAccess(c.var.user.userId, projectOf(row));
+      deps.access.requireProjectAccess(c.var.user.userId, row.projectId);
     } catch {
       throw new HttpError(
         404,
@@ -385,7 +366,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
     // credential, so it is a credential write however little of it the caller types.
     ownerSession: (c) => {
       const row = resolveSession(c);
-      deps.access.requireProjectOwner(c.var.user.userId, projectOf(row));
+      deps.access.requireProjectOwner(c.var.user.userId, row.projectId);
       return row;
     },
     /**
@@ -467,7 +448,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
     // intents, and the toggle must work without re-submitting any credential.
     app.post(`${base}/state`, async (c) => {
       const row = resolveSession(c);
-      deps.access.requireProjectOwner(c.var.user.userId, projectOf(row));
+      deps.access.requireProjectOwner(c.var.user.userId, row.projectId);
       const enabled = await readStateBody(c);
       const binding = boundOr404(row.sessionId);
       if (enabled) guardEnable(row.sessionId, spec.channel, binding);
@@ -480,7 +461,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
     // affordance is the per-field clear (PUT clear flag), not this.
     app.delete(base, (c) => {
       const row = resolveSession(c);
-      deps.access.requireProjectOwner(c.var.user.userId, projectOf(row));
+      deps.access.requireProjectOwner(c.var.user.userId, row.projectId);
       deps.messaging.unbind(row.sessionId, spec.channel);
       return c.body(null, 204);
     });
@@ -526,7 +507,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
 
   app.put("/:sessionId/messaging/feishu", async (c) => {
     const row = resolveSession(c);
-    deps.access.requireProjectOwner(c.var.user.userId, projectOf(row));
+    deps.access.requireProjectOwner(c.var.user.userId, row.projectId);
     const body = await readJson(c);
     const appId = requireString(body, "appId", { minLen: 1, maxLen: 200 }).trim();
     if (appId === "") throw badRequest("appId must not be blank.");
@@ -563,23 +544,35 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
 
   // Credential test with the request's draft values, each falling back to the stored
   // binding: the form can probe before saving without ever round-tripping the secret.
+  // The stored secret goes only where the stored binding already sends it: a draft naming
+  // another domain must carry its own secret, or any member could have the owner's secret
+  // posted to a host of their choosing.
   app.post("/:sessionId/messaging/feishu/test", async (c) => {
     const row = resolveSession(c);
     const body = await readJson(c);
     const stored = deps.messagingRepo.find(row.sessionId, "feishu");
     const storedFields = stored !== null ? feishuFieldsOf(stored) : null;
     const appId = optionalString(body, "appId", { maxLen: 200 })?.trim() || storedFields?.appId;
-    const appSecret =
-      optionalString(body, "appSecret", { maxLen: 500 })?.trim() || storedFields?.appSecret;
     const rawDomain = optionalString(body, "baseDomain", { maxLen: 500 })?.trim();
     const baseDomain = parseBaseDomain(
       rawDomain !== undefined && rawDomain !== "" ? rawDomain : storedFields?.baseDomain,
     );
+    const storedSecret =
+      storedFields !== null && baseDomain === parseBaseDomain(storedFields.baseDomain)
+        ? storedFields.appSecret
+        : undefined;
+    const appSecret = optionalString(body, "appSecret", { maxLen: 500 })?.trim() || storedSecret;
     if (appId === undefined || appId === "") {
       throw badRequest("appId is required (no stored binding to fall back to).");
     }
     if (appSecret === undefined || appSecret === "") {
-      throw new HttpError(400, "feishu_secret_required", "appSecret is required to test.");
+      throw new HttpError(
+        400,
+        "feishu_secret_required",
+        storedFields !== null && storedFields.appSecret !== ""
+          ? "appSecret is required to test a domain other than the saved one."
+          : "appSecret is required to test.",
+      );
     }
     const result = await deps.messaging.testCredentials("feishu", { appId, appSecret, baseDomain });
     return c.json({
@@ -591,7 +584,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
 
   app.put("/:sessionId/messaging/telegram", async (c) => {
     const row = resolveSession(c);
-    deps.access.requireProjectOwner(c.var.user.userId, projectOf(row));
+    deps.access.requireProjectOwner(c.var.user.userId, row.projectId);
     const body = await readJson(c);
     const existing = deps.messagingRepo.find(row.sessionId, "telegram");
     const { secret: botToken, fromRequest } = resolveSecret({
@@ -664,7 +657,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
 
   app.put("/:sessionId/messaging/qq", async (c) => {
     const row = resolveSession(c);
-    deps.access.requireProjectOwner(c.var.user.userId, projectOf(row));
+    deps.access.requireProjectOwner(c.var.user.userId, row.projectId);
     const body = await readJson(c);
     const appId = requireString(body, "appId", { minLen: 1, maxLen: 200 }).trim();
     if (appId === "") throw badRequest("appId must not be blank.");
@@ -729,7 +722,7 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
    */
   app.put("/:sessionId/messaging/wechat", async (c) => {
     const row = resolveSession(c);
-    deps.access.requireProjectOwner(c.var.user.userId, projectOf(row));
+    deps.access.requireProjectOwner(c.var.user.userId, row.projectId);
     const body = await readJson(c);
     const existing = deps.messagingRepo.find(row.sessionId, "wechat");
     if (existing === null) {

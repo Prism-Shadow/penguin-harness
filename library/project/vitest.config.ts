@@ -29,6 +29,10 @@ export default defineConfig({
         find: "@prismshadow/penguin-library-messaging",
         replacement: fileURLToPath(new URL("../messaging/src", import.meta.url)),
       },
+      {
+        find: "@prismshadow/penguin-library-scope",
+        replacement: fileURLToPath(new URL("../scope/src/index.ts", import.meta.url)),
+      },
     ],
   },
   test: {

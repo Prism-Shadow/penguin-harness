@@ -8,7 +8,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "../hmr/capabilities.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import type { ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
 import type {
   ErrorLog,
   UsageQueries,
@@ -36,8 +36,8 @@ export class UsageServiceProvider {
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly clock!: Clock;
+  @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   @Provide() usageQueries!: UsageQueries;
   @Provide() service!: UsageService;
 
@@ -46,15 +46,9 @@ export class UsageServiceProvider {
     this.service = Object.assign(new UsageService(), {
       usage: this.usage,
       errors: this.errors,
-      projectConfig: {
-        getPricing: (scopeId: number, provider: string, modelId: string) => {
-          const pid = this.scopeNodes.path(scopeId)?.find((c) => c.kind === "project")?.id;
-          return pid
-            ? this.projectConfig.getPricing(pid, provider, modelId)
-            : Promise.resolve(undefined);
-        },
-      },
+      projectConfig: this.projectConfig,
       clock: this.clock,
+      offPeakSchedules: this.offPeakSchedules,
     });
     this.usageQueries = this.service;
   }

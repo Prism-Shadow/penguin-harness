@@ -10,7 +10,7 @@ import type {
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import type {
-  ProjectEvent,
+  ServerEvent,
   Members,
   ProjectConfigStore,
   Projects,
@@ -30,7 +30,6 @@ import type { SemanticIdKind, SemanticIdSuggestResponse } from "../types.js";
  * (@prismshadow/penguin-library-plugin mechanisms) and re-exported here — the server's
  * own satisfies it too.
  */
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { ModuleActor } from "@prismshadow/penguin-library-plugin/mechanisms";
 export type { ModuleActor };
 
@@ -167,7 +166,6 @@ export interface OrgDeps {
   root: string;
   store: OrgStore;
   cache: OrgCache;
-  scopeNodes: Pick<ScopeNodes, "ensure" | "walk" | "path">;
   projects: Projects;
   members: Members;
   sessions: SessionIndex;
@@ -210,7 +208,7 @@ export interface OrgDeps {
   messagingChannel: (sessionId: string) => MessagingChannel | null;
   errors: ErrorSink;
   /** Company-mode notifications go to the Project's owner and members (app.ts binds the user channels). */
-  notifyProject: (projectId: string, event: ProjectEvent) => void;
+  notifyProject: (projectId: string, event: ServerEvent) => void;
   /** The admin master switch, read per pass so a change applies without a restart. */
   companyModeEnabled: () => boolean;
   now?: () => number;

@@ -33,7 +33,6 @@ import {
   messagingAccountHoldersRoutes,
 } from "@prismshadow/penguin-library-messaging/account-routes";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { WorkspaceFiles } from "@prismshadow/penguin-library-workspace";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -71,7 +70,6 @@ export class MessagingModule {
   @Use() private readonly log!: Log;
   @Use() private readonly messagingRepo!: MessagingBindings;
   @Use() private readonly sessionsRepo!: SessionIndex;
-  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly workspaceFiles!: WorkspaceFiles;
   @Use() private readonly settings!: Settings;
   @Use() private readonly runner!: MessagingTaskRunner;
@@ -80,14 +78,13 @@ export class MessagingModule {
   @Provide() messaging!: Messaging;
   @Bind("messaging.session-routes") sessionRoutesRoutes!: Hono<AppEnv>;
   async setup({ contributions, effect }: ClassCtx) {
-    const { lineDelayMs, inboundImageBudgetBytes } = this.tuning;
+    const { lineDelayMs, inboundImageBudgetBytes, inboundQuietMs } = this.tuning;
     const now = () => this.clock.now().getTime();
     const messagingRepo = this.messagingRepo;
     const sessionsRepo = this.sessionsRepo;
     const messaging = new MessagingBridge({
       repo: messagingRepo,
       sessions: sessionsRepo,
-      scopeNodes: this.scopeNodes,
       files: this.workspaceFiles,
       root: this.paths.root,
       attachmentLimits: () => toAttachmentLimits(this.settings.getAttachmentLimitsMb()),
@@ -101,6 +98,7 @@ export class MessagingModule {
       now,
       ...(lineDelayMs !== undefined ? { lineDelayMs } : {}),
       ...(inboundImageBudgetBytes !== undefined ? { inboundImageBudgetBytes } : {}),
+      ...(inboundQuietMs !== undefined ? { inboundQuietMs } : {}),
     });
     // Every scan flow arrives the same way — QQ's and WeChat's from their child nodes, any
     // other through the same slot — and each gets the same scan routes.
@@ -121,7 +119,6 @@ export class MessagingModule {
       access: this.access,
       scanFlows,
       sessionsRepo,
-      scopeNodes: this.scopeNodes,
     });
   }
 }

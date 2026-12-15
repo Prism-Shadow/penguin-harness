@@ -298,6 +298,7 @@ export class AgentService implements AgentLifecycle {
           skillCount: installed.skillCount,
           hookCount: installed.hookCount,
           pluginUpdates: installed.updates,
+          pluginsAhead: installed.ahead,
           memoryCount,
           ...(avatarRev !== undefined ? { avatarRev } : {}),
         };
@@ -403,7 +404,10 @@ export class AgentService implements AgentLifecycle {
    * skills and hook packages are installed, and which of them the plugin library has moved
    * past — each part against the library's same part (a skill's dated version against that
    * skill's, a hook package's against the plugin's `hooks.version`), reported by plugin, since
-   * a plugin is what gets reinstalled to catch up.
+   * a plugin is what gets reinstalled to catch up. A plugin none of whose parts is behind and
+   * some of whose parts are newer than the library's is reported apart, as ahead: a library
+   * install never rewrites an Agent's copy, so an older version put in the library afterwards
+   * leaves the copy where it was, and the Agent's page says so rather than nothing.
    *
    * Only the HEAD of each SKILL.md is read, and that bound is load-bearing rather than a
    * micro-optimization: a preinstalled library is ~180 KB of SKILL.md across seventeen files
@@ -431,6 +435,7 @@ export class AgentService implements AgentLifecycle {
     hookCount: number;
     pluginNames: Set<string>;
     updates: PluginUpdateRef[];
+    ahead: PluginUpdateRef[];
   }> {
     const base = skillsDir(this.root, projectId, agentId);
     let dirents: Dirent[] = [];
@@ -457,36 +462,42 @@ export class AgentService implements AgentLifecycle {
     const pluginNames = new Set<string>();
     // Part by part: an installed skill against the library's same skill, an installed hook
     // package against the library plugin's hook package. The plugin's own (npm) version says
-    // nothing about what an Agent carries.
+    // nothing about what an Agent carries. A part newer than the library's marks the plugin
+    // ahead — unless another of its parts is behind, which is what reinstalling is for anyway.
     const updates = new Map<string, string>();
+    const ahead = new Map<string, string>();
+    const compare = (plugin: LibraryPlugin, library: string, installed: string) => {
+      const order = comparePluginVersions(library, installed);
+      if (order > 0) updates.set(plugin.name, pluginContentVersion(plugin));
+      else if (order < 0) ahead.set(plugin.name, pluginContentVersion(plugin));
+    };
     for (const skill of skills) {
       if (skill === null) continue;
       const owner = skillOwners.get(skill.name);
       if (owner !== undefined) pluginNames.add(owner);
       const shipped = bySkill.get(skill.name);
-      if (shipped && comparePluginVersions(shipped.skill.version, skill.version) > 0) {
-        updates.set(shipped.plugin.name, pluginContentVersion(shipped.plugin));
-      }
+      if (shipped) compare(shipped.plugin, shipped.skill.version, skill.version);
     }
     for (const hook of hooks) {
       const plugin = byPlugin.get(hook.name);
       if (plugin) pluginNames.add(hook.name);
-      if (plugin?.hooks && comparePluginVersions(plugin.hooks.manifest.version, hook.version) > 0) {
-        updates.set(plugin.name, pluginContentVersion(plugin));
-      }
+      if (plugin?.hooks) compare(plugin, plugin.hooks.manifest.version, hook.version);
     }
     for (const installed of await listInstalledWorkbenches(this.root, projectId, agentId)) {
       pluginNames.add(installed.plugin);
       const plugin = byPlugin.get(installed.plugin);
       const workbench = plugin?.workbenches?.find((w) => w.name === installed.name);
-      if (plugin && workbench && comparePluginVersions(workbench.version, installed.version) > 0)
-        updates.set(plugin.name, pluginContentVersion(plugin));
+      if (plugin && workbench) compare(plugin, workbench.version, installed.version);
     }
+    for (const name of updates.keys()) ahead.delete(name);
+    const refs = (map: Map<string, string>) =>
+      [...map].map(([name, version]) => ({ name, version }));
     return {
       pluginNames,
       skillCount: skills.filter((s) => s !== null).length,
       hookCount: hooks.length,
-      updates: [...updates].map(([name, version]) => ({ name, version })),
+      updates: refs(updates),
+      ahead: refs(ahead),
     };
   }
 
@@ -893,6 +904,7 @@ export class AgentService implements AgentLifecycle {
       skillCount: installed.skillCount,
       hookCount: installed.hookCount,
       pluginUpdates: installed.updates,
+      pluginsAhead: installed.ahead,
       memoryCount: await this.memoryCount(projectId, agentId),
       // A package may carry the Agent's picture, like any other file of its State.
       ...(avatarRev !== undefined ? { avatarRev } : {}),

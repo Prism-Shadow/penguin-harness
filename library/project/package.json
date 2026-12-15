@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-project",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The projects domain: the Projects, Members, AgentIndex, ModelPromotions and ModelProviderAuthTokens mechanisms with their DTOs, and the five repos that store them. A library package - the server imports it; nothing here imports the server. Its web half (./web, the Project switcher and its dialogs) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -21,6 +21,7 @@
   "exports": {
     "./package.json": "./package.json",
     "./web": "./src/web/index.ts",
+    "./web/projects/project-create-layer": "./src/web/projects/project-create-layer.tsx",
     "./web/projects/project-dialogs/create-project-dialog": "./src/web/projects/project-dialogs/create-project-dialog.tsx",
     "./web/projects/project-dialogs/project-settings-dialog": "./src/web/projects/project-dialogs/project-settings-dialog.tsx",
     "./web/projects/project-dialogs/security-policy-section": "./src/web/projects/project-dialogs/security-policy-section.tsx",
@@ -37,10 +38,6 @@
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
-    },
-    "./scope-provider": {
-      "types": "./dist/scope-provider.d.ts",
-      "import": "./dist/scope-provider.js"
     },
     "./projects-routes": {
       "types": "./dist/projects-routes.d.ts",
@@ -102,6 +99,14 @@
       "types": "./dist/project-config-migrations.d.ts",
       "import": "./dist/project-config-migrations.js"
     },
+    "./max-output-tokens-migration": {
+      "types": "./dist/max-output-tokens-migration.d.ts",
+      "import": "./dist/max-output-tokens-migration.js"
+    },
+    "./penguin-go-off-peak-migration": {
+      "types": "./dist/penguin-go-off-peak-migration.d.ts",
+      "import": "./dist/penguin-go-off-peak-migration.js"
+    },
     "./project-config-seed": {
       "types": "./dist/project-config-seed.d.ts",
       "import": "./dist/project-config-seed.js"
@@ -141,6 +146,7 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
@@ -148,18 +154,17 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-machine": "workspace:*",
-    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0"
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

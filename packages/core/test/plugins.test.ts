@@ -301,7 +301,7 @@ describe("shipped packages, on a fixture library", () => {
       },
     );
 
-  it("keeps each skill's own dated version through the stamp, gives the hook package its contribution's version and commands, and the plugin its npm version", async () => {
+  it("keeps each skill's own dated version through the stamp, gives the hook package its contribution's version and commands, and the plugin its npm version — recorded on each part as well", async () => {
     await library({
       ...sample({
         card: { descriptionZh: "示例。" },
@@ -318,11 +318,13 @@ describe("shipped packages, on a fixture library", () => {
       ["one", "2026.09.01.2"],
       ["two", "2026.08.15.1"],
     ]);
-    // What an install writes carries the same version, beside the stamped short description.
+    // What an install writes carries the same version, beside the stamped short description
+    // and the plugin's npm version it came with.
     for (const skill of plugin.skills) {
       expect(parseSkillFrontmatter(skill.content)).toMatchObject({
         version: skill.version,
         shortDescription: "Short.",
+        pluginVersion: "3.1.4",
       });
     }
     // The hooks.json an install writes, field for field.
@@ -332,6 +334,7 @@ describe("shipped packages, on a fixture library", () => {
         description: "Sample.",
         description_zh: "示例。",
         version: "2026.09.02.3",
+        plugin_version: "3.1.4",
         stop: [{ command: "stop.mjs", timeout: 30 }],
         pre_tool_use: [],
         user_prompt: [],

@@ -24,7 +24,6 @@ import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-i
 import { TraceIndexService } from "@prismshadow/penguin-library-trace/trace-index";
 import { TraceService } from "@prismshadow/penguin-library-trace/trace-service";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { AgentApiRepo } from "@prismshadow/penguin-library-agent-api/agent-api-repo";
 import { AgentConfigService } from "../src/agent-config-service.js";
 import { AgentService } from "../src/agent-service.js";
@@ -227,7 +226,6 @@ export class AgentWorld {
   readonly memoryService: MemoryService;
   readonly agentService: AgentService;
   readonly agentApi: AgentApiRepo;
-  readonly scopeNodes: ScopeNodesRepo;
   readonly sessionsRepo: SessionsRepo;
   readonly traceIndex: TraceIndexService;
   readonly traces: TraceService;
@@ -261,7 +259,6 @@ export class AgentWorld {
       hostCreateAgent: coreCreateAgent,
     });
     this.agentApi = wire(AgentApiRepo, { db: this.db });
-    this.scopeNodes = wire(ScopeNodesRepo, { db: this.db });
     this.sessionsRepo = wire(SessionsRepo, { db: this.db });
     const sources: SessionOrigins = {
       set: () => {},
@@ -272,14 +269,12 @@ export class AgentWorld {
       paths: { root },
       repo: wire(TraceIndexRepo, { db: this.db }),
       sources,
-      scopeNodes: this.scopeNodes,
     });
     this.traces = wire(TraceService, {
       paths: { root },
       index: this.traceIndex,
       store: this.traceIndex.repo,
       sessions: this.sessionsRepo,
-      scopeNodes: this.scopeNodes,
       sources,
     });
     this.app = this.mount(opts);
@@ -364,11 +359,10 @@ export class AgentWorld {
         work(),
       releaseAgent: async () => {},
     };
-    const rows = { deleteByAgent: () => {}, deleteBySessions: () => {} };
+    const rows = { deleteByAgent: () => {} };
 
     const agentsDeps: AgentsRouteDeps = {
       agentApi: this.agentApi,
-      scopeNodes: this.scopeNodes,
       agentConfigService: this.agentConfig,
       agentService: this.agentService,
       errorsRepo: rows,
@@ -392,7 +386,6 @@ export class AgentWorld {
       traceIndex: this.traceIndex,
       traceStore: this.traceIndex.repo,
       sessions: this.sessionsRepo,
-      scopeNodes: this.scopeNodes,
       access: this.access,
       agentConfig: this.agentConfig,
       agents: this.agentService,
@@ -411,7 +404,6 @@ export class AgentWorld {
     };
     const apiDeps: AgentApiRouteDeps = {
       agentApi: this.agentApi,
-      scopeNodes: this.scopeNodes,
       projectConfig: opts.projectConfig ?? { loadConfig: async () => ({ models: [] }) },
       agentConfigService: this.agentConfig,
       access: this.access,

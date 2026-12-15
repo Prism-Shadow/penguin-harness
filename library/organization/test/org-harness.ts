@@ -10,10 +10,10 @@ import path from "node:path";
 import { saveProjectConfig } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase, runMigrationPacks } from "@prismshadow/penguin-library-db";
+import { SCOPE_MIGRATION_PACK, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
-import { ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
@@ -27,7 +27,7 @@ import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
-import type { ProjectEvent as ServerEvent } from "@prismshadow/penguin-library-project";
+import type { ServerEvent } from "@prismshadow/penguin-library-project";
 
 export interface StartedTask {
   sessionId: string;
@@ -40,7 +40,6 @@ export interface OrgHarness {
   projectId: string;
   store: OrgStore;
   cache: OrgCacheRepo;
-  scopeNodes: ScopeNodesRepo;
   sessions: SessionsRepo;
   service: OrganizationService;
   scheduler: OrganizationScheduler;
@@ -110,6 +109,9 @@ export async function makeOrgHarness(opts: {
     models: [{ provider: "custom", model_id: "m-bench" }],
   });
   const db = openDatabase(":memory:");
+  runMigrationPacks(db, [SCOPE_MIGRATION_PACK]);
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  scopeNodes.setup();
   wire(UsersRepo, { db }).insert({
     userId: owner,
     passwordHash: "x",
@@ -119,10 +121,9 @@ export async function makeOrgHarness(opts: {
     avatar: null,
     createdAt: "2026-08-01T00:00:00Z",
   });
-  const projects = wire(ProjectsRepo, { db });
+  const projects = wire(ProjectsRepo, { db, scopeNodes });
   projects.insert({ projectId, ownerUserId: owner, createdAt: "2026-08-01T00:00:00Z" });
   const sessions = wire(SessionsRepo, { db });
-  const scopeNodes = wire(ScopeNodesRepo, { db });
   const cache = wire(OrgCacheRepo, { db });
   const store = new OrgStore(root);
   const clock = { nowMs: opts.nowMs };
@@ -147,7 +148,6 @@ export async function makeOrgHarness(opts: {
     root,
     store,
     cache,
-    scopeNodes,
     projects,
     members: wire(MembersRepo, { db }),
     sessions,
@@ -171,7 +171,7 @@ export async function makeOrgHarness(opts: {
         const createdAt = new Date(clock.nowMs).toISOString();
         sessions.insert({
           sessionId,
-          scopeId: scopeNodes.ensure([{ kind: "project", id: args.projectId }]).id,
+          projectId: args.projectId,
           agentId: args.agentId,
           provider: args.provider ?? "custom",
           modelId: args.modelId ?? "m-bench",
@@ -240,7 +240,7 @@ export async function makeOrgHarness(opts: {
       acceptsNew: isNewSemanticId,
     },
     errors: { record: (e) => void errors.push(e) },
-    notifyProject: (_p, event) => void events.push(event as ServerEvent),
+    notifyProject: (_p, event) => void events.push(event),
     companyModeEnabled: () => flags.companyMode,
     now: () => clock.nowMs,
     log: () => {},
@@ -252,7 +252,6 @@ export async function makeOrgHarness(opts: {
     projectId,
     store,
     cache,
-    scopeNodes,
     sessions,
     service,
     scheduler,

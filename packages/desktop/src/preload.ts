@@ -1,14 +1,18 @@
 /**
- * The main window's preload: the window-controls bridge, and nothing else. It runs sandboxed with
+ * The main window's preload: the window-controls bridge and the downloads bridge, and nothing else. It runs sandboxed with
  * context isolation, and the page sees only what `contextBridge` hands it as `window.penguinWindow`:
  *
  * - `minimize()`, `toggleMaximize()` and `close()`;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
- * - `platform` and `bandHeight`, the title band's height in CSS pixels.
+ * - `platform` and `bandHeight`, the title band's height in CSS pixels;
+ * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
+ *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
+ *   one by the id it was reported under (shell-downloads.ts).
  *
  * No Node, no file, no network and no server capability crosses: every other thing the page does
- * still goes through the server's HTTP API. The main process accepts these messages only from the
- * main window's own page (window-controls.ts).
+ * still goes through the server's HTTP API, and a download is named by its id, never by a path.
+ * The main process accepts these messages only from the main window's own page
+ * (window-controls.ts, shell-downloads.ts).
  *
  * The preload also adds the fallback band to every page the window loads (title-bar.ts): an
  * element of its own on the root, shown by the stylesheet only while the page has not said it lays
@@ -21,6 +25,8 @@ import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { FALLBACK_BAND_ATTRIBUTE, TITLE_BAR_HEIGHT, fallbackBand } from "./title-bar.js";
 import type { WindowControlAction } from "./title-bar.js";
 import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
+import { DOWNLOAD_CHANNEL } from "./download-channel.js";
+import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -43,6 +49,11 @@ ipcRenderer.invoke(WINDOW_CONTROL_CHANNEL.isMaximized).then(
 const send = (action: WindowControlAction) => (): void =>
   ipcRenderer.send(WINDOW_CONTROL_CHANNEL[action]);
 
+const downloadListeners = new Set<(download: ShellDownload) => void>();
+ipcRenderer.on(DOWNLOAD_CHANNEL.update, (_event, download: ShellDownload) => {
+  for (const listener of downloadListeners) listener(download);
+});
+
 contextBridge.exposeInMainWorld("penguinWindow", {
   platform: process.platform,
   bandHeight: TITLE_BAR_HEIGHT,
@@ -56,6 +67,18 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
+  downloads: {
+    list: (): Promise<ShellDownload[]> => ipcRenderer.invoke(DOWNLOAD_CHANNEL.list),
+    onUpdate: (listener: (download: ShellDownload) => void): (() => void) => {
+      downloadListeners.add(listener);
+      return () => {
+        downloadListeners.delete(listener);
+      };
+    },
+    start: (id: string, url: string): void => ipcRenderer.send(DOWNLOAD_CHANNEL.start, id, url),
+    act: (id: string, action: ShellDownloadAction): void =>
+      ipcRenderer.send(DOWNLOAD_CHANNEL.act, id, action),
+  },
 });
 
 /**

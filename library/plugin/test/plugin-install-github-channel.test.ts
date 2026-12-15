@@ -558,7 +558,8 @@ describe("installPluginChannel, the default download path (the server fetches th
     const fetchImpl: typeof fetch = (async (input: unknown) => {
       calls += 1;
       if (String(input) === channel.url) {
-        // Corrupt .staging into a regular file right before returning headers so fs.open(partial, "wx") fails.
+        // Corrupt .staging into a regular file right before returning headers; the first body
+        // then stalls and is cut, so the walk fails over to the mirror.
         const staging = path.join(prefix, ".staging");
         await fs.rm(staging, { recursive: true, force: true });
         await fs.writeFile(staging, "blocked");
@@ -569,7 +570,8 @@ describe("installPluginChannel, the default download path (the server fetches th
             },
             async cancel() {
               cancelledFirstBody = true;
-              // Restore .staging once attempt 1 cancels its unfinished body, before attempt 2 starts.
+              // Restore .staging as attempt 1 cancels its unfinished body. fetchStream awaits this
+              // teardown, so attempt 2 never runs alongside it.
               const stagingDir = path.join(prefix, ".staging");
               await fs.rm(stagingDir, { recursive: true, force: true });
               await fs.mkdir(stagingDir, { recursive: true });

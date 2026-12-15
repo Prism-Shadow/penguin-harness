@@ -64,6 +64,7 @@ describe("the account's Settings preferences", () => {
       toolAliases: false,
       activityDisplayMode: "compact",
       notifications: true,
+      pluginsLayout: "cards",
       background: { transparency: 40, mode: "tile", position: "center top" },
     };
     expect((await ann.put("/api/me/prefs", settings)).status).toBe(200);

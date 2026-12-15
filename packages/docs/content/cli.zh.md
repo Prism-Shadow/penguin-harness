@@ -18,6 +18,8 @@ CLI 是服务器的瘦客户端。所有面向会话的命令（`run`、`chat`�
 3. 数据根目录下存在活跃的 `server.lock`（数据根目录取 `PENGUIN_HOME`，否则为 `~/.penguin/data`）：CLI 接入正在运行的本地服务器。在 PenguinHarness 的终端或 Agent 的命令里运行的 `penguin`，经由那台服务器自己的 `<root>/bin/penguin` 启动；你没有设置 `PENGUIN_HOME` 时，它会填上这台服务器的数据根目录，所以连上的是它所在的服务器，而不是 `~/.penguin/data` 上的那一台。`penguin run` 和 `penguin chat` 会在开场横幅里写明所连的服务器。
 4. 自动启动：CLI 在临时端口上拉起一个独立运行的本地服务器，等它就绪后接入。服务器输出写入 `<root>/logs/server-auto-<date>.log`。如果两个 CLI 同时抢着启动，落败一方的启动进程会退出，双方都接入先成功的那台。
 
+服务器拿到端口就写下锁文件，在就绪之前对每个请求都回答「仍在启动」：在配置较低的机器上首次启动可能要一段时间。命令遇到仍在启动的服务器会等它就绪（最多两分钟），并在 stderr 上提示一行，随后照常发出请求。
+
 CLI 使用本地 API token 认证。服务器每次启动都会把一个新 token 写入 `<root>/api-token`（仅所有者可读），CLI 以 `Authorization: Bearer` 的形式发送它。`PENGUIN_API_TOKEN` 优先于这个文件。CLI 只对回环地址目标读取这个文件，因此远程 `--server` 需要显式设置 `PENGUIN_API_TOKEN`。按设计，持有这个文件就等于持有管理员权限——能直接访问数据根目录的本地文件系统，本来就拥有同样的权限。`penguin server reset-admin-password` 依据的也是同一条规则。
 
 少数修改只接受人的登录，例如改变 Agent 对外暴露的修改（见 [penguin agent api](#penguin-agent-api)）。服务器以 `403` `human_required` 拒绝携带 token 的这类请求，CLI 随即改用你通过 [`penguin auth login`](#penguin-auth-login) 或 [`penguin auth token`](#penguin-auth-token) 保存的登录把同一请求再发一次：登录存放在 `<root>/cli-session.json`，以会话 Cookie 发送。CLI 只对本机上的服务器这样做，只在登录的对象本身就是本机服务器时使用，且从不在 Session 内使用——那里的命令属于 Agent。其余请求一律只带 token。
@@ -26,8 +28,8 @@ CLI 使用本地 API token 认证。服务器每次启动都会把一个新 toke
 
 - 模型引用：模型的标识始终是 `(provider, model_id)` 这一对。`--model-id` 接收上游模型 id，`--provider` 接收模型所属的分组。CLI 从不推断、猜测或默认指定供应商。在 `run` 和 `chat` 上，这一对参数整体可选：两个都传即可选择模型，两个都不传则使用 Project 的默认模型；只传一个是错误。
 - Project 与 Agent 默认值：`--project-id` 依次回退到 `PENGUIN_PROJECT_ID`，再回退到 `default_project`；`--agent-id` 依次回退到 `PENGUIN_AGENT_ID`，再回退到 `default_agent`。在服务器驱动的会话里，这些环境变量指向会话所属的 Project 和 Agent。
-- Session 引用：凡是接受 session id 的命令（`session log`、`session input`、`session rename`、`run --session`、`chat --resume`），完整 id 或任何唯一的片段都有效。`penguin session ls` 打印的 8 位十六进制尾部就是为此准备的简写。片段有歧义时报错，并列出所有候选。
-- 默认使用最近的 Session：session id 可选的命令（`session log`、`session input`、`chat --resume`）在省略 id 时，指向 Agent 最近的一个 Session，由 `--agent-id` 指定是哪个 Agent（`session rename` 先取调用它的 Session，见 [penguin session rename](#penguin-session-rename)）。`session log` 和 `session input` 会在 stderr 上用一行暗色的 `[latest]` 标注选中的 Session，目标始终明确，stdout 上的 `--json` 输出也保持可解析。如果这个 Agent 一个 Session 都没有，命令会打印一行提示指向 `penguin run` / `penguin chat`，然后以非零码退出。
+- Session 引用：凡是接受 session id 的命令（`session log`、`session input`、`session rename`、`run --session`、`chat --resume`），完整 id 或任何唯一的片段都有效；与某个 Session 完全一致的 id 优先于包含它的更长 id。`penguin session ls` 打印的 8 位十六进制尾部就是为此准备的简写。片段有歧义时报错，并列出所有候选。
+- 默认使用最近的 Session：session id 可选的命令（`session log`、`session input`、`chat --resume`）在省略 id 时，指向 Agent 最近活跃的一个 Session（子 Agent 与公司模式的 Session 不计在内），由 `--agent-id` 指定是哪个 Agent（`session rename` 先取调用它的 Session，见 [penguin session rename](#penguin-session-rename)）。`session log` 和 `session input` 会在 stderr 上用一行暗色的 `[latest]` 标注选中的 Session，目标始终明确，stdout 上的 `--json` 输出也保持可解析。如果这个 Agent 一个 Session 都没有，命令会打印一行提示指向 `penguin run` / `penguin chat`，然后以非零码退出。
 - JSON 输出：`--json` 打印原始 JSON，取代渲染后的或表格形式的输出。
 - 目标服务器：`--server <url>` 指定要连接的服务器。参见[服务器连接](#服务器连接)。
 - 调用方上下文默认值：在 harness Agent 内部（`PENGUIN_SESSION_ID` 已设置）时，`run` 或 `chat` 创建的 Session 会从调用方 Session 的实时取值继承每一个未指定的字段：Workspace、模型对、审批模式和思考等级。`run_subagent` 对它派生的子 Agent 采用同样的继承，两个入口遵循同一条约定。对每个字段，显式传入的选项优先于调用方的值，调用方的值又优先于普通回退值。查找失败时打印一条暗色警告，并改用普通回退值。在 Agent 之外，行为不变：`--project-id` / `--agent-id` 仍按环境变量取默认值。
@@ -37,7 +39,7 @@ CLI 使用本地 API token 认证。服务器每次启动都会把一个新 toke
 
 ## penguin run
 
-在服务器上创建一个 Session（或复用已有的），发送一条消息，流式渲染 Task 直到结束，打印统计行后退出。Task 完成时退出码为 0，中途中止时为 1。目标模式运行只有在目标结果为 `complete` 时才以 0 退出。
+在服务器上创建一个 Session（或复用已有的），发送一条消息，流式渲染 Task 直到结束，打印统计行后退出。Task 完成时退出码为 0，中途中止或失败时为 1：请求彻底失败（`fatal`，或重试耗尽）以及压缩失败都会让 Task 未完成就结束。目标模式运行只有在目标结果为 `complete` 时才以 0 退出。
 
 ```bash
 penguin run -m <message> [options]
@@ -58,7 +60,7 @@ penguin run -m <message> [options]
 | `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。 | — |
 | `--timeout <duration>` | 软让出的等待预算；见[全局约定](#全局约定)。不能与 `--background` 同时使用。 | 无限等待 |
 | `--goal [budget]` | 目标模式：消息就是目标，服务器循环执行，直到目标达到终态。可选值是 Token 预算，例如 `500k`。 | — |
-| `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`text` 拼接主 Session 的 助手文本消息。 | — |
+| `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`status` 取 `completed`、`aborted` 或 `failed`；失败的 Task 另附 `error: {code, message}`，取自结束它的那条记录。`text` 拼接主 Session 的 助手文本消息，压缩摘要不计在内。 | — |
 | `--server <url>` | 目标服务器；见[服务器连接](#服务器连接)。 | — |
 
 `run` 创建的每个 Session 都是 CLI 会话（`source: "cli"`），按规则归档：Web App 把它列在[设置 › 已归档对话](/settings#已归档对话)中，而不是 Agent 的对话之间，在那里取消归档后它会留在侧边栏。同样，取消归档之前，`penguin session ls` 只有加 `-a` 才显示它。`penguin chat` 创建的是普通对话。旧版评估 Skill 传入的 `--source benchmark` 仍被接受，但会被忽略并给出提示。
@@ -82,6 +84,8 @@ penguin chat [options]
 ```
 
 新的对话在你发出第一条消息时才创建 Session，而不是在启动时。在此之前，开场横幅显示这个 Session 将使用的 Agent、Workspace 和模型；这时离开对话（`/exit`、Ctrl-C、输入结束）不会在服务器上留下任何东西：没有 Session，没有 Trace，侧栏里也没有条目。第一条消息之前输入的 `/thinking` 与 `/switch-model` 决定 Session 创建时的设置，`/compact` 与 `/clear` 会说明还没有对话。如果创建 Session 失败，例如服务器没有运行或登录已失效，消息不会丢失：错误照常显示，消息回到输入行（从管道输入时，空行即重新发送），按回车即可再次发送。
+
+新对话打开时会读取 Project 的模型表，检查 Session 将使用的模型。Project 没有默认模型、模型不在 Project 的模型里，或者没有任何 API key 能用于这个模型时，横幅下会有一行说明，并给出修复它的 `penguin config model` 命令，例如分组没有 key 时的 `penguin config model add --provider deepseek --api-key <key>`，以及服务器可以从中读取 key 的环境变量。第一条消息之前用 `/switch-model` 选的模型也会同样检查。第一条消息照常发出，服务器拒绝时 CLI 给出同样的命令。`penguin config` 修改的是它所在机器上的 Project，所以连接远端 `--server` 时，这行说明会提示到那台机器上执行。
 
 | 选项 | 说明 | 默认值 |
 | --- | --- | --- |
@@ -147,7 +151,7 @@ penguin session rename [session_id] -t <title> [options]
 
 ### penguin session ls
 
-列出 Project 的 Session，默认覆盖所有 Agent，用 `--agent-id` 可只看一个。各列依次为：短 id（即 8 位十六进制尾部，其他命令可以把它当作片段使用）、Agent、标题、运行中/空闲、最近活跃时间和 Workspace 路径的末段。已归档的 Session 只有加 `-a` 才显示：包括你归档的，以及在 Web App 中取消归档之前由程序打开的 Session，例如 `run` 创建的 Session、Agent API 的会话和定时任务新开的 Session。
+列出 Project 的 Session，按最近活跃时间倒序，默认覆盖所有 Agent，用 `--agent-id` 可只看一个。子 Agent 与公司模式的 Session 不在其中，它们由父会话的 Agent 面板和公司模式打开。各列依次为：短 id（即 8 位十六进制尾部，其他命令可以把它当作片段使用）、Agent、标题、运行中/空闲、最近活跃时间和 Workspace 路径的末段。已归档的 Session 只有加 `-a` 才显示：包括你归档的，以及在 Web App 中取消归档之前由程序打开的 Session，例如 `run` 创建的 Session、Agent API 的会话和定时任务新开的 Session。
 
 ```bash
 penguin session ls [options]
@@ -205,13 +209,13 @@ penguin session input [session_id] [options]
 | `--agent-id <id>` | 省略 session id 时，取这个 Agent 最近的 Session。 | `PENGUIN_AGENT_ID`，否则 `default_agent` |
 | `--json` / `--server <url>` | 见[全局约定](#全局约定)和下文的 JSON 结构。 | — |
 
-带 `-m` 时，运行中的 Session 收到的文本会作为插话处理，在两轮之间送达；空闲的 Session 则启动一个新 Task。默认情况下，命令会等待并渲染，直到这一轮完成。
+带 `-m` 时，无论 Session 处于什么状态，消息都以一次请求发出：空闲的 Session 启动一个新 Task；运行中的 Session 把文本作为插话，在两轮之间送达；正在压缩或处于两次运行之间的 Session 则把它排在当前运行之后。默认情况下，命令会等待并渲染，直到这一轮完成；排队的消息等的是它自己启动的那次运行，仍在排队时按 Ctrl+C 会撤回这条消息，而不是停止前面的运行。消息从队列中撤回（无论是按 Ctrl+C 还是由其他客户端撤回）时报告 `aborted`。这一轮中止或失败时以 1 退出。
 
-不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考与工具输出一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0。
+不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0。
 
 `--json` 下：
 
-- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted` 或 `running`。`--timeout 0` 的结构没有 `text`。
+- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。`--timeout 0` 的结构没有 `text`。
 - 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。
 
 ```bash
@@ -248,7 +252,7 @@ penguin session rename 402a2e24 -t "Q3 发布准备" --json
 
 ## penguin agent
 
-`agent ls` 列出 Project 的 Agent，包括 id、名称、会话数和描述。`agent create` 创建 Agent。`agent export` 与 `agent import` 以 Agent 目录的 zip 搬运 Agent，见 [penguin agent export 与 import](#penguin-agent-export-与-import)。`agent api` 管理 Agent 的 API，见 [penguin agent api](#penguin-agent-api)。
+`agent ls` 列出 Project 的 Agent，包括 id、名称、会话数和描述。`agent create` 创建 Agent。`agent export` 与 `agent import` 以 Agent 目录的 zip 搬运 Agent，见 [penguin agent export 与 import](#penguin-agent-export-与-import)。`agent plugin` 在 Agent 上安装和卸载插件库中的插件，见 [penguin agent plugin](#penguin-agent-plugin)。`agent api` 管理 Agent 的 API，见 [penguin agent api](#penguin-agent-api)。
 
 ```bash
 penguin agent ls [--project-id <id>] [--json] [--server <url>]
@@ -286,6 +290,21 @@ penguin agent import <file.zip|file.tar.gz|directory> [--agent-id <id>] [--overw
 penguin agent export helper --traces last:20
 penguin agent import helper-20261109.zip --agent-id helper_copy
 penguin agent import ./ported/my_agent
+```
+
+### penguin agent plugin
+
+```bash
+penguin agent plugin add <plugin...> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+penguin agent plugin rm <plugin> --agent-id <id> [--delete-data] [--project-id <id>] [--json] [--server <url>]
+```
+
+`add` 把服务端插件库中的插件安装到 Agent 上，与**插件**页的**安装到 Agent** 相同：每个插件的 Skill、钩子包、MCP Server 与 Workbench 复制到 Agent 上，要么全部装上，要么一个也不装——名字未知，或 Agent 已有同名的其他 MCP Server，整个请求都会被拒绝。插件名用 `penguin plugin list` 打印的名字（npm 包名，如 `@acme/penguin-notes`）或插件名（`penguin-notes`）均可。每个工作台复制进 Agent 的 State，由服务端装载并放进应用中心；复制的每一部分都记录插件的 npm 版本。再次添加会按插件库的当前内容重写 Agent 上的副本：链接的插件包读的就是它的目录，所以改动无须新版本即可同步到 Agent。插件从 Agent 的下一个任务起生效；它的服务端模块需要等管理员启用时，命令会说明。`rm` 从 Agent 卸载插件，仅 Project owner 可执行。它的工作台数据保留在 Agent 目录中（`app/data/<workbench>`），命令会打印位置，重新安装该插件即可找回；加 `--delete-data` 则一并删除这些数据。插件须已在插件库中，`penguin plugin install` 负责把它放进去。
+
+```bash
+penguin plugin install ./acme-penguin-notes-1.2.0.tgz
+penguin agent plugin add @acme/penguin-notes --agent-id helper
+penguin agent plugin rm penguin-notes --agent-id helper
 ```
 
 ### penguin agent api
@@ -345,16 +364,20 @@ penguin project ls
 
 在服务端安装和移除插件，这是管理员的操作：CLI 用服务端的本地 API token 发起调用，这个 token 代表管理员，因此 Agent 可以在对话中审阅插件后自行安装。每个命令都支持 `--project-id`（缺省依次取 `PENGUIN_PROJECT_ID`、`default_project`）、`--json` 和 `--server`。
 
-- `penguin plugin install <specifier>` 把插件安装到服务端：npm 包名，可带版本、范围或标签（`@scope/name`、`name@1.2.0`），或指向 git 仓库或 tarball 的 https 链接（`https://github.com/o/r`、`github:o/r#v1`）。其他来源，例如不是插件包目录的路径、`http:` 链接或指向仓库中某个文件夹的链接，服务端会拒绝。只含 Skill、钩子或 MCP Server 的插件进入插件库，再在**插件**页把它安装到 Agent 上；带服务端模块的插件还会为该 Project 启用并立即载入，服务端上正在进行的 Agent 运行会被中止。
-- `penguin plugin install <directory>` 从本地目录安装插件包，目录里须有 `package.json`（与 npm 包名同名时以目录为准）。包须已构建：服务端读取的是它的 `ifaces.json`，所以先运行包的构建（`npm install`，然后 `npm run build`，即运行 `penguin-gen-ifaces`）；没有 `ifaces.json` 的目录在发送任何内容之前即被拒绝。CLI 随后用插件库自己的读取器读取它，插件库会拒绝时就停下，不发送任何内容；随后把目录打成 zip（不含 `node_modules`、`.git` 和 `.npmrc`），按**上传 zip 包**的方式上传。服务端已装有该包的其他版本时，命令会说明，加上 `--overwrite` 即可替换。包可以只带 MCP Server（在 `src/index.ts` 中以 `mcpServers` 贡献声明）；上传之后，命令为包携带的每个 Server 打印一行：名称、传输方式和目标，目标是 URL，或 stdio Server 在服务器上运行的命令。Agent 正是这样安装它转换好的插件，见[导入与导出插件](/skills#导入与导出插件)。
-- `penguin plugin link <directory>` 把本机的插件包目录链接进服务端的插件前缀：目录留在原地，服务端就地装载它，改动目录后下一次装载即生效，不必每次都打包上传。CLI 先用插件库自己的读取器读目录，插件库会拒绝时就停下，不发送任何内容；服务端随后把目录记为前缀的 `file:` 依赖，npm 会把它落成指向目录的符号链接。该名字已在前缀安装时，命令会说明，加上 `--overwrite` 才替换成链接。插件页把链接的插件与安装的插件并排显示，带 **链接** 标记（指向即见目录路径），版本与描述直接读目录：改动后刷新即见新值，目录被删则如实显示该行的故障。`penguin plugin remove` 摘除链接，作者目录原样不动。
-- `penguin plugin remove <name>` 从 Project 中移除插件；没有其他 Project 使用时，一并从服务端删除。
+- `penguin plugin install <specifier>` 把插件安装到服务端：npm 包名，可带版本、范围或标签（`@scope/name`、`name@1.2.0`），或指向 git 仓库或 tarball 的 https 链接（`https://github.com/o/r`、`github:o/r#v1`）。其他来源，例如不是插件包目录的路径、`http:` 链接或指向仓库中某个文件夹的链接，服务端会拒绝。只含 Skill、钩子、MCP Server 或工作台的插件进入插件库，再用 [`penguin agent plugin add`](#penguin-agent-plugin) 或在**插件**页把它安装到 Agent 上；带服务端模块的插件还会为该 Project 启用并立即载入，服务端上正在进行的 Agent 运行会被中止。
+- `penguin plugin install <file.tgz>` 从 `npm pack` 生成的本地 tarball 安装插件包（`.tgz` 或 `.tar.gz`，所有文件位于唯一的顶层目录下）。CLI 先把它解包到临时目录：有路径会落到包外，或超出插件包的上限（2000 个文件、合计 50MB）时即拒绝，不发送任何内容；链接与设备文件从不写出。随后按下面的目录方式安装。
+- `penguin plugin install <directory>` 从本地目录安装插件包，目录里须有 `package.json`（与 npm 包名同名时以目录为准）。包须已构建：服务端读取的是它的 `ifaces.json`，所以先用 `penguin plugin build` 构建，或运行包自己的构建（`npm install`，然后 `npm run build`，即运行 `penguin-kit build`）；没有 `ifaces.json` 的目录在发送任何内容之前即被拒绝。CLI 随后用插件库自己的读取器读取它，插件库会拒绝时就停下，不发送任何内容；随后把目录打成 zip（不含 `node_modules`、`.git` 和 `.npmrc`），按**上传 zip 包**的方式上传。服务端已装有该包的其他版本时，命令会说明，加上 `--overwrite` 即可替换。加上 `--overwrite` 时，不含服务端模块的包在同一版本下也会被替换，改过的包不必换版本即可重新上传；带服务端模块的包同一版本保持不动，须换新版本。包可以只带 MCP Server（在 `src/index.ts` 中以 `mcpServers` 贡献声明）；上传之后，命令为包携带的每个 Server 打印一行：名称、传输方式和目标，目标是 URL，或 stdio Server 在服务器上运行的命令。Agent 正是这样安装它转换好的插件，见[导入与导出插件](/skills#导入与导出插件)。
+- `penguin plugin link <directory>` 把本机的插件包目录链接进服务端的插件前缀：目录留在原地，服务端就地装载它，改动目录后下一次装载即生效，不必每次都打包上传。任何类型的插件都能链接：服务端模块，或只含 Skill、钩子、MCP Server 与工作台的包（插件库直接读目录，改动后再次添加到 Agent 即可同步过去）。链接需要服务端有 npm：桌面端未装 Node.js 时没有 npm，这时用 `penguin plugin install <directory>`。CLI 先用插件库自己的读取器读目录，插件库会拒绝时就停下，不发送任何内容；服务端随后把目录记为前缀的 `file:` 依赖，npm 会把它落成指向目录的符号链接。该名字已在前缀安装时，命令会说明，加上 `--overwrite` 才替换成链接。插件页把链接的插件与安装的插件并排显示，带 **链接** 标记（指向即见目录路径），版本与描述直接读目录：改动后刷新即见新值，目录被删则如实显示该行的故障。`penguin plugin remove` 摘除链接，作者目录原样不动。
+- `penguin plugin build [directory]` 构建目录（缺省为当前目录）中的插件包：用本 PenguinHarness 自带的生成器（`penguin-kit build`）编译包的 `tsconfig.json` 并写出 `ifaces.json`，包不需要 `node_modules`，也不下载任何东西。随后按插件库的方式读取这个包，打印插件库对它的每条警告，并列出包携带的内容。没有 `tsconfig.json` 的目录会被拒绝。以单个文件推送到机器上的 CLI 没有生成器，会如实说明；在那里请运行包自己的构建。
+- `penguin plugin remove <name>` 从 Project 中移除插件；没有其他 Project 使用时，一并从服务端删除。Agent 上的副本不受影响；要从 Agent 卸载插件，用 [`penguin agent plugin rm`](#penguin-agent-plugin)。
 - `penguin plugin list`（或 `ls`）列出 Project 启用的服务端模块及其在本服务端上的状态，以及服务端安装的 Skill / 钩子 / MCP Server 插件。
 
 ```bash
 penguin plugin install @acme/penguin-notes@1.2.0
 penguin plugin install https://github.com/acme/penguin-notes --project-id my-project
+penguin plugin build ./penguin-notes
 penguin plugin install ./penguin-notes --overwrite
+penguin plugin install ./acme-penguin-notes-1.2.0.tgz
 penguin plugin link ~/src/penguin-notes
 penguin plugin list --json
 penguin plugin remove @acme/penguin-notes
@@ -573,6 +596,7 @@ penguin browser scan [--text] [--max-chars <n>]          # the page as simplifie
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
 penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
 penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser wait <selector> [--index <n>] | --text <text> | --gone <selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # 标签页的页面尺寸
@@ -589,6 +613,8 @@ penguin browser history [<query>] [-n <count>]
 - 输出的标签与提示跟随 CLI 的语言。本节示例是英文输出；`PENGUIN_LANG=zh` 时改用中文，例如 `状态：success   标签页：12`。
 
 `status` 打印 `status: available` 及后端，然后是标签页列表。后端为 `builtin`，或者 `chrome` 加上用户的 Chrome 与扩展版本：
+
+在 Agent 的一轮中，它用过浏览器之后，`status` 还会打印谁在操作它的页面：`control: agent (you)`，或用户接管后的 `control: user: …`，并说明该怎么做。
 
 ```text
 status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)
@@ -650,19 +676,26 @@ note: No visible change on the page.
 - `--save <file>` 把完整返回值写入文件（字符串原样写入，其他值写成缩进的 JSON），终端只打印前 170 个字符和 `[saved to <absolute path>]`。
 - `transients:` 列出调用期间出现、之后可能又消失的文字，例如一条弹出提示。`new tabs:` 列出页面新打开的标签页。
 - `--no-monitor` 跳过变化追踪，因此没有 `diff:` 和 `transients:`；对只读取的脚本来说更快。
+- 变化在页面静下来之后测量：页面已加载完毕、连续 250 ms 没有 DOM 变化且没有正在进行的跳转，最多等 3 秒。立即响应的页面立即测量；此后仍在加载的内容用 `wait` 等待。
 - 调用期间页面弹出的对话框会被自动应答，页面不会因此卡住：提示框（alert）一律接受；确认框、输入框和离开页面对话框默认拒绝，加 `--accept-dialogs` 才接受（输入框填入它的默认文本）。每个对话框在状态行之后打印一行，例如 `dialog: confirm "Delete this item?" → dismissed (rerun with --accept-dialogs to accept)`。`click` 和 `type` 同样如此。这些调用之外，浏览器照常把对话框显示给用户。
 - `--timeout` 限定脚本的运行时间：`30s`、`2m` 或纯数字秒数，默认 15 秒。
 - 脚本抛出异常时打印 `status: failed` 和一行 `error:`，命令以退出码 1 结束。
 
 ### click 和 type
 
-- `click <selector>` 把第 `--index` 个匹配（从 0 开始计数）滚动到视野内，再用可信的鼠标事件点击它的中心：依次是移动、按下和松开。`click --at <x>,<y>` 点击视口中的一个坐标（CSS 像素）。两者都会在状态行之后打印 `clicked: <tag> "<text>" at <x>,<y>`，其余各行与 `exec` 相同。
-- `type <text>` 把文字插入当前聚焦的元素，或先聚焦 `--selector` 指定的元素再插入，并触发 `input` 和 `change` 事件。`--submit` 在输入后按下回车。
+- 选择器可以深入开放的 shadow root 和同源 iframe；`--index` 选择第几个匹配，从 0 开始计数。
+- `click <selector>` 在按下之前先确认匹配元素可以点击：用鼠标滚轮分步把它滚动到视野内（元素在三屏之外或滚轮够不到时改用 `scrollIntoView`），等它可见、可用且不再移动，并检查该点下的元素就是它或在它之内。随后指针沿一条弧线移过去，稍作停顿，再按下、松开，全部是可信的鼠标事件。按下前的停顿里会再检查一次；元素若已移动，会跟过去一次。无法按下时不发送任何输入，命令以说明原因的错误码失败（见[错误](#错误)）；一次点击绝不会重复发送。`click --at <x>,<y>` 直接按下视口中某一坐标（CSS 像素）处的元素，不做上述检查。两者都会在状态行之后打印 `clicked: <tag> "<text>" at <x>,<y>`，指明实际按到的元素，其余各行与 `exec` 相同。
+- `type <text>` 向当前聚焦的元素输入文字，或先聚焦 `--selector` 指定的元素并选中其内容再输入。不超过 64 个字符、且都能在美式键盘上打出的文字逐键输入，可信的按键事件间隔 35–110 ms；更长的文字以及其他文字系统、含 emoji 的文字一次插入，随后触发 `input` 和 `change` 事件。输入后会读回该字段：字段内容与所输入文字不同（页面重新格式化或截断了它）时，追加一行 `field: holds "…", not exactly what was typed`（密码字段不显示其值）；字段内容与输入前相同时，结果为 `status: failed`，`--submit` 也不会按下。`--submit` 在输入后按下回车。
+
+### wait
+
+- `wait <selector>` 等到匹配元素（`--index`）可见，`wait --text <text>` 等到页面上出现这段文字，`wait --gone <selector>` 等到不再有可见的匹配元素。页面在每次 DOM 变化时检查，其间发生的跳转会等它完成。`--timeout` 接受 `30s`、`2m` 或纯数字秒数，默认 10 秒，最长 2 分钟。
+- 成功时打印 `waited: <tag> "<text>" after <n>s`。超时则打印 `status: failed` 和一行 `error:`，例如 `.results did not appear within 10s.`，命令以退出码 1 结束。
 
 ### screenshot 和 cdp
 
 - `screenshot` 把 PNG 写入 `-o` 指定的文件（默认是工作目录下的 `screenshot-<time>.png`），并打印 `screenshot: <path> (<width>x<height>, <size> KB)`。`--full-page` 截取整个页面而不只是视口。加 `--json` 时打印响应本身，即 `{mime, data}`，图片以 base64 编码；此时只有给了 `-o` 才写文件。
-- `cdp` 向标签页发送一条 Chrome DevTools Protocol 命令，并把结果打印为紧凑 JSON，超过 8,000 个字符时截断（加 `--json` 打印完整结果）。页面 JavaScript 够不到的地方都靠它：文件输入框的文件（`DOM.setFileInputFiles`）、跨域 iframe（`Page.createIsolatedWorld`）、封闭的 shadow root。它只作用于当前标签页：`Target` 域的命令一律拒绝（`cdp_refused`），`Page.navigate` 只能前往网页或 `about:blank`（`invalid_url`）。在用户自己的 Chrome 里拒绝的更多，因为那里的 Cookie 和存储都是用户本人的：`Browser`、`Storage`、`Fetch`、`Security`、`Extensions` 和 `Tethering` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
+- `cdp` 向标签页发送一条 Chrome DevTools Protocol 命令，并把结果打印为紧凑 JSON，超过 8,000 个字符时截断（加 `--json` 打印完整结果）。页面 JavaScript 够不到的地方都靠它：文件输入框的文件（`DOM.setFileInputFiles`）、跨域 iframe（`Page.createIsolatedWorld`）、封闭的 shadow root。它只作用于当前标签页：`Target` 域的命令一律拒绝（`cdp_refused`），`Input.setIgnoreInputEvents` 也一样，因为服务器会在 Agent 输入前后自行设置它；`Page.navigate` 只能前往网页或 `about:blank`（`invalid_url`）。在用户自己的 Chrome 里拒绝的更多，因为那里的 Cookie 和存储都是用户本人的：`Browser`、`Storage`、`Fetch`、`Security`、`Extensions` 和 `Tethering` 域，读写 Cookie、清除缓存、拦截请求或以用户凭据获取资源（`Network.loadNetworkResource`）的 `Network` 方法、`DOM.setFileInputFiles`、拖放文件的操作（带 `data.files` 的 `Input.dispatchDragEvent`），以及 `Page.setDownloadBehavior`。
 
 ### resize
 
@@ -691,6 +724,8 @@ note: No visible change on the page.
 - `browser_unavailable`：浏览器无法驱动。带原因时，错误信息与 `status` 的 `note:` 相同；不带原因时是服务器自己的说明，例如用户在 Chrome 里暂停了扩展。
 - `no_tab`（没有打开的标签页）、`no_such_tab`、`tab_crashed`（该标签页的页面已崩溃：关闭它，在新标签页中重新打开页面）、`too_many_tabs`（浏览器已有 20 个标签页）。
 - `tab_released`：用户在自己的 Chrome 里收回了这个标签页。不要重试，改为新开一个标签页。
+- `target_covered`：要点击的元素上方压着另一个元素，错误信息会指出它（如 `div.cookie-banner "We use cookies"`）；没有按下任何东西。`target_missing`（没有元素匹配选择器）、`target_hidden`、`target_disabled`、`target_unstable`（元素一直在移动）、`target_not_editable`（向不接受文字的元素 `type`）和 `invalid_selector` 说明 `click`、`type` 或 `wait` 为何什么也没做。
+- `user_in_control`：用户在 Agent 这一轮中接管了浏览器。不要重试：说明需要用户在那里做什么，然后等到用户交还操作权。
 - `keyboard_focus_failed`：内置浏览器无法让该标签页在应用窗口里取得键盘焦点，因此一个字也没有输入。`type` 以失败结果报告并附上这条信息，原始 `cdp` 键盘命令则直接返回该错误码。可重试一次。
 - `cdp_refused`：原始命令超出了该后端允许的范围（见 [screenshot 和 cdp](#screenshot-和-cdp)）。
 - `not_supported`：对用户自己的 Chrome 调用了导入或历史记录；错误信息会提示改为请用户在 Chrome 的 Penguin 标签页中登录。
@@ -746,7 +781,7 @@ penguin config model add --provider vllm --base-url http://10.0.0.5:8000/v1 --cl
 | `--base-url <url>` / `--clear-base-url` | 设置或清除 base URL：模型自己的，否则为分组的。 | 见下文 |
 | `--client-type <type>` / `--clear-client-type` | 设置或清除 MMSP 客户端类型，例如 `openai-chat`：模型自己的，否则为分组的。 | 见下文 |
 | `--context-window <n>` | 上下文窗口大小，单位是 Token。 | — |
-| `--max-tokens <n>` | 这个模型的最大输出 Token 数，必须是正整数。设置后会覆盖 Agent 的 `model.max_tokens`；小上下文模型应调低此值。 | Agent 的 `model.max_tokens` |
+| `--max-tokens <n>` | 这个模型的最大输出 Token 数，必须是正整数。设置后会覆盖 Agent 的 `model.max_tokens`。通常不需要设置：每次请求都已被限制在模型自身的输出上限与上下文窗口的剩余空间以内。 | Agent 的 `model.max_tokens` |
 | `--vision` / `--no-vision` | 标记是否支持图片输入。 | 保持当前值 |
 | `--fast-mode` / `--no-fast-mode` | 开启或关闭快速模式（输出更快，价格更高）。 | 关闭；两个都不写则保持当前值 |
 | `--price-cache-read <n>` | 缓存读取价格，单位为美元每百万 Token。 | — |

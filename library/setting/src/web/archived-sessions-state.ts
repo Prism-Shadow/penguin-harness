@@ -44,7 +44,12 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
 import { isPageSource } from "@prismshadow/amsp/records";
-import { apiErrorText, activityKeyOf, failureOf } from "@prismshadow/penguin-web/internal";
+import {
+  apiErrorText,
+  activityKeyOf,
+  failureOf,
+  showDeletionLeftovers,
+} from "@prismshadow/penguin-web/internal";
 import {
   ARCHIVE_ROW_PAGE,
   joinBelow,
@@ -686,7 +691,11 @@ export function createArchiveStore(
 
       unarchive: (target) => act(target, (batch) => api.unarchiveSessions(batch)),
 
-      remove: (target) => act(target, (batch) => api.deleteSessions(batch)),
+      // A delete that left files on disk names them; the Sessions are deleted either way.
+      remove: (target) =>
+        act(target, async (batch) =>
+          showDeletionLeftovers("session", await api.deleteSessions(batch)),
+        ),
 
       noteEvent: (ev) => {
         // A machine's own run state arrives wrapped, and redraws its row the same way.

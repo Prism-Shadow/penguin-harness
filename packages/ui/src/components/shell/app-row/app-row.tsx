@@ -11,10 +11,16 @@
  * the caller words (`label`, `hint`): the hint is marked as saying what the screen does not, so
  * it shows over the visible name.
  *
- * Its menu holds the caller's actions, at the pointer on a right-click, from the keyboard with
- * Shift+F10, on touch with a press-and-hold, and from the "more" button the hover reveals
- * (`useRowContextMenu`, the conversation rows' pattern); a hold's replayed click does not also
- * open the app.
+ * It behaves like a browser tab: the close button is always there, at the row's end, and the
+ * "more" button before it shows only while the row is hovered or holds the focus, or while its
+ * menu is open — its box is kept the whole time, so the name never shifts when it appears. The
+ * menu holds the caller's actions, at the pointer on a right-click, from the keyboard with
+ * Shift+F10, on touch with a press-and-hold, and from the "more" button (`useRowContextMenu`, the
+ * conversation rows' pattern); a hold's replayed click does not also open the app.
+ *
+ * It lines up with the conversation rows below it (`SessionRow`): the same height, inset, gap and
+ * fills, and the icon in the box of a conversation row's Agent avatar, so the icons and the names
+ * of both lists stand in one column.
  */
 import { Fragment, type HTMLAttributes, type ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
@@ -25,10 +31,10 @@ import { NAV_FILL } from "../../navigation/nav-list/nav-list";
 import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { Menu, MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 import { useRowContextMenu } from "../../overlays/portal-panel/use-row-context-menu";
-import { RowHoverActions, type RowActionItem } from "../session-row/session-row";
+import { ROW_ACTION_GLYPH, RowHoverActions, type RowActionItem } from "../session-row/session-row";
 
-/** The icon's edge on a row, in px: a nav row's glyph rung, since the app is the row. */
-export const APP_ROW_ICON_PX = ICON_SIZE.navRow;
+/** The icon's edge on a row, in px: a conversation row's Agent avatar rung, so the two align. */
+export const APP_ROW_ICON_PX = ICON_SIZE.rowLead;
 
 /** The ring sits just outside the icon, as the tile's does. */
 const RING_PX = APP_ROW_ICON_PX + 6;
@@ -56,11 +62,13 @@ export interface AppRowProps {
   build?: "ready" | "building" | "failed";
   /** The row's menu. */
   menuActions: readonly RowActionItem[];
-  /** Useful window controls placed directly after More, including on touch devices. */
-  windowActions?: readonly RowActionItem[];
   /** The "more" button's name and hint. */
   moreLabel: string;
+  /** The close button's name and hint. */
+  closeLabel: string;
   onOpen: () => void;
+  /** Closes the app: the always-shown button at the row's end. */
+  onClose: () => void;
 }
 
 export function AppRow({
@@ -75,9 +83,10 @@ export function AppRow({
   running = false,
   build = "ready",
   menuActions,
-  windowActions,
   moreLabel,
+  closeLabel,
   onOpen,
+  onClose,
 }: AppRowProps) {
   const ctx = useRowContextMenu();
   const building = build === "building";
@@ -112,7 +121,7 @@ export function AppRow({
             if (ctx.consumeLongPressClick()) return;
             if (!closed) onOpen();
           }}
-          className={`flex h-full min-w-0 flex-1 items-center gap-2 px-2.5 text-left ${
+          className={`flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left ${
             closed ? "cursor-default" : ""
           }`}
         >
@@ -148,20 +157,25 @@ export function AppRow({
           )}
         </button>
         <div
-          className={
-            windowActions
-              ? "flex shrink-0 items-center [&_button]:pointer-events-auto [&_button]:size-6 [&_button]:opacity-100 pointer-coarse:[&_button]:size-8"
-              : "invisible flex h-6 shrink-0 items-center group-hover:visible group-focus-within:visible [&_button]:pointer-events-auto [&_button]:opacity-100"
-          }
+          // "More" shows while the row holds the focus as the conversation rows' actions do, and
+          // while its menu is open, as the anchor it opened from. A touch screen has no hover, so
+          // there it is always shown, at the touch size.
+          className={`flex h-6 shrink-0 items-center group-focus-within:[&_button]:pointer-events-auto group-focus-within:[&_button]:opacity-100 pointer-coarse:[&_button]:pointer-events-auto pointer-coarse:[&_button]:size-8 pointer-coarse:[&_button]:opacity-100 ${
+            ctx.open ? "[&_button]:pointer-events-auto [&_button]:opacity-100" : ""
+          }`}
           onPointerDown={(event) => event.stopPropagation()}
           onTouchStart={(event) => event.stopPropagation()}
         >
-          <RowHoverActions
-            actions={windowActions ?? []}
-            moreFirst
-            moreLabel={moreLabel}
-            onMore={ctx.openAt}
-          />
+          <RowHoverActions actions={[]} moreLabel={moreLabel} onMore={ctx.openAt} />
+          <button
+            type="button"
+            data-tooltip={closeLabel}
+            aria-label={closeLabel}
+            onClick={onClose}
+            className="flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors duration-150 hover:text-fg pointer-coarse:size-8"
+          >
+            <GlyphIcon d={ICONS.cross} size={ROW_ACTION_GLYPH} />
+          </button>
         </div>
         <Dropdown
           open={ctx.open}

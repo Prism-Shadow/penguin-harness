@@ -46,7 +46,7 @@ describe("POST /api/projects/:projectId/sessions/batch", () => {
   const seed = (agentId: string, sessionId: string, createdAt: string, lastActiveAt: string) =>
     t.deps.sessionsRepo.insert({
       sessionId,
-      scopeId: t.deps.scopeId(projectId),
+      projectId,
       agentId,
       provider: "custom",
       modelId: "m-x",

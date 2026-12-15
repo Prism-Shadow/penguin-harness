@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-core",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -49,6 +49,10 @@
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",
       "default": "./dist/kernel/index.js"
+    },
+    "./runtime-env": {
+      "types": "./dist/runtime-env.d.ts",
+      "import": "./dist/runtime-env.js"
     }
   },
   "main": "./dist/index.js",
@@ -69,7 +73,8 @@
     "@modelcontextprotocol/client": "^2.3.1",
     "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.5.13",
+    "@vscode/ripgrep": "^1.18.0",
     "arktype": "^2.2.3",
     "chevrotain": "^13.2.0",
     "detect-libc": "^2.1.2",

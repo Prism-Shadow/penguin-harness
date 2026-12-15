@@ -16,7 +16,7 @@ function row(agentId: string, ticketId: string, change: OrgTicketChange): OrgDes
   seq += 1;
   return {
     seq,
-    scopeId: 1,
+    projectId: "p1",
     orgId: "acme",
     agentId,
     ticketId,

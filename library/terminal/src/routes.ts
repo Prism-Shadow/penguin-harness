@@ -42,7 +42,6 @@ import {
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
-import { scopeIdOfProject } from "@prismshadow/penguin-library-session";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import type { TerminalManager } from "./manager.js";
 import type { IdentifiedUser, Identity } from "./identity.js";
@@ -146,7 +145,6 @@ export function terminalRoutes(
       resourceAccess.sessions.findById(sessionId),
       { userId },
       resourceAccess.access,
-      resourceAccess.scopeNodes,
     ).sessionId;
   };
 
@@ -166,14 +164,8 @@ export function terminalRoutes(
         resourceAccess.sessions.findById(c.req.param("sessionId")!),
         { userId },
         resourceAccess.access,
-        resourceAccess.scopeNodes,
       );
-      const projectId = c.req.param("projectId");
-      const scopeId =
-        projectId === undefined
-          ? undefined
-          : scopeIdOfProject(resourceAccess.scopeNodes, projectId);
-      if (scopeId === undefined || session.scopeId !== scopeId) {
+      if (session.projectId !== c.req.param("projectId")) {
         throw new HttpError(
           404,
           "session_not_found",

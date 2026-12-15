@@ -110,7 +110,6 @@ function harness() {
       messaging: stubBridge(),
       messagingRepo: machineStores.messagingRepo,
       access: machineStores.access,
-      scopeNodes: machineStores.scopeNodes,
       sessionsRepo: machineStores.sessionsRepo,
       scanFlows: [],
     }),
@@ -187,7 +186,6 @@ function harness() {
       messaging: stubBridge(),
       messagingRepo: adopterStores.messagingRepo,
       access: adopterStores.access,
-      scopeNodes: adopterStores.scopeNodes,
       sessionsRepo: adopterStores.sessionsRepo,
       scanFlows: [],
     }),
@@ -196,7 +194,7 @@ function harness() {
   /** A Session on `side` with the bot saved, and turned on unless `enabled` is false. */
   const bot = async (side: Side, appId: string, enabled = true) => {
     const sessionId = nextId("session");
-    side.stores.insertSession(sessionId, { projectId: PROJECT });
+    side.stores.sessionsRepo.insert(sessionRow(sessionId, { projectId: PROJECT }));
     const api = testClient(side.app, side.admin);
     const base = `/api/sessions/${sessionId}/messaging/feishu`;
     expect((await api.put(base, { appId, appSecret: SECRET })).status).toBe(200);

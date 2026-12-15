@@ -1,6 +1,8 @@
 /**
  * Given a plugin with a workbench, installing on any Agent copies its runnable source and Skill.
  * Given an installed copy, updating removes retired source but preserves state, history and user files.
+ * Given an installed copy, an update rewrites only the files that changed, and a reinstall of the same
+ * version rewrites none.
  * Given a manually owned name or a second plugin with that name, installation refuses before writing Skills.
  * Given a workbench named as Windows reserves (`aux`), a new install refuses before writing Skills,
  * while a copy already installed under that name still updates.
@@ -134,6 +136,39 @@ it("updates source and removes retired files while keeping state, history and lo
   expect(await fs.readFile(path.join(history, "saved"), "utf8")).toBe("old revision");
   await expect(fs.stat(path.join(dir(), "old.js"))).rejects.toMatchObject({ code: "ENOENT" });
   expect((await listInstalledWorkbenches(root, project, agent))[0]?.version).toBe("2026.10.14.2");
+});
+it("rewrites only the source files that changed, and nothing on a reinstall of the same version", async () => {
+  await installPlugin(root, project, agent, plugin());
+  /** A file's identity on disk: an atomic replace swaps in a new file, so it changes. */
+  const identity = async (rel: string) =>
+    (await fs.stat(path.join(dir(), rel), { bigint: true })).ino;
+  const before = {
+    page: await identity("ui/index.html"),
+    script: await identity("ui/app.js"),
+    receipt: await identity(".plugin.json"),
+  };
+  await fs.mkdir(path.join(dir(), ".harness"));
+  await fs.writeFile(path.join(dir(), ".harness/harness.json"), "{}");
+
+  await installPlugin(root, project, agent, plugin());
+  expect(await identity("ui/index.html")).toBe(before.page);
+  expect(await identity("ui/app.js")).toBe(before.script);
+  expect(await identity(".plugin.json")).toBe(before.receipt);
+  // Every install still moves the workbench onto the harness running it.
+  await expect(fs.stat(path.join(dir(), ".harness"))).rejects.toMatchObject({ code: "ENOENT" });
+
+  const update = plugin();
+  update.workbenches![0]!.version = "2026.10.14.2";
+  update.workbenches![0]!.files["ui/app.js"] = "export const updated = true;\n";
+  await installPlugin(root, project, agent, update);
+  expect(await fs.readFile(path.join(dir(), "ui/app.js"), "utf8")).toBe(
+    "export const updated = true;\n",
+  );
+  expect(await identity("ui/app.js")).not.toBe(before.script);
+  expect(await identity("ui/index.html")).toBe(before.page);
+  expect(JSON.parse(await fs.readFile(path.join(dir(), ".plugin.json"), "utf8"))).toMatchObject({
+    version: "2026.10.14.2",
+  });
 });
 it("refuses a manual workbench before installing any Skill", async () => {
   await fs.mkdir(dir(), { recursive: true });

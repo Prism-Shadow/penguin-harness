@@ -134,6 +134,15 @@ export interface UsageModelTotals {
   totals: UsageModelTotal[];
 }
 
+/**
+ * GET /api/projects/:p/usage/sessions/:sessionId — one Session's lifetime usage row (the chat
+ * header's cost and its details popover): the row the per-Session dashboard (`groupBy=session`,
+ * no range) holds for it, or null when the Session has no records yet.
+ */
+export interface UsageSessionResponse {
+  usage: UsageGroupRow | null;
+}
+
 export interface UsageErrorsPage {
   items: UsageErrorItem[];
   /** Filtered record count — the occurrences, which is what the cost-center badge counts. */
@@ -304,19 +313,19 @@ export interface UsageErrors {
 @Interface()
 export abstract class ErrorLog {
   abstract insert(r: ErrorRecordInsert): void;
-  abstract summary(scopeId: number, f?: ErrorFilter): ErrorSummary;
-  abstract topCode(scopeId: number, f?: ErrorFilter): ErrorCodeCount | null;
+  abstract summary(projectId: string, f?: ErrorFilter): ErrorSummary;
+  abstract topCode(projectId: string, f?: ErrorFilter): ErrorCodeCount | null;
   abstract recent(
-    scopeId: number,
+    projectId: string,
     f?: ErrorFilter,
     limit?: number,
     offset?: number,
     utcOffsetMinutes?: number,
   ): ErrorItem[];
-  abstract rowCount(scopeId: number, f?: ErrorFilter, utcOffsetMinutes?: number): number;
-  abstract deleteFiltered(scopeId: number, f?: Omit<ErrorFilter, "includeGlobal">): number;
-  abstract deleteByAgent(scopeId: number, agentId: string): void;
-  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
+  abstract rowCount(projectId: string, f?: ErrorFilter, utcOffsetMinutes?: number): number;
+  abstract deleteFiltered(projectId: string, f?: Omit<ErrorFilter, "includeGlobal">): number;
+  abstract deleteByAgent(projectId: string, agentId: string): void;
+  abstract deleteByProject(projectId: string): void;
 }
 
 /** Errors: the mechanism ErrorRecorder implements. */
@@ -333,35 +342,35 @@ export type UsageGroupBy = "date" | "agent" | "model" | "session";
 export abstract class UsageStore {
   abstract insert(r: UsageRecordInsert): void;
   abstract bucketByModel(
-    scopeId: number,
+    projectId: string,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
   ): UsageModelSums[];
   abstract groupsByModel(
-    scopeId: number,
+    projectId: string,
     groupBy: UsageGroupBy,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
   ): UsageGroupModelSums[];
   abstract seriesByModel(
-    scopeId: number,
+    projectId: string,
     granularity: UsageSeriesGranularity,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
   ): UsageSeriesModelSums[];
   abstract toolsByModel(
-    scopeId: number,
+    projectId: string,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
   ): UsageToolModelSums[];
   abstract agentSeries(
-    scopeId: number,
+    projectId: string,
     granularity: UsageSeriesGranularity,
     f?: UsageFilter,
   ): UsageAgentBucketCount[];
-  abstract distinctAgentIds(scopeId: number): string[];
-  abstract distinctModels(scopeId: number): { provider: string; modelId: string }[];
-  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
+  abstract distinctAgentIds(projectId: string): string[];
+  abstract distinctModels(projectId: string): { provider: string; modelId: string }[];
+  abstract deleteByProject(projectId: string): void;
 }
 
 /** UsageRecording: the mechanism UsageRecorder implements. */
@@ -388,18 +397,19 @@ export abstract class UsageClock {
 /** UsageQueries: the mechanism UsageService implements. */
 @Interface()
 export abstract class UsageQueries {
-  abstract query(scopeId: number, q: UsageQuery): Promise<UsageResponse>;
-  abstract queryErrors(scopeId: number, q: UsageErrorsQuery): UsageErrorsPage;
-  abstract clearErrors(scopeId: number, q: UsageErrorsClearQuery): number;
-  abstract modelTotals(scopeId: number): UsageModelTotals;
+  abstract query(projectId: string, q: UsageQuery): Promise<UsageResponse>;
+  abstract queryErrors(projectId: string, q: UsageErrorsQuery): UsageErrorsPage;
+  abstract clearErrors(projectId: string, q: UsageErrorsClearQuery): number;
+  abstract modelTotals(projectId: string): UsageModelTotals;
+  abstract sessionUsage(projectId: string, sessionId: string): Promise<UsageGroupRow | null>;
   abstract costBySession(
-    scopeId: number,
+    projectId: string,
     sessionIds: readonly string[],
     fromTs: string,
     toTs: string,
   ): Promise<Opaque<"CostBySession", { bySession: Map<string, number>; unpriced: boolean }>>;
   abstract dailyCostForSessions(
-    scopeId: number,
+    projectId: string,
     sessionIds: readonly string[],
     fromTs: string,
     toTs: string,

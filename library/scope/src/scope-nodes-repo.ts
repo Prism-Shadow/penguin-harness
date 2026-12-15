@@ -7,6 +7,8 @@ import type { ScopeContainer } from "./scope.js";
 
 type Row = Record<string, unknown>;
 
+const UID_SUFFIX_HEX_RE = /^[0-9a-f]{12}$/;
+
 function mapInode(r: Row): ScopeInode {
   return {
     id: Number(r.id),
@@ -22,6 +24,7 @@ function mapInode(r: Row): ScopeInode {
 @Component()
 export class ScopeNodesRepo implements ScopeNodes {
   @Use() private readonly db!: Db;
+  private spSeq = 0;
 
   setup() {
     this.root();
@@ -40,13 +43,19 @@ export class ScopeNodesRepo implements ScopeNodes {
   }
 
   private tx<T>(fn: () => T): T {
-    this.db.exec("BEGIN");
+    const sp = `scope_nodes_${++this.spSeq}`;
+    this.db.exec(`SAVEPOINT ${sp}`);
     try {
       const out = fn();
-      this.db.exec("COMMIT");
+      this.db.exec(`RELEASE SAVEPOINT ${sp}`);
       return out;
     } catch (err) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+        this.db.exec(`RELEASE SAVEPOINT ${sp}`);
+      } catch {
+        // Preserve original error if SQLite already rolled back the enclosing transaction.
+      }
       throw err;
     }
   }
@@ -77,17 +86,21 @@ export class ScopeNodesRepo implements ScopeNodes {
     const rid = this.root().id;
     if (id === rid) return [];
     const out: ScopeContainer[] = [];
+    const visited = new Set<number>([id]);
     const stmt = this.db.prepare(
       "SELECT parent_id, kind, slug FROM scope_dentries WHERE target_id = ? LIMIT 1",
     );
     let cur = id;
-    for (let depth = 0; cur !== rid && depth < 32; depth++) {
+    while (cur !== rid) {
       const edge = stmt.get(cur) as { parent_id: number; kind: string; slug: string } | undefined;
       if (!edge) return null;
+      const parentId = Number(edge.parent_id);
+      if (visited.has(parentId)) return null;
+      visited.add(parentId);
       out.push({ kind: edge.kind, id: edge.slug });
-      cur = Number(edge.parent_id);
+      cur = parentId;
     }
-    return cur === rid ? out.reverse() : null;
+    return out.reverse();
   }
 
   subtreeIds(id: number): number[] {
@@ -109,26 +122,28 @@ export class ScopeNodesRepo implements ScopeNodes {
   }
 
   tombstonedIds(kind: string, slug: string): number[] {
-    const exact = `${kind}:${slug}`;
+    const prefix = `${kind}:${slug}:`;
     const rows = this.db
       .prepare(
-        "SELECT id FROM scope_inodes WHERE deleted_at IS NOT NULL AND kind = ? AND (uid = ? OR uid LIKE ?)",
+        "SELECT id, uid FROM scope_inodes WHERE deleted_at IS NOT NULL AND kind = ? AND length(uid) = length(?) + 12 AND substr(uid, 1, length(?)) = ?",
       )
-      .all(kind, exact, `${exact}:%`) as { id: number }[];
-    return rows.map((r) => Number(r.id));
+      .all(kind, prefix, prefix, prefix) as { id: number; uid: string }[];
+    return rows
+      .filter((r) => UID_SUFFIX_HEX_RE.test(r.uid.slice(prefix.length)))
+      .map((r) => Number(r.id));
   }
 
   ensure(containers: readonly ScopeContainer[]): ScopeInode {
-    let cur = this.root();
-    for (const { kind, id: slug } of containers) {
-      const hit = this.lookupEdge(cur.id, kind, slug);
-      if (hit !== undefined) {
-        cur = this.getInode(hit)!;
-        continue;
-      }
-      const createdAt = new Date().toISOString();
-      const uid = `${kind}:${slug}:${crypto.randomBytes(6).toString("hex")}`;
-      cur = this.tx(() => {
+    return this.tx(() => {
+      let cur = this.root();
+      for (const { kind, id: slug } of containers) {
+        const hit = this.lookupEdge(cur.id, kind, slug);
+        if (hit !== undefined) {
+          cur = this.getInode(hit)!;
+          continue;
+        }
+        const createdAt = new Date().toISOString();
+        const uid = `${kind}:${slug}:${crypto.randomBytes(6).toString("hex")}`;
         const id = Number(
           this.db
             .prepare("INSERT INTO scope_inodes (uid, kind, nlink, created_at) VALUES (?, ?, 1, ?)")
@@ -139,10 +154,10 @@ export class ScopeNodesRepo implements ScopeNodes {
             "INSERT INTO scope_dentries (parent_id, kind, slug, target_id) VALUES (?, ?, ?, ?)",
           )
           .run(cur.id, kind, slug, id);
-        return { id, uid, kind, vers: 0, nlink: 1, createdAt, deletedAt: null };
-      });
-    }
-    return cur;
+        cur = { id, uid, kind, vers: 0, nlink: 1, createdAt, deletedAt: null };
+      }
+      return cur;
+    });
   }
 
   unlink(
@@ -151,35 +166,37 @@ export class ScopeNodesRepo implements ScopeNodes {
     slug: string,
     at = new Date().toISOString(),
   ): ScopeInode | null {
-    const targetId = this.lookupEdge(parentId, kind, slug);
-    if (targetId === undefined || targetId === this.root().id) return null;
-    const delD = this.db.prepare(
-      "DELETE FROM scope_dentries WHERE parent_id = ? AND kind = ? AND slug = ?",
-    );
-    const dec = this.db.prepare(
-      "UPDATE scope_inodes SET nlink = MAX(0, nlink - 1), vers = vers + 1 WHERE id = ?",
-    );
-    const getNlink = this.db.prepare("SELECT nlink FROM scope_inodes WHERE id = ?");
-    const mark = this.db.prepare(
-      "UPDATE scope_inodes SET deleted_at = ? WHERE id = ? AND nlink = 0 AND deleted_at IS NULL",
-    );
-    const children = this.db.prepare(
-      "SELECT kind, slug, target_id FROM scope_dentries WHERE parent_id = ?",
-    );
+    return this.tx(() => {
+      const targetId = this.lookupEdge(parentId, kind, slug);
+      if (targetId === undefined || targetId === this.root().id) return null;
+      const delD = this.db.prepare(
+        "DELETE FROM scope_dentries WHERE parent_id = ? AND kind = ? AND slug = ?",
+      );
+      const dec = this.db.prepare(
+        "UPDATE scope_inodes SET nlink = MAX(0, nlink - 1), vers = vers + 1 WHERE id = ?",
+      );
+      const getNlink = this.db.prepare("SELECT nlink FROM scope_inodes WHERE id = ?");
+      const mark = this.db.prepare(
+        "UPDATE scope_inodes SET deleted_at = ? WHERE id = ? AND nlink = 0 AND deleted_at IS NULL",
+      );
+      const children = this.db.prepare(
+        "SELECT kind, slug, target_id FROM scope_dentries WHERE parent_id = ?",
+      );
 
-    const step = (p: number, k: string, s: string, t: number) => {
-      delD.run(p, k, s);
-      dec.run(t);
-      const row = getNlink.get(t) as { nlink: number } | undefined;
-      if (row && Number(row.nlink) === 0) {
-        mark.run(at, t);
-        for (const c of children.all(t) as { kind: string; slug: string; target_id: number }[]) {
-          step(t, c.kind, c.slug, Number(c.target_id));
+      const step = (p: number, k: string, s: string, t: number) => {
+        delD.run(p, k, s);
+        dec.run(t);
+        const row = getNlink.get(t) as { nlink: number } | undefined;
+        if (row && Number(row.nlink) === 0) {
+          mark.run(at, t);
+          for (const c of children.all(t) as { kind: string; slug: string; target_id: number }[]) {
+            step(t, c.kind, c.slug, Number(c.target_id));
+          }
         }
-      }
-    };
+      };
 
-    this.tx(() => step(parentId, kind, slug, targetId));
-    return this.getInode(targetId);
+      step(parentId, kind, slug, targetId);
+      return this.getInode(targetId);
+    });
   }
 }

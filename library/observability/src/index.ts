@@ -40,6 +40,7 @@ export type {
   UsageModelSeries,
   UsageModelTotals,
   UsageModelTotal,
+  UsageSessionResponse,
   UsageAgentSeries,
   UsageResponse,
   UsageGranularity,
@@ -68,4 +69,3 @@ export {
   enumerateBuckets,
 } from "./dates.js";
 export type { BucketGranularity } from "./dates.js";
-export { ObservabilityScopeParticipant } from "./scope-participant.js";

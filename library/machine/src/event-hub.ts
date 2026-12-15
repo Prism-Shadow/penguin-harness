@@ -31,6 +31,7 @@
  * would ever dial again.
  */
 import { randomUUID } from "node:crypto";
+import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 import type { EventFrame } from "@prismshadow/penguin-library-http/socket-frames";
 import type {
@@ -643,6 +644,6 @@ export class MachineEventHub {
 }
 
 /** A server event as a frame of the machine's own stream. `id` is the caller's and unused here. */
-function serverEventFrame(event: { readonly type: string } & Record<string, unknown>): EventFrame {
+function serverEventFrame(event: ServerEvent): EventFrame {
   return { id: 0, event: "server_event", eventId: null, data: JSON.stringify(event) };
 }

@@ -40,8 +40,7 @@ export abstract class AuthSessions {
 }
 
 /** From packages/server: SessionVia (was auth/service.ts). The contract names it, so the type lives with the contract. */
-import type { SessionVia } from "@prismshadow/penguin-library-http/app-env";
-export type { SessionVia };
+export type SessionVia = "password" | "desktop" | "setup" | "remote" | "token";
 
 /** Auth: the mechanism AuthService implements. */
 @Interface()
@@ -53,7 +52,6 @@ export abstract class Auth {
   abstract redeemFirstLogin(given: string): string | null;
   abstract adminPasswordIsInitial(): boolean;
   abstract login(userId: string, password: string): Promise<{ user: UserInfo; token: string }>;
-  abstract loginDesktop(): { user: UserInfo; token: string };
   abstract issueRemoteSession(): { token: string; expiresAt: string; maxAgeSeconds: number };
   abstract changePassword(userId: string, oldPassword: string, newPassword: string): Promise<void>;
   abstract setInitialPassword(userId: string, newPassword: string): Promise<void>;

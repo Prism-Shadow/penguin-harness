@@ -16,7 +16,8 @@
  *   cannot re-point an enabled binding at an app enabled elsewhere, and a gone Session releases
  *   its app.
  * - Non-members get 404; members read but cannot write. POST /test probes draft values falling
- *   back to stored ones; /test-message needs a known chat. DELETE unbinds, and deleting the
+ *   back to stored ones, the stored secret only toward the saved domain; /test-message needs a
+ *   known chat. DELETE unbinds, and deleting the
  *   Session cascades the binding away.
  *
  * The bridge:
@@ -37,7 +38,11 @@
  *   is bounded per binding. An inbound file lands in the scratchpad as a path line under the
  *   same rules; a redelivered image or file is dropped before any download; a nameless file
  *   gets a placeholder name. Several files in one message attach in order, compose with text
- *   and an image, return with a withdrawn follow-up, and are refused whole past the total.
+ *   and an image, return with a withdrawn follow-up; the one crossing the total is left out and
+ *   named while the rest is sent, and a message none of whose files arrives starts nothing.
+ * - A rich-text post is one input (its words, then its pictures and files; a video in it named as
+ *   left out); a file and the note sent right after it are one input, never with someone else's
+ *   text in a group; one image failing costs only itself.
  * - An approval request sends the waiting notice. The files a reply mentions follow it
  *   (pictures as pictures, a file the run wrote, never an escape or a missing file), capped by
  *   count and size, and whatever does not go out is filed under the Project — never announced
@@ -73,7 +78,7 @@ import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { FeishuBindingResponse, FeishuTestResponse } from "../src/api/types.js";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import type { Projects } from "@prismshadow/penguin-library-project";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   INLINE_IMAGE_MAX_BYTES,
@@ -98,6 +103,7 @@ import {
   messagingInboundFilePermissionNotice,
   messagingInboundFileTooLargeNotice,
   messagingInboundFilesTooLargeNotice,
+  messagingPartsLeftOutNotice,
 } from "@prismshadow/penguin-library-messaging/bridge";
 import type { MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import type {
@@ -116,13 +122,7 @@ import {
 import { FILE_BYTES, FakeFeishuSdk, IMAGE_BYTES, oneChunk } from "./fixtures/feishu.js";
 import type { SentMedia } from "./fixtures/feishu.js";
 import { forwardingTo } from "./fixtures/forwarding.js";
-import {
-  fakeSession,
-  sessionRow,
-  uniqueSessionId,
-  insertSession,
-  scopedSessionRow,
-} from "./fixtures/session.js";
+import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp, TestAppOptions } from "./helpers.js";
 
@@ -255,7 +255,6 @@ describe("messaging binding routes and bridge", () => {
   const restartBridge = (runner: MessagingTaskRunner = t.deps.manager) =>
     new MessagingBridge({
       repo: t.deps.messagingRepo,
-      scopeNodes: t.deps.scopeNodes,
       sessions: t.deps.sessionsRepo,
       files: t.deps.workspaceFiles,
       root: t.root,
@@ -264,6 +263,7 @@ describe("messaging binding routes and bridge", () => {
       runner,
       connectors: [new FeishuConnector(fake)],
       errors: t.deps.errors,
+      inboundQuietMs: 0,
     });
 
   /** Points the case at `app`: its own Project and Session ids, SID adopted as an echoing Session. */
@@ -273,14 +273,14 @@ describe("messaging binding routes and bridge", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    wire(ProjectsRepo, { db: app.deps.db }).insert({
+    app.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),
     });
     SID = uniqueSessionId();
     SID2 = uniqueSessionId();
-    const row = scopedSessionRow(t.deps, SID, { projectId });
+    const row = sessionRow(SID, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
   };
@@ -310,7 +310,7 @@ describe("messaging binding routes and bridge", () => {
     for (const row of shared.deps.messagingRepo.listAll()) {
       shared.deps.messaging.unbindSession(row.sessionId);
     }
-    shared.deps.db.prepare("DELETE FROM scope_error_records").run();
+    shared.deps.db.prepare("DELETE FROM error_records").run();
   });
 
   it("GET reports unbound + disconnected before any PUT", async () => {
@@ -427,7 +427,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("enabling is the binding: two Sessions may save one app, only one may have it enabled", async () => {
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     // Saving the same app on a second Session is not a conflict at all — each keeps its own
     // stored config, and neither of them is connected by a save.
     expect((await api.put(BASE(SID), PUT_BODY)).status).toBe(200);
@@ -468,7 +468,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("a save cannot re-point an ENABLED binding at an app another Session has enabled", async () => {
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     // Two Sessions, each connected to its own app. Exclusivity holds so far.
     await bindEnabled(SID);
     await bindEnabled(SID2, { appId: "cli_app_second", appSecret: PUT_BODY.appSecret });
@@ -501,7 +501,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("an enabled binding whose Session is gone releases its app to the next enable", async () => {
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     await bindEnabled(SID);
     // Deleting a Project or an Agent removes its Sessions without sweeping their bindings,
     // so the row stays behind holding the app. Until boot reconciles it, the refusal it
@@ -565,6 +565,39 @@ describe("messaging binding routes and bridge", () => {
     // No stored binding and no draft appId: a plain 400.
     t.deps.messagingRepo.delete(SID, "feishu");
     expect((await api.post(`${BASE(SID)}/test`, {})).status).toBe(400);
+  });
+
+  it("POST /test sends the stored secret only to the saved domain", async () => {
+    await api.put(BASE(SID), PUT_BODY);
+    const suffix = SID.slice(-8);
+    const mate = await provisionUser(t.app, `prober_${suffix}`);
+    await api.post(`/api/projects/${projectId}/members`, { userId: `prober_${suffix}` });
+    const member = apiClient(t.app, mate.cookie);
+    const probes = fake.clients.length;
+
+    // Another host with no secret of the request's own: refused, and nothing is contacted.
+    const elsewhere = await member.post(`${BASE(SID)}/test`, {
+      baseDomain: "http://127.0.0.1:9",
+    });
+    expect(elsewhere.status).toBe(400);
+    expect(await elsewhere.json()).toMatchObject({ error: { code: "feishu_secret_required" } });
+    expect(fake.clients.length).toBe(probes);
+
+    // The saved domain, named or not, still tests the saved binding.
+    const named = await member.post(`${BASE(SID)}/test`, { baseDomain: "https://open.feishu.cn/" });
+    expect(((await named.json()) as FeishuTestResponse).ok).toBe(true);
+    expect(fake.clients.at(-1)?.creds.appSecret).toBe(PUT_BODY.appSecret);
+
+    // A draft that brings its own secret may name any domain.
+    const typed = await api.post(`${BASE(SID)}/test`, {
+      appSecret: "draft-secret",
+      baseDomain: "https://open.larksuite.com",
+    });
+    expect(((await typed.json()) as FeishuTestResponse).ok).toBe(true);
+    expect(fake.clients.at(-1)?.creds).toMatchObject({
+      appSecret: "draft-secret",
+      baseDomain: "https://open.larksuite.com",
+    });
   });
 
   it("POST /test-message: 404 unbound, 409 before a chat is known, sends after one", async () => {
@@ -653,7 +686,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("relays every completed assistant message on its own, as it completes, never joined", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     let release = () => {};
     const gate = new Promise<void>((r) => {
@@ -689,7 +722,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("in a group only the run's first message threads onto the inbound one", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, ["first", "second", "third"]));
     await bindEnabled(SID2, { ...PUT_BODY, appId: "cli_grouped" });
@@ -714,7 +747,7 @@ describe("messaging binding routes and bridge", () => {
     // A reply long enough to chunk, so the first chunk (which threads onto the inbound
     // message) and the rest (plain sends to the stored chat) can disagree at all.
     const long = `${"a".repeat(3000)}\n${"b".repeat(3000)}`;
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, echoFakeSession(SID2, [], long));
     await bindEnabled(SID2, { ...PUT_BODY, appId: "cli_snapshot" });
@@ -771,7 +804,7 @@ describe("messaging binding routes and bridge", () => {
    * between the two options has its own case below.
    */
   const bindReplying = async (text: string, put: Record<string, unknown>) => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, [text]));
     await bindEnabled(SID2, { ...PUT_BODY, renderMarkdown: false, ...put });
@@ -849,7 +882,7 @@ describe("messaging binding routes and bridge", () => {
     // The loss is recorded rather than swallowed (one row: the recorder dedupes a repeat of
     // the same code within its window).
     const errors = t.deps.db
-      .prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'")
+      .prepare("SELECT code FROM error_records WHERE source = 'messaging'")
       .all() as Array<{ code: string }>;
     expect(errors).toEqual([{ code: "messaging_send_failed" }]);
   });
@@ -868,7 +901,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("the approval notice waits behind the reply rather than landing between its lines", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     row2.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, replyThenApprovalFakeSession(SID2, SPOKEN));
@@ -969,7 +1002,7 @@ describe("messaging binding routes and bridge", () => {
 
   /** SID2 running one multi-message run, bound and connected. `gate` holds its LAST message. */
   const bindThinkingAloud = async (put: Record<string, unknown>, gate?: Promise<void>) => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, THINKING_ALOUD, gate));
     await bindEnabled(SID2, { ...PUT_BODY, ...put });
@@ -1036,7 +1069,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("with linePerMessage too, the final reply is the one split per line", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, ["a note held back", SPOKEN]));
     await bindEnabled(SID2, {
@@ -1061,7 +1094,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("the approval notice is not an assistant message: it arrives while the run is held", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     row2.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, replyThenApprovalFakeSession(SID2, "the answer"));
@@ -1135,7 +1168,7 @@ describe("messaging binding routes and bridge", () => {
     expect(fake.allSends()).toEqual([{ kind: "send", target: "oc_md_reject", text: RICH }]);
     // And it is a delivery, not a failure: nothing is recorded against the binding.
     expect(
-      t.deps.db.prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'").all(),
+      t.deps.db.prepare("SELECT code FROM error_records WHERE source = 'messaging'").all(),
     ).toEqual([]);
   });
 
@@ -1149,9 +1182,7 @@ describe("messaging binding routes and bridge", () => {
     await waitFor(
       () =>
         (
-          t.deps.db
-            .prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'")
-            .all() as {
+          t.deps.db.prepare("SELECT code FROM error_records WHERE source = 'messaging'").all() as {
             code: string;
           }[]
         ).length > 0,
@@ -1215,7 +1246,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("the streamed compaction summary is not a reply and never reaches the chat", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, compactingFakeSession(SID2));
     await bindEnabled(SID2, { ...PUT_BODY, appId: "cli_compactor" });
@@ -1591,8 +1622,132 @@ describe("messaging binding routes and bridge", () => {
     expect(path.basename(attachedFilePath(runs[0]![0])!)).toBe("file");
   });
 
+  // —— Mixed messages ————————————————————————————————————————————————————————
+  // Words, pictures and files sent together reach the Agent as ONE input, the shape the web
+  // composer submits — whether Feishu delivers them in one rich-text `post` or the client sends
+  // an attachment and its note a moment apart.
+
+  it("a rich-text post becomes one input: its words, then its pictures in order", async () => {
+    await bindEnabled(SID);
+    await fake.lastConnection().fire({
+      chatId: "oc_chat_1",
+      chatType: "p2p",
+      messageId: "om_post_1",
+      messageType: "post",
+      content: JSON.stringify({
+        title: "",
+        content: [
+          [
+            { tag: "text", text: "which chart is ", style: [] },
+            { tag: "text", text: "wrong", style: ["bold"] },
+            { tag: "text", text: "?", style: [] },
+          ],
+          [{ tag: "img", image_key: "img_a" }],
+          [{ tag: "a", text: "the brief", href: "https://example.com/brief" }],
+          [{ tag: "img", image_key: "img_b" }],
+        ],
+      }),
+    });
+    await waitFor(() => runs.length === 1);
+    expect(runs[0]!.map((p) => p.type)).toEqual(["text", "image_url", "image_url"]);
+    expect(runs[0]![0]!.text).toBe("which chart is wrong?\n[the brief](https://example.com/brief)");
+    // Both pictures are resources of the post's own message.
+    expect(fake.allImageFetches().map((f) => [f.messageId, f.fileKey])).toEqual([
+      ["om_post_1", "img_a"],
+      ["om_post_1", "img_b"],
+    ]);
+    await waitFor(() => fake.allSends().length > 0);
+    expect(fake.allTexts().map((s) => s.text)).toEqual(["Reply text"]);
+  });
+
+  it("a post's video stays behind and is named, while its words, picture and file are sent", async () => {
+    await bindEnabled(SID);
+    await fake.lastConnection().fire({
+      chatId: "oc_chat_1",
+      chatType: "p2p",
+      messageId: "om_post_2",
+      messageType: "post",
+      content: JSON.stringify({
+        title: "",
+        content: [
+          [{ tag: "text", text: "the numbers and the demo" }],
+          [{ tag: "img", image_key: "img_c" }],
+          [{ tag: "media", file_key: "file_v2_clip", image_key: "img_cover" }],
+        ],
+        files: [{ file_key: "file_v3_sheet", file_name: "q3.csv", is_folder: false }],
+      }),
+    });
+    await waitFor(() => runs.length === 1 && fake.allTexts().length > 0);
+    expect(runs[0]!.map((p) => p.type)).toEqual(["text", "image_url"]);
+    expect(runs[0]![0]!.text!.startsWith("the numbers and the demo\n\n[attached file: ")).toBe(
+      true,
+    );
+    expect(runs[0]![0]!.text).toContain("q3.csv");
+    expect(fake.allFileFetches().map((f) => f.fileKey)).toEqual(["file_v3_sheet"]);
+    // One line, naming the part that did not go: the chat is told, the rest is not held back.
+    const notice = fake.allTexts()[0]!.text;
+    expect(notice).toBe(messagingPartsLeftOutNotice([], ["video"]));
+    expect(notice).not.toContain("\n");
+  });
+
+  it("a file and the note sent right after it reach the Agent as one input", async () => {
+    // A quiet period far longer than the wait below: the run can only start in time because
+    // the note completed the message, never because the file's wait ran out.
+    await boot({ messagingInboundQuietMs: 10_000 });
+    await bindEnabled(SID);
+    await fake.lastConnection().fire({
+      chatId: "oc_chat_1",
+      chatType: "p2p",
+      messageId: "om_file_9",
+      messageType: "file",
+      content: JSON.stringify({ file_key: "file_v2_9", file_name: "q3.xlsx" }),
+    });
+    expect(runs).toHaveLength(0);
+    await fake.lastConnection().fire({
+      chatId: "oc_chat_1",
+      chatType: "p2p",
+      messageId: "om_note_9",
+      messageType: "text",
+      content: JSON.stringify({ text: "check the totals" }),
+    });
+    await waitFor(() => runs.length === 1);
+    expect(runs[0]).toHaveLength(1);
+    const text = runs[0]![0]!.text!;
+    expect(text.startsWith("check the totals\n\n[attached file: ")).toBe(true);
+    expect(text).toContain("q3.xlsx");
+    // Marked as finished with its newest part, once.
+    await waitFor(
+      () => t.deps.messagingRepo.find(SID, "feishu")?.lastInboundMessageId === "om_note_9",
+    );
+  });
+
+  it("in a group, someone else's text does not join the attachment waiting before it", async () => {
+    await boot({ messagingInboundQuietMs: 10_000 });
+    await bindEnabled(SID);
+    await fake.lastConnection().fire({
+      chatId: "oc_group_1",
+      chatType: "group",
+      messageId: "om_ada_file",
+      messageType: "file",
+      content: JSON.stringify({ file_key: "file_v2_ada", file_name: "ada.pdf" }),
+      senderId: "ou_ada",
+    });
+    await fake.lastConnection().fire({
+      chatId: "oc_group_1",
+      chatType: "group",
+      messageId: "om_bob_text",
+      messageType: "text",
+      content: JSON.stringify({ text: "lunch?" }),
+      senderId: "ou_bob",
+    });
+    await waitFor(() => runs.length === 1);
+    expect(runs[0]).toEqual([expect.objectContaining({ type: "text", text: "lunch?" })]);
+    // Ada's file is still waiting for words of her own, untouched.
+    expect(fake.allFileFetches()).toHaveLength(0);
+  });
+
   it("an approval_request sends the waiting-for-approval notice", async () => {
-    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
+    const row2 = sessionRow(SID2, { projectId });
     row2.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, parkingFakeSession(SID2));
@@ -1634,7 +1789,7 @@ describe("messaging binding routes and bridge", () => {
     });
     t.deps.messagingRepo.setEnabled(SID, "feishu", true);
     // A saved-but-disabled binding keeps its credentials and stays dark across restarts.
-    insertSession(t.deps, SID2, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     t.deps.messagingRepo.upsert({
       sessionId: SID2,
       channel: "feishu",
@@ -1788,7 +1943,7 @@ describe("messaging binding routes and bridge", () => {
     const live = t.deps.messaging.statusOf(SID, "feishu");
     expect(live.state).toBe("connected");
     expect(live.lastConnectionError).toBeUndefined();
-    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map((r) => r.code)).not.toContain(
+    expect(t.deps.errorsRepo.recent(projectId).map((r) => r.code)).not.toContain(
       "messaging_connect_failed",
     );
   });
@@ -1822,7 +1977,7 @@ describe("messaging binding routes and bridge", () => {
 
     // And the error record is attributed, which is what makes it reachable at all: the
     // project errors query serves unattributed records to admins only.
-    const recorded = t.deps.errorsRepo.recent(t.deps.scopeId(projectId));
+    const recorded = t.deps.errorsRepo.recent(projectId);
     expect(recorded.map((r) => r.code)).toContain("messaging_send_failed");
     // UNEXPECTED, even though the same refusal on the image download is expected: there the
     // chat is handed the scope names and the console link, here it is handed nothing — the
@@ -2069,7 +2224,7 @@ describe("messaging binding routes and bridge", () => {
     reply: string,
     appId: string,
   ): Promise<void> => {
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.workspace = workspace;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID2, runs, reply));
@@ -2083,23 +2238,21 @@ describe("messaging binding routes and bridge", () => {
    */
   const imageFetchErrors = (): string[] =>
     t.deps.db
-      .prepare(
-        "SELECT message FROM scope_error_records WHERE code = 'messaging_image_fetch_failed'",
-      )
+      .prepare("SELECT message FROM error_records WHERE code = 'messaging_image_fetch_failed'")
       .all()
       .map((r) => r.message as string);
 
   /** The same, for the file-download failures (a distinct code, so the two are separable). */
   const fileFetchErrors = (): string[] =>
     t.deps.db
-      .prepare("SELECT message FROM scope_error_records WHERE code = 'messaging_file_fetch_failed'")
+      .prepare("SELECT message FROM error_records WHERE code = 'messaging_file_fetch_failed'")
       .all()
       .map((r) => r.message as string);
 
   /** How the messaging failures recorded so far were classified, newest last (see error-kind.ts). */
   const messagingErrorKinds = (): Array<{ code: string; kind: string }> =>
     t.deps.db
-      .prepare("SELECT code, kind FROM scope_error_records WHERE source = 'messaging' ORDER BY id")
+      .prepare("SELECT code, kind FROM error_records WHERE source = 'messaging' ORDER BY id")
       .all() as Array<{ code: string; kind: string }>;
 
   /** One messaging error record in full, attribution included. */
@@ -2116,11 +2269,9 @@ describe("messaging binding routes and bridge", () => {
   const messagingErrorRecords = (): FiledError[] =>
     t.deps.db
       .prepare(
-        `SELECT e.code, e.kind, e.message, d.slug AS projectId, e.agent_id AS agentId,
-                e.session_id AS sessionId
-         FROM scope_error_records e
-         LEFT JOIN scope_dentries d ON d.target_id = e.scope_id AND d.kind = 'project'
-         WHERE e.source = 'messaging' ORDER BY e.id`,
+        `SELECT code, kind, message, project_id AS projectId, agent_id AS agentId,
+                session_id AS sessionId
+         FROM error_records WHERE source = 'messaging' ORDER BY id`,
       )
       .all() as FiledError[];
 
@@ -2549,7 +2700,7 @@ describe("messaging binding routes and bridge", () => {
     const ws = await makeWorkspace();
     await fs.writeFile(path.join(ws, "draft.md"), "wip");
     await fs.writeFile(path.join(ws, "final.md"), "done");
-    const row = scopedSessionRow(t.deps, SID2, { projectId });
+    const row = sessionRow(SID2, { projectId });
     row.workspace = ws;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(
@@ -2905,7 +3056,7 @@ describe("the session list's messaging mark", () => {
   });
   beforeEach(() => {
     SID = uniqueSessionId();
-    insertSession(t.deps, SID, { projectId });
+    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId }));
   });
 
   /** The Session's row as the development list serves it. */
@@ -2960,7 +3111,7 @@ describe("an inbound message whose Task cannot start", () => {
     });
     const { cookie } = await provisionUser(t.app, "birder");
     api = apiClient(t.app, cookie);
-    insertSession(t.deps, SID, { projectId: "birder-default_project" });
+    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId: "birder-default_project" }));
   });
   afterEach(async () => {
     await t.cleanup();
@@ -2987,9 +3138,9 @@ describe("an inbound message whose Task cannot start", () => {
     // Nothing was said in the chat — which is exactly why the status has to say it.
     expect(fake.allSends()).toHaveLength(0);
     // Filed under the Project, so the errors table can serve it to an ordinary member.
-    expect(
-      t.deps.errorsRepo.recent(t.deps.scopeId("birder-default_project")).map((r) => r.code),
-    ).toContain("messaging_inbound_failed");
+    expect(t.deps.errorsRepo.recent("birder-default_project").map((r) => r.code)).toContain(
+      "messaging_inbound_failed",
+    );
   });
 });
 
@@ -3014,7 +3165,7 @@ describe("a redelivered inbound message", () => {
     const { cookie } = await provisionUser(t.app, "birder");
     api = apiClient(t.app, cookie);
     runs = [];
-    const row = scopedSessionRow(t.deps, SID, { projectId: "birder-default_project" });
+    const row = sessionRow(SID, { projectId: "birder-default_project" });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
     expect((await api.put(BASE(SID), PUT_BODY)).status).toBe(200);
@@ -3056,15 +3207,13 @@ describe("a redelivered inbound message", () => {
  * The bridge's own loop over a message's file list, driven by a connector that hands it
  * exactly the message a test constructs.
  *
- * It is a fake at the bridge's seam rather than at a wire, deliberately and narrowly:
- * neither channel here delivers two files in ONE message — a Feishu `file` message carries
- * one `file_key`, and a Telegram media group arrives as one update per document — while the
- * seam carries a LIST, because the image seam does and a batching channel is the obvious
- * next one. What no wire can produce is therefore what this drives: the order several
- * attachments reach the Agent in, how they compose with a caption and an image, the
- * per-message byte budget spent across them, and what a message whose files were written
- * hands back when the follow-up it queued as is withdrawn again. Everything a real wire CAN
- * produce is tested against the real wire, in the two channel suites.
+ * It is a fake at the bridge's seam rather than at a wire, deliberately and narrowly: what it
+ * drives is the bridge's own arithmetic over a list, which a wire reaches only through a
+ * channel's whole fixture — the order several attachments reach the Agent in, how they compose
+ * with a caption and an image, the per-message byte budget spent across them, and what a
+ * message whose files were written hands back when the follow-up it queued as is withdrawn
+ * again. Everything a real wire produces is tested against the real wire, in the channel
+ * suites.
  */
 describe("a message carrying several files", () => {
   let t: TestApp;
@@ -3157,7 +3306,7 @@ describe("a message carrying several files", () => {
     release = null;
     runs = [];
     SID = uniqueSessionId();
-    const row = scopedSessionRow(t.deps, SID, { projectId: "birder-default_project" });
+    const row = sessionRow(SID, { projectId: "birder-default_project" });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, heldEchoSession());
     expect((await api.put(BASE(SID), PUT_BODY)).status).toBe(200);
@@ -3167,7 +3316,6 @@ describe("a message carrying several files", () => {
     t.deps.messaging.stop();
     bridge = new MessagingBridge({
       repo: t.deps.messagingRepo,
-      scopeNodes: t.deps.scopeNodes,
       sessions: t.deps.sessionsRepo,
       files: t.deps.workspaceFiles,
       root: t.root,
@@ -3176,6 +3324,7 @@ describe("a message carrying several files", () => {
       runner: t.deps.manager,
       connectors: [connector],
       errors: t.deps.errors,
+      inboundQuietMs: 0,
     });
     await bridge.start();
   });
@@ -3188,6 +3337,9 @@ describe("a message carrying several files", () => {
 
   /** The one text part of a run's input (the path lines ride it). */
   const textOf = (run: InputPayload[]): string => run.find((p) => p.type === "text")!.text!;
+
+  /** What the scripted client sent besides the relayed reply: the notices alone. */
+  const noticesSent = (): string[] => notices.filter((n) => n !== "Reply text");
 
   it("attaches every file of one message, in the order they were sent", async () => {
     await fire({
@@ -3231,6 +3383,25 @@ describe("a message carrying several files", () => {
     expect(runs[0]![1]!.image_url).toBe(`data:image/png;base64,${IMAGE_BYTES.toString("base64")}`);
   });
 
+  it("one image that fails to download costs only itself: the rest is sent, that image named", async () => {
+    const failing: MessagingInboundImage = {
+      fetch: () => Promise.reject(new Error("resource expired (code 234003)")),
+    };
+    await fire({
+      messageId: "om_two_images",
+      text: "before and after",
+      images: [imageOf(IMAGE_BYTES), failing],
+    });
+    await waitFor(() => runs.length === 1 && noticesSent().length === 1);
+    expect(runs[0]!.map((p) => p.type)).toEqual(["text", "image_url"]);
+    // Which one, and the channel's own reason, so the person resends just that picture.
+    expect(noticesSent()[0]).toContain("image 2");
+    expect(noticesSent()[0]).toContain("resource expired (code 234003)");
+    expect(t.deps.errorsRepo.recent("birder-default_project").map((r) => r.code)).toContain(
+      "messaging_image_fetch_failed",
+    );
+  });
+
   it("hands a queued message's files back when the follow-up is withdrawn", async () => {
     // A file that arrives while the Session is busy is written before its Task is queued, so
     // the queued entry is the only thing that knows where the bytes landed. Withdrawing it in
@@ -3263,24 +3434,44 @@ describe("a message carrying several files", () => {
     expect(await fs.readdir(dir)).toEqual([]);
   });
 
-  it("refuses a batch that adds up past the per-message total, naming no file", async () => {
+  it("leaves out the file that crosses the per-message total, names it, and sends the rest", async () => {
     await fire({
       messageId: "om_overrun",
+      text: "both reports",
       files: [
         fileOf("big.bin", Buffer.alloc(35, 0x41)),
         fileOf("also-big.bin", Buffer.alloc(35, 0x42)),
       ],
     });
-    await waitFor(() => notices.length > 0);
-    // The second file crosses what is left of the message's budget, so the batch is
-    // refused as a batch: no single file is at fault, and naming one would send the sender
-    // to shrink a file that was never too big.
-    expect(notices).toEqual([messagingInboundFilesTooLargeNotice(LIMITS.totalBytes)]);
-    expect(notices[0]).not.toContain("also-big.bin");
-    // Refused at the byte that crossed, under the remaining budget rather than the
-    // per-file cap — the transfer is never completed and measured afterwards.
+    await waitFor(() => runs.length === 1 && noticesSent().length === 1);
+    // Refused at the byte that crossed, under the remaining budget rather than the per-file
+    // cap — the transfer is never completed and measured afterwards.
     expect(caps).toEqual([40, 25]);
-    // All-or-nothing: the file that did arrive starts no Task and leaves nothing behind.
+    // The file that fit reaches the Agent with the words; the one that did not stays out of
+    // the input entirely.
+    const lines = textOf(runs[0]!).split("\n");
+    expect(lines[0]).toBe("both reports");
+    const attached = lines.flatMap((line) => {
+      const p = matchAttachedFileLine(line);
+      return p === null ? [] : [path.basename(p)];
+    });
+    expect(attached).toEqual(["big.bin"]);
+    // The chat hears which part stayed behind, and why: the total, not that file's own size.
+    const [notice] = noticesSent();
+    expect(notice).toContain('"also-big.bin"');
+    expect(notice).toContain("one message may carry");
+    expect(notice).not.toContain('"big.bin"');
+  });
+
+  it("a message none of whose files arrives starts nothing and leaves nothing behind", async () => {
+    await fire({
+      messageId: "om_all_lost",
+      text: "what is in this?",
+      files: [fileOf("huge.bin", Buffer.alloc(45, 0x41))],
+    });
+    await waitFor(() => notices.length > 0);
+    // Words about an attachment the Agent never received are not run on their own.
+    expect(notices).toEqual([messagingInboundFileTooLargeNotice("huge.bin", LIMITS.maxBytes)]);
     expect(runs).toHaveLength(0);
     const dir = path.join(scratchpadDir(t.root, "birder-default_project", "default_agent"), SID);
     await expect(fs.readdir(dir)).rejects.toThrow();

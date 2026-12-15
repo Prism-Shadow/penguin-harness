@@ -167,10 +167,15 @@ export interface LinkRow {
  * `ChatModule.linkActions`, code half: the row a contributor offers for a web link in the stream,
  * or null when it offers none right now; `subscribe` is the feed of that answer's changes.
  * Contributed rows come before the Web App's own (open outside the app, copy the address).
+ *
+ * `open`, when given, is asked about a plain click on a web link in the stream (contributors in
+ * `order`): true means it opened the link its own way and the app opens nothing; false leaves the
+ * click to the next one, and in the end to the link's own new tab.
  */
 export interface LinkAction {
   row(href: string): LinkRow | null;
   subscribe(listener: () => void): () => void;
+  open?(href: string): boolean;
 }
 
 // ------------------------------------------------------------------ SessionsModule

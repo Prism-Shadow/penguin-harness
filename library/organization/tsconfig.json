@@ -17,7 +17,6 @@
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent/avatar-file": ["../agent/src/avatar-file.ts"],
       "@prismshadow/penguin-library-agent/ids": ["../agent/src/ids.ts"],
-      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-agent/types": ["../agent/src/types.ts"],
       "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/middleware": ["../auth/src/middleware.ts"],
@@ -34,6 +33,8 @@
       "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/remove-tree": ["../http/src/remove-tree.ts"],
+      "@prismshadow/penguin-library-http/skipped-paths": ["../http/src/skipped-paths.ts"],
       "@prismshadow/penguin-library-http/skill-import-limits": [
         "../http/src/skill-import-limits.ts"
       ],
@@ -44,6 +45,7 @@
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
       "@prismshadow/penguin-library-plugin/mechanisms": ["../plugin/src/mechanisms.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/cli": ["../session/src/cli/index.ts"],
       "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],

@@ -97,7 +97,6 @@ describe("the scan routes a contributed flow gets", () => {
   let owner: TestUser;
   let messagingRepo: ReturnType<typeof makeStores>["messagingRepo"];
   let sessionsRepo: ReturnType<typeof makeStores>["sessionsRepo"];
-  let insertSession: ReturnType<typeof makeStores>["insertSession"];
   let closeStores: (() => void) | null = null;
 
   const post = (path: string, body: unknown = {}) =>
@@ -117,14 +116,13 @@ describe("the scan routes a contributed flow gets", () => {
     closeStores = stores.close;
     messagingRepo = stores.messagingRepo;
     sessionsRepo = stores.sessionsRepo;
-    insertSession = stores.insertSession;
     seedUser(stores.db, "birder");
     stores.projects.insert({
       projectId: PROJECT,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),
     });
-    stores.insertSession(SID, { projectId: PROJECT });
+    sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
     const identities = new TestIdentities();
     owner = identities.add("birder");
     telegram = new ToyFlowWithCode();
@@ -144,7 +142,6 @@ describe("the scan routes a contributed flow gets", () => {
         messaging: stubBridge(),
         messagingRepo,
         access: stores.access,
-        scopeNodes: stores.scopeNodes,
         sessionsRepo,
         scanFlows,
       }),
@@ -202,7 +199,7 @@ describe("the scan routes a contributed flow gets", () => {
     expect(await progress.json()).toEqual({ status: "scanned" });
 
     // Another Session's task, through that Session's own path, is as unknown as a made-up one.
-    insertSession(SID2, { projectId: PROJECT });
+    sessionsRepo.insert(sessionRow(SID2, { projectId: PROJECT }));
     for (const res of [
       await post(`${scanPath("telegram", SID2)}/poll`, { taskId }),
       await post(`${scanPath("telegram")}/poll`, { taskId: "made-up" }),

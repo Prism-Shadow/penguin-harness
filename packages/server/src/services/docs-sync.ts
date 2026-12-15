@@ -17,6 +17,7 @@ export {
   collectActivePlugins,
   createDocsSync,
   DocsSync,
+  docsSyncSettled,
   pluginSlugOf,
   resolveContributedPluginDocs,
   resolveDocsBundleDir,

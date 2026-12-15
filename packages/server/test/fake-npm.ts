@@ -4,8 +4,10 @@
  * prefix's package.json; a name or link resolves to the package a test registered for it, a
  * tarball to the package a test registered under its file name, and anything else fails the way
  * npm does — a name the registry does not have as npm's "unavailable" (E404), every name as
- * "unreachable" while the test says the registry does not answer. The registry check before a
- * name installs answers the same way, and is recorded apart from the installs.
+ * "unreachable" while the test says the registry does not answer, and a link a test put in
+ * `unreachable` as "unreachable" too, naming no registry — npm fetched the link's own address. The
+ * registry check before a name installs answers the same way, and is recorded apart from the
+ * installs.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -35,8 +37,17 @@ export function fakeNpm() {
    * neither — a failure npm gives no reason for.
    */
   const registry = { down: false, says404: false };
+  /** Links whose address does not answer: npm cannot fetch them. */
+  const unreachable = new Set<string>();
   /** How npm fails a name or link the registry cannot serve right now; null when it can. */
   const refusal = (source: string): PluginInstallError | null => {
+    if (unreachable.has(source)) {
+      const err = new PluginInstallError(
+        `npm error code ETIMEDOUT\nnpm error network request to ${source} failed`,
+      );
+      err.reason = "unreachable";
+      return err;
+    }
     if (registry.down && !source.includes(":")) {
       const err = new PluginInstallError(
         "npm error code ETIMEDOUT\nnpm error network request to https://registry.npmjs.org failed",
@@ -79,6 +90,7 @@ export function fakeNpm() {
     links,
     tarballs,
     registry,
+    unreachable,
     check: async (_root: string, spec: string) => {
       checks.push(spec);
       const err = refusal(spec);

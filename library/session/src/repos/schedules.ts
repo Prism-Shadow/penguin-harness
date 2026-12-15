@@ -1,10 +1,18 @@
-/** Scope-native schedule runtime state repo backed by scope_schedule_state (WITHOUT ROWID, STRICT). */
+/**
+ * Repo for schedule runtime state: intent and state are separate — the file is
+ * declarative intent, this table only records runtime state such as
+ * "fired before / last fired / missed / disabled" plus the creator.
+ *
+ * Identity rule: a change to `start_at` is treated as a new task instance
+ * (registerOrSync resets the trigger state); a change to the file content fingerprint
+ * only clears the disabled flag (the file becomes effective again after reconciliation).
+ */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { Schedules } from "../session.js";
 
 export interface ScheduleStateRow {
-  scopeId: number;
+  projectId: string;
   agentId: string;
   name: string;
   creatorUserId: string | null;
@@ -19,7 +27,7 @@ export interface ScheduleStateRow {
 
 function mapRow(r: Record<string, unknown>): ScheduleStateRow {
   return {
-    scopeId: Number(r.scope_id),
+    projectId: r.project_id as string,
     agentId: r.agent_id as string,
     name: r.name as string,
     creatorUserId: (r.creator_user_id as string | null) ?? null,
@@ -37,44 +45,59 @@ function mapRow(r: Record<string, unknown>): ScheduleStateRow {
 export class SchedulesRepo implements Schedules {
   @Use() private readonly db!: Db;
 
-  find(scopeId: number, agentId: string, name: string): ScheduleStateRow | null {
+  find(projectId: string, agentId: string, name: string): ScheduleStateRow | null {
     const r = this.db
-      .prepare(
-        "SELECT * FROM scope_schedule_state WHERE scope_id = ? AND agent_id = ? AND name = ?",
-      )
-      .get(scopeId, agentId, name);
+      .prepare("SELECT * FROM schedule_state WHERE project_id = ? AND agent_id = ? AND name = ?")
+      .get(projectId, agentId, name);
     return r ? mapRow(r as Record<string, unknown>) : null;
   }
 
-  listByAgent(scopeId: number, agentId: string): ScheduleStateRow[] {
+  listByAgent(projectId: string, agentId: string): ScheduleStateRow[] {
     const rows = this.db
-      .prepare(
-        "SELECT * FROM scope_schedule_state WHERE scope_id = ? AND agent_id = ? ORDER BY name",
-      )
-      .all(scopeId, agentId);
+      .prepare("SELECT * FROM schedule_state WHERE project_id = ? AND agent_id = ? ORDER BY name")
+      .all(projectId, agentId);
     return rows.map((r) => mapRow(r as Record<string, unknown>));
   }
 
+  /**
+   * Register or sync a task's runtime state, returning the synced row plus a `fresh`
+   * flag:
+   * - Insert if it doesn't exist;
+   * - A change to `start_at` resets the trigger state (a new task instance);
+   * - Otherwise, a change to the file fingerprint only clears the disabled flag.
+   *
+   * The creator is who vouches for the file as it stands — the person whose runs it drives
+   * (the scheduler's `driver`). It is written on insert and on every change: the schedules
+   * route passes the person who saved it with their own sign-in (null for the local API token)
+   * and `attested`, which writes it even when nothing changed; reconciliation of a file found on
+   * disk — written or edited by an Agent, or by hand — passes null, so a schedule nobody signed
+   * for has no creator, and editing one a person saved takes theirs away.
+   * `fresh` = this call was an insert or reset — the scheduler only establishes its
+   * "missed, don't backfill" baseline at this moment; afterward, last_slot being NULL
+   * only means "no scheduled time has been consumed yet", and it must fire normally once
+   * reached.
+   */
   registerOrSync(args: {
-    scopeId: number;
+    projectId: string;
     agentId: string;
     name: string;
     startAtMs: number;
     defHash: string;
     creatorUserId: string | null;
+    /** A person's save through the schedules route: the creator is written even when nothing changed. */
     attested?: boolean;
   }): { row: ScheduleStateRow; fresh: boolean } {
-    const existing = this.find(args.scopeId, args.agentId, args.name);
+    const existing = this.find(args.projectId, args.agentId, args.name);
     let fresh = false;
     if (!existing) {
       this.db
         .prepare(
-          `INSERT INTO scope_schedule_state
-             (scope_id, agent_id, name, creator_user_id, start_at_ms, def_hash)
+          `INSERT INTO schedule_state
+             (project_id, agent_id, name, creator_user_id, start_at_ms, def_hash)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
         .run(
-          args.scopeId,
+          args.projectId,
           args.agentId,
           args.name,
           args.creatorUserId,
@@ -85,16 +108,16 @@ export class SchedulesRepo implements Schedules {
     } else if (existing.startAtMs !== args.startAtMs) {
       this.db
         .prepare(
-          `UPDATE scope_schedule_state
+          `UPDATE schedule_state
              SET start_at_ms = ?, def_hash = ?, last_slot_ms = NULL, last_fired_at = NULL,
                  fired_once = 0, missed = 0, invalid_reason = NULL, creator_user_id = ?
-           WHERE scope_id = ? AND agent_id = ? AND name = ?`,
+           WHERE project_id = ? AND agent_id = ? AND name = ?`,
         )
         .run(
           args.startAtMs,
           args.defHash,
           args.creatorUserId,
-          args.scopeId,
+          args.projectId,
           args.agentId,
           args.name,
         );
@@ -102,34 +125,36 @@ export class SchedulesRepo implements Schedules {
     } else if (existing.defHash !== args.defHash) {
       this.db
         .prepare(
-          `UPDATE scope_schedule_state SET def_hash = ?, invalid_reason = NULL, creator_user_id = ?
-           WHERE scope_id = ? AND agent_id = ? AND name = ?`,
+          `UPDATE schedule_state SET def_hash = ?, invalid_reason = NULL, creator_user_id = ?
+           WHERE project_id = ? AND agent_id = ? AND name = ?`,
         )
-        .run(args.defHash, args.creatorUserId, args.scopeId, args.agentId, args.name);
+        .run(args.defHash, args.creatorUserId, args.projectId, args.agentId, args.name);
     } else if (args.attested === true && existing.creatorUserId !== args.creatorUserId) {
       this.db
         .prepare(
-          `UPDATE scope_schedule_state SET creator_user_id = ?
-           WHERE scope_id = ? AND agent_id = ? AND name = ?`,
+          `UPDATE schedule_state SET creator_user_id = ?
+           WHERE project_id = ? AND agent_id = ? AND name = ?`,
         )
-        .run(args.creatorUserId, args.scopeId, args.agentId, args.name);
+        .run(args.creatorUserId, args.projectId, args.agentId, args.name);
     }
-    const row = this.find(args.scopeId, args.agentId, args.name);
-    if (!row) throw new Error("Failed to read back scope_schedule_state after registration");
+    const row = this.find(args.projectId, args.agentId, args.name);
+    if (!row) throw new Error("Failed to read back schedule_state after registration");
     return { row, fresh };
   }
 
-  markSlot(scopeId: number, agentId: string, name: string, slotMs: number): void {
+  /** Advance the consumed scheduled time (advances whether triggered or skipped; restarts don't re-trigger). */
+  markSlot(projectId: string, agentId: string, name: string, slotMs: number): void {
     this.db
       .prepare(
-        `UPDATE scope_schedule_state SET last_slot_ms = ?
-         WHERE scope_id = ? AND agent_id = ? AND name = ?`,
+        `UPDATE schedule_state SET last_slot_ms = ?
+         WHERE project_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(slotMs, scopeId, agentId, name);
+      .run(slotMs, projectId, agentId, name);
   }
 
+  /** Record an actual send (also sets fired_once for a one-shot task). */
   markFired(
-    scopeId: number,
+    projectId: string,
     agentId: string,
     name: string,
     firedAt: string,
@@ -137,53 +162,60 @@ export class SchedulesRepo implements Schedules {
   ): void {
     this.db
       .prepare(
-        `UPDATE scope_schedule_state SET last_fired_at = ?, fired_once = CASE WHEN ? THEN 1 ELSE fired_once END
-         WHERE scope_id = ? AND agent_id = ? AND name = ?`,
+        `UPDATE schedule_state SET last_fired_at = ?, fired_once = CASE WHEN ? THEN 1 ELSE fired_once END
+         WHERE project_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(firedAt, oneShot ? 1 : 0, scopeId, agentId, name);
+      .run(firedAt, oneShot ? 1 : 0, projectId, agentId, name);
   }
 
-  markMissed(scopeId: number, agentId: string, name: string): void {
+  /** Missed marker for a one-shot task (the scheduled time had already passed at startup/registration reconciliation; missed means not backfilled). */
+  markMissed(projectId: string, agentId: string, name: string): void {
     this.db
       .prepare(
-        `UPDATE scope_schedule_state SET missed = 1
-         WHERE scope_id = ? AND agent_id = ? AND name = ?`,
+        `UPDATE schedule_state SET missed = 1
+         WHERE project_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(scopeId, agentId, name);
+      .run(projectId, agentId, name);
   }
 
-  markInvalid(scopeId: number, agentId: string, name: string, reason: string): void {
+  /** Mark as disabled (e.g. the bound Session was deleted); cleared via registerOrSync after the file is modified. */
+  markInvalid(projectId: string, agentId: string, name: string, reason: string): void {
     this.db
       .prepare(
-        `UPDATE scope_schedule_state SET invalid_reason = ?
-         WHERE scope_id = ? AND agent_id = ? AND name = ?`,
+        `UPDATE schedule_state SET invalid_reason = ?
+         WHERE project_id = ? AND agent_id = ? AND name = ?`,
       )
-      .run(reason, scopeId, agentId, name);
+      .run(reason, projectId, agentId, name);
   }
 
-  delete(scopeId: number, agentId: string, name: string): void {
+  /** Deleting the file removes the task: clears its runtime state. */
+  delete(projectId: string, agentId: string, name: string): void {
     this.db
-      .prepare("DELETE FROM scope_schedule_state WHERE scope_id = ? AND agent_id = ? AND name = ?")
-      .run(scopeId, agentId, name);
+      .prepare("DELETE FROM schedule_state WHERE project_id = ? AND agent_id = ? AND name = ?")
+      .run(projectId, agentId, name);
   }
 
-  deleteMissing(scopeId: number, agentId: string, presentNames: string[]): string[] {
-    const existing = this.listByAgent(scopeId, agentId).map((r) => r.name);
-    const keep = new Set(presentNames);
-    const removed = existing.filter((n) => !keep.has(n));
-    for (const n of removed) this.delete(scopeId, agentId, n);
+  /** Reconciliation cleanup: deletes state rows under this Agent that aren't in the current file list, returning the removed names. */
+  deleteMissing(projectId: string, agentId: string, presentNames: string[]): string[] {
+    const rows = this.listByAgent(projectId, agentId);
+    const present = new Set(presentNames);
+    const removed: string[] = [];
+    for (const row of rows) {
+      if (!present.has(row.name)) {
+        this.delete(projectId, agentId, row.name);
+        removed.push(row.name);
+      }
+    }
     return removed;
   }
 
-  deleteByAgent(scopeId: number, agentId: string): void {
+  deleteByAgent(projectId: string, agentId: string): void {
     this.db
-      .prepare("DELETE FROM scope_schedule_state WHERE scope_id = ? AND agent_id = ?")
-      .run(scopeId, agentId);
+      .prepare("DELETE FROM schedule_state WHERE project_id = ? AND agent_id = ?")
+      .run(projectId, agentId);
   }
 
-  deleteByScopeIds(scopeIds: readonly number[]): void {
-    if (scopeIds.length === 0) return;
-    const ph = scopeIds.map(() => "?").join(", ");
-    this.db.prepare(`DELETE FROM scope_schedule_state WHERE scope_id IN (${ph})`).run(...scopeIds);
+  deleteByProject(projectId: string): void {
+    this.db.prepare("DELETE FROM schedule_state WHERE project_id = ?").run(projectId);
   }
 }

@@ -4,17 +4,18 @@
  *
  * - A tile is the app's icon and name only; its hint names the whole title and the Agent. The
  *   tiles keep the server's order until the viewer arranges them.
+ * - A workbench we ship wears its own artwork on the app tile, keyed by the plugin that installed
+ *   it; any other app without a monochrome icon wears the default app icon on the default tile.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
  *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
- * - Minimize (or Back) returns to the grid and the app keeps running: its frame stays mounted, out
- *   of sight and reach, and its tile says it is running; a click on that tile brings back the
+ * - Back returns to the grid and the app keeps running: its frame stays mounted, out of sight and
+ *   reach, and its tile says it is running; a click on that tile brings back the
  *   same frame rather than a new one. Close ends the app: its frame is gone and its tile plain,
  *   and opening it again starts a new frame. A folder holding a running app says how many run.
  * - Several apps run at once, and a running app outlives a visit to another page; switching
  *   Project ends the apps of the Project left.
  * - A surface outside the App Center lists the running apps, each saying whether its window is in
- *   front, and brings one back from another page: the same frame, and its minimize returns to
- *   that page.
+ *   front, and brings one back from another page: the same frame, and Back returns to that page.
  * - A building tile does not open, by click or by its menu, and turns live by itself when the
  *   server says the workbench loaded; the news that a load started turns a tile to building.
  * - A failed tile still opens, and its menu shows the recorded error, which offers its report and
@@ -37,7 +38,13 @@
 import { act, createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { closeReport, reportStore } from "@prismshadow/penguin-ui";
+import {
+  DEFAULT_APP_ART,
+  DEFAULT_APP_HUE,
+  appArtOf,
+  closeReport,
+  reportStore,
+} from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
@@ -108,11 +115,17 @@ function RunningList() {
 
 async function open(
   workbenches: WorkbenchInfo[],
-  options: { layout?: AppCenterLayout; building?: string[]; otherProject?: boolean } = {},
+  options: {
+    layout?: AppCenterLayout;
+    building?: string[];
+    otherProject?: boolean;
+    receipts?: Array<{ name: string; plugin: string; version: string }>;
+  } = {},
 ) {
   setActiveStrings(en);
   const server = agentServer(undefined, {
     workbenches,
+    ...(options.receipts !== undefined ? { parts: { receipts: options.receipts } } : {}),
     ...(options.layout !== undefined ? { appCenterLayout: options.layout } : {}),
     ...(options.otherProject === true ? { otherProject: true } : {}),
   });
@@ -139,6 +152,9 @@ async function open(
   );
   return { server, router };
 }
+
+/** Leaves the window in front the way a user does: Back, to the view it was opened over. */
+const back = (router: { navigate(to: number): unknown }) => run(() => router.navigate(-1));
 
 /** Settles, letting real time pass too (the page gathers workbench news for a moment). */
 async function until(ready: () => boolean): Promise<void> {
@@ -308,13 +324,13 @@ it("opens an app windowed over the grid, and its close returns to the grid", asy
   expect(document.activeElement).toBe(tileButton(key("board")));
 });
 
-it("minimizes an app to its tile, still running, and its tile brings back the same window", async () => {
+it("leaves an app for its tile with Back, still running, and its tile brings back the same window", async () => {
   const { router } = await open([workbench("board"), workbench("notes")]);
   await click(tileButton(key("board")));
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board")!;
 
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   expect(whereIs(router)).toBe("/apps");
   expect(reachable(grid()!)).toBe(true);
   // The app keeps running: its frame is the same element, mounted but out of sight and reach.
@@ -333,8 +349,8 @@ it("minimizes an app to its tile, still running, and its tile brings back the sa
   expect(reachable(grid()!)).toBe(false);
   expect(document.querySelectorAll("iframe")).toHaveLength(1);
 
-  // Back leaves the window the way minimize does.
-  await run(() => router.navigate(-1));
+  // Back leaves the window again, the app still running.
+  await back(router);
   expect(whereIs(router)).toBe("/apps");
   expect(frame.isConnected).toBe(true);
   expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
@@ -362,11 +378,11 @@ it("keeps several apps running at once, and through a visit to another page", as
   await click(tileButton(key("board")));
   await until(() => frameOf("Board") !== null);
   const board = frameOf("Board")!;
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   await click(tileButton(key("notes")));
   await until(() => frameOf("Notes") !== null);
   const notes = frameOf("Notes")!;
-  await pageAction("Notes", en.appCenter.windowMinimize);
+  await back(router);
   expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
   expect(tileNamed("notes")).toBe(en.appCenter.tileName("Notes", "Helper", en.appCenter.running));
 
@@ -391,20 +407,42 @@ it("lists the running apps outside the App Center and brings one back over the p
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board")!;
   expect(listed()).toEqual(["Board (in front)"]);
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   await click([...document.querySelectorAll("a")].find((a) => a.textContent === "Sidebar chat")!);
   expect(listed()).toEqual(["Board"]);
 
-  await click(button("Board"));
+  // The running-apps list's own row: the sidebar's app row carries the same name.
+  await click(
+    [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="Running apps"] button')].find(
+      (b) => b.textContent === "Board",
+    )!,
+  );
   expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
   expect(frameOf("Board")).toBe(frame);
   expect(reachable(frame)).toBe(true);
   expect(listed()).toEqual(["Board (in front)"]);
 
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   expect(whereIs(router)).toBe("/chat");
   expect(frame.isConnected).toBe(true);
   expect(listed()).toEqual(["Board"]);
+});
+
+it("draws a workbench we ship with its own artwork, and any other app with the default app icon on the default tile", async () => {
+  await open([workbench("slides"), workbench("notes")], {
+    receipts: [
+      { name: "slides", plugin: "use-bento-slides", version: "1.0.0" },
+      { name: "notes", plugin: "use-bento-slides", version: "1.0.0" },
+    ],
+  });
+  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>("[data-app-tile]")!;
+  const drawn = (el: Element) =>
+    [...el.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
+  const layers = (art: { layers: readonly { d: string }[] }) => art.layers.map((l) => l.d);
+  expect(drawn(tile("slides"))).toEqual(layers(appArtOf("use-bento-slides/slides")!));
+  expect(drawn(tile("notes"))).toEqual(layers(DEFAULT_APP_ART));
+  expect(tile("notes").dataset.appHue).toBe(DEFAULT_APP_HUE);
+  expect(tile("notes").textContent).toBe("");
 });
 
 it("says how many apps of a folder are running, on the folder's tile", async () => {
@@ -412,25 +450,25 @@ it("says how many apps of a folder are running, on the folder's tile", async () 
     v: 1,
     items: [{ type: "folder", id: "fwork", name: "Work", apps: [key("board"), key("notes")] }],
   };
-  await open([workbench("board"), workbench("notes")], { layout });
+  const { router } = await open([workbench("board"), workbench("notes")], { layout });
   expect(folderButton("Work").getAttribute("aria-label")).toBe(
     en.appCenter.folderName("Work", 2, 0),
   );
   await click(folderButton("Work"));
   await click(tileButton(key("board")));
   await until(() => frameOf("Board") !== null);
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   expect(folderButton("Work").getAttribute("aria-label")).toBe(
     en.appCenter.folderName("Work", 2, 1),
   );
 });
 
 it("ends the apps of a Project when the viewer switches to another", async () => {
-  await open([workbench("board")], { otherProject: true });
+  const { router } = await open([workbench("board")], { otherProject: true });
   await click(tileButton(key("board")));
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board")!;
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   expect(frame.isConnected).toBe(true);
 
   await click(button("Switch Project"));

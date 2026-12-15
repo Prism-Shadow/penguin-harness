@@ -106,7 +106,6 @@
       "@prismshadow/penguin-library-auth/me-routes": ["../../library/auth/src/me-routes.ts"],
       "@prismshadow/penguin-library-auth/middleware": ["../../library/auth/src/middleware.ts"],
       "@prismshadow/penguin-library-auth/password": ["../../library/auth/src/password.ts"],
-      "@prismshadow/penguin-library-auth/ports": ["../../library/auth/src/ports.ts"],
       "@prismshadow/penguin-library-auth/repos": ["../../library/auth/src/repos/index.ts"],
       "@prismshadow/penguin-library-auth/repos/auth-sessions": [
         "../../library/auth/src/repos/auth-sessions.ts"
@@ -188,6 +187,10 @@
       "@prismshadow/penguin-library-http/media-type": ["../../library/http/src/media-type.ts"],
       "@prismshadow/penguin-library-http/observability-ports": [
         "../../library/http/src/observability-ports.ts"
+      ],
+      "@prismshadow/penguin-library-http/remove-tree": ["../../library/http/src/remove-tree.ts"],
+      "@prismshadow/penguin-library-http/skipped-paths": [
+        "../../library/http/src/skipped-paths.ts"
       ],
       "@prismshadow/penguin-library-http/page-csp": ["../../library/http/src/page-csp.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["../../library/http/src/plugin-ports.ts"],
@@ -683,9 +686,6 @@
       ],
       "@prismshadow/penguin-library-plugin/loader": ["../../library/plugin/src/loader.ts"],
       "@prismshadow/penguin-library-plugin/market": ["../../library/plugin/src/market.ts"],
-      "@prismshadow/penguin-library-plugin/market-covers": [
-        "../../library/plugin/src/market-covers.ts"
-      ],
       "@prismshadow/penguin-library-plugin/market-pictures": [
         "../../library/plugin/src/market-pictures.ts"
       ],
@@ -857,10 +857,6 @@
       "@prismshadow/penguin-library-project/vision-detect": [
         "../../library/project/src/vision-detect.ts"
       ],
-      "@prismshadow/penguin-library-project/scope-provider": [
-        "../../library/project/src/scope-provider.ts"
-      ],
-      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
       "@prismshadow/penguin-library-sandbox": ["../../library/sandbox/src/service.ts"],
       "@prismshadow/penguin-library-sandbox/ceiling": ["../../library/sandbox/src/ceiling.ts"],
       "@prismshadow/penguin-library-sandbox/contract": ["../../library/sandbox/src/contract.ts"],
@@ -880,6 +876,7 @@
         "../../library/sandbox/src/settings-store.ts"
       ],
       "@prismshadow/penguin-library-sandbox/status": ["../../library/sandbox/src/status.ts"],
+      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../../library/session/src/index.ts"],
       "@prismshadow/penguin-library-session/access": ["../../library/session/src/access.ts"],
       "@prismshadow/penguin-library-session/archived-sessions-service": [
@@ -990,6 +987,9 @@
       ],
       "@prismshadow/penguin-library-setting/desktop-update-port": [
         "../../library/setting/src/desktop-update-port.ts"
+      ],
+      "@prismshadow/penguin-library-setting/desktop-link": [
+        "../../library/setting/src/desktop-link.ts"
       ],
       "@prismshadow/penguin-library-setting/install-id": [
         "../../library/setting/src/install-id.ts"

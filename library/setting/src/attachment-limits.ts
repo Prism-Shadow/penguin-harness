@@ -73,6 +73,16 @@ export const MAX_ATTACHMENT_MB = 200;
 export const MAX_ATTACHMENT_COUNT = 20;
 
 /**
+ * Per-message image count. Not admin-settable, for the reason the file count is not: it bounds a
+ * composer gesture, not a server resource. 20 is where providers start to tighten their rules —
+ * Claude drops the per-image ceiling to 2000x2000 above 20 images in one request — and where a
+ * row of composer tiles stops being something a person can check before sending. A message is
+ * not the whole request (every earlier image is resent with it), so this keeps one message from
+ * spending a conversation's worth of images at once.
+ */
+export const MAX_IMAGE_COUNT = 20;
+
+/**
  * Per-image ceiling for images that ride the conversation inline.
  *
  * Before this existed, images were bounded by nothing but the global body cap — the only reason a

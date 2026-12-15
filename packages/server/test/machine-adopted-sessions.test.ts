@@ -61,7 +61,7 @@ async function seed(
   const at = new Date(Date.parse(opts.at) + seq * 1000).toISOString();
   app.deps.sessionsRepo.insert({
     sessionId,
-    scopeId: app.deps.scopeId(PROJECT),
+    projectId: PROJECT,
     agentId: AGENT,
     provider: "custom",
     modelId: "m-x",

@@ -12,12 +12,14 @@
  *   session runtime, for the tool calls it is executing, the approvals they wait for, and the
  *   background processes it started;
  * - the usage rows (`UsageStore`) and the priced totals (`UsageQueries`), for the Tokens and cost;
- * - the access rule, for which Projects the caller may see and who owns each.
+ * - the access rule, for which Projects the caller may see and who owns each;
+ * - the plugin's own settings group (`task-manager`), for whether CPU and memory are sampled at
+ *   all — off until an administrator turns it on.
  *
  * Nothing is kept between reads: the tree is what is running now, and a page that never opened a
  * Session costs one listing walk.
  */
-import { Bind, Module, Use } from "@prismshadow/penguin-core/plugin";
+import { Bind, Interface, Module, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
 import type { Hono } from "hono";
 import {
@@ -28,9 +30,6 @@ import {
   type Channels,
   type Clock,
   type Log,
-  type ScopeNodes,
-  scopeIdOfProject,
-  sessionProjectId,
   type SessionIndex,
   type SessionServiceIface,
   type Sessions,
@@ -38,6 +37,8 @@ import {
   type UsageStore,
   type Workbenches,
 } from "@prismshadow/penguin-server/plugin";
+import { COLLECT_SYSTEM_USAGE_FIELD, TASK_MANAGER_SETTINGS_GROUP } from "../types.js";
+import { samplerFor } from "./proc.js";
 import { taskRoutes, type AgentSeed, type TaskRouteDeps } from "./routes.js";
 import type { PageSeed, ProcessSeed, ProjectSeed, SessionSeed, UsageSeed } from "./tree.js";
 
@@ -47,6 +48,12 @@ import type { PageSeed, ProcessSeed, ProjectSeed, SessionSeed, UsageSeed } from 
  * cover any Session a page still lists — a year, longer than any Workbench has existed.
  */
 const USAGE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** What this module requires of plugin configuration: to read its own group. */
+@Interface()
+export abstract class TaskManagerConfigReader {
+  abstract get(name: string): Record<string, unknown>;
+}
 
 /**
  * The Task Manager page's server module, which the task-manager plugin adds to the platform tree:
@@ -72,11 +79,11 @@ export class TaskManagerModule {
   @Use() private readonly channels!: Channels;
   @Use() private readonly agents!: AgentLifecycle;
   @Use() private readonly access!: Access;
-  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly usageStore!: UsageStore;
   @Use() private readonly usageQueries!: UsageQueries;
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
+  @Use() private readonly config!: TaskManagerConfigReader;
   @Bind("TaskManagerModule.routes") routes!: Hono<AppEnv>;
 
   setup(_ctx: ClassCtx) {
@@ -89,9 +96,10 @@ export class TaskManagerModule {
     const channels = this.channels;
     const agents = this.agents;
     const access = this.access;
-    const scopeNodes = this.scopeNodes;
     const usageStore = this.usageStore;
     const usageQueries = this.usageQueries;
+    const config = this.config;
+    const sampler = samplerFor();
 
     /**
      * The name each Agent was last listed under, by `${projectId}/${agentId}`: the route lists a
@@ -163,9 +171,9 @@ export class TaskManagerModule {
             return null;
           });
         if (listed === null) return [];
-        const scopeId = scopeIdOfProject(scopeNodes, projectId);
         const archivedIds = new Set(
-          (scopeId === undefined ? [] : sessionsRepo.listByAgent(scopeId, agentId))
+          sessionsRepo
+            .listByAgent(projectId, agentId)
             .filter((row) => row.archivedAt !== null && row.archivedAt !== undefined)
             .map((row) => row.sessionId),
         );
@@ -222,13 +230,11 @@ export class TaskManagerModule {
       processesOf: (sessionId) => sessions.listProcesses(sessionId) as ProcessSeed[],
       canAccessSession: (userId, sessionId) => {
         const row = sessionsRepo.findById(sessionId);
-        const projectId = row === null ? undefined : sessionProjectId(scopeNodes, row);
-        return row !== null && projectId !== undefined && access.canAccess(userId, projectId);
+        return row !== null && access.canAccess(userId, row.projectId);
       },
       killSession: (userId, sessionId) => {
         const row = sessionsRepo.findById(sessionId);
-        const projectId = row === null ? undefined : sessionProjectId(scopeNodes, row);
-        if (!row || projectId === undefined || !access.canAccess(userId, projectId)) return false;
+        if (!row || !access.canAccess(userId, row.projectId)) return false;
         for (const pending of sessions.pendingApprovals(sessionId)) {
           sessions.decideApproval(sessionId, pending.toolCall.payload.tool_call_id, "deny");
         }
@@ -244,7 +250,7 @@ export class TaskManagerModule {
         channels.get(userChannelKey(userId)).publish({
           type: "session_archived",
           sessionId: row.sessionId,
-          projectId,
+          projectId: row.projectId,
           agentId: row.agentId,
           archived: true,
         });
@@ -257,10 +263,9 @@ export class TaskManagerModule {
         sessions.decideApproval(sessionId, toolCallId, "deny"),
       usage: {
         tokensOf: (projectId, sessionIds, fromTs) => {
-          const scopeId = scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
-          if (scopeId === undefined || sessionIds.length === 0) return [];
+          if (sessionIds.length === 0) return [];
           return usageStore
-            .groupsByModel(scopeId, "session", {
+            .groupsByModel(projectId, "session", {
               sessionIds,
               fromTs,
               toTs: clock.now().toISOString(),
@@ -275,11 +280,10 @@ export class TaskManagerModule {
             }));
         },
         costsOf: async (projectId, sessionIds) => {
-          const scopeId = scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
-          if (scopeId === undefined || sessionIds.length === 0) return new Map<string, number>();
+          if (sessionIds.length === 0) return new Map<string, number>();
           const now = clock.now();
           const { bySession } = await usageQueries.costBySession(
-            scopeId,
+            projectId,
             sessionIds,
             new Date(now.getTime() - USAGE_WINDOW_MS).toISOString(),
             now.toISOString(),
@@ -289,6 +293,14 @@ export class TaskManagerModule {
       },
       userIdOf: (c) => c.var.user.userId,
       now: () => clock.now(),
+      collectsSystemUsage: () =>
+        config.get(TASK_MANAGER_SETTINGS_GROUP)[COLLECT_SYSTEM_USAGE_FIELD] === true,
+      isAdminOf: (c) => c.var.user.isAdmin === true,
+      sampler,
+      onSampleError: (err) =>
+        log.line(
+          `[task-manager] could not read CPU and memory: ${err instanceof Error ? err.message : String(err)}`,
+        ),
     };
     this.routes = taskRoutes(deps);
   }

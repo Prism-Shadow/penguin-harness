@@ -1,19 +1,20 @@
 /**
  * The built-in browser's toolbar: back, forward, reload (stop while the page loads), Home
- * while a homepage is set, the address bar, the mark of an agent at work while one drives the
- * browser, the load warning while the server gives one, the page size control, and the overflow menu: import from a
- * system browser, clear browsing data, set the homepage, open the page in the system browser,
- * developer tools. Which browser the agents drive is chosen in Settings › Browser, not here.
+ * while a homepage is set, the address bar, the load warning while the server gives one, the page
+ * size control, and the overflow menu: import from a system browser, clear browsing data, set the
+ * homepage, open the page in the system browser, developer tools. Which browser the agents drive
+ * is chosen in Settings › Browser, not here. An agent at work, "Take control" and "Hand back to
+ * Agent" are on the driving bar under the toolbar (driving-bar.tsx), not on it.
  *
  * Icon buttons are flat: no fill at rest or on hover, the glyph darkens instead, and each is
- * named by a tooltip below it. The agent mark and the load warning are icons with their tooltip,
- * never a text badge.
+ * named by a tooltip below it. The load warning is an icon with its tooltip, never a text badge.
  */
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
 import {
   WallpaperSurface,
+  Button,
   CloseIcon,
   Dropdown,
   GlyphIcon,
@@ -71,8 +72,6 @@ export interface BrowserToolbarProps {
   tab: BuiltinBrowserTab | null;
   /** What the address bar shows for it: its page's address, or the one it is opening. */
   address: string;
-  /** An agent at work in the browser, if one is. */
-  activity: BrowserActivity | null;
   /** The load warning, worded (load.ts), while the server gives one. */
   loadWarning: string | null;
   /** Whether this window hosts the tab's page (DevTools opens on the element). */
@@ -96,13 +95,26 @@ export interface BrowserToolbarProps {
   pageSize?: ReactNode;
 }
 
-/** The mark of an agent at work in the browser: an icon in the busy tone, named by its tooltip. */
-export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }) {
-  if (activity === null) return null;
+/**
+ * The mark of an agent at work in the user's Chrome (chrome-surface.tsx): an icon in the busy
+ * tone, named by its tooltip. Shown while a command runs, and between commands while the agent's
+ * turn holds the tab. The built-in browser says the same on its driving bar (driving-bar.tsx).
+ */
+export function AgentBusyMark({
+  activity,
+  leased = false,
+}: {
+  activity: BrowserActivity | null;
+  leased?: boolean;
+}) {
+  if (activity === null && !leased) return null;
   // A server newer than this Web App may name an action the dictionary does not know yet;
   // the raw name still says more than nothing.
   const actions = S.builtinBrowser.actions as Record<string, string | undefined>;
-  const busyLabel = S.builtinBrowser.agentBusy(actions[activity.action] ?? activity.action);
+  const busyLabel =
+    activity === null
+      ? S.builtinBrowser.agentBusyTab
+      : S.builtinBrowser.agentBusy(actions[activity.action] ?? activity.action);
   return (
     <Tooltip label={busyLabel} placement="bottom">
       <span
@@ -118,7 +130,7 @@ export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }
 }
 
 export function BrowserToolbar(props: BrowserToolbarProps) {
-  const { tab, activity } = props;
+  const { tab } = props;
   const [menuOpen, setMenuOpen] = useState(false);
   const item = (run: () => void) => () => {
     setMenuOpen(false);
@@ -126,7 +138,7 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
   };
 
   return (
-    <WallpaperSurface className="flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
+    <WallpaperSurface className="@container flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
       <ToolButton
         label={S.builtinBrowser.back}
         disabled={tab?.canGoBack !== true}
@@ -167,7 +179,6 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         inputRef={props.addressRef}
         disabled={props.addressPending ?? false}
       />
-      <AgentBusyMark activity={activity} />
       {props.loadWarning !== null && (
         <Tooltip label={props.loadWarning} placement="bottom">
           <span

@@ -57,6 +57,7 @@ export class DefaultScopeRegistry implements ScopeRegistry {
   }
 
   async layout(scope: Scope): Promise<ScopeLayout | null> {
+    if (this.root && this.root.serverId !== scope.serverId) return null;
     for (let i = scope.containers.length - 1; i >= 0; i--) {
       const container = scope.containers[i]!;
       const provider = this.byKind.get(container.kind);

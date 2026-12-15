@@ -694,6 +694,20 @@ export class DemoStore {
     this.linkTimer = setTimeout(() => this.setMachineLink("connected"), RECONNECT_MS);
   }
 
+  /**
+   * Whether ssh cannot reach the machine (`machineId`, its own id): its link is down and being
+   * brought back, or stopped trying, or its password refused. A stopped server or a job leaves
+   * ssh working, so its folders still list.
+   */
+  sshDown(machineId: string): boolean {
+    return (
+      machineId === IDS.remote.machineId &&
+      linkDown(this.link) &&
+      this.link !== "stopped" &&
+      this.link !== "updating"
+    );
+  }
+
   /** Stop retrying: the streak ends where it stood, and waits on a Retry. */
   stopReconnectingMachine(id: string): void {
     if (id !== IDS.remote.machine || (this.link !== "trying" && this.link !== "waiting")) return;

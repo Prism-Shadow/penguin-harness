@@ -116,4 +116,3 @@ export type {
   MemoryImportResponse,
   AgentArchiveQuery,
 } from "./types.js";
-export { AgentRunDirsScopeParticipant } from "./scope-participant.js";

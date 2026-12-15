@@ -28,11 +28,10 @@ import type {
   ProjectModelRequestEnd,
   StopReason,
 } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-core/interfaces";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { ProjectConfigStore } from "./project.js";
 import type { UsageContext, UsageRecording } from "@prismshadow/penguin-library-observability";
-import { scopeIdOfProject, type SessionIndex } from "@prismshadow/penguin-library-session";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
 /** Whom a request is for, and what it is for. */
@@ -79,7 +78,6 @@ export class ProjectModelRequestsService implements ProjectModelRequests {
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly usage!: UsageRecording;
   @Use() private readonly sessions!: SessionIndex;
-  @Use() private readonly scopeNodes!: ScopeNodes;
 
   async *stream(
     scope: ProjectModelScope,
@@ -89,8 +87,7 @@ export class ProjectModelRequestsService implements ProjectModelRequests {
     let agentId = "";
     if (scope.sessionId !== undefined) {
       const row = this.sessions.findById(scope.sessionId);
-      const scopeId = scopeIdOfProject(this.scopeNodes, scope.projectId);
-      if (row === null || scopeId === undefined || row.scopeId !== scopeId) {
+      if (row === null || row.projectId !== scope.projectId) {
         throw new HttpError(404, "session_not_found", "Session does not exist in this Project.");
       }
       agentId = row.agentId;

@@ -21,9 +21,10 @@
  *   is `reset` and sent from scratch.
  * - Given a file that vanished, it is absent from the window's files.
  * - Given `body=<ref>`, exactly that line is sent; a ref into no line of the Session is a 404.
- * - Given `budget=`, the window holds the newest whole Tasks whose folded records fit (at least
- *   one, more than the bodies whole would allow) and carries `before`; the `before` windows
- *   continue exactly where each stopped, down to the full transcript.
+ * - Given `budget=`, the window holds the newest whole Tasks whose folded records fit (more than
+ *   the bodies whole would allow) and carries `before` — or, when the newest Task alone does not
+ *   fit, its newest step; the `before` windows continue exactly where each stopped, down to the
+ *   full transcript.
  */
 import fs from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -193,7 +194,7 @@ describe("history-lines, the machine leg", () => {
   /** A Session over two shards: Tasks 1–2, then (rotated) Tasks 3–5, Task 4 heavy. */
   async function seed(): Promise<{ sid: string; paths: string[]; keys: string[] }> {
     const sid = uniqueSessionId();
-    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
+    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
     const one = await writeTraceFile(t.root, PROJECT, AGENT, DATE, sid, 1, [
       meta(sid),
       ...task(1),
@@ -377,7 +378,7 @@ describe("history-lines, the machine leg", () => {
     // a live Task whose prompt is longer than a frame (text is never folded: a light line that
     // still goes as parts).
     const sid = uniqueSessionId();
-    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
+    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
     const path = await writeTraceFile(t.root, PROJECT, AGENT, DATE, sid, 1, [
       meta(sid),
       ...heavyTask(1, 100_000),
@@ -460,7 +461,7 @@ describe("history-lines, the machine leg", () => {
 
   it("every event fits a frame: a window of two hundred stubs arrives in window-parts", async () => {
     const sid = uniqueSessionId();
-    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
+    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
     const many: AmspRecord[] = [userText("q"), requestBegin()];
     for (let i = 0; i < 200; i++) {
       many.push(toolCall({ name: "read_file", arguments: '{"path":"/x"}', toolCallId: `c${i}` }));
@@ -483,7 +484,7 @@ describe("history-lines, the machine leg", () => {
 
   it("a budget counts the subagent records a Task expands to", async () => {
     const sid = uniqueSessionId();
-    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
+    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
     const records: AmspRecord[] = [meta(sid)];
     for (let n = 1; n <= 4; n++) {
       const child = uniqueSessionId();
@@ -514,7 +515,7 @@ describe("history-lines, the machine leg", () => {
     async (shape) => {
       const parent = uniqueSessionId();
       const child = uniqueSessionId();
-      t.insertSession(parent, { projectId: PROJECT, agentId: AGENT });
+      t.sessions.insert(sessionRow(parent, { projectId: PROJECT, agentId: AGENT }));
       const heavy = toolCallOutput({
         output: "c".repeat(40_000),
         toolCallId: "ct",
@@ -683,7 +684,7 @@ describe("history-lines, the machine leg", () => {
 
   it("a budget holds the newest whole Tasks whose folded records fit, and before windows continue", async () => {
     const sid = uniqueSessionId();
-    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
+    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
     await writeTraceFile(t.root, PROJECT, AGENT, DATE, sid, 1, [
       meta(sid),
       ...Array.from({ length: 8 }, (_, i) => heavyTask(i + 1)).flat(),
@@ -703,9 +704,12 @@ describe("history-lines, the machine leg", () => {
       copies.receive(events, sizesOf(window));
       return { window, records: (await assembleWindow(window.layout, copies.read, window.stubs))! };
     }
+    // Nothing fits one byte: the newest step of the newest Task comes, partway into it.
     const tiny = await windowAt("tailLimit=20&budget=1");
-    expect(prompts(tiny.records)).toEqual(["q8"]);
-    expect(tiny.window.envelope.page?.units).toBe(1);
+    expect(prompts(tiny.records)).toEqual([]);
+    expect(tiny.records.map((m) => (m.payload as { text?: string }).text)).toContain("a8");
+    expect(tiny.window.envelope.page?.units).toBe(0);
+    expect(tiny.window.envelope.page?.taskStartedAt).toBeDefined();
     expect(tiny.window.envelope.page?.before).toBeDefined();
 
     // 10 KiB holds a few folded Tasks; any one of them whole is four times that.

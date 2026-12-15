@@ -91,11 +91,17 @@ export function pluginPlatformPorts(): PluginPlatformPorts {
 /**
  * The workbench service, as far as a plugin's uninstall reads it (the server's `Workbenches`
  * satisfies this structurally). `remove` throws when the workbench is gone; `notFound` tells
- * such an error from a real failure, so a part already removed is not reported as one.
+ * such an error from a real failure, so a part already removed is not reported as one. With
+ * `keepData`, the workbench's data folder stays where it is for a later install to find.
  */
 @Interface()
 export abstract class PluginUninstallWorkbenches {
-  abstract remove(projectId: string, agentId: string, workbenchId: string): Promise<void>;
+  abstract remove(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    options?: { keepData?: boolean },
+  ): Promise<void>;
   abstract notFound(err: unknown): boolean;
 }
 

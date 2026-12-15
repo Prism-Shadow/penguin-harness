@@ -7,7 +7,9 @@
  *   and is the current one while its window is on screen.
  * - Given an app that is building, the row opens nothing, unless the app already runs and has a
  *   window to bring back; a failed app still opens.
- * - Given direct window controls, they follow More in keyboard order and act without opening or dragging the row.
+ * - Given a row, its close button is always shown and closes the app without opening or dragging
+ *   the row; the "more" button before it shows only on hover or focus, and stays shown while its
+ *   menu is open.
  * - Given the row's "more" button or a right-click, its menu lists the caller's actions; a menu
  *   row runs its action alone, closes the menu and hands focus back to the row.
  */
@@ -23,6 +25,7 @@ async function appRow(over: Partial<AppRowProps> = {}) {
   const onOpen = vi.fn();
   const onRemove = vi.fn();
   const onSettings = vi.fn();
+  const onClose = vi.fn();
   await mount(
     h(
       "ul",
@@ -41,13 +44,15 @@ async function appRow(over: Partial<AppRowProps> = {}) {
           },
         ],
         moreLabel: "More actions",
+        closeLabel: "Close",
         onOpen,
+        onClose,
         ...over,
       }),
     ),
   );
   const row = document.querySelector<HTMLButtonElement>('[data-app-row="helper/board"]')!;
-  return { row, onOpen, onRemove, onSettings };
+  return { row, onOpen, onRemove, onSettings, onClose };
 }
 const press = (el: Element) =>
   fire(el, new MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -86,27 +91,26 @@ describe("AppRow", () => {
     expect(failed.onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("puts the window controls after More and acts without selecting or dragging the app", async () => {
-    const full = vi.fn();
-    const close = vi.fn();
-    const { row, onOpen } = await appRow({
-      drag: { draggable: true },
-      windowActions: [
-        { id: "fullscreen", label: "Open full screen", glyph: ICONS.square, onSelect: full },
-        { id: "close", label: "Close", glyph: ICONS.cross, onSelect: close },
-      ],
-    });
+  it("keeps its close button shown and reveals More only on hover, focus or while its menu is open", async () => {
+    const { row, onOpen, onClose } = await appRow({ drag: { draggable: true } });
     const controls = Array.from(row.closest("li")!.querySelectorAll("button")).slice(1);
     expect(controls.map((button) => button.getAttribute("aria-label"))).toEqual([
       "More actions",
-      "Open full screen",
       "Close",
     ]);
+    const [more, close] = controls as [HTMLButtonElement, HTMLButtonElement];
+    // More takes the row's hover-reveal recipe (its box kept, so nothing shifts); close does not.
+    expect(more.className).toContain("opacity-0");
+    expect(more.className).toContain("group-hover:opacity-100");
+    expect(more.className).toContain("focus:opacity-100");
+    expect(close.className).not.toContain("opacity-0");
     expect(row.draggable).toBe(true);
     expect(controls.every((button) => !button.closest("[draggable=true]"))).toBe(true);
-    await press(controls[1]!);
-    await press(controls[2]!);
-    expect([full, close, onOpen].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 0]);
+
+    await press(more);
+    expect(more.parentElement!.className).toContain("[&_button]:opacity-100");
+    await press(close);
+    expect([onClose, onOpen].map((fn) => fn.mock.calls.length)).toEqual([1, 0]);
   });
 
   it("lists the caller's actions from its more button and a right-click, and runs only the one picked", async () => {
