@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
@@ -61,9 +61,15 @@ export function StartDashboard({
 }: StartDashboardProps) {
   const { currentProject } = useProject();
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
+  const { scrollRef, blockRef } = useRestingCentre();
   return (
-    <div className="ui-start flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4">
-      <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
+    <div
+      ref={scrollRef}
+      className="ui-start flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4"
+    >
+      {/* Centred at rest, then held there: its top margin is set from the block's resting height
+          (useRestingCentre), and the space under it is the auto margin. */}
+      <div ref={blockRef} className="mx-auto mb-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
         <div
           data-slot="brand"
           className="@container/brand mb-5 flex flex-col items-center gap-1 text-center"
@@ -96,6 +102,48 @@ export function StartDashboard({
       <StartVersionLine />
     </div>
   );
+}
+
+/**
+ * Holds the start block where centring puts it at rest. Centred with auto margins, the block
+ * would rise by half of anything that opens inside it: the slash or Agent list (one keystroke)
+ * moved the logo and the line being typed by about 74px. Here the top margin is computed from the
+ * block's resting height, its height less the open list's (`[data-composer-list]`), so the logo
+ * and the text line stay where they are and the list only pushes down what follows it. The floor
+ * of 0 keeps a short pane (the dock, a phone) scrolling rather than clipping. Re-measured when the
+ * pane or the block resizes.
+ */
+function useRestingCentre() {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const blockRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    const block = blockRef.current;
+    if (!scroll || !block || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const style = getComputedStyle(scroll);
+      const room =
+        scroll.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      let others = 0;
+      for (const child of Array.from(scroll.children)) {
+        if (child === block) continue;
+        const margins = getComputedStyle(child);
+        others +=
+          (child as HTMLElement).offsetHeight +
+          parseFloat(margins.marginTop) +
+          parseFloat(margins.marginBottom);
+      }
+      const list = block.querySelector<HTMLElement>("[data-composer-list]");
+      const resting = block.offsetHeight - (list?.offsetHeight ?? 0);
+      block.style.marginTop = `${Math.max(0, Math.floor((room - others - resting) / 2))}px`;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroll);
+    observer.observe(block);
+    return () => observer.disconnect();
+  }, []);
+  return { scrollRef, blockRef };
 }
 
 /**

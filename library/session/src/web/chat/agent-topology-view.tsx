@@ -28,6 +28,7 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 import {
   AgentAvatar,
   Button,
+  DockSubBar,
   ElapsedTime,
   Item,
   StatusIcon,
@@ -338,17 +339,21 @@ export function AgentTopologyView({
 
   return (
     <div>
-      <div className="mb-1.5 flex min-w-0 items-center justify-between gap-2">
+      {/* The panel's own bar, as every dock panel has one: on the dock's gutter, its rule on the
+          line of the Files and Trace bars. Its last icon button pulls out by its inset. */}
+      <DockSubBar size="sm" className="justify-between gap-2">
         <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
           {S.subagentPanel.topologyLabel}
         </p>
         {(showCanvas || pager) && (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="-me-1.5 flex shrink-0 items-center gap-1">
             {showCanvas && zoomControl}
             {pager}
           </div>
         )}
-      </div>
+      </DockSubBar>
+      {(notice || showCanvas) && (
+        <div className="border-b px-(--dock-gutter) py-2">
       {notice}
       {showCanvas && (
         <div
@@ -480,6 +485,8 @@ export function AgentTopologyView({
               );
             })}
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

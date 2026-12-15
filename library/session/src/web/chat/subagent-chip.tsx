@@ -65,7 +65,7 @@ export function SessionSubagentChip({
         }
       >
         <SubagentChipAvatar>
-          <AgentAvatar id={resolvedAgentId ?? sessionId} src={src} size={16} />
+          <AgentAvatar id={resolvedAgentId ?? sessionId} src={src} size="sm" />
         </SubagentChipAvatar>
         <SubagentChipName>{label}</SubagentChipName>
         {sessionId && <SubagentChipTag>{shortSessionId(sessionId)}</SubagentChipTag>}

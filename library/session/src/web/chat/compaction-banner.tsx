@@ -129,7 +129,8 @@ function compactionOutcomeRows(item: CompactionItem): ActivityGroupRow[] {
           }
           title={S.chat.compactionResult}
           {...(item.running ? { status: "running" as const } : {})}
-          description={
+          // Its time in the shared right-hand column, aligned with every row's.
+          meta={
             <DurationText
               duration={
                 item.running

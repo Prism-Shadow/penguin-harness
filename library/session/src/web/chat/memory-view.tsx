@@ -30,6 +30,7 @@ import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
+  DockSubBar,
   Item,
   Markdown,
   Skeleton,
@@ -44,8 +45,10 @@ import {
   api,
   failureNode,
   formatBytes,
-  formatRelativeDate,
+  formatMonthDay,
+  formatRelativeDays,
   isFolderFilePath,
+  localYmd,
   memoryRowKey,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
@@ -87,6 +90,39 @@ function MemoryFileCode({ file, code }: { file: string; code: string }) {
       </CodeBlockContent>
     </CodeBlock>
   );
+}
+
+/**
+ * A memory's date as the rest of the app writes one: today / yesterday when recent, otherwise the
+ * month and day ('Dec 13' / '12月13日'). `updatedAt` is the calendar date the memory's own
+ * frontmatter states (read as written, no timezone round trip); `modifiedAt` is the file's mtime,
+ * an instant, so it is read on the viewer's calendar.
+ */
+function memoryDate(
+  row: { updatedAt?: string; modifiedAt?: string },
+  locale: "zh" | "en",
+): string | null {
+  let ymd: string | null = null;
+  if (row.updatedAt !== undefined) {
+    ymd = /^\d{4}-\d{2}-\d{2}/.exec(row.updatedAt)?.[0] ?? null;
+    if (ymd === null) {
+      const d = new Date(row.updatedAt);
+      if (Number.isNaN(d.getTime())) return row.updatedAt;
+      ymd = localYmd(d);
+    }
+  } else if (row.modifiedAt !== undefined) {
+    const d = new Date(row.modifiedAt);
+    if (Number.isNaN(d.getTime())) return null;
+    ymd = localYmd(d);
+  }
+  if (ymd === null) return null;
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (ymd === localYmd(today) || ymd === localYmd(yesterday)) {
+    const [y, m, d] = ymd.split("-").map(Number) as [number, number, number];
+    return formatRelativeDays(new Date(y, m - 1, d).toISOString(), locale);
+  }
+  return formatMonthDay(ymd, locale);
 }
 
 /** The loading rows a list or a detail shows until its read lands. */
@@ -219,13 +255,14 @@ export function ChatMemoryView({
     const scopeLabel = scopeTitle(target.scope, target.scopeKey);
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+        <DockSubBar size="sm" className="gap-2">
           <Tooltip>
             <TooltipTrigger
               render={
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  className="-ms-1.5"
                   aria-label={S.chat.memoryBack}
                   onClick={() => setMode(memoryNavBack())}
                 />
@@ -239,20 +276,20 @@ export function ChatMemoryView({
             <ScopeGlyph scope={target.scope} />
             <span className="sr-only">{scopeLabel}</span>
           </Hinted>
-          <Truncate className="min-w-0 flex-1 font-mono text-sm font-medium">
+          {/* A topic's title is a human title in the UI face; a kept file's is a path. */}
+          <Truncate
+            {...(isFile ? { position: "middle" as const } : {})}
+            className={`min-w-0 flex-1 text-sm font-medium ${isFile ? "font-mono" : ""}`}
+          >
             {listedRow?.title ?? target.file}
           </Truncate>
-          {listedRow &&
-            (listedRow.updatedAt !== undefined || listedRow.modifiedAt !== undefined) && (
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {listedRow.updatedAt ??
-                  (listedRow.modifiedAt !== undefined
-                    ? formatRelativeDate(listedRow.modifiedAt, locale)
-                    : "")}
-              </span>
-            )}
-        </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
+          {listedRow && memoryDate(listedRow, locale) !== null && (
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {memoryDate(listedRow, locale)}
+            </span>
+          )}
+        </DockSubBar>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-(--dock-gutter) py-3">
           {listedRow?.description !== undefined && (
             <p className="text-xs text-muted-foreground">{listedRow.description}</p>
           )}
@@ -276,7 +313,7 @@ export function ChatMemoryView({
                       <li key={file.path}>
                         <Item
                           size="xs"
-                          className="flex-nowrap gap-3 text-start hover:bg-muted"
+                          className="-mx-2.5 flex-nowrap gap-3 text-start hover:bg-muted"
                           render={
                             // kit-native: the kit's Item as a button, the way the kit's own examples render one
                             <button
@@ -292,7 +329,7 @@ export function ChatMemoryView({
                           </Truncate>
                           <span className="flex shrink-0 gap-2 text-xs text-muted-foreground">
                             <span>{formatBytes(file.size)}</span>
-                            <span>{formatRelativeDate(file.modifiedAt, locale)}</span>
+                            <span>{memoryDate(file, locale)}</span>
                           </span>
                         </Item>
                       </li>
@@ -312,13 +349,16 @@ export function ChatMemoryView({
     <li key={memoryRowKey(row.target)}>
       <Item
         size="xs"
-        className={`flex-nowrap gap-3 rounded-none text-start hover:bg-muted ${indent ? "pl-7" : ""}`}
+        // Rows run the dock's full width (their hover fill reaches both edges) and keep their
+        // words on its gutter; a kept file indents one icon step past it.
+        className={`flex-nowrap gap-3 rounded-none border-x-0 px-(--dock-gutter) text-start hover:bg-muted ${indent ? "ps-[calc(var(--dock-gutter)+var(--spacing)*4)]" : ""}`}
         // kit-native: the kit's Item as a button, the way the kit's own examples render one
         render={<button type="button" onClick={() => setMode({ kind: "detail", target: row.target })} />}
       >
         <div className="min-w-0 flex-1">
           <p
-            className={`flex items-center gap-1.5 font-mono font-medium ${row.kind === "file" ? "text-xs" : "text-sm"}`}
+            // A topic's title is a human title in the UI face; only a kept file's path is code.
+            className={`flex items-center gap-1.5 font-medium ${row.kind === "file" ? "font-mono text-xs" : "text-sm"}`}
           >
             {row.changed !== undefined && (
               // What this conversation changed: a dot with its words for screen readers and
@@ -343,10 +383,9 @@ export function ChatMemoryView({
             <Truncate className="block text-xs text-muted-foreground">{row.description}</Truncate>
           )}
         </div>
-        {(row.updatedAt !== undefined || row.modifiedAt !== undefined) && (
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {row.updatedAt ??
-              (row.modifiedAt !== undefined ? formatRelativeDate(row.modifiedAt, locale) : "")}
+        {memoryDate(row, locale) !== null && (
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {memoryDate(row, locale)}
           </span>
         )}
       </Item>
@@ -356,7 +395,7 @@ export function ChatMemoryView({
   // ---- list level ----
   return (
     <div className="h-full min-h-0 overflow-y-auto">
-      <div className="flex items-center gap-1 px-3.5 pb-1 pt-2">
+      <div className="flex items-center gap-1 px-(--dock-gutter) pb-1 pt-2">
         <span className="min-w-0 flex-1" />
         {onOpenSettings && (
           // Labelled, not a bare glyph: the arrow says the click leaves this panel, the text
@@ -368,7 +407,9 @@ export function ChatMemoryView({
             variant="ghost"
             size="xs"
             onClick={onOpenSettings}
-            className="min-w-0 text-muted-foreground"
+            // Pulled out by its inset (padding and hairline), so its words end on the gutter with the
+            // rows' dates.
+            className="-me-[calc(var(--spacing)*2+1px)] min-w-0 text-muted-foreground"
           >
             <SquareArrowOutUpRightIcon />
             {S.chat.openAgentMemory}
@@ -376,18 +417,18 @@ export function ChatMemoryView({
         )}
       </div>
       {listingError !== null && groups.length === 0 ? (
-        <p className="px-3.5 py-2 text-xs text-muted-foreground">{listingError}</p>
+        <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">{listingError}</p>
       ) : scopes === null && groups.length === 0 ? (
-        <div className="px-3.5 py-2">
+        <div className="px-(--dock-gutter) py-2">
           <Waiting />
         </div>
       ) : groups.every((g) => g.rows.length === 0 && g.orphanRows.length === 0) ? (
-        <p className="px-3.5 py-2 text-xs text-muted-foreground">{S.chat.memoryEmptyAll}</p>
+        <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">{S.chat.memoryEmptyAll}</p>
       ) : (
         groups.map((group) =>
           group.rows.length === 0 && group.orphanRows.length === 0 ? null : (
             <div key={`${group.scope} ${group.scopeKey}`} className="pb-2">
-              <div className="flex items-center gap-2 px-3.5 py-1.5">
+              <div className="flex items-center gap-2 px-(--dock-gutter) py-1.5">
                 <ScopeGlyph scope={group.scope} />
                 <GroupTitle title={groupTitle(group)} path={group.workspacePath} />
                 <span className="shrink-0 text-xs text-muted-foreground">
@@ -397,7 +438,7 @@ export function ChatMemoryView({
               <ul>{group.rows.map((row) => listRow(row, row.kind === "file"))}</ul>
               {group.orphanRows.length > 0 && (
                 <>
-                  <p className="px-3.5 pb-1 pt-2 text-xs text-muted-foreground">
+                  <p className="px-(--dock-gutter) pb-1 pt-2 text-xs text-muted-foreground">
                     {S.memory.orphanFiles}
                   </p>
                   <ul>{group.orphanRows.map((row) => listRow(row, false))}</ul>

@@ -16,12 +16,12 @@
  * every conversation, and a red mark there would be an alarm about nothing that went wrong.
  */
 import { Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
-import { S, humanizeDuration, toldNode } from "@prismshadow/penguin-web/internal";
+import { S, toldNode } from "@prismshadow/penguin-web/internal";
 
 import type { ReactNode } from "react";
 
 import { ActivityGroup } from "./body/activity-card";
-import { ActivityRow, RunMark } from "./body/transcript-parts";
+import { ActivityRow, DurationText, RunMark } from "./body/transcript-parts";
 import type {
   McpConnectItem,
   McpServerOutcome,
@@ -100,12 +100,11 @@ function ServerGroup({ outcome, tools }: { outcome: McpServerOutcome; tools: Mcp
       title={outcome.server}
       titleClassName="font-mono"
       {...(failed && !skipped ? { status: "error" as const } : {})}
-      description={
-        <>
-          {meta}
-          {outcome.durationMs > 0 && ` ${humanizeDuration(outcome.durationMs)}`}
-        </>
-      }
+      description={meta}
+      // The duration in the shared right-hand column, as the parent row's and every row's.
+      {...(outcome.durationMs > 0
+        ? { meta: <DurationText duration={{ live: false, ms: outcome.durationMs }} /> }
+        : {})}
     >
       {body}
     </ActivityRow>

@@ -16,6 +16,7 @@
  * against the transcript's scrollport while its body scrolls under it.
  */
 import {
+  Fragment,
   createContext,
   useContext,
   useEffect,
@@ -576,6 +577,7 @@ export function HarnessNote({
   className?: string;
 }) {
   const said = facts.filter((fact): fact is string => !!fact);
+  const hasTrailing = trailing !== undefined && trailing !== null;
   // A note with facts may wrap (a phone): its mark then stays on the first line.
   const parts = (
     <>
@@ -587,7 +589,9 @@ export function HarnessNote({
       <MarkerContent
         className={cn(
           "flex min-w-0 flex-1 flex-wrap items-center",
-          said.length > 0 ? "gap-x-3" : "gap-x-1.5",
+          // A narrow line with a trailing value keeps its facts a step closer, so the second
+          // line (when, then the value) fits a phone's width whole.
+          said.length > 0 ? (hasTrailing ? "gap-x-2 md:gap-x-3" : "gap-x-3") : "gap-x-1.5",
         )}
       >
         <span className={labelHidden ? "sr-only" : "shrink-0"}>{label}</span>
@@ -607,9 +611,15 @@ export function HarnessNote({
         {tag}
         {code !== undefined && <code className="font-mono text-xs text-foreground">{code}</code>}
         {said.map((fact, i) => (
-          <span key={`fact-${i}`} className="whitespace-nowrap">
-            {fact}
-          </span>
+          <Fragment key={`fact-${i}`}>
+            {/* With a trailing value, a narrow line breaks before the last fact: two tidy lines
+                (who and what / when and the value), both starting at the subject, instead of
+                the last fact wrapping alone and the value pushed to the far edge of a third. */}
+            {hasTrailing && said.length > 1 && i === said.length - 1 && (
+              <span aria-hidden="true" className="basis-full md:hidden" />
+            )}
+            <span className="whitespace-nowrap">{fact}</span>
+          </Fragment>
         ))}
         {meta.map((fact, i) =>
           fact ? (
@@ -618,8 +628,11 @@ export function HarnessNote({
             </span>
           ) : null,
         )}
-        {trailing !== undefined && trailing !== null && (
-          <span className="ms-auto shrink-0 ps-2 whitespace-nowrap tabular-nums">{trailing}</span>
+        {hasTrailing && (
+          // At the line's end on a wide line; on a narrow one it follows the last fact.
+          <span className="shrink-0 whitespace-nowrap tabular-nums md:ms-auto md:ps-2">
+            {trailing}
+          </span>
         )}
       </MarkerContent>
       {end}

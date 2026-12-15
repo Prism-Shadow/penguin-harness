@@ -532,7 +532,9 @@ function ToolArguments({ name, text, said }: { name: string; text: string; said:
       {edit !== null && (
         <ToolParameter label={S.chat.toolParamChange} code={false}>
           <Diff before={edit.before} after={edit.after}>
-            <DiffContent wrap />
+            {/* Unwrapped: a narrow pane scrolls the diff sideways (or the kit drops to unified
+                rows) rather than wrapping each line word by word. */}
+            <DiffContent />
           </Diff>
         </ToolParameter>
       )}
@@ -613,8 +615,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const payload = pending ? pendingFilePayload(item.name, approvalArguments) : null;
 
   return (
-    // A size container: the row's own width decides whether "Send to background" keeps its words.
-    <div data-slot="tool-call" className="@container/tool-call flex min-w-0 flex-col gap-2">
+    <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
       <Tool state={kitState} open={row.open} onOpenChange={(open) => row.setOpen(open)}>
         <ToolHeader>
           {/* The tool's own name stays one hover away when an alias shows (for matching a Trace
@@ -640,40 +641,38 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
               {shown.target.text}
             </ToolTarget>
           )}
-          {duration !== undefined && (
+          {(duration !== undefined || background) && (
+            // The row's figures, in the list's column: a call made with run_in_background (or
+            // moved there) says where its work went, then how long it ran.
             <ToolMeta>
-              <DurationText duration={duration} />
+              {background && S.chat.backgroundCall}
+              {background && duration !== undefined && " · "}
+              {duration !== undefined && <DurationText duration={duration} />}
             </ToolMeta>
           )}
-          {(background || action) && (
-            // In a narrow row the action leaves the line for one of its own under it (below),
-            // so the description keeps its room and the chevron stays in the list's column.
-            <ToolAction className={action ? "@max-md/tool-call:hidden" : undefined}>
-              {/* A call made with run_in_background, or moved there: the line says where its
-                  work went. */}
-              {background && (
-                <span className="shrink-0 text-xs text-muted-foreground">{S.chat.backgroundCall}</span>
-              )}
-              {/* "Send to background" once the call has executed for a while: the tool hands its
-                  work back as a background task and the turn carries on. No click guard: a second
-                  detach is a no-op, and once the call closes the action unmounts on its own. */}
-              {action && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => void sendToBackground?.(item.toolCallId)}
-                      />
-                    }
-                  >
-                    {S.chat.sendToBackground}
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-xs">{S.chat.sendToBackgroundHint}</TooltipContent>
-                </Tooltip>
-              )}
+          {action && (
+            // "Send to background" once the call has executed for a while: the tool hands its
+            // work back as a background task and the turn carries on. The kit puts it on a line of
+            // its own under the row at every width, so the row's figures and chevron keep the
+            // list's column. No click guard: a second detach is a no-op, and once the call closes
+            // the action unmounts on its own.
+            <ToolAction>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void sendToBackground?.(item.toolCallId)}
+                    />
+                  }
+                >
+                  <SendToBackIcon data-icon="inline-start" />
+                  {S.chat.sendToBackground}
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">{S.chat.sendToBackgroundHint}</TooltipContent>
+              </Tooltip>
             </ToolAction>
           )}
         </ToolHeader>
@@ -716,19 +715,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           </RequestedScope>
         </ToolContent>
       </Tool>
-      {action && (
-        <div className="flex ps-6 @md/tool-call:hidden">
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() => void sendToBackground?.(item.toolCallId)}
-          >
-            <SendToBackIcon data-icon="inline-start" />
-            {S.chat.sendToBackground}
-          </Button>
-        </div>
-      )}
       {pending && (
         // What is approved is what the approval itself carries: the whole call. Y and N answer
         // it while the focus is in the block.

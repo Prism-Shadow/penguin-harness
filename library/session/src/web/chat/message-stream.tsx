@@ -23,9 +23,9 @@ import {
 // Trusted action dispatch stays scoped to this message's A2UI blocks.
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
-  Button,
   Marker,
   MarkerContent,
+  MessageScrollerFloatingButton,
   MessageScrollerFrame,
   Tooltip,
   TooltipContent,
@@ -789,17 +789,18 @@ export function MessageStream({
           {showJump && (
             <Tooltip>
               <TooltipTrigger
+                // The trigger stamps its own data-slot over the button's; the kit places the
+                // floating button by its slot, so the trigger carries it.
+                data-slot="message-scroller-floating-button"
                 render={
-                  // The kit's scroll-to-end press: an outline icon button centred at the foot. This
-                  // stream keeps its own follow rules (wheel-first pause, the glide back), so it is
-                  // not MessageScrollerButton; position and layer only, the look is the kit's.
-                  <Button
+                  // The kit's scroll-to-end control: opaque, at the scroller's inline end above its
+                  // foot, off the reading line. This stream keeps its own follow rules
+                  // (wheel-first pause, the glide back), so it is the floating button with no
+                  // scroll behaviour of its own, not MessageScrollerButton.
+                  <MessageScrollerFloatingButton
                     type="button"
-                    variant="outline"
-                    size="icon-sm"
                     aria-label={S.chat.jumpToLatest}
                     onClick={jumpToLatest}
-                    className="absolute inset-s-1/2 bottom-4 z-raised -translate-x-1/2 rtl:translate-x-1/2"
                   />
                 }
               >

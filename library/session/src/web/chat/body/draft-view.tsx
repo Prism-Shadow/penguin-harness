@@ -1030,6 +1030,7 @@ export function DraftView({
       <ChatInput
         {...(uploads ? { draftUploads: uploads } : {})}
         resizableDraft
+        listsBelow
         status="idle"
         controlRef={composerRef}
         onSend={onSend}

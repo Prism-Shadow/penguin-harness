@@ -1,6 +1,6 @@
 /**
  * A saved account shortcut is directly usable on a fresh draft alongside the built-in app
- * shortcuts ("Build New App", "Optimize App" and "Publish App"). The shortcut can be renamed,
+ * shortcuts ("Build new app", "Optimize app" and "Publish app"). The shortcut can be renamed,
  * reloaded and deleted.
  */
 import { expect, test } from "@playwright/test";
@@ -45,9 +45,9 @@ test("saved prompts sit alongside the preset shortcuts and can be managed from a
   const suggestions = shortcuts.locator('[data-slot="suggestion"]');
   await expect(suggestions).toHaveCount(3);
   expect(await suggestions.allTextContents()).toEqual([
-    "Build New App",
-    "Optimize App",
-    "Publish App",
+    "Build new app",
+    "Optimize app",
+    "Publish app",
   ]);
   const draft = page.locator('[data-slot="composer"] textarea').first();
   await shortcuts.getByRole("button", { name: "Reading notes", exact: true }).click();

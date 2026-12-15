@@ -24,7 +24,7 @@ const STATUS_TONE: Record<GoalBannerState["status"], "secondary" | "success" | "
 export function GoalStatusBanner({ goal }: { goal: GoalBannerState }) {
   const tokens =
     goal.budget > 0 && goal.budget !== UNLIMITED_BUDGET
-      ? `${humanizeTokens(goal.used)}/${humanizeTokens(goal.budget)}`
+      ? `${humanizeTokens(goal.used)} / ${humanizeTokens(goal.budget)}`
       : humanizeTokens(goal.used);
   return (
     <HarnessNote

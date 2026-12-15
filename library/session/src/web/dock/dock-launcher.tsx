@@ -17,7 +17,14 @@
  * Mounted inside the chat body, the region between the toolbar and the composer, which the ball's
  * area fills: that is what keeps it off both.
  */
-import { useCallback, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import { LayoutGridIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -47,6 +54,7 @@ import {
   subscribeLauncherHidden,
   writeLauncherRatio,
 } from "./dock-launcher-state";
+import { LAUNCHER_COLUMN_CLEARANCE } from "./launcher-geometry";
 
 export interface DockLauncherProps {
   /** A pending approval inside a subagent: the warning dot rides the ball and the agents entry. */
@@ -93,7 +101,13 @@ function FloatingLauncher({
     y: readLauncherRatio(),
     tucked: narrow,
   }));
-  const [prevNarrow, setPrevNarrow] = useState(narrow);
+  // Between the phone and a wide window the transcript's column can reach the pane's edge (about
+  // 900-1200px, or a wide sidebar): a resting ball would cover its end. Wherever the margin beside
+  // the column is narrower than the ball and its gap, the ball waits tucked, as on a phone.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const crowded = useColumnCrowding(wrapRef, ball.side);
+  const forced = narrow || crowded;
+  const [prevForced, setPrevForced] = useState(forced);
   const [desktopTucked, setDesktopTucked] = useState(false);
   const onBallChange = useCallback((next: FloatingBallValue) => {
     setBall(next);
@@ -107,10 +121,10 @@ function FloatingLauncher({
   // press may be dragging the ball.
   const [pressed, setPressed] = useState(false);
 
-  if (prevNarrow !== narrow) {
-    setPrevNarrow(narrow);
+  if (prevForced !== forced) {
+    setPrevForced(forced);
     setOpen(false);
-    if (narrow) {
+    if (forced) {
       setDesktopTucked(ball.tucked);
       setBall((prev) => (prev.tucked ? prev : { ...prev, tucked: true }));
     } else {
@@ -125,7 +139,13 @@ function FloatingLauncher({
   const label = agentsPending ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;
 
   return (
-    <div data-testid="dock-launcher" data-fan={open ? "open" : "closed"} className="contents">
+    <div
+      ref={wrapRef}
+      data-testid="dock-launcher"
+      data-fan={open ? "open" : "closed"}
+      data-crowded={crowded ? "" : undefined}
+      className="contents"
+    >
       <FloatingBall value={ball} onValueChange={onBallChange}>
         <DropdownMenu
           open={open}
@@ -201,4 +221,54 @@ function FloatingLauncher({
       </FloatingBall>
     </div>
   );
+}
+
+/**
+ * Whether the transcript's column leaves the ball too little room on its side: the free margin
+ * between the column's edge (the message list's content box) and the pane's edge is under
+ * LAUNCHER_COLUMN_CLEARANCE. Measured on the launcher's host (the chat body), again whenever the
+ * host resizes (a window resize, a sidebar drag, a dock opening); a column that mounts after the
+ * launcher (history still loading) is picked up as it appears.
+ */
+function useColumnCrowding(
+  wrapRef: RefObject<HTMLDivElement | null>,
+  side: "left" | "right",
+): boolean {
+  const [crowded, setCrowded] = useState(false);
+  useLayoutEffect(() => {
+    const host = wrapRef.current?.parentElement;
+    if (!host || typeof ResizeObserver === "undefined") return;
+    const column = () =>
+      host.querySelector<HTMLElement>('[data-slot="message-scroller-content"]');
+    const measure = () => {
+      const content = column();
+      if (!content) {
+        setCrowded(false);
+        return;
+      }
+      const box = host.getBoundingClientRect();
+      const col = content.getBoundingClientRect();
+      const free = side === "right" ? box.right - col.right : col.left - box.left;
+      setCrowded(free < LAUNCHER_COLUMN_CLEARANCE);
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(host);
+    // Until the column exists, watch for it; once it does, its own resizes are the host's.
+    let appear: MutationObserver | null = null;
+    if (!column()) {
+      appear = new MutationObserver(() => {
+        if (!column()) return;
+        appear?.disconnect();
+        appear = null;
+        measure();
+      });
+      appear.observe(host, { childList: true, subtree: true });
+    }
+    return () => {
+      resize.disconnect();
+      appear?.disconnect();
+    };
+  }, [wrapRef, side]);
+  return crowded;
 }

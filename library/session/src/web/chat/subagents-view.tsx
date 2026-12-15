@@ -25,6 +25,7 @@ import {
   AgentAvatar,
   Button,
   CopyButton,
+  DockSubBar,
   Pagination,
   PaginationContent,
   PaginationItem,
@@ -37,6 +38,7 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import {
+  BotIcon,
   ChevronsRightIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react";
@@ -315,10 +317,22 @@ export function SubagentsView({
     navigate(`/chat/${active.sessionId}`);
   };
 
+  // Nothing spawned, no other turn to page to and nothing to retry: the panel is its empty
+  // state alone, with no caption bar over a graph that has nothing to draw.
+  const hasPager = history.turns.length > 1 && index >= 0;
+  if (active === null && !hasPager && !history.error) {
+    return (
+      <PaneState
+        icon={history.busy ? undefined : <BotIcon />}
+        title={history.busy ? S.common.loading : S.subagentPanel.empty}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Call graph of the displayed Task — latest by default, a chip's Task when pinned. */}
-      <div className="shrink-0 border-b px-3 pt-1.5 pb-2">
+      <div className="shrink-0">
         <AgentTopologyView
           nodes={nodes}
           selectedId={active?.sessionId ?? null}
@@ -326,7 +340,7 @@ export function SubagentsView({
           avatarFor={avatarFor}
           onSelect={(node) => setSelected({ sessionId: node.sessionId, origin: node.origin })}
           pager={
-            history.turns.length > 1 && index >= 0 ? (
+            hasPager ? (
               <TurnPager
                 page={history.turns.length - 1 - index}
                 pageCount={history.turns.length}
@@ -362,7 +376,7 @@ export function SubagentsView({
         <>
           {/* Slim identity strip for the conversation below. The spawning call's description
               belongs to its node in the graph above, not here — one line, one place. */}
-          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
+          <DockSubBar size="sm" className="gap-2">
             <AgentAvatar
               id={activeAgentId ?? active.sessionId}
               src={activeAgentId ? avatarSrc(activeAgentId, machine) : undefined}
@@ -390,7 +404,7 @@ export function SubagentsView({
             >
               <SquareArrowOutUpRightIcon />
             </IconPress>
-          </div>
+          </DockSubBar>
           <div className="min-h-0 flex-1">
             {/* Keyed by child: switching nodes resets scroll-follow instead of carrying the old position over. */}
             {activeModel && childCtx ? (
@@ -456,7 +470,7 @@ function IconPress({
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             aria-label={label}
             disabled={disabled}
             onClick={onClick}
@@ -497,7 +511,7 @@ function TurnPager({
         <PaginationItem>
           <PaginationPrevious
             text=""
-            size="icon-xs"
+            size="icon-sm"
             aria-label={S.subagentPanel.previousTurn}
             disabled={page <= 0}
             onClick={() => step(-1)}
@@ -513,7 +527,7 @@ function TurnPager({
         <PaginationItem>
           <PaginationNext
             text=""
-            size="icon-xs"
+            size="icon-sm"
             aria-label={S.subagentPanel.nextTurn}
             disabled={atEnd}
             onClick={() => step(1)}
@@ -523,7 +537,7 @@ function TurnPager({
         </PaginationItem>
         <PaginationItem className={atEnd ? "invisible" : undefined}>
           <PaginationLink
-            size="icon-xs"
+            size="icon-sm"
             aria-label={S.subagentPanel.latestTurn}
             onClick={() => onChange(pageCount - 1)}
             // kit-native: Pagination's documented render for pages held in state

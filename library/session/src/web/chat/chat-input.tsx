@@ -926,6 +926,7 @@ export function ChatInput({
   controlRef,
   draftUploads,
   resizableDraft = false,
+  listsBelow = false,
   variant = "session",
   cover = null,
 }: {
@@ -1203,6 +1204,12 @@ export function ChatInput({
   variant?: "session" | "subagent";
   /** The start page can give a long draft more writing space. */
   resizableDraft?: boolean;
+  /**
+   * The slash and Agent lists open under the text body instead of over it: on the start page the
+   * composer stands at a fixed place in the middle of the page, so a list opening above the
+   * text would push the line being typed down; under it, it only pushes what follows.
+   */
+  listsBelow?: boolean;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -2665,6 +2672,44 @@ export function ChatInput({
             S.chat.inputPlaceholderShort;
   const actionLabel = stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send;
 
+  // The slash list or the Agent switch list, inline in a band of the composer: over the text
+  // body in a conversation (the composer's foot stays put and it grows upward), under it on the
+  // start page (listsBelow).
+  const commandLists = (slashOpen || agentSwitchOpen) && (
+    <PromptInputHeader
+      data-composer-list=""
+      // Under the text body it keeps the flow's order: after the text, before the tools.
+      className={listsBelow ? "order-none" : undefined}
+    >
+      {agentSwitchOpen ? (
+        <div className="flex w-full flex-col gap-1">
+          <span className="px-2 text-xs font-medium text-muted-foreground">
+            {S.chat.switchAgentTitle}
+          </span>
+          <AgentMenuList
+            agents={agents}
+            {...(currentAgentId !== undefined ? { currentAgentId } : {})}
+            onPick={pickHandoffTarget}
+            avatarSrc={(agentId) => avatarSrc(agentId, agentsMachineId)}
+            onDismiss={() => {
+              setAgentSwitchOpen(false);
+              textareaRef.current?.focus();
+            }}
+          />
+        </div>
+      ) : (
+        <div className="w-full">
+          <SlashList
+            items={slashMatches.map((c) => ({ command: c.cmd, description: c.desc }))}
+            active={Math.min(slashIndex, slashMatches.length - 1)}
+            onActiveChange={setSlashIndex}
+            onRun={(i) => slashMatches[i]?.run()}
+          />
+        </div>
+      )}
+    </PromptInputHeader>
+  );
+
   return (
     <div className="relative">
       {/* Drag-and-drop upload: mounted with the composer (chat page and draft page alike, and
@@ -2891,36 +2936,7 @@ export function ChatInput({
                 <div className="w-full">{banner}</div>
               </PromptInputHeader>
             )}
-            {(slashOpen || agentSwitchOpen) && (
-              <PromptInputHeader>
-                {agentSwitchOpen ? (
-                  <div className="flex w-full flex-col gap-1">
-                    <span className="px-2 text-xs font-medium text-muted-foreground">
-                      {S.chat.switchAgentTitle}
-                    </span>
-                    <AgentMenuList
-                      agents={agents}
-                      {...(currentAgentId !== undefined ? { currentAgentId } : {})}
-                      onPick={pickHandoffTarget}
-                      avatarSrc={(agentId) => avatarSrc(agentId, agentsMachineId)}
-                      onDismiss={() => {
-                        setAgentSwitchOpen(false);
-                        textareaRef.current?.focus();
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className="w-full">
-                    <SlashList
-                      items={slashMatches.map((c) => ({ command: c.cmd, description: c.desc }))}
-                      active={Math.min(slashIndex, slashMatches.length - 1)}
-                      onActiveChange={setSlashIndex}
-                      onRun={(i) => slashMatches[i]?.run()}
-                    />
-                  </div>
-                )}
-              </PromptInputHeader>
-            )}
+            {!listsBelow && commandLists}
             {(images.length > 0 || attachments.length > 0 || chipRowShown) && (
               <PromptInputHeader>
                 {/* The staged images, then the staged files, as one row of tiles: the same
@@ -3063,6 +3079,7 @@ export function ChatInput({
                 onPaste={onPaste}
               />
             </PromptInputBody>
+            {listsBelow && commandLists}
             {/* One row at every width: every control is drawn whole, the model pill truncates
                 first, then the kit shows the selects as icons, and the context meter is the
                 first to leave a composer too narrow for all of them. */}
