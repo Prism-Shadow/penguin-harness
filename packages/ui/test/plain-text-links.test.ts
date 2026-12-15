@@ -9,11 +9,14 @@
  *   none, a new tab.
  * - Given a notice whose cause carries a URL, the URL is a link and the rest of the line is text.
  * - Given output or a notice with no web address, it renders exactly as before.
+ * - Given a caller that marks the other runs of the text (LinkedText's `plain`), it is handed the
+ *   runs between the addresses, never an address, and the whole text when it holds none.
  */
 import { createElement } from "react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { MessageBubble } from "../src/components/chat/message-bubble/message-bubble";
+import { LinkedText } from "../src/components/content/linked-text/linked-text";
 import { ToolCallCard } from "../src/components/chat/tool-call-card/tool-call-card";
 import { ProseLinksProvider } from "../src/components/content/prose/prose";
 import type { ProseLinkResolver } from "../src/components/content/prose/prose";
@@ -114,5 +117,28 @@ describe("a notice line", () => {
   it("renders a notice with no web address as its text alone", () => {
     expect(links(notice("[已中断]：用户中断"))).toEqual([]);
     expect(notice("[已中断]：用户中断")).toContain(">[已中断]：用户中断<");
+  });
+});
+
+describe("text whose other runs a caller marks", () => {
+  /** Marks every run it is given, so the test sees which text reached it. */
+  const mark = (run: string) => createElement("mark", null, run);
+  const linked = (text: string) => renderStatic(createElement(LinkedText, { text, plain: mark }));
+
+  it("hands the caller the runs between the addresses and never an address", () => {
+    const html = linked("see https://docs.example.com/a#session-1 and session-2 too");
+    expect(links(html)).toEqual([
+      ["https://docs.example.com/a#session-1", "https://docs.example.com/a#session-1"],
+    ]);
+    expect([...html.matchAll(/<mark>([^<]*)<\/mark>/g)].map((m) => m[1])).toEqual([
+      "see ",
+      " and session-2 too",
+    ]);
+  });
+
+  it("hands the caller the whole text when it holds no address", () => {
+    expect(linked("compare session-2 with session-3")).toBe(
+      "<mark>compare session-2 with session-3</mark>",
+    );
   });
 });
