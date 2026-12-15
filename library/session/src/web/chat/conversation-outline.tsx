@@ -445,7 +445,7 @@ export function OutlineMenuButton({
         <TooltipContent hidden={open}>{S.chat.outlineTitle}</TooltipContent>
       </Tooltip>
       {/* Portaled: it drops over the docks, and nothing in the Chat window may cover it. */}
-      <DropdownMenuContent align="end" className="max-h-[60vh] w-72 max-w-[calc(100vw-1.5rem)]">
+      <DropdownMenuContent align="end" className="max-h-[60vh] w-72 max-w-[calc(100vw-2rem)]">
         {entries.map((entry) => {
           const answer = answerPreview(entry, entries, running, 80);
           const active = entry.anchorId === activeId;

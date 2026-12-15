@@ -575,7 +575,7 @@ function SkillSelect({
       <PopoverContent
         side={direction === "up" ? "top" : "bottom"}
         align="start"
-        className="w-[26rem] max-w-[calc(100vw-1rem)] p-1"
+        className="w-[26rem] max-w-[calc(100vw-2rem)] p-1.5"
       >
         <SkillPickList
           skills={skills}
@@ -633,7 +633,7 @@ function PlusMenu({
       </ToolbarTip>
       <PromptInputActionMenuContent
         side={direction === "up" ? "top" : "bottom"}
-        className="w-80 max-w-[calc(100vw-1rem)]"
+        className="w-80 max-w-[calc(100vw-2rem)]"
       >
         {items.map((item) => (
           <DropdownMenuCheckboxItem
@@ -2760,8 +2760,9 @@ export function ChatInput({
             )}
           </AlertDescription>
           {/* One row of presses: the fix, then (after a refusal) the provider's own words behind
-              Details, then the way down. */}
-          <AlertAction className="flex flex-wrap justify-end gap-2">
+              Details, then the way down. The kit lays them out: beside the title while they fit
+              half the alert, else stacked under the words at the title's x. */}
+          <AlertAction>
             {onOpenAgentSettings && (
               <Button size="sm" variant="outline" onClick={onOpenAgentSettings}>
                 {S.chat.contextWindowUnderThresholdAction}

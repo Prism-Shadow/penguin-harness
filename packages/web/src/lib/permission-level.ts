@@ -192,7 +192,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "workspace-write-ask",
-    name: "Workspace write with ask",
+    name: "Write with ask",
     nameZh: "仅工作区可写并询问",
     enabled: false,
     mode: "workspace-write",

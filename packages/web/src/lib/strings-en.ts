@@ -2239,8 +2239,8 @@ export const en: Strings = {
     mcpName: "Name",
     mcpNameHint: "Tool-name prefix: mcp__<name>__<tool>; letters, digits, _ and - only",
     mcpTransport: "Connection type",
-    mcpTransportStdio: "Local process: spawns command and talks over stdin/stdout",
-    mcpTransportHttp: "Streamable HTTP: the current spec's remote transport",
+    mcpTransportStdio: "Local process: runs its launch command and talks over stdin/stdout",
+    mcpTransportHttp: "Streamable HTTP: the current spec's remote connection",
     mcpTransportSse: "Legacy HTTP+SSE: kept for servers that have not migrated",
     mcpTarget: "Command / URL",
     mcpCommand: "Command",
@@ -2269,7 +2269,7 @@ export const en: Strings = {
     mcpPermissionDocs: "How approval modes use it",
     mcpConnectTimeout: "Connection timeout (ms)",
     mcpBudgetsHint:
-      "Leave empty for defaults: connectTimeoutMs is the connect + tool-discovery budget (default 10000); timeoutMs / maxOutputLength bound every tool of this Server.",
+      "Leave empty for defaults. Connection timeout also covers tool discovery (default 10000); Timeout and Max output apply to every tool of this server.",
     mcpNameInvalid: "Letters, digits, _ and - only, starting with a letter or digit",
     /** Under an empty required field, after Save: what to type there. */
     mcpNameRequired: "Enter a name, such as filesystem.",
@@ -2449,18 +2449,18 @@ export const en: Strings = {
     apiRunLimits: "Run settings",
     apiConcurrency: "Maximum concurrent runs",
     apiConcurrencyHint:
-      "The maximum number of running sessions for this Agent. New API runs receive HTTP 429 at the limit. Saving applies immediately without interrupting running sessions.",
+      "The maximum number of running chats for this Agent. New API runs receive HTTP 429 at the limit. Saving applies immediately without interrupting running chats.",
     apiConcurrencyInvalid: "Enter a whole number greater than 0.",
     apiReadDocs: "Read the documentation",
     apiCopyAgentPrompt: "Copy prompt for Agent",
     apiAgentPrompt: (docsUrl: string, baseUrl: string, agentRef: string) =>
       `Read the PenguinHarness Agent API guide at ${docsUrl}, then help me write code to call this Agent.\n\nBase URL: ${baseUrl}\nAgent ID: ${agentRef}\n\nUse the @prismshadow/amsp SDK: stream() for the streamed records and await run() for the complete result. When a key is required, read PENGUIN_AGENT_KEY from the environment; do not hardcode it. Continue existing conversations with sessionId. Follow the guide for approval requests and HTTP 429, respecting Retry-After on 429 responses.`,
-    apiSessionSettings: "New session settings",
+    apiSessionSettings: "New chat settings",
     apiSessionSettingsHint:
-      "Applies to new API sessions. An unset model follows the Project default; an unset thinking level follows the Agent configuration; an unset workspace creates a temporary workspace.",
+      "Applies to new API chats. An unset model follows the Project default; an unset thinking level follows the Agent configuration; an unset workspace creates a temporary workspace.",
     apiApprovalMode: "Approval mode",
     apiApprovalModeHint:
-      "Applies to API conversations created from now on; when a mode asks, the request goes to the caller and can also be answered here.",
+      "Applies to new API chats; when a mode asks, the request goes to the caller and can also be answered here.",
     apiConnection: "Connection",
     apiBaseUrl: "Base URL",
     apiBaseUrlOnMachine: (machine: string): string => `Base URL (on ${machine})`,
@@ -2485,7 +2485,7 @@ export const en: Strings = {
     apiExamples: "Examples",
     apiOpenTitle: "Allow keyless access?",
     apiOpenBody:
-      "Once on, anything that can reach this server's address can talk to this Agent without a key, on the Project's models and credentials, with tools run under the API conversations' approval mode. Turn it on only for a server that listens on loopback.",
+      "Once on, anything that can reach this server's address can talk to this Agent without a key, on the Project's models and credentials, with tools run under the API chats' approval mode. Turn it on only for a server that listens on loopback.",
     apiOpenConfirm: "Allow anyway",
     apiOffTitle: "Turn API access off?",
     apiOffBody:
@@ -2494,12 +2494,12 @@ export const en: Strings = {
     apiOn: "API access on",
     apiTry: "Try it",
     apiTryHint:
-      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the conversation is archived, listed in Archived chats.",
+      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the chat is archived, listed in Archived chats.",
     apiTryExample: "What time is it now?",
     apiTryRun: "Run",
     apiTryStop: "Stop",
-    apiTryFollowUp: "Continue this conversation…",
-    apiTryNewSession: "New conversation",
+    apiTryFollowUp: "Continue this chat…",
+    apiTryNewSession: "New chat",
     apiTryRendered: "Rendered",
     apiTryRaw: "Raw",
     apiTryCopyRaw: "Copy the raw lines",
@@ -5067,7 +5067,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `This model's context window ${n} is smaller than this agent's compaction threshold ${m}, so compaction actually fires at the edge of the window. Drag the dashed mark in the context panel, or set the threshold below the window in the agent settings — it applies immediately.`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
     contextWindowUnderThresholdTitle: "Compaction waits for the window's edge",
-    contextWindowUnderThresholdAction: "Open agent settings",
+    contextWindowUnderThresholdAction: "Open Agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
       /** The notice's title: the cause, ahead of the provider's words and the advice. */

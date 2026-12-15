@@ -291,7 +291,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "workspace-write-ask",
                 values: {
-                  name: "Workspace write with ask",
+                  name: "Write with ask",
                   enabled: false,
                   mode: "workspace-write",
                   network: "open",
@@ -333,7 +333,7 @@ export const SANDBOX_GROUP = "sandbox";
               { value: "read-only", title: "Read only", titleZh: "只读" },
               {
                 value: "workspace-write-ask",
-                title: "Workspace write with ask",
+                title: "Write with ask",
                 titleZh: "仅工作区可写并询问",
               },
               { value: "denied-all", title: "Denied all", titleZh: "全部拒绝" },

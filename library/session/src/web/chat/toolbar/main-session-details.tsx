@@ -36,9 +36,9 @@ import {
   formatDateTime,
   formatMessageTime,
   nameOnMachine,
-  providerInfo,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
+import { modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
@@ -134,8 +134,15 @@ export function renderMainSessionDetails(scope: MainChatView) {
     usageBuckets,
     sessionAgentName,
     backgroundCount,
+    models,
   } = scope;
   if (!selected) return null;
+  // The Model row names the model the way the composer chip and the picker do (its catalog
+  // display name); a model the catalog no longer lists shows its id alone, never the provider.
+  const modelRow = models?.models.find((m) =>
+    sameModelRef(m, { provider: selected.provider, modelId: selected.modelId }),
+  );
+  const modelName = modelRow ? modelLabel(modelRow) : null;
   return (
     <Popover open={infoOpen} onOpenChange={setInfoOpen}>
       <PopoverTrigger
@@ -184,7 +191,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
         {/* What the button opens, after the figures (or alone, when only the icon shows). */}
         <span className="sr-only"> {S.chat.infoPanel}</span>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-1.5rem)] gap-3 text-sm">
+      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] gap-3 text-sm">
         {/* One definition list: every fact is a row, its label in the first column. A name
             comes first, in the UI face; the id the API speaks follows it, muted, in the code
             face, and is dropped when the name would only repeat it. */}
@@ -194,10 +201,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
             <Named name={sessionAgentName} id={selected.agentId} />
           </Fact>
           <Fact label={S.chat.model}>
-            <Named
-              name={providerInfo(selected.provider)?.label ?? selected.provider}
-              id={selected.modelId}
-            />
+            <Named name={modelName} id={selected.modelId} />
           </Fact>
           <Fact label={S.chat.sessionIdLabel}>
             {/* The copy button hangs in the line: negative margins keep the row a line high. */}

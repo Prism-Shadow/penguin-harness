@@ -44,6 +44,8 @@ import {
   ZOOM_STEP,
   clampView,
   fitView,
+  humanizeDuration,
+  humanizeDurationLive,
   panBy,
   viewTransform,
   wheelZoomFactor,
@@ -434,10 +436,16 @@ export function AgentTopologyView({
                 ? node.startedMs !== undefined
                 : node.elapsedMs !== undefined) && (
                 <span className="shrink-0 text-xs leading-tight tabular-nums text-muted-foreground">
+                  {/* The app's notation ('1m5s', '58.5s', Latin units in both languages), as
+                      the sub-agent run rows and the Trace write it; whole seconds while live. */}
                   {node.running ? (
-                    <ElapsedTime startTime={node.startedMs} />
+                    <ElapsedTime startTime={node.startedMs} format={humanizeDurationLive} />
                   ) : (
-                    <ElapsedTime startTime={0} endTime={node.elapsedMs ?? 0} />
+                    <ElapsedTime
+                      startTime={0}
+                      endTime={node.elapsedMs ?? 0}
+                      format={humanizeDuration}
+                    />
                   )}
                 </span>
               );

@@ -24,7 +24,7 @@ const DEFAULT_PRESETS = (
     ["read-only", "Read only", "只读", true, "read-only", "allow-all"],
     [
       "workspace-write-ask",
-      "Workspace write with ask",
+      "Write with ask",
       "仅工作区可写并询问",
       false,
       "workspace-write",

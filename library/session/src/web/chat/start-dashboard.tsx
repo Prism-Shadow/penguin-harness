@@ -13,6 +13,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  Truncate,
 } from "@prismshadow/penguin-kit";
 import { PenguinLogo } from "@prismshadow/penguin-ui";
 import {
@@ -26,7 +27,7 @@ import {
   useVersionInfo,
   versionBadgeFor,
 } from "@prismshadow/penguin-web/internal";
-import { SkillIcon } from "@prismshadow/penguin-web/internal-hub";
+import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
@@ -337,16 +338,18 @@ function AppPickList({
                 aria-checked={on}
                 onSelect={() => onPick(app)}
               >
-                {app.icon ? (
-                  <SkillIcon icon={app.icon} size={16} className="shrink-0 text-muted-foreground" />
-                ) : (
-                  <AppWindowIcon className="text-muted-foreground" />
-                )}
-                <span className="min-w-0 wrap-anywhere">
-                  {title}{" "}
-                  <span className="text-muted-foreground">
-                    {app.agentName} / {app.workbenchId}
-                  </span>
+                {/* One drawing for every row: the app's own icon on its tile, or the seeded
+                    default tile (D2), as the sidebar and the App Center draw it. */}
+                <span aria-hidden className="flex size-4 shrink-0">
+                  <TileIcon shortcut={app} size={16} />
+                </span>
+                {/* One line per row: the title keeps its words first, the Agent / id after it
+                    gives way; each carries its full text as a title while cut. */}
+                <span className="flex min-w-0 flex-1 gap-1.5 whitespace-nowrap">
+                  <Truncate className="shrink-0">{title}</Truncate>{" "}
+                  <Truncate className="flex-1 text-muted-foreground">
+                    {`${app.agentName} / ${app.workbenchId}`}
+                  </Truncate>
                 </span>
               </CommandItem>
             );

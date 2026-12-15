@@ -510,7 +510,10 @@ function ContextPanel({
           {/* The bar's segments sit inside its aria-hidden track and stay mouse-only, so this
               legend is the only surface pinning can be reached from at all: each row is a
               toggle button carrying the pin's state. */}
-          <ul className="mt-1.5 flex flex-col">
+          {/* On the ranking's grid: the rows bleed into the panel's padding as the ranking's do,
+              so the swatch starts on the title's x and the figures end on the header's edge, in
+              the panel's 12px face with the ranking's row pitch. */}
+          <ul className="-mx-1.5 mt-1.5 flex flex-col">
             {composition.parts.map((p) => (
               <li key={p.key}>
                 <Toggle
@@ -522,7 +525,10 @@ function ContextPanel({
                   onFocus={() => setHovered(p.key)}
                   onBlur={() => setHovered(null)}
                   // Lit from the bar too: hovering a segment lights its row.
-                  className={cn("w-full justify-start gap-2", lit === p.key && "bg-muted")}
+                  className={cn(
+                    "h-auto min-h-0 w-full justify-start gap-2 px-1.5 py-1 text-xs font-normal tabular-nums",
+                    lit === p.key && "bg-muted",
+                  )}
                 >
                   <span aria-hidden className={cn("size-2 shrink-0 rounded-xs", p.color)} />
                   <span className="min-w-0 flex-1 truncate text-start">{PART_LABELS[p.key]()}</span>

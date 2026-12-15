@@ -285,7 +285,7 @@ export function PermissionSelect({
                     // beside it. Where it shows, the chip is the first to give way in a tight
                     // row (its name truncates, whole in the tooltip), so the model's name beside
                     // it stays whole; it never gets narrower than that square.
-                    className="min-w-8 shrink @max-2xl:w-8 @max-2xl:justify-center @max-2xl:px-0"
+                    className="min-w-8 shrink @max-[45rem]/prompt-input:w-8 @max-[45rem]/prompt-input:justify-center @max-[45rem]/prompt-input:px-0"
                     // What the level holds, for a screen reader without the hover tip.
                     {...(summary !== null ? { "aria-description": summary } : {})}
                     aria-disabled={inert || undefined}
@@ -305,7 +305,7 @@ export function PermissionSelect({
             )}
             {/* The mode by name where the composer has room, as the pattern's trigger. */}
             {level !== null && (
-              <span className="hidden max-w-36 min-w-0 truncate @2xl:block" aria-hidden>
+              <span className="hidden max-w-36 min-w-0 truncate @[45rem]/prompt-input:block" aria-hidden>
                 {levelName}
               </span>
             )}

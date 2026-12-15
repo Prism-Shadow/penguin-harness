@@ -116,10 +116,9 @@ describe("MemoryChangesCard rows", () => {
     const html = renderToStaticMarkup(
       createElement(MemoryChangesCard, { rows, deletedKeys, onLocateChange: () => {} }),
     );
-    // A row that opens carries its full path as its title.
-    const order = ["csv-tools.md", "csv-tools/dedupe.py", "prefs.md"].map((p) =>
-      html.indexOf(`title="${p}"`),
-    );
+    // A row holds its full path in its text (the kit's path cut adds a title only while cut).
+    const text = html.replace(/<[^>]+>/g, "");
+    const order = ["csv-tools.md", "csv-tools/dedupe.py", "prefs.md"].map((p) => text.indexOf(p));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html).not.toContain("gone.py");
