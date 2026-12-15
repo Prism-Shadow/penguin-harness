@@ -1460,10 +1460,10 @@ describe("context compaction", () => {
             content_items: [],
             finish_reason: "stop",
             usage_metadata: {
-              cached_tokens: 0,
-              prompt_tokens: next.promptTokens,
-              thoughts_tokens: 0,
-              response_tokens: 1,
+              cached_tokens: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+              prompt_tokens: { text: next.promptTokens, image: 0, video: 0, audio: 0, tool: 0 },
+              thoughts_tokens: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+              response_tokens: { text: 1, image: 0, video: 0, audio: 0, tool: 0 },
             },
           };
         })();

@@ -144,7 +144,6 @@ interface Harness {
   controller: StreamController;
   stream: FakeHistoryStream;
   states: SessionStatus[];
-  pendingSteering: PendingSteeringInfo[][];
   returnedSteering: PendingSteeringInfo[][];
   pendingFollowUps: PendingFollowUpInfo[][];
   errors: Array<string | null>;
@@ -177,7 +176,6 @@ const isOlderRead = (q: HistoryStreamQuery) => q.kind === "before";
 function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
   const stream = new FakeHistoryStream();
   const states: SessionStatus[] = [];
-  const pendingSteering: PendingSteeringInfo[][] = [];
   const returnedSteering: PendingSteeringInfo[][] = [];
   const pendingFollowUps: PendingFollowUpInfo[][] = [];
   const errors: Array<string | null> = [];
@@ -190,7 +188,6 @@ function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
     openBody: stream.openBody,
     onTransfer: (t) => transfers.push(t),
     onTaskState: (s) => states.push(s),
-    onPendingSteering: (items) => pendingSteering.push(items),
     onReturnedSteering: (items) => returnedSteering.push(items),
     onPendingFollowUps: (items) => pendingFollowUps.push(items),
     onLoading: (l) => loadings.push(l),
@@ -207,7 +204,6 @@ function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
     controller,
     stream,
     states,
-    pendingSteering,
     returnedSteering,
     pendingFollowUps,
     errors,
@@ -300,6 +296,108 @@ describe("the running Task's live anchor is back-dated from the server's clock a
   });
 });
 
+/**
+ * A steering message sent into the running Task waits in the composer's queued tray until the
+ * agent takes it in, then its delivered bubble takes its place (pending-steering.ts):
+ * - Given a reload while it waits, it is there again once the history is on screen.
+ * - Given its delivery — the mirror losing it, then its record — the message is on screen
+ *   exactly once after every event, and the delivered copy knows it replaced the queued row.
+ * - Given a server that sends the record first, the same.
+ * - Given two delivered at one boundary, they hand over one at a time.
+ * - Given it taken back in another tab, it leaves with the next record; taken back on this page,
+ *   at once.
+ * - Given the run ending, it leaves at once (the composer takes it back).
+ */
+describe("a queued steering message gives way to its delivery in one update", () => {
+  const pending = (id: string, text: string): PendingSteeringInfo => ({
+    id,
+    text,
+    images: 0,
+    files: 0,
+  });
+  const delivery = (text: string) => userText(`[user_steering]\n${text}\n[/user_steering]`);
+  const running = (...items: PendingSteeringInfo[]): ServerEvent => ({
+    type: "task_state",
+    state: "running",
+    ...(items.length > 0 ? { pendingSteering: items } : {}),
+  });
+  /** Every copy of `text` on screen: a queued row, or the delivered bubble. */
+  const copies = (h: Harness, text: string): string[] => [
+    ...h.controller.pendingSteering.filter((p) => p.text === text).map(() => "pending"),
+    ...h.controller.model.items
+      .filter((i) => i.kind === "user_steering" && i.text === text)
+      .map(() => "delivered"),
+  ];
+  async function live(...snapshot: PendingSteeringInfo[]): Promise<Harness> {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer(running(...snapshot));
+    h.resolveLoad(HISTORY_TASK.slice(0, 2));
+    await p;
+    return h;
+  }
+
+  it("is back after a reload, from the mirror the subscription snapshot carries", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    expect(copies(h, "hold on")).toEqual(["pending"]);
+  });
+
+  it("is on screen exactly once through its delivery, and the delivered copy does not enter again", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleServer(running());
+    expect(copies(h, "hold on")).toEqual(["pending"]);
+    h.controller.handleRecord(delivery("hold on"));
+    expect(copies(h, "hold on")).toEqual(["delivered"]);
+    const item = h.controller.model.items.find((i) => i.kind === "user_steering");
+    expect(item).toMatchObject({ replacesPending: true });
+  });
+
+  it("hands over the same way when the record comes before the mirror", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleRecord(delivery("hold on"));
+    expect(copies(h, "hold on")).toEqual(["delivered"]);
+    h.controller.handleServer(running());
+    expect(copies(h, "hold on")).toEqual(["delivered"]);
+  });
+
+  it("hands over two delivered at one boundary one at a time", async () => {
+    const h = await live(pending("a", "first"), pending("b", "second"));
+    h.controller.handleServer(running(pending("b", "second")));
+    h.controller.handleRecord(delivery("first"));
+    expect([copies(h, "first"), copies(h, "second")]).toEqual([["delivered"], ["pending"]]);
+    h.controller.handleServer(running());
+    expect(copies(h, "second")).toEqual(["pending"]);
+    h.controller.handleRecord(delivery("second"));
+    expect([copies(h, "first"), copies(h, "second")]).toEqual([["delivered"], ["delivered"]]);
+  });
+
+  it("leaves with the next record when it was taken back in another tab", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleServer(running());
+    h.controller.handleRecord(assistantText("still working"));
+    expect(copies(h, "hold on")).toEqual([]);
+  });
+
+  it("leaves at once when this page took it back", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.forgetSteering("st-1");
+    expect(copies(h, "hold on")).toEqual([]);
+    // The mirror that follows agrees, and changes nothing.
+    h.controller.handleServer(running());
+    expect(copies(h, "hold on")).toEqual([]);
+  });
+
+  it("leaves at once when the run ends before delivering it", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleServer({
+      type: "task_state",
+      state: "idle",
+      returnedSteering: [pending("st-1", "hold on")],
+    });
+    expect(copies(h, "hold on")).toEqual([]);
+  });
+});
+
 describe("in-stream task_state is the authoritative running state (history-closing decision)", () => {
   it("subscription snapshot idle: history closes, producing the last Task's stats row", async () => {
     const h = createHarness();
@@ -345,19 +443,6 @@ describe("in-stream task_state is the authoritative running state (history-closi
     h.controller.handleServer({ type: "task_state", state: "running" });
     // History hasn't returned yet, but state is already reported.
     expect(h.states).toEqual(["running"]);
-  });
-
-  it("reports the pending-steering mirror from task_state, and its absence as empty", async () => {
-    const h = createHarness();
-    void h.controller.load();
-    h.controller.handleServer({
-      type: "task_state",
-      state: "running",
-      pendingSteering: [{ id: "st-1", text: "hold on", images: 0, files: 1 }],
-    });
-    // A later event without the field means "none left" — reported as empty, not skipped.
-    h.controller.handleServer({ type: "task_state", state: "running" });
-    expect(h.pendingSteering).toEqual([[{ id: "st-1", text: "hold on", images: 0, files: 1 }], []]);
   });
 
   it("reports steering the run handed back, so the composer can take it into its draft", async () => {
