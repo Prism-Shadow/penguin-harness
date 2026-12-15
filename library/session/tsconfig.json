@@ -33,6 +33,8 @@
       "@prismshadow/penguin-library-http/observability-ports": [
         "../http/src/observability-ports.ts"
       ],
+      "@prismshadow/penguin-library-http/remove-tree": ["../http/src/remove-tree.ts"],
+      "@prismshadow/penguin-library-http/skipped-paths": ["../http/src/skipped-paths.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-session": ["./src/index.ts"],
       "@prismshadow/penguin-library-session/access": ["./src/access.ts"],

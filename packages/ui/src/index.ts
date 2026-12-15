@@ -166,6 +166,7 @@ export * from "./components/content/code-block/code-languages";
 export * from "./components/content/code-block/code-place";
 export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
+export * from "./components/content/linked-text/linked-text";
 export * from "./components/content/diff-viewer/diff-viewer";
 
 export * from "./a2ui";

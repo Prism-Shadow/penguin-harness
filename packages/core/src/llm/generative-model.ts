@@ -58,7 +58,6 @@ import {
   partialThinking,
   partialToolCall,
   thinkingMessage,
-  textModalityCounts,
   tokenCountsOf,
   tokenUsage,
   toolCall,
@@ -238,14 +237,13 @@ export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
  * breakdown rides along as `modalities` only when something is not text (see tokenCountsOf).
  */
 export function usageToTokenCounts(usage: UsageMetadata): TokenCounts {
-  // The five keys picked one by one: a key MMSP adds later is not written into every Trace. A
-  // bare count is text: a remote MMSP server older than 0.6.0 still sends one per bucket.
-  const bucket = (c: MmspModalityCounts | number | null): ModalityCounts =>
+  // The five keys picked one by one: a key MMSP adds later is not written into every Trace.
+  // Every bucket is a modality split: MMSP's `mmsp` client reads a remote server's older bare
+  // counts as text itself (MMSP 0.6.1).
+  const bucket = (c: MmspModalityCounts | null): ModalityCounts =>
     c === null
       ? emptyModalityCounts()
-      : typeof c === "number"
-        ? textModalityCounts(c)
-        : { text: c.text, image: c.image, video: c.video, audio: c.audio, tool: c.tool };
+      : { text: c.text, image: c.image, video: c.video, audio: c.audio, tool: c.tool };
   return tokenCountsOf({
     cache_read: bucket(usage.cached_tokens),
     cache_write: bucket(usage.prompt_tokens),

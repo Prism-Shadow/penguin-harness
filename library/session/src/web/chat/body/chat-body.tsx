@@ -147,6 +147,7 @@ export function ChatBody({ session, projectId }: { session: ChatBodySession; pro
                         error: stream.older.error,
                         prependedCount: stream.prefixItems.length,
                         onLoad: stream.loadOlder,
+                        held: stream.older.held,
                       }}
                       // Tick-rail minimap over the stream's left gutter (zero layout
                       // width; hides itself when the gutter is too narrow or the

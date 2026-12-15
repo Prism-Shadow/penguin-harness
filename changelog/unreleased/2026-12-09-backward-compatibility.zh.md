@@ -13,11 +13,11 @@
 
 ### 兼容什么旧形态
 
-`TokenCounts` 不带 `modalities` 的 `token_usage` 记录，以及新列 `modalities` 为 NULL 的 `usage_records` 行，即此次改动之前写下的全部 Trace 与用量行。两者都按全部是文本、没有按次计费的工具调用读取，费用与从前完全相同。这种读法同时也是今后的格式（纯文本记录不带 `modalities`），因此不做迁移。来自 0.6.0 之前 MMSP 服务端的用量中，某一档若是裸数字，也按同样数量的文本 Token 读取。
+`TokenCounts` 不带 `modalities` 的 `token_usage` 记录，以及新列 `modalities` 为 NULL 的 `usage_records` 行，即此次改动之前写下的全部 Trace 与用量行。两者都按全部是文本、没有按次计费的工具调用读取，费用与从前完全相同。这种读法同时也是今后的格式（纯文本记录不带 `modalities`），因此不做迁移。来自 0.6.0 之前 MMSP 服务端的用量中，某一档若是裸数字，由 MMSP 自己的 `mmsp` 客户端（0.6.1）在交给 Harness 之前按同样数量的文本 Token 读取。
 
 ### 生效范围
 
-AMSP 记录的读取与 `addTokenCounts`，core 的 `usageToTokenCounts` 与 ProjectModelRequest 用量，服务端的用量落库与计价，Trace 费用，以及 Web App 的实时估算。
+AMSP 记录的读取与 `addTokenCounts`，服务端的用量落库与计价，Trace 费用，以及 Web App 的实时估算。
 
 ### 用户需不需要动手
 
@@ -25,7 +25,7 @@ AMSP 记录的读取与 `addTokenCounts`，core 的 `usageToTokenCounts` 与 Pro
 
 ### 何时可以移除
 
-只有读取 MMSP 服务端裸数字用量这一处属于兼容代码：当所支持的 MMSP 服务端都不早于 0.6.0 时即可移除，最晚在 1.0。缺省 `modalities` 仍是纯文本格式，不移除。
+没有要移除的：缺省 `modalities` 仍是纯文本格式。读取较旧 MMSP 服务端的裸数字用量由 MMSP（0.6.1）负责，不属于 Harness。
 
 ## 2. 只有三个标量的价格表
 
