@@ -58,12 +58,25 @@ export function boundToolLines(
   collapseHead: number,
   declaredTotalLines?: number,
   maxLineChars = MAX_STORED_TOOL_LINE_CHARS,
+  declaredHeadLines?: number,
 ): BoundedToolOutput {
   const raw = sanitizeAndRedactLines(rawLines, maxLineChars);
   const trimmed = raw.at(-1) === "" ? raw.slice(0, -1) : raw;
   const totalLines = Math.max(trimmed.length, declaredTotalLines ?? trimmed.length);
   const cap = Math.max(collapseHead + 2, maxStoredLines);
-  const headCount = Math.min(collapseHead, Math.max(1, cap - 1), trimmed.length);
+  const upstreamHead =
+    declaredHeadLines !== undefined && Number.isFinite(declaredHeadLines)
+      ? Math.min(trimmed.length, Math.max(0, Math.trunc(declaredHeadLines)))
+      : undefined;
+  const defaultHead = Math.min(Math.max(0, collapseHead), Math.max(1, cap - 1), trimmed.length);
+  const headCount =
+    trimmed.length > cap
+      ? upstreamHead !== undefined
+        ? Math.min(defaultHead, upstreamHead)
+        : defaultHead
+      : totalLines > trimmed.length
+        ? (upstreamHead ?? (trimmed.length > 1 && collapseHead > 0 ? 1 : 0))
+        : defaultHead;
   const lines =
     trimmed.length <= cap
       ? trimmed
@@ -219,8 +232,9 @@ function pickCommandPreview(
     const rows = trimLeadingBlankLines(trimmed.slice(-MAX_COMMAND_PREVIEW_LINES));
     return { rows, hiddenLines: Math.max(0, totalContent - rows.length) };
   }
-  const headLen = Math.min(bounded.headCount, effective.length);
-  const leadingPadding = countLeadingBlankLines(effective.slice(0, headLen));
+  const headLen = Math.max(0, Math.min(bounded.headCount, effective.length));
+  const headPart = effective.slice(0, headLen);
+  const leadingPadding = countLeadingBlankLines(headPart);
   const tailPart = effective.slice(headLen);
   const tailTrimmed = trimTrailingBlankLines(tailPart);
   const trailingPadding = tailPart.length - tailTrimmed.length;
@@ -228,7 +242,13 @@ function pickCommandPreview(
     0,
     bounded.totalLines - strippedCount - leadingPadding - trailingPadding,
   );
-  const rows = trimLeadingBlankLines(tailTrimmed.slice(-MAX_COMMAND_PREVIEW_LINES));
+  const tailRows = trimLeadingBlankLines(tailTrimmed.slice(-MAX_COMMAND_PREVIEW_LINES));
+  const rows =
+    tailRows.length > 0
+      ? tailRows
+      : trimLeadingBlankLines(
+          trimTrailingBlankLines(headPart.slice(leadingPadding)).slice(-MAX_COMMAND_PREVIEW_LINES),
+        );
   return { rows, hiddenLines: Math.max(0, totalContent - rows.length) };
 }
 

@@ -64,6 +64,8 @@ export interface ToolTranscriptItem {
   readonly lines?: readonly string[];
   /** Optional total line count when the upstream projection already truncated output. */
   readonly totalLines?: number;
+  /** Optional retained head line count before the omitted middle when upstream truncated output. */
+  readonly headLines?: number;
   /** Force or suppress diff-aware highlighting; auto-detected when omitted. */
   readonly isDiff?: boolean;
   /** Structured live or settled execution metrics snapshot for this tool call. */

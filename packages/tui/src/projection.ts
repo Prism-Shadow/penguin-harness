@@ -138,6 +138,7 @@ function mapToolEntry(
     status: mapToolStatus(entry),
     ...(combinedOutput.length > 0 ? { output: combinedOutput } : {}),
     ...(entry.outputTotalLines !== undefined ? { totalLines: entry.outputTotalLines } : {}),
+    ...(entry.outputHeadLines !== undefined ? { headLines: entry.outputHeadLines } : {}),
     ...(metrics !== undefined ? { metrics } : {}),
     ...(getMetrics !== undefined ? { getMetrics } : {}),
   };

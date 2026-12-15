@@ -593,6 +593,8 @@ class ToolCallComponent implements Component {
       opts.maxStoredToolLines,
       opts.toolCollapseHead,
       item.totalLines,
+      undefined,
+      item.headLines,
     );
   }
 
@@ -607,6 +609,7 @@ class ToolCallComponent implements Component {
       this.item.output === item.output &&
       sameStringArray(this.item.lines, item.lines) &&
       this.item.totalLines === item.totalLines &&
+      this.item.headLines === item.headLines &&
       this.item.isDiff === item.isDiff &&
       sameMetricsValue(this.metrics, nextMetrics) &&
       Boolean(this.item.getMetrics) === Boolean(item.getMetrics);
@@ -627,6 +630,7 @@ class ToolCallComponent implements Component {
       this.item.output !== item.output ||
       !sameStringArray(this.item.lines, item.lines) ||
       this.item.totalLines !== item.totalLines ||
+      this.item.headLines !== item.headLines ||
       this.opts.maxStoredToolLines !== opts.maxStoredToolLines ||
       this.opts.toolCollapseHead !== opts.toolCollapseHead;
     const headerChanged =
