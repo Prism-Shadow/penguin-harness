@@ -3,9 +3,10 @@
  * the CLI (index.ts), which adds the invocation's to the bundle the command receives.
  */
 import type { CliHostMessages } from "@prismshadow/penguin-library-cli/messages";
+import type { RestoreText } from "./restore.messages.js";
 
-/** The bundle the backup commands read: the CLI host's, with the backup group. */
-export type BackupMessages = CliHostMessages & BackupText;
+/** The bundle the backup commands read: the CLI host's, with the backup and restore groups. */
+export type BackupMessages = CliHostMessages & BackupText & RestoreText;
 
 export interface BackupText {
   backup: {
@@ -52,7 +53,7 @@ function listed(items: readonly string[], more: (n: number) => string): string {
 
 export const backupEn: BackupText = {
   backup: {
-    desc: "Back up this whole data root into one file, to restore here or on another computer",
+    desc: "Back up this whole data root into one file, and restore one here or on another computer",
     out: "a folder to save the backup in (under a dated name), or a file ending .tar.gz (default: this folder)",
     secrets:
       "carry the API keys, vaults, bot credentials and SSH passwords, encrypted under a passphrase you type",
@@ -95,7 +96,7 @@ export const backupEn: BackupText = {
 
 export const backupZh: BackupText = {
   backup: {
-    desc: "把整个数据根目录备份成一个文件，可在本机或另一台电脑上恢复",
+    desc: "把整个数据根目录备份成一个文件，或在本机、另一台电脑上从备份恢复",
     out: "保存备份的文件夹（文件名带日期），或以 .tar.gz 结尾的文件（默认：当前文件夹）",
     secrets: "带上 API key、vault、机器人凭据与 SSH 密码，以你输入的口令加密",
     passphraseFile: "从这个文件读取口令（或设置 PENGUIN_BACKUP_PASSPHRASE）",

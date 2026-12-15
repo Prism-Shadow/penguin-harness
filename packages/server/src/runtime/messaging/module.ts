@@ -39,7 +39,7 @@ import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
-import { readRestoreWaiting } from "../../restore/waiting.js";
+import { isStartHeld } from "@prismshadow/penguin-library-setting/start-holds";
 
 export type { Messaging, MessagingSlots };
 
@@ -110,10 +110,9 @@ export class MessagingModule {
       >;
       return { channel, accountIdField, flow: c.code as ScanFlow };
     });
-    // Connect every enabled binding; only active while this App is — and not while a restore
-    // holds the bots off (restore/waiting.ts): the old computer may still hold the same bot
-    // accounts. Enabling them from the restore report connects them (restore/routes.ts).
-    if (readRestoreWaiting(this.settings)?.messaging !== true) await messaging.start();
+    // Connect every enabled binding; only active while this App is — and not while a start hold
+    // holds messaging (mechanisms/start-holds.ts): releasing it connects them.
+    if (!isStartHeld(this.settings, "messaging")) await messaging.start();
     effect(() => messaging.stop());
     this.messaging = messaging;
     this.sessionRoutesRoutes = sessionMessagingRoutes({

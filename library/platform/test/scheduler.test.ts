@@ -15,6 +15,9 @@
  * - A clash in `expired/` keeps every file: the newcomer takes a timestamped name.
  * - A file moved back with its time still past is archived again, without firing twice.
  * - When the move fails, the error is recorded, the task stays listed, and a later pass archives it.
+ *
+ * Start holds: while one holds schedules, an Agent-side schedule sync (`reconcileAgent`, what a
+ * schedule route's write asks for) registers and fires nothing; once released it does both.
  * All tests use doubles and a controlled clock — no real LLM / core Session.
  */
 import { existsSync } from "node:fs";
@@ -40,6 +43,7 @@ import { ProjectConfigService } from "@prismshadow/penguin-library-project/proje
 import type { ScheduleServerEvent } from "@prismshadow/penguin-library-project";
 import { makeTempRoot } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { START_HOLDS_KEY, startHoldsValue } from "@prismshadow/penguin-library-setting/start-holds";
 
 const P = "p1";
 const A = "agent_x";
@@ -59,6 +63,8 @@ describe("scheduler", () => {
   /** Runs inside the notification itself: what a client refetching on the event would see. */
   let onNotify: ((event: ScheduleServerEvent) => void) | null;
   let errors: ErrorRecordArgs[];
+  /** web.db's `server_settings`, as the scheduler reads it. */
+  let stored: Map<string, string>;
   let scheduler: Scheduler;
 
   beforeEach(async () => {
@@ -92,6 +98,7 @@ describe("scheduler", () => {
     events = [];
     onNotify = null;
     errors = [];
+    stored = new Map();
     let seq = 0;
     scheduler = wire(Scheduler, {
       paths: { root },
@@ -120,6 +127,7 @@ describe("scheduler", () => {
         events.push({ userId, event });
       },
       now: () => nowMs,
+      settings: { get: (key: string) => stored.get(key) ?? null },
     });
     await fs.mkdir(scheduleDir(root, P, A), { recursive: true });
   });
@@ -588,6 +596,31 @@ describe("scheduler", () => {
     await fs.unlink(path.join(scheduleDir(root, P, A), "off.toml"));
     await scheduler.tickOnce();
     expect(repo.find(P, A, "off")).toBeNull();
+  });
+
+  it("an Agent's schedule sync registers and fires nothing while a start hold holds schedules", async () => {
+    insertSession("session-1");
+    await writeFile("report", [
+      `prompt = "Write the report"`,
+      `enabled = true`,
+      `start_at = "${iso(T0 + MIN)}"`,
+      `period = "5m"`,
+      `session_id = "session-1"`,
+    ]);
+    stored.set(START_HOLDS_KEY, startHoldsValue({ since: iso(T0), parts: ["schedules"] }));
+    await scheduler.reconcileAgent(P, A);
+    nowMs = T0 + MIN;
+    await scheduler.reconcileAgent(P, A);
+    expect(repo.find(P, A, "report")).toBeFalsy();
+    expect(started).toHaveLength(0);
+
+    // Released: the same sync registers the task, and its next slot fires.
+    stored.set(START_HOLDS_KEY, startHoldsValue({ since: iso(T0), parts: [] }));
+    await scheduler.reconcileAgent(P, A);
+    expect(repo.find(P, A, "report")).toBeTruthy();
+    nowMs = T0 + 6 * MIN;
+    await scheduler.reconcileAgent(P, A);
+    expect(started.map((s) => s.sessionId)).toEqual(["session-1"]);
   });
 
   it("new-Session mode: every trigger opens a fresh session and sends (passing workspace through)", async () => {

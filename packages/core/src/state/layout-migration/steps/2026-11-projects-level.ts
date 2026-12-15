@@ -27,7 +27,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isValidId } from "../../agent-state.js";
+import { isValidId } from "../../ids.js";
 import {
   agentsDir,
   legacyProjectDir,

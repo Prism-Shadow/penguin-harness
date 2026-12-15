@@ -43,7 +43,6 @@ function memorySettings(maxMb = 7): Settings {
   return {
     get: (k) => kv.get(k) ?? null,
     set: (k, v) => void kv.set(k, v),
-    delete: (k) => void kv.delete(k),
     getCompanyMode: () => false,
     setCompanyMode: () => {},
     getBrowserExtensionsEnabled: () => true,

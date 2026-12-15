@@ -74,6 +74,23 @@ describe("splitAttachments", () => {
     expect(images).toEqual(["/api/sessions/s1/scratchpad/a.png", "https://example.com/c.png"]);
     expect(files).toEqual(["/x/scratchpad/s1/b.csv"]);
   });
+
+  it("a line written under a data root that has since moved still opens from the Session's scratchpad", () => {
+    // A Trace is never rewritten: a conversation carried to another computer (or another user,
+    // or another system) keeps the scratchpad path it was written with.
+    const { images, files } = splitAttachments(
+      [
+        "[attached image: /home/alice/.penguin/data/projects/p1/agents/a1/scratchpad/s1/a.png]",
+        "[attached image: C:\\Users\\alice\\.penguin\\data\\projects\\p1\\agents\\a1\\scratchpad\\s1\\b.png]",
+        "[attached file: C:\\Users\\alice\\.penguin\\data\\projects\\p1\\agents\\a1\\scratchpad\\s1\\notes.md]",
+      ].join("\n"),
+    );
+    expect(images).toEqual([
+      "/api/sessions/s1/scratchpad/a.png",
+      "/api/sessions/s1/scratchpad/b.png",
+    ]);
+    expect(files.map(attachmentFileName)).toEqual(["notes.md"]);
+  });
 });
 
 describe("attachmentFileName", () => {

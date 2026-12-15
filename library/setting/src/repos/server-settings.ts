@@ -59,10 +59,6 @@ export class ServerSettingsRepo implements Settings {
          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
       )
       .run(key, value);
-    this.notify(key);
-  }
-
-  private notify(key: string): void {
     for (const watcher of [...this.watchers]) {
       try {
         watcher(key);
@@ -70,11 +66,6 @@ export class ServerSettingsRepo implements Settings {
         // A watcher's failure is its own; the write stands.
       }
     }
-  }
-
-  delete(key: string): void {
-    this.db.prepare("DELETE FROM server_settings WHERE key = ?").run(key);
-    this.notify(key);
   }
 
   watch(listener: (key: string) => void): () => void {

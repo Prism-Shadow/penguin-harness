@@ -153,14 +153,14 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 
 ## 恢复之后（仅管理员）
 
-服务端对上一次从备份恢复（`penguin restore`）所知的一切，供设置 › 备份与迁移使用。每个接口都返回 `{report, waiting, aside}`：恢复报告（`restore-report.json`，数据根从未恢复过时为 null）、仍暂停的部分（`{since, schedules, messaging}`，没有时为 null），以及恢复挪到本数据根旁边保留的数据根（`[{name, path, bytes, modifiedAt}]`；`bytes` 在后台测量完成前为 null，之后再读即有）。所有写操作都需要本人登录：本地 API 令牌得到 `403` `human_required`。
+服务端对上一次从备份恢复（`penguin backup restore`）所知的一切，供设置 › 备份与迁移使用。这些接口由预装的 `backup` 插件的服务端模块提供，没有任何 Project 运行该模块的服务器对它们返回 `404`。每个接口都返回 `{report, held, aside}`：恢复报告（`restore-report.json`，数据根从未恢复过时为 null）、服务器启动时仍暂停的部分（`{since, parts}`，`parts` 取自 `schedules` 与 `messaging`；没有时为 null），以及恢复挪到本数据根旁边保留的数据根（`[{name, path, bytes, modifiedAt}]`；`bytes` 在后台测量完成前为 null，之后再读即有）。所有写操作都需要本人登录：本地 API 令牌得到 `403` `human_required`。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/admin/restore` | 报告、仍暂停的部分与被挪开保留的数据根 |
-| POST | `/api/admin/restore/enable` | `{schedules?, messaging?}`；两者都未指明时一并启用。立即启动调度器或连接机器人 |
-| POST | `/api/admin/restore/report/dismiss` | 把报告标记为已关闭（`dismissedAt`），文件保留。没有报告时为 `404` `restore_report_not_found` |
-| DELETE | `/api/admin/restore/aside/:name` | 删除一个被挪开保留的数据根。不是恢复会使用的名字为 `400` `invalid_aside_name`；数据根旁没有这个目录为 `404` `aside_not_found` |
+| GET | `/api/admin/backup/restore` | 报告、仍暂停的部分与被挪开保留的数据根 |
+| POST | `/api/admin/backup/restore/enable` | `{schedules?, messaging?}`；两者都未指明时一并启用。立即启动调度器或连接机器人 |
+| POST | `/api/admin/backup/restore/report/dismiss` | 把报告标记为已关闭（`dismissedAt`），文件保留。没有报告时为 `404` `restore_report_not_found` |
+| DELETE | `/api/admin/backup/restore/aside/:name` | 删除一个被挪开保留的数据根。不是恢复会使用的名字为 `400` `invalid_aside_name`；数据根旁没有这个目录为 `404` `aside_not_found` |
 
 ## 服务器设置（仅管理员）
 

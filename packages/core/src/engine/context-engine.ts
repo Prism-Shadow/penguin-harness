@@ -1282,12 +1282,17 @@ export class ContextEngine {
   }
 
   /**
-   * A model switch's rotation away from a model that cannot be asked for a summary: nothing is
-   * sent and no compaction pair is written. A context with completed turns is replaced by one
-   * that opens with `handoff` in the summary's place; one with none keeps the opening it had.
+   * A rotation with no summary to ask for — a model switch away from a model that cannot be
+   * asked, or a context replaced where no compaction is configured: nothing is sent and no
+   * compaction pair is written. A context with completed turns is replaced by one that opens
+   * with `handoff` in the summary's place — without one, with the in-place hand-off note,
+   * naming the running Trace file; one with none keeps the opening it had. The opening heads
+   * the next context's file, where a resume finds it (see resumeTrace's `openingSummary`).
    */
-  async *handOverContext(handoff: AmspRecord): AsyncGenerator<AmspRecord, StopReason> {
-    return yield* this.replaceContext(this.sessionTurns > 0 ? handoff : undefined);
+  async *handOverContext(handoff?: AmspRecord): AsyncGenerator<AmspRecord, StopReason> {
+    if (this.sessionTurns === 0) return yield* this.replaceContext();
+    const note = handoff ?? (await this.inPlaceHandoff(this.deps.trace?.currentPath?.(), null));
+    return yield* this.replaceContext(note);
   }
 
   /** Replaces the running context with no compaction on the record (see `Closing`, `switch`). */

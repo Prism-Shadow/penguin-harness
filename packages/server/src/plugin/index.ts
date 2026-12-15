@@ -26,6 +26,10 @@
  * that slot. A plugin published to npm states the oldest platform it needs.
  */
 export type { Channels, Clock, Config, Db, Desktop, Log, Paths } from "../hmr/capabilities.js";
+// A plugin that installs plugins itself (one carried from another system, installed again) asks
+// the host's installer and re-assembles the App so the new copy is the one loaded.
+export type { Reassembly, ReassemblyChange } from "../hmr/capabilities.js";
+export type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 export type { Users } from "@prismshadow/penguin-library-auth";
 export type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 export type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
@@ -38,6 +42,12 @@ export type {
 export type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 export type { DataLayout } from "../mechanisms/data-layout.js";
 export type { DeletingFolders, DeletingPlace } from "../mechanisms/deleting-folders.js";
+export type { StartHolds } from "../mechanisms/start-holds.js";
+export type {
+  StartHoldPart,
+  StartHoldsValue,
+} from "@prismshadow/penguin-library-setting/start-holds";
+export { START_HOLDS_KEY, startHoldsValue } from "@prismshadow/penguin-library-setting/start-holds";
 export type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
 export type { ListingView } from "@prismshadow/penguin-library-session/runtime/listing-view";
 export type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";

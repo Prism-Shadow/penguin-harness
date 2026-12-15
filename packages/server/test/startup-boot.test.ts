@@ -8,12 +8,14 @@
  * - Given both schedulers' first passes held, the startup step completes, and both passes have
  *   been started.
  * - Given a first pass that fails, the failure is recorded and the boot is untouched.
- * - Given a restore that holds schedules off (PRFC-0049 D5), neither first pass starts.
+ * - Given a start hold on schedules, or a hold value that cannot be read, neither first pass
+ *   starts; a hold on messaging alone leaves both to start.
  */
 import { describe, expect, it, vi } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { Startup } from "../src/platform.js";
 import type { ErrorRecordArgs } from "@prismshadow/penguin-library-observability";
+import { START_HOLDS_KEY } from "@prismshadow/penguin-library-setting/start-holds";
 
 /**
  * The startup step over doubles: each scheduler's first pass is what `pass` returns, and
@@ -57,16 +59,28 @@ describe("the startup step", () => {
     );
   });
 
-  it("starts neither first pass while a restore holds schedules off", async () => {
-    const { step, scheduler, orgScheduler } = startup(async () => {}, {
-      "restore:waiting": JSON.stringify({
-        since: "2026-12-14T10:00:00.000Z",
-        schedules: true,
-        messaging: true,
-      }),
-    });
+  it.each([
+    [
+      "holds schedules",
+      JSON.stringify({ since: "2026-12-14T09:30:00.000Z", parts: ["schedules"] }),
+    ],
+    ["cannot be read", "{ not json"],
+  ])("starts neither first pass while the start hold %s", async (_what, value) => {
+    const { step, scheduler, orgScheduler } = startup(async () => {}, { [START_HOLDS_KEY]: value });
     await step.setup();
     expect(scheduler.start).not.toHaveBeenCalled();
     expect(orgScheduler.start).not.toHaveBeenCalled();
+  });
+
+  it("starts both first passes while the start hold holds only messaging", async () => {
+    const { step, scheduler, orgScheduler } = startup(async () => {}, {
+      [START_HOLDS_KEY]: JSON.stringify({
+        since: "2026-12-14T09:30:00.000Z",
+        parts: ["messaging"],
+      }),
+    });
+    await step.setup();
+    expect(scheduler.start).toHaveBeenCalledOnce();
+    expect(orgScheduler.start).toHaveBeenCalledOnce();
   });
 });

@@ -153,14 +153,14 @@ Each row of the user list carries the account's nickname when it has one. Avatar
 
 ## After a Restore (admin only)
 
-What the server knows of the last restore from a backup (`penguin restore`), for Settings › Backup & move. Every route answers `{report, waiting, aside}`: the restore report (`restore-report.json`, null when the data root was never restored), what is still held off (`{since, schedules, messaging}`, null when nothing is), and the data roots a restore moved aside beside this one (`[{name, path, bytes, modifiedAt}]`; `bytes` is null until measured in the background, so a later read has it). Every write takes a person's sign-in: the local API token gets `403` `human_required`.
+What the server knows of the last restore from a backup (`penguin backup restore`), for Settings › Backup & move. The preinstalled `backup` plugin's server module contributes these routes, so a server where no Project runs that module answers them `404`. Every route answers `{report, held, aside}`: the restore report (`restore-report.json`, null when the data root was never restored), what the server still holds at boot (`{since, parts}`, `parts` among `schedules` and `messaging`; null when nothing is), and the data roots a restore moved aside beside this one (`[{name, path, bytes, modifiedAt}]`; `bytes` is null until measured in the background, so a later read has it). Every write takes a person's sign-in: the local API token gets `403` `human_required`.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/api/admin/restore` | The report, what is held off, and the data roots kept aside |
-| POST | `/api/admin/restore/enable` | `{schedules?, messaging?}`; a body naming neither enables both. Starts the schedulers or connects the bots at once |
-| POST | `/api/admin/restore/report/dismiss` | Marks the report dismissed (`dismissedAt`); the file stays. `404` `restore_report_not_found` when there is none |
-| DELETE | `/api/admin/restore/aside/:name` | Removes one data root kept aside. A name a restore does not give is `400` `invalid_aside_name`; no such folder beside the data root is `404` `aside_not_found` |
+| GET | `/api/admin/backup/restore` | The report, what is held, and the data roots kept aside |
+| POST | `/api/admin/backup/restore/enable` | `{schedules?, messaging?}`; a body naming neither enables both. Starts the schedulers or connects the bots at once |
+| POST | `/api/admin/backup/restore/report/dismiss` | Marks the report dismissed (`dismissedAt`); the file stays. `404` `restore_report_not_found` when there is none |
+| DELETE | `/api/admin/backup/restore/aside/:name` | Removes one data root kept aside. A name a restore does not give is `400` `invalid_aside_name`; no such folder beside the data root is `404` `aside_not_found` |
 
 ## Server Settings (admin only)
 

@@ -5,6 +5,7 @@ import { listProjectDirs } from "./project-dirs.js";
 import { rekeyWorkspaceMemory } from "./layout-migration/rekey-memory.js";
 import { legacyProjects } from "./layout-migration/steps/2026-11-projects-level.js";
 import type { PathMove } from "./layout-migration/journal.js";
+import { recordedPathNow, recordedTextNow } from "./relocation/record.js";
 import {
   movedPath,
   projectPathFiles,
@@ -49,13 +50,26 @@ export function windowsDataMoves(root: string): readonly PathMove[] {
   return moves;
 }
 
-export function relocatedWorkspace(root: string, recorded: string): string {
-  return movedPath(recorded, windowsDataMoves(root)) ?? recorded;
+/**
+ * Where a path the data root at `root` recorded is now: moved by this computer's Windows data
+ * relocation history, then by the data root's own relocation record (relocation/record.ts).
+ * Every reader of a recorded path — a Trace's Workspace, an attachment line, a cited file — asks
+ * here, since Traces are never rewritten.
+ */
+export function relocatedPath(root: string, recorded: string): string {
+  return recordedPathNow(root, movedPath(recorded, windowsDataMoves(root)) ?? recorded);
 }
 
-export function relocatedSystemPrompt(root: string, recorded: string): string {
-  return rewriteTextPaths(recorded, windowsDataMoves(root));
+/** `text` with every recorded path in it moved as {@link relocatedPath} moves one. */
+export function relocatedText(root: string, text: string): string {
+  return recordedTextNow(root, rewriteTextPaths(text, windowsDataMoves(root)));
 }
+
+/** A Session's recorded Workspace, where it is now ({@link relocatedPath}). */
+export const relocatedWorkspace = relocatedPath;
+
+/** A context's recorded system prompt with the paths it names moved ({@link relocatedText}). */
+export const relocatedSystemPrompt = relocatedText;
 
 /** Rewrite only the active copies of the known Project configuration and memory records. */
 export async function relocateProjectWorkspacePaths(

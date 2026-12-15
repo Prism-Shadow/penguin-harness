@@ -8,8 +8,6 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 export abstract class Settings {
   abstract get(key: string): string | null;
   abstract set(key: string, value: string): void;
-  /** Removes a key, so it reads as never set (its built-in default); watchers hear it as a write. */
-  abstract delete(key: string): void;
   abstract getProxyForApp(): boolean;
   abstract setProxyForApp(value: boolean): void;
   abstract getProxyForAgent(): boolean;
