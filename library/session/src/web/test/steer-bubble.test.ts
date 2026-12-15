@@ -90,7 +90,7 @@ describe("a delivered steer is the person's message", () => {
   });
 
   it("folds its Skills block into the banner a prompt shows", async () => {
-    const words = "[use_skills]\ncode-review\n[/use_skills]\n\nLook at the diff too.";
+    const words = "[use_skills]\nskills: code-review\n[/use_skills]\n\nLook at the diff too.";
     const prompt = await drawn([{ kind: "user_text", id: 1, text: words, atMs: AT }]);
     const steer = await drawn([{ kind: "user_steering", id: 1, text: words, atMs: AT }]);
     expect(steer).toBe(prompt);
@@ -122,7 +122,9 @@ describe("a delivered steer is the person's message", () => {
   });
 
   it("does not enter again when it took the place of its pending bubble", async () => {
-    const arrived = await showStream([{ kind: "user_steering", id: 1, text: "Hold on.", atMs: AT }]);
+    const arrived = await showStream([
+      { kind: "user_steering", id: 1, text: "Hold on.", atMs: AT },
+    ]);
     expect(rowOf(arrived, "Hold on.").classList.contains("anim-msg")).toBe(true);
     await unmountAll();
     const replaced = await showStream([
@@ -158,9 +160,7 @@ describe("a steer not delivered yet", () => {
     const row = rowOf(container, "Hold on.");
     const column = container.querySelector(".max-w-3xl")!;
     expect(column.lastElementChild).toBe(row);
-    expect(row.textContent).toContain(
-      `${S.chat.steerPending} · ${S.chat.imagesInMessage(2)}`,
-    );
+    expect(row.textContent).toContain(`${S.chat.steerPending} · ${S.chat.imagesInMessage(2)}`);
     const delivered = await drawn([{ kind: "user_text", id: 9, text: "Hold on.", atMs: AT }]);
     expect(delivered).toContain(row.querySelector(".ui-edge")!.outerHTML);
   });

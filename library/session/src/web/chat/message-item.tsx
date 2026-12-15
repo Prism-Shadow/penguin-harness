@@ -487,10 +487,7 @@ export function MessageItem({
       // Session lives on.
       return (
         <MessageRow>
-          <SentAttachments
-            images={[item.imageUrl, ...followingImages].map(routedUrl)}
-            files={[]}
-          />
+          <SentAttachments images={[item.imageUrl, ...followingImages].map(routedUrl)} files={[]} />
           <SentMessageMeta atMs={item.atMs} />
         </MessageRow>
       );

@@ -61,13 +61,14 @@ test("interrupting mid-tool-call returns the queued steering message to the comp
   // Steer while the ~8s tool run keeps the Task busy: queued, not yet delivered.
   await ta.fill(STEER_TEXT);
   await ta.press("Enter");
-  await expect(page.getByText(`插话已排队，将随下一轮送达：${STEER_TEXT}`)).toBeVisible();
   await expect(ta).toHaveValue("");
+  await expect(page.locator("p", { hasText: STEER_TEXT })).toBeVisible();
+  await expect(page.getByText("待送达", { exact: true })).toBeVisible();
 
   // Interrupt while the tool is still running — the case that used to lose the message.
   await page.getByRole("button", { name: "停止" }).click();
 
-  // It comes back to the input box, ready to send again, and stops claiming to be queued.
+  // It comes back to the input box, ready to send again, and its pending bubble goes.
   await expect(ta).toHaveValue(STEER_TEXT, { timeout: 15_000 });
-  await expect(page.getByText(/插话已排队/)).toHaveCount(0);
+  await expect(page.getByText("待送达", { exact: true })).toHaveCount(0);
 });
