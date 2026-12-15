@@ -4937,12 +4937,12 @@ export const zh = {
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
     steerSend: "发送给运行中的 Agent",
-    /** Queued hint shown after a successful steer, until the steering message appears in the stream. */
+    /** The subagent panel's queued hint after a steer, until the steering message appears in the child's stream. */
     steerQueuedIndicator: "插话已排队，将随下一轮送达",
-    /** Same hint, with the queued message's content (from the server's undelivered-steering mirror; survives reloads). */
-    steerQueuedItem: (content: string) => `插话已排队，将随下一轮送达：${content}`,
-    /** Label of the [user_steering] chip (a mid-run user message delivered between turns). */
-    userSteering: "用户插话",
+    /** The status word of a steering message not delivered yet, on its row in the queued tray above the composer. */
+    steerQueued: "排队中",
+    /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
+    steerQueuedList: "排队中的插话",
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
     steerModeSteer: "插话",
@@ -4956,7 +4956,7 @@ export const zh = {
     interruptSend: "打断并发送",
     /** The interrupting message's hint line while the run it stopped winds down. */
     interruptQueuedItem: (content: string) => `正在打断，随后发送：${content}`,
-    /** The text link on a queued steering / follow-up line that sends it now. */
+    /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "打断",
     /** Its tooltip. */
     interruptQueuedTitle: "停止本轮，立即发送这条消息",
@@ -4969,7 +4969,7 @@ export const zh = {
     followUpQueuedChip: (n: number) => `${n} 条跟进消息已排队，本轮结束后自动发送`,
     /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
     followUpQueuedItem: (content: string) => `跟进消息已排队，本轮结束后自动发送：${content}`,
-    /** Accessible name of the recall control on a queued steering / follow-up line — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
+    /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "撤回",
     /** Its tooltip: what the icon does, spelled out. */
     recallQueuedTitle: "撤回到输入框，编辑后重新发送",

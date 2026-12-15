@@ -259,7 +259,7 @@ export * from "./components/overlays/command-palette/command-palette";
 // behind it, the assistant reply on it, and the changes card.
 // The reveal's pacing (stream-reveal.ts) stays inside the family: its hook is the door.
 export * from "./components/chat/message-bubble/message-bubble";
-// The images and files a message carries: the composer, the sent message and a steer's chip.
+// The images and files a message carries: the composer and the sent message.
 export * from "./components/chat/attachments/attachments";
 export * from "./components/chat/stream-text/stream-text";
 export * from "./components/chat/assistant-text/assistant-text";
@@ -276,6 +276,7 @@ export * from "./components/chat/thinking-block/thinking-block";
 export * from "./components/chat/tool-call-card/tool-call-card";
 export * from "./components/chat/approval-block/approval-block";
 export * from "./components/chat/transcript-note/transcript-note";
+export * from "./components/chat/queued-tray/queued-tray";
 export * from "./components/chat/subagent-chip/subagent-chip";
 
 // W6-B — the composer: its card, chip row, toolbar triggers, action button and slash list, the

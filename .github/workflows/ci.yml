@@ -133,6 +133,7 @@ jobs:
         run: |
           all=(
             scripts/test/ci-plan.test.mjs
+            scripts/test/ci-build.test.mjs
             scripts/test/ci-gate.test.mjs
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
@@ -260,7 +261,7 @@ jobs:
       - name: Stamp the versions as the release's npm job does
         run: EVENT_NAME=ci GITHUB_SHA="$(git rev-parse HEAD)" bash scripts/release-npm.sh stamp "v$(node -p 'require("./package.json").version')"
       - name: Build the publishable dependency chain and Web UI
-        run: pnpm --filter '@prismshadow/penguin-cli...' --filter '@prismshadow/penguin-web...' build
+        run: node scripts/ci-build.mjs '@prismshadow/penguin-cli...,@prismshadow/penguin-web...'
       # The server's bundle inlines these packages and its tsconfig maps them to src/, so a missing
       # export or build entry passes every other job and breaks only a process that resolves the
       # package by its exports (the dev server under tsx).
@@ -698,7 +699,7 @@ jobs:
         run: |
           bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
           browsers=$!
-          pnpm --config.verify-deps-before-run=false --filter '@prismshadow/penguin-server...' --filter '@prismshadow/penguin-web...' --if-present build
+          node scripts/ci-build.mjs '@prismshadow/penguin-server...,@prismshadow/penguin-web...'
           status=0
           wait "$browsers" || status=$?
           cat "$RUNNER_TEMP/browsers.log"
