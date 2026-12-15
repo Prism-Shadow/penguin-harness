@@ -5,7 +5,7 @@
  * - physical separation (settings repo SQL/code absent from compiled L1 platform bundle)
  * - staging under `platformPlugins` (not `dependencies`), keeping `discoverBuiltinPlugins` and
  *   `GET /api/contributions` free of required platform plugins
- * - clean install with zero projects in both standalone L1 (`startL1`) and full host (`createTestApp`)
+ * - clean install with zero projects in both minimal host (`bootMinimalHost`) and full host (`createTestApp`)
  * - actual staged detection, removal (fail-fast with no hidden fallback), and in-place replacement
  * - isolated proof: an external TS-compiled `UiPrefsRepo` replacement plugin with compiler-generated
  *   `ifaces.json`, loaded from disk, replacing `UiPrefsRepo` and serving real SQLite `web.db` reads
@@ -23,7 +23,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { projectDir } from "@prismshadow/penguin-core";
 import { discoverBuiltinPlugins } from "@prismshadow/penguin-library-plugin/loader";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
-import { startL1 } from "../src/l1/index.js";
+import { bootMinimalHost } from "./minimal-host.js";
 import {
   FULL_HOST_PLATFORM_PLUGINS,
   SETTING_PLATFORM_PLUGIN,
@@ -45,7 +45,7 @@ import {
 } from "./helpers.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const L1_PLATFORM_SRC = fileURLToPath(new URL("../src/l1/platform.ts", import.meta.url));
+const MINIMAL_PLATFORM_SRC = fileURLToPath(new URL("./minimal-host-platform.ts", import.meta.url));
 const KIT_SCRIPT = path.join(REPO_ROOT, "scripts", "penguin-kit.mjs");
 const TSUP_BIN = [
   path.join(REPO_ROOT, "packages", "server", "node_modules", ".bin", "tsup"),
@@ -303,7 +303,7 @@ export default { modules: [SettingsModule] } satisfies Plugin;
 describe("settings platform plugin extraction", () => {
   const dirsToClean: string[] = [];
   let appHandle: TestApp | null = null;
-  let l1Handle: Awaited<ReturnType<typeof startL1>> | null = null;
+  let l1Handle: Awaited<ReturnType<typeof bootMinimalHost>> | null = null;
 
   const trackDir = (dir: string): string => {
     dirsToClean.push(dir);
@@ -374,10 +374,10 @@ describe("settings platform plugin extraction", () => {
     ]);
     expect(optionalBuiltins).not.toContain(SETTING_PLATFORM_PLUGIN);
 
-    // Physical separation: compiling packages/server/src/l1/platform.ts must NOT inline
-    // ServerSettingsRepo / UiPrefsRepo SQL implementations into the L1 host bundle.
-    const bundleOut = path.join(scratchDir, "l1-platform.mjs");
-    await compilePushBundle(pushBundleOptions(L1_PLATFORM_SRC, bundleOut));
+    // Physical separation: compiling the minimal host platform bundle must NOT inline
+    // ServerSettingsRepo / UiPrefsRepo SQL implementations into the host bundle.
+    const bundleOut = path.join(scratchDir, "minimal-host-platform.mjs");
+    await compilePushBundle(pushBundleOptions(MINIMAL_PLATFORM_SRC, bundleOut));
     const compiledBundle = await fsp.readFile(bundleOut, "utf8");
     expect(compiledBundle).not.toContain("SELECT prefs_json FROM ui_prefs");
     expect(compiledBundle).not.toContain("SELECT value FROM server_settings");
@@ -385,7 +385,7 @@ describe("settings platform plugin extraction", () => {
 
   it("boots cleanly with zero projects in both standalone L1 and full host, serving real web.db without polluting /api/contributions", async () => {
     const l1Root = trackDir(await makeTempRoot());
-    l1Handle = await startL1(l1Config(l1Root));
+    l1Handle = await bootMinimalHost(l1Config(l1Root));
     const l1Tree = (await l1Handle.control.current()).api.business();
     const l1Settings = l1Tree.api<Settings>("SettingsModule", "Settings");
     const l1Prefs = l1Tree.api<UiPrefsStore>("SettingsModule", "UiPrefsStore");
@@ -460,7 +460,7 @@ describe("settings platform plugin extraction", () => {
       "utf8",
     );
     const l1OnlyRoot = trackDir(await makeTempRoot());
-    l1Handle = await startL1(l1Config(l1OnlyRoot), {
+    l1Handle = await bootMinimalHost(l1Config(l1OnlyRoot), {
       platformPluginsPrefix: { dir: l1OnlyPrefix, isolated: true },
     });
     expect(
@@ -488,7 +488,7 @@ describe("settings platform plugin extraction", () => {
 
     // 1. Staged detection succeeds in both standalone L1 and full host.
     const detectL1Root = trackDir(await makeTempRoot());
-    l1Handle = await startL1(l1Config(detectL1Root), { platformPluginsPrefix: prefixOpt });
+    l1Handle = await bootMinimalHost(l1Config(detectL1Root), { platformPluginsPrefix: prefixOpt });
     expect(
       (await l1Handle.control.current()).api
         .business()
@@ -515,7 +515,7 @@ describe("settings platform plugin extraction", () => {
 
     const missingL1Root = trackDir(await makeTempRoot());
     await expect(
-      startL1(l1Config(missingL1Root), { platformPluginsPrefix: prefixOpt }),
+      bootMinimalHost(l1Config(missingL1Root), { platformPluginsPrefix: prefixOpt }),
     ).rejects.toThrow(/@prismshadow\/penguin-plugin-setting/);
 
     await expect(createTestApp({ platformPluginsPrefix: prefixOpt })).rejects.toThrow(
@@ -544,7 +544,7 @@ describe("settings platform plugin extraction", () => {
     });
 
     const swappedL1Root = trackDir(await makeTempRoot());
-    l1Handle = await startL1(l1Config(swappedL1Root), { platformPluginsPrefix: prefixOpt });
+    l1Handle = await bootMinimalHost(l1Config(swappedL1Root), { platformPluginsPrefix: prefixOpt });
     const swappedL1Tree = (await l1Handle.control.current()).api.business();
     expect(swappedL1Tree.api<Settings>("SettingsModule", "Settings").get("staged_sentinel")).toBe(
       "staged-swap-v2",
@@ -609,7 +609,7 @@ describe("settings platform plugin extraction", () => {
     // --- Part A: Standalone L1 (including real compiled HMR push reload) ---
     const l1Root = trackDir(await makeTempRoot());
     await installAndEnable(l1Root);
-    l1Handle = await startL1(l1Config(l1Root));
+    l1Handle = await bootMinimalHost(l1Config(l1Root));
 
     const l1Tree = (await l1Handle.control.current()).api.business();
     const l1Prefs = l1Tree.api<UiPrefsStore>("SettingsModule", "UiPrefsStore");
@@ -634,10 +634,10 @@ describe("settings platform plugin extraction", () => {
       l1Db.close();
     }
 
-    // Push a real compiled L1 platform bundle upgrade and verify the external replacement survives swap.
+    // Push a real compiled minimal-host platform bundle upgrade and verify the external replacement survives swap.
     const bundleDir = trackDir(await makeTempRoot());
-    const bundleOut = path.join(bundleDir, "l1-platform.mjs");
-    await compilePushBundle(pushBundleOptions(L1_PLATFORM_SRC, bundleOut));
+    const bundleOut = path.join(bundleDir, "minimal-host-platform.mjs");
+    await compilePushBundle(pushBundleOptions(MINIMAL_PLATFORM_SRC, bundleOut));
     const bundle = await fsp.readFile(bundleOut, "utf8");
     const origin = `http://127.0.0.1:${l1Handle.port}`;
 

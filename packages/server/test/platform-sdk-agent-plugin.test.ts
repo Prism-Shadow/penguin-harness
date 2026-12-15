@@ -22,7 +22,7 @@ import {
   type SdkAgentAcquisition,
   type SdkAgentOpenTarget,
 } from "@prismshadow/penguin-library-session/session-service";
-import { startL1 } from "../src/l1/index.js";
+import { bootMinimalHost } from "./minimal-host.js";
 import {
   SDK_AGENT_PLATFORM_PLUGIN,
   SETTING_PLATFORM_PLUGIN,
@@ -48,7 +48,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 describe("L2 SDK acquisition platform plugin", () => {
   const dirsToClean: string[] = [];
   let appHandle: TestApp | null = null;
-  let l1Handle: Awaited<ReturnType<typeof startL1>> | null = null;
+  let l1Handle: Awaited<ReturnType<typeof bootMinimalHost>> | null = null;
 
   afterEach(async () => {
     if (l1Handle !== null) {
@@ -114,7 +114,7 @@ describe("L2 SDK acquisition platform plugin", () => {
     // Standalone L1 does not select @prismshadow/penguin-plugin-sdk-agent -> boots cleanly.
     const l1Root = await makeTempRoot();
     dirsToClean.push(l1Root);
-    l1Handle = await startL1(
+    l1Handle = await bootMinimalHost(
       {
         ...testConfig(l1Root),
         port: 0,
