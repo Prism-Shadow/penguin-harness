@@ -19,16 +19,18 @@ import {
 
 import { today } from "../blocks/demo-data"
 
-/** The date in the page's language: "Jun 30, 2026" or 「2026年6月30日」. */
+/** The date in the page's language: "Jun 30, 2026" or 「2026 年 6 月 30 日」. */
 function formatDate(date: Date | undefined, locale: string) {
   if (!date) {
     return ""
   }
 
-  return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+  if (locale === "zh") return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`
+
+  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
 }
 
-/** Reads what was typed: "Jun 30, 2026", 2026-06-30, or 「2026年6月30日」. */
+/** Reads what was typed: "Jun 30, 2026", 2026-06-30, or 「2026 年 6 月 30 日」. */
 function parseDate(text: string) {
   const zh = /^\s*(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*$/.exec(text)
   return zh ? new Date(Number(zh[1]), Number(zh[2]) - 1, Number(zh[3])) : new Date(text)

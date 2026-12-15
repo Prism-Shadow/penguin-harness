@@ -88,12 +88,13 @@ function AlertDescription({
 }
 
 /**
- * The alert's own buttons, one row beside the title while that row fits half the alert. Wider, the
- * alert gets `data-stacked` and the row moves under the description, starting at the text column.
+ * The alert's own buttons, one row beside the title while that row fits half the alert and the title
+ * still fits on one line beside it. Otherwise the alert gets `data-stacked` and the row moves under
+ * the description, starting at the text column.
  */
 function AlertAction({ className, ref, ...props }: React.ComponentProps<"div">) {
   const actionsRef = React.useRef<HTMLDivElement>(null)
-  useStackWhenWide(actionsRef)
+  useStackWhenWide(actionsRef, { title: "[data-slot=alert-title]" })
   return (
     <div
       ref={useComposedRefs(actionsRef, ref)}

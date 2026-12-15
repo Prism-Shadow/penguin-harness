@@ -358,18 +358,21 @@ function ModelSelectorName({
 /**
  * The model's upstream id after its name, in the mono face: the first thing on an option row to
  * give way. It takes whatever the row leaves after the name and the badges, cut with an ellipsis
- * (its full text as a title), and takes no room when nothing is left.
+ * (its full text as a title), and is hidden when less than about 3 characters and an ellipsis fit.
  */
-function ModelSelectorItemId({ className, ref, ...props }: React.ComponentProps<"span">) {
+function ModelSelectorItemId({ className, ref, children, ...props }: React.ComponentProps<"span">) {
   const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)
   return (
     <span
-      ref={composedRef}
       data-slot="model-selector-item-id"
-      className={cn("pk-model-selector-item-id min-w-0 flex-[1_1_0] truncate text-left", className)}
+      className={cn("pk-model-selector-item-id min-w-0 flex-[1_1_0] text-left", className)}
       {...props}
-    />
+    >
+      <span ref={composedRef}>
+        {children}
+      </span>
+    </span>
   )
 }
 

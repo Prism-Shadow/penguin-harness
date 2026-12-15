@@ -88,6 +88,43 @@ function useStuckHeads<T extends HTMLElement>() {
   return ref
 }
 
+/**
+ * Keeps the scroller at its end when its box changes size (a narrower window, a dock opening) and
+ * it was at the end before: the taller content would otherwise leave the latest message below the
+ * fold. Only the viewport's own size is watched, so content growing while the person reads (a
+ * streamed turn with `autoScroll` off) is not followed; a person who scrolled up is not moved; and
+ * while a new turn is anchored at the top (the spacer shows) the primitive keeps that position.
+ */
+function useStayAtEnd<T extends HTMLElement>() {
+  const ref = React.useRef<T | null>(null)
+  React.useEffect(() => {
+    const viewport = ref.current
+    if (!viewport || typeof ResizeObserver === "undefined") return
+    let atEnd = false
+    let frame = 0
+    const measure = () => {
+      atEnd = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1
+    }
+    const observer = new ResizeObserver(() => {
+      if (!atEnd) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const spacer = viewport.querySelector<HTMLElement>("[data-message-scroller-spacer]")
+        if (atEnd && (!spacer || spacer.hidden)) viewport.scrollTop = viewport.scrollHeight
+      })
+    })
+    viewport.addEventListener("scroll", measure, { passive: true })
+    observer.observe(viewport)
+    frame = requestAnimationFrame(measure)
+    return () => {
+      cancelAnimationFrame(frame)
+      viewport.removeEventListener("scroll", measure)
+      observer.disconnect()
+    }
+  }, [])
+  return ref
+}
+
 function MessageScrollerViewport({
   className,
   "aria-label": ariaLabel,
@@ -96,7 +133,8 @@ function MessageScrollerViewport({
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
-  const composedRef = useComposedRefs(ref, stuckRef)
+  const endRef = useStayAtEnd<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef, endRef)
   return (
     <MessageScrollerPrimitive.Viewport
       ref={composedRef}

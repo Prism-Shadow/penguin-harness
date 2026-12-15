@@ -12,9 +12,10 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-/** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */
+/** The date in the page's language: "Dec 10, 2026" or 「2026 年 12 月 10 日」. */
 function formatDate(date: Date, locale: string) {
-  return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+  if (locale === "zh") return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`
+  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
 }
 
 export function DatePickerDemo() {

@@ -87,10 +87,11 @@ function parseDate(input: string, now = new Date()): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed
 }
 
-/** The date in the page's language: "Jul 2, 2026" or 「2026年7月2日」. */
+/** The date in the page's language: "Jul 2, 2026" or 「2026 年 7 月 2 日」. */
 function formatDate(date: Date | undefined, locale: string) {
   if (!date) return ""
-  return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+  if (locale === "zh") return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`
+  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
 }
 
 export function DatePickerNaturalLanguage() {

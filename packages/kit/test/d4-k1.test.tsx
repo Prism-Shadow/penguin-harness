@@ -33,6 +33,22 @@ describe("row priority (d4 K1-01)", () => {
     expect(metaWraps({ room: 200, ...row, fixed: [...row.fixed, 16] })).toBe(true)
   })
 
+  // d5 K1-01: the Trace dock Messages row at 390 (336px): icon 16, badge 'tool_call_output' 135,
+  // time 57, chevron 16 (256 with gaps); the preview's end-cut least form is 86px. Per DE an
+  // end-cut target gives way to nothing before the meta wraps, in a row of 240px or more.
+  const dock = { gap: 8, fixed: [16, 135, 57, 16], keep: 86 }
+  it("keeps an end-cut row on one line at 336px (d5 K1-01)", () => {
+    expect(metaWraps({ room: 336, ...dock })).toBe(true)
+    expect(metaWraps({ room: 336, ...dock, endCut: true })).toBe(false)
+  })
+  it("still wraps a path row whose least form does not fit at 336px (d5 K1-01)", () => {
+    expect(metaWraps({ room: 336, ...dock, keep: 120 })).toBe(true)
+  })
+  it("keeps the end-cut least form below 240px (d5 K1-01)", () => {
+    // message-scroller 'Sticky' failed row at 390: 193px, icon 16, title 50, meta 44, chevron 16.
+    expect(metaWraps({ room: 193, gap: 8, fixed: [16, 50, 44, 16], keep: 70, endCut: true })).toBe(true)
+  })
+
   it("lays a wrapped meta out last, so a trailing mark stays at the end of line 1", () => {
     expect(css).toMatch(/\.pk-trace-line\[data-meta-wrap\] > \.pk-trace-meta \{\s*@apply order-last ms-0 basis-full ps-0;/)
     expect(css).toMatch(/\.pk-trace-line\[data-meta-wrap\] > \.pk-trace-meta \+ \* \{\s*@apply ms-auto;/)

@@ -1898,8 +1898,10 @@
     min-height: calc(var(--spacing) * 16);
   }
 
+  /* The list has no scrollbar, so its bottom edge fades while it can scroll down; the top never
+     fades, so stuck heads stay solid. */
   .pk-sidebar-content {
-    @apply no-scrollbar gap-0;
+    @apply no-scrollbar gap-0 scroll-fade-y [--scroll-fade-t-size:0px];
   }
 
   .pk-sidebar-footer {
@@ -3320,12 +3322,12 @@
     @apply @max-[45rem]/prompt-input:hidden;
   }
 
-  /* The model's name gives way last: the pill keeps it down to 35rem (truncating as it shrinks)
+  /* The model's name gives way last: the pill keeps it down to 30rem (truncating as it shrinks)
      and shows its logo alone only below that. The order of giving way on a narrowing composer is
-     the permission chip's name (the app's chip, at 45rem), the select values and the context share
-     (45rem), then the model name (35rem). */
+     the permission name (the app's chip, at 48rem), the select values and the context share
+     (45rem), then the model name (30rem). */
   .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) :is(.pk-model-selector-name, .pk-model-selector-caret) {
-    @apply @max-[35rem]/prompt-input:hidden;
+    @apply @max-[30rem]/prompt-input:hidden;
   }
 
   /* Shown as an icon alone, a select or model pill is a square, as an icon button beside it. The
@@ -3336,7 +3338,7 @@
   }
 
   .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) {
-    @apply @max-[35rem]/prompt-input:w-8 @max-[35rem]/prompt-input:px-0;
+    @apply @max-[30rem]/prompt-input:w-8 @max-[30rem]/prompt-input:px-0;
   }
 
   /* So is the context gauge while its share is hidden (below the warning tone). */
@@ -3432,10 +3434,14 @@
   }
 
   /* An option row reads logo | name | id | badges | key or check on one line. The name keeps its
-     width; the id takes what is left (cut first, gone when nothing is left); the badges never wrap.
-     Only a name wider than the row alone wraps. */
+     width; the id takes what is left (cut first, hidden below 1.75rem, where not even 'dee…' fits);
+     the badges never wrap. Only a name wider than the row alone wraps. */
   .pk-model-selector-item-id {
-    @apply font-mono text-xs text-muted-foreground;
+    @apply @container/model-id font-mono text-xs text-muted-foreground;
+  }
+
+  .pk-model-selector-item-id > span {
+    @apply block truncate @max-[1.75rem]/model-id:hidden;
   }
 
   .pk-model-selector-badges {
@@ -5606,6 +5612,12 @@
     & > code[data-wrap] {
       @apply max-w-none;
     }
+
+    /* The word next to the mark is plain inline text, so the boundary is between characters, where
+       no line may break before a closing mark or after an opening one. */
+    & > code[data-wrap] > [data-code-word]:is(:first-child, :last-child) {
+      @apply inline;
+    }
   }
 
   /* The streaming caret: a thin bar after the last text while the reply arrives. */
@@ -5671,8 +5683,14 @@
     @apply gap-2 border-b px-3 py-2 text-muted-foreground;
   }
 
+  /* A file path, set as ChangesPath: code face at 13px, the directory muted; the sans title's line
+     height, so the header keeps its height. */
   .pk-diff-title {
-    @apply font-sans text-sm font-medium text-foreground [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5;
+    @apply font-mono text-[0.8125rem]/[1.25rem] font-normal text-foreground [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5;
+  }
+
+  .pk-diff-title :is([data-truncate-part=head], [data-truncate-ellipsis], [data-truncate-name-part=sep]) {
+    @apply text-muted-foreground;
   }
 
   .pk-diff-actions {

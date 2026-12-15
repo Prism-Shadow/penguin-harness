@@ -64,10 +64,16 @@ function InputGroupAddon({
       data-align={align}
       className={cn(inputGroupAddonVariants({ align }), className)}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) {
+        // Only a click in the addon's own DOM focuses the field: React also bubbles clicks from
+        // portalled popups opened by the addon's controls. The selector skips the hidden form
+        // inputs of Select, Radio and Combobox, which hand focus on to their trigger.
+        const target = e.target as HTMLElement
+        if (!e.currentTarget.contains(target) || target.closest("button")) {
           return
         }
-        e.currentTarget.parentElement?.querySelector("input")?.focus()
+        e.currentTarget.parentElement
+          ?.querySelector<HTMLElement>('input:not([type=hidden]):not([tabindex="-1"]):not([aria-hidden=true])')
+          ?.focus()
       }}
       {...props}
     />

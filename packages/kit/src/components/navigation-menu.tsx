@@ -2,6 +2,7 @@ import { ChevronDownIcon } from "lucide-react"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { cva } from "class-variance-authority"
 import { cn } from "../lib/utils"
+import { POPUP_COLLISION_PADDING } from "./popover"
 
 
 function NavigationMenu({
@@ -98,6 +99,7 @@ function NavigationMenuPositioner({
   sideOffset = 8,
   align = "start",
   alignOffset = 0,
+  collisionPadding = POPUP_COLLISION_PADDING,
   ...props
 }: NavigationMenuPrimitive.Positioner.Props) {
   return (
@@ -107,6 +109,7 @@ function NavigationMenuPositioner({
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
+        collisionPadding={collisionPadding}
         className={cn(
           "pk-navigation-menu-positioner isolate z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width)",
           className

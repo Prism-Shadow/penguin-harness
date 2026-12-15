@@ -66,13 +66,16 @@ export function hourCycleOf(locale: string): HourCycle {
   return cycle === "h11" || cycle === "h12" ? "h12" : "h23"
 }
 
+/** One day: "Jun 30, 2026"; Chinese with a space between each digit run and its character, as the
+ * calendar caption writes it ("2026 年 6 月 30 日"). */
 export function formatDate(date: Date, locale: string) {
+  if (locale.startsWith("zh")) return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`
   return date.toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" })
 }
 
 /**
  * A span of days with the parts both ends share written once: "Jun 24 – 30, 2026",
- * "Jun 30 – Jul 7, 2026", "2026年6月24日至30日", "2026年6月30日至7月7日". One day reads as
+ * "Jun 30 – Jul 7, 2026", "2026 年 6 月 24 日至 30 日", "2026 年 6 月 30 日至 7 月 7 日". One day reads as
  * `formatDate`. Chinese is composed here: ICU's zh interval format writes both ends in full
  * ("2026/6/24 – 2026/6/30").
  */
@@ -81,8 +84,8 @@ export function formatDateRange(from: Date, to: Date, locale: string) {
   const [y2, m2, d2] = [to.getFullYear(), to.getMonth() + 1, to.getDate()]
   if (y1 === y2 && m1 === m2 && d1 === d2) return formatDate(from, locale)
   if (locale.startsWith("zh")) {
-    const end = y1 !== y2 ? `${y2}年${m2}月${d2}日` : m1 !== m2 ? `${m2}月${d2}日` : `${d2}日`
-    return `${y1}年${m1}月${d1}日至${end}`
+    const end = y1 !== y2 ? `${y2} 年 ${m2} 月 ${d2} 日` : m1 !== m2 ? `${m2} 月 ${d2} 日` : `${d2} 日`
+    return `${y1} 年 ${m1} 月 ${d1} 日至 ${end}`
   }
   const format = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" })
   return typeof format.formatRange === "function"

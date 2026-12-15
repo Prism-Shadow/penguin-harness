@@ -5,6 +5,7 @@ import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { cn } from "../lib/utils"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
+import { POPUP_COLLISION_PADDING } from "./popover"
 
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
@@ -60,11 +61,12 @@ function ContextMenuContent({
   alignOffset = 4,
   side = "right",
   sideOffset = 0,
+  collisionPadding,
   ...props
 }: ContextMenuPrimitive.Popup.Props &
   Pick<
     ContextMenuPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
   return (
     <ContextMenuPrimitive.Portal>
@@ -74,6 +76,7 @@ function ContextMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionPadding={collisionPadding ?? POPUP_COLLISION_PADDING}
       >
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
