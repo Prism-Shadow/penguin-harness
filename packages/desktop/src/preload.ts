@@ -1,5 +1,5 @@
 /**
- * The main window's preload: the window-controls bridge, the downloads bridge and the restore
+ * The main window's preload: the window-controls bridge, the downloads bridge and the shell-step
  * bridge, and nothing else. It runs sandboxed with
  * context isolation, and the page sees only what `contextBridge` hands it as `window.penguinWindow`:
  *
@@ -9,19 +9,18 @@
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
  *   one by the id it was reported under (shell-downloads.ts);
- * - `restore`: restore the data root from a backup (backup-restore.ts) — whether this launch is a
- *   first run, the system's open dialog with the chosen backup's summary (`chooseBackup`), the
- *   system's folder dialog (`chooseFolder`), `start` the restore of the chosen backup, its
- *   `state` and each change of it (`onUpdate`), and `reset`. It is the shell's because no server
- *   can hold the data root while it is replaced: the shell stops its own server, restores, and
- *   starts it again.
+ * - `shellStep`: run a CLI command a shipped command declared runnable for the page, which only a
+ *   process outside the server can run (shell-steps.ts) — the system's open dialog, answering a
+ *   token for the chosen file (`chooseFile`), the system's folder dialog (`chooseFolder`), `run` a
+ *   declared step on the shell's own CLI (optionally with the shell's server stopped around it),
+ *   its `state` and each change of it (`onUpdate`), and `reset`.
  *
  * No Node, no file, no network and no server capability crosses: every other thing the page does
  * still goes through the server's HTTP API, a download is named by its id, never by a path, and a
- * restore restores only the file the shell's own open dialog returned — the page hands it no path
- * to read (a folder it names is only where a dialog opens, or where a Workspace is to go). The
- * main process accepts these messages only from the main window's own page (window-controls.ts,
- * shell-downloads.ts, backup-restore.ts).
+ * step is given only a file the shell's own open dialog returned, by its token — the page hands it
+ * no path to read — and runs only a command the CLI declares a shell step. The main process
+ * accepts these messages only from the main window's own page (window-controls.ts,
+ * shell-downloads.ts, shell-steps.ts).
  *
  * The preload also adds the fallback band to every page the window loads (title-bar.ts): an
  * element of its own on the root, shown by the stylesheet only while the page has not said it lays
@@ -36,13 +35,14 @@ import type { WindowControlAction } from "./title-bar.js";
 import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
-import { RESTORE_CHANNEL } from "./restore-channel.js";
+import { SHELL_STEP_CHANNEL } from "./shell-step-channel.js";
 import type {
-  RestoreChoice,
-  RestoreFolderRequest,
-  RestoreRunState,
-  RestoreStartRequest,
-} from "./restore-channel.js";
+  ShellStepFile,
+  ShellStepFileRequest,
+  ShellStepFolderRequest,
+  ShellStepRunRequest,
+  ShellStepState,
+} from "./shell-step-channel.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -70,9 +70,9 @@ ipcRenderer.on(DOWNLOAD_CHANNEL.update, (_event, download: ShellDownload) => {
   for (const listener of downloadListeners) listener(download);
 });
 
-const restoreListeners = new Set<(state: RestoreRunState) => void>();
-ipcRenderer.on(RESTORE_CHANNEL.update, (_event, state: RestoreRunState) => {
-  for (const listener of restoreListeners) listener(state);
+const stepListeners = new Set<(state: ShellStepState) => void>();
+ipcRenderer.on(SHELL_STEP_CHANNEL.update, (_event, state: ShellStepState) => {
+  for (const listener of stepListeners) listener(state);
 });
 
 contextBridge.exposeInMainWorld("penguinWindow", {
@@ -100,19 +100,18 @@ contextBridge.exposeInMainWorld("penguinWindow", {
     act: (id: string, action: ShellDownloadAction): void =>
       ipcRenderer.send(DOWNLOAD_CHANNEL.act, id, action),
   },
-  restore: {
-    firstRun: (): Promise<boolean> => ipcRenderer.invoke(RESTORE_CHANNEL.firstRun),
-    chooseBackup: (): Promise<RestoreChoice | null> =>
-      ipcRenderer.invoke(RESTORE_CHANNEL.chooseBackup),
-    chooseFolder: (req: RestoreFolderRequest = {}): Promise<string | null> =>
-      ipcRenderer.invoke(RESTORE_CHANNEL.chooseFolder, req),
-    start: (req: RestoreStartRequest = {}): void => ipcRenderer.send(RESTORE_CHANNEL.start, req),
-    state: (): Promise<RestoreRunState> => ipcRenderer.invoke(RESTORE_CHANNEL.state),
-    reset: (): void => ipcRenderer.send(RESTORE_CHANNEL.reset),
-    onUpdate: (listener: (state: RestoreRunState) => void): (() => void) => {
-      restoreListeners.add(listener);
+  shellStep: {
+    chooseFile: (req: ShellStepFileRequest = {}): Promise<ShellStepFile | null> =>
+      ipcRenderer.invoke(SHELL_STEP_CHANNEL.chooseFile, req),
+    chooseFolder: (req: ShellStepFolderRequest = {}): Promise<string | null> =>
+      ipcRenderer.invoke(SHELL_STEP_CHANNEL.chooseFolder, req),
+    run: (req: ShellStepRunRequest): void => ipcRenderer.send(SHELL_STEP_CHANNEL.run, req),
+    state: (): Promise<ShellStepState> => ipcRenderer.invoke(SHELL_STEP_CHANNEL.state),
+    reset: (): void => ipcRenderer.send(SHELL_STEP_CHANNEL.reset),
+    onUpdate: (listener: (state: ShellStepState) => void): (() => void) => {
+      stepListeners.add(listener);
       return () => {
-        restoreListeners.delete(listener);
+        stepListeners.delete(listener);
       };
     },
   },
