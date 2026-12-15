@@ -127,8 +127,10 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
     db.exec("BEGIN");
     expect(repo.unlink(rootId, "org", "o1")?.deletedAt).not.toBeNull();
     expect(repo.walk(c(["org", "o1"]))).toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM scope_trash").get()).toEqual({ n: 1 });
     db.exec("ROLLBACK");
     expect(repo.walk(p1)?.id).toBe(live.id);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM scope_trash").get()).toEqual({ n: 0 });
 
     db.exec(
       "CREATE TRIGGER fail_boom BEFORE INSERT ON scope_dentries WHEN NEW.slug = 'boom' BEGIN SELECT RAISE(ABORT, 'boom'); END;",
@@ -174,23 +176,40 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
     expect(repo.path(a)).toBeNull();
   });
 
-  it("retains distinct tombstone IDs for same-named descendants under deleted parents, without preserving post-unlink parent paths", () => {
-    const { repo } = openCase("same-named-descendants");
+  it("moves only the unlinked entry to logical trash, isolating detached subtrees without affecting live siblings or recreated slugs", () => {
+    const { db, repo } = openCase("logical-trash");
     const rootId = repo.root().id;
+    const p1 = repo.ensure(c(["project", "p1"]));
     const childA = repo.ensure(c(["project", "p1"], ["agent", "shared"]));
+    const leafA = repo.ensure(c(["project", "p1"], ["agent", "shared"], ["session", "s1"]));
+    const p2 = repo.ensure(c(["project", "p2"]));
     const childB = repo.ensure(c(["project", "p2"], ["agent", "shared"]));
-    expect(childA.id).not.toBe(childB.id);
-    expect(repo.path(childA.id)).toEqual(c(["project", "p1"], ["agent", "shared"]));
+
+    expect(repo.unlink(rootId, "project", "p1", TS)?.deletedAt).toBe(TS);
+
+    // Detached subtree stays intact in storage, but is unreachable and immutable via stale IDs.
+    expect(
+      db.prepare("SELECT target_id FROM scope_dentries WHERE parent_id = ?").all(p1.id),
+    ).toEqual([{ target_id: childA.id }]);
+    expect(repo.walk(c(["project", "p1"]))).toBeNull();
+    for (const id of [p1.id, childA.id, leafA.id]) {
+      expect(repo.path(id)).toBeNull();
+      expect(repo.subtreeIds(id)).toEqual([]);
+    }
+    expect(repo.unlink(p1.id, "agent", "shared")).toBeNull();
+    expect(repo.unlink(childA.id, "session", "s1")).toBeNull();
+    expect(repo.tombstonedIds("project", "p1")).toEqual([p1.id]);
+    expect(repo.tombstonedIds("agent", "shared")).toEqual([]);
+
+    // Unrelated same-named child stays live; recreating the old slug yields a distinct live inode.
     expect(repo.path(childB.id)).toEqual(c(["project", "p2"], ["agent", "shared"]));
+    expect(repo.subtreeIds(p2.id)).toEqual([p2.id, childB.id]);
 
+    const p1New = repo.ensure(c(["project", "p1"]));
+    expect(p1New.id).not.toBe(p1.id);
+    expect(repo.path(p1New.id)).toEqual(c(["project", "p1"]));
+    expect(repo.tombstonedIds("project", "p1")).toEqual([p1.id]);
     expect(repo.unlink(rootId, "project", "p1")?.deletedAt).not.toBeNull();
-    expect(repo.unlink(rootId, "project", "p2")?.deletedAt).not.toBeNull();
-
-    // Unlink deletes dentry edges and does not store trash/path history: both tombstones stay
-    // distinct by inode id, but neither has an attributable original parent path via path() or
-    // tombstonedIds("agent", "shared").
-    expect(repo.path(childA.id)).toBeNull();
-    expect(repo.path(childB.id)).toBeNull();
-    expect(repo.tombstonedIds("agent", "shared")).toEqual([childA.id, childB.id]);
+    expect(repo.tombstonedIds("project", "p1")).toEqual([p1.id, p1New.id]);
   });
 });
