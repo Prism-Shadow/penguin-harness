@@ -376,10 +376,11 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
     expect(zhPlain).toContain("claude-opus-4");
   });
 
-  it("avoids a sea of dashes when no metrics or timing data exist at all", () => {
-    for (const width of [16, 32, 48, 80, 120, 160, 220] as const) {
+  it("avoids a sea of dashes when no metrics or timing data exist at all and aligns empty ctx right edge with active ctx", () => {
+    for (const width of [16, 32, 47, 48, 80, 120, 160, 220] as const) {
       const line = renderPlain(undefined, width, "en");
       expect(line.trim().length).toBeGreaterThan(0);
+      expect(line.trim()).toMatch(/^ctx— +\$—$/);
       const dashCount = (line.match(/—/g) ?? []).length;
       expect(dashCount).toBeLessThanOrEqual(2);
       expect(line).not.toContain("↑—");
@@ -389,9 +390,14 @@ describe("footer metrics 3-cluster fixed-anchor spread", () => {
       expect(line).not.toContain("CH —");
       expect(line).not.toContain("tok/s");
       expect(line).not.toContain("TTFT");
-      if (width >= 16) {
-        expect(visibleWidth(line)).toBe(width - 2);
-        expect(line.endsWith("$—")).toBe(true);
+      expect(visibleWidth(line)).toBe(width - 2);
+      expect(line.endsWith("$—")).toBe(true);
+
+      if (width >= 48) {
+        const active = renderPlain(mockUsageN8, width, "en");
+        expect(rightCol(line, /ctx—/)).toBe(rightCol(active, /ctx~?[^\s]+(?: \d+%)?/));
+      } else {
+        expect(line.trim()).toBe("ctx—  $—");
       }
     }
   });

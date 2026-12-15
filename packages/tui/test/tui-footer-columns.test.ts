@@ -159,9 +159,9 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
     { locale: "zh" as const, width: 160 },
     { locale: "zh" as const, width: 220 },
   ])("keeps every cluster anchor motionless at $width cols ($locale)", ({ locale, width }) => {
-    // Empty state anchors `ctx—  $—` cleanly at the right gutter with zero dash clutter.
+    // Empty state anchors `ctx—` and `$—` cleanly at the right cluster slots with zero dash clutter.
     const emptyRow = renderStatsRow(undefined, width, locale);
-    expect(emptyRow.trim()).toBe("ctx—  $—");
+    expect(emptyRow.trim()).toMatch(/^ctx— +\$—$/);
     expect(emptyRow).not.toContain("|");
     expect(visibleWidth(emptyRow)).toBe(width - 2);
 
@@ -171,14 +171,14 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
     expect(rows[0]).not.toContain("tok/s");
     expect(rows[0]).not.toContain("—");
 
-    // Right gutter (`$`) and `ctx` right edge stay locked across every active frame.
+    // Right gutter (`$`) and `ctx` right edge stay locked across empty and every active frame.
     expectConstant(
       rows.map((r) => visibleWidth(r)),
       `lineEnd($)@${width}`,
     );
     expect(visibleWidth(rows[0]!)).toBe(width - 2);
     expectConstant(
-      rows.map((r) => rightEdgeOf(r, /ctx~?[^\s]+(?: \d+%)?/)),
+      [rightEdgeOf(emptyRow, /ctx—/), ...rows.map((r) => rightEdgeOf(r, /ctx~?[^\s]+(?: \d+%)?/))],
       `ctx@${width}`,
     );
 

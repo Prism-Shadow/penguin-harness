@@ -230,7 +230,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
         for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 
         if (!frame.state.usage) {
-          expect(lines[2]!.trim()).toBe("ctx—  $—");
+          expect(lines[2]!.trim()).toMatch(/^ctx— +\$—$/);
         }
         if (frame.state.usage === settledUsage && !frame.flash) {
           settledStatsRow = lines[2]!;

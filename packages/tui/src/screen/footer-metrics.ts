@@ -328,6 +328,12 @@ function placeTightClusters(
 function renderEmptyMetricsRow(innerWidth: number, theme: ScreenTheme): string {
   const ctx = unknownChunk(`ctx${UNKNOWN_MARK}`, theme);
   const cost = unknownChunk(`$${UNKNOWN_MARK}`, theme);
+  if (innerWidth >= METRICS_NARROW_MIN_COLS - 4) {
+    const aligned = joinSpace([ctx, padLeftChunk(cost, COST_SLOT_W)]);
+    if (aligned.width <= innerWidth) {
+      return `${" ".repeat(innerWidth - aligned.width)}${aligned.styled}`;
+    }
+  }
   const pair = joinGap([ctx, cost]);
   if (pair.width <= innerWidth) {
     return `${" ".repeat(innerWidth - pair.width)}${pair.styled}`;
