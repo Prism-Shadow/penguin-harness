@@ -14,6 +14,7 @@ import { Area, CartesianGrid, ComposedChart, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
   ChartContainer,
+  ChartLegend,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -21,9 +22,14 @@ import {
 
 import { formatMoney, bucketFullLabel, type Currency } from "@prismshadow/penguin-web/internal";
 import { Empty, TooltipItem, axisBreaks, closeOnEscape } from "./chart-parts";
-import { CHART_CLASS, bucketAxis } from "./usage-charts";
+import { CHART_CLASS, LEGEND_BAND_STYLE, bucketAxis } from "./usage-charts";
 
 const COST_COLOR = "var(--chart-1)";
+
+/** The cost chart's legend: none (see the reserved band below the plot). */
+function NoLegend() {
+  return null;
+}
 
 /**
  * Buckets past which per-point dots stop being drawn: a dot needs room or the row fuses into a
@@ -72,7 +78,7 @@ export function TrendChart({
         accessibilityLayer
         aria-label={label}
         data={rows}
-        margin={{ top: 6, right: 8, bottom: 0, left: 0 }}
+        margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
         {bucketAxis(granularity, { left: 12, right: 12 })}
@@ -116,6 +122,9 @@ export function TrendChart({
           }
           activeDot={{ r: 4, fill: COST_COLOR, stroke: "var(--background)", strokeWidth: 1 }}
         />
+        {/* One series needs no key, but the band the other charts' legends take stays reserved,
+            so this plot and its neighbour's share their zero line and date labels. */}
+        <ChartLegend content={NoLegend} wrapperStyle={LEGEND_BAND_STYLE} />
       </ComposedChart>
     </ChartContainer>
   );

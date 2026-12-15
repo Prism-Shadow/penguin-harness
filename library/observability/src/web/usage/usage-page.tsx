@@ -50,6 +50,11 @@ import {
   CardHeader,
   CardTitle,
   DatePicker,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   PageHeader,
   PageHeaderContent,
   PageHeaderTitle,
@@ -73,7 +78,7 @@ import {
   TableRow,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import { CircleAlertIcon } from "lucide-react";
+import { ChartColumnIcon, CircleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useUpdateBadges,
@@ -204,6 +209,13 @@ function ToolRequestsList({ tools, currency }: { tools: UsageToolRow[]; currency
     </Table>
   );
 }
+
+/**
+ * The value of a filter's "all" item. Base UI's Select reads an empty value as no selection and
+ * marks its trigger as a placeholder (muted ink), but "All agents" is a choice like any other, so
+ * it takes a value of its own; the filter state keeps "" for it. A NUL cannot be in an Agent id.
+ */
+const ALL = "\u0000all";
 
 /** A chart in its card: the title, a line on what its axes read, and the chart. */
 function ChartCard({
@@ -401,7 +413,7 @@ export function UsagePage() {
         (m) => m.provider === modelFilter.provider && m.modelId === modelFilter.modelId,
       )
     : -1;
-  const modelFilterIndex = selectedModelIndex >= 0 ? String(selectedModelIndex) : "";
+  const modelFilterIndex = selectedModelIndex >= 0 ? String(selectedModelIndex) : ALL;
 
   const summary = data?.summary;
   const hasUncostedRows =
@@ -439,7 +451,7 @@ export function UsagePage() {
   ];
   const agentIds = data?.agentIds ?? [];
   const agentItems = [
-    { value: "", label: S.usage.filterAllAgents },
+    { value: ALL, label: S.usage.filterAllAgents },
     // The deep-linked agent must still show as the selected option even if it has no usage records yet (not in agentIds)
     ...(agentFilter && !agentIds.includes(agentFilter)
       ? [{ value: agentFilter, label: agentFilter }]
@@ -447,7 +459,7 @@ export function UsagePage() {
     ...agentIds.map((a) => ({ value: a, label: a })),
   ];
   const modelItems = [
-    { value: "", label: S.usage.filterAllModels },
+    { value: ALL, label: S.usage.filterAllModels },
     ...modelOptions.map((m, i) => ({ value: String(i), label: modelLabel(m) })),
   ];
 
@@ -502,6 +514,7 @@ export function UsagePage() {
             </span>
             <DatePicker
               mode="range"
+              size="sm"
               id={rangeFieldId}
               aria-labelledby={`${rangeNameId} ${rangeFieldId}`}
               required
@@ -514,8 +527,8 @@ export function UsagePage() {
         )}
         <Select
           items={agentItems}
-          value={agentFilter}
-          onValueChange={(v) => setAgentFilter(v ?? "")}
+          value={agentFilter || ALL}
+          onValueChange={(v) => setAgentFilter(v == null || v === ALL ? "" : v)}
         >
           <SelectTrigger
             size="sm"
@@ -526,8 +539,8 @@ export function UsagePage() {
           </SelectTrigger>
           <SelectContent>
             {agentItems.map((item) => (
-              <SelectItem key={item.value || "all"} value={item.value}>
-                {item.value ? <span className="font-mono">{item.label}</span> : item.label}
+              <SelectItem key={item.value} value={item.value}>
+                {item.value === ALL ? item.label : <span className="font-mono">{item.label}</span>}
               </SelectItem>
             ))}
           </SelectContent>
@@ -535,7 +548,9 @@ export function UsagePage() {
         <Select
           items={modelItems}
           value={modelFilterIndex}
-          onValueChange={(i) => setModelFilter(!i ? null : (modelOptions[Number(i)] ?? null))}
+          onValueChange={(i) =>
+            setModelFilter(i == null || i === ALL ? null : (modelOptions[Number(i)] ?? null))
+          }
         >
           <SelectTrigger
             size="sm"
@@ -546,7 +561,7 @@ export function UsagePage() {
           </SelectTrigger>
           <SelectContent>
             {modelItems.map((item) => (
-              <SelectItem key={item.value || "all"} value={item.value}>
+              <SelectItem key={item.value} value={item.value}>
                 {item.label}
               </SelectItem>
             ))}
@@ -619,7 +634,24 @@ export function UsagePage() {
 
       {/* Time-series charts over the shared range and precision: requests and success rate by
           Agent and by model, then Tokens with the cache hit rate, and cost. */}
-      {data ? (
+      {data && plotted.points.length === 0 ? (
+        // Nothing at all was recorded in the range: one empty state for the chart area, not four
+        // cards each saying so under an axis caption with no axis. (A chart still falls back to its
+        // own line when only its dimension is empty.)
+        <Card>
+          <CardContent>
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <ChartColumnIcon />
+                </EmptyMedia>
+                <EmptyTitle>{S.usage.emptyRangeTitle}</EmptyTitle>
+                <EmptyDescription>{S.usage.emptyRangeBody}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </CardContent>
+        </Card>
+      ) : data ? (
         <div className="grid grid-cols-1 gap-4 @4xl/main:grid-cols-2">
           <ChartCard title={S.usage.chartRequestsByAgent} description={S.usage.legendRequestCount}>
             <RequestsChart

@@ -660,8 +660,9 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
 }
 
 /**
- * A row's figures as a fixed three-column grid (Tokens, CPU, memory), shown only while the rows
- * are stacked: every row's figures stand in the same three places, whatever their widths.
+ * A row's figures as one muted line with their units and no label row ("12.6k Token · 8.1% CPU ·
+ * 96 MB"), shown only while the rows are stacked. A figure nobody could take is left out, and a row
+ * with none to show draws no line at all: a line of dashes would only spend a row on nothing.
  */
 function RowFigures({
   tokens,
@@ -675,22 +676,19 @@ function RowFigures({
   className?: string;
 }) {
   const words = S.tasks;
-  const cells: readonly [string, string][] = [
-    [words.colTokens, tokens],
-    [words.colCpu, cpu],
-    [words.colMemory, memory],
-  ];
+  const measured = (value: string) => value !== words.unmeasured;
+  const figures = [
+    measured(tokens) && words.figureTokens(tokens),
+    measured(cpu) && words.figureCpu(cpu),
+    measured(memory) && memory,
+  ].filter((figure): figure is string => typeof figure === "string");
+  if (figures.length === 0) return null;
   return (
     <span
       data-testid="row-figures"
-      className={cn("grid grid-cols-3 gap-x-3 text-xs tabular-nums", STACKED, className)}
+      className={cn("block truncate text-xs text-muted-foreground tabular-nums", STACKED, className)}
     >
-      {cells.map(([label, value]) => (
-        <span key={label} className="flex min-w-0 flex-col">
-          <span className="text-muted-foreground">{label}</span>
-          <span className="truncate text-foreground">{value}</span>
-        </span>
-      ))}
+      {figures.join(" · ")}
     </span>
   );
 }
@@ -1201,11 +1199,14 @@ function ProcessRow({
         <TableCell className="whitespace-normal">
           {/* Wide, one line: what it is, its command (cut in the middle, so both its program and
               its last argument stay), its pid. Stacked, the command takes a line of its own and
-              the pid drops under it: the command is what the row is for. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 text-xs @2xl/main:flex-nowrap">
-            <span className="shrink-0 font-medium text-muted-foreground">{display.label}</span>
+              the pid drops under it: the command is what the row is for, so it is set at the
+              figures' 14px and the words around it at 12px. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/main:flex-nowrap">
+            <span className="shrink-0 text-xs font-medium text-muted-foreground">
+              {display.label}
+            </span>
             {subagentSessionId !== null && (
-              <span className="shrink-0 font-mono text-muted-foreground">
+              <span className="shrink-0 font-mono text-xs text-muted-foreground">
                 {shortSessionId(subagentSessionId)}
               </span>
             )}
@@ -1216,11 +1217,11 @@ function ProcessRow({
                   <span className="flex min-w-0 flex-1 items-center gap-2 @max-2xl/main:basis-full" />
                 }
               >
-                <code className="flex min-w-0 font-mono text-foreground">
+                <code className="flex min-w-0 font-mono text-sm text-foreground">
                   <Truncate position="middle">{display.code}</Truncate>
                 </code>
                 {display.subtitle !== undefined && (
-                  <span className="min-w-0 shrink-[2] truncate text-muted-foreground @max-2xl/main:hidden">
+                  <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/main:hidden">
                     {display.subtitle}
                   </span>
                 )}
@@ -1228,7 +1229,7 @@ function ProcessRow({
               <TooltipContent className="max-w-md break-all">{fullTitle}</TooltipContent>
             </Tooltip>
             {process.pid !== null && (
-              <span className="shrink-0 font-mono text-muted-foreground @max-2xl/main:basis-full">
+              <span className="shrink-0 font-mono text-xs text-muted-foreground @max-2xl/main:basis-full">
                 {words.pid(process.pid)}
               </span>
             )}

@@ -3,10 +3,10 @@
  * the empty line, the right-hand rate axis, the axis-break marks, the rate lines and the legend.
  *
  * - A **rate line** (a requests chart's success rates, the Token chart's cache hit rate) is drawn
- *   only where there is a rate. Neighbouring rates are joined by a stroke, a lone rate is a point,
+ *   only where there is a rate. Every rate is a point; neighbouring points are joined by a stroke,
  *   and a bucket with nothing to rate (or an axis break) leaves the line open: `rateRuns` cuts the
  *   rates into runs, and each run is one Recharts `Line` over its own data key, so Recharts never
- *   joins two runs. A run of one draws as its dot alone.
+ *   joins two runs. A run of one draws as its point alone.
  * - An **axis break** (compactSeries dropped an empty interval there) is a dashed hairline at the
  *   end of the bucket before the gap.
  * - The **tooltip** and **legend** are the kit's `ChartTooltipContent` and `ChartLegendContent`:
@@ -80,8 +80,12 @@ export function writeRateRuns(
   return { keys, runs };
 }
 
+/** The radius of a rate line's point: every measured rate has one, joined or alone. */
+const RATE_POINT_R = 2;
+
 /**
- * The `Line`s of one rate series: a stroke per run, a lone rate as a point. `className` marks
+ * The `Line`s of one rate series: a stroke per run with a point on each rate, a lone rate as its
+ * point alone. `className` marks
  * the layer (`usage-rate-run`, `usage-rate-point`) so a test can tell the two apart.
  */
 export function rateLines({
@@ -114,9 +118,9 @@ export function rateLines({
         strokeDasharray={dash}
         strokeOpacity={lone ? 0 : opacity}
         className={lone ? "usage-rate-point" : "usage-rate-run"}
-        dot={
-          lone ? { r: 3, fill: color, stroke: color, strokeWidth: 0, fillOpacity: opacity } : false
-        }
+        // A point on every measured rate, in a run or alone: on every chart a dot means "a rate
+        // was measured in this bucket", never "something happened here".
+        dot={{ r: RATE_POINT_R, fill: color, stroke: color, strokeWidth: 0, fillOpacity: opacity }}
         activeDot={{
           r: 3,
           fill: color,
@@ -216,7 +220,7 @@ export function TooltipItem({
       <div className="flex flex-1 items-center justify-between gap-4 leading-none">
         <span
           className={cn(
-            "max-w-48 truncate",
+            "max-w-40 truncate",
             strong ? "font-medium text-foreground" : "text-muted-foreground",
             mono && "font-mono",
           )}

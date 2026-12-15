@@ -14,7 +14,7 @@
  * Composition: a kit Card (header with the Clear action), a StatGroup of four Stats, a Table, and
  * the kit Pagination in the card's footer, with the clear confirmed in an AlertDialog.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { UsageErrorItem, UsageErrors } from "@prismshadow/penguin-server/api";
 import {
   AlertDialog,
@@ -303,7 +303,12 @@ export function ErrorsPanel({
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <StatGroup className="gap-4 [--stat-min:8rem]">
+        {/* Three short counters: one row down to a phone's card (5rem each), never two plus one. */}
+        <StatGroup
+          columns={3}
+          className="gap-4"
+          style={{ "--stat-min": "5rem" } as CSSProperties}
+        >
           {stats.map((stat) => (
             <Stat key={stat.label}>
               <StatLabel>{stat.label}</StatLabel>
@@ -327,7 +332,9 @@ export function ErrorsPanel({
           // narrow page they fold into a line above each message, so the message keeps the
           // row's width and nothing scrolls sideways.
           <Table className="table-fixed">
-            <TableHeader>
+            {/* Stacked (a narrow page), a row is its own label: the head is read out but not drawn,
+                rather than leave "Message" alone over rows that start with a time. */}
+            <TableHeader className="@max-2xl/main:sr-only">
               <TableRow>
                 <TableHead className="w-40 @max-2xl/main:hidden">{S.common.time}</TableHead>
                 {/* Wide enough for the longest code: a tool failure's code carries the tool's
@@ -375,13 +382,17 @@ export function ErrorsPanel({
                     </TableCell>
                     <TableCell className="@max-2xl/main:hidden">{kindBadge}</TableCell>
                     <TableCell className="whitespace-normal">
-                      {/* A narrow page: the folded columns, as a line above the message. */}
-                      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground @2xl/main:hidden">
+                      {/* A narrow page: the folded columns above the message, one template for
+                          every row — the time on its own line, then the code (wrapping inside its
+                          own box) with its kind beside it. */}
+                      <div className="mb-1 flex flex-col gap-1 text-muted-foreground @2xl/main:hidden">
                         <span className="tabular-nums">{timeCell}</span>
-                        <span className="min-w-0 font-mono wrap-break-word">
-                          {sourceCode(e.source, e.code)}
+                        <span className="flex items-start gap-2">
+                          <span className="min-w-0 font-mono wrap-break-word">
+                            {sourceCode(e.source, e.code)}
+                          </span>
+                          <span className="shrink-0">{kindBadge}</span>
                         </span>
-                        {kindBadge}
                       </div>
                       {/* One line by default; pressing it shows the whole message, again hides
                           it. How many records the row stands for follows the cut text. */}

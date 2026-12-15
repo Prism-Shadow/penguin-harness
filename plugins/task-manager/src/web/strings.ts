@@ -99,6 +99,9 @@ const zh = {
     /** Inline CPU and memory readings on a session or process row. */
     cpuUsage: (cpu: string): string => `CPU ${cpu}`,
     memoryUsage: (memory: string): string => `内存 ${memory}`,
+    /** A stacked row's figures, each with its unit and no label row: "12.6k Token · 8.1% CPU · 96 MB". */
+    figureTokens: (total: string): string => `${total} Token`,
+    figureCpu: (cpu: string): string => `${cpu} CPU`,
     /** A pid's own line, when the process has one. */
     pid: (pid: number): string => `pid ${pid}`,
   },
@@ -184,6 +187,8 @@ const en: typeof zh = {
       `${total} tokens, ${requests} ${requests === 1 ? "request" : "requests"}`,
     cpuUsage: (cpu: string): string => `CPU ${cpu}`,
     memoryUsage: (memory: string): string => `Mem ${memory}`,
+    figureTokens: (total: string): string => `${total} tokens`,
+    figureCpu: (cpu: string): string => `${cpu} CPU`,
     pid: (pid: number): string => `pid ${pid}`,
   },
 };

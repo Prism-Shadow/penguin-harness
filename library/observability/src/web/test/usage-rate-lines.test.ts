@@ -7,7 +7,7 @@
  * - Given a success rate measured in one bucket only, the chart draws a point, and it reads
  *   against the right-hand axis at its value: 0%, 50% and 100%.
  * - Given idle buckets and a skipped interval, a success-rate line joins only neighbouring rates
- *   and leaves the rest open; an entity whose every request was aborted draws its bars and no
+ *   and leaves the rest open, with a point on every rate it measured; an entity whose every request was aborted draws its bars and no
  *   line at all.
  * - Given a bucket with no cache traffic, the cache hit-rate curve breaks there instead of
  *   crossing it at the top of the axis.
@@ -94,7 +94,7 @@ async function requests(completed: number[], denominator: number[], breaks: numb
   return container;
 }
 
-/** A lone rate draws as its dot; a run of rates as a stroke. */
+/** A lone rate draws as its point alone; a run of rates as a stroke through its points. */
 const marks = (root: Element, part: "point" | "series") =>
   [
     ...root.querySelectorAll(part === "point" ? ".usage-rate-point" : ".usage-rate-run"),
@@ -131,6 +131,8 @@ describe("the success-rate lines", () => {
     const chart = await requests([2, 0, 0, 1, 2], [2, 0, 2, 2, 2], [2]);
     expect(marks(chart, "point")).toHaveLength(2);
     expect(marks(chart, "series")).toHaveLength(1);
+    // A point on every measured rate, joined or alone: four rates, four points.
+    expect(chart.querySelectorAll(".recharts-line-dot")).toHaveLength(4);
   });
 
   it("draws no line for an entity whose every request was aborted", async () => {

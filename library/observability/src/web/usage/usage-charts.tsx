@@ -19,15 +19,15 @@
  * its place in that column — as a zero and a dash, not as a missing bucket. `breaks` marks where
  * the axis skipped an interval.
  *
- * A rate line breaks wherever a bucket has nothing to rate and draws a lone rate as a point
- * (chart-parts' rate runs); the tooltip prints a dash for such a bucket.
+ * A rate line has a point on every rate it measured and breaks wherever a bucket has nothing to
+ * rate (chart-parts' rate runs); the tooltip prints a dash for such a bucket.
  *
  * Every chart can be inspected without a mouse: Recharts' accessibility layer makes the chart a
  * tab stop whose arrow keys walk the buckets and open each one's tooltip.
  *
  * The tooltip and legend are the kit's ChartTooltipContent and ChartLegendContent.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type CSSProperties } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
@@ -143,10 +143,24 @@ export function bucketAxis(
       axisLine={false}
       tickMargin={6}
       minTickGap={12}
+      // Every label or an even subset (every other, every third…): Recharts' default drops
+      // whichever label collides, which leaves uneven gaps on a narrow plot.
+      interval="equidistantPreserveStart"
       tickFormatter={(b: string) => bucketAxisLabel(granularity, b)}
     />
   );
 }
+
+/**
+ * The legend's band under the plot, the same in every usage chart: room for two lines of legend
+ * (the kit legend's top padding, two 1rem lines and their row gap). Recharts takes the legend's
+ * measured height off the plot, so a fixed band keeps the plots of two charts in one row the same
+ * height whether a legend runs to one line or two; a third line grows the band rather than spill
+ * over the card. A chart with no legend reserves the band empty (see TrendChart).
+ */
+export const LEGEND_BAND_STYLE: CSSProperties = {
+  minHeight: "calc(var(--spacing) * 4 + 2rem)",
+};
 
 /** The chart frame: the kit container at the usage charts' height. */
 // The chart's svg is a keyboard stop (Recharts' accessibility layer: arrows walk the buckets), and
@@ -264,7 +278,6 @@ export function RequestsChart({
           cursor={{ fill: "var(--muted)", opacity: 0.6 }}
           content={
             <ChartTooltipContent
-              className="min-w-48"
               labelFormatter={(_, payload) =>
                 bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""))
               }
@@ -341,6 +354,7 @@ export function RequestsChart({
         <ChartLegend
           // In the order the config lists them (the series, then the rate line), not by name.
           itemSorter={sortLegendItems}
+          wrapperStyle={LEGEND_BAND_STYLE}
           content={
             <ChartLegendContent
               className="flex-wrap gap-x-4 gap-y-1"
@@ -446,7 +460,6 @@ export function TokenBarChart({
           cursor={{ fill: "var(--muted)", opacity: 0.6 }}
           content={
             <ChartTooltipContent
-              className="min-w-44"
               labelFormatter={(_, payload) =>
                 bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""))
               }
@@ -513,6 +526,7 @@ export function TokenBarChart({
         <ChartLegend
           // In the order the config lists them (the series, then the rate line), not by name.
           itemSorter={sortLegendItems}
+          wrapperStyle={LEGEND_BAND_STYLE}
           content={
             <ChartLegendContent
               className="flex-wrap gap-x-4 gap-y-1"
