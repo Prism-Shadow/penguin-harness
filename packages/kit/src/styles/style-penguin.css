@@ -480,8 +480,13 @@
   }
 
   /* MARK: Card */
+  /* The card surface, shared with EntityCard (MARK: Entity Card). */
+  .pk-card, .pk-entity-card {
+    @apply ring-1 ring-foreground/10 bg-card text-card-foreground;
+  }
+
   .pk-card {
-    @apply ring-1 ring-foreground/10 bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
+    @apply gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
   }
 
   /* An interactive card (one target as a whole: a stretched link or button inside) is Fluent's
@@ -508,7 +513,7 @@
   /* Whatever it holds (a badge, a link, a button) is centred on the title's first line: the action
      is a box of that line's height, and a taller control overflows it evenly above and below. */
   .pk-card-action {
-    @apply col-start-2 row-span-2 row-start-1 flex h-[calc(var(--text-base)*var(--leading-snug))] max-w-[50cqw] flex-wrap items-center gap-2 self-start justify-self-end *:shrink-0 *:whitespace-nowrap group-data-[size=sm]/card:h-[calc(var(--text-sm)*var(--leading-snug))];
+    @apply col-start-2 row-span-2 row-start-1 flex h-[calc(var(--text-base)*var(--leading-snug))] max-w-[50cqw] flex-wrap content-center items-center gap-2 self-start justify-self-end *:shrink-0 *:whitespace-nowrap group-data-[size=sm]/card:h-[calc(var(--text-sm)*var(--leading-snug))];
   }
 
   /* Actions whose one row is wider than half the header (CardAction measures it and sets
@@ -2558,9 +2563,11 @@
   }
 
   /* The row is the full width of its list: the line takes it, and the chevron ends it, so the
-     chevrons (and the figures before them) of a list form one column. */
+     chevrons (and the figures before them) of a list form one column. The focus ring's offset is
+     the surface under the head; a stuck head's fill (a border image) would cover the ring and the
+     scroller clips above it, so there the ring is drawn inset, as an outline over the fill. */
   .pk-trace-collapsible-trigger {
-    @apply gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring;
+    @apply gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
   }
 
   /* A row with nothing to open has no chevron. Where a sibling row does open (in a Trace, a
@@ -2799,8 +2806,9 @@
 
   /* A row off screen is skipped (content-visibility), which also clips each row's paint to its own
      box. The row that holds a stuck head lets it out, so the head's fill and hairline reach the
-     scroller's edges through the content's padding. */
-  .pk-message-scroller-item:has([data-stuck]) {
+     scroller's edges through the content's padding, and a row whose control has keyboard focus
+     lets its ring out. */
+  .pk-message-scroller-item:has([data-stuck], :focus-visible) {
     overflow-clip-margin: 100vw;
   }
 
@@ -4968,13 +4976,22 @@
 
   /* MARK: Entity Card */
   /* A card surface (Card's radius, fill and ring). With a stretched title link it is an
-     interactive card (MARK: Card) and keyboard focus rings the whole card. */
+     interactive card (MARK: Card) and keyboard focus rings the whole card. The surface itself is
+     in MARK: Card. */
   .pk-entity-card {
-    @apply ring-1 ring-foreground/10 bg-card text-card-foreground gap-3 rounded-xl p-4 text-sm;
+    @apply gap-3 rounded-xl p-4 text-sm;
   }
 
   .pk-entity-card:has(.pk-entity-card-link:focus-visible) {
     @apply ring-ring ring-offset-background ring-2 ring-offset-2;
+  }
+
+  /* On hover the card takes the accent wash; the muted shapes in it take it too, so they keep
+     their step (DN). Pressed, the card's darker wash already leaves them above it. */
+  @media (hover: hover) {
+    .pk-entity-card:has(.pk-entity-card-link):hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
+      background-image: linear-gradient(var(--accent), var(--accent));
+    }
   }
 
   /* With actions, the text keeps at least 14rem: actions that would squeeze it below that wrap

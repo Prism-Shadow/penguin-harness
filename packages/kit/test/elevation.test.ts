@@ -13,11 +13,16 @@ function rule(selector: string) {
 }
 
 describe("card elevation", () => {
-  it.each([".pk-card", ".pk-entity-card"])("%s has the ring and no shadow", (selector) => {
-    const classes = rule(selector)
+  // Both share one surface rule (d8 K1 budget); each keeps its own recipe without a shadow.
+  it("gives .pk-card and .pk-entity-card the ring in one surface rule", () => {
+    const classes = rule(".pk-card, .pk-entity-card")
     expect(classes).toContain("ring-1")
     expect(classes).toContain("ring-foreground/10")
     expect(classes.filter((c) => /^shadow/.test(c))).toEqual([])
+  })
+
+  it.each([".pk-card", ".pk-entity-card"])("%s has no shadow", (selector) => {
+    expect(rule(selector).filter((c) => /^shadow/.test(c))).toEqual([])
   })
 })
 

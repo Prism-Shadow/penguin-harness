@@ -86,7 +86,6 @@
 @source inline("[&>svg]:w-3");
 @source inline("[&[aria-orientation=horizontal]>div]:rotate-90");
 @source inline("[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(var(--enter-y))]");
-@source inline("[&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
 @source inline("[&_.recharts-curve.recharts-tooltip-cursor]:stroke-border");
 @source inline("[&_.recharts-dot[stroke='#fff']]:stroke-transparent");
@@ -98,6 +97,7 @@
 @source inline("[&_.recharts-sector[stroke='#fff']]:stroke-transparent");
 @source inline("[&_.recharts-sector]:outline-hidden");
 @source inline("[&_.recharts-surface]:outline-hidden");
+@source inline("[&_[class*='-axis-tick-value']]:fill-muted-foreground");
 @source inline("[&_[class*='recharts-zIndex-layer']]:outline-hidden");
 @source inline("[&_a]:hover:text-foreground");
 @source inline("[&_a]:underline");

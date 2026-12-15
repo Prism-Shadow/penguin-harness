@@ -101,7 +101,7 @@ describe("Trace", () => {
     const at = css.indexOf(".pk-message-scroller-viewport [data-sticky-head][data-stuck] {")
     const body = css.slice(at, css.indexOf("\n  }", at))
     expect(body).toMatch(/border-image: .* fill 0 \/ 0 \/ 2px 100vw 1px;/)
-    expect(css).toContain(".pk-message-scroller-item:has([data-stuck]) {\n    overflow-clip-margin: 100vw;")
+    expect(css).toContain(".pk-message-scroller-item:has([data-stuck], :focus-visible) {\n    overflow-clip-margin: 100vw;")
   })
 })
 
