@@ -148,7 +148,7 @@
  "A remote machine adds a question about which one.": "选远程机器时，会多问一题：用哪一台。",
  "A run finishes": "运行结束",
  "A session can’t start on a machine that is offline.": "机器离线时，会话无法在它上面启动。",
- "A session expires after 15 minutes[1], but the docs still say an hour[2].": "会话在 15 分钟后过期[1]，但文档里写的仍是一小时[2]。",
+ "A session expires after 15 minutes[1], but the docs still say an hour[2].": "会话在 15 分钟后过期 [1]，但文档里写的仍是一小时 [2]。",
  "A session that is already running keeps the policy it started with. Change the file, and the next session picks the change up; nothing an agent is halfway through changes under it.": "已在运行的会话会沿用启动时的策略。修改文件后，下一个会话才会采用新策略；Agent 正在进行的工作不会中途被改变。",
  "AGENTS.md": "AGENTS.md",
  "API Reference": "API 参考",

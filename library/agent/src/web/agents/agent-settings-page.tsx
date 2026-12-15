@@ -1485,7 +1485,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   const tightCells = "*:px-1 *:first:ps-2 *:last:pe-2";
   const stackedOnly = "hidden @max-[40rem]/tools:block";
   const stackedRow =
-    "@max-[40rem]/tools:flex @max-[40rem]/tools:flex-wrap @max-[40rem]/tools:items-start @max-[40rem]/tools:gap-x-2 @max-[40rem]/tools:gap-y-3 @max-[40rem]/tools:py-3 @max-[40rem]/tools:*:p-0 @max-[40rem]/tools:*:shadow-none @max-[40rem]/tools:not-last:shadow-[inset_0_-1px_0_var(--border)]";
+    "@max-[40rem]/tools:flex @max-[40rem]/tools:flex-wrap @max-[40rem]/tools:items-start @max-[40rem]/tools:gap-x-2 @max-[40rem]/tools:gap-y-3 @max-[40rem]/tools:py-3 @max-[40rem]/tools:*:p-0 @max-[40rem]/tools:*:shadow-none @max-[40rem]/tools:not-last:border-b";
   const stacked = {
     name: "@max-[40rem]/tools:order-1 @max-[40rem]/tools:min-w-0 @max-[40rem]/tools:flex-1",
     permission: "@max-[40rem]/tools:order-4 @max-[40rem]/tools:basis-full",

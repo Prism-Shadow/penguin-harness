@@ -122,7 +122,8 @@ describe("the Cost Center's date range", () => {
     expect(rangePicker()).toBeNull();
 
     await chooseRange(en.usage.rangeCustom);
-    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 6, 2026 – Nov 12, 2026");
+    // The kit writes the parts both ends share once (formatDateRange): one month, one year.
+    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 6 – 12, 2026");
 
     await click(rangePicker()!);
     await click(day(2));
@@ -131,7 +132,7 @@ describe("the Cost Center's date range", () => {
     // The kit's range picker writes the span on Apply (its own word, from the kit's strings).
     await click(button("Apply"));
     await waitFor(() => api.spans().at(-1) === "2026-11-02..2026-11-09");
-    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 2, 2026 – Nov 9, 2026");
+    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 2 – 9, 2026");
 
     await chooseRange(en.usage.range30d);
     await waitFor(() => api.spans().at(-1) === "2026-10-14..2026-11-12");

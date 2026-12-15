@@ -798,7 +798,8 @@ function FactLink({ href, label, icon: Icon }: { href: string; label: string; ic
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      title={href}
+      data-tooltip={href}
+      data-tooltip-extra
       className="inline-flex items-center gap-1.5 text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
     >
       <Icon aria-hidden />

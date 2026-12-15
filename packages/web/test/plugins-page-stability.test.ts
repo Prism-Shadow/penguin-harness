@@ -94,9 +94,10 @@ const GPU_HELPER = {
 /** The machine's `helper`, as the dialog's buttons name it. */
 const MACHINE_HELPER = en.plugins.onMachine(AGENT_ID, "gpu-box");
 
-// Installed counts now appear on the first text action. Detailed status is in the plugin details.
-/** The card's first action, install (or the count of Agents that have it): cards and rows alike. */
-const COUNT =
+/** Where the card says how many Agents have it: its state badge (its action reads Manage install). */
+const COUNT = '[data-plugin="charts"] [data-testid="plugin-state"]';
+/** The card's first action (Manage install once an Agent has it), which opens the install flow. */
+const ACTION =
   '[data-plugin="charts"] :is([data-slot="entity-card-actions"], [data-slot="item-actions"]) > button:first-child';
 const textOf = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? null;
 const counts = () => watchText(COUNT, (node) => node.textContent?.trim() ?? "");
@@ -199,7 +200,8 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     await waitFor(() => listReads(server, "gpu1") >= 1 && textOf(COUNT) === USED_BY_2, 40);
     expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
 
-    await click(document.querySelector(COUNT)!);
+    expect(textOf(ACTION)).toBe(en.plugins.manageInstall);
+    await click(document.querySelector(ACTION)!);
     // Each Agent's row carries its own actions: finding the row is all a choice takes.
     const selectAgent = async (key: string) =>
       expect(topDialog().querySelector(`[data-target="${key}"]`)).not.toBeNull();

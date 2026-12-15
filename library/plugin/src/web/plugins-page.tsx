@@ -1820,7 +1820,7 @@ export function PluginsPage() {
             // Across machines: a section per machine, this server first, each headed by the
             // machine's name; the grouping (the tabs) applies inside each, and no card names its
             // machine.
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-10">
               {machineSections(visible).map((section) => (
                 <Section
                   key={section.machineId ?? ""}
