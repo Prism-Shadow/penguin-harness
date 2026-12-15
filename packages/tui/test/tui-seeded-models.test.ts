@@ -241,7 +241,9 @@ describe("seeded vllm presets vs ready chat models", () => {
     server.projectModels = seeded.models as unknown as Array<Record<string, unknown>>;
 
     const tui = launchTui();
-    await vi.waitFor(() => expect(tui.term.started).toBe(true));
+    await vi.waitFor(() =>
+      expect(tui.term.plainOutput()).toContain("Run /login to connect a provider"),
+    );
 
     const startup = tui.term.plainOutput();
     expect(startup).toContain("Run /login to connect a provider");
