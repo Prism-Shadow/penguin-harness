@@ -577,7 +577,7 @@ function handleCompleteToolCall(
       existing.outputStreaming = false;
       existing.outputStatus ??= "aborted";
       scope.toolOutputBuffers.delete(p.tool_call_id);
-      scope.toolMetrics.onCloseOpenStreams([existing]);
+      scope.toolMetrics.onCloseOpenStreams([existing], { clearScopeActivity: false });
     }
     entry = createToolCallEntry(scope, p.tool_call_id, p.name, p.arguments, atMs, replay);
   }

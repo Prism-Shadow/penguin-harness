@@ -276,6 +276,39 @@ describe("tool-incomplete — dangling timers on inactive or closed tasks", () =
 
     mono += 1_000;
     expect(tr.getToolMetrics("cur_run")?.elapsedMs).toBe(3_000);
+
+    // Even if the earlier crashed turn omitted task_end, a subsequent task_begin closes its dangling tool.
+    const trNoEnd = new Transcript({ now: () => mono });
+    trNoEnd.loadHistory(
+      [
+        at("2026-12-16T00:00:00.000Z", taskBegin()),
+        at(
+          "2026-12-16T00:00:00.100Z",
+          toolCall({ name: "exec_command", arguments: '{"cmd":"crashed"}', toolCallId: "crash1" }),
+        ),
+        at(
+          "2026-12-16T00:00:00.200Z",
+          partialToolCallOutput({ eventType: "start", toolCallId: "crash1" }),
+        ),
+        at("2026-12-16T00:01:00.000Z", taskBegin()),
+        at(
+          "2026-12-16T00:01:00.100Z",
+          toolCall({ name: "exec_command", arguments: '{"cmd":"live2"}', toolCallId: "live2" }),
+        ),
+        at(
+          "2026-12-16T00:01:00.200Z",
+          partialToolCallOutput({ eventType: "start", toolCallId: "live2" }),
+        ),
+      ],
+      { activeRun: true },
+    );
+    expect(trNoEnd.getToolMetrics("crash1")).toMatchObject({
+      phase: "aborted",
+      isLive: false,
+      elapsedMs: null,
+    });
+    expect(trNoEnd.getToolMetrics("live2")?.isLive).toBe(true);
+    expect(trNoEnd.hasLiveToolMetrics()).toBe(true);
   });
 
   it("closes nested child and grandchild dangling tools on inactive history and stopped idle, preserving running background subagents", () => {

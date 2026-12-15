@@ -44,6 +44,7 @@ export function reduceEventMessage(
       scope.compactionSpans.clearActive();
       scope.openCompaction = null;
       beginExplicitTurn(scope, atMs, nowMs);
+      closeOpenStreams(scope);
       return;
 
     case "compaction_begin": {

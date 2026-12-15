@@ -568,8 +568,13 @@ export class ToolMetricsTracker {
   }
 
   /** Settles any unclosed calls when the run aborts, ends, or loads inactive history (`closeOpenStreams`). */
-  onCloseOpenStreams(entries: Iterable<ToolCallEntry>): void {
-    this.lastScopeActivityMonoMs = null;
+  onCloseOpenStreams(
+    entries: Iterable<ToolCallEntry>,
+    opts: { readonly clearScopeActivity?: boolean } = {},
+  ): void {
+    if (opts.clearScopeActivity !== false) {
+      this.lastScopeActivityMonoMs = null;
+    }
     for (const entry of entries) {
       const state = this.byEntryId.get(entry.id);
       if (!state || state.settled) continue;
