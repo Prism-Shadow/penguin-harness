@@ -6,10 +6,12 @@
  *
  * - `QueuedTray` is the frame: inset from the composer card's sides on a muted surface, its open
  *   bottom meeting the card's top border, so it reads as part of the composer rather than as a
- *   notice. Place it directly above the card.
+ *   notice. Place it directly above the card. Its width is the composer's, never its text's: a
+ *   one-line text would otherwise widen a grid or flex parent and push the page sideways.
  * - `QueuedRow` is one message on one line: its status word as plain text (no pill), its text cut
  *   to one line, what the text cannot show (its images and files, counted) and its actions,
- *   always in view. Every row has the same height, so a row leaving never moves the others.
+ *   always in view. On a narrow screen the text gives way first, then the counts; the status
+ *   and the actions keep their size. Every row has the same height, so a row leaving never moves the others.
  * - `QueuedRowAction` is a row's text action: the row's small muted ink, underlined on hover, so
  *   the actions stay quieter than the message they act on.
  */
@@ -28,7 +30,7 @@ export function QueuedTray({
   return (
     <ul
       aria-label={label}
-      className={`anim-fade relative mx-3 -mb-px flex flex-col rounded-t-lg border border-b-0 border-line-muted bg-surface-muted px-3 py-1 ${className}`}
+      className={`anim-fade relative mx-3 -mb-px flex min-w-0 flex-col [contain:inline-size] rounded-t-lg border border-b-0 border-line-muted bg-surface-muted px-3 py-1 ${className}`}
     >
       {children}
     </ul>
@@ -56,7 +58,7 @@ export function QueuedRow({
       <span className="shrink-0 text-xs text-fg-subtle">{status}</span>
       <span className="min-w-0 flex-1 truncate text-fg-muted">{line}</span>
       {meta !== undefined && meta !== "" && (
-        <span className="shrink-0 text-xs text-fg-subtle">{meta}</span>
+        <span className="min-w-0 truncate text-xs text-fg-subtle">{meta}</span>
       )}
       {actions !== undefined && <span className="flex shrink-0 items-center gap-1">{actions}</span>}
     </li>
