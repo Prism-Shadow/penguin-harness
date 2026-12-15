@@ -162,10 +162,20 @@ function MessageScrollerItem({
   // enters; rows present on load, and history prepended above, do not. A new row also renders
   // in full on its first frames (`data-fresh`): under `content-visibility: auto` it would be laid
   // out at the 10rem placeholder first, and the scroller would anchor against that height and
-  // then jump.
+  // then jump. Rows present on load render in full on their first frames too: the scroller sets
+  // its default position (the end) before the browser has laid out any `content-visibility: auto`
+  // row, so it would measure the placeholders, and at a narrow width the real heights would then
+  // leave it short of the end. `contain-intrinsic-size: auto` keeps the rendered size afterwards.
   React.useLayoutEffect(() => {
     const el = local.current
-    if (!el || !painted?.current) return
+    if (!el || !painted) return
+    if (!painted.current) {
+      el.setAttribute("data-fresh", "")
+      let first = requestAnimationFrame(() => {
+        first = requestAnimationFrame(() => el.removeAttribute("data-fresh"))
+      })
+      return () => cancelAnimationFrame(first)
+    }
     // The content ends with the scroller's spacer; any item after this one means it was not
     // appended at the end.
     for (let next = el.nextElementSibling; next; next = next.nextElementSibling) {

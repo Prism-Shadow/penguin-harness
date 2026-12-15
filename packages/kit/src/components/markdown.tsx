@@ -51,7 +51,11 @@ interface MarkdownPipeline {
 type MarkdownFence = (language: string, code: string, streaming: boolean) => React.ReactNode
 
 interface MarkdownOptions {
-  /** Replaces the base grammar. Provider plugins still extend it. */
+  /**
+   * Replaces the base grammar (remark plugins, rehype plugins, components). Provider plugins still
+   * extend it, and the kit's typesetting pass (a code chip kept with its punctuation) still runs
+   * after the pipeline's rehype plugins.
+   */
   pipeline?: MarkdownPipeline
   /** Return undefined to use the kit's renderer for a fenced block. */
   renderFence?: MarkdownFence
@@ -623,14 +627,14 @@ function Markdown({
     ],
     [cited?.length, inherited.remarkPlugins, remarkPlugins, pipeline]
   )
-  const baseRehype = pipeline
-    ? streaming ? pipeline.streamingRehypePlugins : pipeline.rehypePlugins
-    : BASE_REHYPE_PLUGINS
+  const baseRehype = pipeline ? (streaming ? pipeline.streamingRehypePlugins : pipeline.rehypePlugins) : undefined
+  // A pipeline replaces the grammar, not the typesetting: a chip keeps its punctuation in every
+  // Markdown, settled or streaming, so the kit's pass always runs after the pipeline's.
   const rehype = React.useMemo(
     () =>
-      inherited.rehypePlugins || rehypePlugins
-        ? [...baseRehype, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
-        : baseRehype,
+      baseRehype || inherited.rehypePlugins || rehypePlugins
+        ? [...(baseRehype ?? []), ...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
+        : BASE_REHYPE_PLUGINS,
     [baseRehype, inherited.rehypePlugins, rehypePlugins]
   )
   const source = children ?? ""

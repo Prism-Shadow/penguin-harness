@@ -276,7 +276,7 @@ Drawer
 
 A panel that opens from a button, for a short note or a few settings beside it.
 
-- Exports: `Popover`, `PopoverContent`, `PopoverDescription`, `PopoverHeader`, `PopoverTitle`, `PopoverTrigger`
+- Exports: `POPUP_COLLISION_PADDING`, `Popover`, `PopoverContent`, `PopoverDescription`, `PopoverHeader`, `PopoverTitle`, `PopoverTrigger`, `PopupAnchorProvider`, `PopupAnchorReset`, `usePopupPlacement`
 - Base UI: https://base-ui.com/react/components/popover
 - Full page, every example's source inline: `/docs/components/popover.md` on the kit site
 

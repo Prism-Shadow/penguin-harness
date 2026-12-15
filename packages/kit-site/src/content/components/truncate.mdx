@@ -10,7 +10,7 @@ component: true
 
 A path cut in the middle reads the same way in every row: whole when it fits, otherwise `…/` and its whole file name (`…/release-notes.md`). Only when that does not fit either is the name cut inside its stem, keeping its start and its extension (`windows-progr….nsh`).
 
-An ID cut in the middle keeps its last characters. While the text is cut, its `title` holds the full text, screen readers and copy get all of it, and the cut follows the row when it widens.
+An ID cut in the middle keeps its last characters. Truncate publishes `data-keep`, the width of its least form (a path's stem cut keeping 4 characters and the extension; an end cut's first two words or 10ch, whichever is shorter), so a row can give way elsewhere before cutting further. While the text is cut, its `title` holds the full text, screen readers and copy get all of it, and the cut follows the row when it widens.
 
 ## Installation
 

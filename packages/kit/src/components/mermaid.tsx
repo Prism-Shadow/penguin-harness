@@ -227,9 +227,27 @@ const MIN_SCALE = 12 / LABEL_SIZE
 function MermaidDiagram({ html, label }: { html: { __html: string }; label: string }) {
   const ref = useScrollFocusable<HTMLDivElement>()
   React.useLayoutEffect(() => {
-    const svg = ref.current?.querySelector("svg")
+    const scroller = ref.current
+    const svg = scroller?.querySelector("svg")
     const width = svg?.viewBox.baseVal?.width
-    if (svg && width) svg.style.minWidth = `${Math.round(width * MIN_SCALE)}px`
+    if (!scroller || !svg || !width) return
+    const floor = Math.round(width * MIN_SCALE)
+    svg.style.minWidth = `${floor}px`
+    scroller.style.setProperty("--mermaid-floor", `${floor}px`)
+    // The padding is slack: a drawing whose floor fits the scroller's box but not its padded
+    // content box takes some of the padding (data-tight) instead of scrolling a few pixels.
+    const fit = () => {
+      if (scroller.getClientRects().length === 0) return
+      delete scroller.dataset.tight
+      const style = getComputedStyle(scroller)
+      const inner = scroller.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0)
+      if (floor > inner + 0.5 && floor <= scroller.clientWidth) scroller.dataset.tight = ""
+    }
+    fit()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(fit)
+    observer.observe(scroller, { box: "border-box" })
+    return () => observer.disconnect()
   }, [html, ref])
   return (
     <div data-slot="mermaid-diagram" className="pk-mermaid-diagram min-w-0">

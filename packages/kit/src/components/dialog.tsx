@@ -124,7 +124,12 @@ function DialogBody({ className, ref, ...props }: React.ComponentProps<"div">) {
     const body = bodyRef.current
     if (!body) return
     const measure = () => {
-      setOverflows(body.scrollHeight > body.clientHeight + 1)
+      // An overflow no deeper than the body's own end padding (the 4px kept for a focus halo)
+      // hides no content: the body does not count as scrolling, so it draws no fade and is no
+      // tab stop. A real overflow (a line or more) keeps both.
+      const style = getComputedStyle(body)
+      const padEnd = parseFloat(style.paddingBottom) || 0
+      setOverflows(body.scrollHeight - body.clientHeight > Math.max(1, padEnd))
       setTitleId(
         body.closest('[role="dialog"], [role="alertdialog"]')?.getAttribute("aria-labelledby") ?? undefined
       )

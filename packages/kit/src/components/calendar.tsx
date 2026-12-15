@@ -50,7 +50,7 @@ function calendarDayLabel(
 function Calendar({
   className,
   classNames,
-  showOutsideDays = true,
+  showOutsideDays,
   captionLayout = "label",
   buttonVariant = "ghost",
   locale: localeProp,
@@ -78,7 +78,9 @@ function Calendar({
 
   return (
     <DayPicker
-      showOutsideDays={showOutsideDays}
+      // Beside a second month, a day outside the month is that month's own day: shown twice, a
+      // range would be drawn twice. Outside days show only in a single month, unless asked for.
+      showOutsideDays={showOutsideDays ?? (props.numberOfMonths ?? 1) < 2}
       className={cn(
         "pk-calendar group/calendar bg-background in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
@@ -176,7 +178,8 @@ function Calendar({
           defaultClassNames.today
         ),
         outside: cn(
-          "text-muted-foreground aria-selected:text-muted-foreground",
+          // An outside day never takes the range's band: the date belongs to the next panel.
+          "text-muted-foreground aria-selected:text-muted-foreground data-[selected=true]:bg-transparent data-[selected=true]:after:hidden",
           defaultClassNames.outside
         ),
         disabled: cn(
@@ -308,15 +311,18 @@ function CalendarDayButton({
       variant="ghost"
       size="icon"
       data-day={day.date.toLocaleDateString(locale?.code)}
+      // A day outside the month (shown only when a caller asks) stays muted: it never takes the
+      // selected or range styling, which belongs to the same date in its own month.
       data-selected-single={
         modifiers.selected &&
+        !modifiers.outside &&
         !modifiers.range_start &&
         !modifiers.range_end &&
         !modifiers.range_middle
       }
-      data-range-start={modifiers.range_start}
-      data-range-end={modifiers.range_end}
-      data-range-middle={modifiers.range_middle}
+      data-range-start={modifiers.range_start && !modifiers.outside}
+      data-range-end={modifiers.range_end && !modifiers.outside}
+      data-range-middle={modifiers.range_middle && !modifiers.outside}
       className={cn(
         "pk-calendar-day-button relative isolate z-10 focus-visible:z-20 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-muted data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground dark:hover:text-foreground [&>span]:text-xs [&>span]:opacity-70",
         defaultClassNames.day,

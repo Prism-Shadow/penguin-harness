@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { BanIcon, CheckIcon, CircleHelpIcon, XIcon } from "lucide-react"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Badge } from "./badge"
@@ -16,14 +17,59 @@ const PermissionRuleContext = React.createContext<PermissionEffect>("allow")
  * it came from, and the actions to edit or remove it. Also the preview of a rule an "always"
  * approval would save, with commands it would and would not match.
  */
-function PermissionRuleList({ className, ...props }: React.ComponentProps<"ul">) {
+function PermissionRuleList({ className, ref, ...props }: React.ComponentProps<"ul">) {
+  const listRef = React.useRef<HTMLUListElement>(null)
+  useEffectColumnWidth(listRef)
   return (
     <ul
+      ref={useComposedRefs(listRef, ref)}
       data-slot="permission-rule-list"
       className={cn("pk-permission-rule-list flex w-full min-w-0 flex-col", className)}
       {...props}
     />
   )
+}
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect
+
+/**
+ * The effect column is as wide as the list's widest badge (`--permission-rule-effect-width` on the
+ * list), so a short label leaves no hole before the pattern and the patterns still line up. Each
+ * badge is measured at its own width, not the column's, so the measure does not feed on itself.
+ */
+function useEffectColumnWidth(ref: React.RefObject<HTMLUListElement | null>) {
+  useIsomorphicLayoutEffect(() => {
+    const list = ref.current
+    if (!list || typeof ResizeObserver === "undefined") return
+    const update = () => {
+      const badges = list.querySelectorAll<HTMLElement>(":scope > .pk-permission-rule > .pk-permission-rule-effect-cell > .pk-permission-rule-effect")
+      let widest = 0
+      for (const badge of badges) {
+        if (badge.getClientRects().length === 0) continue
+        const saved = badge.style.maxWidth
+        badge.style.maxWidth = "none"
+        widest = Math.max(widest, badge.getBoundingClientRect().width)
+        badge.style.maxWidth = saved
+      }
+      const value = widest > 0 ? `${Math.ceil(widest * 100) / 100}px` : ""
+      if (list.style.getPropertyValue("--permission-rule-effect-width") !== value) {
+        if (value) list.style.setProperty("--permission-rule-effect-width", value)
+        else list.style.removeProperty("--permission-rule-effect-width")
+      }
+    }
+    update()
+    const resize = new ResizeObserver(update)
+    resize.observe(list)
+    const mutation = new MutationObserver(update)
+    mutation.observe(list, { childList: true, subtree: true, characterData: true })
+    const fonts = typeof document === "undefined" ? undefined : document.fonts
+    fonts?.addEventListener?.("loadingdone", update)
+    return () => {
+      resize.disconnect()
+      mutation.disconnect()
+      fonts?.removeEventListener?.("loadingdone", update)
+    }
+  }, [ref])
 }
 
 /** One rule. `effect` says what a match does: run without asking, ask, or refuse. */
@@ -72,19 +118,39 @@ function PermissionRuleEffect({ className, children, ...props }: React.Component
   )
 }
 
+/**
+ * A pattern's words, each one box: a line breaks only at the spaces between them, so `--force`
+ * or `github.com` is never split. A word wider than the whole column breaks inside after `(`, `:`
+ * or `/`, and anywhere only as the last resort. The spaces stay text, so a copy reads as typed.
+ */
+function patternWords(text: string) {
+  return text.split(/(\s+)/).map((part, i) =>
+    part === "" ? null : /^\s+$/.test(part) ? part : (
+      <span key={i} data-code-word="">
+        {part.split(/(?<=[(:/])/).map((piece, j) => (
+          <React.Fragment key={j}>
+            {j > 0 && <wbr />}
+            {piece}
+          </React.Fragment>
+        ))}
+      </span>
+    )
+  )
+}
+
 /** The pattern, verbatim and in mono: `Bash(npm test *)`, `WebFetch(domain:github.com)`. */
 function PermissionRulePattern({ className, title, children, ...props }: React.ComponentProps<"code">) {
   return (
     <code
       data-slot="permission-rule-pattern"
       // Its own column beside the effect: a pattern too long for one line wraps inside that
-      // column (at spaces, inside a token only when the token alone is wider), never under the
+      // column (at spaces, inside a word only when the word alone is wider), never under the
       // badge, so every row of a list keeps the same anatomy.
       title={title}
       className={cn("pk-permission-rule-pattern block min-w-0 wrap-break-word", className)}
       {...props}
     >
-      {children}
+      {typeof children === "string" ? patternWords(children) : children}
     </code>
   )
 }

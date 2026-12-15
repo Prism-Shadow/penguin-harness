@@ -15,6 +15,82 @@ interface PopoverNamingContext {
 }
 const PopoverNaming = React.createContext<PopoverNamingContext | null>(null)
 
+/**
+ * The space a popup keeps from the viewport's edges (Base UI's `collisionPadding`): 16px, the page
+ * gutter, for every kit popup (Popover, DropdownMenu, Select, Combobox), so none comes within a
+ * gutter of the screen edge. Pass `collisionPadding` to a content part to change it.
+ */
+const POPUP_COLLISION_PADDING = 16
+
+/** Below `sm` (40rem): a phone, where a footer's popups take the footer's container's edges. */
+const NARROW_QUERY = "(max-width: 39.99rem)"
+
+function subscribeNarrow(onChange: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {}
+  const query = window.matchMedia(NARROW_QUERY)
+  query.addEventListener("change", onChange)
+  return () => query.removeEventListener("change", onChange)
+}
+
+function isNarrow() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(NARROW_QUERY).matches
+}
+
+const PopupAnchorContext = React.createContext<React.RefObject<HTMLElement | null> | null>(null)
+
+/**
+ * Popups opened inside it (a Popover, DropdownMenu, Select or Combobox content) take the footprint
+ * of `anchor` on a phone (below `sm`): they open above it, as wide as it, on its inline edges,
+ * whichever control opened them. PromptInputFooter provides the composer, so the toolbar's menus
+ * and pickers share one footprint on a phone. From `sm` up they stay on their trigger. A popup
+ * opened from inside one of those popups (a submenu) is not affected.
+ */
+function PopupAnchorProvider({
+  anchor,
+  children,
+}: {
+  anchor: React.RefObject<HTMLElement | null>
+  children?: React.ReactNode
+}) {
+  return <PopupAnchorContext.Provider value={anchor}>{children}</PopupAnchorContext.Provider>
+}
+
+/** Stops a PopupAnchorProvider at a popup's edge, so what opens from inside it keeps its trigger. */
+function PopupAnchorReset({ children }: { children?: React.ReactNode }) {
+  return <PopupAnchorContext.Provider value={null}>{children}</PopupAnchorContext.Provider>
+}
+
+/**
+ * The positioner props of a kit popup: the 16px collision padding, or, inside a
+ * PopupAnchorProvider on a phone, the provider's element as the anchor with the popup on its inline
+ * edges (`data-anchor-footprint` on the popup sets its width to the anchor's).
+ */
+type PopupPlacement = Pick<PopoverPrimitive.Positioner.Props, "side" | "align" | "alignOffset">
+
+type PopupCollisionPadding = PopoverPrimitive.Positioner.Props["collisionPadding"]
+
+interface PopupPosition {
+  placement: PopupPlacement
+  collisionPadding: PopupCollisionPadding
+  anchor: React.RefObject<HTMLElement | null> | undefined
+  footprint: "" | undefined
+}
+
+function usePopupPlacement(
+  placement: PopupPlacement,
+  collisionPadding: PopupCollisionPadding = POPUP_COLLISION_PADDING
+): PopupPosition {
+  const anchor = React.useContext(PopupAnchorContext)
+  const narrow = React.useSyncExternalStore(subscribeNarrow, isNarrow, () => false)
+  if (!anchor || !narrow) return { placement, collisionPadding, anchor: undefined, footprint: undefined }
+  return {
+    placement: { side: "top", align: "start", alignOffset: 0 } as PopupPlacement,
+    collisionPadding: { top: POPUP_COLLISION_PADDING, bottom: POPUP_COLLISION_PADDING, left: 0, right: 0 },
+    anchor,
+    footprint: "",
+  }
+}
+
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   const [triggerId, setTriggerId] = React.useState<string>()
   const [titled, setTitled] = React.useState(false)
@@ -48,12 +124,14 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  collisionPadding,
   ref,
+  children,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(ref, popupRef)
@@ -69,18 +147,20 @@ function PopoverContent({
     naming.triggerId !== undefined
       ? { "aria-labelledby": naming.triggerId }
       : null
+  const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
+        {...position.placement}
         sideOffset={sideOffset}
+        collisionPadding={position.collisionPadding}
+        anchor={position.anchor}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup
           ref={composedRef}
           data-slot="popover-content"
+          data-anchor-footprint={position.footprint}
           initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
           className={cn(
             "pk-popover-content z-50 w-72 origin-(--transform-origin) outline-hidden",
@@ -88,7 +168,9 @@ function PopoverContent({
           )}
           {...fallbackName}
           {...props}
-        />
+        >
+          <PopupAnchorReset>{children}</PopupAnchorReset>
+        </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
   )
@@ -133,10 +215,14 @@ function PopoverDescription({
 }
 
 export {
+  POPUP_COLLISION_PADDING,
   Popover,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
+  PopupAnchorProvider,
+  PopupAnchorReset,
+  usePopupPlacement,
 }

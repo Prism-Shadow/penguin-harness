@@ -150,6 +150,39 @@ function textReach(el: HTMLElement, count: number) {
 }
 
 /**
+ * How many characters of an end cut's first two words there are: what it keeps at least (its least
+ * form, before the row gives way elsewhere), capped at 10ch, whichever is shorter. A command still
+ * says what ran (`pnpm test…`), a sentence how it starts.
+ */
+function endKeepCount(text: string) {
+  return /^\s*\S+(?:\s+\S+)?/.exec(text)?.[0].length ?? text.length
+}
+
+/** The width of 10ch in an element's font (ten "0"s), measured once per font on a canvas. */
+const chWidths = new Map<string, number>()
+function tenCh(style: CSSStyleDeclaration) {
+  const font = style.font
+  if (!font) return undefined
+  let width = chWidths.get(font)
+  if (width === undefined) {
+    let context: CanvasRenderingContext2D | null = null
+    try {
+      context = document.createElement("canvas").getContext?.("2d") ?? null
+    } catch {
+      context = null
+    }
+    if (!context) return undefined
+    context.font = font
+    width = context.measureText("0000000000").width
+    chWidths.set(font, width)
+  }
+  return width
+}
+
+/** The characters of a file name's stem a stem cut keeps at least, before its ellipsis. */
+const STEM_KEEP = 4
+
+/**
  * An element's natural width in fractional px: the extent of its text, whatever box it is laid out
  * in. `scrollWidth` rounds, and a rounded sum can exceed the room the same text fills exactly,
  * which would cut a path that fits.
@@ -238,6 +271,22 @@ function holdRoom(el: HTMLElement, width: number) {
 }
 
 /**
+ * The least a path shows before its row gives way elsewhere: its file name cut inside the stem,
+ * the stem's first characters, the ellipsis and the extension (`sess….ts`). A name too short to
+ * cut keeps `…/name`. Unmeasurable (no layout), it is `…/name`.
+ */
+function pathKeep(tail: HTMLElement, dots: number, tailWidth: number) {
+  const whole = dots + tailWidth
+  const stem = tail.querySelector<HTMLElement>("[data-truncate-name-part=stem]")
+  const end = tail.querySelector<HTMLElement>("[data-truncate-name-part=end]")
+  const length = stem?.textContent?.length ?? 0
+  if (!stem || length <= STEM_KEEP) return whole
+  const start = textReach(stem, STEM_KEEP)
+  if (start === undefined || !(start > 0)) return whole
+  return Math.min(whole, start + dots + (end ? naturalWidth(end) : 0))
+}
+
+/**
  * A path cut inside its file name: the separator leaves the line (a screen reader still reads it),
  * the stem gives way with its own ellipsis, and the extension stays whole after it.
  */
@@ -273,8 +322,10 @@ function cutStem(tail: HTMLElement) {
  *
  * While the text is cut, it carries its full text as a `title`. The DOM always holds the full
  * text, so a screen reader reads all of it and a selection copies all of it. Pass a plain string
- * as `children`. A middle cut publishes `data-cut` (its state) and, for a path, `data-keep`: the
- * px width of `…/name`, the least it needs before the file name is cut.
+ * as `children`. It publishes `data-cut` (its state) and `data-keep`: the px width of its least
+ * form, the least a row should leave it before giving way elsewhere (a path: its file name cut
+ * inside the stem, keeping the stem's first 4 characters and the extension; an ID: `…` and its
+ * tail; an end cut: its first two words or 10 characters, whichever is shorter, and `…`).
  */
 function Truncate({
   children,
@@ -314,6 +365,19 @@ function Truncate({
         const over = parts.some((p) => p.scrollWidth > p.clientWidth + 1)
         setCut(over)
         el.dataset.cut = over ? "end" : "none"
+        const only = parts[0]
+        if (only && position === "end") {
+          // The least an end cut shows: its first two words or 10ch, whichever is shorter, and the
+          // ellipsis; all of it when it is shorter still.
+          const style = getComputedStyle(only)
+          const dots = ellipsisWidth(style)
+          const cap = tenCh(style)
+          const whole = naturalWidth(only)
+          const words = textReach(only, endKeepCount(children))
+          if (dots !== undefined && cap !== undefined && words !== undefined && words > 0 && whole > 0) {
+            el.dataset.keep = String(Math.ceil(Math.min(whole, Math.min(words, cap) + dots)))
+          } else delete el.dataset.keep
+        }
         return
       }
       const dots = ellipsisWidth(getComputedStyle(headPart))
@@ -328,7 +392,7 @@ function Truncate({
       }
       const headWidth = naturalWidth(headPart)
       const tailWidth = naturalWidth(tailPart)
-      if (path) el.dataset.keep = String(Math.ceil(dots + tailWidth))
+      el.dataset.keep = String(Math.ceil(path ? pathKeep(tailPart, dots, tailWidth) : dots + tailWidth))
       const room = el.getBoundingClientRect().width || el.clientWidth
       const mode = middleCut(room, { head: headWidth, tail: tailWidth, minHead: minHead + dots, dots, path })
       el.dataset.cut = mode
@@ -409,4 +473,4 @@ function Truncate({
   )
 }
 
-export { Truncate, splitTail, splitName, middleCut }
+export { Truncate, splitTail, splitName, middleCut, endKeepCount }

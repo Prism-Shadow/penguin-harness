@@ -844,6 +844,8 @@ EntityCard
 
 The title is cut at one line and the description at two; hover shows the full text. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
 
+The footer goes in one of two places. Inside `EntityCardContent` it sits under the text, indented by the media. As a direct child of `EntityCard` it is a line of its own across the whole card, under the media and the text, as in an org chart card with a fixed size.
+
 ## Image
 
 An image with a loading placeholder, a failed state and a lightbox.
@@ -888,7 +890,7 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
 
 One line cut with an ellipsis at the end or in the middle, with the full text on hover.
 
-- Exports: `Truncate`, `splitTail`, `splitName`, `middleCut`
+- Exports: `Truncate`, `splitTail`, `splitName`, `middleCut`, `endKeepCount`
 - Full page, every example's source inline: `/docs/components/truncate.md` on the kit site
 
 ### Usage

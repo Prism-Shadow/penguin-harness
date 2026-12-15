@@ -1,5 +1,9 @@
+"use client"
+
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useComposedRefs } from "../lib/text"
+import { useStackWhenWide } from "../lib/stack-when-wide"
 import { cn } from "../lib/utils"
 
 const alertVariants = cva("pk-alert group/alert relative w-full", {
@@ -83,11 +87,18 @@ function AlertDescription({
   )
 }
 
-function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * The alert's own buttons, one row beside the title while that row fits half the alert. Wider, the
+ * alert gets `data-stacked` and the row moves under the description, starting at the text column.
+ */
+function AlertAction({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const actionsRef = React.useRef<HTMLDivElement>(null)
+  useStackWhenWide(actionsRef)
   return (
     <div
+      ref={useComposedRefs(actionsRef, ref)}
       data-slot="alert-action"
-      className={cn("pk-alert-action", className)}
+      className={cn("pk-alert-action flex flex-wrap items-center", className)}
       {...props}
     />
   )

@@ -9,6 +9,7 @@ import { cn } from "../lib/utils"
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible"
 import { useKitStrings } from "./kit-provider"
+import { Truncate } from "./truncate"
 
 /**
  * The card at the foot of a task that lists the files it touched: a header naming them,
@@ -150,27 +151,25 @@ function ChangesItemIcon({ className, ...props }: React.ComponentProps<"span">) 
 }
 
 /**
- * A path split in two: the directory faded, the file name in weight. The directory gives way
- * first, then the name, so a deep path never pushes the row past its card. The whole path is
- * the title.
+ * A path in the code face, the directory faded and the file name in ink, cut by the kit's one path
+ * rule (Truncate, middle): whole, or `…/` and the whole file name, or (only when that does not fit)
+ * the file name cut inside its stem with its start and extension kept. While it is cut, the whole
+ * path is the title; a screen reader always reads all of it.
  */
 function ChangesPath({
   path,
   className,
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> & { path: string }) {
-  const slash = path.lastIndexOf("/")
-  const dir = slash >= 0 ? path.slice(0, slash + 1) : ""
-  const name = slash >= 0 ? path.slice(slash + 1) : path
   return (
     <span
       data-slot="changes-path"
-      title={path}
-      className={cn("pk-changes-path flex min-w-0 flex-1 items-baseline", className)}
+      className={cn("pk-changes-path flex min-w-0 flex-1", className)}
       {...props}
     >
-      {dir && <span className="pk-changes-path-dir min-w-0 shrink-[9999] truncate">{dir}</span>}
-      <span className="pk-changes-path-name min-w-0 truncate">{name}</span>
+      <Truncate position="middle" tail="segment">
+        {path}
+      </Truncate>
     </span>
   )
 }

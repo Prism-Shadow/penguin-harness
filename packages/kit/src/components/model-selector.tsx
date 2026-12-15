@@ -325,15 +325,63 @@ function ModelSelectorLogoGroup({ className, ...props }: React.ComponentProps<"d
   )
 }
 
-/** A model's name. One line, an ellipsis and its full text as a title when it is cut. */
-function ModelSelectorName({ className, ref, ...props }: React.ComponentProps<"span">) {
+/**
+ * A model's name. One line, an ellipsis and its full text as a title when it is cut.
+ *
+ * With `wrap` (an option row in a picker, where two models may share a long prefix) it is never
+ * cut: it keeps its whole width, an `ModelSelectorItemId` after it gives way first, and only a name
+ * wider than the row on its own wraps.
+ */
+function ModelSelectorName({
+  className,
+  ref,
+  wrap = false,
+  ...props
+}: React.ComponentProps<"span"> & { wrap?: boolean }) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
+  return (
+    <span
+      ref={wrap ? ref : composedRef}
+      data-slot="model-selector-name"
+      data-wrap={wrap ? "" : undefined}
+      className={cn(
+        "pk-model-selector-name min-w-0 text-left",
+        wrap ? "flex-[0_1_auto] wrap-break-word" : "flex-1 truncate",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The model's upstream id after its name, in the mono face: the first thing on an option row to
+ * give way. It takes whatever the row leaves after the name and the badges, cut with an ellipsis
+ * (its full text as a title), and takes no room when nothing is left.
+ */
+function ModelSelectorItemId({ className, ref, ...props }: React.ComponentProps<"span">) {
   const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)
   return (
     <span
       ref={composedRef}
-      data-slot="model-selector-name"
-      className={cn("pk-model-selector-name min-w-0 flex-1 truncate text-left", className)}
+      data-slot="model-selector-item-id"
+      className={cn("pk-model-selector-item-id min-w-0 flex-[1_1_0] truncate text-left", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * An option's capability badges, after its name (and id): one run that never wraps or shrinks, so
+ * a row with badges keeps the one-line pitch of a row without.
+ */
+function ModelSelectorBadges({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="model-selector-badges"
+      className={cn("pk-model-selector-badges flex shrink-0 items-center", className)}
       {...props}
     />
   )
@@ -354,4 +402,6 @@ export {
   ModelSelectorLogo,
   ModelSelectorLogoGroup,
   ModelSelectorName,
+  ModelSelectorItemId,
+  ModelSelectorBadges,
 }

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1e5bfdb765b1 */}
+{/* en: sha256:88f386218215 */}
 
 <ComponentPreview
   name="changes-demo"
@@ -69,7 +69,9 @@ Changes
 
 ## 长路径 \{#long-paths\}
 
-长路径（比如上面第二个）会先缩短目录部分，让文件名保持可见。悬停可查看完整路径。
+路径用等宽字体显示，目录部分弱化，文件名用正文色。
+
+放不下时先省掉目录，显示为 `…/` 加完整文件名；连这样也放不下，才在文件名中间截断，保留开头和扩展名（`sess….ts`）。悬停可查看完整路径，读屏软件会读出完整路径。
 
 ## API 参考 \{#api-reference\}
 

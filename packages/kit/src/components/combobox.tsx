@@ -5,6 +5,7 @@ import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 import { textOf, truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
+import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
 
 import { Button } from "./button"
 import { useKitStrings } from "./kit-provider"
@@ -115,24 +116,29 @@ function ComboboxContent({
   align = "start",
   alignOffset = 0,
   anchor,
+  collisionPadding,
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<
     ComboboxPrimitive.Positioner.Props,
-    "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
+    "side" | "align" | "sideOffset" | "alignOffset" | "anchor" | "collisionPadding"
   >) {
+  // A list given its own anchor keeps it; otherwise inside a PopupAnchorProvider on a phone it
+  // takes the provider's footprint (popover.tsx).
+  const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
+  const footprint = anchor === undefined ? position : undefined
   return (
     <ComboboxPrimitive.Portal>
       <ComboboxPrimitive.Positioner
-        side={side}
+        {...(footprint ? footprint.placement : { align, alignOffset, side })}
         sideOffset={sideOffset}
-        align={align}
-        alignOffset={alignOffset}
-        anchor={anchor}
+        collisionPadding={footprint ? footprint.collisionPadding : (collisionPadding ?? POPUP_COLLISION_PADDING)}
+        anchor={anchor ?? footprint?.anchor}
         className="isolate z-50"
       >
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
+          data-anchor-footprint={footprint?.footprint}
           data-chips={!!anchor}
           className={cn(
             "pk-combobox-content pk-menu-target group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) data-[chips=true]:min-w-(--anchor-width)",
@@ -140,7 +146,9 @@ function ComboboxContent({
           )}
           {...props}
         >
-          <ComboboxPopupContext.Provider value={true}>{props.children}</ComboboxPopupContext.Provider>
+          <ComboboxPopupContext.Provider value={true}>
+            <PopupAnchorReset>{props.children}</PopupAnchorReset>
+          </ComboboxPopupContext.Provider>
         </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>

@@ -145,7 +145,9 @@ Set `status` on `TraceLine` when a step is running, has failed or hasn't started
 
 Keep the `TraceTitle` to a word or two that says what was done. Put what it was done to, such as a path, a command or a query, in a `TraceTarget` after the title. The target takes the row’s free space and is the part that truncates; with `code` it is set in the code face and cut in the middle, so the file name at its end stays visible: a path shows whole or as `…/name` (see [Truncate](/docs/components/truncate)).
 
-Put figures such as a diff stat, a duration or a count in a `TraceMeta`. It sits at the row’s end in tabular figures and is never cut, so the figures of a list form one column; on a row too narrow for the title, `…/name` and the meta, it moves under the target instead of the file name being cut. `TraceDescription` is for a short fact that should follow the title directly.
+Put figures such as a diff stat, a duration or a count in a `TraceMeta`. It sits at the row’s end in tabular figures and is never cut, so the figures of a list form one column. `TraceDescription` is for a short fact that should follow the title directly.
+
+A row stays on one line while the target can give way: a path down to its file name cut inside the stem with its start and extension kept, a command down to its first two words (`pnpm test…`). Only on a row too narrow even for that (a phone-width row) does the meta move to a second line under the target; a trailing chevron stays at the end of the first line. A group's head has no target, so its meta moves under the title before the title is cut.
 
 <ComponentPreview
   name="trace-description"

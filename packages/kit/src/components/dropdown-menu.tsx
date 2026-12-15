@@ -5,6 +5,7 @@ import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "../lib/utils"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
+import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
 
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
@@ -25,31 +26,39 @@ function DropdownMenuContent({
   anchor,
   side = "bottom",
   sideOffset = 4,
+  collisionPadding,
   className,
+  children,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
     MenuPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "anchor" | "side" | "sideOffset"
+    "align" | "alignOffset" | "anchor" | "side" | "sideOffset" | "collisionPadding"
   >) {
+  // A menu given its own anchor keeps it; otherwise inside a PopupAnchorProvider on a phone it
+  // takes the provider's footprint (popover.tsx).
+  const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
+  const footprint = anchor === undefined ? position : undefined
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
+        {...(footprint ? footprint.placement : { align, alignOffset, side })}
         sideOffset={sideOffset}
-        anchor={anchor}
+        collisionPadding={footprint ? footprint.collisionPadding : (collisionPadding ?? POPUP_COLLISION_PADDING)}
+        anchor={anchor ?? footprint?.anchor}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          data-anchor-footprint={footprint?.footprint}
           className={cn(
             "pk-dropdown-menu-content pk-menu-target z-50 max-h-(--available-height) w-max max-w-(--available-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none data-closed:overflow-hidden",
             className
           )}
           {...props}
-        />
+        >
+          <PopupAnchorReset>{children}</PopupAnchorReset>
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   )

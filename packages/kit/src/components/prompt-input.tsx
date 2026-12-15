@@ -28,6 +28,7 @@ import {
   InputGroupTextarea,
 } from "./input-group"
 import { useKitStrings } from "./kit-provider"
+import { PopupAnchorProvider } from "./popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
 
 /** A file staged in the composer. `url` is an object URL for images, revoked when it leaves. */
@@ -59,6 +60,9 @@ type PromptInputContextValue = {
 }
 
 const PromptInputContext = React.createContext<PromptInputContextValue | null>(null)
+
+/** The composer's surface (the rounded InputGroup): the footprint of its toolbar's popups on a phone. */
+const PromptInputSurfaceContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null)
 
 /** The composer's state, for a part of your own: the staged files and the file dialog. */
 function usePromptInput() {
@@ -217,6 +221,7 @@ function PromptInput({
     }
   }, [globalDrop, addFiles])
 
+  const surfaceRef = React.useRef<HTMLDivElement>(null)
   const context = React.useMemo<PromptInputContextValue>(
     () => ({
       files,
@@ -253,6 +258,7 @@ function PromptInput({
 
   return (
     <PromptInputContext.Provider value={context}>
+      <PromptInputSurfaceContext.Provider value={surfaceRef}>
       <form
         ref={ref}
         data-slot="prompt-input"
@@ -289,10 +295,11 @@ function PromptInput({
             event.target.value = ""
           }}
         />
-        <InputGroup data-slot="prompt-input-group" className="pk-prompt-input-group">
+        <InputGroup ref={surfaceRef} data-slot="prompt-input-group" className="pk-prompt-input-group">
           {children}
         </InputGroup>
       </form>
+      </PromptInputSurfaceContext.Provider>
     </PromptInputContext.Provider>
   )
 }
@@ -397,19 +404,29 @@ function PromptInputTextarea({
   )
 }
 
-/** The toolbar under the text: tools at the start, the submit button at the end. */
+/**
+ * The toolbar under the text: tools at the start, the submit button at the end. On a phone (below
+ * `sm`) every popup its controls open (the + menu, a select, the model picker, the context card, a
+ * popover of your own) takes the composer's footprint: above it, as wide as it, on its edges
+ * (PopupAnchorProvider).
+ */
 function PromptInputFooter({
   className,
+  children,
   ...props
 }: Omit<React.ComponentProps<typeof InputGroupAddon>, "align">) {
-  return (
+  const surface = React.useContext(PromptInputSurfaceContext)
+  const addon = (
     <InputGroupAddon
       align="block-end"
       data-slot="prompt-input-footer"
       className={cn("pk-prompt-input-footer min-w-0 justify-between", className)}
       {...props}
-    />
+    >
+      {children}
+    </InputGroupAddon>
   )
+  return surface ? <PopupAnchorProvider anchor={surface}>{addon}</PopupAnchorProvider> : addon
 }
 
 /**

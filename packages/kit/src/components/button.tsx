@@ -9,6 +9,8 @@ const buttonVariants = cva(
       variant: {
         default: "pk-button-variant-default",
         outline: "pk-button-variant-outline",
+        /** A picker's trigger in a form: the SelectTrigger's surface (see style-penguin.css). */
+        field: "pk-button-variant-field justify-start text-left",
         secondary: "pk-button-variant-secondary",
         ghost: "pk-button-variant-ghost",
         destructive: "pk-button-variant-destructive",

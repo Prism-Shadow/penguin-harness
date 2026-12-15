@@ -24,11 +24,41 @@ function Trace({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 /**
- * A row's meta gives way before its target's file name is cut: when the line cannot hold the
- * title, the target's least form (`…/name`, its Truncate's `data-keep`) and the meta side by side,
- * the meta takes a second line under the target (`data-meta-wrap`). The decision comes from the
- * line's width and the parts' natural widths, never from the target's cut state, so it cannot
- * flip back and forth.
+ * Whether a row's meta takes a second line: the parts that never give way (`fixed`, their widths in
+ * px: the mark, the title, the meta, a trailing chevron), the gaps between all of them and the
+ * part that gives way at its least form (`keep`) are wider than the line (`room`).
+ */
+function metaWraps({ room, gap, fixed, keep }: { room: number; gap: number; fixed: number[]; keep: number }) {
+  const need = keep + fixed.reduce((sum, width) => sum + width, 0) + gap * fixed.length
+  return need > room + 0.5
+}
+
+/** The extent of an element's text in fractional px (a cut title's whole width). */
+function textExtent(el: HTMLElement) {
+  if (typeof document.createRange === "function") {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const width = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect().width : 0
+    if (width > 0) return width
+  }
+  return el.scrollWidth
+}
+
+/** The head line of a group of rows (a turn's work), whose title is never cut for its meta. */
+function isGroupHead(line: HTMLElement) {
+  const head = line.parentElement?.closest<HTMLElement>("[data-slot=trace-collapsible-trigger], [data-sticky-head]")
+  return head?.closest<HTMLElement>("[data-slot=trace-collapsible]")?.dataset.variant === "group"
+}
+
+/**
+ * One priority for every row, on one line while it can: the target gives way first, down to its
+ * least form (its Truncate's `data-keep`: a path's file name cut inside its stem with its start and
+ * extension kept, a command's first two words); the title and the meta stay whole. Only when the
+ * mark, the title, that least form and the meta still do not fit does the meta take a second line
+ * under the target (`data-meta-wrap`), and a trailing mark stays at the end of the first. A group's
+ * head has no target: its meta yields before its title is cut. The decision comes from the line's
+ * width and the parts' natural widths, never from the target's cut state, so it cannot flip back
+ * and forth.
  */
 function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
   React.useEffect(() => {
@@ -38,22 +68,32 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
       if (line.getClientRects().length === 0) return
       const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
       const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
-      const keep = Number(target?.querySelector<HTMLElement>("[data-slot=truncate]")?.dataset.keep)
-      if (!target || !meta || !(keep > 0)) {
+      let yielding: HTMLElement | null = null
+      let keep = Number.NaN
+      if (target) {
+        yielding = target
+        keep = Number(target.querySelector<HTMLElement>("[data-slot=truncate]")?.dataset.keep)
+      } else if (meta && isGroupHead(line)) {
+        yielding = line.querySelector<HTMLElement>(":scope > .pk-trace-title")
+        if (yielding) keep = textExtent(yielding)
+      }
+      if (!yielding || !meta || !(keep > 0)) {
         delete line.dataset.metaWrap
         return
       }
       const wrapped = "metaWrap" in line.dataset
       delete line.dataset.metaWrap
-      const style = getComputedStyle(line)
-      const gap = Number.parseFloat(style.columnGap) || 0
-      const items = Array.from(line.children).filter(
-        (child): child is HTMLElement =>
-          child instanceof HTMLElement && child.getClientRects().length > 0 && getComputedStyle(child).position !== "absolute"
-      )
-      let need = keep + gap * Math.max(0, items.length - 1)
-      for (const item of items) if (item !== target) need += item.getBoundingClientRect().width
-      const wrap = need > line.clientWidth + 0.5
+      const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
+      const fixed = Array.from(line.children)
+        .filter(
+          (child): child is HTMLElement =>
+            child instanceof HTMLElement &&
+            child !== yielding &&
+            child.getClientRects().length > 0 &&
+            getComputedStyle(child).position !== "absolute"
+        )
+        .map((child) => child.getBoundingClientRect().width)
+      const wrap = metaWraps({ room: line.clientWidth, gap, fixed, keep })
       if (wrap) line.dataset.metaWrap = ""
       else if (wrapped) delete line.dataset.metaWrap
     }
@@ -74,9 +114,10 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
  * `TraceIcon`, `TraceTitle` (what was done, a word or two), `TraceTarget` (what it was done to: a
  * path, a command, a query; it takes the free space and is the part that truncates) and
  * `TraceMeta` (a duration, a count, `+12 −3`; at the row's end, never cut). Every row of a list
- * is set alike (14px, regular, muted): a failed row is told by its mark and its word. When a path
- * target would otherwise be cut inside its file name, the meta moves under the target
- * (`data-meta-wrap`).
+ * is set alike (14px, regular, muted): a failed row is told by its mark and its word. The row stays
+ * on one line while the target's least form fits beside the title and the meta; below that (a
+ * phone-width row) the meta moves under the target (`data-meta-wrap`), and a trailing mark stays
+ * at the end of the first line.
  */
 function TraceLine({
   className,
@@ -140,6 +181,8 @@ function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) 
  * survives: a path shows whole or as `…/refresh.ts`, and only when that does not fit is the name
  * cut inside its stem with its extension kept (`refresh.te….ts`); a command (it has a space)
  * and any other target are cut at the end, so the command reads in order (`curl -T .env pas…`).
+ * A target is cut only down to its least form (a path's stem keeps its first 4 characters, a
+ * command its first two words): below that the row's meta moves to a second line instead.
  * `position` overrides where the cut goes. The full text is the title while it is cut. Pass a
  * plain string to get the cut; other children are cut at the end.
  */
@@ -370,4 +413,5 @@ export {
   TraceCollapsibleContent,
   TraceHeadRowContext,
   useTraceStickyHead,
+  metaWraps,
 }

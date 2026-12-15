@@ -26,8 +26,8 @@ const SegmentedContext = React.createContext<{ size: "default" | "sm" | "lg" }>(
  * A 2- to 5-way choice drawn as one control: the options sit in a well and the chosen one is a
  * raised chip. Exactly one option is on. Built on Base UI's RadioGroup: the group is one tab stop
  * that rests on the chosen option, and the arrow keys choose the next one. Options share the width
- * evenly while it allows; in a narrower row a label wraps rather than pushing the control past
- * its container.
+ * evenly while it allows; in a narrower row a label wraps between its words rather than pushing
+ * the control past its container, and an option is never narrower than its longest word.
  */
 function Segmented({
   className,
@@ -65,7 +65,7 @@ function SegmentedItem({ className, ...props }: RadioPrimitive.Root.Props<string
       data-slot="segmented-item"
       data-size={size}
       className={cn(
-        "pk-segmented-item inline-flex min-w-0 items-center justify-center text-center text-pretty wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "pk-segmented-item inline-flex items-center justify-center text-center text-pretty wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
       {...props}

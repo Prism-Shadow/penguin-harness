@@ -1,4 +1,8 @@
+"use client"
+
 import * as React from "react"
+import { useComposedRefs } from "../lib/text"
+import { useStackWhenWide } from "../lib/stack-when-wide"
 import { cn } from "../lib/utils"
 
 function Card({
@@ -21,7 +25,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "pk-card-header group/card-header @container/card-header grid grid-cols-[minmax(0,1fr)] *:min-w-0 auto-rows-min items-start has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]",
+        "pk-card-header group/card-header @container/card-header grid grid-cols-[minmax(0,1fr)] *:min-w-0 auto-rows-min items-start has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]",
         className
       )}
       {...props}
@@ -49,12 +53,20 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function CardAction({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * The header's controls, beside the title on its first line while their one row fits half the
+ * header. Wider, the header gets `data-stacked` and they move to a row under the title and
+ * description, starting at the title's edge; the header grows to hold them.
+ */
+function CardAction({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const actionsRef = React.useRef<HTMLDivElement>(null)
+  useStackWhenWide(actionsRef)
   return (
     <div
+      ref={useComposedRefs(actionsRef, ref)}
       data-slot="card-action"
       className={cn(
-        "pk-card-action col-start-2 row-span-2 row-start-1 max-w-[50cqw] min-w-0 self-start justify-self-end",
+        "pk-card-action min-w-0",
         className
       )}
       {...props}

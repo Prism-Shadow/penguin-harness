@@ -547,7 +547,7 @@ PermissionRuleList
 
 The building block for reasoning, tool calls, sources and more.
 
-- Exports: `Trace`, `TraceLine`, `TraceIcon`, `TraceTitle`, `TraceTarget`, `TraceMeta`, `TraceDescription`, `TraceCollapsible`, `TraceCollapsibleTrigger`, `TraceCollapsibleContent`, `TraceHeadRowContext`, `useTraceStickyHead`
+- Exports: `Trace`, `TraceLine`, `TraceIcon`, `TraceTitle`, `TraceTarget`, `TraceMeta`, `TraceDescription`, `TraceCollapsible`, `TraceCollapsibleTrigger`, `TraceCollapsibleContent`, `TraceHeadRowContext`, `useTraceStickyHead`, `metaWraps`
 - Full page, every example's source inline: `/docs/components/trace.md` on the kit site
 
 ### Usage
@@ -941,7 +941,7 @@ Context
 
 A trigger showing the chosen model and a searchable list of models grouped by provider.
 
-- Exports: `ModelSelector`, `ModelSelectorTrigger`, `ModelSelectorContent`, `ModelSelectorDialog`, `ModelSelectorInput`, `ModelSelectorList`, `ModelSelectorEmpty`, `ModelSelectorGroup`, `ModelSelectorSeparator`, `ModelSelectorItem`, `ModelSelectorShortcut`, `ModelSelectorLogo`, `ModelSelectorLogoGroup`, `ModelSelectorName`
+- Exports: `ModelSelector`, `ModelSelectorTrigger`, `ModelSelectorContent`, `ModelSelectorDialog`, `ModelSelectorInput`, `ModelSelectorList`, `ModelSelectorEmpty`, `ModelSelectorGroup`, `ModelSelectorSeparator`, `ModelSelectorItem`, `ModelSelectorShortcut`, `ModelSelectorLogo`, `ModelSelectorLogoGroup`, `ModelSelectorName`, `ModelSelectorItemId`, `ModelSelectorBadges`
 - Full page, every example's source inline: `/docs/components/model-selector.md` on the kit site
 
 ### Usage

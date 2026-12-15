@@ -5,6 +5,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
+import { PopupAnchorReset, usePopupPlacement } from "./popover"
 
 
 const Select = SelectPrimitive.Root
@@ -69,21 +70,26 @@ function SelectContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  alignItemWithTrigger: alignItemWithTriggerProp = true,
+  collisionPadding,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
     SelectPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
+    "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger" | "collisionPadding"
   >) {
+  // Inside a PopupAnchorProvider on a phone the list takes the provider's footprint (popover.tsx)
+  // and opens beside it, not over its trigger.
+  const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
+  const alignItemWithTrigger = position.footprint === undefined && alignItemWithTriggerProp
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
-        side={side}
+        {...position.placement}
         sideOffset={sideOffset}
-        align={align}
-        alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
+        collisionPadding={position.collisionPadding}
+        anchor={position.anchor}
         className="isolate z-50"
       >
         {/* A list aligned over its trigger only fades: scaling or sliding it would move the
@@ -96,6 +102,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
+          data-anchor-footprint={position.footprint}
           className={cn(
             "pk-select-content pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--motion-from-scale:1] data-[align-trigger=true]:px-px",
             className
@@ -103,7 +110,9 @@ function SelectContent({
           {...props}
         >
           <SelectScrollUpButton />
-          <SelectPrimitive.List className="pk-select-list p-1 has-[>[data-slot=select-group]]:p-0">{children}</SelectPrimitive.List>
+          <SelectPrimitive.List className="pk-select-list p-1 has-[>[data-slot=select-group]]:p-0">
+            <PopupAnchorReset>{children}</PopupAnchorReset>
+          </SelectPrimitive.List>
           <SelectScrollDownButton />
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
