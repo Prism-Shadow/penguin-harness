@@ -28,6 +28,8 @@
       "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/remove-tree": ["../http/src/remove-tree.ts"],
+      "@prismshadow/penguin-library-http/skipped-paths": ["../http/src/skipped-paths.ts"],
       "@prismshadow/penguin-library-http/event-stream": ["../http/src/event-stream.ts"],
       "@prismshadow/penguin-library-http/icon-response": ["../http/src/icon-response.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["../http/src/plugin-ports.ts"],

@@ -330,16 +330,6 @@ describe("usageToTokenCounts", () => {
     });
   });
 
-  it("reads a bare count from an MMSP server older than 0.6.0 as text", () => {
-    const old = { cached_tokens: 5, prompt_tokens: 10, thoughts_tokens: null, response_tokens: 7 };
-    expect(usageToTokenCounts(old as unknown as UsageMetadata)).toEqual({
-      cache_read: 5,
-      cache_write: 10,
-      output: 7,
-      total: 22,
-    });
-  });
-
   it("treats nulls as zero", () => {
     const usage: UsageMetadata = {
       cached_tokens: null,

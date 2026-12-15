@@ -13,11 +13,11 @@ This batch tolerates two old shapes, from [Usage and prices by modality](2026-12
 
 ### What old shape is tolerated
 
-A `token_usage` record whose `TokenCounts` carry no `modalities`, and a `usage_records` row whose new `modalities` column is NULL: every Trace and usage row written before this change. Both read as all text with no billed tool call, so they cost exactly what they cost before. The same reading is also the format going forward (a text-only record carries no `modalities`), so nothing is migrated. A bare number in a usage bucket from an MMSP server older than 0.6.0 is read as that many text Tokens too.
+A `token_usage` record whose `TokenCounts` carry no `modalities`, and a `usage_records` row whose new `modalities` column is NULL: every Trace and usage row written before this change. Both read as all text with no billed tool call, so they cost exactly what they cost before. The same reading is also the format going forward (a text-only record carries no `modalities`), so nothing is migrated. A bare number in a usage bucket from an MMSP server older than 0.6.0 is read as that many text Tokens by MMSP's own `mmsp` client (0.6.1) before the Harness sees it.
 
 ### Scope
 
-AMSP record readers and `addTokenCounts`, core's `usageToTokenCounts` and ProjectModelRequest usage, the server's usage recording and pricing, the Trace cost, and the Web App's live estimates.
+AMSP record readers and `addTokenCounts`, the server's usage recording and pricing, the Trace cost, and the Web App's live estimates.
 
 ### Do users need to do anything
 
@@ -25,7 +25,7 @@ No.
 
 ### When it can be removed
 
-Only the bare-number reading of an MMSP server's usage is compatibility code: it can go once no supported MMSP server is older than 0.6.0, and at the latest by 1.0. A missing `modalities` stays the text-only format and is not removed.
+Nothing here is removed: a missing `modalities` stays the text-only format. The bare-number reading of an older MMSP server's usage is MMSP's (0.6.1), not the Harness's.
 
 ## 2. Price tables with only the three scalars
 

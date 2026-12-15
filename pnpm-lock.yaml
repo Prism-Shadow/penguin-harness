@@ -463,8 +463,8 @@ importers:
   library/model:
     dependencies:
       '@prismshadow/mmsp':
-        specifier: ^0.6.0
-        version: 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.1
+        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -1455,8 +1455,8 @@ importers:
         specifier: workspace:*
         version: link:../a2ui
       '@prismshadow/mmsp':
-        specifier: ^0.6.0
-        version: 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.1
+        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../core
@@ -1540,8 +1540,8 @@ importers:
         specifier: workspace:*
         version: link:../amsp
       '@prismshadow/mmsp':
-        specifier: ^0.6.0
-        version: 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.1
+        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@vscode/ripgrep':
         specifier: ^1.18.0
         version: 1.18.0
@@ -2049,8 +2049,8 @@ importers:
         specifier: workspace:*
         version: link:../amsp
       '@prismshadow/mmsp':
-        specifier: ^0.6.0
-        version: 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.1
+        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../core
@@ -2874,8 +2874,8 @@ importers:
   plugins/multimodal-tools:
     devDependencies:
       '@prismshadow/mmsp':
-        specifier: ^0.6.0
-        version: 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.6.1
+        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -4250,8 +4250,8 @@ packages:
     resolution: {directory: packages/amsp, type: directory}
     engines: {node: '>=24'}
 
-  '@prismshadow/mmsp@0.6.0':
-    resolution: {integrity: sha512-BcyILASiBcaeg6hcln66hr0mtIyyS9jRSR4L1LVbMCQzcparXQIhACTvWtd83vTFi8t/oN1LWGU0iBVBSLGI2g==}
+  '@prismshadow/mmsp@0.6.1':
+    resolution: {integrity: sha512-MVnQ2xFNpSMdS4q67tO0UkA9vvCY1cNAmuDhKngJqETHJtpEu2esVjv07ulZA+chr9PKD5LMIt2xxAgTmOL9Nw==}
 
   '@prismshadow/penguin-cli@file:packages/cli':
     resolution: {directory: packages/cli, type: directory}
@@ -9214,7 +9214,7 @@ snapshots:
 
   '@prismshadow/amsp@file:packages/amsp': {}
 
-  '@prismshadow/mmsp@0.6.0(supports-color@10.2.2)(ws@8.23.1)':
+  '@prismshadow/mmsp@0.6.1(supports-color@10.2.2)(ws@8.23.1)':
     dependencies:
       '@anthropic-ai/bedrock-sdk': 0.26.4(zod@4.6.7)
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.7)
@@ -9229,7 +9229,7 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/mmsp@0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/mmsp@0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@anthropic-ai/bedrock-sdk': 0.26.4(zod@4.6.7)
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.7)
@@ -9244,7 +9244,7 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/mmsp@0.6.0(ws@8.23.1)':
+  '@prismshadow/mmsp@0.6.1(ws@8.23.1)':
     dependencies:
       '@anthropic-ai/bedrock-sdk': 0.26.4(zod@4.6.7)
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.7)
@@ -9281,7 +9281,7 @@ snapshots:
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
       '@penguinharness/use-keenable': file:plugins/use-keenable
       '@prismshadow/a2ui': file:packages/a2ui
-      '@prismshadow/mmsp': 0.6.0(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(ws@8.23.1)
       '@prismshadow/penguin-server': file:packages/server
       '@vscode/ripgrep': 1.18.0
@@ -9325,7 +9325,7 @@ snapshots:
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
       '@penguinharness/use-keenable': file:plugins/use-keenable
       '@prismshadow/a2ui': file:packages/a2ui
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-server': file:packages/server(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)
       '@vscode/ripgrep': 1.18.0
@@ -9352,7 +9352,7 @@ snapshots:
       '@modelcontextprotocol/client': 2.3.1
       '@napi-rs/triples': 2.2.1
       '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@vscode/ripgrep': 1.18.0
       arktype: 2.2.3
       chevrotain: 13.2.0
@@ -9373,7 +9373,7 @@ snapshots:
       '@modelcontextprotocol/client': 2.3.1
       '@napi-rs/triples': 2.2.1
       '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@vscode/ripgrep': 1.18.0
       arktype: 2.2.3
       chevrotain: 13.2.0
@@ -9394,7 +9394,7 @@ snapshots:
       '@modelcontextprotocol/client': 2.3.1
       '@napi-rs/triples': 2.2.1
       '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/mmsp': 0.6.0(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(ws@8.23.1)
       '@vscode/ripgrep': 1.18.0
       arktype: 2.2.3
       chevrotain: 13.2.0
@@ -10859,7 +10859,7 @@ snapshots:
 
   '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
@@ -10886,7 +10886,7 @@ snapshots:
 
   '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(ws@8.23.1)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
@@ -10913,7 +10913,7 @@ snapshots:
 
   '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -10940,7 +10940,7 @@ snapshots:
 
   '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
@@ -10967,7 +10967,7 @@ snapshots:
 
   '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(ws@8.23.1)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
@@ -10994,7 +10994,7 @@ snapshots:
 
   '@prismshadow/penguin-library-model@file:library/model(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
@@ -11021,7 +11021,7 @@ snapshots:
 
   '@prismshadow/penguin-library-model@file:library/model(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(ws@8.23.1)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
@@ -13592,7 +13592,7 @@ snapshots:
       '@penguinharness/use-keenable': file:plugins/use-keenable
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/mmsp': 0.6.0(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(ws@8.23.1)
       '@types/node': 24.13.3
       '@xterm/headless': 5.5.0
@@ -13657,7 +13657,7 @@ snapshots:
       '@penguinharness/use-keenable': file:plugins/use-keenable
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@types/node': 24.13.3
       '@xterm/headless': 5.5.0
@@ -13722,7 +13722,7 @@ snapshots:
       '@penguinharness/use-keenable': file:plugins/use-keenable
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/mmsp': 0.6.0(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@types/node': 24.13.3
       '@xterm/headless': 5.5.0

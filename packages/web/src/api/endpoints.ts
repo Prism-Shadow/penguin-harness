@@ -159,6 +159,7 @@ import type {
   ProjectsResponse,
   ProjectUpdateRequest,
   ProjectUpdateResponse,
+  ProjectDeleteResponse,
   QQBindingPutRequest,
   QQBindingResponse,
   QQScanPollResponse,
@@ -191,6 +192,7 @@ import type {
   SessionCreateResponse,
   SessionForkRequest,
   SessionForkResponse,
+  SessionDeleteResponse,
   SessionPatchRequest,
   SessionProcessesResponse,
   SessionResponse,
@@ -432,8 +434,14 @@ export const updateProject = (projectId: string, body: ProjectUpdateRequest) =>
     body,
   });
 
+/**
+ * Deletes a Project. A 204 (read as undefined) left nothing behind; a 200 names the files of its
+ * folder the server was not allowed to remove — the Project is deleted either way.
+ */
 export const deleteProject = (projectId: string) =>
-  apiFetch<void>(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" });
+  apiFetch<ProjectDeleteResponse | undefined>(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+  });
 
 export const listMembers = (projectId: string) =>
   apiFetch<MembersResponse>(`/api/projects/${encodeURIComponent(projectId)}/members`);
@@ -1192,8 +1200,15 @@ export const patchSession = (
     ...(machineId !== undefined && { server: machineId }),
   });
 
+/**
+ * Deletes a Session and its subagent children. A 204 (read as undefined) left nothing behind; a
+ * 200 names the scratchpad and Trace files the server was not allowed to remove — the Session is
+ * deleted either way.
+ */
 export const deleteSession = (sessionId: string) =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+  apiFetch<SessionDeleteResponse | undefined>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
 
 // The archive page (Settings › Archived chats) -------------------------------------------
 

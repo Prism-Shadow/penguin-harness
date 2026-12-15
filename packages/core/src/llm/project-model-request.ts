@@ -21,7 +21,6 @@ import {
   emptyModalityCounts,
   IncompleteStreamError,
   sumModalityCounts,
-  textCounts,
   UpstreamError,
   type AutoLLMClient,
   type ModalityCounts,
@@ -151,8 +150,8 @@ function numericUsage(usage: UsageMetadata): ProjectModelUsage {
 
 /**
  * A value shaped as MMSP's usage, each bucket a modality split of non-negative integers or null;
- * null otherwise. A bare count is read as that many text Tokens: a remote MMSP server (the
- * `mmsp` protocol, a relay's error envelope) may still speak the shape before 0.6.0.
+ * null otherwise. A remote MMSP server's older bare counts never reach here: MMSP's `mmsp` client
+ * reads them as text itself, in its events and in its error envelopes alike (MMSP 0.6.1).
  */
 function usageOf(value: unknown): UsageMetadata | null {
   if (value === null || typeof value !== "object") return null;
@@ -162,7 +161,6 @@ function usageOf(value: unknown): UsageMetadata | null {
   // null for an absent bucket, undefined for one that is not a bucket at all.
   const field = (b: unknown): ModalityCounts | null | undefined => {
     if (b === undefined || b === null) return null;
-    if (typeof b === "number") return count(b) === undefined ? undefined : textCounts(b);
     if (typeof b !== "object") return undefined;
     const o = b as Record<string, unknown>;
     const out = emptyModalityCounts();

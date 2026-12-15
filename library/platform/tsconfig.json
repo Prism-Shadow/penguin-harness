@@ -113,6 +113,8 @@
       "@prismshadow/penguin-library-http/observability-ports": [
         "../http/src/observability-ports.ts"
       ],
+      "@prismshadow/penguin-library-http/remove-tree": ["../http/src/remove-tree.ts"],
+      "@prismshadow/penguin-library-http/skipped-paths": ["../http/src/skipped-paths.ts"],
       "@prismshadow/penguin-library-http/page-csp": ["../http/src/page-csp.ts"],
       "@prismshadow/penguin-library-http/public-origin": ["../http/src/public-origin.ts"],
       "@prismshadow/penguin-library-http/settle": ["../http/src/settle.ts"],

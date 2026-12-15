@@ -15,6 +15,8 @@
       "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/remove-tree": ["../http/src/remove-tree.ts"],
+      "@prismshadow/penguin-library-http/skipped-paths": ["../http/src/skipped-paths.ts"],
       "@prismshadow/penguin-library-http/heartbeat": ["../http/src/heartbeat.ts"],
       "@prismshadow/penguin-library-http/json-answer": ["../http/src/json-answer.ts"],
       "@prismshadow/penguin-library-http/socket-compression": ["../http/src/socket-compression.ts"],
