@@ -21,6 +21,28 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     ),
   );
 
+  it("renders the four outcome groups and the initial costs for jointly correct answers", () => {
+    const comparison = html.match(
+      /<figure[^>]*data-figure="answer-pairs"[^>]*>.*?<\/figure>/s,
+    )?.[0];
+    expect(comparison?.match(/type="radio"/g)).toHaveLength(4);
+    for (const count of [156, 26, 61, 57]) {
+      expect(comparison).toContain(`>${count}</span>`);
+    }
+    expect(comparison).toContain("0.03");
+    expect(comparison).toContain("3.48");
+  });
+
+  it("shows the routing diagram and numbers the seven figures in reading order", () => {
+    const flow = html.match(/<figure[^>]*data-figure="routing-flow"[^>]*>.*?<\/figure>/s)?.[0];
+    expect(flow).toContain("<svg");
+    expect(flow).toContain("Qwen3.5-0.8B");
+    const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
+      Number(match[1]),
+    );
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
   it("reserves the space for each localized workbench screenshot before it loads", () => {
     const images = html.match(/<img\b[^>]*>/g) ?? [];
     expect(images).toHaveLength(14);

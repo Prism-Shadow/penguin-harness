@@ -1,32 +1,55 @@
 ---
-title: "用 PenguinHarness 训练一个 0.8B 路由模型"
+title: "用 PenguinHarness 训练一个自动选择大模型的 0.8B 路由模型"
 date: 2026-12-14
 category: practice
 author: "Zhihao Liu (Prism Shadow AI)"
-excerpt: "用 PenguinHarness 桌面端微调 Qwen3.5-0.8B，让它在答题前选择模型。我们用 300 道测试题逐题核算，分析答题费节省 17.4% 的同时，为什么少答对了 5 道题。"
+excerpt: "在两个模型都答对的 156 道题上，它们分别花了 0.03 元和 3.48 元。我们在 PenguinHarness 桌面端微调 Qwen3.5-0.8B，尝试在作答前判断哪些题可以交给便宜的模型。"
 ---
 
-给一道题选模型时，能看到的只有题目。我们在 [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3/router-lab) 中用 800 道题微调了 Qwen3.5-0.8B，让它预测 `hy4-flash` 在哪些题上容易出错。遇到这类题，就把请求交给能花更多时间推理的 `hy4`。下面用 PenguinHarness 0.2.22 的 [LlamaFactory 工作台](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) 演示怎样训练和评估这个路由器[^1]。
+我们让 `hy4-flash` 和 `hy4` 做了同一套 300 道题。两份答卷里，有 156 道题两个模型都答对了。单算这 156 道题，直接作答的 `hy4-flash` 一共花了 0.03 元，开启思考的 `hy4` 花了 3.48 元。能不能在看到答案之前就认出这类题，把它们交给更便宜的模型？
 
-在 300 道测试题中，仓库发布的路由器把 88 道分给了 `hy4-flash`。相比全部交给 `hy4`，答题费从 14.76 元降到 12.20 元，节省了 17.4%，答对的题数从 217 道降到 212 道。我们把这 88 道题按难度分排了一遍，发现分数最靠近分界线的 7 道题，恰好能解释这 5 道题的差距。
+在 [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3/router-lab) 里，我们通过 PenguinHarness 0.2.22 的 [LlamaFactory 插件](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0)对 Qwen3.5-0.8B 做了 LoRA 微调，训练数据来自 800 道题的历史作答记录。微调后的小模型充当路由器。每来一道新题，它只读题面，估计 `hy4-flash` 有多大可能答错，再据此决定让谁来答[^1]。
+
+300 道测试题中，路由器把 88 道交给了 `hy4-flash`，其余 212 道交给 `hy4`。按两份答卷上的实际用量计费，分流比全用 `hy4` 少花了 2.56 元，节省了 17.4% 的答题费。代价是少答对 5 道题，准确率下降约 1.7 个百分点。
+
+下文先对照两份答卷，看看哪些题值得分流，再介绍如何标注难度、确定分流阈值。第 3 节通过桌面工作台里的两次对话演示训练和评估过程。最后，我们回到这 88 道题，逐题核算省下的费用和得分的变化。
 
 ## 1. 实验动机
 
-如果一道题直接回答就能答对，为它生成几千个思考 token 也不会多得分。我们想把这部分推理费省下来，同时把确实需要推理的题留给更强的模型。要做到这一点，得先弄清楚两个模型分别擅长答哪些题。
+实验选用 `hy4` 系列的两档配置。`hy4-flash` 关闭思考，直接生成答案。`hy4` 保留默认的思考模式，先推理再作答。下表列出两者在同一批测试题上首次作答的结果[^2]。
 
-我们先用 150 道题做了预实验。两个模型都开启思考时，`hy4-flash` 的准确率为 88%，`hy4` 为 81%。关掉 `hy4-flash` 的思考后，它的准确率降到 64%，仍能答对大半题目。接下来的实验就采用这组配置，让 `hy4-flash` 直接作答，`hy4` 保留默认的思考模式[^2]。
+| 模型 | 答对题数 | 准确率 | 费用（元） |
+| :--- | ---: | ---: | ---: |
+| hy4-flash | 182 | 60.7% | 0.04 |
+| hy4 | 217 | 72.3% | 14.76 |
 
-在正式的 300 道测试题上，取每个模型第一次作答的结果，全用 `hy4-flash` 能答对 182 道，准确率为 60.7%，总费用为 0.04 元。全用 `hy4` 能答对 217 道，准确率提高到 72.3%，总费用也增加到 14.76 元[^3]。
+全部用 `hy4` 多答对了 35 道题。按未取整的原始账单计算，`hy4` 的总费用约为 `hy4-flash` 的 345 倍。
 
-按原始账单计算，`hy4` 的总费用约为 `hy4-flash` 的 345 倍。按[实验记录的价格](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3/router-lab)，两者每百万个未缓存的输入 token 分别收取 3 元和 0.25 元，输出分别收取 9 元和 1 元。除了单价差异，`hy4` 还要为思考过程生成大量 token。它在整个题库上平均每次输出 5,439 个 token，`hy4-flash` 平均只输出 83 个。
+一部分差距来自[模型单价](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3/router-lab)。每百万个未缓存的输入 token，`hy4` 收费 3 元，`hy4-flash` 收费 0.25 元。每百万个输出 token，两者分别收费 9 元和 1 元。另一部分差距来自回答的长度。统计[整个 1,500 题题库的作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/data/stats.json)，算上思考过程，`hy4` 每次平均输出 5,439 个 token，直接作答的 `hy4-flash` 平均只输出 83 个。
 
-再看多花的钱换来了哪些正确答案。把两份答卷按题号对齐，61 道题只有 `hy4` 答对，另有 26 道只有 `hy4-flash` 答对，两者相抵，`hy4` 多答对了 35 道。其余 213 道里，两个模型都答对的有 156 道，都答错的有 57 道。这些题无论交给谁，得分都一样[^4]。
+多答对的 35 道题是两份答卷的净差。把每道题的对错放在一起看，图 1 中有 61 道题只有 `hy4` 答对，也有 26 道只有 `hy4-flash` 答对[^3]。
 
-等两个模型都答完再选，两笔费用就都已经产生了。因此我们把选择提前到答题之前，利用已有的作答记录训练一个只负责给题目打分的小模型。这个小模型就是路由器。它只看题面，分数越高，表示 `hy4-flash` 越可能出错，也就越有必要调用 `hy4`。
+<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>图 1　行表示 hy4-flash 的作答结果，列表示 hy4 的作答结果。选择任一格，可以比较两个模型在同一组题上的答题费。</figcaption></figure>
+
+左上角的 156 道题就是开头那笔账的来源。在这批题上，改用 `hy4-flash` 可以省钱，也不会少答对一道题。但想在新题上做出同样的选择，就不能等两个模型交卷后再判断。那时两笔费用都已经产生了。
+
+选模型这一步本身也要花钱。如果先把题解一遍才能判断难度，光是做这个判断就可能花掉省下来的答题费。于是我们试着把任务交给一个 0.8B 的小模型，让它只读题面，给出一个难度分。`hy4-flash` 越容易出错，分数就应该越高。我们按图 2 的规则分流，第 6 节再算这一步最多能花多少钱。
+
+<figure class="post-figure" data-figure="routing-flow" data-widget="router-lab-flow"><figcaption>图 2　一道新题只走其中一条路径。难度分不超过阈值时交给 hy4-flash，超过阈值时交给 hy4。</figcaption></figure>
 
 ## 2. 数据准备与实验方法
 
-### 2.1 题库划分与难度标注
+### 2.1 模型配置与预实验
+
+为什么关掉 `hy4-flash` 的思考模式？正式训练前，我们在同一批 150 道题上试了几组配置。两个模型都开启思考时，`hy4-flash` 首次作答的准确率为 88.0%，`hy4` 为 80.7%。单看这个结果，很难看出多花钱调用 `hy4` 有什么好处。
+
+我们让 `hy4-flash` 对每道题独立作答 3 次，再数一数有多少道题 `hy4-flash` 至少答错 1 次，`hy4` 却能答对。两边都开启思考时，只有 5 道题符合条件。关闭 `hy4-flash` 的思考后，它的首次作答准确率降至 64.0%，符合条件的题增加到 45 道。同时，仍有 81 道题它连续 3 次都能答对[^4]。
+
+我们因此选定了后一组配置。它让我们可以检验路由器能否把便宜模型稳定答对的题，与换用 `hy4` 可能提高得分的题区分开来。
+
+预实验只用于选择配置。这 150 道题来自同一题库，其中 30 道后来进入了测试集。开启思考的 `hy4-flash` 没有跑完整套 300 道测试题，所以还不能据此判断它和路由方案哪个更划算。
+
+### 2.2 题库划分与难度标注
 
 题目来自 SuperGPQA、MMLU-Pro、MATH-500、AIME 2025、Big-Math 和 WebInstruct。我们从中选取了 1,500 道可以按规则判分的题，按选择题选项、数值或短答案核对正误。每道题由 `hy4-flash` 独立作答 3 次，`hy4` 作答 1 次。难度标签取 `hy4-flash` 答错的次数除以 3。比如 3 次里只答对 1 次，标签就记为 0.67。
 
@@ -39,27 +62,27 @@ excerpt: "用 PenguinHarness 桌面端微调 Qwen3.5-0.8B，让它在答题前�
 | 测试集 | 300 | 固定路由器和阈值后，比较准确率与费用 |
 | 未使用 | 200 | 两个模型的 4 次作答全部出错，且未被抽入测试集 |
 
-### 2.2 从四档标签得到连续的难度分
+### 2.3 从四档标签得到连续的难度分
 
 用 LoRA 微调时，我们固定原模型的权重，只训练少量新增参数，让模型根据题面预测 `0.00`、`0.33`、`0.67`、`1.00` 四个标签。如果每次只取概率最高的标签，300 道测试题里有 299 道都会得到 `0.00`。靠这一个标签，很难再把题目按难度排出先后[^5]。
 
 为保留其余三个标签的信息，打分脚本用教师强制（teacher forcing）分别计算四个候选标签的完整序列概率，在四个标签之间归一化，再以这些概率为权重计算难度的期望值。这样，同样最可能得到 `0.00` 的两道题，也可以得到不同的分数[^6]。
 
-以 MATH-500 中的两道题为例。化简 3/√27 这道题，模型给 `0.00` 的概率为 88.1%，加权后的难度分为 0.074。另一道题要求根据两个焦点和距离差求双曲线参数，`0.00` 的概率只有 57.6%，难度分为 0.319。实际作答时，两个模型都答对了根式题，双曲线题只有 `hy4` 答对。
+图 3 用 MATH-500 中的两道题展示了这个差别。化简 3/√27 这道题，模型给 `0.00` 的概率为 88.1%，加权后的难度分为 0.074。另一道题要求根据两个焦点和距离差求双曲线参数，`0.00` 的概率只有 57.6%，难度分为 0.319。实际作答时，两个模型都答对了根式题，双曲线题只有 `hy4` 答对。
 
-<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-zh-title"><title id="router-lab-two-routes-zh-title">两道题在同一阈值下的分流结果</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">化简 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">难度分 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">求双曲线参数</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">难度分 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>化简 3/√27</li><li>难度分 0.074</li><li>hy4-flash</li><li>求双曲线参数</li><li>难度分 0.319</li><li>hy4</li></ol><figcaption>图 1　同一个路由器给两道题打分。分数越高，越倾向于让 hy4 作答。</figcaption></figure>
+<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-zh-title"><title id="router-lab-two-routes-zh-title">两道题在同一阈值下的分流结果</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">化简 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">难度分 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">求双曲线参数</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">难度分 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>化简 3/√27</li><li>难度分 0.074</li><li>hy4-flash</li><li>求双曲线参数</li><li>难度分 0.319</li><li>hy4</li></ol><figcaption>图 3　同一个路由器给两道题打分。分数越高，越倾向于让 hy4 作答。</figcaption></figure>
 
-### 2.3 用验证 AUC 选择检查点
+### 2.4 用验证 AUC 选择检查点
 
 训练过程中每隔 25 步保存一次检查点。评估脚本先在 200 道验证题上给各个检查点打分，用 AUC 衡量它们区分 `hy4-flash` 首次答对和答错的题目的能力。具体来说，从答错和答对的题里各抽一道，路由器应当给答错的那道更高的分数。脚本保留验证 AUC 最高的检查点，AUC 相同才比较验证损失。参考训练共 150 步，最终选中第 125 步，验证 AUC 为 0.688[^7]。
 
-### 2.4 在准确率约束下选择分流阈值
+### 2.5 在准确率约束下选择分流阈值
 
 接下来要确定难度分高到什么程度才调用 `hy4`。我们把高于阈值的题交给 `hy4`，其余交给 `hy4-flash`。在验证集上全用 `hy4`，能答对 172 道，花费 8.27 元。实验允许准确率最多下降 1 个百分点，换算到 200 道题，就是最多少答对 2 道。
 
-我们把验证题的难度分和从 0 到 1 每隔 0.05 取的值合并去重，得到 219 个候选阈值。对每个阈值，按分流结果查出所选模型第一次作答的对错和费用，从至少答对 170 道的方案中选出总费用最低的一个。参考模型选出的阈值为 0.192046。按这个阈值，58 道题交给 `hy4-flash`，两档模型一共答对 170 道，花费 6.43 元。再提高到下一个候选值 0.192716，`hy4-flash` 多接了 1 道题，答对总数就降到了 169 道[^8]。
+图 4 中的候选阈值来自两组数。我们把验证题的难度分和从 0 到 1 每隔 0.05 取的值合并去重，得到 219 个候选阈值。对每个阈值，按分流结果查出所选模型第一次作答的对错和费用，从至少答对 170 道的方案中选出总费用最低的一个。参考模型选出的阈值为 0.192046。按这个阈值，58 道题交给 `hy4-flash`，两档模型一共答对 170 道，花费 6.43 元。再提高到下一个候选值 0.192716，`hy4-flash` 多接了 1 道题，答对总数就降到了 169 道[^8]。
 
-<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><ol class="fig-steps"><li>最低费用的达标方案是阈值 0.192046，答对 170 题，花 6.43 元。</li></ol><figcaption>图 2　切换上方的 5 个阈值，蓝点会在 219 个候选方案中标出当前选择。蓝色虚线是答对 170 题的达标线。</figcaption></figure>
+<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><ol class="fig-steps"><li>最低费用的达标方案是阈值 0.192046，答对 170 题，花 6.43 元。</li></ol><figcaption>图 4　切换上方的 5 个阈值，蓝点会在 219 个候选方案中标出当前选择。蓝色虚线是答对 170 题的达标线。</figcaption></figure>
 
 ## 3. 在 PenguinHarness 桌面端复现实验
 
@@ -160,9 +183,9 @@ excerpt: "用 PenguinHarness 桌面端微调 Qwen3.5-0.8B，让它在答题前�
 
 参考路由器把 212 道题交给 `hy4`，另外 88 道交给 `hy4-flash`。两组共答对 212 道，准确率为 70.7%，答题费用为 12.20 元。与全用 `hy4` 相比，少答对 5 道，少花 2.56 元。
 
-<figure class="post-figure" data-figure="test-cost"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 191" role="img" aria-labelledby="router-lab-test-cost-zh-title"><title id="router-lab-test-cost-zh-title">300 道测试题上三种策略的答对题数和答题费用</title><text class="fig-title" x="4" y="19" text-anchor="start">答题策略</text><text class="fig-title" x="115" y="19" text-anchor="start">答对题数 / 300</text><text class="fig-title" x="282" y="19" text-anchor="start">答题费（元）</text><path class="fig-axis" d="M4 31H416"/><text class="fig-label" x="4" y="63" text-anchor="start">hy4</text><text class="fig-num" x="115" y="53" text-anchor="start">217   (72.3%)</text><text class="fig-num" x="282" y="53" text-anchor="start">14.76</text><rect class="fig-terminal" x="115" y="61" width="134" height="9" rx="2"/><rect class="fig-s1" x="115" y="61" width="96.93" height="9" rx="2.00"/><rect class="fig-terminal" x="282" y="61" width="134" height="9" rx="2"/><rect class="fig-s1" x="282" y="61" width="131.83" height="9" rx="2.00"/><path class="fig-axis" d="M4 86H416"/><text class="fig-title" x="4" y="118" text-anchor="start">LoRA 分流</text><text class="fig-num" x="115" y="108" text-anchor="start">212   (70.7%)</text><text class="fig-num" x="282" y="108" text-anchor="start">12.20</text><rect class="fig-terminal" x="115" y="116" width="134" height="9" rx="2"/><rect class="fig-s1" x="115" y="116" width="94.69" height="9" rx="2.00"/><rect class="fig-terminal" x="282" y="116" width="134" height="9" rx="2"/><rect class="fig-s1" x="282" y="116" width="108.96" height="9" rx="2.00"/><path class="fig-axis" d="M4 141H416"/><text class="fig-label" x="4" y="173" text-anchor="start">hy4-flash</text><text class="fig-num" x="115" y="163" text-anchor="start">182   (60.7%)</text><text class="fig-num" x="282" y="163" text-anchor="start">0.04</text><rect class="fig-terminal" x="115" y="171" width="134" height="9" rx="2"/><rect class="fig-s1" x="115" y="171" width="81.29" height="9" rx="2.00"/><rect class="fig-terminal" x="282" y="171" width="134" height="9" rx="2"/><rect class="fig-s1" x="282" y="171" width="0.38" height="9" rx="0.19"/></svg><ol class="fig-steps"><li>答题策略</li><li>答对题数 / 300</li><li>答题费（元）</li><li>hy4</li><li>217   (72.3%)</li><li>14.76</li><li>LoRA 分流</li><li>212   (70.7%)</li><li>12.20</li><li>hy4-flash</li><li>182   (60.7%)</li><li>0.04</li></ol><figcaption>图 3　分流比全用 hy4-flash 多答对 30 道，比全用 hy4 少答对 5 道，少花 2.56 元。</figcaption></figure>
+<figure class="post-figure" data-figure="test-cost"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 191" role="img" aria-labelledby="router-lab-test-cost-zh-title"><title id="router-lab-test-cost-zh-title">300 道测试题上三种策略的答对题数和答题费用</title><text class="fig-title" x="4" y="19" text-anchor="start">答题策略</text><text class="fig-title" x="115" y="19" text-anchor="start">答对题数 / 300</text><text class="fig-title" x="282" y="19" text-anchor="start">答题费（元）</text><path class="fig-axis" d="M4 31H416"/><text class="fig-label" x="4" y="63" text-anchor="start">hy4</text><text class="fig-num" x="115" y="53" text-anchor="start">217   (72.3%)</text><text class="fig-num" x="282" y="53" text-anchor="start">14.76</text><rect class="fig-terminal" x="115" y="61" width="134" height="9" rx="2"/><rect class="fig-s1" x="115" y="61" width="96.93" height="9" rx="2.00"/><rect class="fig-terminal" x="282" y="61" width="134" height="9" rx="2"/><rect class="fig-s1" x="282" y="61" width="131.83" height="9" rx="2.00"/><path class="fig-axis" d="M4 86H416"/><text class="fig-title" x="4" y="118" text-anchor="start">LoRA 分流</text><text class="fig-num" x="115" y="108" text-anchor="start">212   (70.7%)</text><text class="fig-num" x="282" y="108" text-anchor="start">12.20</text><rect class="fig-terminal" x="115" y="116" width="134" height="9" rx="2"/><rect class="fig-s1" x="115" y="116" width="94.69" height="9" rx="2.00"/><rect class="fig-terminal" x="282" y="116" width="134" height="9" rx="2"/><rect class="fig-s1" x="282" y="116" width="108.96" height="9" rx="2.00"/><path class="fig-axis" d="M4 141H416"/><text class="fig-label" x="4" y="173" text-anchor="start">hy4-flash</text><text class="fig-num" x="115" y="163" text-anchor="start">182   (60.7%)</text><text class="fig-num" x="282" y="163" text-anchor="start">0.04</text><rect class="fig-terminal" x="115" y="171" width="134" height="9" rx="2"/><rect class="fig-s1" x="115" y="171" width="81.29" height="9" rx="2.00"/><rect class="fig-terminal" x="282" y="171" width="134" height="9" rx="2"/><rect class="fig-s1" x="282" y="171" width="0.38" height="9" rx="0.19"/></svg><ol class="fig-steps"><li>答题策略</li><li>答对题数 / 300</li><li>答题费（元）</li><li>hy4</li><li>217   (72.3%)</li><li>14.76</li><li>LoRA 分流</li><li>212   (70.7%)</li><li>12.20</li><li>hy4-flash</li><li>182   (60.7%)</li><li>0.04</li></ol><figcaption>图 5　分流比全用 hy4-flash 多答对 30 道，比全用 hy4 少答对 5 道，少花 2.56 元。</figcaption></figure>
 
-图 3 中，路由器把 29.3% 的题交给了便宜模型，为什么只省下 17.4% 的答题费？按实际 token 用量算，这 88 道题原本只花了 2.574 元，平均每题约 0.029 元，低于整套题平均每题的 0.049 元。换成 `hy4-flash` 后，这 88 道题只花了 0.013 元。能省下多少钱，取决于换掉的是哪些题。
+图 5 中，路由器把 29.3% 的题交给了便宜模型，为什么只省下 17.4% 的答题费？按实际 token 用量算，这 88 道题原本只花了 2.574 元，平均每题约 0.029 元，低于整套题平均每题的 0.049 元。换成 `hy4-flash` 后，这 88 道题只花了 0.013 元。能省下多少钱，取决于换掉的是哪些题。
 
 ### 4.2 微调方法与训练目标的对照
 
@@ -186,9 +209,11 @@ excerpt: "用 PenguinHarness 桌面端微调 Qwen3.5-0.8B，让它在答题前�
 
 ### 5.1 哪些题改变了总分
 
-在分给 `hy4-flash` 的 88 道题中，有 61 道两个模型都答对，10 道都答错。剩下的 17 道才会改变总分。其中 11 道原本能答对，换模型后答错了，另有 6 道由错变对。两者相抵，少答对 5 道，准确率下降约 1.7 个百分点，超过了选阈值时允许的 1 个百分点。这个限制约束的是验证集上的成绩，换一批题就可能超出。
+回到开头的问题。图 1 中两个模型都答对的 156 道题，路由器挑出了 61 道交给 `hy4-flash`，省下 0.97 元。还有 10 道题两个模型都答错了，换模型也省了 0.63 元。图 6 中，这 71 道题只改变了账单。
 
-<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 4　每格代表一道题，从左到右、逐行按难度分递增。切换到「最后 7 道」，可以看到最靠近阈值的题换模型后发生了什么。</figcaption></figure>
+剩下的 17 道题改变了总分。换成 `hy4-flash` 后，11 道由对变错，6 道由错变对，合计少答对 5 道。放到 300 道测试题里，准确率下降了约 1.7 个百分点。选阈值时规定的 1 个百分点只约束验证集上的成绩，换一批题就可能超出。
+
+<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 6　每格代表一道题，从左到右、逐行按难度分递增。切换到「最后 7 道」，可以看到最靠近阈值的题换模型后发生了什么。</figcaption></figure>
 
 前 81 道里，6 道由对变错，另有 6 道由错变对，总分没变。最后 7 道的分数介于 0.186908 和 0.191345 之间，都略低于阈值 0.192046。其中 5 道只有 `hy4` 答对，另两道换模型前后得分相同。
 
@@ -202,9 +227,9 @@ excerpt: "用 PenguinHarness 桌面端微调 Qwen3.5-0.8B，让它在答题前�
 
 ### 5.3 同一配方训练三次，节省率为什么不同
 
-把参考模型和[中文实验手册](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/router-lab-manual-v1.3)中的两次重训放在一起看。三次训练得到的路由器都在同一批题上评估，各自在验证集上选阈值[^13]。
+图 7 对比了参考模型和[中文实验手册](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/router-lab-manual-v1.3)中的两次重训结果。三次训练得到的路由器都在同一批题上评估，各自在验证集上选阈值[^13]。
 
-<figure class="post-figure" data-figure="training-runs" data-widget="router-lab-runs"><figcaption>图 5　蓝条表示交给 hy4-flash 的题目占比，绿条表示相对全用 hy4 节省的答题费。两组条形使用同一百分比刻度。</figcaption></figure>
+<figure class="post-figure" data-figure="training-runs" data-widget="router-lab-runs"><figcaption>图 7　蓝条表示交给 hy4-flash 的题目占比，绿条表示相对全用 hy4 节省的答题费。两组条形使用同一百分比刻度。</figcaption></figure>
 
 从参考模型到工作台这次重训，交给 `hy4-flash` 的题从 88 道减到 50 道，多花的钱换回了 4 道正确答案。服务器重训的 66 道介于两者之间。
 
@@ -217,9 +242,9 @@ excerpt: "用 PenguinHarness 桌面端微调 Qwen3.5-0.8B，让它在答题前�
 本文的费用只包含答题模型的推理费。以参考训练为例，每 300 道题省下 2.56 元，平均每道题约 0.0085 元。即使可以接受少答对 5 道题，分摊到每道题上的数据标注、训练和路由推理成本也要低于这个数，使用路由器才会降低总成本。
 
 [^1]: [Router Lab v1.3 实验手册与数据](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/router-lab-manual-v1.3)
-[^2]: [题库来源与难度标注（data/README.md）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/data/README.md)
-[^3]: [测试集策略对比（main.md）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/results/main.md)
-[^4]: [两个模型的逐题作答记录（outcomes_test.jsonl）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/data/outcomes_test.jsonl)
+[^2]: [测试集策略对比（main.md）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/results/main.md)
+[^3]: [两个模型的逐题作答记录（outcomes_test.jsonl）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/data/outcomes_test.jsonl)
+[^4]: [预实验、题库来源与难度标注（data/README.md）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/data/README.md)
 [^5]: [逐题难度预测（s-lora16.jsonl）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/results/predictions/s-lora16/s-lora16.jsonl)
 [^6]: [难度打分脚本（score.py）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/tools/score.py)
 [^7]: [检查点筛选与评估规则](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3/router-lab/scripts/04_evaluate.sh)
