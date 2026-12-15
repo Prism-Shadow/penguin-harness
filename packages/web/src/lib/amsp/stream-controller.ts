@@ -260,12 +260,12 @@ export interface StreamController {
   readonly transfer: HistoryTransfer;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
   /**
-   * Steering sent into the running Task and not yet delivered, oldest first: the transcript
-   * draws them at its end, each until its delivered copy takes its place (pending-steering.ts).
+   * Steering sent into the running Task and not yet delivered, oldest first: the composer's
+   * queued tray lists them, each until its delivered bubble takes its place (pending-steering.ts).
    * Changes arrive with the model's (`onModelChange`), so the two are drawn in one update.
    */
   readonly pendingSteering: readonly PendingSteeringInfo[];
-  /** This page took a pending steering message back (recalled or interrupted): it leaves the transcript now. */
+  /** This page took a queued steering message back (recalled or interrupted): its row leaves now. */
   forgetSteering: (steerId: string) => void;
   /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks or HISTORY_AUTO_LOAD_BYTES. */
   load: () => Promise<void>;
@@ -711,7 +711,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
 
   const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
     // Before the dedup below: a delivery already in the history window still settles the
-    // pending bubble it replaces, it just draws nothing new.
+    // queued row it replaces, it just draws nothing new.
     const delivered = isDeliveredSteering(msg);
     const replacing = steering.record(delivered);
     adoptEarlierChild(msg.origin);
@@ -773,8 +773,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onReturnedSteering?.(ev.returnedSteering ?? []);
         deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
         deps.onSubagents?.(ev.subagents ?? []);
-        // In stream order with the records, unlike the input-area fields above: the pending
-        // bubbles live in the transcript and hand over to their records (pending-steering.ts).
+        // In stream order with the records, unlike the input-area fields above: a queued row
+        // hands over to its record's bubble in the same update (pending-steering.ts).
         if (steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle")) deps.onModelChange();
         if (ev.state === "idle") {
           // Task ended (or the snapshot confirms idle): finalize the current Task's stats.

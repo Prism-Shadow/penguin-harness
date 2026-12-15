@@ -1,4 +1,4 @@
-# Web App: a steering message is the person's ordinary message bubble
+# Web App: a delivered steering message is the person's ordinary bubble; a queued one waits in a tray on the composer
 
 - **Date:** 2026-12-14
 - **Type:** change
@@ -7,10 +7,10 @@
 
 [中文版](2026-12-14-steer-as-bubble.zh.md)
 
-A message sent while a Task runs (Steer, the default mid-run send mode) used to show as a smaller bordered chip with a person glyph and a **User steering** label, and, until the agent took it in, as a "Steering queued — delivered with the next turn: …" line above the composer. It is now drawn with the same component as any message the person sends:
+A message sent while a Task runs (Steer, the default mid-run send mode) used to show as a smaller bordered chip with a person glyph and a **User steering** label, and, until the agent took it in, as a "Steering queued — delivered with the next turn: …" line above the composer. Now:
 
-- **Delivered:** the same accent-tinted bubble, at the point where the agent received it, with its images and files above it as a prompt's, the same hover footer (time and Copy), links, and a Skills banner for a `[use_skills]` block. It still starts no Task: no outline entry, and the Task's stats row still comes once, at its end. Like a prompt, it stands apart from the reply around it, so pointing at it no longer lights the reply's stats row.
-- **Not delivered yet:** the same bubble at the end of the conversation, where it will land, with a plain "Pending" line in its footer (plus the count of its images and files) that stays in view. Interrupt, Recall and Copy show on hover, where a delivered message shows its time. When the agent takes it in, the delivered copy replaces it in place in one update, without an entrance animation, so the bubble does not move or blink. A reload shows the same.
-- The composer no longer lists steering messages above it; queued follow-ups and an interrupt waiting to go out keep their lines. The subagent panel keeps its "Steering queued" line, since it has no undelivered-steering mirror to draw from.
+- **Delivered:** drawn with the same component as any message the person sends — the same accent-tinted bubble, at the point where the agent received it, with its images and files above it, the same hover footer (time and Copy), links, and a Skills banner for a `[use_skills]` block. It still starts no Task: no outline entry, and the Task's stats row still comes once, at its end. Like a prompt, it stands apart from the reply around it, so pointing at it no longer lights the reply's stats row.
+- **Queued (not delivered yet):** a row in a quiet tray docked on the composer's top edge, one line each: "Queued" as plain text, the message cut to one line, the count of its images and files, and Interrupt, Recall and Copy, always in view. When the agent takes it in, the row leaves and the bubble appears in the conversation in the same update, without an entrance animation. A reload shows the same.
+- The subagent panel keeps its "Steering queued" line, since it has no undelivered-steering mirror to list. Queued follow-ups keep their lines.
 
-The UI package's `MessageBubble` drops its `steering` variant and `MessageRow` its `spacing` prop; `MessageRow` gains `animate`, and `MessageMeta` gains `status` and `actions`.
+The UI package adds `QueuedTray`, `QueuedRow` and `QueuedRowAction`; `MessageBubble` drops its `steering` variant and `MessageRow` its `spacing` prop, and `MessageRow` gains `animate`.

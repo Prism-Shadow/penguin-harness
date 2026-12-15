@@ -70,27 +70,20 @@ import type { StoppedMessage } from "./stopped-turn";
  * The footer under a message the person sent (MessageMeta): its time in the reader's locale, and
  * a copy button when there is text to copy — none for an image or a files notice, where copying
  * has no clear meaning. The same hover reveal as the reply's stats footer, and always shown below
- * sm, where touch has no hover. A steer not delivered yet has no time: its footer keeps its
- * status in view instead, and offers its actions where the time would be.
+ * sm, where touch has no hover.
  */
 function SentMessageMeta({
   atMs,
   copyText,
-  status,
-  actions,
 }: {
   atMs: number | undefined;
   copyText?: string | undefined;
-  status?: string | undefined;
-  actions?: ReactNode;
 }) {
   const { locale } = useLocale();
   return (
     <MessageMeta
       {...(atMs !== undefined ? { time: formatMessageTime(atMs, locale) } : {})}
       {...(copyText !== undefined ? { copy: { text: copyText, label: S.chat.copyMessage } } : {})}
-      {...(status !== undefined ? { status } : {})}
-      {...(actions !== undefined ? { actions } : {})}
     />
   );
 }
@@ -330,7 +323,7 @@ function UserText({ text }: { text: string }) {
 
 /**
  * A message the person sent, drawn the one way wherever it lands — a prompt that starts a Task,
- * or a steer sent into a running one, delivered or still waiting: the Skills banner its
+ * or a steer the agent took in while running one: the Skills banner its
  * `[use_skills]` block folds into, then the row with what it carried above its text bubble and
  * the footer under it.
  *
@@ -344,20 +337,14 @@ export function SentMessage({
   body,
   images = [],
   atMs,
-  status,
-  actions,
   animate = true,
 }: {
   body: string;
   /** Images that arrived as their own items: inline bytes, or a history page's Trace references. */
   images?: readonly string[];
-  /** When it was sent; absent for a steer not delivered yet. */
+  /** When it was sent. */
   atMs?: number | undefined;
-  /** A state the message is still in, kept in view in its footer (a steer not delivered yet). */
-  status?: string;
-  /** Text actions in its footer (a waiting steer's Interrupt and Recall). */
-  actions?: ReactNode;
-  /** False when it takes the place of the same message already on screen. */
+  /** False when it takes the place of the same message's row in the queued tray. */
   animate?: boolean;
 }) {
   const skills = parseSkillsMessage(body);
@@ -367,7 +354,7 @@ export function SentMessage({
   return (
     <>
       {skills && <SkillsBanner names={skills.skills} />}
-      {(text || carried || status !== undefined) && (
+      {(text || carried) && (
         <MessageRow animate={animate}>
           {carried && <SentAttachments images={shown} files={files} />}
           {text && (
@@ -375,12 +362,7 @@ export function SentMessage({
               <UserText text={text} />
             </MessageBubble>
           )}
-          <SentMessageMeta
-            atMs={atMs}
-            {...(text ? { copyText: text } : {})}
-            status={status}
-            actions={actions}
-          />
+          <SentMessageMeta atMs={atMs} {...(text ? { copyText: text } : {})} />
         </MessageRow>
       )}
     </>
@@ -471,7 +453,8 @@ export function MessageItem({
       // shows the raw marker text as-is). Its images on a vision model came as image messages
       // right behind the text (`item.images`, possibly a history page's Trace references);
       // without vision they are path lines in the text, like a prompt's. A delivery that took
-      // the place of its pending bubble is already on screen and does not enter again.
+      // the place of its queued row is drawn at once, in the same update the row leaves, with no
+      // entrance.
       return (
         <SentMessage
           body={item.text}

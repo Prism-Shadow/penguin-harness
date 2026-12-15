@@ -297,18 +297,18 @@ describe("the running Task's live anchor is back-dated from the server's clock a
 });
 
 /**
- * A steering message sent into the running Task waits at the transcript's end until the agent
- * takes it in, then its delivered copy takes its place (pending-steering.ts):
+ * A steering message sent into the running Task waits in the composer's queued tray until the
+ * agent takes it in, then its delivered bubble takes its place (pending-steering.ts):
  * - Given a reload while it waits, it is there again once the history is on screen.
  * - Given its delivery — the mirror losing it, then its record — the message is on screen
- *   exactly once after every event, and the delivered copy knows it replaced the pending one.
+ *   exactly once after every event, and the delivered copy knows it replaced the queued row.
  * - Given a server that sends the record first, the same.
  * - Given two delivered at one boundary, they hand over one at a time.
  * - Given it taken back in another tab, it leaves with the next record; taken back on this page,
  *   at once.
  * - Given the run ending, it leaves at once (the composer takes it back).
  */
-describe("a pending steering message gives way to its delivery in place", () => {
+describe("a queued steering message gives way to its delivery in one update", () => {
   const pending = (id: string, text: string): PendingSteeringInfo => ({
     id,
     text,
@@ -321,7 +321,7 @@ describe("a pending steering message gives way to its delivery in place", () => 
     state: "running",
     ...(items.length > 0 ? { pendingSteering: items } : {}),
   });
-  /** Every copy of `text` the transcript shows: pending at its end, or delivered in it. */
+  /** Every copy of `text` on screen: a queued row, or the delivered bubble. */
   const copies = (h: Harness, text: string): string[] => [
     ...h.controller.pendingSteering.filter((p) => p.text === text).map(() => "pending"),
     ...h.controller.model.items

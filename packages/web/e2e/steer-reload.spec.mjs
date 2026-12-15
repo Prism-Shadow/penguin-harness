@@ -2,9 +2,9 @@
  * Steering across a reload (#136/#140): a message steered into a running Task must
  *  (a) leave no composer draft behind — reloading must not resurrect the sent text (the
  *      old behavior revived it as a draft, and re-sending duplicated the steering);
- *  (b) stay pending at the end of the transcript — its bubble, marked 待送达 — across the
- *      reload (the server's pending-steering mirror rides task_state events and the SSE
- *      subscribe snapshot);
+ *  (b) stay queued — its row in the tray on the composer, marked 排队中 — across the reload
+ *      (the server's pending-steering mirror rides task_state events and the SSE subscribe
+ *      snapshot);
  *  (c) land in the transcript exactly once, as the person's bubble, once delivered.
  *
  * The LLM is mock-llm.mjs's "slow stream test": a ~8s exec_command keeps the Task busy,
@@ -47,7 +47,7 @@ async function createSession(page, approvalMode) {
   return (await res.json()).session.sessionId;
 }
 
-test("a steered message survives reload as a pending bubble — not a draft — and lands exactly once", async ({
+test("a steered message survives reload as a queued row — not a draft — and lands exactly once", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
@@ -63,28 +63,31 @@ test("a steered message survives reload as a pending bubble — not a draft — 
   // Steer while the ~8s tool run keeps the Task busy (default mid-run mode is steer).
   await ta.fill(STEER_TEXT);
   await ta.press("Enter");
-  // The message waits at the end of the transcript as the person's bubble, marked pending,
-  // and the composer is cleared.
+  // The message waits in the queued tray, and the composer is cleared.
   await expect(ta).toHaveValue("");
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toBeVisible();
-  await expect(page.getByText("待送达", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "排队中的插话" }).getByText(STEER_TEXT),
+  ).toBeVisible();
+  await expect(page.getByText("排队中", { exact: true })).toBeVisible();
 
   // Reload mid-run: the sent text must NOT come back as a draft (#136 — that resurrection
-  // is what produced duplicates), while the pending bubble returns from the server's mirror.
+  // is what produced duplicates), while the queued row returns from the server's mirror.
   await page.reload();
   const ta2 = page.locator("textarea").first();
   await ta2.waitFor();
-  await expect(page.getByText("待送达", { exact: true })).toBeVisible({ timeout: 5000 });
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "排队中的插话" }).getByText(STEER_TEXT)).toBeVisible({
+    timeout: 5000,
+  });
+  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(0);
   await expect(ta2).toHaveValue("");
 
-  // Delivered with the next turn: the delivered bubble took the pending one's place, so the
-  // text shows exactly once and nothing is marked pending any more.
+  // Delivered with the next turn: the row left as the bubble came, so the text shows exactly
+  // once, in the conversation, and nothing is queued any more.
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(1);
-  await expect(page.getByText("待送达", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
 });
 
 test("a skill selected in the running slash menu steers this Task once and keeps the original draft", async ({
@@ -135,13 +138,14 @@ test("a skill selected in the running slash menu steers this Task once and keeps
   await expect(composer).toHaveValue(new RegExp(note));
   await composer.press("Enter");
   await expect(composer).toHaveValue("");
-  // Pending as the person's bubble, its Skills block folded into the banner a prompt shows.
-  await expect(page.getByText("待送达", { exact: true })).toBeVisible();
-  await expect(page.locator("p", { hasText: note })).toHaveCount(1);
+  // Queued, its Skills block read as the slash command that picked it.
+  await expect(
+    page.getByRole("list", { name: "排队中的插话" }).getByText(cmd + " " + note),
+  ).toBeVisible();
   await approval.click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30000,
   });
-  await expect(page.getByText("待送达", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
   await expect(page.locator("p", { hasText: note })).toHaveCount(1);
 });

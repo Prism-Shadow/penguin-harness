@@ -1,15 +1,15 @@
 /**
- * The steering messages the transcript shows as pending: sent into the running Task, not yet
- * delivered to the model. They are drawn at the transcript's end as the person's own message
- * bubbles, and each one gives way, in place, to its `[user_steering]` record once that arrives.
+ * The steering messages the page shows as queued: sent into the running Task, not yet delivered
+ * to the model. They are listed in the queued tray above the composer, and each row gives way to
+ * its `[user_steering]` record — the person's bubble in the transcript — once that arrives.
  *
  * The source is the server's undelivered-steering mirror on every `task_state`. What this adds
  * is the hand-over: a delivery reaches the page as two events — the mirror losing its head, then
  * the record — and the record is what draws the delivered bubble. Taking the shorter mirror at
- * once would leave the end of the transcript without the message for as long as the two events
- * land in different paints, and the bubble would blink out and back. So a mirror that lost
- * exactly its head while the run goes on is held until the next record, and applied with it:
- * the pending bubble and its delivered copy swap in one update. A record that is the delivery
+ * once would leave the page without the message for as long as the two events land in
+ * different paints: the row would vanish before the bubble came. So a mirror that lost exactly
+ * its head while the run goes on is held until the next record, and applied with it: the row
+ * leaves and its delivered bubble appears in one update. A record that is the delivery
  * says so to the caller, which draws the copy without its entrance.
  *
  * A server that sent the record first is met the same way: a delivery with nothing held takes
@@ -20,7 +20,7 @@
 import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
 
 export interface PendingSteering {
-  /** What the transcript shows now, oldest first. */
+  /** What the queued tray shows now, oldest first. */
   readonly shown: readonly PendingSteeringInfo[];
   /**
    * A `task_state`'s mirror (`running`: the run is still going). True when what is shown changed.
@@ -28,7 +28,7 @@ export interface PendingSteering {
   mirror: (next: readonly PendingSteeringInfo[], running: boolean) => boolean;
   /**
    * A main-session record went by; `delivered` when it is a `[user_steering]` text. True when a
-   * pending bubble gave way to that delivery.
+   * queued row gave way to that delivery.
    */
   record: (delivered: boolean) => boolean;
   /** This page took the message back (recalled or interrupted): it leaves now. True when it was shown. */

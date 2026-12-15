@@ -106,8 +106,8 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   // content (text / images / files) and the input area restores it as the draft. A 409 —
   // not_pending (steering already delivered) or follow_up_started (the follow-up already
   // became a task) — surfaces as a toast, each with its own sentence; the queued hint
-  // retires on its own via the re-broadcast task_state. A recalled steer's pending bubble
-  // leaves the transcript at once, as its text lands in the composer.
+  // retires on its own via the re-broadcast task_state. A recalled steer's row leaves the
+  // queued tray at once, as its text lands in the composer.
   const { forgetSteering } = stream;
   const onRecallSteering = useCallback(
     async (steerId: string) => {
@@ -122,6 +122,19 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
       }
     },
     [selected, forgetSteering],
+  );
+
+  // Interrupt on a queued steer's row: the server moves it to the head of the follow-up queue
+  // as an interrupt, so its row leaves the steering tray at once, and the follow-up line that
+  // says it is going out takes over.
+  const { onInterruptSteering: interruptSteering } = scope;
+  const onInterruptSteering = useCallback(
+    async (steerId: string) => {
+      const ok = await interruptSteering(steerId);
+      if (ok) forgetSteering(steerId);
+      return ok;
+    },
+    [interruptSteering, forgetSteering],
   );
 
   const onRecallFollowUp = useCallback(
@@ -204,6 +217,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     applySessionRow,
     applyTurnThinkingLevel,
     onRecallSteering,
+    onInterruptSteering,
     onRecallFollowUp,
     onApprove,
     onSendToBackground,

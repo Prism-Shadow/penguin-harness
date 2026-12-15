@@ -1,7 +1,8 @@
 /**
  * 附件: the images and files attached in a conversation, from the package — staged in the
  * composer (the remove buttons work, and a button puts everything back), the same tiles above a
- * sent message's text, a steer still waiting with only their count in its footer, the whole range of image ratios and sizes, the
+ * sent message's text, a steer still waiting in the composer's queued tray with only their count,
+ * the whole range of image ratios and sizes, the
  * composer and a message at phone width with a file name longer than any tile, and an image that
  * fails to load.
  *
@@ -19,7 +20,9 @@ import {
   MessageBubble,
   MessageMeta,
   MessageRow,
-  TextAction,
+  QueuedRow,
+  QueuedRowAction,
+  QueuedTray,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
@@ -164,14 +167,22 @@ export function AttachmentsBoard() {
       </BoardGroup>
       <BoardGroup title={t.steer} aside={t.steerHint}>
         <div className="lib-stack lib-stack-wide" style={{ maxWidth: "46rem" }} data-board="steer">
-          <MessageRow>
-            <MessageBubble variant="user">{t.steerText}</MessageBubble>
-            <MessageMeta
-              status={t.steerStatus}
-              actions={<TextAction onClick={() => {}}>{t.steerInterrupt}</TextAction>}
-              copy={{ text: t.steerText, label: t.copy }}
-            />
-          </MessageRow>
+          <div>
+            <QueuedTray label={t.steer}>
+              <QueuedRow
+                status={t.steerStatus}
+                text={t.steerText}
+                meta={t.steerCounts}
+                actions={<QueuedRowAction>{t.steerInterrupt}</QueuedRowAction>}
+              />
+              <QueuedRow
+                status={t.steerStatus}
+                text={t.steerLong}
+                actions={<QueuedRowAction>{t.steerInterrupt}</QueuedRowAction>}
+              />
+            </QueuedTray>
+            <ComposerCard textarea={{ value: "", placeholder: t.placeholder, readOnly: true }} />
+          </div>
         </div>
       </BoardGroup>
       <BoardGroup title={t.shapes} aside={t.shapesHint}>

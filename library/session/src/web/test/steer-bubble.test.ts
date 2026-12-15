@@ -1,20 +1,23 @@
 // @vitest-environment jsdom
 /**
- * A steering message — sent while a Task runs — is the person's message like any other
- * (MessageStream, SentMessage, pending-steering.tsx).
+ * A steering message — sent while a Task runs — is the person's message like any other once
+ * the agent has taken it in (MessageStream, SentMessage), and a quiet row of the composer's
+ * queued tray until then (queued-steering.tsx).
  *
  * - Given a delivered steer, it is drawn exactly as a prompt with the same words is: the same
  *   bubble, the same footer, its Skills banner and its images where a prompt's go.
  * - Given a reply around it, the steer stands apart from the reply as a prompt does, so
  *   pointing at it lights none of the reply's footer.
- * - Given a delivery that took the place of its pending bubble, it does not enter a second time.
- * - Given a steer not delivered yet, it is the same bubble after the last item, its footer
- *   saying it is pending and what it carries; its Interrupt and Recall act on that message.
+ * - Given a delivery that took the place of its queued row, it appears at once, with no entrance.
+ * - Given steers not delivered yet, each is one row: 「排队中」, its words on one line, the count
+ *   of what it carried, and Interrupt, Recall and Copy in view, acting on that message. Nothing
+ *   is drawn when none waits.
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import { QueuedSteering } from "@prismshadow/penguin-library-session/web/chat/queued-steering";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -121,7 +124,7 @@ describe("a delivered steer is the person's message", () => {
     expect(row.parentElement!.closest(".group")).toBeNull();
   });
 
-  it("does not enter again when it took the place of its pending bubble", async () => {
+  it("appears at once, with no entrance, when it takes the place of its queued row", async () => {
     const arrived = await showStream([
       { kind: "user_steering", id: 1, text: "Hold on.", atMs: AT },
     ]);
@@ -134,43 +137,61 @@ describe("a delivered steer is the person's message", () => {
   });
 });
 
-describe("a steer not delivered yet", () => {
+describe("steers not delivered yet", () => {
   const interrupt = vi.fn((_id: string) => {});
   const recall = vi.fn((_id: string) => {});
-  const ITEMS: ChatItem[] = [
-    { kind: "user_text", id: 1, text: "Start the review.", atMs: AT },
-    { kind: "assistant_text", id: 2, text: "Reading the diff.", streaming: false },
+  const WAITING = [
+    { id: "st-1", text: "Hold on,\n\nskip the tests.", images: 2, files: 1 },
+    { id: "st-2", text: "And summarize.", images: 0, files: 0 },
   ];
-  const waiting = (): StreamRenderContext => ({
-    ...CTX,
-    steering: {
-      pending: [{ id: "st-1", text: "Hold on.", images: 2, files: 0 }],
-      onInterrupt: interrupt,
-      onRecall: recall,
-    },
-  });
 
   beforeEach(() => {
     interrupt.mockClear();
     recall.mockClear();
   });
 
-  it("is the same bubble after the last item, its footer saying it is pending and what it carries", async () => {
-    const container = await showStream(ITEMS, waiting());
-    const row = rowOf(container, "Hold on.");
-    const column = container.querySelector(".max-w-3xl")!;
-    expect(column.lastElementChild).toBe(row);
-    expect(row.textContent).toContain(`${S.chat.steerPending} · ${S.chat.imagesInMessage(2)}`);
-    const delivered = await drawn([{ kind: "user_text", id: 9, text: "Hold on.", atMs: AT }]);
-    expect(delivered).toContain(row.querySelector(".ui-edge")!.outerHTML);
+  async function showTray(items: typeof WAITING): Promise<HTMLElement> {
+    const { container } = await mount(
+      createElement(
+        LocaleProvider,
+        null,
+        createElement(QueuedSteering, { items, onInterrupt: interrupt, onRecall: recall }),
+      ),
+    );
+    return container;
+  }
+
+  it("lists each as one row: status, words on one line, what it carried, its actions", async () => {
+    const container = await showTray(WAITING);
+    const rows = [...container.querySelectorAll("li")];
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^${S.chat.steerQueued}Hold on, skip the tests\\.${S.chat.imagesInMessage(2)} · ${S.chat.filesInMessage(1)}${S.chat.interruptQueued}`,
+        ),
+      ),
+      expect.stringMatching(
+        new RegExp(`^${S.chat.steerQueued}And summarize\\.${S.chat.interruptQueued}`),
+      ),
+    ]);
+    expect(container.querySelector("ul")!.getAttribute("aria-label")).toBe(S.chat.steerQueuedList);
   });
 
   it("sends that message now on Interrupt, and takes it back on Recall", async () => {
-    const container = await showStream(ITEMS, waiting());
-    const row = rowOf(container, "Hold on.");
-    await click(row.querySelector(`button[aria-label="${S.chat.interruptQueued}"]`)!);
-    await click(row.querySelector(`button[aria-label="${S.chat.recallQueued}"]`)!);
-    expect(interrupt).toHaveBeenCalledExactlyOnceWith("st-1");
-    expect(recall).toHaveBeenCalledExactlyOnceWith("st-1");
+    const container = await showTray(WAITING);
+    const second = container.querySelectorAll("li")[1]!;
+    const interruptButton = [...second.querySelectorAll("button")].find(
+      (b) => b.textContent === S.chat.interruptQueued,
+    )!;
+    await click(interruptButton);
+    await click(second.querySelector(`button[aria-label="${S.chat.recallQueued}"]`)!);
+    expect(interrupt).toHaveBeenCalledExactlyOnceWith("st-2");
+    expect(recall).toHaveBeenCalledExactlyOnceWith("st-2");
+    expect(second.querySelector(`button[aria-label="${S.chat.copyMessage}"]`)).not.toBeNull();
+  });
+
+  it("draws nothing when none waits", async () => {
+    const container = await showTray([]);
+    expect(container.innerHTML).toBe("");
   });
 });

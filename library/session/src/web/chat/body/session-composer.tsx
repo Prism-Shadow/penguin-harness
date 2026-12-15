@@ -114,8 +114,10 @@ export function SessionComposer({
       status={stream.taskState}
       onSend={onSend}
       onSteer={onSteer}
-      // Steering not yet delivered is drawn in the transcript (ctx.steering); what a finished
-      // run handed back comes here, into the draft.
+      // Count of steering messages already visible in the stream: the input area keeps its
+      // "queued" indicator up until this count increases (i.e. the steering message arrived).
+      steeringDeliveredCount={stream.model.items.filter((i) => i.kind === "user_steering").length}
+      pendingSteering={stream.pendingSteering}
       returnedSteering={stream.returnedSteering}
       onRecallSteering={onRecallSteering}
       onQueueFollowUp={onQueueFollowUp}

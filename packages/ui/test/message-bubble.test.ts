@@ -56,7 +56,7 @@ describe("MessageRow", () => {
     expect(markupStructure(html)).toBe("<div><p>hello</p><i>10:24</i></div>");
   });
 
-  it("plays its entrance unless it takes the place of a row already on screen", () => {
+  it("plays its entrance unless it takes the place of the same message shown elsewhere", () => {
     const arriving = renderStatic(createElement(MessageRow, null, "hello"));
     const replacing = renderStatic(createElement(MessageRow, { animate: false }, "hello"));
     expect(arriving).toContain("anim-msg");
@@ -75,20 +75,5 @@ describe("MessageMeta", () => {
 
   it("has no copy button when there is nothing to copy", () => {
     expect(renderStatic(createElement(MessageMeta, { time: "10:24" }))).not.toContain("<button");
-  });
-
-  it("keeps a waiting message's status in view while its actions wait for the pointer", () => {
-    const html = renderStatic(
-      createElement(MessageMeta, {
-        status: "Pending",
-        actions: createElement("button", { type: "button" }, "Interrupt"),
-        copy: { text: "hi", label: "Copy message" },
-      }),
-    );
-    // The status is the footer's first part, outside the part that is hidden until hover.
-    const hidden = html.indexOf("sm:opacity-0");
-    expect(html.indexOf(">Pending</span>")).toBeLessThan(hidden);
-    expect(html.indexOf(">Interrupt</button>")).toBeGreaterThan(hidden);
-    expect(html.indexOf('aria-label="Copy message"')).toBeGreaterThan(html.indexOf("Interrupt"));
   });
 });

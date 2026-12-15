@@ -146,9 +146,9 @@ export interface UserSteeringItem {
   /** Message timestamp (milliseconds): shown on footer hover. */
   atMs?: number;
   /**
-   * Set by the live stream when this delivery took the place of the same message's pending
-   * bubble at the transcript's end: the bubble is already on screen, so it does not play its
-   * entrance again.
+   * Set by the live stream when this delivery took the place of the same message's row in the
+   * queued tray: the row leaves in the same update, so the bubble is drawn at once, without an
+   * entrance, and the message is never on screen twice or not at all.
    */
   replacesPending?: true;
 }

@@ -276,6 +276,7 @@ export * from "./components/chat/thinking-block/thinking-block";
 export * from "./components/chat/tool-call-card/tool-call-card";
 export * from "./components/chat/approval-block/approval-block";
 export * from "./components/chat/transcript-note/transcript-note";
+export * from "./components/chat/queued-tray/queued-tray";
 export * from "./components/chat/subagent-chip/subagent-chip";
 
 // W6-B — the composer: its card, chip row, toolbar triggers, action button and slash list, the

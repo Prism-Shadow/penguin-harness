@@ -209,6 +209,7 @@ import { ContextGauge } from "./context-gauge";
 import { ReferenceChip } from "./reference-chip";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
+import { QueuedSteering } from "./queued-steering";
 
 /**
  * Agent candidate panel for the `/agent` switch picker, on the shared PickerList (search, scroll
@@ -588,10 +589,9 @@ function withReferences(references: readonly ComposerReference[], typed: string)
 
 /**
  * What a parent can ask of a mounted composer, handed over through ChatInput's `controlRef`.
- * A surface that composes a whole prompt puts it in this composer instead of submitting it on
- * its own, a surface that contributes one reference stages it beside whatever is already being
- * typed, a surface that only asks for an answer sends focus here, and the transcript's pending
- * steering bubbles hand a message back to it.
+ * Three entries: a surface that composes a whole prompt puts it in this composer instead of
+ * submitting it on its own, a surface that contributes one reference stages it beside
+ * whatever is already being typed, and a surface that only asks for an answer sends focus here.
  */
 export interface ComposerControl {
   /**
@@ -622,13 +622,6 @@ export interface ComposerControl {
    * nothing changed, while a send is in flight: that send is about to clear the draft.
    */
   restoreMessage: (message: RestoredMessage) => boolean;
-  /**
-   * Recall an undelivered steering message — the Recall on its pending bubble in the transcript
-   * (#287): withdrawn server-side through `onRecallSteering`, its content merged into the draft
-   * as a recalled queued message is. One recall at a time, and none while a send is in flight
-   * (that send is about to clear the draft); such a press does nothing.
-   */
-  recallSteering: (steerId: string) => void;
 }
 
 /**
@@ -645,6 +638,7 @@ export function ChatInput({
   onSend,
   onSteer,
   steeringDeliveredCount,
+  pendingSteering = [],
   returnedSteering = [],
   onRecallSteering,
   onQueueFollowUp,
@@ -653,6 +647,7 @@ export function ChatInput({
   onRecallFollowUp,
   onInterruptSend,
   onInterruptFollowUp,
+  onInterruptSteering,
   onStop,
   onCompact,
   modelRef,
@@ -721,8 +716,8 @@ export function ChatInput({
    * between turns as a standalone `[user_steering]` user message followed by its images,
    * with the files riding the text as `[attached file: <path>]` lines (#140: a file-only
    * draft steers exactly like an image-only one). `"queued"` clears the text, images and
-   * files (the message then shows in the transcript, pending until delivered — or, in the
-   * subagent panel, as the queued hint); `"not_running"` (409 race with completion) makes the
+   * files (the message then waits in the queued tray above the input — or, in the subagent
+   * panel, behind the queued hint); `"not_running"` (409 race with completion) makes the
    * input fall back to its full normal send path; `"failed"` keeps the draft. When absent
    * (draft state), the input stays send-disabled while running, as before.
    */
@@ -734,23 +729,29 @@ export function ChatInput({
   /**
    * The subagent panel's only: count of user inputs already visible in the child's stream. A
    * steer there shows a queued hint until this increases past its value at queue time (the
-   * message was delivered) — the panel has no undelivered-steering mirror to draw a pending
-   * bubble from. The main conversation passes none: its transcript shows the message itself.
+   * message was delivered) — the panel has no undelivered-steering mirror to list. The main
+   * conversation passes none: its queued tray lists the message itself (`pendingSteering`).
    */
   steeringDeliveredCount?: number;
   /**
+   * The server's undelivered-steering mirror as the stream controller shows it: one row each in
+   * the queued tray on the input's top edge (queued-steering.tsx), with Interrupt, Recall and
+   * Copy. The controller hands a row over to its delivered bubble in one update, so the row
+   * leaves in the same frame the bubble appears in the transcript.
+   */
+  pendingSteering?: readonly PendingSteeringInfo[];
+  /**
    * Steering a finished run never delivered — an interrupt while a tool was running is the
    * ordinary way to produce one. This component takes each back into the draft as soon as it
-   * sees it, through the same recall channel a pending bubble's Recall uses, so the typed message
+   * sees it, through the same recall channel a queued row's Recall uses, so the typed message
    * lands in the input box instead of disappearing with the run.
    */
   returnedSteering?: PendingSteeringInfo[];
   /**
    * Recall an undelivered steering message (#287): resolves to its original content, which
    * this component restores into the draft (text / images / files), or null when the recall
-   * failed (already delivered — the parent toasts). The pending bubble's Recall reaches it
-   * through `controlRef` (ComposerControl.recallSteering), and returned steering through the
-   * effect that takes it back by itself.
+   * failed (already delivered — the parent toasts). Renders Recall on each queued tray row
+   * when supplied.
    */
   onRecallSteering?: (steerId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -779,6 +780,8 @@ export function ChatInput({
   onInterruptSend?: (input: TaskInputPart[]) => Promise<boolean>;
   /** Turns one queued follow-up into an interrupt (the Interrupt link on its line); false when it failed. */
   onInterruptFollowUp?: (followUpId: string) => Promise<boolean>;
+  /** Turns one undelivered steering message into an interrupt (the Interrupt on its tray row); false when it failed. */
+  onInterruptSteering?: (steerId: string) => Promise<boolean>;
   /**
    * Used instead of onSend when an `/agent` target chip is staged: opens a new chat for the
    * target agent (the current Session receives no message). Returns whether it succeeded
@@ -1278,7 +1281,7 @@ export function ChatInput({
   // The subagent panel's queued hint: shown after a successful steer until the message shows
   // up in the child's stream (steeringDeliveredCount increases past the baseline captured at
   // queue time) or the run stops being observable (task no longer running). The main
-  // conversation draws the message itself, pending, in its transcript instead.
+  // conversation lists the message itself in its queued tray instead.
   const [steerPending, setSteerPending] = useState(false);
   const steerBaseline = useRef(0);
   useEffect(() => {
@@ -1357,17 +1360,10 @@ export function ChatInput({
   };
   const restoreMessage = useCallback((message: RestoredMessage) => restoreRef.current(message), []);
 
-  /** The pending bubble's Recall (ComposerControl.recallSteering), read through a ref like restoreRef. */
-  const recallSteeringRef = useRef<(steerId: string) => void>(() => {});
-  recallSteeringRef.current = (steerId) => {
-    if (onRecallSteering) void recallQueued(steerId, onRecallSteering);
-  };
-  const recallSteering = useCallback((steerId: string) => recallSteeringRef.current(steerId), []);
-
   /**
-   * The Interrupt link on a queued follow-up's line: the server stops the run and sends that
-   * message as soon as the run settles. Shares the recall's one-at-a-time flag, since both act
-   * on the same queue.
+   * The Interrupt on a queued follow-up's line or a queued steer's row: the server stops the run
+   * and sends that message as soon as the run settles. Shares the recall's one-at-a-time flag,
+   * since both act on the same queue.
    */
   const interruptQueued = async (id: string, interrupt: (id: string) => Promise<boolean>) => {
     if (recallingId !== null || busy) return;
@@ -1385,7 +1381,7 @@ export function ChatInput({
    * the run exits, so without this the message — and the text the user had already typed into
    * it — would simply disappear.
    *
-   * It goes through the same recall channel a pending bubble's Recall uses, so the merge into
+   * It goes through the same recall channel a queued row's Recall uses, so the merge into
    * the draft, the attachment restore and the one-at-a-time guard are all the existing ones.
    * Ids are marked BEFORE the request, not after: a recall that loses the race to another tab
    * answers 409, and a retry on the next render would spin.
@@ -1487,8 +1483,8 @@ export function ChatInput({
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
   useImperativeHandle(
     controlRef,
-    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage, recallSteering }),
-    [fillPrompt, addReference, focusBody, restoreMessage, recallSteering],
+    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    [fillPrompt, addReference, focusBody, restoreMessage],
   );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */
@@ -2499,7 +2495,7 @@ export function ChatInput({
       )}
 
       {/* The subagent panel's steer, queued until the child's stream shows it (the main
-          conversation's pending steering is drawn in its transcript, pending-steering.tsx). */}
+          conversation lists its queued steering in the tray on the card, below). */}
       {steerPending && (
         <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
           {S.chat.steerQueuedIndicator}
@@ -2564,6 +2560,22 @@ export function ChatInput({
           collapses its toolbar by its own width (help text and button text hide under its
           container breakpoints) — the card's width changes with the viewport and with the Files
           panel squeezing it, so viewport breakpoints wouldn't judge it accurately. */}
+      {/* Steering not delivered yet: a quiet tray on the card's top edge, one row per message
+          with its actions in view (queued-steering.tsx). Its rows come from the stream
+          controller, which removes a row in the same update that adds its delivered bubble to
+          the transcript. */}
+      {pendingSteering.length > 0 && (
+        <QueuedSteering
+          items={pendingSteering}
+          disabled={recallingId !== null || busy}
+          {...(onInterruptSteering
+            ? { onInterrupt: (id: string) => void interruptQueued(id, onInterruptSteering) }
+            : {})}
+          {...(onRecallSteering
+            ? { onRecall: (id: string) => void recallQueued(id, onRecallSteering) }
+            : {})}
+        />
+      )}
       <ComposerCard
         cover={
           cover?.(

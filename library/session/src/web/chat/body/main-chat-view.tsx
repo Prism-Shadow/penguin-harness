@@ -62,6 +62,7 @@ export function createMainChatView(
     onSteer,
     onInterruptSend,
     onInterruptFollowUp,
+    onInterruptSteering,
     composerRef,
     onRecallSteering,
     onRecallFollowUp,
@@ -137,8 +138,10 @@ export function createMainChatView(
       status={stream.taskState}
       onSend={onSend}
       onSteer={onSteer}
-      // Steering not yet delivered is drawn in the transcript (ctx.steering); what a finished
-      // run handed back comes here, into the draft.
+      // Steering not delivered yet: the queued tray above the input, fed by the stream
+      // controller so a row leaves in the same update that adds its delivered bubble.
+      pendingSteering={stream.pendingSteering}
+      onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
       onRecallSteering={onRecallSteering}
       onQueueFollowUp={onQueueFollowUp}

@@ -4704,8 +4704,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerSend: "Send to the running agent",
     /** The subagent panel's queued hint after a steer, until the steering message appears in the child's stream. */
     steerQueuedIndicator: "Steering queued — delivered with the next turn",
-    /** The footer marker of a steering message not delivered yet (the bubble at the transcript's end). */
-    steerPending: "Pending",
+    /** The status word of a steering message not delivered yet, on its row in the queued tray above the composer. */
+    steerQueued: "Queued",
+    /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
+    steerQueuedList: "Queued steering",
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",

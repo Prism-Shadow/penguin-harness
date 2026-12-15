@@ -5,7 +5,8 @@
  * - `MessageRow` is a message the person sent: a column on the right, with its footer under it.
  *   A prompt and a steer sent into a running Task are the same row: what the person wrote looks
  *   the same wherever it lands. Its entrance can be turned off for a row that takes the place of
- *   one already on screen, so the message does not play its arrival twice.
+ *   the same message shown elsewhere (a queued steer's row in the composer's tray), so it
+ *   appears in the same frame that one leaves.
  * - `MessageBubble` is the chrome, in two variants: `user`, the person's text in a bubble tinted
  *   by the accent; and `notice`, a quiet mono line — an abort, a model request retrying or failed — in the muted
  *   ink: a bracketed label and its cause ("[Aborted]: …"), a long text clamped to three lines
@@ -18,14 +19,11 @@
  *   that tint is a gray.
  * - `MessageAttachments` holds what a prompt carried, above its text: the images and the files,
  *   each an `AttachmentList` row (attachments.tsx), in the order the composer showed them.
- * - `MessageMeta` is the footer: the time, the caller's text actions and a copy button. From `sm`
- *   up they are invisible but take their room (`opacity-0`, not `hidden`), and surface while the
- *   pointer is over the row or focus is inside it — hover alone would leave a keyboard user a
- *   copy button that is focusable but never shown, and `hidden` would shove everything below
- *   down each time it appeared. Below `sm` they are always shown: touch has no hover. A status —
- *   a steer still waiting to be delivered — is plain text that stays shown at the start of the
- *   footer; the footer keeps one height with or without it, so the row does not move when the
- *   status goes.
+ * - `MessageMeta` is the footer: the time and a copy button. From `sm` up it is invisible but
+ *   takes its room (`opacity-0`, not `hidden`), and surfaces while the pointer is over the row or
+ *   focus is inside it — hover alone would leave a keyboard user a copy button that is focusable
+ *   but never shown, and `hidden` would shove everything below down each time it appeared. Below
+ *   `sm` it is always shown: touch has no hover.
  *
  * Wrapping: a message is `wrap-anywhere` — long unbroken strings (attachment paths, long URLs)
  * wrap inside the bubble on a narrow screen instead of overflowing, and unlike `break-words` it
@@ -45,7 +43,7 @@ export function MessageRow({
   animate = true,
   children,
 }: {
-  /** False for a row that replaces one already shown in its place: it appears without its entrance. */
+  /** False for a row that takes the place of the same message shown elsewhere: no entrance. */
   animate?: boolean;
   children?: ReactNode;
 }) {
@@ -114,38 +112,27 @@ export function MessageAttachments({ children }: { children?: ReactNode }) {
   return <div className={`${WIDTH} mb-1.5 flex flex-col items-end gap-2`}>{children}</div>;
 }
 
-/**
- * A message's footer: a status that stays shown, then — on hover or focus — its time, the
- * caller's text actions and a copy button when there is text to copy.
- */
+/** A message's footer: its time, and a copy button when there is text to copy. */
 export function MessageMeta({
   time,
   copy,
-  status,
-  actions,
   align = "end",
 }: {
   /** When the message was sent, formatted by the caller. */
   time?: string;
   /** What the copy button copies, and its name. An image has nothing to copy, so no button. */
   copy?: { text: string; label: string };
-  /** A state the message is still in, as plain text that is always shown (a steer not delivered yet). */
-  status?: string;
-  /** Text actions, set between the time and the copy button (a waiting steer's Interrupt and Recall). */
-  actions?: ReactNode;
   /** Which edge the footer keeps to: the message's side. */
   align?: "start" | "end";
 }) {
   return (
     <div
-      className={`flex h-5 items-center gap-2 ${align === "end" ? "justify-end" : "justify-start"}`}
+      className={`flex h-5 items-center gap-2 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 sm:opacity-0 ${
+        align === "end" ? "justify-end" : "justify-start"
+      }`}
     >
-      {status !== undefined && <span className="text-xs text-fg-subtle">{status}</span>}
-      <span className="flex items-center gap-2 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 sm:opacity-0">
-        {time !== undefined && <span className="text-xs text-fg-subtle">{time}</span>}
-        {actions}
-        {copy !== undefined && <CopyButton text={copy.text} label={copy.label} />}
-      </span>
+      {time !== undefined && <span className="text-xs text-fg-subtle">{time}</span>}
+      {copy !== undefined && <CopyButton text={copy.text} label={copy.label} />}
     </div>
   );
 }

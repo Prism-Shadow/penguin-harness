@@ -43,7 +43,6 @@ import type {
   MemoryChangeRow,
   TaskStats,
 } from "@prismshadow/penguin-web/internal";
-import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
 
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
@@ -61,7 +60,6 @@ import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
-import { PendingSteering, type PendingSteeringActions } from "./pending-steering";
 
 /**
  * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
@@ -164,12 +162,6 @@ export interface StreamRenderContext {
    * thinking block) when their row is opened. Absent, a folded row keeps its preview.
    */
   bodies?: ElidedBodies;
-  /**
-   * Steering sent into the running Task and not delivered yet, oldest first, with what each
-   * offers: drawn after the last item as the person's messages, marked as waiting
-   * (pending-steering.tsx). The main conversation's only; nested levels never draw it.
-   */
-  steering?: { pending: readonly PendingSteeringInfo[] } & PendingSteeringActions;
 }
 
 /**
@@ -776,17 +768,6 @@ export function MessageStream({
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                   <MessageItems items={items} ctx={ctx} />
-                  {ctx.steering !== undefined && ctx.steering.pending.length > 0 && (
-                    <PendingSteering
-                      items={ctx.steering.pending}
-                      {...(ctx.steering.onInterrupt !== undefined
-                        ? { onInterrupt: ctx.steering.onInterrupt }
-                        : {})}
-                      {...(ctx.steering.onRecall !== undefined
-                        ? { onRecall: ctx.steering.onRecall }
-                        : {})}
-                    />
-                  )}
                 </ElidedBodiesContext.Provider>
               </FindRevealContext.Provider>
             </WorkspaceLinksProvider>
