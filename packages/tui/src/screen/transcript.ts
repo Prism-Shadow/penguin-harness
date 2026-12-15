@@ -21,7 +21,7 @@ import {
   type StickyPromptRecord,
   type StickyPromptSource,
 } from "./sticky-prompt.js";
-import { shadeSurfaceLine, type ScreenTheme } from "./theme.js";
+import { shadeSurfaceLine, type ScreenTheme, type ToolSurfaceTone } from "./theme.js";
 import {
   classifyReadOnlyTool,
   ToolGroupComponent,
@@ -41,6 +41,8 @@ import { sanitizeAndRedactSingleLine } from "./tool-redact.js";
 import { renderToolStats } from "./tool-stats.js";
 import {
   ACTIVE_METRIC_PHASES,
+  COLLAPSED_COMMAND_MAX_ROWS,
+  COLLAPSED_PREVIEW_MAX_VISUAL_ROWS,
   FAILED_METRIC_PHASES,
   extractCommandDescription,
   extractCommandText,
@@ -54,6 +56,7 @@ import {
   resolveToolSurfaceTone,
   shadeToolSurfaceBlock,
   toolSurfaceInnerWidth,
+  toolSurfaceInset,
   wrapCommandHeader,
 } from "./tool-surface.js";
 import {
@@ -534,8 +537,18 @@ class ToolCallComponent implements Component {
   private cachedStatsWidth = -1;
   private cachedStatsLine: string | null = null;
   private wrappedMemoWidth = -1;
+  private wrappedMemoTone: ToolSurfaceTone | null = null;
+  private wrappedMemoTheme: ScreenTheme | null = null;
   private wrappedLineMemo = new Map<string, readonly string[]>();
   private lastBudgetDegradedCount = 0;
+  private lastExpandedHasOutput = false;
+  private lastExpandedOutputWidth = -1;
+  private lastExpandedFrame: {
+    readonly width: number;
+    readonly shadedBody: readonly string[];
+    readonly hasOutputSection: boolean;
+    readonly tone: ToolSurfaceTone;
+  } | null = null;
 
   constructor(
     item: ToolTranscriptItem,
@@ -680,6 +693,8 @@ class ToolCallComponent implements Component {
     this.cachedStatsLine = null;
     this.cachedLines = null;
     this.lastBudgetDegradedCount = 0;
+    this.lastExpandedFrame = null;
+    this.lastExpandedOutputWidth = -1;
     return true;
   }
 
@@ -724,6 +739,8 @@ class ToolCallComponent implements Component {
     }
     this.cachedLines = null;
     this.lastBudgetDegradedCount = 0;
+    this.lastExpandedFrame = null;
+    this.lastExpandedOutputWidth = -1;
     return true;
   }
 
@@ -733,12 +750,6 @@ class ToolCallComponent implements Component {
 
   getVersion(): number {
     return this.version;
-  }
-
-  getExpandHintHeaderKey(): string {
-    const command = extractCommandText(this.header);
-    const rowsShape = this.collapsed.rows.map((r) => r.text.length).join(",");
-    return `${this.item.status}|${this.collapsed.failed ? 1 : 0}|${this.collapsed.hiddenLines > 0 ? 1 : 0}|${rowsShape}|${command?.length ?? 0}`;
   }
 
   getReadOnlyClassification(): ReadOnlyToolClassification | null {
@@ -767,26 +778,44 @@ class ToolCallComponent implements Component {
     return false;
   }
 
-  hasExpandedOutput(): boolean {
+  hasExpandedOutput(width: number): boolean {
+    const safeWidth = Math.max(1, width);
+    if (this.lastExpandedOutputWidth === safeWidth) {
+      return this.lastExpandedHasOutput;
+    }
     if (this.collapsed.hiddenLines > 0 && this.bounded.lines.length > 0) return true;
     if (extractCommandDescription(this.header).length > 0) return true;
+    const innerWidth = toolSurfaceInnerWidth(safeWidth);
     const command = extractCommandText(this.header);
-    if (command !== undefined && command.length > 100) return true;
-    if (this.collapsed.rows.some((r) => r.text.length > 100)) return true;
+    if (command !== undefined && isCommandHeaderTruncated(command, innerWidth)) return true;
+    if (
+      this.bounded.lines.length > 0 &&
+      hasCollapsedPreviewOverflow(this.collapsed.rows, innerWidth)
+    ) {
+      return true;
+    }
     return false;
+  }
+
+  getRenderedExpandedOutput(width: number): boolean | undefined {
+    const safeWidth = Math.max(1, width);
+    return this.lastExpandedOutputWidth === safeWidth ? this.lastExpandedHasOutput : undefined;
   }
 
   willRenderExpandHint(width: number): boolean {
     if (this.opts.toolsExpanded) return false;
     const innerWidth = toolSurfaceInnerWidth(Math.max(1, width));
+    const command = extractCommandText(this.header);
+    if (command !== undefined && isCommandHeaderTruncated(command, innerWidth)) {
+      return true;
+    }
     if (this.collapsed.rows.length > 0) {
       return (
         this.collapsed.hiddenLines > 0 ||
         hasCollapsedPreviewOverflow(this.collapsed.rows, innerWidth)
       );
     }
-    const command = extractCommandText(this.header);
-    return command !== undefined && isCommandHeaderTruncated(command, innerWidth);
+    return false;
   }
 
   setTrailingGap(gap: boolean): void {
@@ -807,15 +836,38 @@ class ToolCallComponent implements Component {
     this.cachedLines = null;
   }
 
+  reapplyCollapseHint(show: boolean, width: number): readonly string[] | null {
+    if (this.showCollapseHint === show) return null;
+    this.showCollapseHint = show;
+    this.cachedLines = null;
+    const safeWidth = Math.max(1, width);
+    if (this.opts.toolsExpanded && this.lastExpandedFrame?.width === safeWidth) {
+      this.cachedWidth = width;
+      return this.finalizeExpandedRender(
+        this.lastExpandedFrame.shadedBody,
+        this.lastExpandedFrame.hasOutputSection,
+        safeWidth,
+        toolSurfaceInnerWidth(safeWidth),
+        this.lastExpandedFrame.tone,
+        this.lastBudgetDegradedCount,
+      );
+    }
+    return this.render(width);
+  }
+
   private clearWrappedMemo(): void {
     this.wrappedLineMemo.clear();
     this.wrappedMemoWidth = -1;
+    this.wrappedMemoTone = null;
+    this.wrappedMemoTheme = null;
   }
 
   invalidate(): void {
     this.cachedStatsLine = null;
     this.cachedLines = null;
     this.lastBudgetDegradedCount = 0;
+    this.lastExpandedFrame = null;
+    this.lastExpandedOutputWidth = -1;
   }
 
   private renderCommandHeader(
@@ -824,6 +876,7 @@ class ToolCallComponent implements Component {
   ): {
     readonly rows: readonly string[];
     readonly truncated: boolean;
+    readonly wouldTruncateCollapsed: boolean;
     readonly budgetDegraded: boolean;
   } {
     const { theme } = this.opts;
@@ -843,6 +896,11 @@ class ToolCallComponent implements Component {
       innerWidth,
       !this.opts.toolsExpanded,
     );
+    const wouldTruncateCollapsed =
+      this.opts.toolsExpanded &&
+      (innerWidth <= 2
+        ? visibleWidth(command) > Math.max(0, innerWidth - 2)
+        : wrapped.lines.length > COLLAPSED_COMMAND_MAX_ROWS);
     const rows = [...wrapped.lines];
 
     const origin = this.item.origin ? sanitizeAndRedactSingleLine(this.item.origin) : "";
@@ -859,7 +917,7 @@ class ToolCallComponent implements Component {
       }
     }
 
-    return { rows, truncated: wrapped.truncated, budgetDegraded };
+    return { rows, truncated: wrapped.truncated, wouldTruncateCollapsed, budgetDegraded };
   }
 
   private renderNonShellHeader(innerWidth: number): {
@@ -915,16 +973,20 @@ class ToolCallComponent implements Component {
     const safeWidth = Math.max(1, width);
     const innerWidth = toolSurfaceInnerWidth(safeWidth);
     const { theme, copy } = this.opts;
+    const tone = resolveToolSurfaceTone(this.item, this.metrics, this.collapsed.failed);
     const innerRows: string[] = [];
+    let shadedLines: string[] | null = null;
 
     const command = extractCommandText(this.header);
     let commandTruncated = false;
+    let commandWouldTruncateCollapsed = false;
     let budgetDegradedCount = 0;
 
     if (command !== undefined) {
       const cmdHeader = this.renderCommandHeader(command, innerWidth);
       innerRows.push(...cmdHeader.rows);
       commandTruncated = cmdHeader.truncated;
+      commandWouldTruncateCollapsed = cmdHeader.wouldTruncateCollapsed;
       if (cmdHeader.budgetDegraded) budgetDegradedCount += 1;
     } else {
       const nonShell = this.renderNonShellHeader(innerWidth);
@@ -936,6 +998,8 @@ class ToolCallComponent implements Component {
     let hasOutputSection = false;
 
     if (!this.opts.toolsExpanded) {
+      this.lastExpandedFrame = null;
+      this.lastExpandedOutputWidth = -1;
       if (this.wrappedLineMemo.size > 0) {
         this.clearWrappedMemo();
       }
@@ -967,34 +1031,73 @@ class ToolCallComponent implements Component {
 
         if (preview.lines.length > 0) {
           innerRows.push("");
-          const omittedCount = this.collapsed.hiddenLines + preview.droppedVisualLines;
-          if (omittedCount > 0) {
+          const hasOmission = this.collapsed.hiddenLines > 0 || preview.overflow;
+          if (hasOmission) {
+            const toolName = normalizeToolName(this.item.name);
+            const isShellTail =
+              !this.collapsed.failed &&
+              !this.collapsed.diffMode &&
+              !preview.overflow &&
+              (command !== undefined ||
+                toolName === "exec_command" ||
+                toolName === "bash" ||
+                toolName === "shell" ||
+                toolName === "run_command") &&
+              (this.item.status === "running" || this.item.status === "done");
             innerRows.push(
-              formatOmissionLine(omittedCount, this.showExpandHint, copy.locale, innerWidth, theme),
+              formatOmissionLine(
+                isShellTail ? this.collapsed.hiddenLines : null,
+                this.showExpandHint,
+                copy.locale,
+                innerWidth,
+                theme,
+              ),
             );
           }
           innerRows.push(...preview.lines);
+          if (!hasOmission && commandTruncated && this.showExpandHint) {
+            innerRows.push(formatCommandExpandHint(copy.locale, innerWidth, theme));
+          }
           hasOutputSection = true;
+        } else if (commandTruncated && this.showExpandHint) {
+          innerRows.push(formatCommandExpandHint(copy.locale, innerWidth, theme));
         }
       } else if (commandTruncated && this.showExpandHint) {
         innerRows.push(formatCommandExpandHint(copy.locale, innerWidth, theme));
       }
     } else {
+      let expandedHasOutput =
+        (this.collapsed.hiddenLines > 0 && retained.length > 0) ||
+        extractCommandDescription(this.header).length > 0 ||
+        commandWouldTruncateCollapsed;
       if (retained.length === 0) {
         if (this.wrappedLineMemo.size > 0) {
           this.clearWrappedMemo();
         }
+        shadedLines = shadeToolSurfaceBlock(innerRows, safeWidth, tone, theme);
       } else {
         innerRows.push("");
         hasOutputSection = true;
+        const inset = toolSurfaceInset(safeWidth);
+        const padLeft = inset > 0 ? " ".repeat(inset) : "";
+        const shadeInnerRow = (row: string): string =>
+          theme.toolSurface.shadeRow(tone, row.length === 0 ? "" : `${padLeft}${row}`, safeWidth);
+        const outLines = shadeToolSurfaceBlock(innerRows, safeWidth, tone, theme);
         const bodyWidth = innerWidth;
         const head = this.opts.toolCollapseHead;
         const tail = this.opts.toolCollapseTail;
         const total = this.bounded.totalLines;
         const maxExp = Math.max(head + tail + 2, this.opts.maxExpandedToolLines);
         const maxMemoEntries = Math.min(2_048, Math.max(64, maxExp + tail));
-        const prevMemo = this.wrappedMemoWidth === innerWidth ? this.wrappedLineMemo : null;
+        const prevMemo =
+          this.wrappedMemoWidth === safeWidth &&
+          this.wrappedMemoTone === tone &&
+          this.wrappedMemoTheme === theme
+            ? this.wrappedLineMemo
+            : null;
         const nextMemo = new Map<string, readonly string[]>();
+        const plainWrapCounts =
+          !expandedHasOutput && this.collapsed.rows.length > 0 ? new Map<string, number>() : null;
         const cache = this.highlightHost.pool.get(this.item.id);
         const pushWindow = (start: number, end: number): void => {
           const runWin = (budget?: HighlightBudget) =>
@@ -1007,7 +1110,8 @@ class ToolCallComponent implements Component {
             );
           const res = this.palette.colorEnabled ? this.highlightHost.run(runWin) : runWin();
           budgetDegradedCount += res.stats.budgetDegradedCount;
-          for (const styled of res.lines) {
+          for (let lineIdx = 0; lineIdx < res.lines.length; lineIdx += 1) {
+            const styled = res.lines[lineIdx]!;
             let rows = prevMemo?.get(styled);
             let inNext = false;
             if (rows === undefined) {
@@ -1017,13 +1121,14 @@ class ToolCallComponent implements Component {
               } else {
                 const wrapped = wrapTextWithAnsi(styled, bodyWidth);
                 if (wrapped.length === 0) {
-                  rows = [""];
+                  rows = [shadeInnerRow("")];
                 } else {
                   const built = new Array<string>(wrapped.length);
                   for (let i = 0; i < wrapped.length; i += 1) {
                     const row = wrapped[i]!;
-                    built[i] =
+                    const fitted =
                       visibleWidth(row) <= bodyWidth ? row : truncateToWidth(row, bodyWidth, "…");
+                    built[i] = shadeInnerRow(fitted);
                   }
                   rows = built;
                 }
@@ -1032,8 +1137,14 @@ class ToolCallComponent implements Component {
             if (!inNext && nextMemo.size < maxMemoEntries) {
               nextMemo.set(styled, rows);
             }
+            if (plainWrapCounts !== null) {
+              const plain = retained[start + lineIdx];
+              if (plain !== undefined && !plainWrapCounts.has(plain)) {
+                plainWrapCounts.set(plain, rows.length);
+              }
+            }
             for (let i = 0; i < rows.length; i += 1) {
-              innerRows.push(rows[i]!);
+              outLines.push(rows[i]!);
             }
           }
         };
@@ -1043,11 +1154,13 @@ class ToolCallComponent implements Component {
         } else if (this.bounded.droppedMiddle > 0 && retained.length <= maxExp) {
           const splitAt = this.bounded.headCount;
           pushWindow(0, splitAt);
-          innerRows.push(
-            truncateToWidth(
-              theme.dim(copy.toolOutputTruncated(this.bounded.droppedMiddle)),
-              innerWidth,
-              "…",
+          outLines.push(
+            shadeInnerRow(
+              truncateToWidth(
+                theme.dim(copy.toolOutputTruncated(this.bounded.droppedMiddle)),
+                innerWidth,
+                "…",
+              ),
             ),
           );
           pushWindow(splitAt, retained.length);
@@ -1057,15 +1170,63 @@ class ToolCallComponent implements Component {
           const tailStart = retained.length - shownTail;
           const omitted = Math.max(1, total - shownHead - shownTail);
           pushWindow(0, shownHead);
-          innerRows.push(
-            truncateToWidth(theme.dim(copy.toolOutputTruncated(omitted)), innerWidth, "…"),
+          outLines.push(
+            shadeInnerRow(
+              truncateToWidth(theme.dim(copy.toolOutputTruncated(omitted)), innerWidth, "…"),
+            ),
           );
           pushWindow(tailStart, retained.length);
         }
 
-        this.wrappedMemoWidth = innerWidth;
+        if (plainWrapCounts !== null) {
+          const maxCharsPerRow = Math.max(
+            256,
+            innerWidth * (COLLAPSED_PREVIEW_MAX_VISUAL_ROWS + 2),
+          );
+          let visualRows = 0;
+          for (const row of this.collapsed.rows) {
+            if (row.text.length > maxCharsPerRow) {
+              visualRows = COLLAPSED_PREVIEW_MAX_VISUAL_ROWS + 1;
+            } else {
+              const known = plainWrapCounts.get(row.text);
+              if (known !== undefined) {
+                visualRows += known;
+              } else if (visibleWidth(row.text) <= innerWidth) {
+                visualRows += 1;
+              } else {
+                visualRows += Math.max(1, wrapTextWithAnsi(row.text, innerWidth).length);
+              }
+            }
+            if (visualRows > COLLAPSED_PREVIEW_MAX_VISUAL_ROWS) {
+              expandedHasOutput = true;
+              break;
+            }
+          }
+        }
+
+        this.wrappedMemoWidth = safeWidth;
+        this.wrappedMemoTone = tone;
+        this.wrappedMemoTheme = theme;
         this.wrappedLineMemo = nextMemo;
+        shadedLines = outLines;
       }
+
+      this.lastExpandedHasOutput = expandedHasOutput;
+      this.lastExpandedOutputWidth = safeWidth;
+      this.lastExpandedFrame = {
+        width: safeWidth,
+        shadedBody: shadedLines,
+        hasOutputSection,
+        tone,
+      };
+      return this.finalizeExpandedRender(
+        shadedLines,
+        hasOutputSection,
+        safeWidth,
+        innerWidth,
+        tone,
+        budgetDegradedCount,
+      );
     }
 
     const statsRow = this.renderStatsLine(safeWidth);
@@ -1079,30 +1240,64 @@ class ToolCallComponent implements Component {
         : fallbackStatus.length > 0
           ? truncateToWidth(fallbackStatus, innerWidth, "…")
           : "";
-    const collapseHint =
-      this.opts.toolsExpanded && this.showCollapseHint
-        ? theme.dim(copy.toolOutputCollapseHint)
-        : "";
-
-    if (footerRow.length > 0 && collapseHint.length > 0) {
-      if (hasOutputSection) innerRows.push("");
-      const combined = `${footerRow}${theme.dim(" · ")}${collapseHint}`;
-      if (visibleWidth(combined) <= innerWidth) {
-        innerRows.push(combined);
-      } else {
-        innerRows.push(truncateToWidth(collapseHint, innerWidth, "…"));
-        innerRows.push(footerRow);
-      }
-    } else if (footerRow.length > 0) {
+    if (footerRow.length > 0) {
       if (hasOutputSection) innerRows.push("");
       innerRows.push(footerRow);
-    } else if (collapseHint.length > 0) {
-      if (hasOutputSection) innerRows.push("");
-      innerRows.push(truncateToWidth(collapseHint, innerWidth, "…"));
     }
 
-    const tone = resolveToolSurfaceTone(this.item, this.metrics, this.collapsed.failed);
     const lines = shadeToolSurfaceBlock(innerRows, safeWidth, tone, theme);
+    if (this.trailingGap) {
+      lines.push("");
+    }
+    this.lastBudgetDegradedCount = budgetDegradedCount;
+    this.cachedLines = budgetDegradedCount > 0 ? null : lines;
+    return lines;
+  }
+
+  private finalizeExpandedRender(
+    shadedBody: readonly string[],
+    hasOutputSection: boolean,
+    safeWidth: number,
+    innerWidth: number,
+    tone: ToolSurfaceTone,
+    budgetDegradedCount: number,
+  ): readonly string[] {
+    const { theme, copy } = this.opts;
+    const statsRow = this.renderStatsLine(safeWidth);
+    const fallbackStatus =
+      statsRow.length === 0
+        ? formatFallbackToolStatus(this.item.status, this.collapsed.failed, copy, theme)
+        : "";
+    const footerRow =
+      statsRow.length > 0
+        ? statsRow
+        : fallbackStatus.length > 0
+          ? truncateToWidth(fallbackStatus, innerWidth, "…")
+          : "";
+    const collapseHint = this.showCollapseHint ? theme.dim(copy.toolOutputCollapseHint) : "";
+
+    const footerTarget: string[] = [];
+    if (footerRow.length > 0 && collapseHint.length > 0) {
+      if (hasOutputSection) footerTarget.push("");
+      const combined = `${footerRow}${theme.dim(" · ")}${collapseHint}`;
+      if (visibleWidth(combined) <= innerWidth) {
+        footerTarget.push(combined);
+      } else {
+        footerTarget.push(truncateToWidth(collapseHint, innerWidth, "…"));
+        footerTarget.push(footerRow);
+      }
+    } else if (footerRow.length > 0) {
+      if (hasOutputSection) footerTarget.push("");
+      footerTarget.push(footerRow);
+    } else if (collapseHint.length > 0) {
+      if (hasOutputSection) footerTarget.push("");
+      footerTarget.push(truncateToWidth(collapseHint, innerWidth, "…"));
+    }
+
+    const lines =
+      footerTarget.length > 0
+        ? [...shadedBody, ...shadeToolSurfaceBlock(footerTarget, safeWidth, tone, theme)]
+        : shadedBody.slice();
     if (this.trailingGap) {
       lines.push("");
     }
@@ -1270,6 +1465,9 @@ export class TranscriptView extends Container implements StickyPromptSource {
   private renderNodes: RenderedTranscriptNode[] = [];
   private expandHintsDirty = true;
   private lastExpandHintWidth = -1;
+  private collapseHintsDirty = true;
+  private lastCollapseHintWidth = -1;
+  private tailPrevExpandedOutput: boolean | null = null;
   private version = 0;
   private tailDirty = false;
   private snapshot: TranscriptRenderSnapshot | null = null;
@@ -1297,6 +1495,10 @@ export class TranscriptView extends Container implements StickyPromptSource {
   }
 
   private markAllDirty(): void {
+    if (this.tailPrevExpandedOutput !== null) {
+      this.collapseHintsDirty = true;
+      this.tailPrevExpandedOutput = null;
+    }
     this.version += 1;
     this.tailDirty = false;
   }
@@ -1307,9 +1509,14 @@ export class TranscriptView extends Container implements StickyPromptSource {
       (this.snapshot.version === this.version || this.tailDirty) &&
       this.children.length === this.snapshot.index.blocks.length &&
       this.children.length > 0 &&
-      !this.expandHintsDirty;
+      !this.expandHintsDirty &&
+      !this.collapseHintsDirty;
     this.version += 1;
     this.tailDirty = canKeepTailOnly;
+    if (!canKeepTailOnly && this.tailPrevExpandedOutput !== null) {
+      this.collapseHintsDirty = true;
+      this.tailPrevExpandedOutput = null;
+    }
   }
 
   override addChild(component: Component): void {
@@ -1413,8 +1620,18 @@ export class TranscriptView extends Container implements StickyPromptSource {
     const prevToolVersion = prev.kind === "tool" ? prev.component.getVersion() : -1;
     const prevToolClass = prev.kind === "tool" ? prev.component.getReadOnlyClassification() : null;
     const prevToolExpandable = prev.kind === "tool" ? prev.component.hasExpandableDetail() : false;
-    const prevToolExpandedOut = prev.kind === "tool" ? prev.component.hasExpandedOutput() : false;
-    const prevToolHeaderKey = prev.kind === "tool" ? prev.component.getExpandHintHeaderKey() : "";
+    const prevTailExpandedOutput =
+      prev.kind === "tool" &&
+      this.opts.toolsExpanded &&
+      this.lastCollapseHintWidth > 0 &&
+      this.children[this.children.length - 1] === prev.component
+        ? prev.component.getRenderedExpandedOutput(this.lastCollapseHintWidth)
+        : undefined;
+    const checkExpandHint = !this.opts.toolsExpanded && this.lastExpandHintWidth > 0;
+    const prevToolExpandHint =
+      prev.kind === "tool" && checkExpandHint
+        ? prev.component.willRenderExpandHint(this.lastExpandHintWidth)
+        : false;
 
     const changed = this.reconcileEntry(item);
     const next = this.entries.get(item.id);
@@ -1442,22 +1659,31 @@ export class TranscriptView extends Container implements StickyPromptSource {
       if (next.component.getVersion() === prevToolVersion) return;
       const nowClass = next.component.getReadOnlyClassification();
       const nowExpandable = next.component.hasExpandableDetail();
-      const nowExpandedOut = next.component.hasExpandedOutput();
-      if (
-        prevToolClass === null &&
-        nowClass === null &&
-        prevToolExpandable === nowExpandable &&
-        prevToolExpandedOut === nowExpandedOut
-      ) {
-        const headerChanged = next.component.getExpandHintHeaderKey() !== prevToolHeaderKey;
-        if (!this.opts.toolsExpanded && headerChanged) {
+      if (prevToolClass === null && nowClass === null && prevToolExpandable === nowExpandable) {
+        if (
+          checkExpandHint &&
+          next.component.willRenderExpandHint(this.lastExpandHintWidth) !== prevToolExpandHint
+        ) {
           this.expandHintsDirty = true;
           this.markAllDirty();
           return;
         }
         if (this.children[this.children.length - 1] === next.component) {
+          if (this.opts.toolsExpanded) {
+            if (this.tailPrevExpandedOutput === null && prevTailExpandedOutput !== undefined) {
+              this.tailPrevExpandedOutput = prevTailExpandedOutput;
+            }
+            if (this.tailPrevExpandedOutput === null) {
+              this.collapseHintsDirty = true;
+              this.markAllDirty();
+              return;
+            }
+          }
           this.markTailDirty();
         } else {
+          if (this.opts.toolsExpanded) {
+            this.collapseHintsDirty = true;
+          }
           this.markAllDirty();
         }
         return;
@@ -1617,10 +1843,17 @@ export class TranscriptView extends Container implements StickyPromptSource {
     let changedCount = 0;
     let singleChanged: ToolCallComponent | null = null;
     let structureChanged = false;
+    let expandHintsChanged = false;
+    const checkExpandHint =
+      !this.opts.toolsExpanded &&
+      this.lastExpandHintWidth > 0 &&
+      this.lastExpandHintWidth === width;
     for (const tool of [...this.liveTools]) {
       const prevClass = tool.getReadOnlyClassification();
       const prevExpandable = tool.hasExpandableDetail(width);
-      const prevHeaderKey = tool.getExpandHintHeaderKey();
+      const prevExpandHint = checkExpandHint
+        ? tool.willRenderExpandHint(this.lastExpandHintWidth)
+        : false;
       const changed = tool.refreshLive(width);
       if (!tool.isLive()) this.liveTools.delete(tool);
       if (!changed) continue;
@@ -1628,10 +1861,14 @@ export class TranscriptView extends Container implements StickyPromptSource {
       singleChanged = tool;
       if (
         prevClass !== tool.getReadOnlyClassification() ||
-        prevExpandable !== tool.hasExpandableDetail(width) ||
-        (!this.opts.toolsExpanded && prevHeaderKey !== tool.getExpandHintHeaderKey())
+        prevExpandable !== tool.hasExpandableDetail(width)
       ) {
         structureChanged = true;
+      } else if (
+        checkExpandHint &&
+        prevExpandHint !== tool.willRenderExpandHint(this.lastExpandHintWidth)
+      ) {
+        expandHintsChanged = true;
       }
     }
     if (this.liveTools.size === 0) {
@@ -1640,6 +1877,9 @@ export class TranscriptView extends Container implements StickyPromptSource {
     if (changedCount === 0) return;
     if (structureChanged) {
       this.syncChildren();
+    } else if (expandHintsChanged) {
+      this.expandHintsDirty = true;
+      this.markAllDirty();
     } else if (
       changedCount === 1 &&
       singleChanged !== null &&
@@ -1653,6 +1893,7 @@ export class TranscriptView extends Container implements StickyPromptSource {
 
   override invalidate(): void {
     this.expandHintsDirty = true;
+    this.collapseHintsDirty = true;
     this.markAllDirty();
     super.invalidate();
   }
@@ -1715,8 +1956,12 @@ export class TranscriptView extends Container implements StickyPromptSource {
     this.refreshLiveTools(safeWidth);
     const hintsNeedSync =
       !this.opts.toolsExpanded && (this.expandHintsDirty || this.lastExpandHintWidth !== safeWidth);
+    const collapseHintsNeedSync =
+      this.opts.toolsExpanded &&
+      (this.collapseHintsDirty || this.lastCollapseHintWidth !== safeWidth);
     const matchesCurrent =
       !hintsNeedSync &&
+      !collapseHintsNeedSync &&
       this.snapshot !== null &&
       this.snapshot.width === safeWidth &&
       this.snapshot.version === this.version;
@@ -1747,6 +1992,10 @@ export class TranscriptView extends Container implements StickyPromptSource {
       this.lastExpandHintWidth = safeWidth;
       this.tailDirty = false;
     }
+    if (collapseHintsNeedSync) {
+      this.tailDirty = false;
+      this.tailPrevExpandedOutput = null;
+    }
 
     this.resetBudgetRetryState();
     try {
@@ -1761,7 +2010,12 @@ export class TranscriptView extends Container implements StickyPromptSource {
         this.tailDirty = false;
       } else {
         this.tailDirty = false;
-        this.snapshot = this.buildFullSnapshot(safeWidth, forRender);
+        this.tailPrevExpandedOutput = null;
+        this.snapshot = this.buildFullSnapshot(safeWidth, forRender, collapseHintsNeedSync);
+        if (collapseHintsNeedSync) {
+          this.collapseHintsDirty = false;
+          this.lastCollapseHintWidth = safeWidth;
+        }
       }
       if (forRender) {
         this.scheduleBudgetRetry(this.snapshot);
@@ -1867,6 +2121,23 @@ export class TranscriptView extends Container implements StickyPromptSource {
     const tailLines = lastChild.render(width);
     const tailDegradedCount =
       lastChild instanceof ToolCallComponent ? lastChild.getBudgetDegradedCount() : 0;
+    const prevTailExpanded = this.tailPrevExpandedOutput;
+    this.tailPrevExpandedOutput = null;
+    if (
+      this.opts.toolsExpanded &&
+      prevTailExpanded !== null &&
+      lastChild instanceof ToolCallComponent &&
+      lastChild.getRenderedExpandedOutput(width) !== prevTailExpanded
+    ) {
+      const rebuilt = this.buildFullSnapshot(width, renderedOnce, true, {
+        childIdx: lastIdx,
+        lines: tailLines,
+        degradedCount: tailDegradedCount,
+      });
+      this.collapseHintsDirty = false;
+      this.lastCollapseHintWidth = width;
+      return rebuilt;
+    }
     if (tailDegradedCount > 0) {
       degradedChildIndices.push(lastIdx);
       budgetDegradedCount += tailDegradedCount;
@@ -1938,7 +2209,34 @@ export class TranscriptView extends Container implements StickyPromptSource {
     };
   }
 
-  private buildFullSnapshot(width: number, renderedOnce: boolean): TranscriptRenderSnapshot {
+  private buildFullSnapshot(
+    width: number,
+    renderedOnce: boolean,
+    reconcileCollapseHints = false,
+    preRenderedTail?: {
+      readonly childIdx: number;
+      readonly lines: readonly string[];
+      readonly degradedCount: number;
+    },
+  ): TranscriptRenderSnapshot {
+    const parts = new Array<readonly string[]>(this.children.length);
+    const degradedCounts = new Array<number>(this.children.length);
+    for (let childIdx = 0; childIdx < this.children.length; childIdx += 1) {
+      if (preRenderedTail !== undefined && childIdx === preRenderedTail.childIdx) {
+        parts[childIdx] = preRenderedTail.lines;
+        degradedCounts[childIdx] = preRenderedTail.degradedCount;
+        continue;
+      }
+      const child = this.children[childIdx]!;
+      parts[childIdx] = child.render(width);
+      degradedCounts[childIdx] =
+        child instanceof ToolCallComponent ? child.getBudgetDegradedCount() : 0;
+    }
+
+    if (reconcileCollapseHints) {
+      this.syncCollapseHints(width, parts, degradedCounts);
+    }
+
     const lines: string[] = [];
     const blocks: StickyPromptBlock[] = [];
     const prompts: StickyPromptRecord[] = [];
@@ -1953,9 +2251,8 @@ export class TranscriptView extends Container implements StickyPromptSource {
 
     for (let childIdx = 0; childIdx < this.children.length; childIdx += 1) {
       const child = this.children[childIdx]!;
-      const part = child.render(width);
-      const childDegradedCount =
-        child instanceof ToolCallComponent ? child.getBudgetDegradedCount() : 0;
+      const part = parts[childIdx]!;
+      const childDegradedCount = degradedCounts[childIdx]!;
       if (childDegradedCount > 0) {
         degradedChildIndices.push(childIdx);
         budgetDegradedCount += childDegradedCount;
@@ -2101,6 +2398,67 @@ export class TranscriptView extends Container implements StickyPromptSource {
     }
   }
 
+  private syncCollapseHints(
+    width: number,
+    parts: (readonly string[])[],
+    degradedCounts: number[],
+  ): void {
+    const collapsibleGroupIndices = new Set<number>();
+    let runStart = -1;
+    let runOriginKey = "";
+    const flushExpandedGroup = (end: number): void => {
+      if (runStart !== -1 && end - runStart >= 2) {
+        for (let k = runStart; k < end; k += 1) collapsibleGroupIndices.add(k);
+      }
+      runStart = -1;
+      runOriginKey = "";
+    };
+    for (let i = 0; i < this.renderNodes.length; i += 1) {
+      const node = this.renderNodes[i]!;
+      if (node.kind === "tool") {
+        const classification = node.component.getReadOnlyClassification();
+        if (classification !== null) {
+          const originKey = node.component.getOriginGroupKey();
+          if (runStart !== -1 && runOriginKey !== originKey) {
+            flushExpandedGroup(i);
+          }
+          if (runStart === -1) {
+            runStart = i;
+            runOriginKey = originKey;
+          }
+          continue;
+        }
+      }
+      flushExpandedGroup(i);
+    }
+    flushExpandedGroup(this.renderNodes.length);
+
+    let collapseHintShownInRun = false;
+    for (let i = this.renderNodes.length - 1; i >= 0; i -= 1) {
+      const node = this.renderNodes[i]!;
+      if (node.kind === "tool") {
+        node.component.setShowExpandHint(false);
+        const desired =
+          !collapseHintShownInRun &&
+          (collapsibleGroupIndices.has(i) || node.component.hasExpandedOutput(width));
+        if (desired) {
+          collapseHintShownInRun = true;
+        }
+        const updated = node.component.reapplyCollapseHint(desired, width);
+        if (updated !== null) {
+          const childIdx =
+            this.children[i + 1] === node.component ? i + 1 : this.children.indexOf(node.component);
+          if (childIdx >= 0) {
+            parts[childIdx] = updated;
+            degradedCounts[childIdx] = node.component.getBudgetDegradedCount();
+          }
+        }
+      } else {
+        collapseHintShownInRun = false;
+      }
+    }
+  }
+
   private hasConversation(): boolean {
     for (const entry of this.entries.values()) {
       if (entry.kind === "user" || entry.kind === "assistant" || entry.kind === "tool") {
@@ -2208,56 +2566,15 @@ export class TranscriptView extends Container implements StickyPromptSource {
         }
       }
       this.expandHintsDirty = true;
+      this.collapseHintsDirty = false;
     } else {
-      this.expandHintsDirty = false;
-      const collapsibleGroupIndices = new Set<number>();
-      let runStart = -1;
-      let runOriginKey = "";
-      const flushExpandedGroup = (end: number): void => {
-        if (runStart !== -1 && end - runStart >= 2) {
-          for (let k = runStart; k < end; k += 1) collapsibleGroupIndices.add(k);
-        }
-        runStart = -1;
-        runOriginKey = "";
-      };
-      for (let i = 0; i < renderNodes.length; i += 1) {
-        const node = renderNodes[i]!;
-        if (node.kind === "tool") {
-          const classification = node.component.getReadOnlyClassification();
-          if (classification !== null) {
-            const originKey = node.component.getOriginGroupKey();
-            if (runStart !== -1 && runOriginKey !== originKey) {
-              flushExpandedGroup(i);
-            }
-            if (runStart === -1) {
-              runStart = i;
-              runOriginKey = originKey;
-            }
-            continue;
-          }
-        }
-        flushExpandedGroup(i);
-      }
-      flushExpandedGroup(renderNodes.length);
-
-      let collapseHintShownInRun = false;
-      for (let i = renderNodes.length - 1; i >= 0; i -= 1) {
-        const node = renderNodes[i]!;
+      for (const node of renderNodes) {
         if (node.kind === "tool") {
           node.component.setShowExpandHint(false);
-          if (
-            !collapseHintShownInRun &&
-            (node.component.hasExpandedOutput() || collapsibleGroupIndices.has(i))
-          ) {
-            node.component.setShowCollapseHint(true);
-            collapseHintShownInRun = true;
-          } else {
-            node.component.setShowCollapseHint(false);
-          }
-        } else {
-          collapseHintShownInRun = false;
         }
       }
+      this.expandHintsDirty = false;
+      this.collapseHintsDirty = true;
     }
 
     const nextChildren: Component[] = [this.bannerComponent];

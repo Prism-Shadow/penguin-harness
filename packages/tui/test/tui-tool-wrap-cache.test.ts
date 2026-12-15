@@ -254,4 +254,96 @@ describe("ToolCallComponent expanded wrapped-line incremental memo", () => {
     view.render(80);
     expect(wrapCalls).toHaveLength(4);
   });
+
+  it("caches shaded expanded rows without re-shading unchanged rows and invalidates on tone, width, and collapse changes", () => {
+    vi.spyOn(performance, "now").mockReturnValue(1_000);
+    const mkLines = (n: number): string =>
+      Array.from({ length: n }, (_, i) => `{"seq":${i + 1},"msg":"row-${i + 1}"}`).join("\n");
+
+    for (const color of [true, false]) {
+      const theme = createScreenTheme(color, {
+        colorDepth: color ? "truecolor" : "none",
+        appearance: "dark",
+      });
+      const shadeSpy = vi.spyOn(theme.toolSurface, "shadeRow");
+      const view = new TranscriptView(null, {
+        theme,
+        copy: getScreenCopy("en"),
+        toolsExpanded: true,
+        thinkingVisible: false,
+        toolCollapseHead: 2,
+        toolCollapseTail: 2,
+        maxExpandedToolLines: 8,
+        maxStoredToolLines: 20,
+      });
+
+      const item1: TranscriptItem = {
+        id: `t-shade-${color ? "c" : "p"}`,
+        kind: "tool",
+        name: "exec_command",
+        summary: "$ stream-shade",
+        status: "running",
+        output: mkLines(8),
+      };
+      view.setItems([item1]);
+      view.render(80);
+
+      // Append 1 row (triggers head/tail elision): only newly visible row-9 is shaded among output rows.
+      shadeSpy.mockClear();
+      const item2: TranscriptItem = { ...item1, output: mkLines(9) };
+      view.upsertItem(item2);
+      const appended = view.render(80);
+      const shadedOutputs = shadeSpy.mock.calls
+        .map(([, line]) => stripTerminalSequences(line))
+        .filter((line) => line.includes("row-"));
+      expect(shadedOutputs).toHaveLength(1);
+      expect(shadedOutputs[0]).toContain("row-9");
+
+      const freshAppended = makeView(color, {
+        toolCollapseHead: 2,
+        toolCollapseTail: 2,
+        maxExpandedToolLines: 8,
+        maxStoredToolLines: 20,
+      });
+      freshAppended.setItems([item2]);
+      expect(appended).toEqual(freshAppended.render(80));
+
+      // Tone change (running/pending -> done/ok) invalidates shaded memo and matches a fresh render.
+      shadeSpy.mockClear();
+      const itemDone: TranscriptItem = { ...item2, status: "done" };
+      view.upsertItem(itemDone);
+      const doneLines = view.render(80);
+      expect(
+        shadeSpy.mock.calls.filter(([, line]) => stripTerminalSequences(line).includes("row-")),
+      ).toHaveLength(8);
+      const freshDone = makeView(color, {
+        toolCollapseHead: 2,
+        toolCollapseTail: 2,
+        maxExpandedToolLines: 8,
+        maxStoredToolLines: 20,
+      });
+      freshDone.setItems([itemDone]);
+      expect(doneLines).toEqual(freshDone.render(80));
+      if (color) expect(appended).not.toEqual(doneLines);
+
+      // Width change invalidates shaded memo.
+      shadeSpy.mockClear();
+      const resized = view.render(60);
+      expect(
+        shadeSpy.mock.calls.filter(([, line]) => stripTerminalSequences(line).includes("row-")),
+      ).toHaveLength(8);
+      expect(resized).toEqual(freshDone.render(60));
+
+      // Ctrl+O collapse clears memo and re-expanding re-shades cleanly.
+      view.updateRenderOptions({ toolsExpanded: false });
+      view.render(60);
+      shadeSpy.mockClear();
+      view.updateRenderOptions({ toolsExpanded: true });
+      const reExpanded = view.render(60);
+      expect(
+        shadeSpy.mock.calls.filter(([, line]) => stripTerminalSequences(line).includes("row-")),
+      ).toHaveLength(8);
+      expect(reExpanded).toEqual(resized);
+    }
+  });
 });
