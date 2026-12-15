@@ -55,6 +55,8 @@ export interface UsageSnapshot {
   hasUsage: boolean;
   /** True once any main-session `token_usage` has been observed since reset. */
   hasMainUsage?: true;
+  /** True once any non-compaction main-session `token_usage` has reported context occupancy since reset. */
+  hasMainContext?: true;
   /** Latest normal main-session request cache hit percentage (`0..100`), omitted when unknown. */
   cacheHitPercent?: number;
   /** Main-session decode speed and TTFT snapshot, omitted when unavailable. */
@@ -114,6 +116,7 @@ export class UsageTracker {
   private taskTokens = 0;
   private hasUsage = false;
   private hasMainUsage = false;
+  private hasMainContext = false;
   private cacheHitPercent: number | undefined;
   private compactionActive = false;
   private compactionTokens = 0;
@@ -168,6 +171,7 @@ export class UsageTracker {
     this.taskTokens += p.request.total;
     addTokenCounts(this.taskBuckets, p.request);
     this.contextNow = p.request.total;
+    this.hasMainContext = true;
     this.contextStale = false;
     this.hasUsage = true;
     const promptInput = p.request.cache_read + p.request.cache_write;
@@ -292,6 +296,7 @@ export class UsageTracker {
     this.subagentTotal = 0;
     this.sessionElapsedMs = 0;
     this.hasMainUsage = false;
+    this.hasMainContext = false;
     this.cacheHitPercent = undefined;
     this.sessionBuckets = emptyBuckets();
     this.resetTaskCounters();
@@ -300,7 +305,7 @@ export class UsageTracker {
   /** Returns a read-only snapshot of the current cumulative and in-flight usage. */
   snapshot(speed?: SpeedSnapshot): UsageSnapshot {
     const contextPercent =
-      this.contextWindow === undefined
+      this.contextWindow === undefined || !this.hasMainContext
         ? undefined
         : Math.round((this.contextNow / this.contextWindow) * 100);
     return {
@@ -317,6 +322,7 @@ export class UsageTracker {
       sessionElapsedMs: this.sessionElapsedMs,
       hasUsage: this.hasUsage,
       ...(this.hasMainUsage ? { hasMainUsage: true as const } : {}),
+      ...(this.hasMainContext ? { hasMainContext: true as const } : {}),
       ...(this.cacheHitPercent !== undefined ? { cacheHitPercent: this.cacheHitPercent } : {}),
       ...(speed !== undefined ? { speed } : {}),
     };

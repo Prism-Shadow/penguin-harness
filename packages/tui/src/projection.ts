@@ -490,13 +490,14 @@ export function projectUsage(usage: UsageSnapshot): UsageSummary | undefined {
     sessionBuckets.cacheRead > 0 ||
     sessionBuckets.cacheWrite > 0 ||
     sessionBuckets.output > 0;
-  const hasContext = usage.contextNow > 0 || usage.hasUsage;
+  const hasMainContext = usage.hasMainContext === true || usage.contextNow > 0;
 
   if (
     !usage.hasUsage &&
     !hasMain &&
+    !hasMainContext &&
     speed === undefined &&
-    !usage.contextStale &&
+    !(hasMainContext && usage.contextStale) &&
     usage.cacheHitPercent === undefined &&
     usage.totalTokens === 0 &&
     usage.contextNow === 0 &&
@@ -511,12 +512,12 @@ export function projectUsage(usage: UsageSnapshot): UsageSummary | undefined {
   const outputTokens = sessionBuckets.output;
 
   return {
-    ...(usage.contextNow > 0 || usage.hasUsage ? { contextTokens: usage.contextNow } : {}),
+    ...(hasMainContext ? { contextTokens: usage.contextNow } : {}),
     ...(usage.contextWindow !== undefined ? { contextWindow: usage.contextWindow } : {}),
-    ...(hasContext && usage.contextPercent !== undefined
+    ...(hasMainContext && usage.contextPercent !== undefined
       ? { contextPercent: usage.contextPercent }
       : {}),
-    ...(usage.contextStale ? { contextStale: true } : {}),
+    ...(hasMainContext && usage.contextStale ? { contextStale: true } : {}),
     ...(usage.totalTokens > 0 || usage.hasUsage ? { totalTokens: usage.totalTokens } : {}),
     ...(hasMain ? { inputTokens, outputTokens, cacheRead, cacheWrite } : {}),
     ...(usage.cacheHitPercent !== undefined ? { cacheHitPercent: usage.cacheHitPercent } : {}),
