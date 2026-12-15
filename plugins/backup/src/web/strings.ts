@@ -118,7 +118,7 @@ const zh = {
       at: "时刻",
       keep: "保留份数",
       keepInfo:
-        "每次自动备份之后，只删除这个文件夹里本安装的较早备份（按文件名与备份记录的来源判断，手动存到这里的也算），其他文件都不受影响。",
+        "只计本安装的自动备份：每次自动备份之后，删除这个文件夹里本安装较早的自动备份（按文件名与备份记录的来源判断）。手动存到这里的备份不计入、也不会删除，其他文件都不受影响。",
       keepInvalid: "1 到 100 之间的整数",
       secrets: "包含密钥",
       secretsInfo:
@@ -138,6 +138,8 @@ const zh = {
       failed: (reason: string): string => `最近一次自动备份失败：${reason}`,
       failedInRow: (n: number, reason: string): string => `最近 ${n} 次自动备份都失败了：${reason}`,
       cancelled: "最近一次自动备份被取消，没有留下文件。",
+      /** The system notification after three failures in a row. */
+      notifyTitle: "自动备份连续失败",
       reasons: {
         folder_missing: "找不到文件夹，移动硬盘可能没有接上，或者网盘没有挂载。",
         no_space: "文件夹所在的磁盘空间不足。",
@@ -387,7 +389,7 @@ const en: typeof zh = {
       at: "Time",
       keep: "Backups to keep",
       keepInfo:
-        "After each automatic backup, only this install's older backups in the folder are deleted — told by their name and the install each says it came from, those saved there by hand included. Nothing else in the folder is touched.",
+        "Only this install's automatic backups count: after each one, this install's older automatic backups in the folder are deleted, told by their name and what each says it came from. Backups saved there by hand are neither counted nor deleted, and nothing else in the folder is touched.",
       keepInvalid: "A whole number, 1–100",
       secrets: "Include secrets",
       secretsInfo:
@@ -408,6 +410,7 @@ const en: typeof zh = {
       failedInRow: (n: number, reason: string): string =>
         `The last ${n} automatic backups failed. ${reason}`,
       cancelled: "The last automatic backup was cancelled; no file was left.",
+      notifyTitle: "Automatic backups are failing",
       reasons: {
         folder_missing:
           "The folder is not there: a removable drive may not be connected, or a network folder not mounted.",
