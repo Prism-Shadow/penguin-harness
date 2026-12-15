@@ -18,6 +18,7 @@ Usage and cost now tell text apart from images, video, audio and billed tool cal
 - **Models page.** Cards show the text prices; a bucket whose text price is 0 while a modality has one shows that price with a short tag, and hovering the prices lists every modality price. The model dialog edits them under **Price by modality**, which opens on its own when the row has any.
 - **Live estimates.** The toolbar cost chip and the per-Task footer price the split the same way the server does.
 - **MMSP 0.6.0 clients.** MMSP's new `dashscope-video` client (DashScope video synthesis) gets its protocol path, and a model on it is offered for video generation only.
+- **MMSP 0.6.1.** The Harness requires MMSP 0.6.1. Its `mmsp` client reads the per-bucket numbers a server still on MMSP 0.5 (Penguin Go) sends as text Tokens itself, in events and in error envelopes alike, so the Harness no longer reads them.
 
 ## Compatibility
 
