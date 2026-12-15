@@ -192,8 +192,7 @@ export function createBackupPageStore(
         try {
           set({ schedule: await api.getBackupSchedule() });
         } catch (err) {
-          // A server without automatic backups (an older plugin) has no section to show.
-          if (!(err instanceof ApiError && err.status === 404)) fail(err);
+          fail(err);
         }
       },
 
