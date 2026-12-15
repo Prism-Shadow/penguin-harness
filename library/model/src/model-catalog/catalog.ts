@@ -2259,8 +2259,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // too, so theirs is not recorded, and the cost center prices their peak hours 25% above what
   // the gateway bills. The two dated V4.1 Flash rows follow the same schedule: deepseek-v4.1-
   // flash-1017 with 25% off both tiers, declared in `discount`, and deepseek-v4.1-flash-1214 at
-  // the list price (re-read 2026-12-14). The rest of the group carries neither, so list price
-  // and billed rate coincide.
+  // the list price, as does deepseek-flash-latest, the alias for it (re-read 2026-12-14). The
+  // rest of the group carries neither, so list price and billed rate coincide.
   //
   // A running promotion usually also shows in a model's `description`, which opens with a
   // bracketed 限时 ("limited-time") tag. The tag is neither exhaustive nor authoritative on the
@@ -2349,6 +2349,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // thinking level and replays the reasoning as DeepSeek takes it.
     modelId: "deepseek-v4.1-flash-1214",
     displayName: "DeepSeek V4.1 Flash 1214",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "deepseek-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // The gateway's alias for DeepSeek's newest Flash, DeepSeek-V4.1-Flash-1214 as of 2026-12-14
+    // by its catalog description: priced, scheduled and served exactly as the row above, and a
+    // live call that day reported the same upstream model, deepseek-flash. The row follows the
+    // alias, so it moves with DeepSeek's next Flash release.
+    modelId: "deepseek-flash-latest",
+    displayName: "DeepSeek Flash Latest",
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(0.04, 2, 8),
