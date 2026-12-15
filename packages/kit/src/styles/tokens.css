@@ -1,8 +1,10 @@
 /*
  * PenguinHarness design tokens (see packages/kit/DESIGN.md: "shadcn/ui craft, our brand").
  *
- * Neutrals are shadcn/ui's neutral scale at chroma 0: a white canvas in light, 0.145 / 0.205 /
- * 0.269 in dark. The brand color (emperor gold) belongs to the logo and, at most, one primary
+ * Neutrals are achromatic (chroma 0). The planes follow Microsoft Fluent 2 (DESIGN.md §Elevation):
+ * light is a white sheet on grey chrome (0.97 / 1.0), lifted by shadow; dark lightens each plane
+ * up (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281) and doubles the shadow
+ * opacity. The brand color (emperor gold) belongs to the logo and, at most, one primary
  * call to action per view; it is never a rule, stripe, marker or outline. Primary is flat ink.
  *
  * Names follow shadcn/ui exactly, so every shadcn-trained agent reaches for the right one.
@@ -13,11 +15,11 @@
 
 /*
  * Radius and elevation are emitted on :root whether or not a utility uses them (`static`), so
- * hand-written CSS and inline styles can read var(--radius-lg) or var(--shadow-md); Tailwind
+ * hand-written CSS and inline styles can read var(--radius-lg) or var(--shadow-16); Tailwind
  * otherwise drops theme variables that no class references. `inline` keeps the utilities
  * reading --radius where they are used. The radius scale is shadcn/ui's (with --radius 0.625rem:
- * sm 6, md 8, lg 10, xl 14, 2xl 18, 4xl 26); the shadows are Tailwind's defaults, untinted, in
- * both modes by default. Floating surfaces add a 1px foreground/10 ring of their own (DESIGN.md §Elevation).
+ * sm 6, md 8, lg 10, xl 14, 2xl 18, 4xl 26). Elevation is Microsoft Fluent 2's (DESIGN.md
+ * §Elevation), see the shadow block below.
  */
 @theme inline static {
   --radius-xs: calc(var(--radius) * 0.4);
@@ -30,14 +32,44 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Resolve shadows on the themed root so utilities follow the active pack. */
+/*
+ * Elevation: Fluent 2's shadow ramp (@fluentui/tokens createShadowTokens). Each step is a key
+ * shadow (sharp, directional: y offset half the blur) over an ambient one (a soft halo on all four
+ * sides, 2px on the low ramp, 8px on the high). The name is the key blur. Only the two colours
+ * change by mode: --shadow-ambient and --shadow-key below, doubled in dark. Tailwind inlines a
+ * shadow's value into its utility, so the colours stay var() references and resolve on the
+ * element (a nested .dark subtree gets dark shadows).
+ *
+ *   shadow-2   a control's thumb or pill (segmented, tabs, switch)
+ *   shadow-4   an interactive card, the composer card; shadow-8 on hover
+ *   shadow-8   tooltip, toast
+ *   shadow-16  menu, popover, select and combobox list, hover card, a dragged item
+ *   shadow-28  docked sheet or drawer (light)
+ *   shadow-64  dialog, alert dialog, command palette, sheet or drawer in dark
+ *   shadow-sheet  the main pane: shadow-2's geometry on Fluent's Lighter colours (-soft)
+ *
+ * Steps 4, 16, 28 and 64 read an optional whole-shadow override (--pk-shadow-N) first, so a theme
+ * pack with its own shadow character (doodle's offset drops) can replace them; theme-pack.css sets
+ * those from the pack's --ui-shadow-raised/-overlay/-drawer/-modal. Tailwind's own names alias
+ * the ramp so existing recipes land on Fluent levels; new code names the step.
+ */
 @theme static {
-  --shadow-2xs: 0 1px rgb(0 0 0 / 0.05);
-  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-2: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
+  --shadow-4: var(--pk-shadow-4, 0 0 2px var(--shadow-ambient), 0 2px 4px var(--shadow-key));
+  --shadow-8: 0 0 2px var(--shadow-ambient), 0 4px 8px var(--shadow-key);
+  --shadow-16: var(--pk-shadow-16, 0 0 2px var(--shadow-ambient), 0 8px 16px var(--shadow-key));
+  --shadow-28: var(--pk-shadow-28, 0 0 8px var(--shadow-ambient), 0 14px 28px var(--shadow-key));
+  --shadow-64: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
+  --shadow-sheet: 0 0 2px var(--shadow-ambient-soft), 0 1px 2px var(--shadow-key-soft);
+  /* Tailwind's names, kept working as aliases (spelled out, not var(--shadow-N), so the colours
+     resolve on the element). xs/2xs = 2, sm = 4, md = 16, lg = 28, xl/2xl = 64. */
+  --shadow-2xs: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
+  --shadow-xs: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
+  --shadow-sm: var(--pk-shadow-4, 0 0 2px var(--shadow-ambient), 0 2px 4px var(--shadow-key));
+  --shadow-md: var(--pk-shadow-16, 0 0 2px var(--shadow-ambient), 0 8px 16px var(--shadow-key));
+  --shadow-lg: var(--pk-shadow-28, 0 0 8px var(--shadow-ambient), 0 14px 28px var(--shadow-key));
+  --shadow-xl: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
+  --shadow-2xl: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
 }
 
 @theme inline {
@@ -54,6 +86,7 @@
   --color-media-surface: var(--media-surface);
   --color-media-ink: var(--media-ink);
 
+  --color-chrome: var(--chrome);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -68,6 +101,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-pressed: var(--accent-pressed);
   --color-highlight: var(--highlight);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -76,6 +110,8 @@
   --color-input-fill: var(--input-fill);
   --color-control-edge: var(--control-edge);
   --color-ring: var(--ring);
+  --color-edge: var(--edge);
+  --color-edge-soft: var(--edge-soft);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -373,7 +409,10 @@
 
   --radius: 0.625rem;
 
-  /* Neutrals, light: shadcn/ui's neutral scale (chroma 0) on a white canvas. */
+  /* Planes, light (Fluent 2 layering): the window chrome (title bar and sidebar, the base layer)
+     is grey96; the main pane sheet (the content layer), cards and every floating surface are
+     white, told apart by shadow. A recessed area (composer tray, code well) is grey96 again. */
+  --chrome: oklch(0.97 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -390,8 +429,12 @@
      muted, accent, the sidebar and a checked choice card's primary/5 fill (4.56:1), and 5.06:1
      on white. */
   --muted-foreground: oklch(0.54 0 0);
-  --accent: oklch(0.97 0 0);
+  /* Hover on a quiet item (ghost button, row, menu or sidebar item) and the selected row: a
+     translucent wash, so it reads on every plane (Fluent SubtleBackgroundHover). Black 4% on
+     white is grey96, as the solid fill was. Pressed is a deeper wash for the moment it lasts. */
+  --accent: oklch(0 0 0 / 0.04);
   --accent-foreground: oklch(0.205 0 0);
+  --accent-pressed: oklch(0 0 0 / 0.08);
   /* The highlighted row of a menu, select, combobox or command list is the accent fill, as in
      shadcn/ui. Kept as an alias so existing bg-highlight classes still resolve. */
   --highlight: var(--accent);
@@ -408,6 +451,12 @@
      3.10, dark at /0.35 3.14/3.23/3.14), since nothing else identifies those controls. */
   --control-edge: oklch(0 0 0 / 0.43);
   --ring: oklch(0.6 0.14 248);
+  /* The 1px edge every elevated surface keeps (Windows: "stroke width 1" at every elevation).
+     --edge on overlays and cards (foreground/10 in light, colorNeutralStrokeAlpha white 10% in
+     dark), --edge-soft on the main pane sheet and the composer (WinUI CardStrokeColorDefault,
+     black 6%; white 7% in dark). */
+  --edge: oklch(0 0 0 / 0.1);
+  --edge-soft: oklch(0 0 0 / 0.06);
 
   /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
   --brand: oklch(0.815 0.155 82);
@@ -432,7 +481,8 @@
   --chart-4: oklch(0.45 0.12 248);
   --chart-5: oklch(0.9 0.04 248);
 
-  --sidebar: oklch(0.985 0 0);
+  /* The sidebar is part of the window chrome: one plane with the title bar. */
+  --sidebar: var(--chrome);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -441,7 +491,9 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  --surface: oklch(0.975 0 0);
+  /* The recessed plane inside the content layer (Fluent Background3): the composer tray, code
+     wells, a dark field's well. */
+  --surface: oklch(0.97 0 0);
   --surface-foreground: var(--foreground);
   --code: var(--surface);
   --code-foreground: var(--foreground);
@@ -460,29 +512,43 @@
   --code-warning: oklch(0.52 0.12 60);
   --selection: oklch(0.86 0.06 248);
   --selection-foreground: var(--foreground);
-  /* Scrim behind modal surfaces: black at 10% with a light backdrop blur (shadcn's dialog). */
-  --overlay: oklch(0 0 0 / 0.1);
+  /* Scrim behind modal surfaces: Fluent's Smoke, black at 30% in both modes ("not mode aware"),
+     a dim and not a frost. A theme pack cannot change it. */
+  --overlay: oklch(0 0 0 / 0.3);
 
-  /* The elevation shadow colour where a recipe needs it as a colour and not as a shadow-* step
-     (a docked sheet's shadow toward the page): black at 8% in light, at 45% in dark, where a 10%
-     shadow cannot be seen. */
-  --shadow-soft: oklch(0 0 0 / 0.08);
+  /* The shadow ramp's two colours (Fluent colorNeutralShadowAmbient / Key), and their Lighter pair
+     at half for shadow-sheet. Dark doubles all four. */
+  --shadow-ambient: oklch(0 0 0 / 0.12);
+  --shadow-key: oklch(0 0 0 / 0.14);
+  --shadow-ambient-soft: oklch(0 0 0 / 0.06);
+  --shadow-key-soft: oklch(0 0 0 / 0.07);
+  /* Deprecated: the shadow colour where a recipe needs it as a colour (a docked sheet's shade
+     toward the page). Kept as an alias of the key colour so old recipes still resolve. */
+  --shadow-soft: var(--shadow-key);
 }
 
 .dark {
-  /* Neutrals, dark: shadcn/ui's neutral scale. */
-  --background: oklch(0.145 0 0);
+  /* Planes, dark (Fluent 2): each plane up is lighter, so black shadows still show on the
+     surfaces that float. chrome grey4 0.145 < recessed grey8 0.191 < sheet grey12 0.239 <
+     cards and overlays grey16 0.281. Muted ink is 5.6:1 on the highest. */
+  --chrome: oklch(0.145 0 0);
+  --background: oklch(0.239 0 0);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --popover: oklch(0.205 0 0);
+  --card: oklch(0.281 0 0);
+  --popover: oklch(0.281 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
+  /* Filled neutrals (secondary button, track, skeleton) sit above the card: grey20 (Fluent
+     Background6), muted ink 4.9:1 on it. */
+  --secondary: oklch(0.32 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
+  --muted: oklch(0.32 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  /* Hover goes lighter (white 6%: about 0.33 on a card, muted ink 4.7:1), pressed darker
+     (black 12%), as in Fluent's dark tokens. */
+  --accent: oklch(1 0 0 / 0.06);
   --accent-foreground: oklch(0.985 0 0);
+  --accent-pressed: oklch(0 0 0 / 0.12);
   --highlight: var(--accent);
   --destructive: oklch(0.72 0.185 25);
   --destructive-foreground: oklch(0.18 0.03 25);
@@ -491,6 +557,8 @@
   --input-fill: var(--input);
   --control-edge: oklch(1 0 0 / 0.35);
   --ring: oklch(0.7 0.13 248);
+  --edge: oklch(1 0 0 / 0.1);
+  --edge-soft: oklch(1 0 0 / 0.07);
 
   --brand: oklch(0.83 0.15 84);
   --brand-foreground: oklch(0.205 0 0);
@@ -510,11 +578,11 @@
   --chart-4: oklch(0.86 0.07 248);
   --chart-5: oklch(0.4 0.1 248);
 
-  --sidebar: oklch(0.205 0 0);
+  --sidebar: var(--chrome);
   --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--accent-foreground);
 
-  --surface: oklch(0.205 0 0);
+  --surface: oklch(0.191 0 0);
   --code-highlight: oklch(0.269 0 0);
   --code-number: var(--muted-foreground);
   --code-keyword: var(--foreground);
@@ -526,9 +594,12 @@
   --code-deleted: var(--destructive);
   --code-warning: var(--warning);
   --selection: oklch(0.42 0.09 248);
-  --overlay: oklch(0 0 0 / 0.1);
+  --overlay: oklch(0 0 0 / 0.3);
 
-  --shadow-soft: oklch(0 0 0 / 0.45);
+  --shadow-ambient: oklch(0 0 0 / 0.24);
+  --shadow-key: oklch(0 0 0 / 0.28);
+  --shadow-ambient-soft: oklch(0 0 0 / 0.12);
+  --shadow-key-soft: oklch(0 0 0 / 0.14);
 }
 }
 

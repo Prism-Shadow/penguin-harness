@@ -10,7 +10,7 @@ PenguinHarness is where developers run, watch and steer AI agents: sessions that
 
 The interface has one job: **let a person see at a glance what their agents are doing and step in quickly when needed.** Everything else is quiet.
 
-**shadcn/ui craft, our brand** (docs/ui-rewrite/README.md). The visual quality bar is ui.shadcn.com, measured side by side: its neutral palette, type scale, radius, hairlines, shadows and restraint with color. What stays ours is the brand: the PenguinHarness logo and, at most, one sparing brand accent per view.
+**shadcn/ui craft, our brand** (docs/ui-rewrite/README.md). The visual quality bar is ui.shadcn.com, measured side by side: its neutral palette, type scale, radius, hairlines and restraint with color. Depth and layering follow Microsoft Fluent 2 instead (see Elevation): reviews measure shadows and planes against Fluent, not shadcn/ui. What stays ours is the brand: the PenguinHarness logo and, at most, one sparing brand accent per view.
 
 ## Principles
 
@@ -23,29 +23,35 @@ The interface has one job: **let a person see at a glance what their agents are 
 
 ## Color
 
-The palette is shadcn/ui's neutral scale: every neutral is achromatic (chroma 0). Color is reserved for status, brand marks and the accents of PenguinHarness's sidebar destinations.
+Every neutral is achromatic (chroma 0). The planes (chrome, sheet, recessed, raised) follow Fluent 2's layering (see Elevation); the rest of the neutral scale is shadcn/ui's. Color is reserved for status, brand marks and the accents of PenguinHarness's sidebar destinations.
 
 | Role | Light | Dark | Use |
 |---|---|---|---|
-| `background` | white `oklch(1 0 0)` | `oklch(0.145 0 0)` | App canvas |
-| `card` / `popover` | white | `oklch(0.205 0 0)` | Surfaces on the canvas. In light a card is told from the canvas by its hairline, not by a tint |
+| `chrome` | `oklch(0.97 0 0)` (grey96) | `oklch(0.145 0 0)` (grey4) | The window chrome: title bar and sidebar, one plane (Fluent's base layer). The darkest plane in both modes |
+| `background` | white `oklch(1 0 0)` | `oklch(0.239 0 0)` (grey12) | The sheet: the main pane and the page canvas (Fluent's content layer) |
+| `surface` (`code` aliases it) | `oklch(0.97 0 0)` | `oklch(0.191 0 0)` (grey8) | The recessed plane inside the sheet: the composer tray, code wells, a dark field's well |
+| `card` / `popover` | white | `oklch(0.281 0 0)` (grey16) | Cards and every floating surface. In light a card is told from the sheet by its ring and shadow, not by a tint; in dark it is also a step lighter |
 | `foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text |
 | `primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | Primary actions. Flat: no inner highlight, no shadow. One per view |
-| `secondary` / `muted` / `accent` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` | Quiet fills: hover, selected rows, the highlighted item of a menu, secondary buttons, the track of a progress bar or slider, a skeleton |
+| `secondary` / `muted` | `oklch(0.97 0 0)` | `oklch(0.32 0 0)` (grey20) | Opaque quiet fills: secondary buttons, the track of a progress bar or slider, a skeleton. Above the card in dark |
+| `accent` | black at 4% | white at 6% | The hover and selected wash: a ghost button, a row, a menu or sidebar item, the highlighted item of a list. Translucent, so it reads on every plane (Fluent's subtle hover) |
+| `accent-pressed` | black at 8% | black at 12% | The pressed wash, for the moment a press lasts. Darker than rest in both modes, as Fluent |
 | `muted-foreground` | `oklch(0.54 0 0)` | `oklch(0.708 0 0)` | Secondary text. A hair darker than shadcn's 0.556 (4.34:1 on its own `muted`) so it stays above 4.5:1 on `muted`, `accent` and a checked choice card as well as on white |
 | `highlight` | = `accent` | = `accent` | Kept as an alias of `accent` for existing code. New code uses `accent` |
 | `border` | `oklch(0.922 0 0)` | white at 10% | The hairline: cards, separators, tables |
 | `input` | `oklch(0.922 0 0)` | white at 15% | The edge of inputs, selects, textareas and outline buttons: a hairline as light as `border`, with no shadow. A field is identified by its edge, placeholder and label; focus (the ring) and invalid (destructive) carry the contrast |
 | `input-fill` | = `input` | = `input` | Fills derived from the field edge: a disabled field (`/50`), a dark-mode field well (`/30`), the active tab or segment in dark (`/30` with the `input` edge), the command palette's search well (`/30`) |
 | `control-edge` | black at 43% | white at 35% | The unchecked edge of a checkbox, a radio and a switch, and the edge of a slider thumb: these controls have nothing else to identify them, so this edge keeps 3:1 against the canvas, the card and `muted` (WCAG 1.4.11; 43% and 35% are the lightest that do, at 3.10:1 on light `muted` and 3.14:1 on the dark canvas). An edge only, never a fill: the unchecked switch track is `input`, inside this edge. Nowhere else |
-| `sidebar` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` | Sidebar fill, one step off the canvas, untinted. `sidebar-accent` is `accent` |
+| `edge` / `edge-soft` | black at 10% / 6% | white at 10% / 7% | The 1px ring every elevated surface keeps: `edge` on cards and overlays, `edge-soft` on the main pane sheet and the composer |
+| `sidebar` | = `chrome` | = `chrome` | Sidebar fill: one plane with the title bar, untinted. `sidebar-accent` is `accent` |
 | `ring` / `info` | glacier, hue 248 | lighter | Focus and information. The focus ring is the one cool color always on screen, because it has to be found |
 | `success` / `warning` / `destructive` | hues 162 / 52 / 25 | lighter | Status only, never decoration |
 | `brand` / `brand-ink` | emperor gold `oklch(0.815 0.155 82)` / `oklch(0.56 0.12 70)` | gold | The logo, and at most one primary call to action per view. Never a rule, stripe, marker, outline or chart series |
 | `chart-1`…`chart-5` | one glacier ramp, hue 248: L 0.55, 0.8, 0.68, 0.45, 0.9 (C 0.15…0.04) | L 0.75, 0.5, 0.62, 0.86, 0.4 | Chart series, in one cool hue as ui.shadcn.com draws its charts in one blue. Neighbouring series alternate strong and pale: `chart-1` and `chart-2` are at least 0.25 apart in L and 2.5:1 against each other, so two stacked series never read as one; `chart-1` is the strong step (at least 4.5:1 on the canvas) so a single series also reads as a line. Never the brand gold, success, warning or destructive. `chart-1` shares `info`’s hue. A chart that must tell five or more series apart by hue passes its own colors |
-| `code` / `code-foreground` / `code-highlight` / `code-number` | `oklch(0.975 0 0)` / foreground / `oklch(0.94 0 0)` / muted | `oklch(0.205 0 0)` / foreground / `oklch(0.269 0 0)` / muted | A code block's well, its text, a highlighted line, line numbers |
+| `code` / `code-foreground` / `code-highlight` / `code-number` | = `surface` / foreground / `oklch(0.94 0 0)` / muted | = `surface` / foreground / `oklch(0.269 0 0)` / muted | A code block's well, its text, a highlighted line, line numbers |
 | Syntax `code-keyword` `code-string` `code-comment` `code-tag` `code-constant` `code-inserted` `code-deleted` `code-warning` | ink, glacier 248, muted, teal 200, violet 292, green 162, destructive, orange 60 | the same roles, lighter (`code-string` is `info`, `code-inserted` `success`) | Syntax colors. Each is at least 4.5:1 on `code` and on `code-highlight`; red appears only on a diff's deleted lines |
-| `overlay` | black at 10% | black at 10% | Modal scrim, with a light backdrop blur |
+| `overlay` | black at 30% | black at 30% | Modal scrim: Fluent's Smoke, a dim with no blur |
+| `shadow-ambient` / `shadow-key` | black at 12% / 14% | black at 24% / 28% | The two colours of the shadow ramp (see Elevation); `-soft` is each at half |
 | `lightbox-scrim` / `lightbox-ink` | black at 96% / `oklch(0.87 0 0)` | the same | The image lightbox's scrim and caption. The one scrim that hides the page: a full-screen picture is read alone, so no word behind it stays legible. Achromatic, like every neutral |
 
 Rules:
@@ -55,7 +61,7 @@ Rules:
 - Primary actions are `primary`. There is one primary action per view. That one action may take the brand color instead, if the view wants a brand accent at all. A specimen on a docs page (a demo stage, a do/don’t frame) is its own view: the rule holds inside each specimen, not across the page.
 - Status color appears only where it carries meaning: an icon, a dot or a word. Never a stripe, a colored outline round a card, an underline or a large tinted panel (an alert keeps the card surface too).
 - CodeBlock is AI Elements' well: the `code` fill, no border, a 1px ring of `foreground` at 5%, 16px padding. The other code wells (Diff, LogView, CodeEditor, HtmlPreview) have the hairline `border`. A destructive or waiting block keeps that neutral edge; only its icon takes the status hue.
-- A component or design preview stays on the canvas (`background`) with the hairline, as on ui.shadcn.com. A pattern hero and a do/don’t frame are the page’s own inset, not a card: `muted` at 40% with the hairline, so the specimen’s own cards stand out on it: in light by their white fill, in dark (where `card` and the frame are close) by their ring. `surface` (`code` aliases it) is the fill of code wells and other recessed areas inside a component.
+- A component or design preview stays on the canvas (`background`) with the hairline, as on ui.shadcn.com. A pattern hero and a do/don’t frame are the page’s own inset, not a card: `muted` at 40% with the hairline, so the specimen’s own cards stand out on it: in light by their white fill, in dark (where `card` and the frame are close) by their ring. `surface` (`code` aliases it) is the recessed plane: code wells, the composer tray and other recessed areas inside a component.
 - A status alert keeps the card surface and ink text; only its icon takes the status hue. A banner (AlertBanner) is the same rule across a row: the muted surface for every variant, ink text, the hue on its icon only. The default alert's icon is ink, not a status color. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
 - **Mix status colors toward ink in oklab, never oklch.** `color-mix(in oklch, …)` interpolates hue the short way round the wheel, and ink's hue (or a neutral's undefined hue) is far from the status hue, so the mix swings: warning toward ink in oklch came out pink (hue 5.8) and destructive magenta. In oklab the mix stays on the line between the two colors. The same holds for any `color-mix` in the kit.
 - Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
@@ -115,30 +121,57 @@ A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radi
 
 ## Elevation
 
-Elevation is Tailwind's default shadow scale (black at 5–10%) plus, on floating surfaces, a 1px ring of `foreground` at 10%. No tinted shadows.
+Depth follows Microsoft Fluent 2. Two ideas, kept apart:
 
-| Level | Token | Use |
-|---|---|---|
-| 0 | none | Canvas, inline content, fields and outline buttons (no shadow on any control) |
-| 1 | `ring-1 ring-foreground/10` | A card: the ring is its edge, with no border and no shadow |
-| 2 | `shadow-sm` | Tabs' active pill, a switch thumb |
-| 3 | `shadow-md` + `ring-1 ring-foreground/10` | Popovers, menus, select and combobox lists, hover cards |
-| 4 | `ring-1 ring-foreground/10` | Dialogs and alert dialogs (shadcn/ui gives them the ring alone, the scrim does the separating) |
-| 4 | `shadow-lg` | Sheets, drawers, toasts. A sheet is docked, full height or width, so its two shadow layers are turned toward the page (a shadow that falls downward shows nothing beside a full-height panel), and in dark they take the elevation shadow colour (`--shadow-soft`, black at 45%), since black at 10% cannot be seen there |
+- **Layering** is which plane a region belongs to, told by fill and a 1px edge. There are two layers: the **base layer** (`chrome`: the title bar and the sidebar, one plane, no rule between them) and the **content layer** (`background`: the main pane, a sheet on the chrome). Recessed areas (`surface`: the composer tray, code wells) sit inside the content layer.
+- **Elevation** is how far a surface floats above its plane, told by shadow size. Only things that float are elevated: cards that act, flyouts, tooltips, toasts, sheets and dialogs.
 
-In dark mode, elevation is mostly the ring; the shadow only separates.
+The shadow ramp is Fluent's, named by the key shadow's blur. Each step is a sharp key shadow (y offset half the blur) over a soft ambient halo on all four sides; only the two colours (`shadow-ambient`, `shadow-key`) change by mode, and dark doubles them. No tinted shadows, no inner highlight.
 
-A Changes card is a level-1 card: the ring alone, no border. An outline Stat is the same card (the ring, 16px padding). A chart tooltip is a level-3 surface (popover fill, 1px ring, `shadow-md`), with its figures in the UI face, tabular.
+| Token | Value (light; dark doubles the alphas) |
+|---|---|
+| `shadow-2` | `0 0 2px` ambient 12%, `0 1px 2px` key 14% |
+| `shadow-4` | `0 0 2px`, `0 2px 4px` |
+| `shadow-8` | `0 0 2px`, `0 4px 8px` |
+| `shadow-16` | `0 0 2px`, `0 8px 16px` |
+| `shadow-28` | `0 0 8px`, `0 14px 28px` |
+| `shadow-64` | `0 0 8px`, `0 32px 64px` |
+| `shadow-sheet` | `shadow-2` on the Lighter colours (6% / 7%; 12% / 14% in dark): the main pane's faint edge. The one named exception |
 
-A code well's ring is `foreground` at 5%; on a card in dark it steps to 10%, because the code fill equals the card's there. A diff's added lines take a 12% `code-inserted` band and a `code-inserted` +, mirroring the removed lines. In a destructive CodeBlock only the title takes the hue; the header's actions stay muted.
+Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm` → 4, `shadow-md` → 16, `shadow-lg` → 28, `shadow-xl` → 64) so older code lands on Fluent levels; new code names the step.
+
+| Surface | Fill | Shadow | Edge |
+|---|---|---|---|
+| Window chrome, sidebar items | `chrome`; items `accent` on hover and when current | none | none |
+| Main pane sheet | `background` | `shadow-sheet` | `ring-1 ring-edge-soft` |
+| Canvas, inline content, fields, outline buttons | — | none (no shadow on any control) | the field's own edge |
+| Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
+| Interactive or prominent card (Agent cards, quick starts, the pick-up row) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
+| Composer tray | `surface` | none | `ring-1 ring-edge-soft` |
+| Composer card on the tray | `card` | `shadow-4` | the ring |
+| Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
+| Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
+| Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover` | `shadow-16` | ring + transparent border |
+| Sheet or drawer | `popover` | `shadow-28` in light, `shadow-64` in dark, turned toward the page when docked | ring on the open edge |
+| Dialog, alert dialog, command palette | `popover` | `shadow-64` | ring + transparent border |
+
+In dark mode each plane up is lighter (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281), so black shadows still show; shadows keep their geometry at double opacity (24% / 28%), and every elevated surface keeps its 1px ring (`edge`, white at 10%). Adjacent dark planes differ by ΔL 0.04 or more.
+
+A floating surface carries `border border-transparent` as well as its ring (Fluent's transparent stroke): invisible normally, it becomes the edge in forced-colours mode, where box shadows (and so rings) are not painted.
+
+Only interactive cards change elevation on hover, and the change is a cross-fade of a second shadow on a pseudo-element (`effects.fast`), never a `box-shadow` transition; instant under reduced motion. Lists, rows and menu items change fill, not elevation. Materials are Solid only: no Mica, no Acrylic, no frosted menus.
+
+A Changes card is a flat card: the ring alone, no border. An outline Stat is the same card (the ring, 16px padding). A chart tooltip is a level-16 surface (popover fill, 1px ring, `shadow-16`), with its figures in the UI face, tabular.
+
+A code well's ring is `foreground` at 5%; on a card in dark it steps to 10%. A diff's added lines take a 12% `code-inserted` band and a `code-inserted` +, mirroring the removed lines. In a destructive CodeBlock only the title takes the hue; the header's actions stay muted.
 
 An action drawn over a picture (the remove button on an image attachment) carries its own surface: a round chip of `background` at 80% with a 1px edge, solid on hover and focus.
 
 A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than the menu it opens from.
 
-Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, keeps the token in light and darkens to 45% in dark), or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet is docked to its edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque; frosted glass is not used on them. The image lightbox is the exception to the 10%: its scrim (`lightbox-scrim`) hides the page.
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: Fluent's Smoke, black at 30% in both modes, with no blur (a dim, not a frost; blur is Acrylic's job). A scaled-down picture of a modal on a docs or pattern page darkens its scrim to black at 40% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, keeps the token in light and darkens to 45% in dark), or the veil vanishes at that size; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet is docked to its edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque. The image lightbox is the exception: its scrim (`lightbox-scrim`) hides the page.
 
-A dialog opened from a dialog (or from a sheet) draws no second scrim. The parent steps back instead, as an empty card: its surface dims to the tone of the scrimmed page (brightness 0.9 in light, 0.55 in dark) and its contents fade out, both with the child's entrance, so nothing legible of a wider parent shows around the child and only the child reads as active. The contents come back when the child closes. The same holds for a dialog opened over another one from elsewhere in the tree (an unsaved-changes prompt mounted at the app root): the earlier dialog, alert or sheet steps back the same way, and the later one draws no scrim of its own. The command palette keeps its own layering. A flow that needs more than one dialog over a dialog moves into the pane.
+A dialog opened from a dialog (or from a sheet) draws no second scrim. The parent steps back instead, as an empty card: its surface dims to the tone of the scrimmed page and its contents fade out, both with the child's entrance, so nothing legible of a wider parent shows around the child and only the child reads as active. The contents come back when the child closes. The same holds for a dialog opened over another one from elsewhere in the tree (an unsaved-changes prompt mounted at the app root): the earlier dialog, alert or sheet steps back the same way, and the later one draws no scrim of its own. The command palette keeps its own layering. A flow that needs more than one dialog over a dialog moves into the pane.
 
 ## Density and spacing
 
@@ -167,14 +200,14 @@ A pack may set:
 
 - **The spacing unit** (`--spacing`). Stock is 0.25rem; `modern` is 0.28rem, so its controls are 35.84 / 31.36 / 26.88px tall where this document says 32 / 28 / 24, and every gap and padding grows by the same 12%. Fractional heights under a pack are expected.
 - **The radius** (`--radius` and the scale derived from it). `modern` is 0.75rem: 12 / 9.6 / 16.8px where this document says 10 / 8 / 14. A square pack (0) is square on every rung.
-- **The neutrals**: canvas, card, popover, sidebar, muted and accent fills, text and hairlines, and `primary`. A pack's neutrals may be tinted and may order the surfaces its own way (`modern` dark: canvas `#1b1c1e`, card `#232426`, sidebar and muted `#2a2b2e`); the rule that neutrals are achromatic binds the stock theme.
-- **The faces** (`modern`: MiSans and JetBrains Mono for Geist and Geist Mono) and **the shadows**.
+- **The neutrals**: the planes, muted and accent fills, text and hairlines, and `primary`. A pack's neutrals may be tinted; the rule that neutrals are achromatic binds the stock theme. A pack keeps the plane order: its shell field (`chrome`) is darker than its main column (`background`) in both modes, by ΔL 0.04 or more in light where the muted ink allows and 0.05 or more in dark; its inset (`--ui-inset`, the kit's `surface`) is darker than the main column; its card is not darker than the main column and in dark sits 0.04 or more above it; its overlay is at least its card (`modern` dark: field `#0d0e10`, inset `#141517`, canvas `#1e1f21`, card and overlay `#28292b`). A pack with no shadows (geek) tells the planes apart by tone alone.
+- **The faces** (`modern`: MiSans and JetBrains Mono for Geist and Geist Mono) and **the shadows**: the ramp's two colours (`--ui-shadow-ambient`, `--ui-shadow-key`; dark at least double light, untinted unless the pack's neutrals are tinted), and optionally whole steps through its four semantic shadows (`--ui-shadow-raised`, `-overlay`, `-drawer`, `-modal` replace `shadow-4`, `16`, `28`, `64`) for a pack with its own shadow character, such as doodle's offset drops.
 - **Its own tone of each status** (destructive, success, warning, info), in the same hue family and with the same meaning. The bridge takes the pack's text-grade tone, because the kit draws status as text, an icon or an edge: it must reach 4.5:1 on the pack's canvas and card in both modes.
 
 A pack may not change, and the bridge never maps:
 
 - **The focus ring** (`ring`, `sidebar-ring`): glacier under every pack. A pack's accent is also its primary fill, so a ring in that colour disappears on a checked switch or a primary button.
-- **The modal scrim** (`overlay`): black at 10% with the light blur.
+- **The modal scrim** (`overlay`): black at 30%, no blur.
 - **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue.
 - **What a status hue means**, or where status colour may appear.
 
@@ -216,7 +249,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - A dialog or sheet opens with focus on its first control outside the footer and outside its own navigation (a settings dialog's section list), passing over a scroll region made tabbable for the keyboard; else on its close button, else (an alert dialog whose controls are all in its footer) on the popup itself, which draws no ring; never on a footer action, where Enter right after opening would confirm. A dialog shown open on load (a block, a preview) passes `initialFocus` its own popup, so no ring appears before anyone has touched the page.
 - A popover that holds a Calendar (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once (APG date picker). Any other popover keeps Base UI's default, its first tabbable element. A caller's `initialFocus` wins in both cases.
 - Invalid is a destructive border at rest, with no halo. In a Field, the control's edge and the FieldError text carry the status; the label and the typed value stay ink (shadcn/ui also turns the label red; we don't, because status color goes on a word, not on everything near it). The ring turns destructive only while the invalid control has focus.
-- Hover changes the fill one step. It never moves anything.
+- Hover lays the `accent` wash on a quiet item (black 4% in light, white 6% in dark) and pressed the `accent-pressed` wash (black 8%, black 12% in dark): in dark, hover goes lighter and pressed darker, as in Fluent. A wash, not a solid fill, so it reads on the chrome, the sheet and a popover alike. Hover never moves anything; only an interactive card also lifts (`shadow-4` to `shadow-8`).
 - Controls (buttons, tabs, menu items, options, rows) keep the arrow cursor; only a link that navigates takes the hand. The hover fill is the signal, so `cursor-pointer` is not added to a control.
 - A pressed Toggle or ToggleGroup item takes the `accent` fill with ink text; hovering an unpressed one takes the `muted` fill with `muted-foreground` text, so on and hovered differ by their text in both modes. A slider thumb is white in both modes (shadcn/ui) with a `control-edge` edge at rest; glacier appears on it only as the focus ring.
 - A switch's knob is light in both states and both modes; only the track changes. Off is the `input` fill inside the `control-edge` edge, and in dark the knob dims to `muted-foreground`. On is a solid track with no edge: `primary` in light, a mid-strong neutral in dark (`foreground` mixed 58% into `background`), bright enough to read as on and dark enough for the light knob to stand on it. The dark track is never `primary` with a dark knob: under a theme pack `primary` is near white, and a white track reads as off. The knob sits 2px inside the track on every side in both states; the track is sized from the knob (twice its width plus the inset, its height plus the inset), so the two stay in step at any spacing unit.

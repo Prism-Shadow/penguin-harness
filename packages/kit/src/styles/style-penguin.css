@@ -175,11 +175,11 @@
 
   /* MARK: Alert Dialog */
   .pk-alert-dialog-overlay {
-    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
+    @apply bg-overlay motion-scrim;
   }
 
   .pk-alert-dialog-content {
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   .pk-alert-dialog-header {
@@ -482,6 +482,14 @@
     @apply ring-1 ring-foreground/10 bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
   }
 
+  /* An interactive card (one target as a whole: a stretched link or button inside) is Fluent's
+     filled card: shadow-4 at rest; under the pointer shadow-8 and the hover wash over the fill;
+     pressed, back to shadow-4 with the pressed wash. The change is instant, as Fluent's Card. A flat
+     card keeps the ring alone. */
+  .pk-card[data-interactive] {
+    @apply relative shadow-4 hover:shadow-8 hover:bg-[image:linear-gradient(var(--accent),var(--accent))] active:shadow-4 active:bg-[image:linear-gradient(var(--accent-pressed),var(--accent-pressed))] has-focus-visible:ring-2 has-focus-visible:ring-ring;
+  }
+
   .pk-card-header {
     @apply gap-1 rounded-t-xl px-(--card-spacing) [.border-b]:pb-(--card-spacing);
   }
@@ -583,7 +591,7 @@
      row over a hairline, as the command palette's is: a bordered field 4px inside the popup's own
      ring would run its focus halo into that ring. The caret marks the focus. */
   .pk-combobox-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground max-h-72 min-w-36 overflow-hidden rounded-lg motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground max-h-72 min-w-36 overflow-hidden rounded-lg motion-popup;
 
     & > [data-slot="input-group"] {
       @apply h-9 rounded-none! border-0! border-b! border-border! bg-transparent! shadow-none! ring-0! ring-offset-0!;
@@ -600,7 +608,8 @@
     @apply wrap-anywhere data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground gap-2 rounded-md py-1 pr-8 pl-1.5 text-base md:text-sm [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-combobox-item-indicator {
+  .pk-combobox-item-indicator,
+  .pk-select-item-indicator {
     @apply pointer-events-none absolute right-2 flex size-4 items-center justify-center;
   }
 
@@ -612,7 +621,8 @@
     @apply no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto p-1 data-empty:p-0 scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
-  .pk-combobox-item-text {
+  .pk-combobox-item-text,
+  .pk-select-item-text {
     @apply flex flex-1 gap-2;
   }
 
@@ -710,7 +720,7 @@
      data-instant="click" as if it came from the keyboard. The menu still grows from the pointer:
      only Escape (data-instant="dismiss") closes it at once. */
   .pk-context-menu-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-44 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
     &[data-instant="click"] {
       transition-property: opacity, scale;
       @media (prefers-reduced-motion: reduce) {
@@ -724,10 +734,7 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-context-menu-checkbox-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
-  }
-
+  .pk-context-menu-checkbox-item,
   .pk-context-menu-radio-item {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
@@ -753,16 +760,16 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-16 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Dialog */
   .pk-dialog-overlay {
-    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
+    @apply bg-overlay motion-scrim;
   }
 
   .pk-dialog-content {
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   /* A dialog under a dialog (Base UI marks the parent `data-nested-dialog-open`): the child draws
@@ -780,9 +787,10 @@
   }
 
   .pk-dialog-content[data-nested-dialog-open],
-  .pk-alert-dialog-content[data-nested-dialog-open] {
+  .pk-alert-dialog-content[data-nested-dialog-open],
+  .pk-sheet-content[data-nested-dialog-open] {
     --pk-step-back: 0;
-    filter: brightness(var(--dialog-nested-dim, 0.9));
+    filter: brightness(var(--dialog-nested-dim, 0.7));
     @apply dark:[--dialog-nested-dim:0.55];
   }
 
@@ -797,7 +805,7 @@
     )
     > :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content):not(.pk-command-dialog) {
     --pk-step-back: 0;
-    filter: brightness(var(--dialog-nested-dim, 0.9));
+    filter: brightness(var(--dialog-nested-dim, 0.7));
     @apply dark:[--dialog-nested-dim:0.55];
   }
 
@@ -806,7 +814,7 @@
     )
     ~ :is([data-slot="dialog-portal"], [data-slot="alert-dialog-portal"], [data-slot="sheet-portal"]):not(:has(> .pk-command-dialog))
     > :is(.pk-dialog-overlay, .pk-alert-dialog-overlay, .pk-sheet-overlay) {
-    @apply bg-transparent backdrop-blur-none;
+    @apply bg-transparent;
   }
 
   /* placement="top": the top edge is pinned (12% of the viewport down, at least 1rem), so a change
@@ -941,20 +949,14 @@
 
   /* MARK: Drawer */
   .pk-drawer-overlay {
-    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs;
+    @apply bg-overlay;
   }
 
-  .pk-drawer-content {
-    @apply bg-popover text-popover-foreground flex h-auto flex-col text-sm data-[vaul-drawer-direction=bottom]:rounded-t-xl data-[vaul-drawer-direction=bottom]:border-t data-[vaul-drawer-direction=left]:rounded-r-xl data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=right]:rounded-l-xl data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=top]:rounded-b-xl data-[vaul-drawer-direction=top]:border-b;
-  }
 
   .pk-drawer-popup {
-    @apply bg-popover text-popover-foreground text-sm shadow-lg data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-axis=x]:[--drawer-inset:--spacing(2)] data-[swipe-axis=x]:rounded-[calc(var(--radius)*2.4)] data-[swipe-axis=x]:border data-[swipe-axis=x]:after:hidden;
+    @apply bg-popover text-popover-foreground text-sm shadow-28 dark:shadow-64 data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-axis=x]:[--drawer-inset:--spacing(2)] data-[swipe-axis=x]:rounded-[calc(var(--radius)*2.4)] data-[swipe-axis=x]:border data-[swipe-axis=x]:after:hidden;
   }
 
-  .pk-drawer-handle {
-    @apply bg-muted mx-auto mt-4 hidden h-1 w-[100px] shrink-0 rounded-full;
-  }
 
   .pk-drawer-swipe-handle {
     @apply after:block after:shrink-0 after:rounded-full after:bg-muted group-data-[swipe-axis=y]/drawer-popup:h-3 group-data-[swipe-axis=y]/drawer-popup:w-full group-data-[swipe-axis=y]/drawer-popup:justify-center group-data-[swipe-axis=y]/drawer-popup:after:h-1 group-data-[swipe-axis=y]/drawer-popup:after:w-24 group-data-[swipe-direction=down]/drawer-popup:items-end group-data-[swipe-direction=up]/drawer-popup:items-start group-data-[swipe-axis=x]/drawer-popup:h-full group-data-[swipe-axis=x]/drawer-popup:w-3 group-data-[swipe-axis=x]/drawer-popup:items-center group-data-[swipe-axis=x]/drawer-popup:after:h-24 group-data-[swipe-axis=x]/drawer-popup:after:w-1 group-data-[swipe-direction=left]/drawer-popup:justify-start group-data-[swipe-direction=right]/drawer-popup:justify-end;
@@ -1000,7 +1002,7 @@
 
   /* MARK: Dropdown Menu */
   .pk-dropdown-menu-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground rounded-lg p-1 shadow-md scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground rounded-lg p-1 shadow-16 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
 
     /* At least 11rem, and never narrower than its trigger. */
     min-width: max(var(--anchor-width, 0px), calc(var(--spacing) * 44));
@@ -1013,10 +1015,7 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-dropdown-menu-checkbox-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
-  }
-
+  .pk-dropdown-menu-checkbox-item,
   .pk-dropdown-menu-radio-item {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
@@ -1044,7 +1043,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Empty */
@@ -1206,7 +1205,7 @@
 
   /* MARK: Hover Card */
   .pk-hover-card-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-popup;
   }
 
 
@@ -1243,8 +1242,9 @@
   }
 
   /* MARK: Item */
+  /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
   .pk-item {
-    @apply [a]:hover:bg-muted rounded-lg border text-sm;
+    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
@@ -1365,7 +1365,7 @@
   }
 
   .pk-menubar-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-44 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
 
@@ -1406,7 +1406,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-32 rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Navigation Menu */
@@ -1546,7 +1546,7 @@
 
   /* MARK: Popover */
   .pk-popover-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md motion-popup;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-16 motion-popup;
   }
 
   /* A popup in a PopupAnchorProvider's footprint (a composer toolbar's popups on a phone) is as
@@ -1556,6 +1556,12 @@
     width: var(--anchor-width) !important;
     min-width: 0 !important;
     max-width: var(--anchor-width) !important;
+  }
+
+  /* Every floating surface carries a transparent 1px border (Fluent's colorTransparentStroke): in
+     forced colours the ring, a box-shadow, is not painted, and the border becomes the edge. */
+  :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-popover-content, .pk-hover-card-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-context-menu-content, .pk-context-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content, .pk-select-content, .pk-combobox-content, .pk-tooltip-content) {
+    @apply border border-transparent;
   }
 
   .pk-popover-header {
@@ -1715,7 +1721,7 @@
   }
 
   .pk-select-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-md motion-popup;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-16 motion-popup;
   }
 
   /* The list is the scroller (Base UI gives it overflow-y: auto) and the scroll arrows lie over its
@@ -1735,17 +1741,11 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-base md:text-sm [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2;
   }
 
-  .pk-select-item-indicator {
-    @apply pointer-events-none absolute right-2 flex size-4 items-center justify-center;
-  }
 
   .pk-select-group {
     @apply scroll-my-1 p-1;
   }
 
-  .pk-select-item-text {
-    @apply flex flex-1 gap-2;
-  }
 
   .pk-select-separator {
     @apply bg-border -mx-1 my-1 h-px;
@@ -1754,10 +1754,7 @@
   /* The arrows span the popup's inner width (inset-x-0, inside the 1px align-trigger padding) and are
      exactly --spacing(6) tall: the popup's scroll-py-6 reserves that band, so a highlighted option
      never stops under an arrow. */
-  .pk-select-scroll-up-button {
-    @apply bg-popover z-10 flex h-6 cursor-default items-center justify-center [&_svg:not([class*='size-'])]:size-4;
-  }
-
+  .pk-select-scroll-up-button,
   .pk-select-scroll-down-button {
     @apply bg-popover z-10 flex h-6 cursor-default items-center justify-center [&_svg:not([class*='size-'])]:size-4;
   }
@@ -1787,34 +1784,21 @@
 
   /* MARK: Sheet */
   .pk-sheet-overlay {
-    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
+    @apply bg-overlay motion-scrim;
   }
 
   /* Content taller than the sheet scrolls, so the footer stays reachable. */
   /* A sheet is docked: flush with its edge, square, a hairline on the side that meets the page.
-     Its elevation (DESIGN.md §Elevation level 4) is shadow-lg's two layers turned toward the page:
-     the stock shadow falls downward with a negative spread, so on a full-height panel none of it
-     shows. The colour is the elevation shadow colour (--shadow-soft: near-black in dark, where
-     black at 10% is invisible). */
+     Its elevation is Fluent's panel level: shadow-28, and shadow-64 in dark ("panels and pop-up
+     dialogs"). The ramp has no negative spread, so its halo shows along the open edge of a
+     full-height panel without being turned toward the page. */
   .pk-sheet-content {
-    --pk-sheet-shade: var(--shadow-soft);
-    --pk-sheet-x: 0;
-    --pk-sheet-y: 0;
-    box-shadow:
-      calc(var(--pk-sheet-x) * 10px) calc(var(--pk-sheet-y) * 10px) 15px -3px var(--pk-sheet-shade),
-      calc(var(--pk-sheet-x) * 4px) calc(var(--pk-sheet-y) * 4px) 6px -4px var(--pk-sheet-shade);
-    @apply bg-popover text-popover-foreground fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm data-[side=right]:[--pk-sheet-x:-1] data-[side=left]:[--pk-sheet-x:1] data-[side=top]:[--pk-sheet-y:1] data-[side=bottom]:[--pk-sheet-y:-1] motion-sheet data-[side=right]:[--motion-sheet-from:100%_0] data-[side=left]:[--motion-sheet-from:-100%_0] data-[side=top]:[--motion-sheet-from:0_-100%] data-[side=bottom]:[--motion-sheet-from:0_100%] data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm scroll-hint-b [--scroll-hint-gap:--spacing(4)];
+    @apply bg-popover text-popover-foreground shadow-28 dark:shadow-64 fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm motion-sheet data-[side=right]:[--motion-sheet-from:100%_0] data-[side=left]:[--motion-sheet-from:-100%_0] data-[side=top]:[--motion-sheet-from:0_-100%] data-[side=bottom]:[--motion-sheet-from:0_100%] data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm scroll-hint-b [--scroll-hint-gap:--spacing(4)];
   }
 
   /* Under a dialog opened from it the sheet steps back, as a dialog does (MARK: Dialog). */
   .pk-sheet-content {
     transition-property: translate, filter, --pk-step-back;
-  }
-
-  .pk-sheet-content[data-nested-dialog-open] {
-    --pk-step-back: 0;
-    filter: brightness(var(--dialog-nested-dim, 0.9));
-    @apply dark:[--dialog-nested-dim:0.55];
   }
 
   .pk-sheet-close {
@@ -1876,8 +1860,10 @@
     @apply hover:after:bg-sidebar-border;
   }
 
+  /* Beside variant="inset" the main column is the sheet on the chrome, as AppShell's
+     variant="sheet": shadow-sheet and the soft edge (DESIGN.md §Elevation). */
   .pk-sidebar-inset {
-    @apply bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2;
+    @apply bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sheet md:peer-data-[variant=inset]:ring-1 md:peer-data-[variant=inset]:ring-edge-soft md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2;
   }
 
   .pk-sidebar-input {
@@ -1937,12 +1923,14 @@
   }
 
   .pk-sidebar-menu-button {
-    /* Selected = the accent fill and medium weight, no marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
+    /* Hover is the wash on the chrome, pressed the darker wash. The current item is raised off
+       the chrome: the sheet's fill at control elevation (shadow-2), with the 1px edge in dark, and
+       medium weight; no marker (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
   }
 
   .pk-sidebar-menu-button-variant-default {
-    @apply hover:bg-sidebar-accent hover:text-sidebar-accent-foreground;
+    @apply hover:not-data-active:bg-sidebar-accent hover:text-sidebar-accent-foreground;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -1991,8 +1979,8 @@
   }
 
   .pk-sidebar-menu-sub-button {
-    /* Selected = the accent fill and medium weight, as .pk-sidebar-menu-button. */
-    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    /* Selected = raised off the chrome and medium weight, as .pk-sidebar-menu-button. */
+    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-background data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -2215,7 +2203,7 @@
   /* Once a tooltip is open its neighbours open at once and without motion (Base UI marks them
      data-instant), so sweeping a toolbar swaps the label instead of replaying the fade. */
   .pk-tooltip-content {
-    @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-popup;
+    @apply inline-flex items-center gap-1.5 rounded-md shadow-8 px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-popup;
   }
 
 
@@ -2895,7 +2883,7 @@
   }
 
   .pk-segmented-item {
-    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium transition-[color,background-color,border-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm dark:data-checked:bg-input-fill/30 dark:data-checked:border-input [&_svg:not([class*='size-'])]:size-4;
+    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium transition-[color,background-color,border-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-2 dark:data-checked:bg-input-fill/30 dark:data-checked:border-input [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-segmented-item[data-size=sm] {
@@ -3362,6 +3350,38 @@
      hovered or open. */
   .pk-prompt-input-select-trigger {
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
+  }
+
+  /* variant="raised": a filled card on the page or on a tray (DESIGN.md §Elevation, the composer
+     card): the card fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has
+     focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
+     button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
+  .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
+    @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 has-[textarea:disabled]:shadow-none;
+  }
+
+  /* On the card the toolbar's controls are quiet ghost buttons: no edge or fill until hovered or
+     open (the accent wash), regular weight, muted ink. Send stays the one filled control. */
+  .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer :is(.pk-prompt-input-button, .pk-prompt-input-select-trigger, .pk-model-selector-trigger, .pk-prompt-input-speech-button, .pk-context-trigger, .pk-button:not(.pk-prompt-input-submit), .pk-select-trigger) {
+    @apply border-transparent bg-transparent font-normal hover:bg-accent aria-expanded:bg-accent data-popup-open:bg-accent;
+  }
+
+  /* The tray: the recessed plane (Fluent Background3) under the card, with the soft edge and no
+     shadow. Its radius is the card's plus the inset between them, so the two corners are
+     concentric (DESIGN.md §Shape). The card sits 1 unit in; the bar's pickers keep the card's
+     text inset. */
+  .pk-prompt-input-tray {
+    @apply bg-surface ring-1 ring-edge-soft rounded-[calc(var(--radius-2xl)+var(--spacing))] p-1;
+  }
+
+  .pk-prompt-input-tray-bar {
+    @apply min-h-9 gap-0.5 px-1 py-0.5 -my-px;
+  }
+
+  /* A picker in the tray reads as text with a chevron: 28px, regular weight, muted until hovered,
+     open or pressed (the accent wash). A separator glyph between two pickers is muted too. */
+  .pk-prompt-input-tray-bar :is(.pk-button, .pk-toggle) {
+    @apply h-7 min-h-7 shrink-0 border-transparent bg-transparent px-2 text-[0.8125rem] font-normal text-muted-foreground shadow-none hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5;
   }
 
   .pk-prompt-input-microphone-meter {
@@ -4116,6 +4136,23 @@
     @apply bg-background h-12 gap-2 border-b px-3;
   }
 
+  /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the
+     sidebar one grey with no rule between them or beside the sidebar, and from md up the main
+     column is the content layer laid on it: the background fill, inset 2 units (none on the side
+     a sidebar takes), radius xl, shadow-sheet and the soft edge. Below md the column fills the
+     screen and the chrome does not show. (The shell's own fill, the sidebar's, is the chrome.) */
+  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body [data-slot="sidebar-container"] {
+    @apply border-0!;
+  }
+
+  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar-inset"] {
+    @apply bg-background md:m-2 md:rounded-xl md:border-t-0 md:shadow-sheet md:ring-1 md:ring-edge-soft;
+  }
+
+  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar"] ~ [data-slot="sidebar-inset"] {
+    @apply md:ms-0;
+  }
+
   /* Hidden until it takes focus; then a button-like chip at the top start corner, above the
      title bar, the sidebar and any scrim. */
   .pk-app-shell-skip-link {
@@ -4414,10 +4451,10 @@
   }
 
   /* MARK: FloatingPanel */
-  /* A floating surface, not a dialog: popover's radius step up (xl) with the dialog's shadow, and it
-     grows from the corner it is pinned to. */
+  /* A floating surface, not a dialog: popover's radius step up (xl) with a panel's elevation
+     (Fluent: shadow-28, 64 in dark), the overlay ring, and it grows from the corner it is pinned to. */
   .pk-floating-panel-content {
-    @apply bg-popover text-popover-foreground h-[28rem] max-h-[calc(100dvh-2rem)] min-h-48 w-96 max-w-[calc(100vw-2rem)] min-w-72 overflow-hidden rounded-xl border text-sm shadow-lg data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none motion-popup;
+    @apply bg-popover text-popover-foreground h-[28rem] max-h-[calc(100dvh-2rem)] min-h-48 w-96 max-w-[calc(100vw-2rem)] min-w-72 overflow-hidden rounded-xl border border-transparent ring-1 ring-foreground/10 text-sm shadow-28 dark:shadow-64 data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none motion-popup;
   }
 
   .pk-floating-panel-close {

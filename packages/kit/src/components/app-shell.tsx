@@ -15,10 +15,23 @@ import { useKitStrings } from "./kit-provider"
  * and the main column is ruled off from the bar. Nothing here is fixed or transformed, so menus
  * and dialogs opened from the columns are never trapped under a stacking context.
  */
-function AppShell({ className, ...props }: React.ComponentProps<"div">) {
+function AppShell({
+  className,
+  variant = "flat",
+  ...props
+}: React.ComponentProps<"div"> & {
+  /**
+   * `flat` (the default): the main column is ruled off from the sidebar and the title bar.
+   * `sheet`: from `md` up the window is the chrome plane (title bar and sidebar on one grey, no
+   * rule between them) and the main column a sheet laid on it, inset 8px, rounded, lifted by
+   * shadow-sheet and a soft edge (DESIGN.md §Elevation). Below `md` the column fills the screen.
+   */
+  variant?: "flat" | "sheet"
+}) {
   return (
     <div
       data-slot="app-shell"
+      data-variant={variant}
       className={cn("pk-app-shell relative flex h-svh w-full flex-col overflow-hidden", className)}
       {...props}
     />

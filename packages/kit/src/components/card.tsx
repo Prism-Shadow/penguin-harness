@@ -5,15 +5,22 @@ import { useComposedRefs } from "../lib/text"
 import { useStackWhenWide } from "../lib/stack-when-wide"
 import { cn } from "../lib/utils"
 
+/**
+ * A card. Flat by default: the 1px ring is its edge. `interactive` is for a card that is one
+ * target as a whole (a stretched link or button inside it): it floats at shadow-4 and lifts to
+ * shadow-8 under the pointer.
+ */
 function Card({
   className,
   size = "default",
+  interactive,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & { size?: "default" | "sm"; interactive?: boolean }) {
   return (
     <div
       data-slot="card"
       data-size={size}
+      data-interactive={interactive ? "" : undefined}
       className={cn("pk-card group/card flex flex-col", className)}
       {...props}
     />

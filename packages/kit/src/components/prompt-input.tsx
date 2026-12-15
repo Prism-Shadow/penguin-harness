@@ -106,9 +106,17 @@ function PromptInput({
   onFilesRejected,
   defaultFiles,
   globalDrop = false,
+  variant = "filled",
   ref,
   ...props
 }: Omit<React.ComponentProps<"form">, "onSubmit"> & {
+  /**
+   * `filled` (the default): a soft filled field, its toolbar controls outlined pills. `raised`:
+   * a card lifted off the page (the card fill, Fluent shadow-4, shadow-8 while the text has
+   * focus, the soft edge), its toolbar controls quiet ghost buttons. Set it inside a
+   * `PromptInputTray` for the two-layer composer.
+   */
+  variant?: "filled" | "raised"
   /**
    * Stage files dropped anywhere on the page, not only on the composer (AI SDK Elements'
    * prop). A drop that another drop zone already handled (`preventDefault`) is left alone.
@@ -262,6 +270,7 @@ function PromptInput({
       <form
         ref={ref}
         data-slot="prompt-input"
+        data-variant={variant}
         data-dragging={dragging || undefined}
         className={cn("pk-prompt-input w-full min-w-0", className)}
         onSubmit={handleSubmit}
@@ -301,6 +310,40 @@ function PromptInput({
       </form>
       </PromptInputSurfaceContext.Provider>
     </PromptInputContext.Provider>
+  )
+}
+
+/**
+ * The two-layer composer's base: a recessed plane (the surface fill, a soft edge, no shadow)
+ * holding a `PromptInputTrayBar` of where the message goes (an Agent, a workspace, a machine)
+ * and, stacked on it, a `PromptInput variant="raised"` holding what is said and how it runs.
+ * The bar may come before the card (the context above it) or after.
+ */
+function PromptInputTray({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="prompt-input-tray"
+      className={cn("pk-prompt-input-tray flex w-full min-w-0 flex-col", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The tray's row of context pickers. Any Button or Toggle in it is a quiet text picker (no edge,
+ * no fill until hovered, open or pressed, muted ink); the row scrolls sideways on a narrow
+ * composer instead of wrapping.
+ */
+function PromptInputTrayBar({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="prompt-input-tray-bar"
+      className={cn(
+        "pk-prompt-input-tray-bar flex min-w-0 items-center overflow-x-auto scrollbar-none",
+        className
+      )}
+      {...props}
+    />
   )
 }
 
@@ -797,6 +840,8 @@ function PromptInputMicrophoneMeter({
 
 export {
   PromptInput,
+  PromptInputTray,
+  PromptInputTrayBar,
   PromptInputHeader,
   PromptInputBody,
   PromptInputTextarea,

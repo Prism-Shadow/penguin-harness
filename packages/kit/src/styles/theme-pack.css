@@ -7,13 +7,19 @@
    --spacing) density. It does not restyle the roles DESIGN.md fixes (§Theme packs), so this file
    must never map them: the focus ring (--ring, --sidebar-ring: glacier, the one colour that has
    to be found, and never the pack's accent, which is also the primary fill), the modal scrim
-   (--overlay: black at 10%, the page stays legible), the chart ramp (--chart-1..5: one glacier
+   (--overlay: Fluent's Smoke, black at 30%), the chart ramp (--chart-1..5: one glacier
    hue) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
 :root[data-theme] {
-  /* Surfaces and text */
-  --background: var(--ui-canvas);
+  /* Surfaces and text. The planes (DESIGN.md §Elevation): the pack's shell field is the window
+     chrome (title bar and sidebar), its main column the sheet, its inset the recessed plane
+     (composer tray, code wells), its surface the cards and its overlay every floating surface.
+     A pack keeps the order field < inset < main <= surface <= overlay in dark, field < main in
+     light. --surface reads the inset, not --ui-surface-muted, which also feeds muted, secondary
+     and hover fills and in a dark pack sits above the canvas. */
+  --chrome: var(--ui-shell-field);
+  --background: var(--ui-shell-main-bg);
   --foreground: var(--ui-fg);
-  --surface: var(--ui-surface-muted);
+  --surface: var(--ui-inset);
   --card: var(--ui-surface);
   --card-foreground: var(--ui-fg);
   --popover: var(--ui-overlay);
@@ -52,8 +58,8 @@
   --info: var(--ui-tone-info-fg);
   --info-foreground: var(--ui-canvas);
 
-  /* Sidebar */
-  --sidebar: var(--ui-surface-muted);
+  /* Sidebar: one plane with the chrome */
+  --sidebar: var(--chrome);
   --sidebar-foreground: var(--ui-fg);
   --sidebar-primary: var(--ui-accent);
   --sidebar-primary-foreground: var(--ui-accent-fg);
@@ -85,14 +91,18 @@
   --radius-3xl: calc(var(--ui-radius-md) * 2.2);
   --radius-4xl: calc(var(--ui-radius-md) * 2.6);
 
-  /* Elevation */
-  --shadow-2xs: var(--ui-shadow-raised);
-  --shadow-xs: var(--ui-shadow-raised);
-  --shadow-sm: var(--ui-shadow-raised);
-  --shadow-md: var(--ui-shadow-overlay);
-  --shadow-lg: var(--ui-shadow-modal);
-  --shadow-xl: var(--ui-shadow-modal);
-  --shadow-2xl: var(--ui-shadow-drawer, var(--ui-shadow-modal));
+  /* Elevation. The Fluent ramp (tokens.css) is built from two colours, so a pack recolours it with
+     --ui-shadow-ambient and --ui-shadow-key; the Lighter pair (shadow-sheet) is each at half. The
+     pack's four semantic shadows are whole-shadow overrides of steps 4, 16, 28 and 64: Frost
+     spells them as the ramp itself, doodle as its offset drops, geek as none. */
+  --shadow-ambient: var(--ui-shadow-ambient);
+  --shadow-key: var(--ui-shadow-key);
+  --shadow-ambient-soft: color-mix(in srgb, var(--ui-shadow-ambient) 50%, transparent);
+  --shadow-key-soft: color-mix(in srgb, var(--ui-shadow-key) 50%, transparent);
+  --pk-shadow-4: var(--ui-shadow-raised);
+  --pk-shadow-16: var(--ui-shadow-overlay);
+  --pk-shadow-28: var(--ui-shadow-drawer, var(--ui-shadow-modal));
+  --pk-shadow-64: var(--ui-shadow-modal);
 
   /* Typography: map --font-sans-latin rather than --font-sans so kit's :root:lang(zh)
      "PK CJK Punctuation" stack stays intact, and user font overrides in @layer ui-font flow

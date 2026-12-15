@@ -62,7 +62,7 @@ The body fades at the edge it can scroll toward. While it overflows it is a tab 
 
 A dialog opened over another dialog draws no second scrim. The parent dims instead, so only the child reads as active.
 
-The parent’s brightness is `--dialog-nested-dim`, 0.9 in light mode and 0.55 in dark mode. This holds whether the child is rendered inside the parent or elsewhere in the tree, such as an unsaved-changes prompt mounted once at the app root.
+The parent’s brightness is `--dialog-nested-dim`, 0.7 in light mode and 0.55 in dark mode, the tone of the page under the scrim. This holds whether the child is rendered inside the parent or elsewhere in the tree, such as an unsaved-changes prompt mounted once at the app root.
 
 ## Alert Dialog
 
@@ -183,7 +183,7 @@ Sheet
     └── SheetFooter
 ```
 
-A sheet is docked to its edge: flush with it, square, with a hairline on the side that meets the page and a shadow that falls toward the page.
+A sheet is docked to its edge: flush with it, square, with a hairline on the side that meets the page. It casts a panel’s shadow: `shadow-28`, and `shadow-64` in dark mode.
 
 Put the content between the header and the footer in a `SheetBody` when it can be taller than the sheet. It is then the one part that scrolls: the header and the footer stay, the edge it can scroll toward fades, and keyboard users can tab to it and scroll.
 
