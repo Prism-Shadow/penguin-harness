@@ -9,7 +9,7 @@ import { StreamRenderer, dim, renderHistory } from "../render.js";
 import { ApprovalGate } from "../interactive/approval.js";
 import { bootstrapInteractiveSession } from "../interactive/bootstrap.js";
 import { describeInteractiveError, InteractiveSession } from "../interactive/session.js";
-import { parseSlashCommand } from "../interactive/slash-commands.js";
+import { formatThinkingOutcome, parseSlashCommand } from "../interactive/slash-commands.js";
 import type { InteractiveLaunchOptions, TurnOutcome } from "../interactive/types.js";
 import type { ModelTarget } from "../switch-model-command.js";
 import { BUSY, ReplTerminal } from "./terminal.js";
@@ -179,23 +179,7 @@ export async function runChatRepl(opts: InteractiveLaunchOptions, t: Messages): 
       // steering text. Before the first message they change what the Session is created with.
       if (command?.kind === "thinking") {
         const outcome = await session.applyThinkingCommand(command.result);
-        switch (outcome.kind) {
-          case "invalid":
-            out.write(`${t.error(t.thinkingInvalid(outcome.value))}\n`);
-            break;
-          case "current":
-            out.write(`${t.thinkingCurrent(outcome.label)}\n`);
-            break;
-          case "held":
-            out.write(`${t.thinkingHeld(outcome.level)}\n`);
-            break;
-          case "pinned":
-            out.write(`${t.thinkingSet(outcome.level)}\n`);
-            break;
-          case "error":
-            out.write(`${t.error(outcome.message)}\n`);
-            break;
-        }
+        out.write(`${formatThinkingOutcome(outcome, t).join("\n")}\n`);
         continue;
       }
 

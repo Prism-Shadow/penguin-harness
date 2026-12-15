@@ -5,7 +5,6 @@
 import type { DefaultChatThinkingLevel, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import type { ModelTarget } from "../switch-model-command.js";
-import type { ModelThinkingFacts } from "../thinking-command.js";
 
 /**
  * What a new interactive chat's Session is created with at the first message: the CLI flags,
@@ -60,16 +59,12 @@ export interface InteractiveErrorInfo {
   serverTooOld: boolean;
 }
 
-/** Model-specific thinking metadata attached to non-error `/thinking` outcomes. */
+/** Optional model-specific thinking metadata attached to non-error `/thinking` outcomes. */
 export interface ThinkingModelDetails {
-  /** Model row thinking facts from `GET /models`, or undefined when unreported (older server). */
-  thinking: ModelThinkingFacts | undefined;
-  /** Distinct levels offered on the current model (>= 2), or undefined to fall back to all levels. */
-  choices: readonly string[] | undefined;
-  /** Effective level the model applies when it does not list the requested/current level. */
-  appliedAs: string | undefined;
-  /** Localized note naming `appliedAs` (without trailing newline), or null when not remapped. */
-  appliedNote: string | null;
+  /** Distinct levels offered on the current model (>= 2); omitted to fall back to all levels. */
+  choices?: readonly string[];
+  /** Localized note naming the level the model applies (without trailing newline); omitted when not remapped. */
+  appliedNote?: string;
 }
 
 /** Result of applying `/thinking` or `/thinking <level>`. */
