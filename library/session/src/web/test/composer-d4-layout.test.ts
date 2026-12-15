@@ -8,7 +8,7 @@
  * - The permission chip's built-in "workspace-write-ask" preset reads "Write with ask" in
  *   English (whole beside the model's name at 1440); its name still truncates as the safety net
  *   d3 gave it, and it hides below a full-width composer (48rem, d5), before the select values
- *   (45rem) and the model name (30rem).
+ *   (45rem) and the model name (30.5rem).
  * - The call graph's node times use the app's duration notation ("1m5s"), not the kit's
  *   default ("1m 05s" / "1 分 05 秒").
  */

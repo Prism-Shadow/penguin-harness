@@ -648,7 +648,7 @@ export function OrgChartPage() {
             }}
             {...panDrag}
             style={{ height: frame.height, touchAction: "none" }}
-            className={`relative select-none overflow-hidden rounded-xl bg-muted/40 outline-none ${
+            className={`relative select-none overflow-hidden rounded-xl bg-surface outline-none ${
               keyboardFocus ? "ring-2 ring-ring" : "ring-1 ring-foreground/10"
             } ${panning ? "cursor-grabbing" : "cursor-grab"}`}
           >

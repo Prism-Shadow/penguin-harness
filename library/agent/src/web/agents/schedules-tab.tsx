@@ -272,7 +272,7 @@ export function SchedulesTab({
                   <ScheduleSuggestions mode="agent" onPick={openAi} />
                 </>
               ) : (
-                <ItemGroup className="rounded-xl border" aria-label={S.schedule.panelTitle}>
+                <ItemGroup className="rounded-xl border bg-card" aria-label={S.schedule.panelTitle}>
                   {schedules.map((item, i) => (
                     <Fragment key={item.name}>
                       {i > 0 && <ItemSeparator />}

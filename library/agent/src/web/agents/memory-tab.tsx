@@ -667,7 +667,7 @@ export function MemoryTab({
 
   /** Rows of a list, ruled between them, in the kit's bordered list frame. */
   const ruled = (rows: ReactNode[], label: string) => (
-    <ItemGroup className="rounded-xl border" aria-label={label}>
+    <ItemGroup className="rounded-xl border bg-card" aria-label={label}>
       {rows.map((row, i) => (
         <Fragment key={i}>
           {i > 0 && <ItemSeparator />}

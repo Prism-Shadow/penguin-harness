@@ -150,7 +150,7 @@ export function AgentSelect({
               size={16}
             />
           )}
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 truncate @max-[24rem]/tray:hidden">
             {selected ? agentDisplayName(selected) : S.common.loading}
           </span>
         </Button>

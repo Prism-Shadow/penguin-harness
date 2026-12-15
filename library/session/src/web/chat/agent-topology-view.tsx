@@ -394,7 +394,7 @@ export function AgentTopologyView({
           onClickCapture={onClickCapture}
           style={{ height: canvasHeight, touchAction: "none" }}
           className={cn(
-            "relative select-none overflow-hidden rounded-lg border bg-muted/40 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "relative select-none overflow-hidden rounded-lg border bg-surface outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
             panning ? "cursor-grabbing" : "cursor-grab",
           )}
         >

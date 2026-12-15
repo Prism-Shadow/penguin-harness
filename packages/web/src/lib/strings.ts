@@ -4139,7 +4139,7 @@ export const zh = {
     blankAgentHint: "打开「创建 Agent」对话框，已勾选此插件",
     /** Names the new Agent alone: its default name is the plugin's title, which the list's title already shows. */
     blankAgentCreatedToast: (agent: string): string => `已新建 ${agent}，并装上此插件`,
-    updateOutdated: (n: number): string => `有新版本：更新 ${n} 个 Agent 的安装`,
+    updateOutdated: (n: number): string => `更新 ${n} 个 Agent`,
     updateConfirmTitle: (name: string): string => `更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
       `更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
@@ -4703,7 +4703,7 @@ export const zh = {
       machinePill: (machine: string) => `${machine}，选择机器`,
       /** The one row under the quick starts while a conversation waits on an approval. */
       waiting: "等你确认",
-      waitingCount: (count: number) => `等你确认 · ${count}`,
+      waitingCount: (count: number) => `${count} 项等你确认`,
       review: "去确认",
     },
     shortcuts: {

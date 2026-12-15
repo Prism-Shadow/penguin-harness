@@ -1057,7 +1057,7 @@ export function DraftView({
       {/* The dock's Files panel on the folder picked beside it; a temporary Workspace has
           none yet (see FilesPanelToggle). */}
       <FilesPanelToggle available={workspace.trim() !== ""} />
-      <span aria-hidden className="min-w-2 flex-1" />
+      <span aria-hidden className="flex-1" />
       <WorkspaceSelect
         projectId={projectId}
         workspace={workspace}

@@ -363,6 +363,8 @@ export function ChannelComposer({
 
   return (
     <PromptInput
+      // The raised card, as the chat composer (one composer across the app).
+      variant="raised"
       // The group is as tall as its text (one line at rest), not an input's fixed height: the
       // kit's own `has-[>textarea]:h-auto` cannot see the box through the layer's frame.
       className="shrink-0 *:data-[slot=prompt-input-group]:h-auto"
@@ -465,7 +467,8 @@ export function ChannelComposer({
               if (panelOpen) setDismissed(tokenKey);
             }}
             rows={1}
-            className="relative min-h-0 py-3"
+            // The kit's transparent top border is the top inset; this is the matching bottom one.
+            className="relative min-h-0 pb-3"
           />
         </div>
       </PromptInputBody>

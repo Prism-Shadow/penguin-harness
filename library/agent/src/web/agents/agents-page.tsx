@@ -928,7 +928,7 @@ export function AgentsPage() {
       }
     }
     return (
-      <ItemGroup className={cn(framed && "rounded-xl border", "overflow-hidden")}>
+      <ItemGroup className={cn(framed && "rounded-xl border bg-card", "overflow-hidden")}>
         {groups.map(({ head, copies }, i) => (
           <Fragment key={agentKey(head.on?.machine.machineId ?? null, head.agent.agentId)}>
             {i > 0 && <ItemSeparator />}

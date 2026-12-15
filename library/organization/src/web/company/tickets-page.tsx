@@ -349,6 +349,8 @@ export function TicketsPage() {
           <Item
             variant="outline"
             size="sm"
+            // The kit's interactive card: shadow-4, then 8 with the hover wash, the pressed wash.
+            interactive
             // kit-native: the whole item is the ticket's one button (open on click, lift on drag)
             render={<button type="button" />}
             data-ticket-card={t.ticketId}
@@ -356,7 +358,7 @@ export function TicketsPage() {
             data-tooltip-owned=""
             {...drag.cardProps(t)}
             className={cn(
-              "bg-card text-start select-none [-webkit-touch-callout:none]",
+              "cursor-pointer bg-card text-start select-none [-webkit-touch-callout:none]",
               lifted?.ticket.ticketId === t.ticketId && "opacity-40",
             )}
           >
@@ -486,13 +488,16 @@ export function TicketsPage() {
                       {...{ [TICKET_COLUMN_ATTR]: col.status }}
                       className={cn(
                         "flex min-h-96 flex-col gap-2 rounded-xl p-1 transition-colors",
+                        // The column wells are the recessed plane, so the cards on them keep their
+                        // step in dark. text-accent-foreground keeps the kit's accent wash: the
+                        // Web App gives a bare `bg-accent` the brand accent (styles.css).
                         dropOver === col.status
-                          ? "bg-accent ring-2 ring-ring"
+                          ? "bg-accent text-accent-foreground ring-2 ring-ring"
                           : target
-                            ? "bg-muted/50"
+                            ? "bg-surface"
                             : highlightColumn === col.status &&
                               isTicketStatus(highlightColumn) &&
-                              "bg-muted/50",
+                              "bg-surface",
                       )}
                     >
                       <ColumnHeader status={col.status} count={col.tickets.length} />

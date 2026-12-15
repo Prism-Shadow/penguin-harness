@@ -3953,7 +3953,7 @@ export const en: Strings = {
     blankAgentHint: "Opens Create Agent with this plugin picked",
     blankAgentCreatedToast: (agent: string): string =>
       `Created ${agent} with this plugin installed`,
-    updateOutdated: (n: number): string => `Update available: update ${n} Agent install(s)`,
+    updateOutdated: (n: number): string => (n === 1 ? "Update 1 Agent" : `Update ${n} Agents`),
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
       `Updating ${name} reinstalls the library copy over each Agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
@@ -4491,7 +4491,7 @@ export const en: Strings = {
       machine: "Machine",
       machinePill: (machine: string) => `${machine}, choose machine`,
       waiting: "Waiting for you",
-      waitingCount: (count: number) => `Waiting for you · ${count}`,
+      waitingCount: (count: number) => `${count} waiting for you`,
       review: "Review",
     },
     shortcuts: {

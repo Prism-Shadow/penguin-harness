@@ -208,7 +208,7 @@ export function VaultTab({
                   </EmptyHeader>
                 </Empty>
               ) : (
-                <ItemGroup className="rounded-xl border" aria-label={S.vault.listTitle}>
+                <ItemGroup className="rounded-xl border bg-card" aria-label={S.vault.listTitle}>
                   {entries.map((entry, i) => (
                     <Fragment key={entry.key}>
                       {i > 0 && <ItemSeparator />}

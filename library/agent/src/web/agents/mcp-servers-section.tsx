@@ -311,7 +311,7 @@ export function McpServersSection({
             </EmptyHeader>
           </Empty>
         ) : (
-          <ItemGroup className="rounded-xl border">
+          <ItemGroup className="rounded-xl border bg-card">
             {servers.map((entry, index) => (
               <Fragment key={entry.name}>
                 {index > 0 && <ItemSeparator />}
