@@ -1,4 +1,4 @@
-/** VFS inode + dentry capability for Scope addressing (integer scope_id + soft-delete tombstones). */
+/** VFS inode + dentry capability for Scope addressing (integer scope_id + logical trash tombstones). */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ScopeContainer } from "./scope.js";
 
