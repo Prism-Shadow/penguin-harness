@@ -15,7 +15,12 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { setActiveStrings, zh, en, WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-web/internal";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  WORKBENCH_UPDATED_EVENT,
+} from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import {
   AGENT_ID,

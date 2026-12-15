@@ -75,7 +75,13 @@ export function keepDeclarationFiles(
   const getSourceFile = host.getSourceFile;
   host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
     const fresh = () =>
-      getSourceFile.call(host, fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+      getSourceFile.call(
+        host,
+        fileName,
+        languageVersionOrOptions,
+        onError,
+        shouldCreateNewSourceFile,
+      );
     if (shouldCreateNewSourceFile === true || !fileName.endsWith(".d.ts")) return fresh();
     const parse =
       typeof languageVersionOrOptions === "object"
