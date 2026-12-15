@@ -27,7 +27,7 @@ import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
+import type { CompanyServerEvent } from "../src/organization.js";
 
 export interface StartedTask {
   sessionId: string;
@@ -57,7 +57,7 @@ export interface OrgHarness {
   briefs: Map<string, string>;
   /** Cost per session the fake pricing reports. */
   costs: Map<string, number>;
-  events: ServerEvent[];
+  events: CompanyServerEvent[];
   errors: ErrorRecordArgs[];
   /** The admin master switch. */
   flags: { companyMode: boolean };
@@ -133,7 +133,7 @@ export async function makeOrgHarness(opts: {
   const agentsCreated: OrgHarness["agentsCreated"] = [];
   const briefs = new Map<string, string>();
   const costs = new Map<string, number>();
-  const events: ServerEvent[] = [];
+  const events: CompanyServerEvent[] = [];
   const errors: ErrorRecordArgs[] = [];
   const flags = { companyMode: true };
   const existingAgents = new Set<string>();

@@ -30,7 +30,7 @@
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
+import type { ServerEvent } from "../api/types.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
   Channel,
