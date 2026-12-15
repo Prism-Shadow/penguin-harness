@@ -14,6 +14,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  Truncate,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
@@ -174,11 +175,18 @@ export default function CleanupReview() {
                           ) : (
                             box
                           )}
-                          <span className="flex min-w-0 flex-1 flex-col">
+                          {/* Names and paths are told apart by their ends, so both cut in the middle. The
+                              badges lead the second line, where they share the text column's x. */}
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <Truncate
+                              position={g.key === "worktrees" ? "middle" : "end"}
+                              tail={i.title.length - i.title.lastIndexOf("-")}
+                              className="text-sm font-medium"
+                              title={i.title}
+                            >
+                              {i.title}
+                            </Truncate>
                             <span className="flex min-w-0 items-center gap-2">
-                              <span className="min-w-16 flex-1 truncate text-sm font-medium" title={i.title}>
-                                {i.title}
-                              </span>
                               {i.state ? <Badge variant="secondary">{i.state}</Badge> : null}
                               {i.busy ? (
                                 <Badge variant="outline">
@@ -186,9 +194,9 @@ export default function CleanupReview() {
                                   {t.states[i.busy]}
                                 </Badge>
                               ) : null}
-                            </span>
-                            <span className="text-muted-foreground truncate font-mono text-xs" title={i.meta}>
-                              {i.meta}
+                              <Truncate position="middle" className="text-muted-foreground font-mono text-xs" title={i.meta}>
+                                {i.meta}
+                              </Truncate>
                             </span>
                           </span>
                           <span className="text-muted-foreground flex shrink-0 flex-col items-end text-xs">

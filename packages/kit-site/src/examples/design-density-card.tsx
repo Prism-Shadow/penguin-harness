@@ -3,9 +3,9 @@
 import { Button, cn } from "@prismshadow/penguin-kit"
 
 const rows = [
-  { title: "Fix flaky e2e in session list", meta: "8 min" },
-  { title: "Migrate settings forms to Field", meta: "14 min" },
-  { title: "Draft release notes for 0.3", meta: "10:16" },
+  { title: "Fix flaky e2e test", meta: "8 min" },
+  { title: "Migrate settings forms", meta: "14 min" },
+  { title: "Draft release notes", meta: "10:16" },
 ]
 
 /** A redline band: a hatch in the focus-ring hue, with no solid fill, so it reads as a mark, not a surface. */
@@ -21,8 +21,9 @@ const mark = cn("text-foreground text-[10px] leading-none font-medium tabular-nu
  * left padding, one 36px row (left of the card, under the top bracket), and the 8px gap between the buttons.
  */
 export function DesignDensityCard() {
+  // The measurements hang off the left and the bottom only, so only those sides keep room for them.
   return (
-    <div className="w-full max-w-[27rem] px-6 pb-8">
+    <div className="w-full max-w-[27rem] ps-11 pe-0 pb-8">
       <div className="bg-card relative flex flex-col gap-2 rounded-xl p-4 ring-1 ring-foreground/10">
         <span aria-hidden className={`${band} inset-x-0 top-0 h-4 rounded-t-xl`} />
         <span aria-hidden className={`${band} inset-x-0 bottom-0 h-4 rounded-b-xl`} />

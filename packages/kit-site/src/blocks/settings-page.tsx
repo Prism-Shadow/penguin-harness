@@ -171,7 +171,7 @@ export default function SettingsPage() {
       <Separator />
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-10">
         <nav aria-label={t.nav} className="shrink-0 lg:w-48">
-          <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible">
+          <ul className="scroll-fade-x -mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:scroll-fade-none">
             {ids.map((id) => {
               const Icon = icons[id]
               return (

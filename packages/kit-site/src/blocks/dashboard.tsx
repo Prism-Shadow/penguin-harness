@@ -15,7 +15,7 @@ import {
   SidebarIcon,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts"
 
 import {
   Avatar,
@@ -440,7 +440,7 @@ export default function DashboardBlock() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
-                  <AreaChart accessibilityLayer data={usage.daily} margin={{ left: 34, right: 34 }}>
+                  <AreaChart accessibilityLayer data={usage.daily} margin={{ left: 0, right: 28 }}>
                     <defs>
                       <linearGradient id="dashboard-fill-input" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="var(--color-input)" stopOpacity={0.8} />
@@ -452,6 +452,7 @@ export default function DashboardBlock() {
                       </linearGradient>
                     </defs>
                     <CartesianGrid vertical={false} />
+                    <YAxis tickLine={false} axisLine={false} width={36} tickCount={3} />
                     <XAxis
                       dataKey="day"
                       ticks={dailyTicks[period]}
@@ -479,12 +480,21 @@ export default function DashboardBlock() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={byModelConfig} className="aspect-auto h-60 w-full">
-                  <BarChart accessibilityLayer data={usage.byModel} layout="vertical" margin={{ left: 0, right: 8 }}>
+                  <BarChart accessibilityLayer data={usage.byModel} layout="vertical" margin={{ left: 0, right: 40 }}>
                     <CartesianGrid horizontal={false} />
                     <YAxis dataKey="model" type="category" tickLine={false} axisLine={false} width={56} />
                     <XAxis type="number" hide />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} maxBarSize={28} isAnimationActive={false} />
+                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} maxBarSize={28} isAnimationActive={false}>
+                      <LabelList
+                        dataKey="tokens"
+                        position="right"
+                        offset={8}
+                        className="fill-foreground tabular-nums"
+                        fontSize={12}
+                        formatter={(v) => (typeof v === "number" ? v.toFixed(1) : v)}
+                      />
+                    </Bar>
                   </BarChart>
                 </ChartContainer>
               </CardContent>

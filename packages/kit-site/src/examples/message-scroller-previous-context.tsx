@@ -216,7 +216,7 @@ export function MessageScrollerPreviousContext() {
               onSend={chat.send}
               emptyText="No messages queued. Reset the session."
             >
-          <div className="flex w-48 shrink-0 items-center gap-2">
+          <div className="flex max-w-48 min-w-0 flex-1 items-center gap-2">
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
               Peek {peek}px
             </span>
@@ -284,6 +284,7 @@ function Composer({
                   type="button"
                   size="icon-sm"
                   variant="outline"
+                  className="rounded-full"
                 />
               }
             >
@@ -311,7 +312,7 @@ function Composer({
             variant="default"
             size="icon-sm"
             disabled={!next || busy}
-            className="ml-auto"
+            className="ml-auto rounded-full"
             aria-label="Send"
           >
             <ArrowUpIcon />

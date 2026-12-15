@@ -21,18 +21,18 @@ export function DesignWritingUseful() {
       </div>
       <Item variant="outline" size="sm" className="flex-col items-start @sm/art:flex-row @sm/art:items-center">
         <ItemContent>
-          <ItemTitle>Nightly dependency audit</ItemTitle>
+          <ItemTitle>Dependency audit</ItemTitle>
           <ItemDescription>Done · 02:00</ItemDescription>
         </ItemContent>
         <ItemActions>
-          <Button variant="outline" size="sm" onClick={() => toast("Archived “Nightly dependency audit”")}>
+          <Button variant="outline" size="sm" onClick={() => toast("Archived “Dependency audit”")}>
             Archive
           </Button>
         </ItemActions>
       </Item>
       {/* The toast the button raises, drawn in place so the pair reads without a click. */}
-      <div className="bg-popover w-fit self-end rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ring-foreground/10">
-        Archived “Nightly dependency audit”
+      <div className="bg-popover w-fit max-w-full self-end rounded-2xl px-4 py-3 text-sm font-medium text-pretty shadow-lg ring-1 ring-foreground/10">
+        Archived “Dependency audit”
       </div>
     </div>
   )

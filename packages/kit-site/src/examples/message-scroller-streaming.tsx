@@ -275,6 +275,7 @@ function Composer({
                   type="button"
                   size="icon-sm"
                   variant="outline"
+                  className="rounded-full"
                 />
               }
             >
@@ -302,7 +303,7 @@ function Composer({
             variant="default"
             size="icon-sm"
             disabled={!next || busy}
-            className="ml-auto"
+            className="ml-auto rounded-full"
             aria-label="Send"
           >
             <ArrowUpIcon />

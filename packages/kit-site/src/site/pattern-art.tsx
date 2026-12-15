@@ -697,7 +697,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
         <div className="pb-14">
           <SessionItems skip={0} />
         </div>
-        <StaticToast className="absolute right-2 bottom-2 left-8" title={t("Archived “Release notes”", "已归档「发布说明」")} action={t("Undo", "撤销")} />
+        <StaticToast className="absolute right-2 bottom-2 left-2" title={t("Archived “Release notes”", "已归档「发布说明」")} action={t("Undo", "撤销")} />
       </div>
     )
   },
@@ -749,11 +749,12 @@ export function StaticToast({
 }) {
   return (
     <div className={cn(floating, "flex flex-col overflow-hidden rounded-2xl text-sm shadow-lg", className)}>
-      <div className="flex items-center gap-2.5 px-3 py-2.5">
-        {icon ? <span className="shrink-0 [&_svg]:size-4">{icon}</span> : null}
-        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+      {/* The title wraps rather than cut the name it reports; icon and action sit on its first line. */}
+      <div className="flex items-start gap-2.5 px-3 py-2.5">
+        {icon ? <span className="flex h-6 shrink-0 items-center [&_svg]:size-4">{icon}</span> : null}
+        <span className="min-w-0 flex-1 py-0.5 font-medium text-pretty wrap-break-word">{title}</span>
         {action ? (
-          <Button size="xs" variant="outline" tabIndex={-1}>
+          <Button size="xs" variant="outline" tabIndex={-1} className="shrink-0">
             {action}
           </Button>
         ) : null}

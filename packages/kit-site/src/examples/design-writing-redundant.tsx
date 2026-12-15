@@ -21,7 +21,7 @@ export function DesignWritingRedundant() {
       </div>
       <Item variant="outline" size="sm" className="flex-col items-start @sm/art:flex-row @sm/art:items-center">
         <ItemContent>
-          <ItemTitle>Nightly dependency audit</ItemTitle>
+          <ItemTitle>Dependency audit</ItemTitle>
           <ItemDescription>Done · 02:00</ItemDescription>
         </ItemContent>
         <ItemActions>
@@ -31,7 +31,7 @@ export function DesignWritingRedundant() {
         </ItemActions>
       </Item>
       {/* The toast the button raises, drawn in place so the pair reads without a click. */}
-      <div className="bg-popover w-fit self-end rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ring-foreground/10">Session moved successfully</div>
+      <div className="bg-popover w-fit max-w-full self-end rounded-2xl px-4 py-3 text-sm font-medium text-pretty shadow-lg ring-1 ring-foreground/10">Session moved successfully</div>
     </div>
   )
 }

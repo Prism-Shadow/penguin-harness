@@ -361,12 +361,13 @@ function Workspace() {
   const c = useContent().workspace
   const icons = [KubaiMessageCircleIcon, KubaiLayoutDashboardIcon, KubaiServerIcon, KubaiBrainIcon, KubaiSettingsIcon]
   return (
-    <Card data-card="workspace" size="sm">
+    <Card data-card="workspace">
       <CardHeader>
         <CardTitle className="text-muted-foreground text-sm font-normal">{c.title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <ItemGroup className="gap-0.5">
+        {/* The rows' fill bleeds 8px past the card's text edge, so icons and labels stay on it. */}
+        <ItemGroup className="-mx-2 w-auto gap-0.5">
           {c.items.map((label, i) => {
             const Icon = icons[i]
             return (

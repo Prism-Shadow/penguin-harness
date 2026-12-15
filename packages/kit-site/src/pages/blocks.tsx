@@ -102,7 +102,7 @@ export function BlocksPage() {
         }
       />
       <div id="blocks" className="mx-auto w-full max-w-[1400px] scroll-mt-20 px-(--site-page-px) pb-20">
-        <nav aria-label={t.categories} className="kit-scroll-x mb-8 flex gap-1 overflow-x-auto">
+        <nav aria-label={t.categories} className="scroll-fade-x -mx-1 mb-8 flex gap-1 overflow-x-auto px-1 pb-1">
           {blockCategories
             .filter((c) => c === "featured" || blocks.some((b) => b.meta.category === c))
             .map((c) => (

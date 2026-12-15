@@ -1859,15 +1859,15 @@ function FileList({ middle }: { middle: boolean }) {
       {changed.map(({ path: p, added, removed }) => (
         <div key={p} className="flex min-h-8 items-center gap-2 border-b px-3 py-1.5 last:border-b-0">
           {middle ? (
-            <Truncate position="middle" className="font-mono text-[11px]" lang="en">
+            <Truncate position="middle" className="font-mono text-[0.8125rem]" lang="en">
               {p}
             </Truncate>
           ) : (
-            <span className="min-w-0 truncate font-mono text-[11px]" lang="en">
+            <span className="min-w-0 truncate font-mono text-[0.8125rem]" lang="en">
               {p}
             </span>
           )}
-          <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums">
+          <span className="ml-auto shrink-0 font-mono text-[0.8125rem] tabular-nums">
             <span className="text-success">+{added}</span> <span className="text-destructive">−{removed}</span>
           </span>
         </div>
@@ -1939,10 +1939,10 @@ function LongHero() {
           {/* As the file list: the path takes the row's width up to the counts, and is cut only by it. */}
           {heroFiles.map(({ path: p, added, removed }) => (
             <span key={p} className="flex min-h-6 items-center gap-2">
-              <Truncate position="middle" className="font-mono text-[11px]" lang="en">
+              <Truncate position="middle" className="font-mono text-[0.8125rem]" lang="en">
                 {p}
               </Truncate>
-              <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums">
+              <span className="ml-auto shrink-0 font-mono text-[0.8125rem] tabular-nums">
                 <span className="text-success">+{added}</span> <span className="text-destructive">−{removed}</span>
               </span>
             </span>

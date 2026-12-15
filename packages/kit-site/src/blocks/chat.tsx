@@ -245,7 +245,7 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
 
 function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string) => void }) {
   return (
-    <PromptInput className="mx-auto max-w-3xl" onSubmit={({ text }) => {
+    <PromptInput className="w-full" onSubmit={({ text }) => {
         if (text.trim()) onSend(text.trim())
       }}>
       <PromptInputBody>
@@ -350,7 +350,7 @@ export default function ChatBlock() {
         </ChatHeader>
         <MessageScrollerProvider>
           <MessageScroller className="min-h-0 flex-1">
-            <MessageScrollerViewport>
+            <MessageScrollerViewport className="[scrollbar-gutter:stable_both-edges]!">
               <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6">
                 <MessageScrollerItem>
                   <Message align="end">
@@ -432,8 +432,11 @@ export default function ChatBlock() {
             <MessageScrollerButton />
           </MessageScroller>
         </MessageScrollerProvider>
-        <div className="shrink-0 p-4 pt-0">
-          <Composer t={t} onSend={send} />
+        {/* The composer keeps the transcript's gutters, so both share one centred column. */}
+        <div className="-mt-1 shrink-0 overflow-hidden pt-1 scrollbar-thin [scrollbar-gutter:stable_both-edges]">
+          <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+            <Composer t={t} onSend={send} />
+          </div>
         </div>
       </SidebarInset>
     </SidebarProvider>
