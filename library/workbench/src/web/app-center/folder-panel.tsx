@@ -1,5 +1,6 @@
 /**
- * An open folder's body: its apps, three across, inside the folder tile's kit Popover
+ * An open folder's body: its apps, up to three across (a two-app folder is two columns wide, so
+ * the panel is never wider than its apps), inside the folder tile's kit Popover
  * (app-tile.tsx `FolderTile`), which places it beside the folder's icon and closes it on Esc or a
  * press outside, handing focus back to the folder's tile; a press on another folder switches
  * folders instead. Renaming is in the folder tile's menu.
@@ -10,7 +11,7 @@
  * outside the panel in the capture phase, before a home tile could read it as a drop into that
  * tile. A drop on a tile inside the panel never gets that far: the panel stops it.
  */
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { GridFolder } from "./arrangement";
 
 export function FolderPanel({
@@ -55,7 +56,10 @@ export function FolderPanel({
       aria-label={folder.name}
       // Its own context-menu target, so a right-click on its empty space is not the grid's.
       data-context-menu
-      className="grid grid-cols-3 gap-1"
+      // Fixed-width columns, as many as the apps up to three: the popover (w-auto) takes its width
+      // from them and stays centred on the folder tile. minmax(0, …) lets them give way on a phone.
+      className="grid grid-cols-[repeat(var(--cols),minmax(0,--spacing(25)))] gap-1"
+      style={{ "--cols": Math.max(1, Math.min(folder.apps.length, 3)) } as CSSProperties}
       onDragOver={(event) => event.stopPropagation()}
       onDrop={(event) => event.stopPropagation()}
     >

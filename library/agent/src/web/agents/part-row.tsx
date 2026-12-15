@@ -83,6 +83,12 @@ export interface PartRowProps {
   /** A quiet fact before the actions: a version. */
   meta?: ReactNode;
   trailing?: ReactNode;
+  /**
+   * A minimum width for the trailing actions, end-aligned inside it (a class such as `min-w-30`):
+   * a list whose rows carry different action sets passes the widest common set, so every row's
+   * `meta` ends on one x.
+   */
+  trailingSlot?: string;
   /** The title's button: opens what the row stands for. */
   onClick?: () => void;
   /** A press on the row's body, outside its controls. */
@@ -103,6 +109,7 @@ export function PartRow({
   description,
   meta,
   trailing,
+  trailingSlot,
   onClick,
   onBodyClick,
   marked = false,
@@ -151,7 +158,13 @@ export function PartRow({
       {(shown(meta) || shown(trailing)) && (
         <ItemActions className="ms-auto flex-wrap justify-end">
           {shown(meta) && <span className="font-mono text-xs text-muted-foreground">{meta}</span>}
-          {trailing}
+          {trailingSlot === undefined ? (
+            trailing
+          ) : (
+            <span className={cn("flex items-center justify-end gap-2", trailingSlot)}>
+              {trailing}
+            </span>
+          )}
         </ItemActions>
       )}
     </Item>
@@ -312,7 +325,13 @@ export function SourceMark({ title, onShow }: { title: string; onShow: () => voi
   const label = S.agentPlugins.partSource(title);
   return (
     <Tip label={label}>
-      <Button variant="secondary" size="xs" aria-label={label} onClick={onShow} className="font-normal">
+      <Button
+        variant="secondary"
+        size="xs"
+        aria-label={label}
+        onClick={onShow}
+        className="font-normal"
+      >
         <PuzzleIcon aria-hidden />
         {title}
       </Button>

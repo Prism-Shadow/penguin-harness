@@ -194,7 +194,8 @@ export function statusHint(
     case "failed":
       return S.plugins.statusHint.failed(mod?.error ?? "");
     case "not-here":
-      return S.plugins.statusHint.unsynced;
+      // Only a machine's section has it: the sentence names that machine, never this one.
+      return S.plugins.statusHint.unsynced(row.origin?.label ?? null);
     case "awaiting":
       return S.plugins.statusHint.awaiting;
     case "stopped":

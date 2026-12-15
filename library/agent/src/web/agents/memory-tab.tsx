@@ -757,12 +757,7 @@ export function MemoryTab({
   );
 
   /** A titled run of kept files: the title with its "?" (and a count), then the files' list. */
-  const fileSection = (
-    title: string,
-    hint: string,
-    rows: ReactNode[],
-    count?: number,
-  ) => (
+  const fileSection = (title: string, hint: string, rows: ReactNode[], count?: number) => (
     <Section>
       <SectionHeader>
         <SectionTitle render={<h3 />} className="gap-1.5 text-sm">
@@ -784,17 +779,13 @@ export function MemoryTab({
     const open = !collapsed.has(scope.scopeKey);
     const title = scopeTitle(scope);
     const section = (
-      <Fold
-        open={open}
-        onOpenChange={() => toggleCollapsed(scope.scopeKey)}
-        render={<Section />}
-      >
+      <Fold open={open} onOpenChange={() => toggleCollapsed(scope.scopeKey)} render={<Section />}>
         <SectionHeader>
           <SectionTitle render={<h2 />} className="min-w-0">
             {/* The title folds the group (the kit's Fold head, as on the Agents and Plugins
                 pages: ghost, no fill when open, its chevron on the column line); the group's own
                 actions sit beside it, outside the toggle, since a button cannot hold another. */}
-            <FoldTrigger className="ms-0 min-w-0 max-w-full">
+            <FoldTrigger className="min-w-0 max-w-full">
               <span className="min-w-0 truncate">{title}</span>
               <Badge variant="secondary" className="font-normal tabular-nums">
                 {S.memory.itemCount(files.length)}
@@ -802,7 +793,9 @@ export function MemoryTab({
             </FoldTrigger>
           </SectionTitle>
           {scope.kind === "workspace" && scope.workspacePath !== undefined && (
-            <SectionDescription className="font-mono text-xs break-all">
+            // ps-5: starts at the head label's x (the trigger's -2 hang + its 2.5 padding + the
+            // 3.5 chevron + the 1 gap), so the path reads as the head's subtitle.
+            <SectionDescription className="ps-5 font-mono text-xs break-all">
               {scope.workspacePath}
             </SectionDescription>
           )}
@@ -1065,7 +1058,7 @@ export function MemoryTab({
             <DialogDescription>{S.memory.editWhy}</DialogDescription>
           </DialogHeader>
           {editing && (
-            <div className="flex flex-col gap-3">
+            <DialogBody className="flex flex-col gap-3">
               <p className="text-sm font-medium wrap-break-word">{editing.file.title}</p>
               <Field>
                 <FieldLabel htmlFor={`${formId}-edit`}>{S.memory.editRequirementLabel}</FieldLabel>
@@ -1078,7 +1071,9 @@ export function MemoryTab({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor={`${formId}-edit-prompt`}>{S.memory.editPromptLabel}</FieldLabel>
+                <FieldLabel htmlFor={`${formId}-edit-prompt`}>
+                  {S.memory.editPromptLabel}
+                </FieldLabel>
                 <Textarea
                   id={`${formId}-edit-prompt`}
                   rows={6}
@@ -1087,7 +1082,7 @@ export function MemoryTab({
                   className="text-muted-foreground"
                 />
               </Field>
-            </div>
+            </DialogBody>
           )}
           <DialogFooter>
             <CopyButton variant="outline" size="default" value={editPrompt}>
@@ -1107,7 +1102,7 @@ export function MemoryTab({
             <DialogDescription>{S.memory.addWhy}</DialogDescription>
           </DialogHeader>
           {adding && (
-            <div className="flex flex-col gap-3">
+            <DialogBody className="flex flex-col gap-3">
               <Field data-invalid={addError || undefined}>
                 <FieldLabel htmlFor={`${formId}-add`}>{S.memory.addContentLabel}</FieldLabel>
                 <Textarea
@@ -1131,7 +1126,7 @@ export function MemoryTab({
                   className="text-muted-foreground"
                 />
               </Field>
-            </div>
+            </DialogBody>
           )}
           <DialogFooter>
             <CopyButton
@@ -1142,9 +1137,7 @@ export function MemoryTab({
             >
               {S.memory.editCopyPrompt}
             </CopyButton>
-            <Button onClick={openAddChat}>
-              {S.memory.editOpenChat}
-            </Button>
+            <Button onClick={openAddChat}>{S.memory.editOpenChat}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1159,7 +1152,7 @@ export function MemoryTab({
             <DialogDescription>{S.memory.importWhy}</DialogDescription>
           </DialogHeader>
           {importing && (
-            <div className="flex flex-col gap-4">
+            <DialogBody className="flex flex-col gap-4">
               <p className="font-mono text-xs break-all text-muted-foreground">
                 {importing.fileName}
               </p>
@@ -1187,7 +1180,7 @@ export function MemoryTab({
                   ))}
                 </RadioGroup>
               </FieldSet>
-            </div>
+            </DialogBody>
           )}
           <DialogFooter>
             <Button disabled={importBusy} onClick={() => void runImport(false)}>
@@ -1210,7 +1203,9 @@ export function MemoryTab({
       >
         <div className="flex flex-col gap-1.5">
           {importPlan && importPlan.overwritten.length > 0 && (
-            <p className="wrap-break-word">{S.memory.importWillOverwrite(importPlan.overwritten)}</p>
+            <p className="wrap-break-word">
+              {S.memory.importWillOverwrite(importPlan.overwritten)}
+            </p>
           )}
           {importPlan && importPlan.removed.length > 0 && (
             <p className="wrap-break-word">{S.memory.importWillRemove(importPlan.removed)}</p>

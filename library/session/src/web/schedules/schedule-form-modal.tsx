@@ -234,9 +234,10 @@ function SessionSelect({
           >
             {title}
           </span>
-          {value !== "" && (
+          {/* The id only tells an untitled (or vanished) chat apart; a titled one is its title. */}
+          {value !== "" && !selected?.title && (
             <span className="shrink-0 font-mono text-xs text-muted-foreground">
-              {value.slice(-6)}
+              {sessionIdTag(value)}
             </span>
           )}
         </span>
@@ -257,7 +258,7 @@ function SessionSelect({
                 {s.title ?? S.chat.defaultSessionTitle}
               </span>
               <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                {s.sessionId.slice(-6)}
+                {sessionIdTag(s.sessionId)}
               </span>
             </ComboboxItem>
           )}
@@ -265,6 +266,17 @@ function SessionSelect({
       </ComboboxContent>
     </Combobox>
   );
+}
+
+/**
+ * A chat id short enough to read beside a title: the whole id up to 16 characters
+ * ('s-link-check'), else an ellipsis and its last 8 ('…7d2e41c8'). Never a cut that starts
+ * mid-word on a '-' or '_'.
+ */
+export function sessionIdTag(sessionId: string): string {
+  if (sessionId.length <= 16) return sessionId;
+  const tail = sessionId.slice(-8).replace(/^[-_]+/, "");
+  return `…${tail}`;
 }
 
 export interface ScheduleFormModalProps {
@@ -611,7 +623,7 @@ function ScheduleFormDialog({
                   <FieldLabel>{S.schedule.target}</FieldLabel>
                   <FieldDescription>
                     {S.schedule.targetThisSession}
-                    <span className="ml-1.5 font-mono">{lockedSessionId.slice(-6)}</span>
+                    <span className="ml-1.5 font-mono">{sessionIdTag(lockedSessionId)}</span>
                   </FieldDescription>
                 </Field>
               ) : (

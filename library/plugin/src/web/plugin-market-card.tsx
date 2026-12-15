@@ -80,7 +80,8 @@ interface MarketPluginCardProps {
   onOpen: () => void;
   /** The id behind the title, on its hover when it differs from the title. */
   detailsLabel: string;
-  install: MarketAction;
+  /** null: no install here (a machine's section, where installing is not offered). */
+  install: MarketAction | null;
   quick: MarketAction;
   name?: string | undefined;
   version?: string | undefined;
@@ -135,10 +136,10 @@ export function MarketPluginCard({
   version,
   state = null,
 }: MarketPluginCardProps) {
-  const progress = install.progress ?? quick.progress ?? null;
+  const progress = install?.progress ?? quick.progress ?? null;
   const actions = (
     <>
-      <MarketActionButton action={install} title={title} variant="outline" />
+      {install !== null && <MarketActionButton action={install} title={title} variant="outline" />}
       <MarketActionButton action={quick} title={title} variant="ghost" />
     </>
   );
@@ -188,22 +189,22 @@ export function MarketPluginCard({
           {title}
         </EntityCardTitle>
         <EntityCardDescription className="min-h-10">{description}</EntityCardDescription>
-        {(version || state !== null) && (
-          <EntityCardFooter>
-            <MetaLine className="text-xs text-muted-foreground">
-              {version ? (
-                <MetaLineItem data-testid="plugin-version" className="font-mono">
-                  {`v${version}`}
-                </MetaLineItem>
-              ) : null}
-              {state !== null && (
-                <MetaLineItem>
-                  <StateBadge {...state} />
-                </MetaLineItem>
-              )}
-            </MetaLine>
-          </EntityCardFooter>
-        )}
+        {/* Always drawn, a badge tall at least: a card with no version or state keeps the meta
+            row, so the cards of one grid row line up. */}
+        <EntityCardFooter className="min-h-5">
+          <MetaLine className="text-xs text-muted-foreground">
+            {version ? (
+              <MetaLineItem data-testid="plugin-version" className="font-mono">
+                {`v${version}`}
+              </MetaLineItem>
+            ) : null}
+            {state !== null && (
+              <MetaLineItem>
+                <StateBadge {...state} />
+              </MetaLineItem>
+            )}
+          </MetaLine>
+        </EntityCardFooter>
         {progress}
       </EntityCardContent>
       <EntityCardActions>{actions}</EntityCardActions>

@@ -127,17 +127,17 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
     }),
   );
   expect(fixture.close).not.toHaveBeenCalled();
-  await click(checkbox("This server"));
+  await click(checkbox("This machine"));
   await click(checkbox("Studio"));
   await click(button("Close selected resources (2)"));
   const confirm = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
-  expect(confirm().textContent).toContain("Notes (This server) 1 open " + unit);
+  expect(confirm().textContent).toContain("Notes (This machine) 1 open " + unit);
   expect(confirm().textContent).toContain("Notes (Studio) 2 open " + unit + "s");
   await click(button("Close"));
   await waitFor(
     () => document.body.textContent?.includes("Studio (shared): close_failed") === true,
   );
-  await waitFor(() => checkbox("This server") === null);
+  await waitFor(() => checkbox("This machine") === null);
   expect(checkbox("Studio").getAttribute("aria-checked")).toBe("true");
   retry = true;
   await click(button("Close selected resources (1)"));

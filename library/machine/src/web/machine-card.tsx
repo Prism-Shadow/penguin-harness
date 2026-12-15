@@ -397,7 +397,10 @@ export function MachineCard({
           <span className="break-all">{machineName(machine)}</span>
           {/* One order on every row: the name, the state, then what else is true of it. */}
           <MachineStatus state={mark.state} word={mark.word} />
-          {machine.local && <Badge variant="outline">{S.machines.localTitle}</Badge>}
+          {/* The local row's name is already 本机 / This machine; only a custom alias needs the tag. */}
+          {machine.local && machineName(machine) !== S.machines.card.local && (
+            <Badge variant="outline">{S.machines.localTitle}</Badge>
+          )}
           {/* A connected machine on another build than this server's still reads as running; the
               badge names that it is behind (a stopped one already says "Update available"). The
               update itself is in the sheet, which a click on the row opens. */}

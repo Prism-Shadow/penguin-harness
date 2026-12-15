@@ -30,7 +30,7 @@
  * `MachineDetailBody` is a pure function of its props. The sheet around it adds the one read the
  * machines list does not carry: the host block (the list is the ssh config's aliases only).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import type {
   MachineInfo,
@@ -203,6 +203,8 @@ export interface MachineDetailBodyProps {
   skippedDismissed?: boolean | null;
   /** Closes that notice; without it the notice has no close cross. */
   onDismissSkipped?: () => void;
+  /** A phone-wide sheet: the toolbar keeps only the primary verb as a button (`MachineActions`). */
+  compact?: boolean;
   /**
    * Asks the page for a verb. The page may answer with the request's promise (the reconnect's
    * Retry does), which rejects when the server refused it.
@@ -389,18 +391,24 @@ export function MachineActions({
   note = null,
   describedBy,
   promoted = null,
+  compact = false,
   onAct,
 }: {
   items: readonly ToolbarItem[];
   busy: boolean;
   /** A menu verb that is the fix right now, shown as a button instead (Configure SSH when ssh refused the sign-in). */
   promoted?: ToolbarVerb | null;
+  /** Phone width: every verb but the primary (and `promoted`) goes into "More actions". */
+  compact?: boolean;
   note?: string | null;
   /** The id `note` takes, which the disabled verbs point at. */
   describedBy: string;
   onAct: (verb: MachineVerb) => void;
 }) {
-  const inMenu = (item: ToolbarItem) => MENU_VERBS.has(item.verb) && item.verb !== promoted;
+  // On a phone only the primary verb (and a promoted one) stays a button, so the row is one line
+  // ("Update  ···") and the menu never wraps alone onto a second.
+  const inMenu = (item: ToolbarItem) =>
+    item.verb !== promoted && (MENU_VERBS.has(item.verb) || (compact && !item.primary));
   const shown = items.filter((item) => !inMenu(item));
   const menu = items.filter(inMenu);
   const held = (item: ToolbarItem) => busy || item.held !== null;
@@ -434,7 +442,12 @@ export function MachineActions({
                 render={
                   <DropdownMenuTrigger
                     render={
-                      <Button variant="ghost" size="icon-sm" aria-label={S.machines.card.more} />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="shrink-0"
+                        aria-label={S.machines.card.more}
+                      />
                     }
                   />
                 }
@@ -622,6 +635,7 @@ export function MachineDetailBody({
   onDismissEnvOnly,
   skippedDismissed = false,
   onDismissSkipped,
+  compact = false,
   onAct,
 }: MachineDetailBodyProps) {
   const m = S.machines;
@@ -654,7 +668,10 @@ export function MachineDetailBody({
                 {machine.installed.version}
               </Badge>
             )}
-            {machine.local && <Badge variant="outline">{m.localTitle}</Badge>}
+            {/* Only under a custom alias: otherwise the sheet's title already reads 本机 / This machine. */}
+            {machine.local && machineName(machine) !== S.machines.card.local && (
+              <Badge variant="outline">{m.localTitle}</Badge>
+            )}
           </div>
           {chip.reason !== null && (
             <p className="text-xs whitespace-pre-line text-muted-foreground">{chip.reason}</p>
@@ -667,6 +684,7 @@ export function MachineDetailBody({
             note={toolbar.sentence}
             describedBy={heldId(machine)}
             promoted={reading?.kind === "signInRefused" ? "configure" : null}
+            compact={compact}
             onAct={onAct}
           />
         )}
@@ -804,6 +822,21 @@ export function MachineDetailBody({
  * The sheet itself, titled with the machine's alias. `hostEpoch` moves when the page saves the
  * ssh host's form, so Details reads the block again.
  */
+/** The kit's phone breakpoint (useIsMobile's), read without assuming a window that has matchMedia. */
+const PHONE_QUERY = "(max-width: 767px)";
+function usePhoneWidth(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      if (typeof window.matchMedia !== "function") return () => undefined;
+      const query = window.matchMedia(PHONE_QUERY);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches,
+    () => false,
+  );
+}
+
 export function MachineDetailDialog({
   projectId,
   hostEpoch,
@@ -847,6 +880,7 @@ export function MachineDetailDialog({
     const timer = setInterval(() => setTick((tick) => tick + 1), 15_000);
     return () => clearInterval(timer);
   }, []);
+  const compact = usePhoneWidth();
   const d = S.machines.detail;
   return (
     <Sheet
@@ -863,6 +897,7 @@ export function MachineDetailDialog({
         <SheetBody>
           <MachineDetailBody
             {...body}
+            compact={compact}
             host={host}
             now={Date.now()}
             envOnlyDismissed={envOnlyDismissed}

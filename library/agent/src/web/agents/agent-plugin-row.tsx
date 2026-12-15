@@ -191,7 +191,9 @@ export function agentPluginActions(
     </Button>
   );
   if (entry.status === "available") {
-    out.push(action("install", DownloadIcon, S.skills.install, () => actions.install(entry), "default"));
+    out.push(
+      action("install", DownloadIcon, S.skills.install, () => actions.install(entry), "default"),
+    );
     return out;
   }
   const release = actions.releaseFor(entry);
@@ -201,7 +203,13 @@ export function agentPluginActions(
   }
   if (isOwner) {
     out.push(
-      action("uninstall", Trash2Icon, S.skills.uninstall, () => actions.uninstall(entry), "destructive"),
+      action(
+        "uninstall",
+        Trash2Icon,
+        S.skills.uninstall,
+        () => actions.uninstall(entry),
+        "destructive",
+      ),
     );
   }
   return out;
@@ -256,6 +264,9 @@ function rowActions(
   );
 }
 
+/** The width of Update + the More menu in the longer locale (en), so the versions line up. */
+const TRAILING_SLOT = "min-w-30";
+
 export function AgentPluginRow({
   entry,
   row,
@@ -305,6 +316,9 @@ export function AgentPluginRow({
       description={row === undefined ? undefined : rowShortDescription(row, locale)}
       meta={version === undefined ? undefined : `v${version}`}
       trailing={actions && rowActions(entry, title, isOwner, actions, module)}
+      // Installed, outdated and installable rows carry different actions ([Update][…], […],
+      // [Install]); a slot as wide as Update + More keeps every version on one right edge.
+      trailingSlot={actions && TRAILING_SLOT}
       onClick={onOpen}
       onBodyClick={cardBodyClick(onOpen)}
       marked={marked}

@@ -205,6 +205,12 @@ describe("installing a plugin on a new blank Agent", () => {
     expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
     // Focus is back on the row's button that opened the dialog.
     expect(document.activeElement?.textContent).toBe(en.plugins.blankAgentCreate);
+    // The button's hint (what Create opens) is its tooltip, which the returning focus may open:
+    // an Escape closes that first, as a tooltip's should, and leaves the list.
+    if (document.querySelector('[data-slot="tooltip-content"]') !== null) {
+      await pressEscapeOnFocus();
+      expect(dialogs()).toHaveLength(UNDER);
+    }
     // The list is the kit's Dialog, which hears Escape where focus is (the window's press is the
     // older dialogs' way).
     await pressEscapeOnFocus();

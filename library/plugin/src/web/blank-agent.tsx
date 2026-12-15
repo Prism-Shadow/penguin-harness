@@ -1,5 +1,5 @@
 /**
- * The install flow's Agent list's first row, 「新建空白 Agent」 (plugin-card.tsx): its 「新建并安装」
+ * The install flow's Agent list's first row, 「新建空白 Agent」 (plugin-card.tsx): its 「新建」
  * opens the Agents page's Create agent dialog over the list, prefilled for a blank Agent that
  * carries the plugin — the plugin's title in the UI language as the name, the plugin ticked, and
  * this server as the place (the dialog is given no machine, so it offers none). The id is left to
@@ -19,9 +19,11 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemMedia,
   ItemTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import { BotIcon } from "lucide-react";
@@ -51,7 +53,11 @@ export function blankAgentDraft(
   return { name: title, plugins: [...new Set([...defaultPicks(library), plugin.name])] };
 }
 
-/** The first row of the install flow's Agent list, an `Item` as the Agent rows under it are. */
+/**
+ * The first row of the install flow's Agent list, an `Item` as the Agent rows under it are: a
+ * title and a short verb, the row's height and button width the same as theirs. What the verb
+ * opens (Create Agent with this plugin picked) is its hover and its description.
+ */
 export function BlankAgentRow({ disabled, onOpen }: { disabled: boolean; onOpen: () => void }) {
   return (
     <Item size="sm">
@@ -63,12 +69,24 @@ export function BlankAgentRow({ disabled, onOpen }: { disabled: boolean; onOpen:
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{S.plugins.blankAgent}</ItemTitle>
-        <ItemDescription>{S.plugins.blankAgentHint}</ItemDescription>
       </ItemContent>
       <ItemActions>
-        <Button size="sm" variant="outline" disabled={disabled} onClick={onOpen}>
-          {S.plugins.blankAgentCreate}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={disabled}
+                aria-description={S.plugins.blankAgentHint}
+                onClick={onOpen}
+              />
+            }
+          >
+            {S.plugins.blankAgentCreate}
+          </TooltipTrigger>
+          <TooltipContent>{S.plugins.blankAgentHint}</TooltipContent>
+        </Tooltip>
       </ItemActions>
     </Item>
   );

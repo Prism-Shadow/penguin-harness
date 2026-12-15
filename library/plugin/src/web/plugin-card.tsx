@@ -900,7 +900,8 @@ export function PluginCard(props: PluginCardProps) {
                 <PluginStatusMark status={status} hint={hint} />
               ),
             // The count of Agents is the facts line's "used by"; the other states sit by the name.
-            ...(stateBadge !== null && stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
+            ...(stateBadge !== null &&
+            stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
               ? { badge: <StateBadge {...stateBadge} /> }
               : {}),
             categoryTitle,
@@ -1004,31 +1005,31 @@ export function PluginCard(props: PluginCardProps) {
                           </Item>
                         )}
                         {section.targets.map((t) => (
-                      <InstallRow
-                        key={t.key}
-                        agentId={t.agent.agentId}
-                        targetKey={t.key}
-                        name={agentDisplayName(t.agent)}
-                        showId={duplicateNames.has(sectionName(t))}
-                        avatarSrc={avatarSrc(t.agent.agentId, t.machine?.machineId ?? null)}
-                        machine={t.machine?.label ?? null}
-                        installed={usage?.usedBy.includes(t.key) ?? false}
-                        outdated={behind.includes(t.key)}
-                        mcp={pluginMcpState(plugin, installed.get(t.key))}
-                        held={heldRow(t, props.unknown, props.failed)}
-                        isOwner={props.isOwner}
-                        onToggle={(on) => {
-                          // Install runs directly, unless it brings a stdio server: that runs a
-                          // command on the Agent's server, so it confirms first. Uninstall deletes
-                          // the installed files, so it confirms too.
-                          if (!on) setPendingUninstall(t.key);
-                          else if (installNeedsConfirm(plugin, installed.get(t.key))) {
-                            setPendingStdio(t.key);
-                          } else void addTo(t.key, plugin);
-                        }}
-                        onUpdate={() => setPendingUpdate([t.key])}
-                        onSetUp={() => setSetUpAgent(t.key)}
-                      />
+                          <InstallRow
+                            key={t.key}
+                            agentId={t.agent.agentId}
+                            targetKey={t.key}
+                            name={agentDisplayName(t.agent)}
+                            showId={duplicateNames.has(sectionName(t))}
+                            avatarSrc={avatarSrc(t.agent.agentId, t.machine?.machineId ?? null)}
+                            machine={t.machine?.label ?? null}
+                            installed={usage?.usedBy.includes(t.key) ?? false}
+                            outdated={behind.includes(t.key)}
+                            mcp={pluginMcpState(plugin, installed.get(t.key))}
+                            held={heldRow(t, props.unknown, props.failed)}
+                            isOwner={props.isOwner}
+                            onToggle={(on) => {
+                              // Install runs directly, unless it brings a stdio server: that runs a
+                              // command on the Agent's server, so it confirms first. Uninstall deletes
+                              // the installed files, so it confirms too.
+                              if (!on) setPendingUninstall(t.key);
+                              else if (installNeedsConfirm(plugin, installed.get(t.key))) {
+                                setPendingStdio(t.key);
+                              } else void addTo(t.key, plugin);
+                            }}
+                            onUpdate={() => setPendingUpdate([t.key])}
+                            onSetUp={() => setSetUpAgent(t.key)}
+                          />
                         ))}
                       </ItemGroup>
                     </section>
@@ -1238,31 +1239,42 @@ export function PluginCard(props: PluginCardProps) {
             if (props.batchMode && props.onToggleBatchSelect) props.onToggleBatchSelect();
             else setDetailOpen(true);
           }}
-          install={{
-            label:
-              props.batchMode && props.onToggleBatchSelect
-                ? props.batchSelected
-                  ? `✓ ${S.plugins.installModel.batch.selectedCount(1)}`
-                  : S.plugins.installModel.batch.selectMode
-                : action,
-            progress: compactProgress,
-            // While its own server install runs it stays live: it reopens the flow to watch.
-            disabled:
-              props.batchMode && props.onToggleBatchSelect
-                ? false
-                : props.pending === true || (props.blocked && !props.busy) || memberHeld || held,
-            ...(memberHeld && !props.batchMode ? { hint: S.plugins.installModel.adminOnly } : {}),
-            ...(held && !props.batchMode ? { hint: stateBadge?.hint ?? hint } : {}),
-            onClick: () => {
-              if (props.batchMode && props.onToggleBatchSelect) {
-                props.onToggleBatchSelect();
-                return;
-              }
-              if (downloadUpdate) props.onModuleApply(true, release.to);
-              else if (updateAgents.length > 0 && !props.busy) setPendingUpdate(updateAgents);
-              else setInstallOpen(true);
-            },
-          }}
+          // A machine's section whose machine has not reported the plugin: no install is offered
+          // there, so none is drawn (a held Install read as a promise); the badge says where it is.
+          install={
+            status === "not-here" && !props.batchMode
+              ? null
+              : {
+                  label:
+                    props.batchMode && props.onToggleBatchSelect
+                      ? props.batchSelected
+                        ? `✓ ${S.plugins.installModel.batch.selectedCount(1)}`
+                        : S.plugins.installModel.batch.selectMode
+                      : action,
+                  progress: compactProgress,
+                  // While its own server install runs it stays live: it reopens the flow to watch.
+                  disabled:
+                    props.batchMode && props.onToggleBatchSelect
+                      ? false
+                      : props.pending === true ||
+                        (props.blocked && !props.busy) ||
+                        memberHeld ||
+                        held,
+                  ...(memberHeld && !props.batchMode
+                    ? { hint: S.plugins.installModel.adminOnly }
+                    : {}),
+                  ...(held && !props.batchMode ? { hint: stateBadge?.hint ?? hint } : {}),
+                  onClick: () => {
+                    if (props.batchMode && props.onToggleBatchSelect) {
+                      props.onToggleBatchSelect();
+                      return;
+                    }
+                    if (downloadUpdate) props.onModuleApply(true, release.to);
+                    else if (updateAgents.length > 0 && !props.busy) setPendingUpdate(updateAgents);
+                    else setInstallOpen(true);
+                  },
+                }
+          }
           quick={{
             label: S.plugins.quickAction,
             hint:

@@ -348,11 +348,7 @@ export function AppTile({
                   if (guard.pressedForMenu()) return;
                   if (!closed) onOpen();
                 }}
-                className={cn(
-                  TILE,
-                  closed && "cursor-default",
-                  lifted && "opacity-40",
-                )}
+                className={cn(TILE, closed && "cursor-default", lifted && "opacity-40")}
               />
             }
           >
@@ -501,11 +497,7 @@ export function FolderTile({
                 >
                   {folder.apps.slice(0, 4).map((app) => (
                     <span key={app.id} className="flex">
-                      <TileIcon
-                        shortcut={app.shortcut}
-                        size={MINI_PX}
-                        owner={ownerOf?.(app)}
-                      />
+                      <TileIcon shortcut={app.shortcut} size={MINI_PX} owner={ownerOf?.(app)} />
                     </span>
                   ))}
                 </span>
@@ -520,9 +512,17 @@ export function FolderTile({
               {S.todo.joined([S.appCenter.folderTip(folder.name, count, running), ...notes])}
             </TooltipContent>
           </Tooltip>
-          <PopoverContent id={folderPanelId(folder.id)} className="w-80 max-w-[calc(100vw-2rem)] p-2">
-            <PopoverHeader className="px-2 pt-1">
-              <PopoverTitle>{folder.name}</PopoverTitle>
+          {/* Beside the folder (flipping to its other side, and below it when neither side has
+              room, as on a phone), centred on it: a panel opened below a first-row folder would
+              land on the next section's head. */}
+          <PopoverContent
+            id={folderPanelId(folder.id)}
+            side="right"
+            className="w-auto max-w-[calc(100vw-2rem)] p-2"
+          >
+            {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its apps. */}
+            <PopoverHeader className="w-0 min-w-full px-2 pt-1">
+              <PopoverTitle className="break-words">{folder.name}</PopoverTitle>
             </PopoverHeader>
             {panel}
           </PopoverContent>
