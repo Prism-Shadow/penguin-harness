@@ -192,6 +192,7 @@
       "@prismshadow/penguin-library-http/skipped-paths": [
         "../../library/http/src/skipped-paths.ts"
       ],
+      "@prismshadow/penguin-library-http/page-audio": ["../../library/http/src/page-audio.ts"],
       "@prismshadow/penguin-library-http/page-csp": ["../../library/http/src/page-csp.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["../../library/http/src/plugin-ports.ts"],
       "@prismshadow/penguin-library-http/public-origin": [

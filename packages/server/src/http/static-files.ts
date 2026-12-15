@@ -8,6 +8,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Context } from "hono";
+import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -33,11 +34,17 @@ const CONTENT_TYPES: Record<string, string> = {
 // a code plugin's page and a domain library's folder are held to the same check.
 export { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 
-/** The file as a response: its content type by extension, revalidated on every load. */
+/**
+ * The file as a response: its content type by extension, revalidated on every load. A page comes
+ * with the audio script first in its head, as a workbench's does, so the app can show its sound
+ * and mute it (`@prismshadow/penguin-library-http/page-audio`).
+ */
 export async function uiFileResponse(c: Context, file: string): Promise<Response> {
   const body = await fs.readFile(file);
-  return c.body(body, 200, {
+  const headers = {
     "content-type": CONTENT_TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream",
     "cache-control": "no-cache",
-  });
+  };
+  if (!isHtmlFile(file)) return c.body(body, 200, headers);
+  return c.body(withPageAudio(body.toString("utf8")), 200, headers);
 }

@@ -35,6 +35,7 @@
       "@prismshadow/penguin-library-http/ids": ["../http/src/ids.ts"],
       "@prismshadow/penguin-library-http/iface-check": ["../http/src/iface-check.ts"],
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
+      "@prismshadow/penguin-library-http/page-audio": ["../http/src/page-audio.ts"],
       "@prismshadow/penguin-library-http/skill-import-limits": [
         "../http/src/skill-import-limits.ts"
       ],
