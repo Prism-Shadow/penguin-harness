@@ -4695,6 +4695,16 @@ export const zh = {
       appsSearchPlaceholder: "搜索应用…",
       appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
       appsNoMatch: "没有匹配的应用",
+      /** The start page's heading under the mark. */
+      greeting: "今天要做什么？",
+      /** The composer tray's machine picker: this server, and the picker's name. */
+      thisMachine: "本机",
+      machine: "机器",
+      machinePill: (machine: string) => `${machine}，选择机器`,
+      /** The one row under the quick starts while a conversation waits on an approval. */
+      waiting: "等你确认",
+      waitingCount: (count: number) => `等你确认 · ${count}`,
+      review: "去确认",
     },
     shortcuts: {
       retry: "重新加载我的快捷指令",

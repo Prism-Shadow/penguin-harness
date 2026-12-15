@@ -1,31 +1,41 @@
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
-import { AppWindowIcon, CheckIcon, SparklesIcon, UploadIcon } from "lucide-react";
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import { useNavigate } from "react-router";
+
 import {
+  AppWindowIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  HourglassIcon,
+  SparklesIcon,
+  UploadIcon,
+} from "lucide-react";
+import {
+  AgentAvatar,
   Button,
   Command,
   CommandInput,
   CommandItem,
   CommandList,
-  Link,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
 import { PenguinLogo } from "@prismshadow/penguin-ui";
 import {
   PENGUIN_LOGO_URL,
   S,
-  VersionStamp,
-  openAppInfo,
+  machineForSession,
+  useAgentAvatarSrc,
   useLocale,
   useProject,
-  useUpdateFlow,
-  useVersionInfo,
-  versionBadgeFor,
+  useSessions,
 } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
@@ -35,7 +45,7 @@ import { SavedPrompts } from "./saved-prompts";
 import { useProjectApps, type ProjectApps } from "./use-project-apps";
 
 export interface StartDashboardProps {
-  /** The composer and the pills under it: set between the brand and the examples. */
+  /** The composer on its tray: set between the greeting and the quick starts. */
   composer: ReactNode;
   /** Whether the Agent's Skills have been read: until then nothing knows what a fill would pin. */
   skillsLoaded: boolean;
@@ -69,26 +79,27 @@ export function StartDashboard({
       className="ui-start flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4"
     >
       {/* Centred at rest, then held there: its top margin is set from the block's resting height
-          (useRestingCentre), and the space under it is the auto margin. */}
-      <div ref={blockRef} className="mx-auto mb-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
-        <div
-          data-slot="brand"
-          className="@container/brand mb-5 flex flex-col items-center gap-1 text-center"
-        >
-          <div className="flex max-w-full items-center justify-center gap-2 @sm/brand:gap-3">
-            <div
-              data-slot="brand-mark"
-              className="size-7 shrink-0 @3xs/brand:size-8 @xs/brand:size-10 @sm/brand:size-12"
-            >
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full rounded-[24%]" />
-            </div>
-            <h1
-              data-slot="title"
-              className="min-w-0 text-start text-xl font-semibold leading-tight tracking-tight wrap-anywhere @3xs/brand:text-2xl @xs/brand:text-3xl @sm/brand:text-4xl"
-            >
-              <AppName />
-            </h1>
+          (useRestingCentre), and the space under it is the auto margin. 49rem: the composer's
+          card, one unit inside its tray, keeps the full composer's 48rem and every label in its
+          toolbar. */}
+      <div ref={blockRef} className="mx-auto mb-auto w-full min-w-0 max-w-[49rem] shrink-0 py-4">
+        {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft edge),
+            the same in both modes, and the question the composer under it answers. */}
+        <div data-slot="brand" className="mb-6 flex flex-col items-center gap-4 text-center">
+          <div
+            data-slot="brand-mark"
+            role="img"
+            aria-label={S.appName}
+            className="size-12 shrink-0 overflow-hidden rounded-[24%] bg-card shadow-4 ring-1 ring-edge-soft"
+          >
+            <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full" />
           </div>
+          <h1
+            data-slot="title"
+            className="max-w-full text-2xl leading-tight font-medium tracking-tight text-balance wrap-anywhere"
+          >
+            {S.chat.start.greeting}
+          </h1>
         </div>
         {composer}
         <ExamplesSection
@@ -99,9 +110,113 @@ export function StartDashboard({
           projectId={activeProjectId}
           machineId={machineId}
         />
+        <WaitingRow />
       </div>
-      <StartVersionLine />
     </div>
+  );
+}
+
+/**
+ * The home speaks about other work only when it needs the person: one row, under the quick starts,
+ * while a conversation waits on an approval. One waiting opens it; more say how many and open a
+ * list of them. Its 44px are reserved when nothing waits, so the block never moves when one
+ * starts or stops waiting.
+ */
+function WaitingRow() {
+  const { sessions } = useSessions();
+  const navigate = useNavigate();
+  const avatarSrc = useAgentAvatarSrc();
+  const waiting = sessions
+    .filter((s) => s.pendingApprovalCount > 0 && !s.archived)
+    .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
+  const open = (id: string) => navigate(`/chat/${encodeURIComponent(id)}`);
+  const first = waiting[0];
+  const title = (s: SessionInfo) => s.title ?? S.chat.defaultSessionTitle;
+  const avatar = (s: SessionInfo) => (
+    <AgentAvatar
+      id={s.agentId}
+      src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
+      size={16}
+    />
+  );
+  const row = (props: Record<string, unknown>) => (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-11 w-full min-w-0 justify-start gap-3 rounded-xl px-3 font-normal ring-1 ring-edge-soft"
+      {...props}
+    />
+  );
+  return (
+    <div data-slot="waiting" className="mx-auto mt-6 flex min-h-11 w-full max-w-xl">
+      {first !== undefined &&
+        (waiting.length === 1 ? (
+          row({
+            onClick: () => open(first.sessionId),
+            "aria-label": `${S.chat.start.waiting}: ${title(first)}`,
+            children: (
+              <WaitingRowBody
+                label={S.chat.start.waiting}
+                avatar={avatar(first)}
+                title={title(first)}
+              />
+            ),
+          })
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={row({
+                "aria-label": `${S.chat.start.waitingCount(waiting.length)}: ${title(first)}`,
+              })}
+            >
+              <WaitingRowBody
+                label={S.chat.start.waitingCount(waiting.length)}
+                avatar={avatar(first)}
+                title={title(first)}
+                menu
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              {waiting.map((s) => (
+                <DropdownMenuItem key={s.sessionId} onClick={() => open(s.sessionId)}>
+                  {avatar(s)}
+                  <span className="min-w-0 flex-1 truncate">{title(s)}</span>
+                  <span className="text-xs text-warning tabular-nums">{s.pendingApprovalCount}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ))}
+    </div>
+  );
+}
+
+function WaitingRowBody({
+  label,
+  avatar,
+  title,
+  menu = false,
+}: {
+  label: string;
+  avatar: ReactNode;
+  title: string;
+  menu?: boolean;
+}) {
+  return (
+    <>
+      <HourglassIcon className="text-warning" />
+      <span className="shrink-0 font-medium">{label}</span>
+      <span aria-hidden className="flex shrink-0">
+        {avatar}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-start">{title}</span>
+      <span className="shrink-0 text-muted-foreground max-sm:hidden">{S.chat.start.review}</span>
+      {menu ? (
+        <ChevronDownIcon className="text-muted-foreground" />
+      ) : (
+        <ChevronRightIcon className="text-muted-foreground rtl:rotate-180" />
+      )}
+    </>
   );
 }
 
@@ -145,89 +260,6 @@ function useRestingCentre() {
     return () => observer.disconnect();
   }, []);
   return { scrollRef, blockRef };
-}
-
-/**
- * The product's name with a break opportunity between its words ("Penguin" / "Harness"): one
- * word to a reader, but a display title too wide for a phone column at the largest text size
- * breaks there instead of pushing the page sideways.
- */
-function AppName() {
-  const words = S.appName.split(/(?=[A-Z])/);
-  return words.map((word, i) => (
-    <Fragment key={i}>
-      {i > 0 && <wbr />}
-      {word}
-    </Fragment>
-  ));
-}
-
-/** The release footer uses the same build date and update action as the account menu. */
-function StartVersionLine() {
-  const { locale } = useLocale();
-  const { version } = useVersionInfo(true);
-  return (
-    <p data-slot="version" className="shrink-0 pb-1 pt-3 text-center text-xs text-muted-foreground">
-      {version === null ? (
-        "\u00a0"
-      ) : (
-        <>
-          <VersionStamp version={version.version} buildDate={version.buildDate} locale={locale} />
-          <VersionBadge />
-        </>
-      )}
-    </p>
-  );
-}
-
-/**
- * Superscript "new version" hint after the version: the kit's standalone link, small and raised
- * via align-super — deliberately not a pill, which read as a button. A button into the App info
- * dialog, the one the sidebar's App info row opens. Its label never wraps; it is set off by an en
- * space rather than a margin, so where it has to start the next line it starts at the line's left
- * edge (a space at the end of a line hangs, a margin would indent it).
- *
- * The version's superscript, worded by where the update flow stands. Its tooltip and name carry
- * the App info row's own sentence, so the two surfaces say the same thing about a release.
- */
-function VersionBadge() {
-  const { mode, flow } = useUpdateFlow();
-  const badge = versionBadgeFor(flow);
-  if (mode === "none" || badge === null) return null;
-  const text =
-    badge === "available"
-      ? S.update.newVersionBadge
-      : badge === "downloading"
-        ? S.update.badgeDownloading
-        : S.update.badgeReady;
-  const note =
-    flow.kind === "available"
-      ? S.update.newVersion(flow.version)
-      : flow.kind === "downloading"
-        ? S.update.rowDownloading(flow.version, flow.percent)
-        : flow.kind === "ready"
-          ? S.update.restartToUpdate(flow.version)
-          : text;
-  return (
-    <>
-      {"\u2002"}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Link
-              variant="standalone"
-              className="align-super text-xs leading-4 whitespace-nowrap"
-              // kit-native: the kit's Link rendered as a button (its documented `render`): it opens the App info dialog, not a URL
-              render={<button type="button" onClick={openAppInfo} aria-label={note} />}
-            />
-          }
-        >
-          {text}
-        </TooltipTrigger>
-        <TooltipContent>{note}</TooltipContent>
-      </Tooltip>
-    </>
-  );
 }
 
 // ---------------------------------------------------------------------------

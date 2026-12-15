@@ -153,6 +153,10 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
  * that panel's dock away; otherwise it brings the panel up where it lives (the right dock the
  * first time). A temporary Workspace has no directory until the first message makes one, so
  * there the toggle has nothing to open and says so.
+ *
+ * One of the composer tray's quiet text pickers (the tray draws it). On a narrow tray (below 26rem,
+ * a phone) it shows its mark alone, so the machine at the row's end stays in view; its name stays
+ * its accessible name.
  */
 export function FilesPanelToggle({ available }: { available: boolean }) {
   useSyncExternalStore(subscribeDock, dockVersion);
@@ -163,8 +167,8 @@ export function FilesPanelToggle({ available }: { available: boolean }) {
     if (shown && home !== null) toggleDock(home);
     else openPanel("workspace");
   };
-  // A pill with its words, as the Agent and Workspace pills beside it: the panel mark, not a
-  // second folder, tells it from the Workspace pill's folder.
+  // A picker with its words, as the Agent and Workspace beside it: the panel mark, not a second
+  // folder, tells it from the Workspace's folder.
   const pill = (
     <Toggle
       variant="outline"
@@ -175,10 +179,11 @@ export function FilesPanelToggle({ available }: { available: boolean }) {
       onPressedChange={() => {
         if (available) toggle();
       }}
-      className={`shrink-0 rounded-full px-3 ${available ? "" : "opacity-50"}`}
+      aria-label={label}
+      className={`shrink-0 ${available ? "" : "opacity-50"}`}
     >
       <PanelRightOpenIcon aria-hidden />
-      {label}
+      <span className="@max-[26rem]/tray:hidden">{label}</span>
     </Toggle>
   );
   if (available) return pill;

@@ -99,10 +99,9 @@ test("long shortcut names fit the keyboard-accessible row on a desktop", async (
   );
   const brand = await page.locator('[data-slot="brand"]').boundingBox(),
     box = await page.locator('[data-slot="composer"]').boundingBox(),
-    footer = await page.locator('[data-slot="version"]').boundingBox();
+    starts = await page.locator('[data-slot="examples"]').boundingBox();
   expect(brand.y + brand.height).toBeLessThanOrEqual(box.y);
-  expect(footer.y).toBeGreaterThan(box.y + box.height);
-  expect(footer.y + footer.height).toBeGreaterThan(640);
+  expect(starts.y).toBeGreaterThan(box.y + box.height);
 });
 
 for (const lang of ["zh", "en"]) {

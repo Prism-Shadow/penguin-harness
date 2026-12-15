@@ -261,8 +261,11 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         } as CSSProperties
       }
     >
+      {/* The window is the chrome plane and the page a sheet laid on it (DESIGN.md §Elevation);
+          over a wallpaper the image is the window, so the page stays flat on it. */}
       <AppShell
         className="ui-shell"
+        variant={background.image === null ? "sheet" : "flat"}
         {...(background.image === null ? {} : { "data-wallpaper": "" })}
       >
         {/* The keyboard's first stop: past the title bar and the sidebar to the page

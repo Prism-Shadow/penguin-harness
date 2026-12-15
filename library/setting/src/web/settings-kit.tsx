@@ -619,7 +619,7 @@ export function PagedDialog<K extends string>({
             fades at both of its own edges; from `md` up it is the column beside the page. */}
         <div
           data-slot="paged-dialog-rail"
-          className="flex min-h-0 shrink-0 border-b bg-sidebar max-md:pe-11 md:w-56 md:border-e md:border-b-0"
+          className="flex min-h-0 shrink-0 border-b bg-surface max-md:pe-11 md:w-56 md:border-e md:border-b-0"
         >
           <nav
             ref={setRail}

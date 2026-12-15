@@ -4486,6 +4486,13 @@ export const en: Strings = {
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
+      greeting: "What's next?",
+      thisMachine: "This machine",
+      machine: "Machine",
+      machinePill: (machine: string) => `${machine}, choose machine`,
+      waiting: "Waiting for you",
+      waitingCount: (count: number) => `Waiting for you · ${count}`,
+      review: "Review",
     },
     shortcuts: {
       retry: "Reload my shortcuts",

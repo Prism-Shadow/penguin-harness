@@ -1,8 +1,8 @@
 /**
  * The start page's prompt pills: the example tasks, the account's saved shortcuts and the button
- * that manages them, as one wrapping row under the composer. Each pill is a conversation chip
- * (the kit's suggestion look: a full-radius outline button); a pill
- * whose prompt the composer holds is marked current (a check and the accent fill), and a pill
+ * that manages them, as one quiet row under the composer. Each pill is a ghost chip (full radius,
+ * muted ink, no edge until hovered: the composer is the one lifted object on the page); a pill
+ * whose prompt the composer holds is marked current (a check and the accent wash), and a pill
  * that opens a list of apps opens a popover whose content the caller supplies.
  */
 import type { ReactElement, ReactNode } from "react";
@@ -75,20 +75,19 @@ export function PromptButton({ action }: { action: PromptAction }) {
   const button = (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="sm"
       data-slot={action.slot}
       aria-current={action.current || undefined}
       disabled={action.disabled === true}
       aria-label={action.label}
       onClick={action.menu ? undefined : action.run}
-      // A suggestion pill, as the kit's own (a full-radius outline button); current and open
-      // read with the accent fill.
-      className="min-w-0 max-w-full rounded-full px-3 aria-current:bg-accent aria-current:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground"
+      // A quiet pill (muted until hovered); current and open read with the accent wash and ink.
+      className="min-w-0 max-w-full rounded-full px-3 font-normal text-muted-foreground hover:bg-accent aria-current:bg-accent aria-current:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground"
     >
       {action.glyph}
       <span className="min-w-0 truncate">{shown}</span>
-      {action.menu && <ChevronDownIcon className="text-muted-foreground" />}
+      {action.menu && <ChevronDownIcon />}
     </Button>
   );
   if (!action.menu) return withHint(button, action.hint, shown);
@@ -116,7 +115,7 @@ export function PromptActionRow({
       aria-label={S.chat.start.examplesTitle}
       data-slot="examples"
       // Wraps and centres under the composer instead of scrolling sideways.
-      className="mt-4 flex-wrap justify-center overflow-visible"
+      className="mt-5 flex-wrap justify-center gap-1 overflow-visible"
     >
       {prompts.map((action) => (
         <PromptButton key={action.id} action={action} />
@@ -134,11 +133,11 @@ export function ManageButton({ action }: { action: PromptAction }) {
         render={
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon-sm"
             aria-label={action.label}
             onClick={action.run}
-            className="rounded-full text-muted-foreground hover:text-foreground"
+            className="rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
           />
         }
       >

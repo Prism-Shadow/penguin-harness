@@ -180,6 +180,7 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
+  PromptInputTray,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -927,6 +928,7 @@ export function ChatInput({
   draftUploads,
   resizableDraft = false,
   listsBelow = false,
+  tray,
   variant = "session",
   cover = null,
 }: {
@@ -1204,6 +1206,11 @@ export function ChatInput({
   variant?: "session" | "subagent";
   /** The start page can give a long draft more writing space. */
   resizableDraft?: boolean;
+  /**
+   * The two-layer composer's context row (a `PromptInputTrayBar`: the new chat's Agent, workspace
+   * and machine): with it the card stands on a recessed tray that holds this row above it.
+   */
+  tray?: ReactNode;
   /**
    * The slash and Agent lists open under the text body instead of over it: on the start page the
    * composer stands at a fixed place in the middle of the page, so a list opening above the
@@ -2915,6 +2922,9 @@ export function ChatInput({
           not drawn, inert), keeping what was typed, staged or picked. The form is a size
           container, so the toolbar collapses by the composer's own width (the Files panel
           squeezes it as much as the viewport does). */}
+      {/* The card is raised (a filled card, shadow-4) on the page and, on the start page, on
+          the tray that holds the new chat's context row above it (DESIGN.md §Elevation). */}
+      <TrayFrame tray={tray}>
       <div
         data-slot="composer"
         {...(covered ? { "data-covered": "" } : {})}
@@ -2930,6 +2940,7 @@ export function ChatInput({
             // takes none, so a paste or drop it sees adds nothing twice.
             accept="application/x-penguin-none"
             onSubmit={() => {}}
+            variant="raised"
             className="@container"
           >
             {banner !== undefined && banner !== null && banner !== false && (
@@ -3320,6 +3331,7 @@ export function ChatInput({
           {covered && coverNode}
         </div>
       </div>
+      </TrayFrame>
       <AlertDialog
         open={pendingFill !== null}
         onOpenChange={(open) => {
@@ -3349,5 +3361,16 @@ export function ChatInput({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** The composer, alone or on its tray with the context row above it. */
+function TrayFrame({ tray, children }: { tray: ReactNode; children: ReactNode }) {
+  if (tray === undefined || tray === null || tray === false) return <>{children}</>;
+  return (
+    <PromptInputTray>
+      {tray}
+      {children}
+    </PromptInputTray>
   );
 }
