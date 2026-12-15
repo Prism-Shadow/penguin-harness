@@ -287,37 +287,40 @@ export function ChatDefaultsSection({
       <FieldSet>
         <FieldGroup>
           {/* Workspace and model are the chat draft's own pickers, so the defaults are set with
-              the very controls a new chat shows. */}
-          <Field>
-            <FieldLabel htmlFor={`${ids}-agent`}>{S.project.chatDefaultsAgent}</FieldLabel>
-            <ChoiceSelect
-              id={`${ids}-agent`}
-              aria-label={S.project.chatDefaultsAgent}
-              className="w-full sm:w-72"
-              value={agentId}
-              options={agentOptions}
-              onChange={(next) => form.patch({ agentId: next })}
-            />
-          </Field>
-          <Field>
-            <FieldLabel info={S.project.chatDefaultsModelHint}>{S.chat.model}</FieldLabel>
-            {models.models.length > 0 ? (
-              // The composer's model picker (provider logo + name, opening the model-picker
-              // dialog); the default row carries the S.models.default marker.
-              <div className="w-full sm:w-72">
-                <ModelCatalogSelect
-                  models={models.models}
-                  value={modelRef}
-                  defaultModel={models.defaultModel}
-                  onChange={(next) => form.patch({ modelRef: next })}
-                  disabled={busy}
-                  variant="form"
-                />
-              </div>
-            ) : (
-              <FieldDescription>{S.models.empty}</FieldDescription>
-            )}
-          </Field>
+              the very controls a new chat shows. Agent and Model are a half/half pair like
+              Approval and Thinking, so the column has two right edges, each shared by a pair. */}
+          <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${ids}-agent`}>{S.project.chatDefaultsAgent}</FieldLabel>
+              <ChoiceSelect
+                id={`${ids}-agent`}
+                aria-label={S.project.chatDefaultsAgent}
+                className="w-full"
+                value={agentId}
+                options={agentOptions}
+                onChange={(next) => form.patch({ agentId: next })}
+              />
+            </Field>
+            <Field>
+              <FieldLabel info={S.project.chatDefaultsModelHint}>{S.chat.model}</FieldLabel>
+              {models.models.length > 0 ? (
+                // The composer's model picker (provider logo + name, opening the model-picker
+                // dialog); the default row carries the S.models.default marker.
+                <div className="w-full min-w-0">
+                  <ModelCatalogSelect
+                    models={models.models}
+                    value={modelRef}
+                    defaultModel={models.defaultModel}
+                    onChange={(next) => form.patch({ modelRef: next })}
+                    disabled={busy}
+                    variant="form"
+                  />
+                </div>
+              ) : (
+                <FieldDescription>{S.models.empty}</FieldDescription>
+              )}
+            </Field>
+          </div>
           <Field>
             <FieldLabel>{S.chat.workspace}</FieldLabel>
             {/* The draft page's folder finder: browse server directories, go to a typed path, or

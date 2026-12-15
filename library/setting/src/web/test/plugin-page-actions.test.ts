@@ -203,7 +203,7 @@ describe("a plugin's page with a connected machine", () => {
     await waitFor(() => document.querySelector('[data-plugin-config="acme-helper"]') !== null, 40);
     expect(button("Machine").textContent).toContain("lab");
     await click(button("Machine"));
-    await choose("This server");
+    await choose("This machine");
     await waitFor(
       () => document.body.textContent?.includes("not installed on this server") === true,
       40,

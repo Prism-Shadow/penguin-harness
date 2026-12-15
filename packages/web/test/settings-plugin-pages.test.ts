@@ -278,7 +278,7 @@ describe("the Settings dialog's plugin pages", () => {
     await open("acmeExtension");
     await waitFor(() => heading().includes("Acme Browser"));
     expect(heading()).toContain("v1.2.3");
-    expect(partHeadings()).toEqual(["Personal", "Server"]);
+    expect(partHeadings()).toEqual(["Just for you", "For everyone on this server"]);
     expect(document.body.textContent).toContain("Backend and paired browsers");
     expect(document.body.textContent).toContain("Allow extension connections");
   });

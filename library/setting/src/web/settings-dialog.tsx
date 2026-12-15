@@ -61,7 +61,12 @@ import { PluginsSection } from "./plugins-section";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
 import { shownSections } from "./contributed-sections";
 import { usePluginPagesIndex } from "./plugin-pages-index";
-import { PluginPageBody, PluginPageHeading, PluginRailIcon } from "./plugin-page";
+import {
+  PluginPageBody,
+  PluginPageHeading,
+  PluginRailIcon,
+  pluginVersionLabel,
+} from "./plugin-page";
 import { SettingsNavigationProvider } from "./settings-navigation";
 import { SANDBOX_GROUP } from "./plugin-config-groups";
 import { PagedDialog, type PagedDialogGroup, type PagedDialogItem } from "./settings-kit";
@@ -208,6 +213,7 @@ export function SettingsDialog({
               item === undefined || item.description === ""
                 ? undefined
                 : localizedText(locale, item.description, item.descriptionZh);
+            const version = pluginVersionLabel(plugin);
             return {
               key: s.key,
               label: plugin.title,
@@ -215,6 +221,8 @@ export function SettingsDialog({
               // the plugin's own picture leads the page heading.
               icon: <PluginRailIcon page={plugin} />,
               heading: <PluginPageHeading page={plugin} />,
+              // On a phone the heading is not drawn: the version leads the About fold instead.
+              ...(version !== undefined ? { aboutMeta: version } : {}),
               ...(about !== undefined ? { info: about } : {}),
             };
           }

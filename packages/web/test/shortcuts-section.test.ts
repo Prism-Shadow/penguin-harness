@@ -52,7 +52,9 @@ describe("ShortcutsSection", () => {
     for (const dict of [zh, en]) {
       setActiveStrings(dict);
       const html = render();
-      for (const cmd of SHORTCUT_COMMANDS) expect(html).toContain(dict.shortcuts.commands[cmd.id]);
+      // A marked command's last word shares an unbreakable span with its mark, so read the text.
+      const text = html.replace(/<[^>]*>/g, "").replace(/\u00A0/g, " ");
+      for (const cmd of SHORTCUT_COMMANDS) expect(text).toContain(dict.shortcuts.commands[cmd.id]);
       for (const group of ["general", "panels", "terminal", "editor"] as const) {
         expect(count(html, `>${dict.shortcuts.groups[group]}<`)).toBe(1);
       }

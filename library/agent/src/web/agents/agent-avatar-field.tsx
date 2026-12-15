@@ -67,23 +67,21 @@ export function AgentAvatarField({
 
   return (
     // A fieldset names the group for assistive technology, so the preview and both controls are
-    // read as the avatar's. The row wraps where a phone-width column cannot hold it, and a button
-    // keeps its label whole rather than shrink (the picker's buttons carry `shrink-0`).
+    // read as the avatar's. The picker's buttons wrap within their own group beside the preview
+    // where a phone-width column cannot hold them on one line, each keeping its label whole.
     <FieldSet className="min-w-0 gap-2">
       <FieldLegend variant="label">{S.profile.avatar}</FieldLegend>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-3">
         <AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
-        <div className="flex flex-wrap items-center gap-2">
-          <AvatarPicker
-            hasPicture={picture !== undefined}
-            busy={busy}
-            run={run}
-            save={save}
-            onError={(message) => {
-              if (message !== null) toastError(message);
-            }}
-          />
-        </div>
+        <AvatarPicker
+          hasPicture={picture !== undefined}
+          busy={busy}
+          run={run}
+          save={save}
+          onError={(message) => {
+            if (message !== null) toastError(message);
+          }}
+        />
       </div>
     </FieldSet>
   );

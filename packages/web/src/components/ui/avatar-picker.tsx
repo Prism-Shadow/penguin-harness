@@ -5,7 +5,10 @@
  * encoded and stored on confirm — then Restore default, which removes the picture once it is
  * confirmed: it deletes the uploaded picture, and only a fresh upload brings it back. One picker for
  * a person's own avatar, an employee's and an Agent's own, since all three are stored by the same
- * rule (lib/avatar-image.ts encodes for it). The caller draws the preview beside it.
+ * rule (lib/avatar-image.ts encodes for it). The caller draws the preview beside it and puts the
+ * picker next to it with no wrapper: the buttons are one group of their own (`avatar-actions`)
+ * that takes the rest of the row and wraps inside itself, so where they do not fit on one line
+ * both start on the same edge beside the preview, never one beside it and one under it.
  *
  * The picker owns the choice, not the write. The caller hands it `save` and runs every write
  * through its own `run`, so the busy window and the failure's words are the page's: a write here
@@ -14,7 +17,7 @@
  * photograph is long enough to click twice through — and the crop dialog stays open, held still,
  * until the write answers. Nothing is applied optimistically: the preview shows what is stored.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -58,9 +61,18 @@ export interface AvatarPickerProps {
    * and `null` as a new file is picked, clearing what was said before.
    */
   onError: (message: string | null) => void;
+  /** Drawn after the buttons, in their group: the caller's progress mark for the write. */
+  children?: ReactNode;
 }
 
-export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPickerProps) {
+export function AvatarPicker({
+  hasPicture,
+  busy,
+  run,
+  save,
+  onError,
+  children,
+}: AvatarPickerProps) {
   /** The picked image, decoded and waiting for its crop to be chosen. */
   const [cropping, setCropping] = useState<HTMLImageElement | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -94,7 +106,7 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
   const restoreLabel = S.profile.restoreDefaultOf(S.profile.avatar);
 
   return (
-    <>
+    <div data-slot="avatar-actions" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       {/* The kit's FileUpload around its trigger: a click browses, and a picture dropped on the
           button is taken the same way. A file of another type is said to be unreadable. */}
       <FileUpload
@@ -118,6 +130,7 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
       >
         {S.profile.restoreDefault}
       </Button>
+      {children}
       <AvatarCropDialog image={cropping} busy={busy} onCancel={endCrop} onConfirm={onCropped} />
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
@@ -138,6 +151,6 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   );
 }

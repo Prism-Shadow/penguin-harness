@@ -55,18 +55,24 @@ export function PluginRailIcon({ page }: { page: Page }) {
   return <PageIconMark name={drawnName(page)} />;
 }
 
+/** The plugin's version as the page shows it ('v0.2.21'), or nothing when it has none. */
+export function pluginVersionLabel(page: Page): string | undefined {
+  const version = page.library?.version ?? page.version;
+  return version !== undefined && version !== "" ? `v${version}` : undefined;
+}
+
 /** The pane heading: the icon before the name, the plugin's version after it. */
 export function PluginPageHeading({ page }: { page: Page }) {
-  const version = page.library?.version ?? page.version;
+  const version = pluginVersionLabel(page);
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span className="inline-flex shrink-0 text-muted-foreground">
         <PluginPageIcon page={page} size={20} />
       </span>
       <span className="min-w-0 truncate">{page.title}</span>
-      {version !== undefined && version !== "" && (
+      {version !== undefined && (
         <Badge variant="outline" className="shrink-0 font-mono font-normal tabular-nums">
-          {`v${version}`}
+          {version}
         </Badge>
       )}
     </span>
@@ -138,10 +144,11 @@ function Part({
   headed: boolean;
   children: ReactNode;
 }) {
-  if (!headed) return <div className="flex flex-col gap-6">{children}</div>;
+  // The settings pages' section gap (SettingsSection's gap-10) between what the part holds too.
+  if (!headed) return <div className="flex flex-col gap-10">{children}</div>;
   return (
     <PagePart title={title} info={info}>
-      <div className="flex flex-col gap-6">{children}</div>
+      <div className="flex flex-col gap-10">{children}</div>
     </PagePart>
   );
 }
@@ -170,10 +177,11 @@ export function PluginPageBody({
     titled: boolean,
   ) => (!titled && sections.length === 1 ? sections[0]!.code.info?.() : undefined);
   return (
-    <div ref={root} className="flex flex-col gap-6">
+    <div ref={root} className="flex flex-col gap-10">
       {hasPersonal && (
+        // Named by whom they apply to, not by the rail group beside them (Personal / Server).
         <Part
-          title={S.settings.groupPersonal}
+          title={S.settings.pluginPartPersonal}
           info={loneInfo(page.personal, personalTitled)}
           headed={headed}
         >
@@ -184,7 +192,7 @@ export function PluginPageBody({
       )}
       {hasServer && (
         <Part
-          title={S.settings.groupServer}
+          title={S.settings.pluginPartServer}
           info={groups ? undefined : loneInfo(server, serverTitled)}
           headed={headed}
         >

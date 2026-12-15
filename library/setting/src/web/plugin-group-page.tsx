@@ -4,6 +4,8 @@
  *
  * 1. the status strip — the version element of the program the plugin runs beside itself, the
  *    summary pill, and the plugin's primary actions (every action the report does not place);
+ *    with no summary and no version there is no strip: the actions sit on the Options rule, or,
+ *    with no options, each on a row that names it;
  * 2. the checks — every precondition in one list of items, the one "check again" at its heading's
  *    other end (when the report has checks; otherwise it is one of the primary actions), a row's
  *    own action on its row and, where it names another page of the dialog (a sandbox backend's
@@ -65,6 +67,7 @@ import { AdvancedFold } from "./advanced-fold";
 import { ConfigNotices } from "./plugin-config-heading";
 import { PagePart, StateMark } from "./plugin-config-parts";
 import { useSettingsNavigation } from "./settings-navigation";
+import { SettingRow } from "./settings-kit";
 
 /** The summary's dot: what the state means; the words part ready from work under way. */
 const SUMMARY_DOT: Readonly<Record<PluginStatusSummary["state"], RunStatus>> = {
@@ -316,14 +319,18 @@ export function PluginGroupPage({
   const words = S.settings.pluginPage;
   const navigation = useSettingsNavigation();
 
-  const button = (id: string | undefined): ReactNode => {
+  /**
+   * An action's button. `sm` on a row's end or a heading's rule (the proxy page's Test, the
+   * checks' recheck); `default` where it is a form column's control (settings-kit.tsx).
+   */
+  const button = (id: string | undefined, size: "sm" | "default" = "sm"): ReactNode => {
     const action = actions.find((a) => a.id === id);
     if (action === undefined) return undefined;
     const hint = localized(action.description, action.descriptionZh);
     const run = (
       <Button
         key={action.id}
-        size="sm"
+        size={size}
         variant="outline"
         disabled={disabled}
         onClick={() => onAction(action.id)}
@@ -367,11 +374,16 @@ export function PluginGroupPage({
   const basic = drawn.filter(([, f]) => f.advanced !== true && f.security !== true);
   const security = drawn.filter(([, f]) => f.advanced !== true && f.security === true);
   const advanced = drawn.filter(([, f]) => f.advanced === true);
+  // A strip of actions alone (no summary, no version) would sit under the page's first row as a
+  // section with no title. The actions go to the end of the Options rule instead, as the proxy
+  // page's Test does; with no options, each takes a row of its own that names it.
+  const strip = version !== undefined || summary !== undefined;
+  const loose = strip ? [] : primary;
 
   return (
     <div data-plugin-config={entry.name} className="flex flex-col gap-6">
       {titled && <h3 className="text-sm font-medium">{title}</h3>}
-      {(version !== undefined || summary !== undefined || primary.length > 0) && (
+      {strip && (
         // The status strip (the kit's status-page block): the summary as a badge with its dot,
         // the program the plugin runs, and the primary actions held to the top of the other end.
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -440,8 +452,28 @@ export function PluginGroupPage({
           <ConfigNotices entry={entry} title={title} locale={locale} />
         </div>
       )}
+      {loose.length > 0 && basic.length === 0 && (
+        <FieldGroup>
+          {loose.map((a) => (
+            <SettingRow
+              key={a.id}
+              label={say(a.title, a.titleZh)}
+              description={localized(a.description, a.descriptionZh)}
+              inline
+            >
+              <Button variant="outline" disabled={disabled} onClick={() => onAction(a.id)}>
+                {say(a.title, a.titleZh)}
+              </Button>
+            </SettingRow>
+          ))}
+        </FieldGroup>
+      )}
       {basic.length > 0 && (
-        <PagePart title={words.options} info={description}>
+        <PagePart
+          title={words.options}
+          info={description}
+          {...(loose.length > 0 ? { actions: loose.map((a) => button(a.id)) } : {})}
+        >
           <FieldGroup>{basic.map(([name, field]) => control(name, field))}</FieldGroup>
         </PagePart>
       )}

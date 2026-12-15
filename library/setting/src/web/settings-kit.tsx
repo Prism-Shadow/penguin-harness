@@ -445,6 +445,11 @@ export interface PagedDialogItem<K extends string> {
   info?: ReactNode;
   /** The heading's content when it says more than the label (a plugin page's icon and version). */
   heading?: ReactNode;
+  /**
+   * The first line of the phone's About fold, where the heading is not drawn: what the heading
+   * says besides the label (a plugin page's version).
+   */
+  aboutMeta?: string;
   /** The row's trailing count of what waits on the page. */
   badge?: ReactNode;
   /** The row's accessible name when the badge adds to the label. */
@@ -645,13 +650,9 @@ export function PagedDialog<K extends string>({
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The page's title. At phone width the selected tab right above already says it, so
-              the heading is drawn only when it says more (a plugin page's icon and version). */}
-          <header
-            className={cn(
-              "flex min-h-14 shrink-0 items-center border-b px-4 py-2 pe-14 sm:px-6 sm:pe-14 max-md:min-h-11 max-md:pe-4",
-              activeItem?.heading === undefined && "max-md:hidden",
-            )}
-          >
+              no page draws it there; what a heading says besides the label (a plugin page's
+              version) moves into the About fold below. */}
+          <header className="flex min-h-14 shrink-0 items-center border-b px-4 py-2 pe-14 sm:px-6 sm:pe-14 max-md:hidden">
             <h2 className="flex min-w-0 items-center gap-2 font-heading text-lg font-semibold">
               {activeItem?.heading ?? activeLabel}
               {activeItem?.info !== undefined && (
@@ -662,11 +663,20 @@ export function PagedDialog<K extends string>({
           {/* With the heading gone at phone width, its "?" has no title to stand beside: the
               explanation is a fold that names itself, above the page's scroll region so a page
               that fills the region keeps its full height. */}
-          {activeItem?.info !== undefined && activeItem.heading === undefined && (
+          {(activeItem?.info !== undefined || activeItem?.aboutMeta !== undefined) && (
             <Fold className="shrink-0 px-4 pt-3 md:hidden">
               <FoldTrigger size="sm">{aboutLabel?.(activeLabel) ?? activeLabel}</FoldTrigger>
               <FoldContent>
-                <p className="pt-1 text-sm text-pretty text-muted-foreground">{activeItem.info}</p>
+                {activeItem.aboutMeta !== undefined && (
+                  <p className="pt-1 font-mono text-sm text-muted-foreground tabular-nums">
+                    {activeItem.aboutMeta}
+                  </p>
+                )}
+                {activeItem.info !== undefined && (
+                  <p className="pt-1 text-sm text-pretty text-muted-foreground">
+                    {activeItem.info}
+                  </p>
+                )}
               </FoldContent>
             </Fold>
           )}

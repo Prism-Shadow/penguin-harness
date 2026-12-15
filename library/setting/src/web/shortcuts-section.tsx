@@ -121,30 +121,48 @@ function ShortcutRow({
 }) {
   const hint = rowHint(cmd, chord, conflicts);
   const overridden = isOverridden(cmd.id);
+  // The label's last word (a CJK label's last character) travels with the claim mark.
+  const name = S.shortcuts.commands[cmd.id];
+  const cut = name.lastIndexOf(" ") + 1 || name.length - 1;
+  const head = name.slice(0, cut);
+  const tail = name.slice(cut);
   return (
     // No side border or padding: the command starts and the keys end on the page's own edges.
     <Item size="xs" className="border-x-0 px-0">
       <ItemContent>
         <ItemTitle className="font-normal">
-          {/* In its own element so a long command wraps on a phone instead of being cut. */}
-          <span className="min-w-0">{S.shortcuts.commands[cmd.id]}</span>
-          {hint?.mark !== undefined && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span
-                    role="img"
-                    aria-label={hint.text}
-                    tabIndex={0}
-                    className="inline-flex shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                }
-              >
-                <ClaimGlyph attention={hint.tone === "attention"} />
-              </TooltipTrigger>
-              <TooltipContent>{hint.text}</TooltipContent>
-            </Tooltip>
-          )}
+          {/* In its own element so a long command wraps on a phone instead of being cut. The mark
+              is inside the same run, on one unbreakable piece with the last word (Chromium breaks
+              before an inline-flex box even after a no-break space), so it follows the words on
+              a wrapped line rather than the end of the label's box. */}
+          <span className="min-w-0">
+            {hint?.mark === undefined ? (
+              name
+            ) : (
+              <>
+                {head}
+                <span className="whitespace-nowrap">
+                  {tail}
+                  {"\u00A0"}
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span
+                          role="img"
+                          aria-label={hint.text}
+                          tabIndex={0}
+                          className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      }
+                    >
+                      <ClaimGlyph attention={hint.tone === "attention"} />
+                    </TooltipTrigger>
+                    <TooltipContent>{hint.text}</TooltipContent>
+                  </Tooltip>
+                </span>
+              </>
+            )}
+          </span>
         </ItemTitle>
         {/* A conflict names the other command, so it is said in full under the row. */}
         {hint !== null && hint.mark === undefined && (

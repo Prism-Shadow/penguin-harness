@@ -134,8 +134,9 @@ export function ProfileSection() {
           <Field>
             <FieldLabel>{S.profile.avatar}</FieldLabel>
             {/* The preview: what every other surface shows for this account, at a size that shows
-                the crop, then the picker's own buttons, which wrap under it on a phone. */}
-            <div className="flex flex-wrap items-center gap-3">
+                the crop, then the picker's own buttons beside it; on a phone they wrap within
+                their group, both on the edge beside the preview. */}
+            <div className="flex items-center gap-3">
               <Avatar aria-hidden className="size-14">
                 {user.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
                 <AvatarFallback />
@@ -148,8 +149,9 @@ export function ProfileSection() {
                   await send({ avatar });
                 }}
                 onError={setError}
-              />
-              {pending === "avatar" && <Spinner aria-label={S.common.saving} />}
+              >
+                {pending === "avatar" && <Spinner aria-label={S.common.saving} />}
+              </AvatarPicker>
             </div>
             <FieldDescription>{S.profile.avatarHint}</FieldDescription>
           </Field>
