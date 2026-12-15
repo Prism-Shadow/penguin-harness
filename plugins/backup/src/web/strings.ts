@@ -195,6 +195,7 @@ const zh = {
     wizard: {
       title: "从备份恢复",
       choose: "选择备份文件…",
+      backupFiles: "备份文件",
       chooseHint:
         "选择一个 PenguinHarness 备份文件（.tar.gz）。确认替换之前随时可以取消，什么都不会改变。",
       reading: "正在读取备份…",
@@ -223,6 +224,10 @@ const zh = {
           "另一个 PenguinHarness 服务端正在使用这个数据根。先退出它，再恢复。数据没有改动。",
         restore_busy: "同一个数据根的另一次恢复正在进行。",
         folder_in_use: "有程序正占用数据根或其中的文件，无法挪开。关闭它后再试。数据没有改动。",
+        server_not_own:
+          "数据根正被一个不是本应用启动的服务端使用，应用无法停止它。先退出它，再恢复。数据没有改动。",
+        no_backup_chosen: "先选择要恢复的备份文件。",
+        not_a_shell_step: "这个版本的桌面应用无法运行恢复。请更新应用后再试。数据没有改动。",
       } as Record<string, string>,
       checkUpdates: "检查更新",
       passphraseTitle: "输入口令",
@@ -470,6 +475,7 @@ const en: typeof zh = {
     wizard: {
       title: "Restore from a backup",
       choose: "Choose a backup file…",
+      backupFiles: "Backups",
       chooseHint:
         "Choose a PenguinHarness backup (.tar.gz). Until you confirm the replacement you can cancel at any time, and nothing changes.",
       reading: "Reading the backup…",
@@ -499,6 +505,11 @@ const en: typeof zh = {
         restore_busy: "Another restore of this data root is under way.",
         folder_in_use:
           "A program holds the data root or a file in it open, so it cannot be moved aside. Close it and try again. Nothing was changed.",
+        server_not_own:
+          "A server this app did not start is using the data root, and the app cannot stop it. Quit it, then restore again. Nothing was changed.",
+        no_backup_chosen: "Choose the backup to restore first.",
+        not_a_shell_step:
+          "This version of the desktop app cannot run the restore. Update the app and try again. Nothing was changed.",
       } as Record<string, string>,
       checkUpdates: "Check for updates",
       passphraseTitle: "Passphrase",

@@ -34,7 +34,7 @@ import { ScheduleSection } from "./schedule-section";
 import { S } from "./strings";
 
 /** The command that restores on the server's computer, for a browser. */
-export const RESTORE_COMMAND = "penguin restore <backup-file>";
+export const RESTORE_COMMAND = "penguin backup restore <backup-file>";
 
 export function BackupSection() {
   const [store] = useState<BackupPageStore>(() =>

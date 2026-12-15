@@ -1,14 +1,13 @@
 /**
  * The wire shapes of Settings › Server › Backup & move: the backup plugin's own routes
- * (`/api/admin/backup*`, src/server/routes.ts and schedule-routes.ts) and its events on the user
- * channel, read by its web half (src/web/) and its CLI half. Types only, so the web half imports
- * them without any server code.
+ * (`/api/admin/backup*`, src/server/routes.ts, restore-routes.ts and schedule-routes.ts) and its
+ * events on the user channel, read by its web half (src/web/) and its CLI half. Types only, so the
+ * web half imports them without any server code.
  *
- * The restore's state the same page shows (the last restore's report, the paused schedules and
- * bots, the data roots moved aside) comes from the host's `/api/admin/restore*` routes: restoring
- * is a platform step, not this plugin's.
+ * The report is restated here rather than imported from src/restore/report.ts, which sits beside
+ * the archive reader; restore-routes.ts assigns the report it reads to {@link RestoreReportDto},
+ * so the two cannot drift apart without a type error.
  */
-
 /** The parts of the install the backup dialog lists with their sizes. */
 export type BackupPart =
   | "traces"
@@ -68,6 +67,10 @@ export interface BackupStatus {
   job: BackupJob | null;
   /** Where the dialog proposes to save: the last folder used, else the person's Documents or home. */
   folder: string;
+  /** The data root holds no conversation yet: a restore would replace nothing in use. */
+  fresh: boolean;
+  /** An admin dismissed the desktop app's first-run notice (kept on the server, for every window). */
+  firstRunDismissed: boolean;
 }
 
 /** One Workspace outside the data root that the install's data names. */
@@ -179,62 +182,130 @@ export interface BackupScheduleEvent {
 
 // ---------------------------------------------------------------------------------- restore
 
-/**
- * The report of the last restore (`<root>/restore-report.json`, core's `RestoreReport`), as far as
- * the page reads it.
- */
-export interface RestoreReportView {
+/** `restore-report.json` (src/restore/report.ts), as the server answers it. */
+export interface RestoreReportDto {
   restoredAt: string;
+  /** The backup file restored from. */
   archive: string;
   createdAt: string;
   source: { os: string; arch: string; root: string; version: string };
   counts: { projects: number; agents: number; sessions: number };
+  /** Where the data root that was here went; null when there was none. */
   aside: string | null;
   secrets: "restored" | "skipped" | "none";
+  /** Where the secrets that are not back were (to type in again). */
   missingSecrets: string[];
+  /** Workspaces outside the data root: where each is now, or null when left out or not found. */
   workspaces: Array<{ from: string; to: string | null; found: boolean }>;
+  /** The Workspaces the backup carried, and where they were written. */
   external: Array<{ from: string; to: string; keptInside: boolean }>;
-  /** Files the disk could not hold under their names: where each was kept instead. */
+  /** Files whose names this disk could not hold, kept under `restored-conflicts/`. */
   conflicts: Array<{ path: string; savedAs: string }>;
-  /** Links that could not be made again. */
+  /** Links of the data root that could not be made again. */
   links: Array<{ at: string; target: string }>;
+  /** Connected machines: their SSH keys and settings stay on the old computer. */
   machines: string[];
   plugins: {
+    /** The system or the architecture changed: the server reinstalls them at its next start. */
     reinstall: boolean;
-    list: Array<{ name: string; version: string; source: string }>;
+    list: Array<{ name: string; version: string; source: "registry" | "archive" }>;
+    /** The plugins that could not be reinstalled (set once the server has tried). */
     failed?: string[];
+    /** The server has tried reinstalling them. */
     done?: boolean;
   };
+  /** Schedules and messaging bots did not start after the restore until enabled (see `held`). */
   paused: boolean;
+  /** Sessions that were running when the backup was made: their last turn may be incomplete. */
   runningSessions: string[];
-  /** The page stopped showing it. */
+  /** When the person dismissed it on the Settings page; the page shows it no longer. */
   dismissedAt?: string;
 }
 
-/** Schedules and messaging bots waiting to be enabled after a restore. */
-export interface RestoreWaiting {
+/** A background part the server holds at boot until it is enabled. */
+export type RestoreHeldPart = "schedules" | "messaging";
+
+/** What the server still holds at boot (the host's start holds). */
+export interface RestoreHeldDto {
+  /** When the hold was written (ISO): when the restore ran. */
   since: string;
-  schedules: boolean;
-  messaging: boolean;
+  parts: RestoreHeldPart[];
 }
 
-/** A data root a restore moved aside (`<root-name>.before-restore-<time>`). */
-export interface RestoreAside {
+/** A data root a restore moved aside, beside the current one. */
+export interface RestoreAsideDto {
   name: string;
   path: string;
+  /** Measured in the background: null until a later listing has the figure. */
   bytes: number | null;
   modifiedAt: string;
 }
 
-/** GET /api/admin/restore (the host's), and the answer of each of its writes. */
-export interface RestoreState {
-  report: RestoreReportView | null;
-  waiting: RestoreWaiting | null;
-  aside: RestoreAside[];
+/** GET /api/admin/backup/restore, and the answer of every write under it. */
+export interface AdminRestoreResponse {
+  /** The last restore's report; null when this data root was never restored. */
+  report: RestoreReportDto | null;
+  /** What is still held at boot; null when nothing is. */
+  held: RestoreHeldDto | null;
+  /** The `<root-name>.before-restore-*` folders beside the data root, oldest first. */
+  aside: RestoreAsideDto[];
 }
 
-/** POST /api/admin/restore/enable: both when the body names neither. */
-export interface RestoreEnableRequest {
+/** POST /api/admin/backup/restore/enable — the parts to enable; an empty body enables both. */
+export interface AdminRestoreEnableRequest {
   schedules?: boolean;
   messaging?: boolean;
 }
+
+// ------------------------------------------------------------------ restore as a shell step
+
+/**
+ * `penguin backup restore` run as the desktop shell's step for the page (src/cli/restore-step.ts):
+ * its JSON lines. A dry run's result is `{plan}`, a restore's `{report}`; while a restore works,
+ * each event is where it stands.
+ */
+
+/** One Workspace outside the data root the backup's data names. */
+export interface RestoreWorkspaceView {
+  /** Its path on the computer the backup was made on. */
+  from: string;
+  /** The place suggested on this computer (or the one `--map` gave); null when none. */
+  suggested: string | null;
+  /** The backup carries its files. */
+  packed: boolean;
+}
+
+/** What the page shows before anything is written: the backup's summary and the plan. */
+export interface RestorePlanView {
+  createdAt: string;
+  source: { os: string; arch: string; root: string; home: string };
+  /** The app version that made the backup, and this one. */
+  version: string;
+  appVersion: string;
+  versionDiffers: boolean;
+  counts: { projects: number; agents: number; sessions: number };
+  /** The backup file's size. */
+  bytes: number;
+  /** The backup carries its secrets, encrypted. */
+  secrets: boolean;
+  /** What the data root holds now. */
+  existing: "none" | "fresh" | "in_use";
+  /** Where the current data root is moved, when it holds anything. */
+  aside: string | null;
+  /** This computer's data root. */
+  root: string;
+  workspaces: RestoreWorkspaceView[];
+}
+
+/** The step a restore is on. */
+export type RestoreStepName = "unpack" | "secrets" | "paths" | "external" | "report" | "replace";
+
+/** A restore's event: the step it is on, and the bytes read of the backup while it unpacks. */
+export interface RestoreStepEvent {
+  step: RestoreStepName;
+  bytesRead?: number;
+  totalBytes?: number;
+}
+
+/** A shell step's result: a dry run's plan, or a restore's report. */
+export type RestoreStepResult = { plan: RestorePlanView } | { report: RestoreReportDto };

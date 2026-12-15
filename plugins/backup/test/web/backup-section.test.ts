@@ -16,11 +16,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
 import type {
+  AdminRestoreResponse,
   BackupJob,
   BackupMeasureResponse,
   BackupScheduleStatus,
   BackupStatus,
-  RestoreState,
 } from "../../src/types";
 import { BackupSection, RESTORE_COMMAND } from "../../src/web/backup-section";
 import { S } from "../../src/web/strings";
@@ -38,7 +38,7 @@ import {
 import { json, stubFetch, type FakeFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const FOLDER = "/home/ana/Documents";
-const STATUS: BackupStatus = { job: null, folder: FOLDER };
+const STATUS: BackupStatus = { job: null, folder: FOLDER, fresh: false, firstRunDismissed: false };
 const MEASURE: BackupMeasureResponse = {
   ...STATUS,
   parts: {
@@ -64,9 +64,9 @@ const MEASURE: BackupMeasureResponse = {
   freeBytes: null,
 };
 const ASIDE = "/home/ana/.penguin/data.before-restore-20261214-083012";
-const RESTORE: RestoreState = {
+const RESTORE: AdminRestoreResponse = {
   report: null,
-  waiting: null,
+  held: null,
   aside: [
     {
       name: "data.before-restore-20261214-083012",
@@ -122,7 +122,8 @@ function serve() {
       };
       return json({ job: current }, 202);
     }
-    if (r.path.startsWith("/api/admin/restore/aside/")) return json({ ...RESTORE, aside: [] });
+    if (r.path.startsWith("/api/admin/backup/restore/aside/"))
+      return json({ ...RESTORE, aside: [] });
     return json(RESTORE);
   });
 }
@@ -182,7 +183,7 @@ describe("the Backup & move page in a browser", () => {
     await waitFor(() => document.body.textContent?.includes(ASIDE) === false);
     const deleted = fetch.requests.filter((r) => r.method === "DELETE").map((r) => r.path);
     expect(deleted).toEqual([
-      `/api/admin/restore/aside/${encodeURIComponent("data.before-restore-20261214-083012")}`,
+      `/api/admin/backup/restore/aside/${encodeURIComponent("data.before-restore-20261214-083012")}`,
     ]);
   });
 });

@@ -12,6 +12,9 @@
  * build ships — a plugin's `./cli` export — add theirs the same way (cli-modules.ts). A first
  * word that names none of them may be a plugin's command, which the server lists and runs
  * (plugin-cli-commands.ts).
+ *
+ * Run as a desktop shell's step (`PENGUIN_SHELL_STEP=1`, shell-step.ts), it registers only the
+ * shell steps shipped commands declare, and every answer is a JSON line.
  */
 import { Command, CommanderError } from "commander";
 import { buildInfo } from "@prismshadow/penguin-core";
@@ -21,6 +24,14 @@ import { withShippedCommands } from "./cli-modules.js";
 import { bootCompanyCommands } from "@prismshadow/penguin-server/cli";
 import { getMessages, resolveLanguage } from "./messages/index.js";
 import { dispatchPluginCommand, serverPluginCommands } from "./plugin-cli-commands.js";
+import {
+  limitToShellSteps,
+  namesShellStep,
+  refuseShellStep,
+  shellStepCommands,
+  shellStepOf,
+  writeShellStepLine,
+} from "./shell-step.js";
 import { reportCommanderError } from "./usage-error.js";
 
 /** The node for a dotted key under `program`, found or built one segment at a time. */
@@ -60,8 +71,16 @@ export async function cli(argv: string[]): Promise<number> {
   // build ships (cli-modules.ts). Each shipped one is checked against the program as it stands
   // when its turn comes, never takes a name or alias already on it, and a failure in one leaves
   // the rest of the CLI running.
-  const own = [...(await bootBuiltinCommands()), ...(await bootCompanyCommands())];
+  const shellStep = shellStepOf(process.env);
+  const own =
+    shellStep === null ? [...(await bootBuiltinCommands()), ...(await bootCompanyCommands())] : [];
+  const refuse = () => {
+    process.exitCode = refuseShellStep(argv);
+  };
+  const steps: string[] = [];
   for await (const command of withShippedCommands(own, program, t)) {
+    // A shell step runs only what a command declared for it.
+    if (shellStep !== null && command.shellStep === undefined) continue;
     const node = commandAt(program, command.key).description(command.summary[language]);
     // CliCommandProgram is opaque in the contract; the host knows what it built. The locale
     // is resolved once, here, and every register consumes the bundle — no command resolves
@@ -76,8 +95,15 @@ export async function cli(argv: string[]): Promise<number> {
       exit: (code) => {
         process.exitCode = code;
       },
+      ...(shellStep !== null ? { shellStep } : {}),
     });
+    if (shellStep !== null && command.shellStep !== undefined) {
+      limitToShellSteps(node, command.shellStep, refuse);
+      steps.push(...shellStepCommands(command.key, command.shellStep));
+    }
   }
+
+  if (shellStep !== null) return runShellStep(program, argv, steps, refuse);
 
   // Show help only when no subcommand is given (empty input); do not error.
   program.action(() => {
@@ -114,6 +140,43 @@ export async function cli(argv: string[]): Promise<number> {
   } catch (err) {
     if (err instanceof CommanderError) return reportCommanderError(err, program, argv, t);
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    return 1;
+  } finally {
+    process.exitCode = priorExitCode;
+  }
+}
+
+/**
+ * One invocation as a shell step: no words answer the declared steps; anything else runs on the
+ * program as `cli()` limited it, and every way it can fail is answered as a JSON line.
+ */
+async function runShellStep(
+  program: Command,
+  argv: string[],
+  steps: readonly string[],
+  refuse: () => void,
+): Promise<number> {
+  if (argv.length === 0) {
+    writeShellStepLine({ result: { steps } });
+    return 0;
+  }
+  if (!namesShellStep(argv, steps)) return refuseShellStep(argv);
+  program.action(refuse);
+  const priorExitCode = process.exitCode;
+  process.exitCode = undefined;
+  try {
+    await program.parseAsync(argv, { from: "user" });
+    return typeof process.exitCode === "number" ? process.exitCode : 0;
+  } catch (err) {
+    if (err instanceof CommanderError) {
+      // Help and the version are not steps either.
+      if (err.exitCode === 0) return refuseShellStep(argv);
+      writeShellStepLine({ error: { code: "usage", message: err.message } });
+      return err.exitCode;
+    }
+    writeShellStepLine({
+      error: { code: "failed", message: err instanceof Error ? err.message : String(err) },
+    });
     return 1;
   } finally {
     process.exitCode = priorExitCode;

@@ -564,6 +564,7 @@
         "../setting/src/desktop-update-port.ts"
       ],
       "@prismshadow/penguin-library-setting/keybindings": ["../setting/src/keybindings.ts"],
+      "@prismshadow/penguin-library-setting/start-holds": ["../setting/src/start-holds.ts"],
       "@prismshadow/penguin-library-setting/languages-routes": [
         "../setting/src/languages-routes.ts"
       ],

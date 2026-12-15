@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { DbSecretRecord } from "@prismshadow/penguin-core/backup";
+import type { DbSecretRecord } from "../format/index.js";
 
 /** A whole file that is a secret. */
 export const VAULT_FILE = ".vault.toml";

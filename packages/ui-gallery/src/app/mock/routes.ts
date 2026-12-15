@@ -201,6 +201,7 @@ import {
   backupStatus,
   cancelBackup,
   deleteRestoreAside,
+  dismissFirstRun,
   dismissRestoreReport,
   dismissScheduleSuggestion,
   enableRestored,
@@ -225,10 +226,10 @@ import type {
   StorageUsage,
 } from "@penguinharness/storage/types";
 import type {
+  AdminRestoreResponse,
   BackupMeasureResponse,
   BackupScheduleStatus,
   BackupStatus,
-  RestoreState,
 } from "@penguinharness/backup/types";
 import type { AmspRecord } from "./types";
 
@@ -1556,7 +1557,8 @@ router
   );
 
 // ---------------------------------------------------------------------------------------------
-// Backup & move (Settings › Server): a backup of the demo's data root, and a restore's leftovers
+// Backup & move (Settings › Server): a backup of the demo's data root, and a restore's leftovers,
+// all under the backup plugin's `/api/admin/backup`
 // ---------------------------------------------------------------------------------------------
 
 router
@@ -1584,16 +1586,17 @@ router
   .post("/api/admin/backup/schedule/suggestion/dismiss", ({ store }): BackupScheduleStatus =>
     dismissScheduleSuggestion(store),
   )
-  .get("/api/admin/restore", ({ store }): RestoreState => restoreState(store))
-  .post("/api/admin/restore/enable", ({ store, body }): RestoreState =>
+  .post("/api/admin/backup/first-run/dismiss", ({ store }): BackupStatus => dismissFirstRun(store))
+  .get("/api/admin/backup/restore", ({ store }): AdminRestoreResponse => restoreState(store))
+  .post("/api/admin/backup/restore/enable", ({ store, body }): AdminRestoreResponse =>
     enableRestored(store, record(body)),
   )
-  .post("/api/admin/restore/report/dismiss", ({ store }): RestoreState =>
+  .post("/api/admin/backup/restore/report/dismiss", ({ store }): AdminRestoreResponse =>
     dismissRestoreReport(store),
   )
   .delete(
-    "/api/admin/restore/aside/:name",
-    ({ store, params }): RestoreState =>
+    "/api/admin/backup/restore/aside/:name",
+    ({ store, params }): AdminRestoreResponse =>
       deleteRestoreAside(store, params.name ?? "") ?? notFound("Folder"),
   );
 

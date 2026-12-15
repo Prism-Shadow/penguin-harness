@@ -758,6 +758,7 @@ penguin backup [--out <文件夹或文件>] [--secrets] [--passphrase-file <文�
 penguin backup verify <文件>                                 # 核对摘要与每个文件的校验和
 penguin backup schedule status | off                         # 自动备份：查看设置、上一次与下一次；关闭
 penguin backup schedule set --folder <文件夹> --every daily|weekly [--at HH:MM] [--keep N] [--secrets]
+penguin backup restore <文件> …                              # 见下文
 ```
 
 - 它直接读数据根，不经服务端：服务端运行与否都能用，授权即对数据根文件的访问。备份期间运行着的服务端照常工作：每个文件按读取那一刻的内容打包，`web.db` 是一份一致的副本。
@@ -766,13 +767,13 @@ penguin backup schedule set --folder <文件夹> --every daily|weekly [--at HH:M
 - 数据根之外的 Workspace 会列出大小，但只有用 `--include-workspace` 指明的才打包；它们的对话无论如何都在备份中。依赖目录（`node_modules`、`.venv`、`__pycache__`）、Agent 的工具环境、缓存与日志不打包；`--include-logs` 打包日志。
 - `schedule` 设置由服务端进行的自动备份（设置之前不开启；与 设置 › 备份与迁移 › 自动备份 相同），因此与其余子命令不同，它经服务端，并接受 `--json` 与 `--server`。`set` 开启自动备份：每天，或每周在运行命令的那一天（星期几），于服务端时钟的 `--at` 时刻备份到 `--folder`——服务端所在电脑上的文件夹，每次备份时须已存在（移动硬盘没有接上即记为失败，不会在原处新建文件夹）。每次备份之后，文件夹只保留本安装最新的 `--keep`（1–100）份；只会删除名称符合备份格式、且由本数据根生成的文件。`--at` 与 `--keep` 缺省为已保存的值，首次为 12:00 与 7。`--secrets` 按上文的方式询问口令；服务端只保存以口令加密的一把密钥，恢复这些备份时需要这个口令。服务端没有运行而错过的一次，在下次启动后补做一次。`status` 打印设置、上次备份、最近一次失败与下次时间。修改需要本人登录（本地 API 令牌得到 `human_required`）：先运行 [`penguin auth login`](#penguin-auth-login)。
 
-## penguin restore
+### penguin backup restore
 
-从 `penguin backup` 或[设置 › 备份与迁移](/settings)生成的备份恢复，替换本机的数据根。原有数据整体挪到旁边保留，不会删除。
+从 `penguin backup` 或[设置 › 备份与迁移](/settings)生成的备份恢复，替换本机的数据根。原有数据整体挪到旁边保留，不会删除。它不需要服务端，也不经插件加载器，因此新装的数据根、关闭了备份模块时都能用。
 
 ```bash
-penguin restore <文件> [--root <数据根>] [--map <旧路径>=<新路径>]…
-                [--passphrase-file <文件> | --no-secrets] [--dry-run] [--yes]
+penguin backup restore <文件> [--root <数据根>] [--map <旧路径>=<新路径>]…
+                       [--passphrase-file <文件> | --no-secrets] [--dry-run] [--yes]
 ```
 
 - 数据根上有服务端运行时拒绝执行：先退出 PenguinHarness 或停止服务端（[`penguin server stop`](#penguin-server-stop)）。
@@ -781,6 +782,7 @@ penguin restore <文件> [--root <数据根>] [--map <旧路径>=<新路径>]…
 - 由更新版本的 PenguinHarness 生成的备份会被拒绝（`format_too_new`、`database_too_new`），先升级。旧版本的备份照常恢复，服务端启动时升级到当前格式。
 - 密钥的口令来自 `--passphrase-file`、`PENGUIN_BACKUP_PASSPHRASE` 或终端询问；`--no-secrets` 不恢复密钥。路径按本机改写，Windows 与 macOS、Linux 之间也一样。
 - 结束时打印恢复报告（也保存为数据根下的 `restore-report.json`）：恢复了什么，以及需要处理的事项——需重新填写的密钥、需重新配置的机器、未找到的 Workspace。定时任务与消息机器人保持暂停，直到你启用；所有人需要重新登录一次。
+- 桌面应用的「从备份恢复…」为它的窗口运行的就是这条命令，作为 shell 步骤（声明自己可由桌面窗口运行的命令）：应用先停止自己的服务端，对它自己的打开对话框选中的文件运行命令，再重新启动服务端。
 
 ## 审批模式（--approve）
 

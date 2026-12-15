@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { registerBackupCommand } from "../src/cli/backup.js";
 import { backupEn, type BackupMessages } from "../src/cli/backup.messages.js";
+import { restoreEn } from "../src/cli/restore.messages.js";
 
 /** A stand-in for the CLI host's bundle: only what the backup command reads of it. */
 const messages: BackupMessages = {
@@ -26,6 +27,7 @@ const messages: BackupMessages = {
     get: (_target, key) => () => `client: ${String(key)}`,
   }),
   ...backupEn,
+  ...restoreEn,
 };
 
 let base: string;

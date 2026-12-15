@@ -8,6 +8,7 @@
  *   penguin backup [--out <folder or file>] [--secrets] [--passphrase-file <file>]
  *                  [--include-workspace <path>]… [--include-logs] [--root <data root>]
  *   penguin backup verify <file>
+ *   penguin backup restore <file> …   (restore.ts)
  *   penguin backup schedule status | set … | off      (./schedule.ts, through the server)
  *
  * The passphrase of `--secrets` comes from `--passphrase-file`, PENGUIN_BACKUP_PASSPHRASE, or a
@@ -19,8 +20,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
-import { VERSION } from "@prismshadow/penguin-core";
-import { BackupFormatError, verifyBackup } from "@prismshadow/penguin-core/backup";
+import type { CliShellStep } from "@prismshadow/penguin-core/cli";
+import { APP_VERSION } from "../app-version.js";
+import { BackupFormatError, verifyBackup } from "../format/index.js";
 import { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
 import { readInstallId } from "@prismshadow/penguin-library-setting/install-id";
 import {
@@ -33,6 +35,7 @@ import {
   type BackupProgress,
 } from "../archive/index.js";
 import { formatSize } from "./format-size.js";
+import { registerRestoreCommand } from "./restore.js";
 import type { BackupMessages } from "./backup.messages.js";
 import { BackupUsageError, passphraseFor } from "./passphrase.js";
 import { registerScheduleCommand } from "./schedule.js";
@@ -114,7 +117,7 @@ async function runBackup(opts: BackupOpts, t: BackupMessages): Promise<void> {
       includeWorkspaces: include,
       includeLogs: opts.includeLogs === true,
       pluginSecretFields,
-      appVersion: VERSION,
+      appVersion: APP_VERSION,
       installId: readInstallId(root),
       signal: controller.signal,
       onProgress,
@@ -156,10 +159,15 @@ function report(err: unknown, t: BackupMessages): void {
 }
 
 /**
- * Fills in `penguin backup`, `penguin backup verify` and `penguin backup schedule`, on the node the
- * host located.
+ * Fills in `penguin backup`, `penguin backup verify`, `penguin backup restore` (restore.ts) and
+ * `penguin backup schedule` (schedule.ts), on the node the host located; `step` when the CLI runs
+ * it as the desktop shell's step, where only `restore` is left runnable.
  */
-export function registerBackupCommand(backup: Command, t: BackupMessages): void {
+export function registerBackupCommand(
+  backup: Command,
+  t: BackupMessages,
+  step?: CliShellStep,
+): void {
   backup
     .description(t.backup.desc)
     .option("--out <path>", t.backup.out)
@@ -191,5 +199,6 @@ export function registerBackupCommand(backup: Command, t: BackupMessages): void 
         report(err, t);
       }
     });
+  registerRestoreCommand(backup.command("restore").description(t.backupRestore.desc), t, step);
   registerScheduleCommand(backup.command("schedule"), t);
 }

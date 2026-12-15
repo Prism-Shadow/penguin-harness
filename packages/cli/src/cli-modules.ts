@@ -79,6 +79,8 @@ export interface ShippedCommand {
   readonly key: string;
   readonly summary: CliCommandSummary;
   readonly code: CliCommandCode;
+  /** The paths under its key a desktop shell may run as shell steps (shell-step.ts). */
+  readonly shellStep?: readonly string[];
 }
 
 /** The collector's face: one module's commands, in contribution order. */
@@ -104,6 +106,13 @@ export class ShippedCommandsModule {
       key: c.data.key as string,
       summary: c.data.summary as unknown as CliCommandSummary,
       code: c.code as CliCommandCode,
+      ...(Array.isArray(c.data.shellStep)
+        ? {
+            shellStep: (c.data.shellStep as unknown[]).filter(
+              (p): p is string => typeof p === "string",
+            ),
+          }
+        : {}),
     }));
     this.shippedCommands = { list: () => commands };
   }
@@ -143,6 +152,8 @@ interface ProgramCommand {
   readonly key: string;
   readonly summary: CliCommandSummary;
   readonly code: CliCommandCode<Messages>;
+  /** The paths under its key a desktop shell may run (a shipped command's declaration). */
+  readonly shellStep?: readonly string[];
 }
 
 const warn = (line: string): void => {
@@ -240,6 +251,7 @@ export async function* withShippedCommands(
       yield {
         key: command.key,
         summary: command.summary,
+        ...(command.shellStep !== undefined ? { shellStep: command.shellStep } : {}),
         code: {
           register: (node, ctx) => {
             try {

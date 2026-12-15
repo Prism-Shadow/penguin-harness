@@ -51,7 +51,7 @@ import type {
   OrgHandbookFilesResponse,
 } from "../types.js";
 import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
-import { projectDir, restoredPath } from "@prismshadow/penguin-core";
+import { projectDir, relocatedPath } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { OrgCache } from "../organization.js";
@@ -1256,9 +1256,8 @@ export class OrganizationService {
     const employees = org.chart.employees.map((e) =>
       this.deps.store.workspaceTarget(shared, e.workspace),
     );
-    // A message written before a restore (PRFC-0049) cites the old computer's path: it opens
-    // where the restore put that file.
-    return await locateCitedFile(restoredPath(this.deps.root, cited), {
+    // A message written before the data root's places were relocated cites the old path.
+    return await locateCitedFile(relocatedPath(this.deps.root, cited), {
       appDataDir: projectDir(this.deps.root, projectId),
       home: os.homedir(),
       roots: [handbookDir(org.dir), shared, ...employees.filter((w) => w !== null)],

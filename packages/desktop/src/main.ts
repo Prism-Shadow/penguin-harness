@@ -27,12 +27,12 @@
  * The window is a plain browser environment (no node integration); every capability flows
  * through the server's HTTP API. Its one preload (preload.ts) carries three bridges and nothing
  * else: the window controls for the title band the page draws (title-bar.ts), the downloads
- * (shell-downloads.ts), and the restore from a backup (backup-restore.ts). The restore lives in
- * the shell because it has to: it replaces the whole data root, which no server may hold while
- * it happens, so the shell stops its own server, restores, and starts the server again — no
- * route of that server could. The page draws the steps; the shell answers with the system's
- * dialogs, the backup's summary and the run's progress, and restores only the file its own
- * dialog returned.
+ * (shell-downloads.ts), and shell steps (shell-steps.ts). A shell step is a CLI command a shipped
+ * command declared runnable for the page, which the shell runs on its own CLI because no route of
+ * its server could — a step may need that server stopped while it works on the data root, so the
+ * shell stops it, runs the step and starts it again. The page draws the steps; the shell answers
+ * with the system's dialogs and the command's progress, runs only a declared command, and hands
+ * it only a file its own dialog returned.
  *
  * Updating replaces the app's files, which no process of this installation may hold: before
  * the updater takes over, the shell closes its windows and stops every process running from the
@@ -87,12 +87,6 @@ import type { WindowOpenHandlerResponse } from "electron";
 import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-core";
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
-import {
-  existingRoot,
-  previewBackupRestore,
-  restoreBackup,
-  stagingDir,
-} from "@prismshadow/penguin-server/restore";
 import { appIdentity, desktopDataRoot, resolveProfile } from "./app-identity.js";
 import {
   createSignInGuard,
@@ -140,7 +134,8 @@ import { resolveTrayLocale } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { installWindowControls, reportMaximized } from "./window-controls.js";
 import { installShellDownloads } from "./shell-downloads.js";
-import { installBackupRestore } from "./backup-restore.js";
+import { installShellSteps } from "./shell-steps.js";
+import { shellStepCli, shellStepCliEntry } from "./shell-step-cli.js";
 import type { TrayLocale } from "./tray-menu.js";
 import { installTray } from "./tray.js";
 import type { TrayHandle } from "./tray.js";
@@ -237,12 +232,10 @@ let quitting = false;
 /** An update is stopping everything before the swap (install-gate.ts); the windows close for it. */
 let draining = false;
 /**
- * A restore is replacing the data root (backup-restore.ts): like `draining`, nothing relinks,
- * restarts the server or swaps in an update until it is over and the restore starts the server.
+ * A shell step runs with the server stopped (shell-steps.ts): like `draining`, nothing relinks,
+ * restarts the server or swaps in an update until it is over and the step starts the server.
  */
-let restoring = false;
-/** This launch found a data root with no conversation in it (decided in boot, before the server). */
-let firstRun = false;
+let shellStepRunning = false;
 let stopPromise: Promise<void> | null = null;
 let restartAttempts = 0;
 /** The main window's page died this many times in a row; a page that stays up resets it. */
@@ -860,7 +853,7 @@ let resolving: Promise<void> | null = null;
  */
 async function onLinkClosed(origin: string, replaced: boolean): Promise<void> {
   if (link?.origin === origin) link = null;
-  if (quitting || draining || restoring) return;
+  if (quitting || draining || shellStepRunning) return;
   if (replaced) {
     logLine("[shell] another desktop app linked to this server; not relinking");
     return;
@@ -883,7 +876,7 @@ async function relinkLater(origin: string): Promise<void> {
   const wait = Math.min(LINK_RETRY_MAX_MS, restartDelayMs(linkFailures));
   linkFailures += 1;
   await new Promise((resolve) => setTimeout(resolve, wait));
-  if (quitting || draining || restoring || link !== null || appOrigin !== origin) return;
+  if (quitting || draining || shellStepRunning || link !== null || appOrigin !== origin) return;
   linkTo(origin);
 }
 
@@ -914,7 +907,7 @@ function reResolve(root: string, opts: { graceForReturn: boolean }): Promise<voi
   return resolving;
 }
 
-/** The window's latest sign-in (useServer), which a restore waits for before loading the app. */
+/** The window's latest sign-in (useServer), which a shell step waits for before loading the app. */
 let windowSignIn: Promise<void> = Promise.resolve();
 
 /**
@@ -1062,7 +1055,7 @@ async function handleServerExit(
   code: number,
 ): Promise<void> {
   if (server === exited) server = null;
-  if (quitting || draining || restoring) {
+  if (quitting || draining || shellStepRunning) {
     logLine(`[shell] server exited (code ${code})`);
     return;
   }
@@ -1074,7 +1067,7 @@ async function handleServerExit(
   restartAttempts += 1;
   logLine(`[shell] server exited (code ${code}); restarting in ${wait}ms`);
   await new Promise((resolve) => setTimeout(resolve, wait));
-  if (quitting || draining || restoring) return;
+  if (quitting || draining || shellStepRunning) return;
   // Chosen again rather than restarted outright: something else may hold the root by now.
   await reResolve(dataRoot, { graceForReturn: false });
 }
@@ -1092,12 +1085,6 @@ async function boot(): Promise<void> {
   if (profile === "dev") {
     logLine(`[shell] dev instance '${app.name}' on data root ${dataRoot}`);
   }
-  // Before any server starts on the root: a first start adds what a fresh root holds.
-  try {
-    firstRun = (await existingRoot(dataRoot)) !== "in_use";
-  } catch (err) {
-    logLine(`[shell] could not tell whether the data root is in use: ${String(err)}`);
-  }
   await ensureServer(dataRoot);
 }
 
@@ -1110,26 +1097,29 @@ async function stopOwnServer(): Promise<void> {
   if (running !== null) await stopEmbeddedServer(running, shellCredential);
 }
 
-/** The restore bridge's main-process end (backup-restore.ts), for the app's life. */
-function wireBackupRestore(): void {
-  installBackupRestore({
+/** The shell-step bridge's main-process end (shell-steps.ts), for the app's life. */
+function wireShellSteps(): void {
+  installShellSteps({
     ipc: ipcMain,
     currentWindow: () => win,
     dialogs: {
       showOpenDialog: (options) =>
         win !== null ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options),
     },
-    api: { previewBackupRestore, restoreBackup, stagingDir },
+    cli: shellStepCli({
+      execPath: process.execPath,
+      entry: shellStepCliEntry({ appPath: app.getAppPath(), env: process.env }),
+      env: process.env,
+    }),
     files: {
       size: async (file) => (await fs.promises.stat(file)).size,
       exists: fs.existsSync,
-      removeDir: (dir) => fs.promises.rm(dir, { recursive: true, force: true }),
       home: os.homedir,
     },
     server: {
       ownServerPid: () => (server === null ? null : (server.child.pid ?? null)),
-      setRestoring: (on) => {
-        restoring = on;
+      holdServer: (on) => {
+        shellStepRunning = on;
       },
       stopOwnServer,
       startServer: async () => {
@@ -1141,8 +1131,6 @@ function wireBackupRestore(): void {
       },
     },
     root: () => shellDataRoot,
-    firstRun: () => firstRun,
-    appVersion: app.getVersion(),
     locale: () => trayLocale,
     log: logLine,
   });
@@ -1167,8 +1155,8 @@ function wireInstallGate(): void {
   };
   setInstallGate({
     prepare: async () => {
-      // No swap while a restore replaces the data root: the update waits for the next check.
-      if (draining || restoring) return false;
+      // No swap while a shell step has the server stopped: the update waits for the next check.
+      if (draining || shellStepRunning) return false;
       draining = true;
       // The windows close for real rather than into the tray (hidesOnClose).
       quitting = true;
@@ -1336,9 +1324,10 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       installWindowControls(ipcMain, () => win, logLine);
       // Downloads in the app's session, listed in the page's download panel (shell-downloads.ts).
       installShellDownloads({ session, ipcMain, app, shell }, () => win, logLine, fs.existsSync);
-      // Restoring from a backup: the system's dialogs and the server's stop and start around the
-      // restore, for the main window's page alone (backup-restore.ts).
-      wireBackupRestore();
+      // Shell steps: the system's dialogs, and declared CLI commands run for the page, with the
+      // server's stop and start around one that asks, for the main window's page alone
+      // (shell-steps.ts).
+      wireShellSteps();
       // Standard menu plus native desktop-only actions.
       // The install item is the release profile's, like the per-launch repair below: the
       // `penguin` command has one owner, and a `--dev` instance of the same install would

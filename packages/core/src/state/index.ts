@@ -7,34 +7,19 @@ export * from "./paths.js";
 export { SEMANTIC_ID_PATTERN } from "./ids.js";
 export { installedWindowsDataLocation } from "./windows-data-location.js";
 export * from "./windows-data-relocation.js";
+// The data root's relocation record: where its recorded paths moved (relocatedPath applies it).
+export {
+  RELOCATIONS_FILE,
+  appendRelocation,
+  isRelocated,
+  readRelocations,
+  type Relocation,
+} from "./relocation/record.js";
+export { flavorOf, type FlavoredMove, type PathFlavor } from "./relocation/path-flavor.js";
 export * from "./project-dirs.js";
 export * from "./benchmark-dirs.js";
 // The data root's one-time layout migration (PRFC-0034), until 1.0.
 export * from "./layout-migration/index.js";
-// Where a restored data root came from, and where a path a Trace recorded there is now
-// (PRFC-0049); the restore itself is the `./restore` subpath.
-export {
-  RESTORED_FROM_FILE,
-  readRestoredFrom,
-  restoredPath,
-  wasRestoredFrom,
-  type RestoredFrom,
-} from "./data-root-restore/restored-from.js";
-export {
-  RESTORE_REPORT_FILE,
-  readRestoreReport,
-  restoreReportPath,
-  writeRestoreReport,
-  type RestoreReport,
-} from "./data-root-restore/report.js";
-export { projectPathFiles, recordedWorkspaces } from "./root-paths/path-files.js";
-export {
-  flavorOf,
-  movedPathAcross,
-  rewriteTextPathsAcross,
-  type FlavoredMove,
-  type PathFlavor,
-} from "./root-paths/path-flavor.js";
 export * from "./reserved-names.js";
 export * from "./default-config.js";
 export * from "./kernel-history.js";

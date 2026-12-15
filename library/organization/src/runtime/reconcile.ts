@@ -347,7 +347,12 @@ async function reconcileCalendar(
     deps.cache.markCalendarSlot(key.projectId, key.orgId, key.agentId, key.name, slot);
     const mark = (outcome: OrgCalendarOutcome): void =>
       deps.cache.markCalendarOutcome(key.projectId, key.orgId, key.agentId, key.name, outcome);
-    if (!triggers || org.config.status === "paused" || paused.has(file.agentId)) {
+    if (
+      !triggers ||
+      deps.calendarHeld?.() === true ||
+      org.config.status === "paused" ||
+      paused.has(file.agentId)
+    ) {
       mark("paused");
       continue;
     }

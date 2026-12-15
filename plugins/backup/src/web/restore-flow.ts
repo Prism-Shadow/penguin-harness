@@ -6,15 +6,11 @@
  * - the request: the passphrase, or "skip the secrets"; and each Workspace's new place, where an
  *   emptied field maps it nowhere;
  * - the run's steps for the step list: stopping the server, unpacking, putting secrets and paths
- *   back (the shell's `secrets`, `paths`, `external` and `report` steps, one line), replacing the
- *   data root and starting the server again.
+ *   back (the restore's `secrets`, `paths`, `external` and `report` steps, one line), replacing
+ *   the data root and starting the server again.
  */
-import type {
-  RestorePlanView,
-  RestoreRunState,
-  RestoreStartRequest,
-  RestoreStep,
-} from "./restore-bridge";
+import type { RestorePlanView } from "../types";
+import type { RestoreRunState, RestoreStartRequest, RestoreStep } from "./restore-bridge";
 
 export type RestorePage = "summary" | "passphrase" | "mapping" | "confirm";
 

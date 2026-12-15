@@ -1563,9 +1563,6 @@ importers:
       smol-toml:
         specifier: ^1.9.1
         version: 1.9.1
-      tar:
-        specifier: ^8.1.6
-        version: 8.1.6
       yaml:
         specifier: ^2.5.0
         version: 2.9.0
@@ -2831,6 +2828,9 @@ importers:
       smol-toml:
         specifier: ^1.9.1
         version: 1.9.1
+      tar:
+        specifier: ^8.1.6
+        version: 8.1.6
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
@@ -9458,7 +9458,6 @@ snapshots:
       detect-libc: 2.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
-      tar: 8.1.6
       yaml: 2.9.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -9480,7 +9479,6 @@ snapshots:
       detect-libc: 2.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
-      tar: 8.1.6
       yaml: 2.9.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -9502,7 +9500,6 @@ snapshots:
       detect-libc: 2.1.2
       semver: 7.8.6
       smol-toml: 1.9.1
-      tar: 8.1.6
       yaml: 2.9.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'

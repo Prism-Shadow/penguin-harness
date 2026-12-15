@@ -758,6 +758,7 @@ penguin backup [--out <folder or file>] [--secrets] [--passphrase-file <file>]
 penguin backup verify <file>                                 # check the summary and every file's checksum
 penguin backup schedule status | off                         # automatic backups: their settings, last and next run; turn them off
 penguin backup schedule set --folder <folder> --every daily|weekly [--at HH:MM] [--keep N] [--secrets]
+penguin backup restore <file> …                              # see below
 ```
 
 - It reads the data root directly and asks no server, so it works whether a server runs or not; what lets you run it is access to the data root's files. A server that runs meanwhile keeps working: each file is read as it is at that moment, and `web.db` as one consistent copy.
@@ -766,13 +767,13 @@ penguin backup schedule set --folder <folder> --every daily|weekly [--at HH:MM] 
 - Workspaces outside the data root are listed with their sizes but not packed unless named with `--include-workspace`. Their conversations are in the backup either way. Dependency folders (`node_modules`, `.venv`, `__pycache__`), the agents' tool environments, caches and logs are left out; `--include-logs` packs the logs.
 - `schedule` sets up automatic backups, which the server makes (off until set; the same as Settings › Backup & move › Automatic backups), so unlike the rest it goes through the server and takes `--json` and `--server`. `set` turns them on: every day, or every week on the weekday it is run, at `--at` on the server's clock, into `--folder` — a folder on the server's computer that must exist when each backup runs (a removable drive not connected is a failure, never a folder made in its place). After each one the folder keeps the newest `--keep` (1–100) of this install's backups; only files named like a backup and made from this data root are ever deleted. `--at` and `--keep` default to what is saved, 12:00 and 7 at first. `--secrets` asks for a passphrase as above; the server keeps only a key sealed under it, so restoring these backups asks for the passphrase. A backup missed while the server was off runs once after its next start. `status` prints the settings, the last backup, the last failure and the next run. The changes take a person's sign-in (`human_required` for the local API token): run [`penguin auth login`](#penguin-auth-login) first.
 
-## penguin restore
+### penguin backup restore
 
-Restores a backup made by `penguin backup` or [Settings › Backup & move](/settings), replacing this computer's data root. What was there is moved aside whole, never deleted.
+Restores a backup made by `penguin backup` or [Settings › Backup & move](/settings), replacing this computer's data root. What was there is moved aside whole, never deleted. It needs no server and no plugin loader, so it works on a fresh install and with the backup module turned off.
 
 ```bash
-penguin restore <file> [--root <data root>] [--map <old path>=<new path>]…
-                [--passphrase-file <file> | --no-secrets] [--dry-run] [--yes]
+penguin backup restore <file> [--root <data root>] [--map <old path>=<new path>]…
+                       [--passphrase-file <file> | --no-secrets] [--dry-run] [--yes]
 ```
 
 - Refused while a server runs on the data root: quit PenguinHarness or stop the server first ([`penguin server stop`](#penguin-server-stop)).
@@ -781,6 +782,7 @@ penguin restore <file> [--root <data root>] [--map <old path>=<new path>]…
 - A backup made by a newer PenguinHarness is refused (`format_too_new`, `database_too_new`): update first. An older one is restored and brought up to date when the server starts.
 - The secrets' passphrase comes from `--passphrase-file`, `PENGUIN_BACKUP_PASSPHRASE`, or a prompt; `--no-secrets` restores without them. Paths are rewritten for this computer, including between Windows and macOS or Linux.
 - At the end it prints the report, also saved as `restore-report.json` in the data root: what came back, and what to do — secrets to type in again, machines to set up again, Workspaces not found. Scheduled tasks and messaging bots stay paused until you turn them on, and everyone signs in again.
+- The desktop app's «Restore from a backup…» runs this same command for its window, as a shell step: a command that declares itself runnable for a desktop window. The app stops its own server, runs the command on the file its own open dialog returned, then starts the server again.
 
 ## Approval modes (--approve)
 

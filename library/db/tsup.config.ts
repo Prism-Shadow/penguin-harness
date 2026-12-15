@@ -6,7 +6,6 @@ export default defineConfig({
     "src/index.ts",
     "src/migrations/index.ts",
     "src/migrations/runner.ts",
-    "src/recorded-paths.ts",
     "src/schema.ts",
   ],
   format: ["esm"],

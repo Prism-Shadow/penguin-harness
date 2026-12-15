@@ -149,6 +149,14 @@ export function promptLine(
   });
 }
 
+/** {@link promptPassword}'s input ended before it gave a password. */
+export class PromptInputEndedError extends Error {
+  constructor() {
+    super("The input ended before a password was given.");
+    this.name = "PromptInputEndedError";
+  }
+}
+
 /**
  * Reads a password from the terminal without echoing it: raw mode, on stdin or on the console's
  * input alike.
@@ -161,15 +169,9 @@ export function promptLine(
  * which on macOS takes effect only once the terminal has read what is still queued for it — the
  * prompt, had it been written first — and reading the prompt is what tells the person (or a
  * test) to type. Keys typed in that window were echoed by the terminal, password included.
+ *
+ * Input that ends before a line rejects with {@link PromptInputEndedError}.
  */
-/** {@link promptPassword}'s input ended before it gave a password. */
-export class PromptInputEndedError extends Error {
-  constructor() {
-    super("The input ended before a password was given.");
-    this.name = "PromptInputEndedError";
-  }
-}
-
 export function promptPassword(
   prompt: string,
   stdin: NodeJS.ReadStream = process.stdin,

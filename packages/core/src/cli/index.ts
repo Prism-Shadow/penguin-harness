@@ -77,6 +77,29 @@ export interface CliCommandData {
    * name, so this narrows the token; it is not a boundary until per-Session credentials.
    */
   tokenCaller?: "session-driver";
+  /**
+   * The paths under this key — dot-joined subcommand words, `""` for the key itself — that a
+   * desktop shell may run for its page as a shell step: the CLI started with
+   * `PENGUIN_SHELL_STEP=1` registers these and nothing else, so a page can never have the shell
+   * run any other command. Absent: none. A shell step writes JSON lines (see
+   * {@link CliShellStep}) and never prompts.
+   */
+  shellStep?: string[];
+}
+
+/**
+ * The run of a shell step, as the host hands it to the command (`CliCommandContext.shellStep`).
+ * Its stdout carries one JSON object per line and nothing else: `{"event": …}` while it works,
+ * then one `{"result": …}` or `{"error": {"code", "message"}}`. What the shell pipes in arrives
+ * on stdin; nothing is asked on a terminal.
+ */
+export interface CliShellStep {
+  /**
+   * The process of the shell's own server while it still runs (the shell stops it first for a
+   * step that asks it to): a check for a server holding the data root may pass over it. Null when
+   * the shell runs none.
+   */
+  serverPid: number | null;
 }
 
 /** One command as a collected contribution carries it: the data half plus the manifest's `id`. */
@@ -149,6 +172,8 @@ export interface CliCommandContext<M extends CliCommandMessages = CliCommandMess
   input?(value: string): CliCommandFile | undefined;
   /** Hands a file to the terminal, which saves it under `files.write` (the server host). */
   output?(file: CliCommandFile): void;
+  /** Set when the CLI runs this invocation as a shell step (`CliCommandData.shellStep`). */
+  shellStep?: CliShellStep;
 }
 
 /**

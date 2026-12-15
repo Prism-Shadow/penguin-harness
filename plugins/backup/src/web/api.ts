@@ -3,13 +3,15 @@
  * transport (and its test and gallery stand-ins) without importing the Web App. The component
  * gallery's mock coverage check walks this module beside the app's own `api/endpoints.ts`.
  *
- * The backup is this plugin's (`/api/admin/backup*`); the last restore's report, the paused
- * schedules and bots and the data roots moved aside are the host's (`/api/admin/restore*`), since
- * restoring is a platform step. Every one is this server's: the page is about the data root of the
- * server it is served by, never a connected machine's.
+ * Every route is this plugin's (`/api/admin/backup*`): the backup, the first-run notice's
+ * dismissal, and under `/restore` the last restore's report, what the server still holds at boot
+ * and the data roots moved aside. Every one is this server's: the page is about the data root of
+ * the server it is served by, never a connected machine's.
  */
 import { apiFetch } from "@prismshadow/penguin-web-plugin";
 import type {
+  AdminRestoreEnableRequest,
+  AdminRestoreResponse,
   BackupJob,
   BackupMeasureResponse,
   BackupRevealRequest,
@@ -17,11 +19,12 @@ import type {
   BackupScheduleStatus,
   BackupStartRequest,
   BackupStatus,
-  RestoreEnableRequest,
-  RestoreState,
 } from "../types";
 
-/** The backup under way or the last one, and the folder the dialog proposes. */
+/**
+ * The backup under way or the last one, the folder the dialog proposes, and whether the desktop
+ * app's first-run notice is offered.
+ */
 export const getBackupStatus = () => apiFetch<BackupStatus>("/api/admin/backup", { server: null });
 
 /**
@@ -74,16 +77,29 @@ export const dismissBackupSuggestion = () =>
 /** Where a browser downloads the last finished backup (a link, not a fetch: the file is large). */
 export const backupDownloadUrl = () => "/api/admin/backup/download";
 
-/** The last restore's report, the paused schedules and bots, and the data roots moved aside. */
-export const getRestoreState = () => apiFetch<RestoreState>("/api/admin/restore", { server: null });
+/** No admin is offered the first-run notice again (kept on the server). */
+export const dismissFirstRun = () =>
+  apiFetch<BackupStatus>("/api/admin/backup/first-run/dismiss", {
+    method: "POST",
+    body: {},
+    server: null,
+  });
 
-/** Lets schedules and/or messaging bots run again after a restore (both when neither is named). */
-export const enableRestored = (body: RestoreEnableRequest) =>
-  apiFetch<RestoreState>("/api/admin/restore/enable", { method: "POST", body, server: null });
+/** The last restore's report, what the server still holds at boot, and the data roots moved aside. */
+export const getRestoreState = () =>
+  apiFetch<AdminRestoreResponse>("/api/admin/backup/restore", { server: null });
+
+/** Lets schedules and/or messaging bots start again after a restore (both when neither is named). */
+export const enableRestored = (body: AdminRestoreEnableRequest) =>
+  apiFetch<AdminRestoreResponse>("/api/admin/backup/restore/enable", {
+    method: "POST",
+    body,
+    server: null,
+  });
 
 /** Stops showing the last restore's report (the record stays). */
 export const dismissRestoreReport = () =>
-  apiFetch<RestoreState>("/api/admin/restore/report/dismiss", {
+  apiFetch<AdminRestoreResponse>("/api/admin/backup/restore/report/dismiss", {
     method: "POST",
     body: {},
     server: null,
@@ -91,7 +107,7 @@ export const dismissRestoreReport = () =>
 
 /** Deletes a data root a restore moved aside, by its folder name. */
 export const deleteRestoreAside = (name: string) =>
-  apiFetch<RestoreState>(`/api/admin/restore/aside/${encodeURIComponent(name)}`, {
+  apiFetch<AdminRestoreResponse>(`/api/admin/backup/restore/aside/${encodeURIComponent(name)}`, {
     method: "DELETE",
     server: null,
   });

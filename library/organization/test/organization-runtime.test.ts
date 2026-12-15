@@ -6,7 +6,8 @@
  * then); an employee whose Agent is gone is marked, offers no desk and stays until it leaves; a
  * calendar event registered after its time is not backfilled and fires on its next slot to
  * the employee's desk (queued when busy, held when the organization or the employee is
- * paused, held silently when the master switch is off); ticket changes are noticed once;
+ * paused, held silently when the master switch is off or a start hold holds schedules); ticket
+ * changes are noticed once;
  * old date IDs keep their filenames and can link to new prefixed tickets in either direction;
  * channel mentions reach desks and the chain stops at the limit; budgets warn, pause and
  * resume (a zero budget being over before anything is spent); a ticket session the runner
@@ -106,6 +107,8 @@ describe("organization runtime", () => {
   let errors: ErrorRecordArgs[];
   let logs: string[];
   let companyMode: boolean;
+  /** Whether a start hold holds schedules (the server reads web.db's `start-holds`). */
+  let calendarHeld: boolean;
   /**
    * The one-off utility completion behind semantic id proposals: the results it hands back in
    * order, one per call, and every prompt it was given. An exhausted queue answers
@@ -164,6 +167,7 @@ describe("organization runtime", () => {
     errors = [];
     logs = [];
     companyMode = true;
+    calendarHeld = false;
     completion = { answers: [], prompts: [] };
     seq = 0;
     existingAgents = new Set<string>();
@@ -268,6 +272,7 @@ describe("organization runtime", () => {
       errors: { record: (e) => void errors.push(e) },
       notifyProject: (_p, event) => void events.push(event),
       companyModeEnabled: () => companyMode,
+      calendarHeld: () => calendarHeld,
       now: () => nowMs,
       log: (line: string) => logs.push(line),
       // The semantic-id vocabulary is the server's own; bound exactly as the boot binds it
@@ -1580,6 +1585,35 @@ describe("organization runtime", () => {
       nowMs = T0 + 4 * DAY + 1;
       await scheduler.tickOnce();
       expect(started).toHaveLength(2);
+    });
+
+    it("fires no calendar event while a start hold holds schedules, even on a route write's pass", async () => {
+      await createOrg();
+      await hireHr();
+      await store.writeCalendarEvent(
+        orgDir(),
+        HR,
+        "sweep",
+        serializeCalendarEvent({
+          prompt: "Sweep",
+          enabled: true,
+          startAt: new Date(T0).toISOString(),
+          period: "1d",
+        }),
+      );
+      await scheduler.tickOnce(); // baseline
+      started.length = 0;
+
+      calendarHeld = true;
+      nowMs = T0 + DAY + 1;
+      await scheduler.reconcile(P, ORG);
+      expect(started).toHaveLength(0);
+      expect((await service.calendar(P, ORG)).events[0]!.lastOutcome).toBe("paused");
+
+      calendarHeld = false;
+      nowMs = T0 + 2 * DAY + 1;
+      await scheduler.reconcile(P, ORG);
+      expect(started).toHaveLength(1);
     });
 
     it("answers a write with the rota it collides with, and writes it anyway", async () => {

@@ -11,8 +11,9 @@
  * so: a Session opened in the moved Workspace between the move and this pass started a scope of
  * its own, and merging two Memory indexes is the model's work, not this one's.
  *
- * The restore from a backup (data-root-restore/, PRFC-0049) re-keys through it too, so it is not
- * removed with the migration at 1.0: it moves out of this folder then.
+ * Compatibility owner: core's `state/layout-migration/`. Also exported through the `./data-root`
+ * subpath, for code that works on a data root: it moves out of this folder when the migration is
+ * removed at 1.0.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -39,9 +40,8 @@ async function childNames(dir: string): Promise<string[]> {
 
 /**
  * Re-keys the Workspace Memory of every Agent whose scopes record a path under a move's `from`.
- * `mapPath` replaces the move rule for a caller whose paths were recorded on another computer
- * (a restore from a backup, PRFC-0049, passes core's `movedPathAcross`); the restore shares this
- * pass with the layout migration, and keeps it when the migration is removed at 1.0.
+ * `mapPath`, when given, replaces the same-computer move rule: a caller whose paths were recorded
+ * in another system's spelling passes core's `movedPathAcross` over its moves.
  */
 export async function rekeyWorkspaceMemory(
   root: string,

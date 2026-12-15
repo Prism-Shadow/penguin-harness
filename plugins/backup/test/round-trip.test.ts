@@ -1,7 +1,7 @@
 /**
  * A backup of a whole data root, written from a root built on disk and restored on "another
- * computer" — another data root, under another user's home folder — through the restore the CLI
- * runs (`@prismshadow/penguin-server/restore`). Never a real root.
+ * computer" — another data root, under another user's home folder — through the plugin's restore
+ * with web.db's store, as `penguin backup restore` runs it. Never a real root.
  *
  * - Everything comes back: Projects, Agents, Traces byte for byte, Agent State, temporary
  *   Workspaces, the database's rows; every recorded path — the database's and the Project files' —
@@ -12,7 +12,7 @@
  *   lock and token.
  * - Without a passphrase no secret is in the file in any form; the restore then lists what to
  *   type in again.
- * - Sign-ins of the old computer are cleared, and schedules and bots wait to be enabled.
+ * - Sign-ins of the old computer are cleared, and schedules and bots are held at the next start.
  * - A server writing to the data root during the backup does not spoil it: the database copy is
  *   consistent and every file checks out.
  * - A disk without room refuses before writing, and a cancelled backup leaves no file.
@@ -22,9 +22,11 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { forEachBackupEntry, readBody, verifyBackup } from "@prismshadow/penguin-core/backup";
+import { START_HOLDS_KEY, readStartHolds } from "@prismshadow/penguin-library-setting/start-holds";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { restoreBackup } from "@prismshadow/penguin-server/restore";
+import { forEachBackupEntry, readBody, verifyBackup } from "../src/format/index.js";
+import { restoreDataRoot, type RestoreOptions } from "../src/restore/index.js";
+import { webDbRestoreStore } from "../src/restore/web-db-store.js";
 import { BackupError, rootLayout, writeBackup } from "../src/archive/index.js";
 
 const sqlite = process.getBuiltinModule("node:sqlite");
@@ -154,6 +156,11 @@ function query<T>(db: DatabaseSync, sql: string): T[] {
   return db.prepare(sql).all() as T[];
 }
 
+/** The restore as `penguin backup restore` runs it: web.db's store, this build's version. */
+function restoreBackup(opts: Omit<RestoreOptions, "store" | "appVersion">) {
+  return restoreDataRoot({ ...opts, store: webDbRestoreStore(), appVersion: "0.2.22" });
+}
+
 describe("a whole data root moved to another computer", () => {
   it("comes back complete, with its paths and secrets, under another user's home", async () => {
     const site = path.join(aliceHome, "code", "site");
@@ -216,11 +223,16 @@ describe("a whole data root moved to another computer", () => {
       expect(query(db, "SELECT refresh_token FROM model_provider_auth_tokens")).toEqual([
         { refresh_token: "refresh-secret-1" },
       ]);
-      // The old computer's sign-ins are gone; schedules and bots wait to be enabled.
+      // The old computer's sign-ins are gone; schedules and bots are held at the next start.
       expect(query(db, "SELECT * FROM auth_sessions")).toEqual([]);
-      expect(
-        query(db, "SELECT key FROM server_settings WHERE key = 'restore:waiting'"),
-      ).toHaveLength(1);
+      const stored = query<{ value: string }>(
+        db,
+        `SELECT value FROM server_settings WHERE key = '${START_HOLDS_KEY}'`,
+      );
+      expect(readStartHolds({ get: () => stored[0]?.value ?? null })?.parts).toEqual([
+        "schedules",
+        "messaging",
+      ]);
       // The account itself came back.
       expect(query(db, "SELECT user_id FROM users")).toEqual([{ user_id: "admin" }]);
     } finally {

@@ -161,10 +161,12 @@ export interface SessionConfig {
   /** Session resume: the full historical messages of the current context (for rendering, including interrupted turns and their markers), for frontend display. */
   resumedHistory?: AmspRecord[];
   /**
-   * Session resume: the open context was assembled where a restore has since moved the data
-   * root or the Workspace from (PRFC-0049 D6) — its system prompt names the old App Data Dir
-   * and CWD. Before the next run, it is compacted and the next context opened, assembled where
-   * they are now: a model switch's rotation, on the model the Session is on.
+   * Session resume: the open context is to be replaced before the next run's Task, once — the
+   * composition layer asks for it when the context was assembled under paths that have since
+   * moved (its system prompt names them). The next context is opened by `openNextContext`, on
+   * the model the Session is on. With compaction configured the running context is summarized
+   * first, as a model switch summarizes it; with none, the next context opens with the
+   * engine's hand-off note naming the running Trace file, and no request is made.
    */
   rotateContextBeforeRun?: boolean;
   /**
@@ -409,7 +411,7 @@ export class Session {
   private readonly modelSwitch: ModelSwitchSupport | undefined;
   /** The model a switch in flight opens the next context on: what the opener is told (see `switchModel`). */
   private switchTarget: ModelRef | undefined;
-  /** The open context names places a restore moved: the next run rotates it first (see SessionConfig.rotateContextBeforeRun). */
+  /** The next run replaces the open context first (see SessionConfig.rotateContextBeforeRun). */
   private rotateBeforeRun = false;
   /**
    * The hooks of the context that is running, and the spawner for a stop hook's subagent
@@ -639,11 +641,11 @@ export class Session {
     newMessages: AmspRecord[],
     opts?: SessionRunOptions,
   ): AsyncGenerator<AmspRecord, RunCutoff | null> {
-    // A context that names where a restore moved the data root or the Workspace from goes
-    // first, before this run's Task: once, whatever its outcome.
+    // A context the composition layer asked to replace goes first, ahead of this run's Task:
+    // once, whatever its outcome.
     if (this.rotateBeforeRun) {
       this.rotateBeforeRun = false;
-      yield* this.rotateMovedContext(opts?.signal, opts?.approve);
+      yield* this.rotateContextFirst(opts?.signal, opts?.approve);
     }
     // The sandbox command policy is applied here, at the Human boundary itself: the
     // injected callback is wrapped so a `deny` hit is refused before the host is ever asked
@@ -1136,24 +1138,27 @@ export class Session {
   }
 
   /**
-   * The rotation a restore asks for (SessionConfig.rotateContextBeforeRun): the model switch's
-   * (`ContextEngine.switchContext`), on the model the Session is on — the running context is
-   * summarized and the next one opened by the opener, which assembles it under the data root
-   * and Workspace as they are now. Its records stream ahead of the run's Task. Short of
-   * `completed` (no compaction configured, the summary failed, a stop) the context stays as
-   * it was and the run goes on in it, as after a failed switch.
+   * The rotation SessionConfig.rotateContextBeforeRun asks for, on the model the Session is on;
+   * its records stream ahead of the run's Task.
+   *
+   * - With compaction configured it is a model switch's (`ContextEngine.switchContext`): a
+   *   context with completed turns is summarized and the next one opened by the opener, which
+   *   assembles it as things are now. Short of `completed` (a stop, an opener that fails) the
+   *   context stays as it was and the run goes on in it, as after a failed switch.
+   * - With none there is no summary to ask for (`ContextEngine.handOverContext`): the next
+   *   context opens with the engine's hand-off note naming the running Trace file. Nothing is
+   *   sent and no compaction pair is written; the note heads the next context's file, where a
+   *   resume finds it again, and until that file is opened nothing was written at all.
    */
-  private async *rotateMovedContext(
+  private async *rotateContextFirst(
     signal: AbortSignal | undefined,
     approve: ApproveFn | undefined,
   ): AsyncGenerator<AmspRecord, void> {
     if (!this.engineDeps.openNextContext) return;
     if (!(yield* this.ensureEngine(signal))) return;
-    const status = yield* this.engine!.switchContext(
-      signal,
-      undefined,
-      this.compactionApprove(approve),
-    );
+    const status = this.engineDeps.compaction
+      ? yield* this.engine!.switchContext(signal, undefined, this.compactionApprove(approve))
+      : yield* this.engine!.handOverContext();
     if (status === "completed") {
       // As after a switch: input an aborted bootstrap left rides on as its text alone.
       this.carryOverInput = this.carryOverInput.filter(
