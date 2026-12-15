@@ -30,6 +30,14 @@ import {
   type ReactNode,
 } from "react";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Card,
   CardContent,
@@ -93,6 +101,7 @@ import {
   ExternalLinkIcon,
   HashIcon,
   MessagesSquareIcon,
+  OctagonXIcon,
   RefreshCwIcon,
   TerminalIcon,
   Trash2Icon,
@@ -1010,6 +1019,8 @@ function SessionRows({
   appNames?: ReadonlyMap<string, string>;
 }) {
   const [open, setOpen] = useState(false);
+  // Kill & archive cannot be taken back (its processes stop, a reply is cut off): it confirms first.
+  const [confirmKill, setConfirmKill] = useState(false);
   const longPress = useLongPressGuard();
   const words = S.tasks;
   const hasProcesses = session.processes.length > 0;
@@ -1145,12 +1156,34 @@ function SessionRows({
             {words.copySessionId}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem variant="destructive" onClick={handleKillSession}>
+          <ContextMenuItem variant="destructive" onClick={() => setConfirmKill(true)}>
             <ArchiveIcon />
             {words.killSession}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+      <AlertDialog open={confirmKill} onOpenChange={setConfirmKill}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{words.killSessionConfirmTitle(sessionTitle)}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {words.killSessionConfirmBody(session.processes.length)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{words.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmKill(false);
+                handleKillSession();
+              }}
+            >
+              {words.killSessionConfirmAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {open &&
         session.processes.map((process) => (
           <ProcessRow
@@ -1215,6 +1248,8 @@ function ProcessRow({
 }) {
   const words = S.tasks;
   const longPress = useLongPressGuard();
+  // SIGKILL leaves the process no chance to save or clean up, and cannot be undone: it confirms first.
+  const [confirmKill, setConfirmKill] = useState(false);
   const display = formatProcessDisplay(process, words);
   const fullTitle =
     display.subtitle !== undefined ? `${display.code} — ${display.subtitle}` : display.code;
@@ -1241,153 +1276,175 @@ function ProcessRow({
   };
 
   return (
-    <ContextMenu onOpenChange={longPress.onOpenChange}>
-      <ContextMenuTrigger
-        render={<TableRow />}
-        // A process row is a stop of its own, so its menu opens from the keyboard (Shift+F10).
-        tabIndex={0}
-        aria-label={fullTitle}
-        data-testid="task-process-row"
-        data-process-id={process.id}
-        data-subagent-session-id={subagentSessionId ?? undefined}
-        className={cn("bg-muted/30", subagentSessionPath !== null && "cursor-pointer")}
-        onClick={
-          subagentSessionPath !== null
-            ? () => {
-                if (longPress.consumed()) return;
-                navigate(subagentSessionPath);
-              }
-            : undefined
-        }
-        onKeyDown={
-          subagentSessionPath !== null
-            ? (e) => {
-                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                  e.preventDefault();
+    <>
+      <ContextMenu onOpenChange={longPress.onOpenChange}>
+        <ContextMenuTrigger
+          render={<TableRow />}
+          // A process row is a stop of its own, so its menu opens from the keyboard (Shift+F10).
+          tabIndex={0}
+          aria-label={fullTitle}
+          data-testid="task-process-row"
+          data-process-id={process.id}
+          data-subagent-session-id={subagentSessionId ?? undefined}
+          className={cn("bg-muted/30", subagentSessionPath !== null && "cursor-pointer")}
+          onClick={
+            subagentSessionPath !== null
+              ? () => {
+                  if (longPress.consumed()) return;
                   navigate(subagentSessionPath);
                 }
-              }
-            : undefined
-        }
-      >
-        <TableCell className="whitespace-normal">
-          {/* Wide, one line: what it is, its target or command, its pid. A target with no space
-              (a path) is cut in the middle, so its file name stays; a command is cut at its end,
-              as the kit's TraceTarget cuts one, so its program and first arguments stay. Stacked, the command takes a line of its own and
-              the pid drops under it: the command is what the row is for, so it is set at the
-              figures' 14px and the words around it at 12px. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/main:flex-nowrap">
-            <span className="shrink-0 text-xs font-medium text-muted-foreground">
-              {display.label}
-            </span>
-            {subagentSessionId !== null && (
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                {shortSessionId(subagentSessionId)}
-              </span>
-            )}
-            <RowStatus status={process.status} />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span className="flex min-w-0 flex-1 items-center gap-2 @max-2xl/main:basis-full" />
+              : undefined
+          }
+          onKeyDown={
+            subagentSessionPath !== null
+              ? (e) => {
+                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    navigate(subagentSessionPath);
+                  }
                 }
+              : undefined
+          }
+        >
+          <TableCell className="whitespace-normal">
+            {/* Wide, one line: what it is, its target or command, its pid. A target with no space
+                (a path) is cut in the middle, so its file name stays; a command is cut at its end,
+                as the kit's TraceTarget cuts one, so its program and first arguments stay. Stacked, the command takes a line of its own and
+                the pid drops under it: the command is what the row is for, so it is set at the
+                figures' 14px and the words around it at 12px. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/main:flex-nowrap">
+              <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                {display.label}
+              </span>
+              {subagentSessionId !== null && (
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                  {shortSessionId(subagentSessionId)}
+                </span>
+              )}
+              <RowStatus status={process.status} />
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span className="flex min-w-0 flex-1 items-center gap-2 @max-2xl/main:basis-full" />
+                  }
+                >
+                  <code className="flex min-w-0 font-mono text-sm text-foreground">
+                    <Truncate position={/\s/.test(display.code.trim()) ? "end" : "middle"}>
+                      {display.code}
+                    </Truncate>
+                  </code>
+                  {display.subtitle !== undefined && (
+                    <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/main:hidden">
+                      {display.subtitle}
+                    </span>
+                  )}
+                </TooltipTrigger>
+                <TooltipContent className="max-w-md break-all">{fullTitle}</TooltipContent>
+              </Tooltip>
+              {process.pid !== null && (
+                <span className="shrink-0 font-mono text-xs text-muted-foreground @max-2xl/main:basis-full">
+                  {words.pid(process.pid)}
+                </span>
+              )}
+            </div>
+            <RowFigures
+              className="mt-1 ps-8"
+              tokens={words.unmeasured}
+              cpu={formatCpu(process.cpu, words.unmeasured)}
+              memory={formatMemory(process.memory, formatBytes, words.unmeasured)}
+            />
+          </TableCell>
+          <TableCell className={WIDE}>
+            <StateMark status={process.status} className="flex text-sm" />
+          </TableCell>
+          <TableCell className={cn("text-end text-muted-foreground", WIDE)}>
+            {words.unmeasured}
+          </TableCell>
+          <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
+            {formatCpu(process.cpu, words.unmeasured)}
+          </TableCell>
+          <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
+            {formatMemory(process.memory, formatBytes, words.unmeasured)}
+          </TableCell>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          {subagentSessionPath !== null && (
+            <>
+              <ContextMenuItem onClick={() => navigate(subagentSessionPath)}>
+                <MessagesSquareIcon />
+                {words.openSession}
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    window.open(subagentSessionPath, "_blank", "noopener,noreferrer");
+                  }
+                }}
               >
-                <code className="flex min-w-0 font-mono text-sm text-foreground">
-                  <Truncate position={/\s/.test(display.code.trim()) ? "end" : "middle"}>
-                    {display.code}
-                  </Truncate>
-                </code>
-                {display.subtitle !== undefined && (
-                  <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/main:hidden">
-                    {display.subtitle}
-                  </span>
-                )}
-              </TooltipTrigger>
-              <TooltipContent className="max-w-md break-all">{fullTitle}</TooltipContent>
-            </Tooltip>
-            {process.pid !== null && (
-              <span className="shrink-0 font-mono text-xs text-muted-foreground @max-2xl/main:basis-full">
-                {words.pid(process.pid)}
-              </span>
-            )}
-          </div>
-          <RowFigures
-            className="mt-1 ps-8"
-            tokens={words.unmeasured}
-            cpu={formatCpu(process.cpu, words.unmeasured)}
-            memory={formatMemory(process.memory, formatBytes, words.unmeasured)}
-          />
-        </TableCell>
-        <TableCell className={WIDE}>
-          <StateMark status={process.status} className="flex text-sm" />
-        </TableCell>
-        <TableCell className={cn("text-end text-muted-foreground", WIDE)}>
-          {words.unmeasured}
-        </TableCell>
-        <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-          {formatCpu(process.cpu, words.unmeasured)}
-        </TableCell>
-        <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-          {formatMemory(process.memory, formatBytes, words.unmeasured)}
-        </TableCell>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        {subagentSessionPath !== null && (
-          <>
-            <ContextMenuItem onClick={() => navigate(subagentSessionPath)}>
-              <MessagesSquareIcon />
-              {words.openSession}
+                <ExternalLinkIcon />
+                {words.openInNewTab}
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
+          )}
+          {process.status !== "exited" ? (
+            <>
+              <ContextMenuItem onClick={() => sendSignal("SIGTERM")}>
+                <CircleStopIcon />
+                {words.signalSigterm}
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => sendSignal("SIGINT")}>
+                <ZapIcon />
+                {words.signalSigint}
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => sendSignal("SIGHUP")}>
+                <RefreshCwIcon />
+                {words.signalSighup}
+              </ContextMenuItem>
+              <ContextMenuItem variant="destructive" onClick={() => setConfirmKill(true)}>
+                <OctagonXIcon />
+                {words.signalSigkill}
+              </ContextMenuItem>
+            </>
+          ) : (
+            <ContextMenuItem variant="destructive" onClick={() => sendSignal("SIGTERM", true)}>
+              <Trash2Icon />
+              {words.removeExitedProcess}
             </ContextMenuItem>
-            <ContextMenuItem
+          )}
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={() => copyText(display.code, words.copiedProcessCommand)}>
+            <CopyIcon />
+            {words.copyProcessCommand}
+          </ContextMenuItem>
+          {process.pid !== null && (
+            <ContextMenuItem onClick={() => copyText(String(process.pid), words.copiedProcessPid)}>
+              <HashIcon />
+              {words.copyProcessPid}
+            </ContextMenuItem>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+      <AlertDialog open={confirmKill} onOpenChange={setConfirmKill}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{words.sigkillConfirmTitle(display.code)}</AlertDialogTitle>
+            <AlertDialogDescription>{words.sigkillConfirmBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{words.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
               onClick={() => {
-                if (typeof window !== "undefined") {
-                  window.open(subagentSessionPath, "_blank", "noopener,noreferrer");
-                }
+                setConfirmKill(false);
+                sendSignal("SIGKILL");
               }}
             >
-              <ExternalLinkIcon />
-              {words.openInNewTab}
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-          </>
-        )}
-        {process.status !== "exited" ? (
-          <>
-            <ContextMenuItem onClick={() => sendSignal("SIGTERM")}>
-              <CircleStopIcon />
-              {words.signalSigterm}
-            </ContextMenuItem>
-            <ContextMenuItem onClick={() => sendSignal("SIGINT")}>
-              <ZapIcon />
-              {words.signalSigint}
-            </ContextMenuItem>
-            <ContextMenuItem onClick={() => sendSignal("SIGHUP")}>
-              <RefreshCwIcon />
-              {words.signalSighup}
-            </ContextMenuItem>
-            <ContextMenuItem variant="destructive" onClick={() => sendSignal("SIGKILL")}>
-              <Trash2Icon />
-              {words.signalSigkill}
-            </ContextMenuItem>
-          </>
-        ) : (
-          <ContextMenuItem variant="destructive" onClick={() => sendSignal("SIGTERM", true)}>
-            <Trash2Icon />
-            {words.removeExitedProcess}
-          </ContextMenuItem>
-        )}
-        <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => copyText(display.code, words.copiedProcessCommand)}>
-          <CopyIcon />
-          {words.copyProcessCommand}
-        </ContextMenuItem>
-        {process.pid !== null && (
-          <ContextMenuItem onClick={() => copyText(String(process.pid), words.copiedProcessPid)}>
-            <HashIcon />
-            {words.copyProcessPid}
-          </ContextMenuItem>
-        )}
-      </ContextMenuContent>
-    </ContextMenu>
+              {words.sigkillConfirmAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

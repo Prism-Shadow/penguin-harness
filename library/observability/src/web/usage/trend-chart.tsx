@@ -54,6 +54,7 @@ export function TrendChart({
   currency = "USD",
   breaks,
   money = (v: number) => formatMoney(v, currency),
+  paired = false,
 }: {
   /** The chart's accessible name. */
   label: string;
@@ -64,6 +65,11 @@ export function TrendChart({
   breaks?: number[];
   /** How an amount reads on the axis and in the tooltip; the usage page's own precision by default. */
   money?: (usd: number) => string;
+  /**
+   * Stands beside another chart in a two-column grid: hold the band its legend takes, so the two
+   * plots share their zero line and date labels. Alone (company finance) there is no band.
+   */
+  paired?: boolean;
 }) {
   // An id of the chart's own: two cost charts on one page must not share a gradient.
   const { locale } = useLocale();
@@ -89,10 +95,12 @@ export function TrendChart({
         accessibilityLayer
         aria-label={label}
         data={rows}
-        margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+        // right 32 + the 56px money axis = the siblings' 44 + 44 (count axis + rate axis), so
+        // two charts in one row share their plot width and their date ticks.
+        margin={{ top: 8, right: 32, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
-        {bucketAxis(granularity, locale, { left: 12, right: 12 })}
+        {bucketAxis(granularity, locale)}
         <YAxis
           tickFormatter={(v: number) => money(v)}
           tickLine={false}
@@ -135,7 +143,7 @@ export function TrendChart({
         />
         {/* One series needs no key; beside a neighbour the band its legend takes stays reserved
             (NoLegend), so the two plots share their zero line and date labels. */}
-        <ChartLegend content={NoLegend} />
+        {paired && <ChartLegend content={NoLegend} />}
       </ComposedChart>
     </ChartContainer>
   );

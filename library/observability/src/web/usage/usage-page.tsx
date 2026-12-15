@@ -607,12 +607,17 @@ export function UsagePage() {
 
       {/* Last stop on the Cost Center trail, in the shape all four dismissible trails use:
           under the title. It counts the probe's own trailing window (use-project-todos.ts), not
-          the filters above, so it says what the badge is about. "Read", not "done": a past
-          error cannot be updated, so the notice offers the dismissal alone. */}
+          the filters above, so it says what the badge is about, and while a filter is set it says
+          so ("across the Project"). "Read", not "done": a past error cannot be updated, so the
+          notice offers the dismissal alone. */}
       {todo && (
         <Alert>
           <CircleAlertIcon />
-          <AlertTitle>{S.todo.unexpectedErrors(todo.count)}</AlertTitle>
+          <AlertTitle>
+            {agentFilter || modelFilter
+              ? S.usage.unexpectedErrorsProject(todo.count)
+              : S.todo.unexpectedErrors(todo.count)}
+          </AlertTitle>
           <AlertAction>
             <Button
               variant="outline"
@@ -722,6 +727,7 @@ export function UsagePage() {
               granularity={data.granularity}
               currency={currency}
               breaks={plotted.breaks}
+              paired
             />
           </ChartCard>
         </div>
@@ -747,6 +753,7 @@ export function UsagePage() {
           projectId={projectId}
           filters={errorFilters}
           preset={loaded.preset === "custom" ? undefined : loaded.preset}
+          modelUnfiltered={modelFilter !== null}
           // Clearing the log is a Project-level management operation, gated on the owner by
           // the route; a member reads the panel without the action.
           canClear={currentProject?.role === "owner"}

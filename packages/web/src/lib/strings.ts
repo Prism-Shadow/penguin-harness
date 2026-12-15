@@ -1406,7 +1406,7 @@ export const zh = {
     loading: "加载中…",
     emptyTitle: "应用中心还是空的",
     empty:
-      "Workbench 是由 Agent 托管、嵌在对话旁的页面，也可以整页打开。Agent 创建的 Workbench 加载后就会出现在这里；不想在这里看到的，可在 Agent 设置的工作台行关掉「展示到应用中心」。",
+      "工作台是由 Agent 托管、嵌在对话旁的页面，也可以整页打开。Agent 创建的工作台加载后就会出现在这里；不想在这里看到的，可在 Agent 设置的工作台行关掉「展示到应用中心」。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
     /** A tile whose app is still being built: it opens once the build is done. */
@@ -1499,7 +1499,7 @@ export const zh = {
       install: "安装到默认 Agent",
     },
     aiCreateTitle: "用 AI 创建应用",
-    aiCreateDescription: "选定的 Agent 会做一个 Workbench，并让它出现在应用中心。",
+    aiCreateDescription: "Agent 会为你做一个工作台，做好后出现在应用中心。",
     aiCreatePlaceholder: "描述你想要的应用，例如：一个记录每日待办的看板",
     /** The fixed instruction after the user's draft: a Workbench of the Agent's own, shown here. */
     aiCreateTail:
@@ -2835,7 +2835,7 @@ export const zh = {
     speedTesting: "测速中…",
     speedTestTitle: "分组测速",
     speedTestConfirm: (n: number): string =>
-      `将对该分组的 ${n} 个模型逐个发起一次真实请求,测量首 token 延迟(TTFT)与输出速率(TPS),会消耗少量 API 额度。是否继续?`,
+      `将对该分组的 ${n} 个模型逐个发起一次真实请求，测量首 Token 延迟（TTFT）与输出速率（TPS），会消耗少量 API 额度。`,
     speedTestStart: "开始测速",
     speedPending: "测速中…",
     speedFailed: "测速失败",
@@ -2845,8 +2845,8 @@ export const zh = {
     speedSkipped: "不测速",
     speedSkipVideo: "生成视频要等几分钟，费用也高，测速时跳过。",
     speedSkipUnused: "这个模型不能对话，本项目也没有用到它的功能，无法测速。",
-    ttftTitle: "首 token 延迟(TTFT)",
-    tpsTitle: "输出速率(TPS)",
+    ttftTitle: "首 Token 延迟（TTFT）",
+    tpsTitle: "输出速率（TPS）",
     modelCount: (n: number): string => `${n} 个模型`,
     modelId: "模型 ID",
     modelIdHint: "上游 API 使用的模型 id，如 gpt-5.5",
@@ -2901,7 +2901,7 @@ export const zh = {
     /** Detect action beside the vision switch. */
     detectVision: "检测",
     detectingVision: "测试中…",
-    detectVisionHint: "发送一张极小的测试图片，判断该模型是否接受图片输入(会消耗 API 密钥额度)",
+    detectVisionHint: "发送一张极小的测试图片，判断该模型是否接受图片输入（会消耗 API 密钥额度）",
     detectVisionNeedsId: "请先填写模型 id，再进行检测。",
     detectVisionOk: "该模型接受图片输入，已开启视觉",
     detectVisionNo: "该模型不接受图片输入，视觉保持关闭",
@@ -3774,7 +3774,7 @@ export const zh = {
         agents === 0
           ? `将从服务端卸载 ${name}。没有 Agent 装有它。`
           : `将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
-      uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及 Workbench 的数据与历史。",
+      uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的数据与历史。",
       holdersLoading: "正在查找装有它的 Agent…",
       moreAgents: (n: number) => `还有 ${n} 个 Agent`,
       sharedRefused: (projects: string) =>
@@ -3879,7 +3879,7 @@ export const zh = {
     },
     /** What a plugin carries: the section titles of the grouping by content. */
     kindLabel: {
-      workbenches: "Workbenches",
+      workbenches: "工作台",
       skills: "技能",
       hooks: "钩子",
       mcp: "MCP 服务器",
@@ -6275,6 +6275,10 @@ export const zh = {
     errorsUnexpected: "未预期",
     errorsExpected: "预期内",
     errorsTopCode: "最常见",
+    /** The errors panel ignores the model filter (errors carry no model): said under its title while one is set. */
+    errorsAllModels: "不按模型筛选",
+    /** The unread-errors banner while a filter is set: it counts the whole Project, not the filtered view. */
+    unexpectedErrorsProject: (n: number) => `整个 Project 有 ${n} 条未预期错误`,
     errorsColCode: "来源 · 错误码",
     errorsColKind: "类型",
     errorsColMessage: "消息",

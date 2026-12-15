@@ -165,6 +165,7 @@ export function ErrorsPanel({
   preset,
   canClear,
   onCleared,
+  modelUnfiltered = false,
 }: {
   errors: UsageErrors;
   projectId: string;
@@ -183,6 +184,11 @@ export function ErrorsPanel({
   canClear: boolean;
   /** Reload the dashboard after a clear — the stats above the table are the caller's data. */
   onCleared: () => void;
+  /**
+   * The dashboard has a model filter set, which the panel cannot follow (an HTTP or process error
+   * carries no model): the header says so instead of passing whole-Project counts off as filtered.
+   */
+  modelUnfiltered?: boolean;
 }) {
   const { total, unexpected, topCode, recent, rows } = errors;
   // An error's time in the app's message-time form (en `Dec 15, 10:58 AM`, zh `12月15日 10:58`).
@@ -289,6 +295,7 @@ export function ErrorsPanel({
     <Card>
       <CardHeader>
         <CardTitle>{S.usage.errors}</CardTitle>
+        {modelUnfiltered && <CardDescription>{S.usage.errorsAllModels}</CardDescription>}
         {topCode && (
           <CardDescription>
             {S.usage.errorsTopCode}{" "}

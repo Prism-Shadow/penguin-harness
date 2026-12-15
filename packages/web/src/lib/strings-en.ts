@@ -1372,7 +1372,7 @@ export const en: Strings = {
       install: "Install on the default Agent",
     },
     aiCreateTitle: "Create an app with AI",
-    aiCreateDescription: "The Agent you pick builds a workbench and puts it in the App Center.",
+    aiCreateDescription: "The Agent builds a workbench and puts it in the App Center.",
     aiCreatePlaceholder: "Describe the app you want, such as a board for daily to-dos",
     /** The fixed instruction after the user's draft: a Workbench of the Agent's own, shown here. */
     aiCreateTail:
@@ -5991,6 +5991,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     errorsUnexpected: "Unexpected",
     errorsExpected: "Expected",
     errorsTopCode: "Most common",
+    errorsAllModels: "Not filtered by model",
+    unexpectedErrorsProject: (n: number) =>
+      n === 1 ? "1 unexpected error across the Project" : `${n} unexpected errors across the Project`,
     errorsColCode: "Source · code",
     errorsColKind: "Type",
     errorsColMessage: "Message",

@@ -69,15 +69,27 @@ const zh = {
     toggleProcesses: "展开或收起进程列表",
     copySessionId: "复制会话 ID",
     copiedSessionId: "已复制会话 ID",
-    killSession: "终止并归档会话",
-    killedSession: "已终止并归档会话",
-    killSessionFailed: (reason: string): string => `无法终止并归档会话：${reason}`,
+    killSession: "终止并归档对话",
+    killedSession: "已终止并归档对话",
+    killSessionFailed: (reason: string): string => `无法终止并归档对话：${reason}`,
+    /** Kill & archive confirms first: it stops the chat's processes and cuts off a reply. */
+    killSessionConfirmTitle: (title: string): string => `终止并归档「${title}」？`,
+    killSessionConfirmBody: (processes: number): string =>
+      processes > 0
+        ? `它的 ${processes} 个进程会被终止，正在进行的回复会中断。对话会移到已归档对话，可以恢复。`
+        : "正在进行的回复会中断。对话会移到已归档对话，可以恢复。",
+    killSessionConfirmAction: "终止并归档",
+    cancel: "取消",
     /** Process context menu actions (signals and copy). */
     signalSigterm: "终止进程 (SIGTERM)",
     signalSigint: "中断进程 (SIGINT)",
     signalSighup: "挂起信号 (SIGHUP)",
     signalSigkill: "强制终止 (SIGKILL)",
     removeExitedProcess: "移除已退出进程",
+    /** SIGKILL confirms first: the process cannot save or clean up, and it cannot be undone. */
+    sigkillConfirmTitle: (command: string): string => `强制终止 ${command}？`,
+    sigkillConfirmBody: "进程会立即结束，来不及保存或清理。此操作无法撤销。",
+    sigkillConfirmAction: "强制终止",
     sentProcessSignal: (signal: string): string => `已发送信号 ${signal}`,
     removedExitedProcess: "已移除已退出进程",
     signalProcessFailed: (reason: string): string => `发送进程信号失败：${reason}`,
@@ -170,11 +182,22 @@ const en: typeof zh = {
     killSession: "Kill & archive session",
     killedSession: "Killed and archived session",
     killSessionFailed: (reason: string): string => `Could not kill session: ${reason}`,
+    killSessionConfirmTitle: (title: string): string => `Kill and archive “${title}”?`,
+    killSessionConfirmBody: (processes: number): string =>
+      processes > 0
+        ? `Its ${processes === 1 ? "1 process stops" : `${processes} processes stop`} and any reply in progress is cut off. The chat moves to Archived chats, where it can be restored.`
+        : "Any reply in progress is cut off. The chat moves to Archived chats, where it can be restored.",
+    killSessionConfirmAction: "Kill & archive",
+    cancel: "Cancel",
     signalSigterm: "Terminate (SIGTERM)",
     signalSigint: "Interrupt (SIGINT)",
     signalSighup: "Hangup (SIGHUP)",
     signalSigkill: "Force kill (SIGKILL)",
     removeExitedProcess: "Remove exited process",
+    sigkillConfirmTitle: (command: string): string => `Force kill ${command}?`,
+    sigkillConfirmBody:
+      "The process ends at once, with no chance to save or clean up. This cannot be undone.",
+    sigkillConfirmAction: "Force kill",
     sentProcessSignal: (signal: string): string => `Sent ${signal} to process`,
     removedExitedProcess: "Removed exited process",
     signalProcessFailed: (reason: string): string => `Could not signal process: ${reason}`,

@@ -136,16 +136,19 @@ function niceCountMax(...values: number[]): number {
   return Math.max(4, Math.ceil(Math.max(0, ...values) / 4) * 4);
 }
 
-/** The x axis every usage chart shares: the bucket's short label. */
-export function bucketAxis(
-  granularity: UsageGranularity,
-  locale: "zh" | "en",
-  padding?: { left: number; right: number },
-) {
+/**
+ * The x axis every usage chart shares: the bucket's short label. Always a band scale, so a chart
+ * with no Bar (the cost trend, where Recharts would pick a point scale) puts its ticks at the same
+ * band centres as the bar charts beside it and shows the same labels.
+ */
+export function bucketAxis(granularity: UsageGranularity, locale: "zh" | "en") {
   return (
     <XAxis
       dataKey="bucket"
-      padding={padding}
+      scale="band"
+      // The labels' own height (tick offset + one 12px line, 23.5px): Recharts' default 30 left
+      // 6.5px empty under the dates, which a chart with no legend under it (finance) shows.
+      height={24}
       tickLine={false}
       axisLine={false}
       tickMargin={6}

@@ -208,6 +208,28 @@ describe("entitySlots", () => {
     );
     expect(folded[0]!.slot).toBe(3);
   });
+
+  it("foldEntitySeries draws named series in slot order, the tail last; no slots keep their order", () => {
+    const c = (label: string, slot?: number) => ({
+      label,
+      ...(slot === undefined ? {} : { slot }),
+      requests: [1],
+      completed: [1],
+      denominator: [1],
+    });
+    const folded = foldEntitySeries(
+      [c("flash", 1), c("claude", 0), c("gpt", 3), c("search", 2), c("t1"), c("t2")],
+      (n) => `other:${n}`,
+      4,
+    );
+    expect(folded.map((s) => s.label)).toEqual(["claude", "flash", "search", "gpt", "other:2"]);
+    expect(folded.map((s) => s.slot)).toEqual([0, 1, 2, 3, undefined]);
+    expect(foldEntitySeries([c("b"), c("a"), c("c")], (n) => `other:${n}`).map((s) => s.label)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+  });
 });
 
 describe("foldEntitySeries", () => {

@@ -212,6 +212,10 @@ export function foldEntitySeries(
   max = MAX_NAMED_SERIES,
 ): EntitySeries[] {
   const named: EntitySeries[] = entities.slice(0, max).map((s) => ({ ...s }));
+  // The top-N pick stays by requests, but the named series are drawn (stack, legend, tooltip) in
+  // slot order: colour and position are both keyed to the entity, and the chart ramp alternates
+  // strong and pale along the slots, so neighbours in the stack stay apart.
+  if (named.every((s) => s.slot !== undefined)) named.sort((a, b) => a.slot! - b.slot!);
   const rest = entities.slice(max);
   if (rest.length === 0) return named;
   // A tail of one is not "other": name it (the color is still the neutral one — a label beats a mystery bucket).
