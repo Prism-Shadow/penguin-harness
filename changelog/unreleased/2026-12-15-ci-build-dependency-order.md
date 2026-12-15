@@ -3,7 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** process
 - **Scope:** `ci`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#2249](https://github.com/Prism-Shadow/penguin-harness/pull/2249)
 
 [中文版](2026-12-15-ci-build-dependency-order.zh.md)
 
