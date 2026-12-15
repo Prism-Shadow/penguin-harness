@@ -263,6 +263,18 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
   });
 
   it("renders bottom-anchored full-width Help panel and scrolls to bottom shortcuts including custom commands at 100x30, 60x18, and 80x12", () => {
+    const parseHelpRange = (
+      text: string,
+    ): { readonly start: number; readonly end: number; readonly total: number } | null => {
+      const match = /\b(\d+)-(\d+)\/(\d+)\b/.exec(text);
+      if (!match) return null;
+      return {
+        start: Number(match[1]),
+        end: Number(match[2]),
+        total: Number(match[3]),
+      };
+    };
+
     const term = new FakeTerminal(100, 30);
     const screen = trackScreen(
       createTuiScreen({
@@ -281,6 +293,8 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
 
     term.send("\x1bOP"); // F1
     const top100 = term.captureFrame(screen);
+    const top100Plain = top100.plainLines.join("\n");
+    const top100Range = parseHelpRange(top100Plain);
     expect(top100.plainLines).toHaveLength(30);
     const rule100 = "─".repeat(100);
     const rules100 = top100.plainLines
@@ -289,22 +303,48 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
     expect(rules100).toHaveLength(2);
     expect(rules100[1]).toBe(28);
     expect(top100.plainLines[29]).toContain("claude-opus-4");
-    expect(top100.plainLines.join("\n")).not.toMatch(/[┌┐└┘│├┤]/);
-    expect(top100.plainLines.join("\n")).not.toContain("› keep draft");
-    expect(top100.plainLines.join("\n")).toContain("Keyboard shortcuts");
-    expect(top100.plainLines.join("\n")).toContain("Esc or F1 to close");
+    expect(top100Plain).not.toMatch(/[┌┐└┘│├┤]/);
+    expect(top100Plain).not.toContain("› keep draft");
+    expect(top100Plain).toContain("Keyboard shortcuts");
+    expect(top100Plain).toContain("Esc or F1 to close");
+    expect(top100Range).not.toBeNull();
+    expect(top100Range!.start).toBe(1);
+    const pageSize100 = top100Range!.end - top100Range!.start + 1;
+    expect(pageSize100).toBeGreaterThan(0);
+    expect(top100Range!.end).toBeLessThan(top100Range!.total);
 
-    // PageDown reaches the final shortcuts including Ctrl+D and Custom command.
-    term.send("\x1b[6~");
-    const bottom100 = term.captureFrame(screen).plainLines.join("\n");
-    expect(bottom100).toContain("Ctrl+D");
+    // PageDown advances to the bottom metrics and custom shortcuts while covering original shortcuts along the path.
+    const pages100: string[] = [top100Plain];
+    let bottom100 = top100Plain;
+    let bottom100Range = top100Range;
+    for (let step = 0; step < 10 && bottom100Range!.end < bottom100Range!.total; step += 1) {
+      term.send("\x1b[6~");
+      bottom100 = term.captureFrame(screen).plainLines.join("\n");
+      bottom100Range = parseHelpRange(bottom100);
+      expect(bottom100Range).not.toBeNull();
+      pages100.push(bottom100);
+    }
+    const scroll100Plain = pages100.join("\n");
+    expect(scroll100Plain).toContain("Session control");
+    expect(scroll100Plain).toContain("Ctrl+D");
+    expect(bottom100Range).toEqual({
+      start: top100Range!.total - pageSize100 + 1,
+      end: top100Range!.total,
+      total: top100Range!.total,
+    });
+    expect(bottom100).toContain("Metrics and units");
+    expect(bottom100).toContain("tok/s");
+    expect(bottom100).toContain("TTFT");
+    expect(bottom100).toContain("no output");
     expect(bottom100).toContain("Custom command");
     expect(bottom100).toContain("Esc or F1 to close");
 
-    // Compact 60x18 viewport scrolls cleanly via PageDown/End/Home without clipping dividers or footer.
+    // Compact 60x18 viewport wraps lines and scrolls cleanly via PageDown/PageUp/End/Home without clipping dividers or footer.
     term.resize(60, 18);
     term.send("\x1b[H"); // Home
     const top60 = term.captureFrame(screen);
+    const top60Plain = top60.plainLines.join("\n");
+    const top60Range = parseHelpRange(top60Plain);
     expect(top60.plainLines).toHaveLength(18);
     const rule60 = "─".repeat(60);
     const rules60 = top60.plainLines
@@ -313,28 +353,79 @@ describe("Pi-style bottom-anchored inline panels and wrapped prompt subtitles", 
     expect(rules60).toHaveLength(2);
     expect(rules60[1]).toBe(16);
     expect(top60.plainLines[17]).toContain("claude-opus-4");
-    expect(top60.plainLines.join("\n")).toContain("Compose and send");
+    expect(top60Plain).toContain("Compose and send");
+    expect(top60Range).not.toBeNull();
+    expect(top60Range!.start).toBe(1);
+    const pageSize60 = top60Range!.end - top60Range!.start + 1;
+    expect(pageSize60).toBeGreaterThan(0);
+    expect(top60Range!.total).toBeGreaterThan(top100Range!.total);
     for (const line of top60.plainLines) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(60);
     }
 
-    term.send("\x1b[F"); // End
+    const pages60: string[] = [top60Plain];
+    let current60Range = top60Range!;
+    for (let step = 0; step < 20 && current60Range.end < current60Range.total; step += 1) {
+      term.send("\x1b[6~"); // PageDown
+      const pagePlain = term.captureFrame(screen).plainLines.join("\n");
+      const nextRange = parseHelpRange(pagePlain);
+      expect(nextRange).not.toBeNull();
+      expect(nextRange!.start).toBeGreaterThan(current60Range.start);
+      current60Range = nextRange!;
+      pages60.push(pagePlain);
+    }
+    expect(current60Range).toEqual({
+      start: top60Range!.total - pageSize60 + 1,
+      end: top60Range!.total,
+      total: top60Range!.total,
+    });
+    const scroll60Plain = pages60.join("\n");
+    expect(scroll60Plain).toContain("Session control");
+    expect(scroll60Plain).toContain("Ctrl+D");
+    expect(scroll60Plain).toContain("Metrics and units");
+    expect(scroll60Plain).toContain("tok/s");
+    expect(scroll60Plain).toContain("TTFT");
+    expect(scroll60Plain).toContain("KiB/s");
+
+    term.send("\x1b[5~"); // PageUp steps back cleanly from the clamped bottom
+    const afterPageUp60 = parseHelpRange(term.captureFrame(screen).plainLines.join("\n"));
+    expect(afterPageUp60).not.toBeNull();
+    expect(afterPageUp60!.start).toBeLessThan(current60Range.start);
+    expect(afterPageUp60!.end).toBeLessThan(top60Range!.total);
+
+    term.send("\x1b[F"); // End returns to the clamped bottom showing metrics and custom shortcut
     const end60 = term.captureFrame(screen).plainLines.join("\n");
-    expect(end60).toContain("Ctrl+D");
+    const end60Range = parseHelpRange(end60);
+    expect(end60Range).toEqual({
+      start: top60Range!.total - pageSize60 + 1,
+      end: top60Range!.total,
+      total: top60Range!.total,
+    });
+    expect(end60).toContain("no output");
+    expect(end60).toContain("Expand or collapse tool output");
     expect(end60).toContain("Custom command");
     expect(end60).toContain("Esc or F1 to close");
 
-    // Tight 80x12 viewport drops spacer rows so controls and bottom shortcuts stay reachable.
+    // Tight 80x12 viewport drops spacer rows so controls, bottom metrics, and custom shortcuts stay reachable.
     term.resize(80, 12);
     term.send("\x1b[F"); // End reaches the bottom under the smaller viewport budget
     const end12 = term.captureFrame(screen);
+    const end12Plain = end12.plainLines.join("\n");
+    const end12Range = parseHelpRange(end12Plain);
     const rule80 = "─".repeat(80);
     const rules12 = end12.plainLines
       .map((line, index) => (line === rule80 ? index : -1))
       .filter((index) => index >= 0);
     expect(rules12).toHaveLength(2);
-    expect(end12.plainLines.join("\n")).toContain("Custom command");
-    expect(end12.plainLines.join("\n")).toContain("Esc or F1 to close");
+    expect(end12Range).not.toBeNull();
+    expect(end12Range!.end).toBe(end12Range!.total);
+    expect(end12Range!.total).toBeLessThan(top60Range!.total);
+    expect(end12Plain).toContain("no output");
+    expect(end12Plain).toContain("Custom command");
+    expect(end12Plain).toContain("Esc or F1 to close");
+    for (const line of end12.plainLines) {
+      expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+    }
 
     term.send("\x1b"); // Esc closes Help and restores editor draft
     expect(screen.hasOverlay()).toBe(false);

@@ -110,7 +110,7 @@ const EN_COPY: ScreenCopy = {
   modelPickerSubtitle: "Select a configured model for this Session",
   modelPickerEmpty: "No configured models. Run /login to connect a provider.",
   helpTitle: "Keyboard shortcuts",
-  helpSubtitle: "Fullscreen terminal controls",
+  helpSubtitle: "Controls and metrics",
   helpCloseHint: "Esc or F1 to close",
   helpSections: [
     {
@@ -156,6 +156,51 @@ const EN_COPY: ScreenCopy = {
           description: "Clear draft, interrupt when busy, or press twice to leave",
         },
         { keys: "Ctrl+D  F1", description: "Leave session when input is empty; F1 toggles help" },
+      ],
+    },
+    {
+      title: "Metrics and units",
+      items: [
+        {
+          keys: "↑ ↓ R W",
+          description: "Main total: ↑ incl R read + W uncached, ↓ incl reasoning",
+        },
+        {
+          keys: "last CH / CH",
+          description: "Last main request R/(R+W) cache hit, not cumulative",
+        },
+        {
+          keys: "tok/s μ p10 p95",
+          description: "Last speed; μ mean, p10/p95 over 20 measured runs (n20)",
+        },
+        {
+          keys: "TTFT",
+          description: "Last time to first payload, incl reasoning or tool args",
+        },
+        {
+          keys: "ctx",
+          description: "Main context used; kept during subagents, — if unknown",
+        },
+        {
+          keys: "$ +",
+          description: "Server session price incl subagents (may lag); + partial",
+        },
+        {
+          keys: "~ + — last",
+          description: "~ estimate, + partial, — unknown (not 0), last = latest",
+        },
+        {
+          keys: "KiB/s",
+          description: "Tool UTF-8 output received in last 1s, not process speed",
+        },
+        {
+          keys: "no output",
+          description: "Never received output yet (vs 0 B/s paused or — unknown)",
+        },
+        {
+          keys: "Ctrl+O",
+          description: "Expand or collapse tool output to inspect full details",
+        },
       ],
     },
   ],
@@ -220,7 +265,7 @@ const ZH_COPY: ScreenCopy = {
   modelPickerSubtitle: "为当前 Session 选择已配置的模型",
   modelPickerEmpty: "尚无已配置的模型。输入 /login 连接提供商。",
   helpTitle: "快捷键",
-  helpSubtitle: "全屏终端控制",
+  helpSubtitle: "控制与指标说明",
   helpCloseHint: "按 Esc 或 F1 关闭",
   helpSections: [
     {
@@ -254,6 +299,51 @@ const ZH_COPY: ScreenCopy = {
         { keys: "Esc", description: "中断运行、关闭选择器或拒绝确认" },
         { keys: "Ctrl+C", description: "清空草稿、运行中中断，空闲时连按两次离开" },
         { keys: "Ctrl+D  F1", description: "输入框为空时离开会话；F1 打开或关闭帮助" },
+      ],
+    },
+    {
+      title: "指标与单位",
+      items: [
+        {
+          keys: "↑ ↓ R W",
+          description: "主会话累计；↑ 含缓存读取 R 与未缓存输入 W，↓ 含推理",
+        },
+        {
+          keys: "最近 CH / CH",
+          description: "最近有效主请求 R/(R+W) 缓存命中率，不同于整场累计",
+        },
+        {
+          keys: "tok/s μ p10 p95",
+          description: "最近生成速率；μ 均值与 p10/p95 取近 20 次实测（n20）",
+        },
+        {
+          keys: "TTFT",
+          description: "最近请求首包延迟，计至首个有效载荷（含推理或工具参数）",
+        },
+        {
+          keys: "ctx",
+          description: "主会话上下文占用；子 Agent 运行时保留，未知显示 —",
+        },
+        {
+          keys: "$ +",
+          description: "服务端会话总价，含子 Agent 且可能滞后；+ 为部分计费",
+        },
+        {
+          keys: "~ + — last/最近",
+          description: "~ 估算，+ 部分计费，— 未知（非 0），最近/last 指最新",
+        },
+        {
+          keys: "KiB/s",
+          description: "近 1 秒客户端收到的工具 UTF-8 输出速率，非进程速度",
+        },
+        {
+          keys: "未收到输出",
+          description: "工具从未收到输出，区别于停顿 0 B/s、0 命中与 —",
+        },
+        {
+          keys: "Ctrl+O",
+          description: "展开或折叠工具输出，查看完整执行细节",
+        },
       ],
     },
   ],

@@ -774,6 +774,18 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
   });
 
   it("budgets Help overlay height on an 80x24 and shorter terminal so horizontal rules, footer, hints, and final shortcuts stay accessible via Down", () => {
+    const parseHelpRange = (
+      text: string,
+    ): { readonly start: number; readonly end: number; readonly total: number } | null => {
+      const match = /\b(\d+)-(\d+)\/(\d+)\b/.exec(text);
+      if (!match) return null;
+      return {
+        start: Number(match[1]),
+        end: Number(match[2]),
+        total: Number(match[3]),
+      };
+    };
+
     const term = new FakeTerminal(80, 24);
     const screen = trackScreen(createTuiScreen({ terminal: term, color: false }));
     screen.start();
@@ -782,72 +794,112 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     const initialFrame = captureOverlayFrame(term, screen);
     const initialOverlay = extractBottomOverlayPanel(initialFrame, 80);
     const initialPlain = initialOverlay.join("\n");
+    const initialRange = parseHelpRange(initialPlain);
 
     expect(initialFrame).toHaveLength(24);
     expect(initialOverlay.length).toBeLessThanOrEqual(19);
-    expect(initialFrame[23]).toContain("F1 help");
+    expect(initialFrame.slice(-2).join("\n")).toContain("F1 help");
     expect(initialPlain).toContain("Keyboard shortcuts");
     expect(initialPlain).toContain("Esc or F1 to close");
-    expect(initialPlain).toContain("1-13/20");
+    expect(initialRange).not.toBeNull();
+    expect(initialRange!.start).toBe(1);
+    const pageSize24 = initialRange!.end - initialRange!.start + 1;
+    expect(pageSize24).toBeGreaterThan(0);
+    expect(initialRange!.end).toBeLessThan(initialRange!.total);
     expect(initialPlain).not.toContain("Leave session when input is empty");
+    expect(initialPlain).not.toContain("Metrics and units");
     for (const line of initialFrame) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
 
-    // Pressing Down reaches the final shortcuts and clamps at the end without overshooting.
-    for (let i = 0; i < 10; i += 1) {
+    // Pressing Down walks through original shortcuts, reaches the bottom metrics section, and clamps without overshooting.
+    const scrolledOverlays: string[] = [initialPlain];
+    let bottomFrame = initialFrame;
+    let bottomOverlay = initialOverlay;
+    let bottomPlain = initialPlain;
+    for (let i = 0; i < initialRange!.total + 5; i += 1) {
       term.send("\x1b[B");
+      bottomFrame = captureOverlayFrame(term, screen);
+      bottomOverlay = extractBottomOverlayPanel(bottomFrame, 80);
+      bottomPlain = bottomOverlay.join("\n");
+      scrolledOverlays.push(bottomPlain);
     }
-    const bottomFrame = captureOverlayFrame(term, screen);
-    const bottomOverlay = extractBottomOverlayPanel(bottomFrame, 80);
-    const bottomPlain = bottomOverlay.join("\n");
+    const scrollPathPlain = scrolledOverlays.join("\n");
+    const bottomRange = parseHelpRange(bottomPlain);
 
     expect(bottomOverlay.length).toBeLessThanOrEqual(19);
-    expect(bottomFrame[23]).toContain("F1 help");
-    expect(bottomPlain).toContain("PgUp / PgDn");
-    expect(bottomPlain).toContain("Ctrl+Home / End");
-    expect(bottomPlain).toContain("Session control");
-    expect(bottomPlain).toContain("Esc");
-    expect(bottomPlain).toContain("Ctrl+C");
-    expect(bottomPlain).toContain("Ctrl+D");
-    expect(bottomPlain).toContain("Leave session when input is empty");
+    expect(bottomFrame.slice(-2).join("\n")).toContain("F1 help");
+    expect(scrollPathPlain).toContain("PgUp / PgDn");
+    expect(scrollPathPlain).toContain("Ctrl+Home / End");
+    expect(scrollPathPlain).toContain("Session control");
+    expect(scrollPathPlain).toContain("Esc");
+    expect(scrollPathPlain).toContain("Ctrl+C");
+    expect(scrollPathPlain).toContain("Ctrl+D");
+    expect(scrollPathPlain).toContain("Leave session when input is empty");
+    expect(bottomPlain).toContain("Metrics and units");
+    expect(bottomPlain).toContain("tok/s");
+    expect(bottomPlain).toContain("TTFT");
+    expect(bottomPlain).toContain("KiB/s");
+    expect(bottomPlain).toContain("no output");
     expect(bottomPlain).toContain("Esc or F1 to close");
-    expect(bottomPlain).toContain("8-20/20");
+    expect(bottomRange).toEqual({
+      start: initialRange!.total - pageSize24 + 1,
+      end: initialRange!.total,
+      total: initialRange!.total,
+    });
 
     // Pressing Up once immediately steps back from the clamped bottom.
     term.send("\x1b[A");
-    expect(captureOverlayFrame(term, screen).join("\n")).toContain("7-19/20");
+    const afterUpRange = parseHelpRange(captureOverlayFrame(term, screen).join("\n"));
+    expect(afterUpRange).toEqual({
+      start: bottomRange!.start - 1,
+      end: bottomRange!.end - 1,
+      total: initialRange!.total,
+    });
 
     // Resizing shorter dynamically re-budgets lines while keeping rules, footer, hints, and Down access intact.
     term.resize(80, 12);
     const shortFrame = captureOverlayFrame(term, screen);
     const shortOverlay = extractBottomOverlayPanel(shortFrame, 80);
+    const shortPlain = shortOverlay.join("\n");
+    const shortRange = parseHelpRange(shortPlain);
     expect(shortFrame).toHaveLength(12);
     expect(shortOverlay.length).toBeLessThanOrEqual(9);
-    expect(shortFrame[11]).toContain("F1 help");
-    expect(shortOverlay.join("\n")).toContain("Esc or F1 to close");
+    expect(shortFrame.slice(-2).join("\n")).toContain("F1 help");
+    expect(shortPlain).toContain("Esc or F1 to close");
+    expect(shortRange).not.toBeNull();
+    const shortPageSize = shortRange!.end - shortRange!.start + 1;
+    expect(shortPageSize).toBeGreaterThan(0);
+    expect(shortPageSize).toBeLessThan(pageSize24);
     for (const line of shortFrame) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }
 
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < shortRange!.total + 5; i += 1) {
       term.send("\x1b[B");
     }
     const shortBottomFrame = captureOverlayFrame(term, screen);
     const shortBottomOverlay = extractBottomOverlayPanel(shortBottomFrame, 80);
     const shortBottomPlain = shortBottomOverlay.join("\n");
+    const shortBottomRange = parseHelpRange(shortBottomPlain);
     expect(shortBottomOverlay.length).toBeLessThanOrEqual(9);
-    expect(shortBottomFrame[11]).toContain("F1 help");
-    expect(shortBottomPlain).toContain("Ctrl+D");
-    expect(shortBottomPlain).toContain("16-20/20");
+    expect(shortBottomFrame.slice(-2).join("\n")).toContain("F1 help");
+    expect(shortBottomPlain).toContain("KiB/s");
+    expect(shortBottomPlain).toContain("no output");
+    expect(shortBottomPlain).toContain("Expand or collapse tool output");
+    expect(shortBottomRange).toEqual({
+      start: shortRange!.total - shortPageSize + 1,
+      end: shortRange!.total,
+      total: shortRange!.total,
+    });
     expect(shortBottomPlain).toContain("Esc or F1 to close");
 
-    // Resizing taller clamps the scroll offset back cleanly so all shortcuts and commands fit without scrolling.
-    term.resize(80, 32);
+    // Resizing taller clamps the scroll offset back cleanly so all shortcuts, commands, and metrics fit without scrolling.
+    term.resize(80, 52);
     const tallFrame = captureOverlayFrame(term, screen);
     const tallOverlay = extractBottomOverlayPanel(tallFrame, 80);
     const tallPlain = tallOverlay.join("\n");
-    expect(tallFrame[31]).toContain("F1 help");
+    expect(tallFrame.slice(-2).join("\n")).toContain("F1 help");
     expect(tallPlain).toContain("Compose and send");
     expect(tallPlain).toContain("Ctrl+P");
     expect(tallPlain).toContain("Shift+Tab");
@@ -858,17 +910,22 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(tallPlain).toContain("PgUp / PgDn");
     expect(tallPlain).toContain("Ctrl+Home / End");
     expect(tallPlain).toContain("Ctrl+D");
+    expect(tallPlain).toContain("Metrics and units");
+    expect(tallPlain).toContain("tok/s");
+    expect(tallPlain).toContain("TTFT");
+    expect(tallPlain).toContain("KiB/s");
+    expect(tallPlain).toContain("no output");
     expect(tallPlain).toContain("Esc or F1 to close");
-    expect(tallPlain).not.toContain("/20");
+    expect(parseHelpRange(tallPlain)).toBeNull();
 
-    // Switching to Chinese renders localized help with all new hotkeys and commands within columns.
+    // Switching to Chinese renders localized help with all hotkeys, commands, and metrics within columns.
     screen.closeOverlay();
     screen.setLocale("zh");
     screen.openHelp();
     const zhFrame = captureOverlayFrame(term, screen);
     const zhOverlay = extractBottomOverlayPanel(zhFrame, 80);
     const zhHelp = zhOverlay.join("\n");
-    expect(zhFrame[31]).toContain("F1 帮助");
+    expect(zhFrame.slice(-2).join("\n")).toContain("F1 帮助");
     expect(zhHelp).toContain("快捷键");
     expect(zhHelp).toContain("Ctrl+P");
     expect(zhHelp).toContain("Shift+Tab");
@@ -877,6 +934,8 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(zhHelp).toContain("/resume");
     expect(zhHelp).toContain("PgUp / PgDn");
     expect(zhHelp).toContain("Ctrl+Home / End");
+    expect(zhHelp).toContain("指标与单位");
+    expect(zhHelp).toContain("未收到输出");
     for (const line of zhFrame) {
       expect(visibleWidth(line)).toBeLessThanOrEqual(80);
     }

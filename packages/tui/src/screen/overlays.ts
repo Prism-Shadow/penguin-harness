@@ -20,6 +20,7 @@ const PANEL_BOTTOM_MARGIN = 1;
 const HELP_CHROME_WITH_SPACERS = 6;
 const HELP_CHROME_COMPACT = 4;
 const HELP_SPACER_MIN_HEIGHT = 12;
+const HELP_MIN_DESC_WIDTH = 16;
 const PICKER_BASE_CHROME_NO_SEARCH = 4;
 const MAX_WRAPPED_DETAIL_LINES = 3;
 const MAX_DETAIL_WRAP_PROBES = 64;
@@ -911,7 +912,7 @@ export class PickerOverlay<T = string> implements Component, Focusable {
   }
 }
 
-/** Keyboard shortcut reference bottom panel opened by F1 or `screen.openHelp()`. */
+/** Keyboard shortcut and metrics reference bottom panel opened by F1 or `screen.openHelp()`. */
 export class HelpOverlay implements Component {
   readonly capturesViewportInput = true;
   private readonly theme: ScreenTheme;
@@ -919,6 +920,10 @@ export class HelpOverlay implements Component {
   private readonly extraShortcuts: readonly HelpShortcut[];
   private readonly onClose: () => void;
   private readonly getTerminalRows: () => number;
+  private readonly getTerminalColumns: () => number;
+  private lastRenderWidth: number | null = null;
+  private cachedWidth: number | null = null;
+  private cachedSectionBlocks: readonly (readonly string[])[] | null = null;
   private scrollOffset = 0;
 
   constructor(
@@ -927,16 +932,19 @@ export class HelpOverlay implements Component {
     extraShortcuts: readonly HelpShortcut[],
     onClose: () => void,
     getTerminalRows: () => number,
+    getTerminalColumns: () => number = () => 80,
   ) {
     this.theme = theme;
     this.copy = copy;
     this.extraShortcuts = extraShortcuts;
     this.onClose = onClose;
     this.getTerminalRows = getTerminalRows;
+    this.getTerminalColumns = getTerminalColumns;
   }
 
   invalidate(): void {
-    // Rebuilt directly on render.
+    this.cachedWidth = null;
+    this.cachedSectionBlocks = null;
   }
 
   handleInput(data: string): void {
@@ -957,7 +965,7 @@ export class HelpOverlay implements Component {
     }
     if (matchesKey(data, "down") || data === "j") {
       const { maxOffset } = this.layoutMetrics();
-      this.scrollOffset = Math.min(maxOffset, this.scrollOffset + 1);
+      this.scrollOffset = Math.min(maxOffset, Math.min(this.scrollOffset, maxOffset) + 1);
       return;
     }
     if (matchesKey(data, "pageUp")) {
@@ -967,7 +975,10 @@ export class HelpOverlay implements Component {
     }
     if (matchesKey(data, "pageDown")) {
       const { maxBodyLines, maxOffset } = this.layoutMetrics();
-      this.scrollOffset = Math.min(maxOffset, this.scrollOffset + maxBodyLines);
+      this.scrollOffset = Math.min(
+        maxOffset,
+        Math.min(this.scrollOffset, maxOffset) + maxBodyLines,
+      );
       return;
     }
     if (matchesKey(data, "home")) {
@@ -975,21 +986,22 @@ export class HelpOverlay implements Component {
       return;
     }
     if (matchesKey(data, "end")) {
-      const { maxOffset } = this.layoutMetrics();
-      this.scrollOffset = maxOffset;
+      this.scrollOffset = Number.MAX_SAFE_INTEGER;
     }
   }
 
-  private layoutMetrics(): {
-    readonly sections: readonly {
-      readonly title: string;
-      readonly items: readonly HelpShortcut[];
-    }[];
-    readonly maxBodyLines: number;
-    readonly useSeparators: boolean;
-    readonly useSpacers: boolean;
-    readonly maxOffset: number;
-  } {
+  private activeWidth(): number {
+    return Math.max(1, Math.floor(this.lastRenderWidth ?? this.getTerminalColumns()));
+  }
+
+  private resolveSectionBlocks(width: number): readonly (readonly string[])[] {
+    const safeWidth = Math.max(1, Math.floor(width));
+    if (this.cachedWidth === safeWidth && this.cachedSectionBlocks !== null) {
+      return this.cachedSectionBlocks;
+    }
+
+    const { innerWidth } = panelInset(safeWidth);
+    const colorEnabled = this.theme.colorEnabled;
     const sections =
       this.extraShortcuts.length > 0
         ? [
@@ -997,17 +1009,91 @@ export class HelpOverlay implements Component {
             { title: this.copy.helpExtraSection, items: this.extraShortcuts },
           ]
         : this.copy.helpSections;
+
+    const leadIndent = innerWidth >= 8 ? "  " : "";
+    const maxKeyCol = Math.min(20, Math.max(10, Math.floor(innerWidth * 0.34)));
+    let longestFittingKeyWidth = 0;
+    for (const section of sections) {
+      for (const item of section.items) {
+        const w = visibleWidth(sanitizeSingleLine(item.keys));
+        if (w <= maxKeyCol && w > longestFittingKeyWidth) {
+          longestFittingKeyWidth = w;
+        }
+      }
+    }
+    const keyColWidth = Math.max(10, longestFittingKeyWidth);
+    const prefixColWidth = leadIndent.length + keyColWidth + 2;
+    const descColWidth = innerWidth - prefixColWidth;
+    const descIndent = " ".repeat(prefixColWidth);
+    const stackedDescIndent = innerWidth >= 8 ? `${leadIndent}  ` : leadIndent;
+    const stackedKeyWidth = Math.max(1, innerWidth - leadIndent.length);
+    const stackedDescWidth = Math.max(1, innerWidth - stackedDescIndent.length);
+
+    const blocks: string[][] = [];
+    for (const section of sections) {
+      const block: string[] = [];
+      const titlePlain = sanitizeSingleLine(section.title);
+      const titleLines =
+        titlePlain.length > 0 ? wrapPlainLines(titlePlain, innerWidth, colorEnabled) : [""];
+      for (const titleLine of titleLines) {
+        block.push(titleLine.length > 0 ? this.theme.bold(titleLine) : "");
+      }
+      for (const item of section.items) {
+        const keyText = sanitizeSingleLine(item.keys);
+        const descText = sanitizeSingleLine(item.description);
+        const keyWidth = visibleWidth(keyText);
+        if (descColWidth >= HELP_MIN_DESC_WIDTH && keyWidth <= keyColWidth) {
+          if (descText.length === 0) {
+            block.push(`${leadIndent}${this.theme.accent(keyText)}`);
+          } else {
+            const gap = " ".repeat(keyColWidth - keyWidth + 2);
+            const wrappedDesc = wrapPlainLines(descText, descColWidth, colorEnabled);
+            block.push(`${leadIndent}${this.theme.accent(keyText)}${gap}${wrappedDesc[0]!}`);
+            for (let i = 1; i < wrappedDesc.length; i += 1) {
+              block.push(`${descIndent}${wrappedDesc[i]!}`);
+            }
+          }
+        } else {
+          const wrappedKeys =
+            keyText.length > 0 ? wrapPlainLines(keyText, stackedKeyWidth, colorEnabled) : [];
+          for (const keyLine of wrappedKeys) {
+            block.push(`${leadIndent}${this.theme.accent(keyLine)}`);
+          }
+          if (descText.length > 0) {
+            const wrappedDesc = wrapPlainLines(descText, stackedDescWidth, colorEnabled);
+            for (const descLine of wrappedDesc) {
+              block.push(`${stackedDescIndent}${descLine}`);
+            }
+          }
+        }
+      }
+      blocks.push(block);
+    }
+
+    this.cachedWidth = safeWidth;
+    this.cachedSectionBlocks = blocks;
+    return blocks;
+  }
+
+  private layoutMetrics(width: number = this.activeWidth()): {
+    readonly sectionBlocks: readonly (readonly string[])[];
+    readonly maxBodyLines: number;
+    readonly useSeparators: boolean;
+    readonly useSpacers: boolean;
+    readonly maxOffset: number;
+  } {
+    const sectionBlocks = this.resolveSectionBlocks(width);
     const maxHeight = resolvePanelMaxHeight(this.getTerminalRows());
     const useSpacers = maxHeight >= HELP_SPACER_MIN_HEIGHT;
     const chromeLines = useSpacers ? HELP_CHROME_WITH_SPACERS : HELP_CHROME_COMPACT;
     const maxBodyLines = Math.max(1, maxHeight - chromeLines);
-    const compactLines = sections.reduce((sum, section) => sum + 1 + section.items.length, 0);
-    const expandedLines = compactLines + Math.max(0, sections.length - 1);
+    const compactLines = sectionBlocks.reduce((sum, block) => sum + block.length, 0);
+    const expandedLines = compactLines + Math.max(0, sectionBlocks.length - 1);
     // Drop blank section separators only when doing so avoids scrolling altogether.
     const useSeparators = expandedLines <= maxBodyLines || compactLines > maxBodyLines;
     const totalBodyLines = useSeparators ? expandedLines : compactLines;
     return {
-      sections,
+      sectionBlocks,
       maxBodyLines,
       useSeparators,
       useSpacers,
@@ -1017,30 +1103,17 @@ export class HelpOverlay implements Component {
 
   render(width: number): readonly string[] {
     const safeWidth = Math.max(1, Math.floor(width));
+    this.lastRenderWidth = safeWidth;
     const { inset, innerWidth } = panelInset(safeWidth);
+    const colorEnabled = this.theme.colorEnabled;
+    const { sectionBlocks, maxBodyLines, useSeparators, useSpacers, maxOffset } =
+      this.layoutMetrics(safeWidth);
+
     const body: string[] = [];
-    const { sections, maxBodyLines, useSeparators, useSpacers, maxOffset } = this.layoutMetrics();
-
-    let longestKeyWidth = 0;
-    for (const section of sections) {
-      for (const item of section.items) {
-        const w = visibleWidth(sanitizeSingleLine(item.keys));
-        if (w > longestKeyWidth) longestKeyWidth = w;
-      }
-    }
-    const maxKeyCol = Math.min(20, Math.max(10, Math.floor(innerWidth * 0.34)));
-    const keyColWidth = Math.max(10, Math.min(maxKeyCol, longestKeyWidth));
-
-    for (let s = 0; s < sections.length; s += 1) {
-      const section = sections[s]!;
+    for (let s = 0; s < sectionBlocks.length; s += 1) {
       if (s > 0 && useSeparators) body.push("");
-      body.push(this.theme.bold(sanitizeSingleLine(section.title)));
-      for (const item of section.items) {
-        const keyText = sanitizeSingleLine(item.keys);
-        const keyClipped = truncateToWidth(keyText, keyColWidth, "…");
-        const gap = " ".repeat(Math.max(2, keyColWidth - visibleWidth(keyClipped) + 2));
-        const desc = sanitizeSingleLine(item.description);
-        body.push(`  ${this.theme.accent(keyClipped)}${gap}${desc}`);
+      for (const row of sectionBlocks[s]!) {
+        body.push(row);
       }
     }
 
@@ -1051,12 +1124,17 @@ export class HelpOverlay implements Component {
     const subtitlePlain = sanitizeSingleLine(this.copy.helpSubtitle);
     const headerContent =
       visibleWidth(titlePlain) + 2 + visibleWidth(subtitlePlain) <= innerWidth
-        ? splitLeftRight(this.theme.bold(titlePlain), this.theme.dim(subtitlePlain), innerWidth)
+        ? splitLeftRight(
+            this.theme.bold(titlePlain),
+            this.theme.dim(subtitlePlain),
+            innerWidth,
+            colorEnabled,
+          )
         : this.theme.bold(titlePlain);
 
     const lines: string[] = [
       horizontalRule(safeWidth, this.theme),
-      panelLine(headerContent, inset, innerWidth),
+      panelLine(headerContent, inset, innerWidth, colorEnabled),
     ];
 
     if (useSpacers) {
@@ -1064,7 +1142,7 @@ export class HelpOverlay implements Component {
     }
 
     for (const row of visibleBody) {
-      lines.push(row.length === 0 ? "" : panelLine(row, inset, innerWidth));
+      lines.push(row.length === 0 ? "" : panelLine(row, inset, innerWidth, colorEnabled));
     }
 
     if (useSpacers) {
@@ -1076,6 +1154,7 @@ export class HelpOverlay implements Component {
         this.renderFooterHints(innerWidth, maxOffset > 0, visibleBody.length, body.length),
         inset,
         innerWidth,
+        colorEnabled,
       ),
     );
     lines.push(horizontalRule(safeWidth, this.theme));
@@ -1088,6 +1167,7 @@ export class HelpOverlay implements Component {
     visibleCount: number,
     totalCount: number,
   ): string {
+    const colorEnabled = this.theme.colorEnabled;
     if (!scrollable) {
       return this.theme.dim(this.copy.helpCloseHint);
     }
@@ -1095,12 +1175,18 @@ export class HelpOverlay implements Component {
     const scrollHint = this.copy.locale === "zh" ? "上下滚动" : "Up/Down scroll";
     const fullLeft = `${scrollHint}  ${this.copy.helpCloseHint}`;
     if (visibleWidth(fullLeft) + 2 + visibleWidth(range) <= innerWidth) {
-      return splitLeftRight(this.theme.dim(fullLeft), this.theme.dim(range), innerWidth);
+      return splitLeftRight(
+        this.theme.dim(fullLeft),
+        this.theme.dim(range),
+        innerWidth,
+        colorEnabled,
+      );
     }
     return splitLeftRight(
       this.theme.dim(this.copy.helpCloseHint),
       this.theme.dim(range),
       innerWidth,
+      colorEnabled,
     );
   }
 }
