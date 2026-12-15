@@ -6,7 +6,6 @@ import {
   DataRootModule,
   ScopeIds,
   ScopeIdsRepo,
-  ScopeLifecycle,
   ScopeModule,
   ScopeNodes,
   ScopeNodesRepo,
@@ -26,6 +25,6 @@ import {
     ScopeNodesRepo,
     ScopeModule,
   ],
-  exports: [Db, DataRoot, ServerIdentity, ScopeIds, ScopeNodes, ScopeRegistry, ScopeLifecycle],
+  exports: [Db, DataRoot, ServerIdentity, ScopeIds, ScopeNodes, ScopeRegistry],
 })
 export class StorageModule {}
