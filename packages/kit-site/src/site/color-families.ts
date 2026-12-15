@@ -17,7 +17,7 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
       en: "Tokens with the same value share a swatch.",
       zh: "取值相同的 Token 共用一个色块。",
     },
-    tokens: ["card", "background", "surface", "sidebar", "muted", "secondary", "accent", "sidebar-accent", "highlight"],
+    tokens: ["card", "background", "surface", "chrome", "sidebar", "muted", "secondary", "accent", "accent-pressed", "sidebar-accent", "highlight"],
   },
   {
     id: "ink",
@@ -27,7 +27,7 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
   {
     id: "lines",
     title: { en: "Lines", zh: "线条" },
-    tokens: ["border", "input-fill", "input", "ring"],
+    tokens: ["border", "input-fill", "input", "edge", "edge-soft", "ring"],
   },
   {
     id: "brand",

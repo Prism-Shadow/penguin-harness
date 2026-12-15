@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:0aab118a5a26 */}
+{/* en: sha256:1e9790a247a9 */}
 
 <ComponentPreview name="app-shell-demo" type="block" />
 
@@ -87,11 +87,23 @@ SidebarProvider
 
 <ComponentPreview name="app-shell-dock" type="block" />
 
+### 纸面 \{#sheet\}
+
+设置 `variant="sheet"` 后，标题栏和侧边栏同一种灰色，中间没有分隔线。宽度在 768px 及以上时，主栏是叠在这层灰色上的一张纸面，带 `shadow-sheet` 和柔和的边线。
+
+窗口更窄时，主栏铺满屏幕。Dock 在纸面之内。
+
+<ComponentPreview name="app-shell-sheet" type="block" />
+
 ## API 参考 \{#api-reference\}
 
 ### AppShell \{#appshell\}
 
 窗口本身，高度等于视口。它从不滚动。接受 `div` 的属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `variant` | `"flat" \| "sheet"` | `"flat"` | `flat` 用分隔线把主栏和侧边栏、标题栏隔开。`sheet` 把主栏作为浮起的纸面叠在底层框架上。 |
 
 ### AppShellBody \{#appshellbody\}
 

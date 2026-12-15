@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:a5ec3b9fdc1c */}
+{/* en: sha256:e2f60b7a5008 */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -72,6 +72,15 @@ PromptInput
     └── PromptInputSubmit
 ```
 
+两层输入框把表单放在托盘上：
+
+```text
+PromptInputTray
+├── PromptInputTrayBar
+│   └── Button（每个选择器一个）
+└── PromptInput variant="raised"
+```
+
 ## 从 AI SDK Elements 迁移 \{#coming-from-ai-sdk-elements\}
 
 各部件沿用 AI SDK Elements 的名字和 props。不同之处：
@@ -109,6 +118,19 @@ PromptInput
   name="prompt-input-select"
   previewClassName="h-auto"
 />
+
+### 托盘 \{#tray\}
+
+两层输入框。托盘栏放消息发往哪里：Agent、工作区、机器。叠在上面的浮起卡片放要说的话和运行方式。
+
+卡片用 `shadow-4`，文字获得焦点时换成 `shadow-8`；工具栏上的控件变成幽灵按钮，发送是唯一实心的控件。托盘栏里的 `Button` 或 `Toggle` 都画成安静的文字选择器，输入框较窄时托盘栏横向滚动。
+
+<ComponentPreview
+  name="prompt-input-tray"
+  previewClassName="h-auto"
+/>
+
+托盘栏也可以放在卡片下方。`variant="raised"` 不配托盘也能用，就是一张浮在页面上的卡片。
 
 ### 听写 \{#dictation\}
 
@@ -151,6 +173,15 @@ PromptInput
 | `defaultFiles` | `File[]` | - | 输入框挂载时已暂存的文件。 |
 | `onFilesRejected` | `(files: File[]) => void` | - | 提供了但没有暂存的文件。 |
 | `globalDrop` | `boolean` | `false` | 接受拖到页面任意位置的文件。 |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` 是柔和的填充输入框，工具栏是带描边的胶囊。`raised` 是浮在页面或托盘上的卡片，工具栏是幽灵按钮。 |
+
+### PromptInputTray
+
+两层输入框的底板：一层下沉的平面，放 `PromptInputTrayBar` 和 `PromptInput variant="raised"`。它的圆角等于卡片圆角加上两者间距，两层圆角同心。接受 `div` 的 props。
+
+### PromptInputTrayBar
+
+托盘上的一排选择器。其中的 `Button` 或 `Toggle` 都画成无边线的弱化文字，只在悬停、展开或按下时有填充。接受 `div` 的 props。
 
 ### PromptInputTextarea
 

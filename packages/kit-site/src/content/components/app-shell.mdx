@@ -85,11 +85,23 @@ Put a [Dock](/docs/components/dock) last in `AppShellBody` to add a column besid
 
 <ComponentPreview name="app-shell-dock" type="block" />
 
+### Sheet
+
+With `variant="sheet"` the title bar and the sidebar share one grey, with no rule between them. From 768px up, the main column is a sheet laid on that grey, with `shadow-sheet` and a soft edge.
+
+On a narrower window the column fills the screen. A dock sits inside the sheet.
+
+<ComponentPreview name="app-shell-sheet" type="block" />
+
 ## API Reference
 
 ### AppShell
 
 The window, as tall as the viewport. It never scrolls. Takes the props of a `div`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `variant` | `"flat" \| "sheet"` | `"flat"` | `flat` rules the main column off from the sidebar and the title bar. `sheet` lays it on the chrome as a lifted sheet. |
 
 ### AppShellBody
 

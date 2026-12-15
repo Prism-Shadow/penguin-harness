@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8241f5ab93b4 */}
+{/* en: sha256:015976126b52 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -364,6 +364,8 @@ export function AppSidebar() {
 ## SidebarMenuButton
 
 菜单项里可点击的那一行。它默认渲染为按钮；要跳转页面，通过 `render` 传入 `Link` 或 `a`，并给当前页对应的项设置 `isActive`。
+
+当前项从侧边栏上浮起：用页面的底色加一层小阴影（`shadow-2`），文字为中等字重。悬停只加一层浅色，不浮起。
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>

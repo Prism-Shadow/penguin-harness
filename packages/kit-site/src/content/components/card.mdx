@@ -93,13 +93,27 @@ Add an image before the card header to create a card with an image.
   previewClassName="h-[32rem]"
 />
 
+## Interactive
+
+A card is flat: its 1px ring is its edge, with no shadow.
+
+Set `interactive` when the whole card is one target, such as a quick start that opens something. Stretch the link or button inside it over the card.
+
+An interactive card floats at `shadow-4`, lifts to `shadow-8` with a tint under the pointer and settles back while pressed.
+
+<ComponentPreview
+  name="card-interactive"
+  previewClassName="h-64"
+/>
+
 ## API Reference
 
 ### Card
 
-| Prop        | Type                | Default     |
-| ----------- | ------------------- | ----------- |
-| `size`      | `"default" \| "sm"` | `"default"` |
+| Prop          | Type                | Default     |
+| ------------- | ------------------- | ----------- |
+| `size`        | `"default" \| "sm"` | `"default"` |
+| `interactive` | `boolean`           | `false`     |
 | `className` | `string`            | -           |
 
 ### CardHeader

@@ -70,6 +70,15 @@ PromptInput
     └── PromptInputSubmit
 ```
 
+For the two-layer composer, wrap the form in a tray:
+
+```text
+PromptInputTray
+├── PromptInputTrayBar
+│   └── Button (one per picker)
+└── PromptInput variant="raised"
+```
+
 ## Coming From AI SDK Elements
 
 The parts keep AI SDK Elements' names and props. The differences:
@@ -107,6 +116,19 @@ Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submit
   name="prompt-input-select"
   previewClassName="h-auto"
 />
+
+### Tray
+
+A two-layer composer. The tray's bar holds where the message goes: the agent, the workspace, the machine. The raised card on it holds what is said and how it runs.
+
+The card takes `shadow-4`, and `shadow-8` while its text has focus. Its toolbar controls become ghost buttons, so send is the one filled control. A `Button` or `Toggle` in the bar becomes a quiet text picker, and the bar scrolls sideways when the composer is narrow.
+
+<ComponentPreview
+  name="prompt-input-tray"
+  previewClassName="h-auto"
+/>
+
+The bar can come after the card instead of before it. `variant="raised"` also works without a tray, as a card lifted off the page.
 
 ### Dictation
 
@@ -149,6 +171,15 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
 | `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page or a tray, with ghost toolbar controls. |
+
+### PromptInputTray
+
+The two-layer composer's base: a recessed plane that holds a `PromptInputTrayBar` and a `PromptInput variant="raised"`. Its radius is the card's plus the gap between them, so the corners stay concentric. Takes the props of a `div`.
+
+### PromptInputTrayBar
+
+The tray's row of pickers. Every `Button` or `Toggle` in it is drawn as muted text with no edge, filled only while hovered, open or pressed. Takes the props of a `div`.
 
 ### PromptInputTextarea
 

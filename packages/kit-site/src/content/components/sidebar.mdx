@@ -363,6 +363,8 @@ The list of items inside a group.
 
 The clickable row of a menu item. It renders a button; pass a `Link` or an `a` through `render` to navigate, and set `isActive` on the current page's item.
 
+The current item is raised off the sidebar: the page's fill with a small shadow (`shadow-2`) and medium weight. Hover is a tint, not a lift.
+
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
   <HomeIcon />

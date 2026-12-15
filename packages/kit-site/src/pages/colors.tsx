@@ -30,6 +30,9 @@ const formatLabels: Record<"en" | "zh", Record<Format, string>> = {
   zh: { class: "类名", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" },
 }
 
+/** Translucent tokens, shown over a checker of the canvas and muted so their alpha reads. */
+const translucent = new Set(["border", "input", "input-fill", "accent", "accent-pressed", "sidebar-accent", "edge", "edge-soft"])
+
 /** Legacy aliases kept for old code and left off the palette (DESIGN.md: new code uses accent). */
 const hidden = new Set(["highlight"])
 
@@ -209,7 +212,7 @@ function Swatch({
         className={cn(
           "relative flex size-10 shrink-0 items-end justify-end rounded-lg p-2 sm:aspect-[2/1] sm:size-auto sm:w-full sm:rounded-xl",
           // A translucent token is shown over a checker of the canvas and ink, so its alpha reads.
-          (token === "border" || token === "input" || token === "input-fill") &&
+          translucent.has(token) &&
             "bg-[repeating-conic-gradient(var(--background)_0_25%,var(--muted)_0_50%)] bg-[length:12px_12px]"
         )}
       >

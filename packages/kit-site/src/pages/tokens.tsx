@@ -28,14 +28,18 @@ const RADII: { token: string; px: string; use: L }[] = [
   { token: "rounded-full", px: "", use: { en: "Badges, conversation chips", zh: "徽标、对话中的胶囊按钮" } },
 ]
 
-/** The tabs pill and switch thumb, then floating surfaces, cast a shadow (DESIGN.md §Elevation). */
+/** Fluent 2's shadow ramp, named by the key shadow's blur (DESIGN.md §Elevation). */
 const SHADOWS: { token: string; ring?: boolean; use: L }[] = [
-  { token: "shadow-sm", use: { en: "Active tab, switch thumb", zh: "当前标签页、开关滑块" } },
-  { token: "shadow-md", ring: true, use: { en: "Popovers and menus, with the ring", zh: "弹出层和菜单，加外环" } },
-  { token: "shadow-lg", use: { en: "Sheets, drawers, toasts", zh: "侧边面板、抽屉、Toast" } },
+  { token: "shadow-sheet", use: { en: "The main pane", zh: "主面板" } },
+  { token: "shadow-2", use: { en: "Tab pill, switch thumb", zh: "标签页胶囊、开关滑块" } },
+  { token: "shadow-4", ring: true, use: { en: "Interactive card, composer", zh: "可操作的卡片、输入框" } },
+  { token: "shadow-8", ring: true, use: { en: "Tooltip, toast; a card on hover", zh: "工具提示、Toast；悬停的卡片" } },
+  { token: "shadow-16", ring: true, use: { en: "Popover, menu, select list", zh: "弹出层、菜单、选择列表" } },
+  { token: "shadow-28", ring: true, use: { en: "Sheet, drawer", zh: "侧边面板、抽屉" } },
+  { token: "shadow-64", ring: true, use: { en: "Dialog, command palette", zh: "对话框、命令面板" } },
 ]
 
-const ringShadow = "0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent)"
+const ringShadow = "0 0 0 1px var(--edge)"
 
 function Copy({ value, zh }: { value: string; zh: boolean }) {
   return <CopyButton value={value} aria-label={zh ? `复制 ${value}` : `Copy ${value}`} className="shrink-0" />
@@ -109,13 +113,15 @@ export function TokensPage() {
       <section className="mt-12">
         <h2 className="font-heading text-lg font-semibold">{zh ? "阴影" : "Shadow"}</h2>
         <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
-          {zh ? "标签页、滑块和浮起的表面有阴影；按钮、输入框和代码块没有。" : "Tabs, thumbs and floating surfaces cast a shadow; buttons, fields and code blocks don’t."}
+          {zh
+            ? "阴影阶梯沿用 Fluent 2：一道锐利的主阴影叠在一圈柔和的环境阴影上，深色模式下透明度加倍。按钮、输入框和代码块没有阴影。"
+            : "Fluent 2’s ramp: a sharp key shadow over a soft ambient halo, doubled in dark. Buttons, fields and code blocks cast none."}
         </p>
-        <div className="bg-muted grid grid-cols-1 gap-6 rounded-xl p-5 sm:grid-cols-3">
+        <div className="bg-background grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-6 rounded-xl border p-5">
           {SHADOWS.map((s) => (
             <div key={s.token} className="flex flex-col gap-2">
               <div
-                className="bg-popover h-20 rounded-xl"
+                className="bg-card h-20 rounded-xl"
                 style={{ boxShadow: [s.ring ? ringShadow : "", `var(--${s.token})`].filter(Boolean).join(", ") }}
               />
               <span className="flex items-center justify-between gap-1">
@@ -123,7 +129,7 @@ export function TokensPage() {
                   {s.token}
                   {s.ring ? ", ring" : ""}
                 </code>
-                <Copy value={s.ring ? `${s.token} ring-1 ring-foreground/10` : s.token} zh={zh} />
+                <Copy value={s.ring ? `${s.token} ring-1 ring-edge` : s.token} zh={zh} />
               </span>
               <span className="text-muted-foreground text-xs break-keep">{s.use[lang]}</span>
             </div>
