@@ -87,7 +87,7 @@ export default function ButtonGroupDemo() {
                     onValueChange={setMachine}
                   >
                     <DropdownMenuRadioItem value="local">
-                      This Mac
+                      This machine
                     </DropdownMenuRadioItem>
                     <DropdownMenuRadioItem value={machines.buildBox.name}>
                       {machines.buildBox.name}

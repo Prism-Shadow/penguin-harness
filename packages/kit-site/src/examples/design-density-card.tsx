@@ -62,7 +62,7 @@ export function DesignDensityCard() {
               <span className="border-ring h-1.5 w-full border-x border-b" />
               <span className={mark}>8</span>
             </span>
-            <Button className="whitespace-nowrap">New session</Button>
+            <Button className="whitespace-nowrap">New chat</Button>
           </span>
         </div>
       </div>

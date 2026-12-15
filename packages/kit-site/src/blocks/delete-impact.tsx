@@ -1,4 +1,4 @@
-import { BotIcon, FolderIcon, Trash2Icon } from "lucide-react"
+import { FolderIcon, Trash2Icon } from "lucide-react"
 
 import {
   AlertDialog,
@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  AgentAvatar,
   Button,
   Item,
   ItemContent,
@@ -29,6 +30,9 @@ export const meta = {
   replaces: "PenguinHarness ImpactList (an AlertDialog example)",
 } as const
 
+/** A row is an Agent, drawn as its own mascot (AgentAvatar), or a folder. */
+type Reached = { name: string; where: string } & ({ agent: string } | { icon: typeof FolderIcon })
+
 const copy = {
   en: {
     screen: "Delete a skill",
@@ -39,12 +43,12 @@ const copy = {
     more: (n: number) => `and ${n} more`,
     cancel: "Cancel",
     reached: [
-      { name: "Notes Agent", where: "Mia’s project", icon: BotIcon },
-      { name: "Release Writer", where: "Mia’s project", icon: BotIcon },
-      { name: "Triage Bot", where: "Support", icon: BotIcon },
+      { name: "Notes Agent", where: "Mia’s project", agent: "agent_notes" },
+      { name: "Release Writer", where: "Mia’s project", agent: "agent_release_writer" },
+      { name: "Triage Bot", where: "Support", agent: "agent_triage" },
       { name: "design-review", where: "Shared folder", icon: FolderIcon },
       { name: "weekly-reports", where: "Shared folder", icon: FolderIcon },
-    ],
+    ] as Reached[],
   },
   zh: {
     screen: "删除技能",
@@ -55,12 +59,12 @@ const copy = {
     more: (n: number) => `还有 ${n} 项`,
     cancel: "取消",
     reached: [
-      { name: "Notes Agent", where: "Mia 的 Project", icon: BotIcon },
-      { name: "Release Writer", where: "Mia 的 Project", icon: BotIcon },
-      { name: "Triage Bot", where: "客服团队", icon: BotIcon },
+      { name: "Notes Agent", where: "Mia 的 Project", agent: "agent_notes" },
+      { name: "Release Writer", where: "Mia 的 Project", agent: "agent_release_writer" },
+      { name: "Triage Bot", where: "客服团队", agent: "agent_triage" },
       { name: "design-review", where: "共享文件夹", icon: FolderIcon },
       { name: "weekly-reports", where: "共享文件夹", icon: FolderIcon },
-    ],
+    ] as Reached[],
   },
 }
 const more = 7
@@ -86,7 +90,7 @@ export default function DeleteImpact() {
             {reached.map((r) => (
               <Item key={r.name} size="xs" className="px-2">
                 <ItemMedia variant="icon">
-                  <r.icon />
+                  {"agent" in r ? <AgentAvatar id={r.agent} size={16} /> : <r.icon />}
                 </ItemMedia>
                 <ItemContent className="min-w-0 flex-row items-baseline gap-2">
                   <ItemTitle>{r.name}</ItemTitle>

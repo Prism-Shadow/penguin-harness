@@ -8,7 +8,7 @@ links:
   doc: https://github.com/dip/cmdk
 ---
 
-{/* en: sha256:83200781ea71 */}
+{/* en: sha256:a3055c00aeda */}
 
 <ComponentPreview
   name="command-demo"
@@ -46,7 +46,7 @@ import {
   <CommandList>
     <CommandEmpty>No results found.</CommandEmpty>
     <CommandGroup heading="Suggestions">
-      <CommandItem>New session</CommandItem>
+      <CommandItem>New chat</CommandItem>
       <CommandItem>Switch model</CommandItem>
       <CommandItem>Review approvals</CommandItem>
     </CommandGroup>
@@ -74,7 +74,7 @@ export function CommandMenu() {
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Suggestions">
-          <CommandItem onSelect={() => setOpen(false)}>New session</CommandItem>
+          <CommandItem onSelect={() => setOpen(false)}>New chat</CommandItem>
         </CommandGroup>
       </CommandList>
     </CommandDialog>

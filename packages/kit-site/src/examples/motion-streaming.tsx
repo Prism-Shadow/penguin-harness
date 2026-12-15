@@ -32,7 +32,7 @@ const asks = ["Why does the upload test fail only on CI?", "And on my laptop?", 
 export function MotionStreaming() {
   const [turns, setTurns] = React.useState<Turn[]>([
     { id: 0, role: "user", text: `The upload test fails about 1 run in ${failsOneIn}.` },
-    { id: 1, role: "assistant", text: `I ran it ${check.runs} times on This Mac: it failed ${check.runs / failsOneIn} times, always at the Upload click.` },
+    { id: 1, role: "assistant", text: `I ran it ${check.runs} times on this machine: it failed ${check.runs / failsOneIn} times, always at the Upload click.` },
     { id: 2, role: "user", text: "Is it the network on CI?" },
     { id: 3, role: "assistant", text: "No. The test clicks Upload before the file input is attached, so the click lands on nothing. The network is fine: the same run passes once the input is there." },
   ])

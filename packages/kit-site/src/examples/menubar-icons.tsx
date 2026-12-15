@@ -26,7 +26,7 @@ export function MenubarIcons() {
         <MenubarContent>
           <MenubarItem>
             <PlusIcon />
-            New session <MenubarShortcut>⌘N</MenubarShortcut>
+            New chat <MenubarShortcut>⌘N</MenubarShortcut>
           </MenubarItem>
           <MenubarItem>
             <FolderIcon />

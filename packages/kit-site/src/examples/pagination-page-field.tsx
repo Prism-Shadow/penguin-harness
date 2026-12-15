@@ -55,7 +55,7 @@ export default function PaginationPageFieldDemo() {
           </SelectContent>
         </Select>
       </Field>
-      <Pagination aria-label="Sessions pages" className="mx-0 w-auto">
+      <Pagination aria-label="Chat list pages" className="mx-0 w-auto">
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious

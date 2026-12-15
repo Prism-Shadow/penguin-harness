@@ -35,10 +35,10 @@ export function CommandManyItems() {
       <CommandInput placeholder="Type a command or search…" />
       <CommandList className="max-h-72">
         <CommandEmpty>No results found.</CommandEmpty>
-        <CommandGroup heading="Sessions">
+        <CommandGroup heading="Chats">
           <CommandItem>
             <PlusIcon />
-            <span>New session</span>
+            <span>New chat</span>
             <CommandShortcut>⌘N</CommandShortcut>
           </CommandItem>
           <CommandItem>
@@ -47,7 +47,7 @@ export function CommandManyItems() {
           </CommandItem>
           <CommandItem>
             <SearchIcon />
-            <span>Search sessions</span>
+            <span>Search chats</span>
             <CommandShortcut>⌘K</CommandShortcut>
           </CommandItem>
           <CommandItem>

@@ -323,7 +323,7 @@ import {
     <NavigationMenuItem>
       <NavigationMenuTrigger>Machines</NavigationMenuTrigger>
       <NavigationMenuContent>
-        <NavigationMenuLink href="#machines/this-mac">This Mac</NavigationMenuLink>
+        <NavigationMenuLink href="#machines/this-mac">This machine</NavigationMenuLink>
       </NavigationMenuContent>
     </NavigationMenuItem>
   </NavigationMenuList>

@@ -16,10 +16,10 @@ export default function EmptyDemo() {
         <EmptyMedia variant="icon">
           <BotIcon />
         </EmptyMedia>
-        <EmptyTitle>No sessions yet</EmptyTitle>
+        <EmptyTitle>No chats yet</EmptyTitle>
       </EmptyHeader>
       <EmptyContent className="flex-row flex-wrap justify-center gap-2">
-        <Button>New session</Button>
+        <Button>New chat</Button>
         <Button variant="outline">Import transcript</Button>
       </EmptyContent>
       <Button

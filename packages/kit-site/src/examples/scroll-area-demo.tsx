@@ -24,7 +24,7 @@ export function ScrollAreaDemo() {
   return (
     <ScrollArea className="h-72 w-48 rounded-md border">
       <div className="p-4">
-        <h3 className="mb-4 text-sm leading-none font-medium">Sessions</h3>
+        <h3 className="mb-4 text-sm leading-none font-medium">Chats</h3>
         {sessions.map((session) => (
           <React.Fragment key={session}>
             <div className="text-sm">{session}</div>

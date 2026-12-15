@@ -93,8 +93,8 @@ export default function InputGroupButtonExample() {
       </InputGroup>
       <InputGroup>
         <InputGroupInput
-          aria-label="Search sessions"
-          placeholder="Search sessions…"
+          aria-label="Search chats"
+          placeholder="Search chats…"
         />
         <InputGroupAddon align="inline-end">
           <InputGroupButton variant="secondary">Search</InputGroupButton>

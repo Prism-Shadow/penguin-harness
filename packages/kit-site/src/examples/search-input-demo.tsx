@@ -18,7 +18,7 @@ export default function SearchInputDemo() {
   const shown = sessions.filter((s) => s.title.toLowerCase().includes(query.toLowerCase()))
   return (
     <div className="flex w-full max-w-xs flex-col gap-3">
-      <SearchInput value={query} onValueChange={setQuery} placeholder="Search sessions…" aria-label="Search sessions" />
+      <SearchInput value={query} onValueChange={setQuery} placeholder="Search chats…" aria-label="Search chats" />
       <ul className="text-sm">
         {shown.map((s) => (
           <li key={s.title} className="flex items-baseline justify-between gap-3 py-1">
@@ -26,7 +26,7 @@ export default function SearchInputDemo() {
             <span className="text-muted-foreground shrink-0 text-xs">{s.model}</span>
           </li>
         ))}
-        {shown.length === 0 ? <li className="text-muted-foreground py-1">No sessions match.</li> : null}
+        {shown.length === 0 ? <li className="text-muted-foreground py-1">No chats match.</li> : null}
       </ul>
     </div>
   )

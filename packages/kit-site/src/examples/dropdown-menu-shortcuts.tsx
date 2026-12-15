@@ -22,7 +22,7 @@ export function DropdownMenuShortcuts() {
         <DropdownMenuGroup>
           <DropdownMenuLabel>Session</DropdownMenuLabel>
           <DropdownMenuItem>
-            New session
+            New chat
             <DropdownMenuShortcut>⌘N</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem>

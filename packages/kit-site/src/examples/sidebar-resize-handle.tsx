@@ -40,7 +40,7 @@ export default function SidebarResizeHandleDemo() {
               <SidebarMenuItem>
                 <SidebarMenuButton isActive>
                   <NavIcon icon={MessageCircleIcon} />
-                  <span>Sessions</span>
+                  <span>Chats</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

@@ -611,7 +611,7 @@ import {
     <MenubarContent>
       <MenubarGroup>
         <MenubarItem>
-          New session <MenubarShortcut>⌘N</MenubarShortcut>
+          New chat <MenubarShortcut>⌘N</MenubarShortcut>
         </MenubarItem>
         <MenubarItem>Open Project…</MenubarItem>
       </MenubarGroup>
@@ -695,7 +695,7 @@ import {
   <CommandList>
     <CommandEmpty>No results found.</CommandEmpty>
     <CommandGroup heading="Suggestions">
-      <CommandItem>New session</CommandItem>
+      <CommandItem>New chat</CommandItem>
       <CommandItem>Switch model</CommandItem>
       <CommandItem>Review approvals</CommandItem>
     </CommandGroup>

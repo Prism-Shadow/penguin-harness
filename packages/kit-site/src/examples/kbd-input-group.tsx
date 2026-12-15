@@ -6,7 +6,7 @@ export default function KbdInputGroup() {
   return (
     <div className="flex w-full max-w-xs flex-col gap-6">
       <InputGroup>
-        <InputGroupInput placeholder="Search sessions…" />
+        <InputGroupInput placeholder="Search chats…" />
         <InputGroupAddon>
           <SearchIcon />
         </InputGroupAddon>

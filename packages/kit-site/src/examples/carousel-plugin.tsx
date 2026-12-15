@@ -16,9 +16,9 @@ import {
 
 import { machines as demoMachines } from "../blocks/demo-data"
 
-// The three machines from the shared demo data; host names take the code face, This Mac does not.
+// The three machines from the shared demo data; host names take the code face, This machine does not.
 const machines = [
-  { name: "This Mac", host: false, detail: "Online · 2 sessions" },
+  { name: "This machine", host: false, detail: "Online · 2 sessions" },
   { name: demoMachines.buildBox.name, host: true, detail: "Online · 2 sessions" },
   { name: demoMachines.gpuRunner.name, host: true, detail: "Offline · last seen 2 days ago" },
 ]

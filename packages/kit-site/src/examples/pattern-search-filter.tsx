@@ -5,23 +5,23 @@ import { XIcon } from "lucide-react"
 
 import { Badge, Button, SearchInput } from "@prismshadow/penguin-kit"
 
-// demo-data's sessions, newest first: "flaky" matches two titles, both in penguin-harness on This Mac.
+// demo-data's sessions, newest first: "flaky" matches two titles, both in penguin-harness on this machine.
 const sessions = [
-  { title: "Fix the flaky upload test", project: "penguin-harness", machine: "This Mac" },
+  { title: "Fix the flaky upload test", project: "penguin-harness", machine: "This machine" },
   { title: "Bump Vite and fix the build", project: "penguin-harness", machine: "build-box-02" },
-  { title: "Fix flaky e2e in session list", project: "penguin-harness", machine: "This Mac" },
+  { title: "Fix flaky e2e in session list", project: "penguin-harness", machine: "This machine" },
   { title: "Migrate settings forms to Field", project: "penguin-harness", machine: "build-box-02" },
-  { title: "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18", project: "penguin-harness", machine: "This Mac" },
-  { title: "Draft release notes for 0.3", project: "docs", machine: "This Mac" },
-  { title: "Release checklist for 0.3", project: "penguin-harness", machine: "This Mac" },
-  { title: "Audit theme-pack importer", project: "theme-pack", machine: "This Mac" },
-  { title: "Draft the blog post on prompt caching", project: "docs", machine: "This Mac" },
+  { title: "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18", project: "penguin-harness", machine: "This machine" },
+  { title: "Draft release notes for 0.3", project: "docs", machine: "This machine" },
+  { title: "Release checklist for 0.3", project: "penguin-harness", machine: "This machine" },
+  { title: "Audit theme-pack importer", project: "theme-pack", machine: "This machine" },
+  { title: "Draft the blog post on prompt caching", project: "docs", machine: "This machine" },
   { title: "Nightly dependency audit", project: "penguin-harness", machine: "build-box-02" },
   { title: "Bump Base UI to 1.6", project: "penguin-harness", machine: "build-box-02" },
-  { title: "Answer the Telegram question about proxies", project: "docs", machine: "This Mac" },
-  { title: "Translate the docs landing page", project: "docs", machine: "This Mac" },
-  { title: "Profile the trace view", project: "penguin-harness", machine: "This Mac" },
-  { title: "Why is the dock blank on Linux?", project: "penguin-harness", machine: "This Mac" },
+  { title: "Answer the Telegram question about proxies", project: "docs", machine: "This machine" },
+  { title: "Translate the docs landing page", project: "docs", machine: "This machine" },
+  { title: "Profile the trace view", project: "penguin-harness", machine: "This machine" },
+  { title: "Why is the dock blank on Linux?", project: "penguin-harness", machine: "This machine" },
 ]
 
 // The search the list opens with. Matching ignores case.
@@ -55,7 +55,7 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
 export function PatternSearchFilter() {
   const [query, setQuery] = React.useState(initialQuery)
   const [project, setProject] = React.useState<string | null>("penguin-harness")
-  const [machine, setMachine] = React.useState<string | null>("This Mac")
+  const [machine, setMachine] = React.useState<string | null>("This machine")
   const q = query.trim().toLowerCase()
   const shown = sessions.filter(
     (s) => s.title.toLowerCase().includes(q) && (!project || s.project === project) && (!machine || s.machine === machine)
@@ -64,7 +64,7 @@ export function PatternSearchFilter() {
   return (
     <div className="flex w-full max-w-sm flex-col rounded-xl border text-sm">
       <div className="flex flex-col gap-2 border-b p-2.5">
-        <SearchInput value={query} onValueChange={setQuery} placeholder="Search sessions…" aria-label="Search sessions" />
+        <SearchInput value={query} onValueChange={setQuery} placeholder="Search chats…" aria-label="Search chats" />
         <div className="flex flex-wrap items-center gap-1.5">
           {project ? (
             <FilterChip label={`Project: ${project}`} onRemove={() => setProject(null)} />
@@ -76,8 +76,8 @@ export function PatternSearchFilter() {
           {machine ? (
             <FilterChip label={`Machine: ${machine}`} onRemove={() => setMachine(null)} />
           ) : (
-            <Button size="xs" variant="outline" onClick={() => setMachine("This Mac")}>
-              Machine: This Mac
+            <Button size="xs" variant="outline" onClick={() => setMachine("This machine")}>
+              Machine: This machine
             </Button>
           )}
         </div>
@@ -96,14 +96,14 @@ export function PatternSearchFilter() {
         <div className="flex flex-col items-center gap-2 p-6 text-center">
           {filtered ? (
             <>
-              <span className="font-medium">{`No sessions match “${query.trim()}” with these filters`}</span>
+              <span className="font-medium">{`No chats match “${query.trim()}” with these filters`}</span>
               <Button size="sm" variant="outline" onClick={() => (setProject(null), setMachine(null))}>
                 Clear filters
               </Button>
             </>
           ) : (
             <>
-              <span className="font-medium">{`No sessions match “${query.trim()}”`}</span>
+              <span className="font-medium">{`No chats match “${query.trim()}”`}</span>
               <Button size="sm" variant="outline" onClick={() => setQuery("")}>
                 Clear search
               </Button>

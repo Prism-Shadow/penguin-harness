@@ -22,7 +22,7 @@ export function DropdownMenuBasic() {
       <DropdownMenuContent>
         <DropdownMenuGroup>
           <DropdownMenuLabel>{projects[0]}</DropdownMenuLabel>
-          <DropdownMenuItem>Sessions</DropdownMenuItem>
+          <DropdownMenuItem>Chats</DropdownMenuItem>
           <DropdownMenuItem>Machines</DropdownMenuItem>
           <DropdownMenuItem>Settings</DropdownMenuItem>
         </DropdownMenuGroup>

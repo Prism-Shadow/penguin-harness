@@ -19,7 +19,7 @@ export function StatDemo() {
       <Stat variant="outline">
         <StatLabel>
           <MessageSquareIcon />
-          Sessions
+          Chats
         </StatLabel>
         <StatValue>{week.sessions}</StatValue>
         <StatDescription>

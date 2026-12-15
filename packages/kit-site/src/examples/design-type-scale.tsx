@@ -2,7 +2,7 @@
 
 const roles = [
   { label: "Display", spec: "36–48px, semibold", className: "text-4xl font-semibold tracking-tight", sample: "Agents at work" },
-  { label: "Title", spec: "20–30px, semibold", className: "text-2xl font-semibold tracking-tight", sample: "Sessions" },
+  { label: "Title", spec: "20–30px, semibold", className: "text-2xl font-semibold tracking-tight", sample: "Chats" },
   { label: "Card heading", spec: "16px, medium", className: "text-base font-medium", sample: "Approval needed" },
   { label: "Body", spec: "15–16px, regular", className: "text-[15px] leading-relaxed", sample: "The agent wants to run the migration." },
   { label: "UI", spec: "14px, regular or medium", className: "text-sm", sample: "Allow once" },

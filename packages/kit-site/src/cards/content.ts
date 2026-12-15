@@ -57,7 +57,7 @@ function recentSessions(lang: Lang) {
 
 const en = {
   sessions: {
-    title: "Sessions",
+    title: "Chats",
     active: "Active",
     states: { running: "Running", waiting: "Waiting", done: "Done", failed: "Failed" },
     all: "All",
@@ -74,7 +74,7 @@ const en = {
   },
   usage: {
     title: "Model usage",
-    description: "Last 7 days, all sessions.",
+    description: "Last 7 days, all chats.",
     total: tokensLabel(week.tokens, "en"),
     totalLabel: "tokens",
     bars: [
@@ -83,7 +83,7 @@ const en = {
     ],
   },
   composer: {
-    title: "New session",
+    title: "New chat",
     description: "The agent asks before it writes outside the project.",
     placeholder: "Refactor the settings page to use the new Field component…",
     attach: "Attach a file",
@@ -115,17 +115,17 @@ const en = {
     run: "Run",
     stop: "Stop",
     plan: "Plan",
-    search: "Search sessions",
+    search: "Search chats",
     note: "Note for the agent",
     badge: "Opus",
     badgeAlt: "Waiting",
     review: "Review changes",
-    sessionMenu: "Session",
+    sessionMenu: "Chat",
   },
   activity: {
-    title: "Sessions in the last 7 days",
+    title: "Chats in the last 7 days",
     ...activity("en"),
-    series: "Sessions",
+    series: "Chats",
     trendText: (up: boolean, n: number) => `${n}% ${up ? "more" : "fewer"} than last week`,
   },
   changes: {
@@ -152,7 +152,7 @@ const en = {
   },
   workspace: {
     title: "Workspace",
-    items: ["Sessions", "Workbenches", "Machines", "Models", "Settings"],
+    items: ["Chats", "Workbenches", "Machines", "Models", "Settings"],
   },
 }
 
@@ -160,7 +160,7 @@ export type CardContent = typeof en
 
 const zh: CardContent = {
   sessions: {
-    title: "会话",
+    title: "对话",
     active: "进行中",
     states: { running: "运行中", waiting: "等待中", done: "已完成", failed: "失败" },
     all: "全部",
@@ -176,7 +176,7 @@ const zh: CardContent = {
   },
   usage: {
     title: "模型用量",
-    description: "近 7 天，所有会话。",
+    description: "近 7 天，所有对话。",
     total: tokensLabel(week.tokens, "zh"),
     totalLabel: "Token",
     bars: [
@@ -185,7 +185,7 @@ const zh: CardContent = {
     ],
   },
   composer: {
-    title: "新会话",
+    title: "新对话",
     description: "Agent 写项目以外的文件前会先问你。",
     placeholder: "把设置页重构成新的 Field 组件…",
     attach: "添加附件",
@@ -217,17 +217,17 @@ const zh: CardContent = {
     run: "运行",
     stop: "停止",
     plan: "计划",
-    search: "搜索会话",
+    search: "搜索对话",
     note: "给 Agent 的备注",
     badge: "Opus",
     badgeAlt: "等待中",
     review: "审查改动",
-    sessionMenu: "会话",
+    sessionMenu: "对话",
   },
   activity: {
-    title: "近 7 天的会话",
+    title: "近 7 天的对话",
     ...activity("zh"),
-    series: "会话",
+    series: "对话",
     trendText: (up: boolean, n: number) => `比上周${up ? "多" : "少"} ${n}%`,
   },
   changes: {
@@ -254,7 +254,7 @@ const zh: CardContent = {
   },
   workspace: {
     title: "工作区",
-    items: ["会话", "工作台", "机器", "模型", "设置"],
+    items: ["对话", "工作台", "机器", "模型", "设置"],
   },
 }
 

@@ -39,7 +39,7 @@ export default function CollapsibleDemo() {
         </div>
         <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
           <span className="text-muted-foreground">Machine</span>
-          <span className="font-medium">This Mac</span>
+          <span className="font-medium">This machine</span>
         </div>
         <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
           <span className="text-muted-foreground">Cost</span>

@@ -170,7 +170,7 @@ export function MessageScrollerDemo() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Fix the flaky upload test</CardTitle>
-            <CardDescription>Running on This Mac</CardDescription>
+            <CardDescription>Running on this machine</CardDescription>
             <CardAction>
               <Tooltip>
                 <TooltipTrigger

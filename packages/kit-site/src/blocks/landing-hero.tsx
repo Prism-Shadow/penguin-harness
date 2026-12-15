@@ -39,7 +39,7 @@ const copy = {
     badge: "New",
     badgeText: "Approvals from your phone",
     title: "Run your agents where you can see them",
-    lead: "Every session on every machine, in one window.",
+    lead: "Every chat on every machine, in one window.",
     primary: "Download for macOS",
     secondary: "Read the docs",
     installLabel: "Install from a terminal",
@@ -53,7 +53,7 @@ const copy = {
     badgeText: "在手机上审批",
     // "|" marks a phrase boundary: Chinese display lines break only there (see `phrases`).
     title: "让 Agent|在你看得见的|地方运行",
-    lead: "所有机器上的|所有会话，|在一个窗口里。",
+    lead: "所有机器上的|所有对话，|在一个窗口里。",
     primary: "下载 macOS 版",
     secondary: "阅读文档",
     installLabel: "在终端里安装",

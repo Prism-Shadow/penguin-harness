@@ -34,7 +34,7 @@ export function BreadcrumbDemo() {
             <DropdownMenuContent align="start">
               <DropdownMenuGroup>
                 <DropdownMenuItem>penguin-harness</DropdownMenuItem>
-                <DropdownMenuItem>Sessions</DropdownMenuItem>
+                <DropdownMenuItem>Chats</DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>

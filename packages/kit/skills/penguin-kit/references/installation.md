@@ -154,7 +154,7 @@ import { Button } from "@prismshadow/penguin-kit"
 export function NewSession() {
   return (
     <Button>
-      <PlusIcon /> New session
+      <PlusIcon /> New chat
     </Button>
   )
 }

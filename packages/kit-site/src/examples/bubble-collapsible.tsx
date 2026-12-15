@@ -8,13 +8,13 @@ import {
 
 import { sessions, uploadStory } from "../blocks/demo-data"
 
-// The upload story: the check's runs, on This Mac (sessions.uploadTest.machine), and the files it changed.
+// The upload story: the check's runs, on this machine (sessions.uploadTest.machine), and the files it changed.
 const { runs } = uploadStory.check
 const changed = sessions.uploadTest.files!.length
 
 const text = `The upload test fails because it clicks Upload before the file input is attached. On a slow machine the input mounts after the button.
 
-I added a wait for the input and ran the test ${runs} times on This Mac. All ${runs} runs passed.
+I added a wait for the input and ran the test ${runs} times on this machine. All ${runs} runs passed.
 
 The change touches ${changed} files, all test code: the spec, its fixtures and the Playwright config. The app itself doesn’t change.`
 

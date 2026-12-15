@@ -63,7 +63,7 @@ export function QuestionnaireConditional() {
             value="local"
             onChange={() => setRuntime("local")}
           >
-            This Mac
+            This machine
           </QuestionnaireChoice>
           <QuestionnaireChoice
             checked={runtime === "remote"}

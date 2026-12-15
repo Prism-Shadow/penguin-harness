@@ -19,7 +19,7 @@ import {
 
 import { uploadStory } from "../blocks/demo-data"
 
-// The upload story (sessions.uploadTest, on This Mac): its spec and the screenshot it left.
+// The upload story (sessions.uploadTest, on this machine): its spec and the screenshot it left.
 const spec = uploadStory.spec.split("/").pop()!
 const screenshot = spec.replace(".spec.ts", "-failure.png")
 
@@ -53,7 +53,7 @@ export function AttachmentTriggerDemo() {
           <DialogHeader>
             <DialogTitle>{screenshot}</DialogTitle>
             <DialogDescription>
-              <code className="font-mono text-xs">{spec}</code> failed on This Mac with
+              <code className="font-mono text-xs">{spec}</code> failed on this machine with
               this page on screen.
             </DialogDescription>
           </DialogHeader>

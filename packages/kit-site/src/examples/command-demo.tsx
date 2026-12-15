@@ -27,7 +27,7 @@ export function CommandDemo() {
         <CommandGroup heading="Suggestions">
           <CommandItem>
             <PlusIcon />
-            <span>New session</span>
+            <span>New chat</span>
           </CommandItem>
           <CommandItem>
             <BotIcon />

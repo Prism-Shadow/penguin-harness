@@ -14,7 +14,7 @@ import {
 import { machines as demoMachines } from "../blocks/demo-data"
 
 const machines = [
-  { name: "This Mac", detail: `Online · ${demoMachines.local.sessions} sessions` },
+  { name: "This machine", detail: `Online · ${demoMachines.local.sessions} sessions` },
   { name: demoMachines.buildBox.name, detail: `Online · ${demoMachines.buildBox.sessions} sessions` },
   { name: demoMachines.gpuRunner.name, detail: "Offline · last seen 2 days ago" },
 ]

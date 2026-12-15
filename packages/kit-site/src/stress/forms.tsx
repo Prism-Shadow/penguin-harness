@@ -49,7 +49,7 @@ const normal = {
       description: "Added to every new session in this project.",
     },
     disabled: { label: "Model", value: "Claude Opus 5.5", description: "Set by your organization." },
-    search: { placeholder: "Search sessions…", results: "12 results" },
+    search: { placeholder: "Search chats…", results: "12 results" },
     url: { label: "Gateway URL", prefix: "https://", value: "penguin.ooo", suffix: ".com" },
     composer: { placeholder: "Ask the agent to change something…", attach: "Attach", send: "Send", hint: "⌘↵ to send" },
     permissions: {
@@ -92,7 +92,7 @@ const normal = {
       description: "会添加到此项目的每个新会话。",
     },
     disabled: { label: "模型", value: "Claude Opus 5.5", description: "由你的组织设置。" },
-    search: { placeholder: "搜索会话…", results: "12 条结果" },
+    search: { placeholder: "搜索对话…", results: "12 条结果" },
     url: { label: "网关地址", prefix: "https://", value: "penguin.ooo", suffix: ".com" },
     composer: { placeholder: "让 Agent 修改点什么…", attach: "附件", send: "发送", hint: "⌘↵ 发送" },
     permissions: {

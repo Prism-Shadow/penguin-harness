@@ -74,13 +74,13 @@ import { machines, person, projects } from "../blocks/demo-data"
 const data = {
   user: { ...person, avatar: "/avatars/02.png" },
   machines: [
-    { name: "This Mac", logo: LaptopIcon, detail: `Online · ${machines.local.sessions} sessions` },
+    { name: "This machine", logo: LaptopIcon, detail: `Online · ${machines.local.sessions} sessions` },
     { name: machines.buildBox.name, logo: ServerIcon, detail: `Online · ${machines.buildBox.sessions} sessions` },
     { name: machines.gpuRunner.name, logo: CpuIcon, detail: "Offline" },
   ],
   navMain: [
     {
-      title: "Sessions",
+      title: "Chats",
       url: "#",
       icon: MessageCircleIcon,
       isActive: true,
@@ -290,7 +290,7 @@ function NavProjects({
                 </DropdownMenuItem>
                 <DropdownMenuItem>
                   <NavIcon icon={PlusIcon} className="text-muted-foreground" />
-                  <span>New session here</span>
+                  <span>New chat here</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>
@@ -423,7 +423,7 @@ export default function AppSidebar({
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem className="hidden md:block">
-                <BreadcrumbLink href="#">Sessions</BreadcrumbLink>
+                <BreadcrumbLink href="#">Chats</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>

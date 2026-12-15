@@ -46,12 +46,12 @@
 
 | 场景 | en | zh |
 |---|---|---|
-| 占位符 | Search sessions… | 搜索会话… |
+| 占位符 | Search chats… | 搜索对话… |
 | 筛选徽标 | Project: penguin-harness | 项目：penguin-harness |
 | 移除条件（无障碍名称） | Remove the filter Project: penguin-harness | 移除筛选条件「项目：penguin-harness」 |
 | 全部清除 | Clear all | 全部清除 |
 | 计数 | 2 of 15 sessions | 15 个会话中的 2 个 |
-| 无结果 | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
+| 无结果 | No chats match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有对话匹配「`{query}`」 · 清除筛选 |
 
 ## 参考
 

@@ -12,7 +12,7 @@ export default function HotkeyInputConflict() {
   const conflict = taken.includes(hotkey)
   return (
     <Field className="max-w-xs" data-invalid={conflict || undefined}>
-      <FieldLabel htmlFor="new-session-hotkey">New session</FieldLabel>
+      <FieldLabel htmlFor="new-session-hotkey">New chat</FieldLabel>
       <HotkeyInput id="new-session-hotkey" value={hotkey} onValueChange={setHotkey} aria-invalid={conflict || undefined} />
       {conflict ? <FieldError>Already used by Command palette.</FieldError> : null}
     </Field>

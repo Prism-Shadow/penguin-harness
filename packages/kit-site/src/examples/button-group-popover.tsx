@@ -21,7 +21,7 @@ export default function ButtonGroupPopover() {
   return (
     <ButtonGroup>
       <Button variant="outline">
-        <BotIcon /> New session
+        <BotIcon /> New chat
       </Button>
       <Popover>
         <PopoverTrigger
@@ -48,7 +48,7 @@ export default function ButtonGroupPopover() {
               className="resize-none"
             />
             <FieldDescription>
-              {`Runs on This Mac with ${sessionModels[0].name}.`}
+              {`Runs on this machine with ${sessionModels[0].name}.`}
             </FieldDescription>
           </Field>
         </PopoverContent>

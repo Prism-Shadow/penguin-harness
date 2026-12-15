@@ -12,7 +12,7 @@ export default function ResizableDemo() {
     >
       <ResizablePanel defaultSize="50%">
         <div className="flex h-[200px] items-center justify-center p-6">
-          <span className="font-semibold">Sessions</span>
+          <span className="font-semibold">Chats</span>
         </div>
       </ResizablePanel>
       <ResizableHandle withHandle />

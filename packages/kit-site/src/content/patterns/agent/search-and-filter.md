@@ -46,12 +46,12 @@ A list is searched and filtered in place: results update as the person types, ev
 
 | Moment | en | zh |
 |---|---|---|
-| Placeholder | Search sessions… | 搜索会话… |
+| Placeholder | Search chats… | 搜索对话… |
 | Filter chip | Project: penguin-harness | 项目：penguin-harness |
 | Remove a filter (accessible name) | Remove the filter Project: penguin-harness | 移除筛选条件「项目：penguin-harness」 |
 | Clear all | Clear all | 全部清除 |
 | Count | 2 of 15 sessions | 15 个会话中的 2 个 |
-| No results | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
+| No results | No chats match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有对话匹配「`{query}`」 · 清除筛选 |
 
 ## References
 

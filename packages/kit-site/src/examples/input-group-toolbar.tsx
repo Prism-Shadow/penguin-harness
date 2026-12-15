@@ -13,7 +13,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const machines = [
-  { label: "This Mac", value: "local" },
+  { label: "This machine", value: "local" },
   { label: "build-box-02", value: "build-box-02" },
 ]
 
@@ -26,7 +26,7 @@ function Toolbar({ size }: { size: "sm" | "default" }) {
         <InputGroupAddon>
           <SearchIcon />
         </InputGroupAddon>
-        <InputGroupInput type="search" placeholder="Search sessions…" aria-label="Search" />
+        <InputGroupInput type="search" placeholder="Search chats…" aria-label="Search" />
       </InputGroup>
       <Select items={machines} defaultValue="local">
         <SelectTrigger size={size} aria-label="Machine">
@@ -42,7 +42,7 @@ function Toolbar({ size }: { size: "sm" | "default" }) {
       </Select>
       <Button size={size}>
         <PlusIcon data-icon="inline-start" />
-        New session
+        New chat
       </Button>
     </div>
   )

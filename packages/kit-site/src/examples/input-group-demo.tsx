@@ -11,7 +11,7 @@ import { sessionList } from "../blocks/demo-data"
 export function InputGroupDemo() {
   return (
     <InputGroup className="max-w-xs">
-      <InputGroupInput placeholder="Search sessions…" />
+      <InputGroupInput placeholder="Search chats…" />
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>

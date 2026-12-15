@@ -130,7 +130,7 @@ const copy = {
     scope: "All projects",
     projectCount: (n: number) => `${n} projects`,
     console: "Console",
-    nav: ["Overview", "Sessions", "Machines", "Models", "Usage"],
+    nav: ["Overview", "Chats", "Machines", "Models", "Usage"],
     title: "Usage",
     period: "Period",
     periods: { "7d": "7 days", "30d": "30 days" } as Record<Period, string>,
@@ -143,8 +143,8 @@ const copy = {
     reset: "Reset",
     stats: (u: Usage) => [
       { label: "Tokens", value: tokensLabel(u.tokens, "en"), trend: percentChange(u.tokens, u.previous.tokens), up: true, headline: `Up ${tokensUp(u, "en")} on last ${u.days === 7 ? "week" : "month"}`, note: "Input and output, all models" },
-      { label: "Cost", value: usd(u.cost), trend: percentChange(u.cost, u.previous.cost), up: u.cost > u.previous.cost, headline: "Most of it on Opus", trendHeadline: false, note: `${usd(u.cost / u.sessions)} per session on average` },
-      { label: "Sessions", value: u.sessions.toLocaleString("en"), trend: percentChange(u.sessions, u.previous.sessions), up: u.sessions > u.previous.sessions, headline: "Fewer, longer sessions", note: "Median run 6.4 min" },
+      { label: "Cost", value: usd(u.cost), trend: percentChange(u.cost, u.previous.cost), up: u.cost > u.previous.cost, headline: "Most of it on Opus", trendHeadline: false, note: `${usd(u.cost / u.sessions)} per chat on average` },
+      { label: "Chats", value: u.sessions.toLocaleString("en"), trend: percentChange(u.sessions, u.previous.sessions), up: u.sessions > u.previous.sessions, headline: "Fewer, longer chats", note: "Median run 6.4 min" },
       { label: "Approvals waiting", value: String(waitingSessions.length), queue: `${waitingSessions.length} new`, headline: `Waiting ${sessionAge(waiting, "en", true)}`, note: `On ${machineName(allMachines[waiting.machine], "en").replace("This", "this")}` },
     ],
     daily: "Tokens per day",
@@ -155,15 +155,15 @@ const copy = {
     byModel: "By model",
     byModelLead: "Millions of tokens",
     tokensM: "Tokens (M)",
-    recent: "Top sessions this period",
-    cols: { session: "Session", model: "Model", status: "Status", tokens: "Tokens", cost: "Cost" },
+    recent: "Top chats this period",
+    cols: { session: "Chat", model: "Model", status: "Status", tokens: "Tokens", cost: "Cost" },
     states: { running: "Running", waiting: "Waiting", done: "Done", failed: "Failed" } as Record<RunState, string>,
   },
   zh: {
     scope: "全部 Project",
     projectCount: (n: number) => `${n} 个 Project`,
     console: "控制台",
-    nav: ["概览", "会话", "机器", "模型", "用量"],
+    nav: ["概览", "对话", "机器", "模型", "用量"],
     title: "用量",
     period: "时间范围",
     periods: { "7d": "7 天", "30d": "30 天" } as Record<Period, string>,
@@ -176,8 +176,8 @@ const copy = {
     reset: "重置",
     stats: (u: Usage) => [
       { label: "Token", value: tokensLabel(u.tokens, "zh"), trend: percentChange(u.tokens, u.previous.tokens), up: true, headline: `比上${u.days === 7 ? "周" : "月"}多 ${tokensUp(u, "zh")}`, note: "输入和输出，全部模型" },
-      { label: "费用", value: usd(u.cost), trend: percentChange(u.cost, u.previous.cost), up: u.cost > u.previous.cost, headline: "大部分花在 Opus 上", trendHeadline: false, note: `平均每个会话 ${usd(u.cost / u.sessions)}` },
-      { label: "会话", value: u.sessions.toLocaleString("en"), trend: percentChange(u.sessions, u.previous.sessions), up: u.sessions > u.previous.sessions, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
+      { label: "费用", value: usd(u.cost), trend: percentChange(u.cost, u.previous.cost), up: u.cost > u.previous.cost, headline: "大部分花在 Opus 上", trendHeadline: false, note: `平均每个对话 ${usd(u.cost / u.sessions)}` },
+      { label: "对话", value: u.sessions.toLocaleString("en"), trend: percentChange(u.sessions, u.previous.sessions), up: u.sessions > u.previous.sessions, headline: "对话更少，但更长", note: "运行时长中位数 6.4 分钟" },
       { label: "待审批", value: String(waitingSessions.length), queue: `新增 ${waitingSessions.length} 条`, headline: `已等 ${sessionAge(waiting, "zh")}`, note: zhSpaced("在", machineName(allMachines[waiting.machine], "zh"), "上") },
     ],
     daily: "每日 Token",
@@ -188,8 +188,8 @@ const copy = {
     byModel: "按模型",
     byModelLead: "单位：百万 Token",
     tokensM: "Token（百万）",
-    recent: "本周期用量最多的会话",
-    cols: { session: "会话", model: "模型", status: "状态", tokens: "Token", cost: "费用" },
+    recent: "本周期用量最多的对话",
+    cols: { session: "对话", model: "模型", status: "状态", tokens: "Token", cost: "费用" },
     states: { running: "运行中", waiting: "等待中", done: "已完成", failed: "失败" } as Record<RunState, string>,
   },
 }
@@ -504,13 +504,14 @@ export default function DashboardBlock() {
             <CardHeader>
               <CardTitle>{t.recent}</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="@container/top">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t.cols.session}</TableHead>
-                    <TableHead>{t.cols.model}</TableHead>
-                    <TableHead>{t.cols.status}</TableHead>
+                    {/* In a card narrower than the five columns (32rem), the model and status move under the title, so Tokens and Cost stay in view. */}
+                    <TableHead className="hidden @[32rem]/top:table-cell">{t.cols.model}</TableHead>
+                    <TableHead className="hidden @[32rem]/top:table-cell">{t.cols.status}</TableHead>
                     <TableHead className="text-end">{t.cols.tokens}</TableHead>
                     <TableHead className="text-end">{t.cols.cost}</TableHead>
                   </TableRow>
@@ -518,12 +519,15 @@ export default function DashboardBlock() {
                 <TableBody>
                   {topSessions.map((s) => (
                     <TableRow key={s.title.en}>
-                      <TableCell>
-                        <div className="font-medium">{s.title[lang]}</div>
-                        <div className="text-muted-foreground text-xs">{s.project}</div>
+                      <TableCell className="whitespace-normal @[32rem]/top:whitespace-nowrap">
+                        <div className="font-medium text-pretty">{s.title[lang]}</div>
+                        <div className="text-muted-foreground text-xs">
+                          <span className="hidden @[32rem]/top:inline">{s.project}</span>
+                          <span className="@[32rem]/top:hidden">{`${allModels[s.model].short} · ${t.states[s.status]}`}</span>
+                        </div>
                       </TableCell>
-                      <TableCell>{allModels[s.model].short}</TableCell>
-                      <TableCell>
+                      <TableCell className="hidden @[32rem]/top:table-cell">{allModels[s.model].short}</TableCell>
+                      <TableCell className="hidden @[32rem]/top:table-cell">
                         <StatusBadge status={s.status} />
                       </TableCell>
                       <TableCell className="text-end tabular-nums">{s.tokensK}k</TableCell>

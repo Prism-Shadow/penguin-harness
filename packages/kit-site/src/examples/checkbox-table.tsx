@@ -15,9 +15,9 @@ import {
 import { sessionCost, sessions, usd } from "../blocks/demo-data"
 
 const tableData = [
-  { session: sessions.fixFlaky, name: "Fix flaky e2e in session list", machine: "This Mac" },
+  { session: sessions.fixFlaky, name: "Fix flaky e2e in session list", machine: "This machine" },
   { session: sessions.migrate, name: "Migrate settings forms to Field", machine: "build-box-02" },
-  { session: sessions.releaseNotes, name: "Draft release notes for 0.3", machine: "This Mac" },
+  { session: sessions.releaseNotes, name: "Draft release notes for 0.3", machine: "This machine" },
   { session: sessions.bumpBaseUi, name: "Bump Base UI to 1.6", machine: "build-box-02" },
 ].map(({ session, ...row }) => ({ ...row, id: session.id, cost: usd(sessionCost(session)) }))
 

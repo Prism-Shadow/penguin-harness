@@ -303,8 +303,8 @@ function IconSection() {
 
 const statCopy = {
   normal: {
-    en: { title: "Stat, animated number and elapsed time", sessions: "Sessions", spend: "Spend", of: "of $50", detail: "12 more than last week", tokens: 48210, input: "Input tokens", running: "Running tests for", retry: "Retrying in" },
-    zh: { title: "统计数值、动画数字与耗时", sessions: "会话", spend: "花费", of: "共 $50", detail: "比上周多 12 个", tokens: 48210, input: "输入 Token", running: "测试已运行", retry: "重试倒计时" },
+    en: { title: "Stat, animated number and elapsed time", sessions: "Chats", spend: "Spend", of: "of $50", detail: "12 more than last week", tokens: 48210, input: "Input tokens", running: "Running tests for", retry: "Retrying in" },
+    zh: { title: "统计数值、动画数字与耗时", sessions: "对话", spend: "花费", of: "共 $50", detail: "比上周多 12 个", tokens: 48210, input: "输入 Token", running: "测试已运行", retry: "重试倒计时" },
   },
   worst: {
     en: { title: "Stat, animated number and elapsed time", sessions: "Sessions started by every agent in every workspace of Northwind Industries", spend: "S", of: `of $1,234,567,890.12 budgeted for ${LONG_MACHINE}`, detail: `Requested by ${EMAIL}`, tokens: 1234567890123, input: "I", running: "R", retry: "Retrying the connection to the machine in" },

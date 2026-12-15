@@ -4,7 +4,7 @@ export function TabsLine() {
   return (
     <Tabs defaultValue="sessions">
       <TabsList variant="line">
-        <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        <TabsTrigger value="sessions">Chats</TabsTrigger>
         <TabsTrigger value="usage">Usage</TabsTrigger>
         <TabsTrigger value="machines">Machines</TabsTrigger>
       </TabsList>

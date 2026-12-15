@@ -17,7 +17,7 @@ export default function InputGroupIcon() {
   return (
     <div className="grid w-full max-w-sm gap-6">
       <InputGroup>
-        <InputGroupInput placeholder="Search sessions…" />
+        <InputGroupInput placeholder="Search chats…" />
         <InputGroupAddon>
           <SearchIcon />
         </InputGroupAddon>

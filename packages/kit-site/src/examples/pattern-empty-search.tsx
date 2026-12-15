@@ -18,7 +18,7 @@ export function PatternEmptySearch() {
   return (
     <div className="flex w-full max-w-sm flex-col rounded-xl border">
       <div className="border-b p-2">
-        <SearchInput value={query} onValueChange={setQuery} placeholder="Search sessions…" aria-label="Search sessions" />
+        <SearchInput value={query} onValueChange={setQuery} placeholder="Search chats…" aria-label="Search chats" />
       </div>
       {shown.length ? (
         <ul className="text-sm">
@@ -34,7 +34,7 @@ export function PatternEmptySearch() {
             <EmptyMedia variant="icon">
               <SearchXIcon />
             </EmptyMedia>
-            <EmptyTitle>{`No sessions match “${query.trim()}”`}</EmptyTitle>
+            <EmptyTitle>{`No chats match “${query.trim()}”`}</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
             <Button variant="outline" size="sm" onClick={() => setQuery("")}>

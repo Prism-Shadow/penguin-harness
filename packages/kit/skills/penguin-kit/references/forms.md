@@ -163,7 +163,7 @@ import {
 
 ```tsx
 <InputGroup>
-  <InputGroupInput placeholder="Search sessions…" />
+  <InputGroupInput placeholder="Search chats…" />
   <InputGroupAddon>
     <SearchIcon />
   </InputGroupAddon>
@@ -196,7 +196,7 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<SearchInput placeholder="Search sessions…" onValueChange={(query) => console.log(query)} />
+<SearchInput placeholder="Search chats…" onValueChange={(query) => console.log(query)} />
 ```
 
 Use it to filter what is already on screen. It has no visible label. Screen readers call it “Search” unless you pass an `aria-label`.
@@ -317,7 +317,7 @@ import {
 
 ```tsx
 const items = [
-  { label: "This Mac", value: "local" },
+  { label: "This machine", value: "local" },
   { label: "build-box-02", value: "build-box-02" },
   { label: "gpu-runner", value: "gpu-runner" },
 ]

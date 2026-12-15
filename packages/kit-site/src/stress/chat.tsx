@@ -368,7 +368,7 @@ const worst: Record<"en" | "zh", Copy> = {
     confirmTitle: `允许 Agent 在 ${LONG_MACHINE} 上运行这条命令吗？`,
     confirmReason: "西北工业控股集团要求所有触及生产环境的命令都必须经过批准，无论会话的审批模式或 Agent 自己的权限如何。",
     command: LONG_COMMAND,
-    allow: "仅本次允许（在这台机器上，本会话内）",
+    allow: "仅本次允许（在本机上，本会话内）",
     deny: "拒绝",
     planTitle: `计划：${"把所有设置表单迁移到新的 Field 组件，".repeat(3)}`,
     runPlan: "不再询问，执行所有步骤",

@@ -35,7 +35,7 @@ export default function PageHeaderBack() {
       <Tabs defaultValue="overview">
         <TabsList variant="line" className="-ms-[3px] gap-4">
           <TabsTrigger value="overview" className="border-x-0 px-0">Overview</TabsTrigger>
-          <TabsTrigger value="sessions" className="border-x-0 px-0">Sessions</TabsTrigger>
+          <TabsTrigger value="sessions" className="border-x-0 px-0">Chats</TabsTrigger>
           <TabsTrigger value="logs" className="border-x-0 px-0">Logs</TabsTrigger>
         </TabsList>
       </Tabs>

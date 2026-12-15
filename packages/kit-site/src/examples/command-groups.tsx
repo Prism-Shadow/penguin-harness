@@ -17,10 +17,10 @@ export function CommandWithGroups() {
       <CommandInput placeholder="Type a command or search…" />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
-        <CommandGroup heading="Sessions">
+        <CommandGroup heading="Chats">
           <CommandItem>
             <PlusIcon />
-            <span>New session</span>
+            <span>New chat</span>
             <CommandShortcut>⌘N</CommandShortcut>
           </CommandItem>
           <CommandItem>
@@ -29,7 +29,7 @@ export function CommandWithGroups() {
           </CommandItem>
           <CommandItem>
             <SearchIcon />
-            <span>Search sessions</span>
+            <span>Search chats</span>
             <CommandShortcut>⌘K</CommandShortcut>
           </CommandItem>
         </CommandGroup>

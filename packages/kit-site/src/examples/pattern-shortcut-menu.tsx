@@ -13,7 +13,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const actions = [
-  { label: "New session", hotkey: "alt+mod+n" },
+  { label: "New chat", hotkey: "alt+mod+n" },
   { label: "Search", hotkey: "alt+mod+s" },
   { label: "Toggle sidebar", hotkey: "mod+b" },
 ]

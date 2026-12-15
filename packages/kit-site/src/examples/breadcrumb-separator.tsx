@@ -28,7 +28,7 @@ export function BreadcrumbSeparatorDemo() {
           <DotIcon />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
-          <BreadcrumbPage>Sessions</BreadcrumbPage>
+          <BreadcrumbPage>Chats</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>

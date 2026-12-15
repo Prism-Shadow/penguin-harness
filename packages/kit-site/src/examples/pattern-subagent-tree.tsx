@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { BotIcon, DatabaseIcon, SearchIcon, WrenchIcon } from "lucide-react"
+import { DatabaseIcon, SearchIcon, WrenchIcon } from "lucide-react"
 
 import {
+  AgentAvatar,
   Confirmation,
   ConfirmationAction,
   ConfirmationActions,
@@ -34,7 +35,7 @@ export function PatternSubagentTree() {
         <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", fixer])}>
           <SubagentTreeRow>
             <SubagentChipAvatar>
-              <BotIcon />
+              <AgentAvatar id="agent_lead" size="sm" />
             </SubagentChipAvatar>
             <SubagentChipName>Lead</SubagentChipName>
             <SubagentTreeMeta>$0.20</SubagentTreeMeta>

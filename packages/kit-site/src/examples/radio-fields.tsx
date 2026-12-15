@@ -60,7 +60,7 @@ export function RadioFields() {
           <RadioGroupItem value="option1" id="radio-content-1" />
           <FieldContent>
             <FieldLabel htmlFor="radio-content-1">Approve with Touch ID</FieldLabel>
-            <FieldDescription>Your fingerprint never leaves this Mac.</FieldDescription>
+            <FieldDescription>Your fingerprint never leaves this machine.</FieldDescription>
           </FieldContent>
         </Field>
         <Field orientation="horizontal">
@@ -78,7 +78,7 @@ export function RadioFields() {
           <Field orientation="horizontal">
             <RadioGroupItem value="title1" id="radio-title-1" />
             <FieldContent>
-              <FieldTitle>Run on this Mac</FieldTitle>
+              <FieldTitle>Run on this machine</FieldTitle>
             </FieldContent>
           </Field>
         </FieldLabel>
@@ -87,7 +87,7 @@ export function RadioFields() {
             <RadioGroupItem value="title2" id="radio-title-2" />
             <FieldContent>
               <FieldTitle>
-                Run on build-box-02, the shared build machine, when this Mac
+                Run on build-box-02, the shared build machine, when this machine
                 is busy
               </FieldTitle>
             </FieldContent>
@@ -122,7 +122,7 @@ export function RadioFields() {
           <Field data-disabled orientation="horizontal">
             <RadioGroupItem value="disabled1" id="radio-disabled-1" disabled />
             <FieldLabel htmlFor="radio-disabled-1">
-              This Mac
+              This machine
             </FieldLabel>
           </Field>
           <Field data-disabled orientation="horizontal">

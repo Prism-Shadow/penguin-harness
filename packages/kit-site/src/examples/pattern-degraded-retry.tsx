@@ -37,7 +37,7 @@ export function PatternDegradedRetry() {
       <div className="flex min-h-10 items-center border-b px-3 py-2 font-medium">Machines</div>
       <ul>
         <li className={row}>
-          <MachineName>This Mac</MachineName>
+          <MachineName>This machine</MachineName>
           <span className="text-muted-foreground shrink-0 tabular-nums">{`${machines.local.sessions} sessions`}</span>
         </li>
         {state === "loaded" ? (

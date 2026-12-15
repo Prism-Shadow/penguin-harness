@@ -14,7 +14,7 @@ export default function KbdTooltip() {
       <ButtonGroup>
         <Tooltip>
           <TooltipTrigger render={<Button variant="outline" />}>
-            New session
+            New chat
           </TooltipTrigger>
           <TooltipContent>
             <KbdGroup>

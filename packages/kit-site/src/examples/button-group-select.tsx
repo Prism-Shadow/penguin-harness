@@ -18,7 +18,7 @@ import { machines } from "../blocks/demo-data"
 
 // The three machines from the shared demo data; gpu-runner is offline, so it can't be picked.
 const MACHINES = [
-  { label: "This Mac", value: "local", disabled: false },
+  { label: "This machine", value: "local", disabled: false },
   { label: machines.buildBox.name, value: machines.buildBox.name, disabled: !machines.buildBox.online },
   { label: machines.gpuRunner.name, value: machines.gpuRunner.name, disabled: !machines.gpuRunner.online },
 ]

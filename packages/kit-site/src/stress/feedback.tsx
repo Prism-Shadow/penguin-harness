@@ -124,7 +124,7 @@ const worst: Record<"en" | "zh", Copy> = {
   en: {
     ...normal.en,
     alerts: [
-      { variant: "default", title: "claude-opus-5-5-20261201-preview-extended-thinking-1m-context is available", description: "", action: "Try it in a new session on build-box-02" },
+      { variant: "default", title: "claude-opus-5-5-20261201-preview-extended-thinking-1m-context is available", description: "", action: "Try it in a new chat on build-box-02" },
       { variant: "info", title: "i", description: `Synced 1,234,567 sessions from ${EMAIL}.`, action: "" },
       { variant: "success", title: `${LONG_MACHINE} is connected`, description: "", action: "" },
       { variant: "warning", title: "⚠️ Weekly budget at 100% for Northwind Industries Holdings (EMEA, APAC and Americas)", description: "New sessions pause until Monday at 00:00 UTC. Ask an admin to raise the limit or move sessions to a local model.", action: "Raise" },
@@ -144,14 +144,14 @@ const worst: Record<"en" | "zh", Copy> = {
       { label: `Indexing ${PATH}`, value: null },
     ],
     empty: [
-      { icon: "folder", title: "No projects in Northwind Industries Holdings (EMEA, APAC and Americas) match “northwind-industries-holdings-agent-runtime-monorepo-2026”", description: "", primary: "Add a project from a folder on this Mac", secondary: "Clone a repository from GitHub, GitLab or Bitbucket" },
+      { icon: "folder", title: "No projects in Northwind Industries Holdings (EMEA, APAC and Americas) match “northwind-industries-holdings-agent-runtime-monorepo-2026”", description: "", primary: "Add a project from a folder on this machine", secondary: "Clone a repository from GitHub, GitLab or Bitbucket" },
       { icon: "server", title: "∅", description: `Connect a machine over SSH. Ask ${EMAIL} for access.`, primary: "Connect", secondary: "" },
     ],
   },
   zh: {
     ...normal.zh,
     alerts: [
-      { variant: "default", title: "claude-opus-5-5-20261201-preview-extended-thinking-1m-context 已可用", description: "", action: "在 build-box-02 上新建会话试试" },
+      { variant: "default", title: "claude-opus-5-5-20261201-preview-extended-thinking-1m-context 已可用", description: "", action: "在 build-box-02 上新建对话试试" },
       { variant: "info", title: "息", description: `已从 ${EMAIL} 同步 1,234,567 个会话。`, action: "" },
       { variant: "success", title: `${LONG_MACHINE} 已连接`, description: "", action: "" },
       { variant: "warning", title: "⚠️ Northwind Industries Holdings（欧洲、亚太和美洲区）本周预算已用 100%", description: "新会话会暂停到周一 00:00 UTC。请管理员提高上限，或把会话改用本地模型。", action: "提高" },
@@ -171,7 +171,7 @@ const worst: Record<"en" | "zh", Copy> = {
       { label: `正在索引 ${PATH}`, value: null },
     ],
     empty: [
-      { icon: "folder", title: "Northwind Industries Holdings（欧洲、亚太和美洲区）中没有与「northwind-industries-holdings-agent-runtime-monorepo-2026」匹配的项目", description: "", primary: "从这台 Mac 上的文件夹添加项目", secondary: "从 GitHub、GitLab 或 Bitbucket 克隆仓库" },
+      { icon: "folder", title: "Northwind Industries Holdings（欧洲、亚太和美洲区）中没有与「northwind-industries-holdings-agent-runtime-monorepo-2026」匹配的项目", description: "", primary: "从本机的文件夹添加项目", secondary: "从 GitHub、GitLab 或 Bitbucket 克隆仓库" },
       { icon: "server", title: "∅", description: `通过 SSH 连接一台机器。请向 ${EMAIL} 申请权限。`, primary: "连接", secondary: "" },
     ],
   },

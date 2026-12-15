@@ -37,7 +37,7 @@ export default function FieldSelect() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <FieldDescription>For new sessions; each one can switch.</FieldDescription>
+      <FieldDescription>For new chats; each one can switch.</FieldDescription>
     </Field>
   )
 }

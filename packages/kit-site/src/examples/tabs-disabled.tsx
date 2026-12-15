@@ -4,7 +4,7 @@ export function TabsDisabled() {
   return (
     <Tabs defaultValue="sessions">
       <TabsList>
-        <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        <TabsTrigger value="sessions">Chats</TabsTrigger>
         <TabsTrigger value="usage" disabled>
           Usage
         </TabsTrigger>

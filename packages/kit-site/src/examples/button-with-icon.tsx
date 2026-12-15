@@ -9,7 +9,7 @@ export default function ButtonWithIcon() {
         <GitBranchIcon data-icon="inline-start" /> New branch
       </Button>
       <Button variant="outline">
-        Fork session
+        Fork chat
         <GitForkIcon data-icon="inline-end" />
       </Button>
     </div>

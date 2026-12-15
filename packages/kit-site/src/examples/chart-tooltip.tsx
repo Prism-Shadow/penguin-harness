@@ -82,7 +82,7 @@ export function ChartTooltipDemo() {
       </div>
       <div className="hidden! md:flex!">
         <TooltipDemo
-          label="Sessions"
+          label="Chats"
           payload={[{ name: "June", value: monthSessions, fill: "var(--chart-1)" }]}
           className="w-[9rem]"
           indicator="line"

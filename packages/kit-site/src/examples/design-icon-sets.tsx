@@ -17,7 +17,7 @@ import { brandMark } from "../site/brand-mark"
 import { NavIcon } from "../site/nav-icon"
 
 const nav = [
-  { icon: MessageCircleIcon, label: "Sessions", active: true },
+  { icon: MessageCircleIcon, label: "Chats", active: true },
   { icon: BotIcon, label: "Agents" },
   { icon: ServerIcon, label: "Machines" },
 ]

@@ -27,7 +27,7 @@ export function TableActions() {
       </TableHeader>
       <TableBody>
         <TableRow>
-          <TableCell className="font-medium">This Mac</TableCell>
+          <TableCell className="font-medium">This machine</TableCell>
           <TableCell>Online</TableCell>
           <TableCell className="text-right">
             <DropdownMenu>

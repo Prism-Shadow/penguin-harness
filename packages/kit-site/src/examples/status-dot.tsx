@@ -3,7 +3,7 @@ import { Status, StatusDot } from "@prismshadow/penguin-kit"
 import { machines as demoMachines, machineStatus } from "../blocks/demo-data"
 
 const machines = [
-  { name: "This Mac", online: demoMachines.local.online },
+  { name: "This machine", online: demoMachines.local.online },
   { name: demoMachines.buildBox.name, online: demoMachines.buildBox.online },
   { name: demoMachines.gpuRunner.name, online: demoMachines.gpuRunner.online },
 ]

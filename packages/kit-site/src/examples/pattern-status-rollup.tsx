@@ -17,7 +17,7 @@ export function PatternStatusRollup() {
   return (
     <div className="w-full max-w-sm rounded-xl border text-sm">
       <div className="flex min-h-10 items-center justify-between gap-3 border-b px-3 py-2">
-        <span className="font-medium">Sessions</span>
+        <span className="font-medium">Chats</span>
         <Status status={top} className="shrink-0">
           {top === "pending" ? `${count} waiting for approval` : undefined}
         </Status>

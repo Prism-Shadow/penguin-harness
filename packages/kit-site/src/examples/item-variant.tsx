@@ -10,7 +10,7 @@ import {
 
 import { activeSessions, machines, type SessionStatus } from "../blocks/demo-data"
 
-// This Mac's sessions by state: one running, one waiting.
+// This machine's sessions by state: one running, one waiting.
 const onThisMac = (status: SessionStatus) => activeSessions.filter((s) => s.machine === "local" && s.status === status).length
 
 export function ItemVariant() {
@@ -30,7 +30,7 @@ export function ItemVariant() {
           <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>This Mac</ItemTitle>
+          <ItemTitle>This machine</ItemTitle>
           <ItemDescription>{`${onThisMac("running")} session running, ${onThisMac("waiting")} waiting`}</ItemDescription>
         </ItemContent>
       </Item>

@@ -25,7 +25,7 @@ export default function MenubarDemo() {
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>
-              New session <MenubarShortcut>⌘N</MenubarShortcut>
+              New chat <MenubarShortcut>⌘N</MenubarShortcut>
             </MenubarItem>
             <MenubarItem>
               Open Project… <MenubarShortcut>⌘O</MenubarShortcut>

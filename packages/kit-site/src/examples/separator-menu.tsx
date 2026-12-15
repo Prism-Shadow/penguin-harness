@@ -8,7 +8,7 @@ export function SeparatorMenu() {
   return (
     <div className="flex items-center gap-2 text-sm md:gap-4">
       <div className="flex flex-col gap-1">
-        <span className="font-medium">Sessions</span>
+        <span className="font-medium">Chats</span>
         <span className="text-xs text-muted-foreground">{`${runningSessions.length} running`}</span>
       </div>
       <Separator orientation="vertical" />

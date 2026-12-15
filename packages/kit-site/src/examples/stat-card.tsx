@@ -23,7 +23,7 @@ export function StatCard() {
       <CardContent>
         <StatGroup>
           <Stat>
-            <StatLabel>Sessions</StatLabel>
+            <StatLabel>Chats</StatLabel>
             <StatValue>{week.sessions}</StatValue>
             <StatDescription>{`${waitingSessions.length} waiting for you`}</StatDescription>
           </Stat>

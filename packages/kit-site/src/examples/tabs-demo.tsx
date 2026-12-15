@@ -18,7 +18,7 @@ export function TabsDemo() {
   return (
     <Tabs defaultValue="sessions" className="w-[400px]">
       <TabsList>
-        <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        <TabsTrigger value="sessions">Chats</TabsTrigger>
         <TabsTrigger value="usage">Usage</TabsTrigger>
         <TabsTrigger value="machines">Machines</TabsTrigger>
         <TabsTrigger value="settings">Settings</TabsTrigger>
@@ -26,7 +26,7 @@ export function TabsDemo() {
       <TabsContent value="sessions">
         <Card>
           <CardHeader>
-            <CardTitle>Sessions</CardTitle>
+            <CardTitle>Chats</CardTitle>
             <CardDescription>Today</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">

@@ -66,7 +66,7 @@ const catalogue: Model[] = [
     provider: "Local",
     context: 32,
     caps: ["tools"],
-    note: { en: "Runs on this machine through a local server; nothing leaves the network.", zh: "通过本地服务在这台机器上运行，数据不出内网。" },
+    note: { en: "Runs on this machine through a local server; nothing leaves the network.", zh: "通过本地服务在本机上运行，数据不出内网。" },
   },
 ]
 

@@ -324,7 +324,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
         <Alert variant="destructive">
           <OctagonXIcon />
           <AlertTitle>{t("Context limit reached", "已达到上下文上限")}</AlertTitle>
-          <AlertDescription>{t("Start a new session to continue.", "请新建会话后继续。")}</AlertDescription>
+          <AlertDescription>{t("Start a new chat to continue.", "请新建对话后继续。")}</AlertDescription>
         </Alert>
         <Composer tools={<ModelName />} toolsClassName="min-w-fit" />
       </div>
@@ -1075,7 +1075,7 @@ function VerificationSummary({ pins = false }: { pins?: boolean }) {
         </Check>
       </CheckGroup>
       <CheckGroup title={t("Skipped", "已跳过")} pin={pins ? 3 : undefined}>
-        <Check icon={<CircleSlashIcon />}>{t("The end-to-end tests: no browser on this machine", "端到端测试：这台机器上没有浏览器")}</Check>
+        <Check icon={<CircleSlashIcon />}>{t("The end-to-end tests: no browser on this machine", "端到端测试：本机上没有浏览器")}</Check>
       </CheckGroup>
     </div>
   )

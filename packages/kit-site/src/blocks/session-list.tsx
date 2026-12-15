@@ -62,8 +62,8 @@ import { minutesAgo, sessionClock, sessionDay, sessions as shared, type SessionI
 
 export const meta = {
   description: {
-    en: "Session list grouped by last activity",
-    zh: "按最近活动分组的会话列表",
+    en: "Chat list grouped by last activity",
+    zh: "按最近活动分组的对话列表",
   },
   category: "lists",
   height: 720,
@@ -108,9 +108,9 @@ const sessions: { group: "pinned" | "today" | "yesterday" | "earlier"; items: Se
 
 const copy = {
   en: {
-    title: "Sessions",
-    newSession: "New session",
-    search: "Search sessions",
+    title: "Chats",
+    newSession: "New chat",
+    search: "Search chats",
     groups: { pinned: "Pinned", today: "Today", yesterday: "Yesterday", earlier: "Earlier" },
     running: "Running",
     waiting: "Waiting for your approval",
@@ -123,16 +123,16 @@ const copy = {
     rename: "Rename",
     archive: "Archive",
     delete: "Delete",
-    noMatch: "No sessions match",
+    noMatch: "No chats match",
     noMatchHint: "Try another word, or clear the search.",
-    noneOpen: "No session open",
+    noneOpen: "No chat open",
     noneOpenHint: "Pick one on the left.",
     loading: "Loading the conversation",
   },
   zh: {
-    title: "会话",
-    newSession: "新建会话",
-    search: "搜索会话",
+    title: "对话",
+    newSession: "新建对话",
+    search: "搜索对话",
     groups: { pinned: "已置顶", today: "今天", yesterday: "昨天", earlier: "更早" },
     running: "运行中",
     waiting: "等待审批",
@@ -145,9 +145,9 @@ const copy = {
     rename: "重命名",
     archive: "归档",
     delete: "删除",
-    noMatch: "没有匹配的会话",
+    noMatch: "没有匹配的对话",
     noMatchHint: "换个词试试，或清空搜索。",
-    noneOpen: "没有打开的会话",
+    noneOpen: "没有打开的对话",
     noneOpenHint: "从左侧选一个。",
     loading: "正在载入对话",
   },
@@ -293,7 +293,7 @@ export default function SessionList() {
     setList((l) =>
       l.map((g) =>
         g.group === "today"
-          ? { ...g, items: [{ id, title: { en: "New session", zh: "新会话" }, time: { en: time, zh: time } }, ...g.items] }
+          ? { ...g, items: [{ id, title: { en: "New chat", zh: "新对话" }, time: { en: time, zh: time } }, ...g.items] }
           : g
       )
     )

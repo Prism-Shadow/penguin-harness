@@ -490,7 +490,7 @@ An empty view says in one line why it is empty and offers the one action that fi
 
 | Why it is empty | Title | Action |
 |---|---|---|
-| Nothing made yet (first use) | No `{things}` yet | Create the first one: New session, Connect machine |
+| Nothing made yet (first use) | No `{things}` yet | Create the first one: New chat, Connect machine |
 | Search or filter matched nothing | No `{things}` match “`{query}`” (with the filters named when there are any) | Clear search, or Clear filters |
 | Everything is done | Nothing is waiting for you; No unread messages | None |
 | The person has no access | You don’t have access to `{thing}` | Ask for access, when there is a way to |
@@ -511,11 +511,11 @@ An empty view says in one line why it is empty and offers the one action that fi
 
 | Moment | en | zh |
 |---|---|---|
-| First use | No sessions yet · New session | 还没有会话 · 新建会话 |
+| First use | No chats yet · New chat | 还没有对话 · 新建对话 |
 | First use | No apps yet · Build an app | 还没有应用 · 构建应用 |
-| No results | No sessions match “`{query}`” · Clear search | 没有会话匹配「`{query}`」 · 清除搜索 |
-| No results with filters | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
-| Filter with nothing in it | No archived sessions · Show all sessions | 没有已归档的会话 · 显示全部会话 |
+| No results | No chats match “`{query}`” · Clear search | 没有对话匹配「`{query}`」 · 清除搜索 |
+| No results with filters | No chats match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有对话匹配「`{query}`」 · 清除筛选 |
+| Filter with nothing in it | No archived chats · Show all chats | 没有已归档的对话 · 显示全部对话 |
 | All done | Nothing is waiting for you | 没有需要你处理的事 |
 | No access | You don’t have access to this project · Ask for access | 你没有这个 Project 的访问权限 · 申请访问 |
 
@@ -1175,12 +1175,12 @@ A list is searched and filtered in place: results update as the person types, ev
 
 | Moment | en | zh |
 |---|---|---|
-| Placeholder | Search sessions… | 搜索会话… |
+| Placeholder | Search chats… | 搜索对话… |
 | Filter chip | Project: penguin-harness | 项目：penguin-harness |
 | Remove a filter (accessible name) | Remove the filter Project: penguin-harness | 移除筛选条件「项目：penguin-harness」 |
 | Clear all | Clear all | 全部清除 |
 | Count | 2 of 15 sessions | 15 个会话中的 2 个 |
-| No results | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
+| No results | No chats match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有对话匹配「`{query}`」 · 清除筛选 |
 
 #### References
 
@@ -1275,7 +1275,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 
 | Moment | en | zh |
 |---|---|---|
-| Menu item | New session ⌥⌘N | 新建会话 ⌥⌘N |
+| Menu item | New chat ⌥⌘N | 新建对话 ⌥⌘N |
 | Tooltip | Toggle sidebar ⌘B | 切换侧边栏 ⌘B |
 | Next approval | 1 waiting for approval J | 1 项待审批 J |
 | Stop | Stop the run · Esc | 停止运行 · Esc |

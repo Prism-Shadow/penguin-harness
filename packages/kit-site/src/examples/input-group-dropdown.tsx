@@ -45,7 +45,7 @@ export function InputGroupDropdown() {
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Search sessions…" />
+        <InputGroupInput placeholder="Search chats…" />
         <InputGroupAddon align="inline-end">
           <DropdownMenu>
             <DropdownMenuTrigger

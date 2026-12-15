@@ -4,7 +4,7 @@ import { GlideHighlight, Item, ItemActions, ItemContent, ItemDescription, ItemGr
 
 import { projectPath, projects as names } from "../blocks/demo-data"
 
-// The three projects from the shared demo data, where they live on This Mac.
+// The three projects from the shared demo data, where they live on this machine.
 const projects = names.map((name) => ({ name, path: projectPath(name) }))
 
 export default function GlideHighlightDemo() {

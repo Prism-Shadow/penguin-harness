@@ -47,7 +47,7 @@ export function DropdownMenuDemo() {
             <DropdownMenuSubTrigger>Move to machine</DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent>
-                <DropdownMenuItem>This Mac</DropdownMenuItem>
+                <DropdownMenuItem>This machine</DropdownMenuItem>
                 <DropdownMenuItem>{machines.buildBox.name}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>Add machine…</DropdownMenuItem>

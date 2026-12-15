@@ -16,7 +16,7 @@ import { machines as demoMachines } from "../blocks/demo-data"
 
 // The three machines from the shared demo data.
 const machines = [
-  { value: "local", label: "This Mac", detail: "macOS, online" },
+  { value: "local", label: "This machine", detail: "macOS, online" },
   { value: demoMachines.buildBox.name, label: demoMachines.buildBox.name, detail: "Linux, online" },
   { value: demoMachines.gpuRunner.name, label: demoMachines.gpuRunner.name, detail: "Linux, offline" },
 ]

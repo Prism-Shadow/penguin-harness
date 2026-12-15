@@ -14,7 +14,7 @@ import { machines } from "../blocks/demo-data"
 
 const items = [
   { label: "Choose a machine", value: null },
-  { label: "This Mac", value: "local" },
+  { label: "This machine", value: "local" },
   { label: machines.buildBox.name, value: "build-box-02" },
   { label: machines.gpuRunner.name, value: "gpu-runner" },
 ]

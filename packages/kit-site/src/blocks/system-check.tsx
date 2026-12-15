@@ -55,7 +55,7 @@ const dockerDetails =
 const copy = {
   en: {
     title: "System check",
-    lead: (n: number, of: number) => `${n} of ${of} need you before agents can use this Mac.`,
+    lead: (n: number, of: number) => `${n} of ${of} need you before agents can use this machine.`,
     again: "Run again",
     list: "Checks",
     details: "Details",
@@ -78,7 +78,7 @@ const copy = {
   },
   zh: {
     title: "系统检查",
-    lead: (n: number, of: number) => `${of} 项中有 ${n} 项需要你处理，Agent 才能使用这台 Mac。`,
+    lead: (n: number, of: number) => `${of} 项中有 ${n} 项需要你处理，Agent 才能使用本机。`,
     again: "重新检查",
     list: "检查项",
     details: "详情",

@@ -53,7 +53,7 @@ const copy = {
     shortcuts: [
       { label: "Command palette", keys: ["⌘", "K"] },
       { label: "Allow once", keys: ["⌘", "↵"] },
-      { label: "New session", keys: ["⌘", "N"] },
+      { label: "New chat", keys: ["⌘", "N"] },
     ],
   },
   zh: {
@@ -74,7 +74,7 @@ const copy = {
     shortcuts: [
       { label: "命令面板", keys: ["⌘", "K"] },
       { label: "仅本次允许", keys: ["⌘", "↵"] },
-      { label: "新建会话", keys: ["⌘", "N"] },
+      { label: "新建对话", keys: ["⌘", "N"] },
     ],
   },
 }

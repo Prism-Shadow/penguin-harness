@@ -2,7 +2,7 @@ import { Bubble, BubbleContent, BubbleReactions, useKitLocale } from "@prismshad
 
 import { sessionChanges, sessions, testRun, uploadStory } from "../blocks/demo-data"
 
-// The upload story, on This Mac (sessions.uploadTest.machine): its spec and its changes, 3 files +21.
+// The upload story, on this machine (sessions.uploadTest.machine): its spec and its changes, 3 files +21.
 const spec = uploadStory.spec.split("/").pop()!
 const changes = sessionChanges(sessions.uploadTest)
 
@@ -15,7 +15,7 @@ export function BubbleVariantsDemo() {
       </Bubble>
       <Bubble variant="secondary">
         <BubbleContent>
-          <span className="whitespace-nowrap">This Mac</span> is running the test suite.
+          <span className="whitespace-nowrap">This machine</span> is running the test suite.
         </BubbleContent>
       </Bubble>
       <Bubble variant="muted">

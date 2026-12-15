@@ -44,11 +44,11 @@ export function DrawerWithSides() {
   return (
     <Drawer swipeDirection="left">
       <DrawerTrigger render={<Button variant="secondary" />}>
-        Sessions
+        Chats
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Sessions</DrawerTitle>
+          <DrawerTitle>Chats</DrawerTitle>
           <DrawerDescription>{`${week.length} this week, ${running} running now.`}</DrawerDescription>
         </DrawerHeader>
         <DrawerBody>

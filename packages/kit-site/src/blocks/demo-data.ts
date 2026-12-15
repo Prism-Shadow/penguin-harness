@@ -79,7 +79,7 @@ type MachineKey = "local" | "buildBox" | "gpuRunner"
 /** The three projects. Spend, sessions and the dashboard's scope all count these. */
 export const projects = ["penguin-harness", "theme-pack", "docs"] as const
 type Project = (typeof projects)[number]
-/** Where a project lives on This Mac: ~/Developer/penguin-harness. */
+/** Where a project lives on this machine: ~/Developer/penguin-harness. */
 export const projectPath = (p: Project) => `~/Developer/${p}`
 
 export type SessionStatus = "running" | "waiting" | "done" | "failed"
@@ -188,9 +188,9 @@ const sessionData = {
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { ago: 45 }, unread: true, channel: true,
     // Three long paths in one folder: a list that cuts them at the end can't tell them apart.
     files: [
-      { path: "packages/desktop/build/windows-program-directory.nsh", added: 18, removed: 6 },
-      { path: "packages/desktop/build/windows-program-inventory.cjs", added: 24, removed: 3 },
-      { path: "packages/desktop/build/windows-remove-program.ps1", added: 11, removed: 2 },
+      { path: "packages/desktop/build/windows/program-directory.nsh", added: 18, removed: 6 },
+      { path: "packages/desktop/build/windows/program-inventory.cjs", added: 24, removed: 3 },
+      { path: "packages/desktop/build/windows/remove-program.ps1", added: 11, removed: 2 },
     ],
     summary: {
       en: "The upgrade removes the old files but not the folder, because the uninstaller of 0.2.18 still holds a handle on it. The new installer waits for that process to exit, then deletes the folder, and logs the path it removed so support can check it.",
@@ -300,7 +300,7 @@ const NOW = 11 * 60 + 16
 export const today = new Date(2026, 5, 30, 11, 16)
 
 /**
- * The upload-test story (sessions.uploadTest, running on This Mac): the e2e upload test fails about
+ * The upload-test story (sessions.uploadTest, running on this machine): the e2e upload test fails about
  * one run in five; the check runs it twenty times; the fix goes up as pull request #412.
  */
 export const uploadStory = {
@@ -403,7 +403,7 @@ export function sessionCost(s: Session) {
  * sessions on each, from the list above.
  */
 export const machines = {
-  local: { name: { en: "This Mac", zh: "这台 Mac" }, address: "127.0.0.1", online: true, sessions: activeOn("local"), meta: { en: "macOS 27 · 12 cores", zh: "macOS 27 · 12 核" } },
+  local: { name: { en: "This machine", zh: "本机" }, address: "127.0.0.1", online: true, sessions: activeOn("local"), meta: { en: "macOS 27 · 12 cores", zh: "macOS 27 · 12 核" } },
   buildBox: { name: "build-box-02", address: "10.0.4.18", online: true, sessions: activeOn("buildBox"), meta: { en: "Ubuntu 26.04 · SSH", zh: "Ubuntu 26.04 · SSH" } },
   gpuRunner: { name: "gpu-runner", address: "10.0.4.31", online: false, sessions: activeOn("gpuRunner"), lastSeen: { en: "2 days ago", zh: "2 天前" } },
 }
@@ -414,7 +414,7 @@ export function machineName(m: { name: string | Record<Lang, string> }, lang: La
 
 /**
  * Joins Chinese text around a name, with one space wherever Han meets Latin or a digit:
- * zhSpaced("在", "这台 Mac", "上") is 「在这台 Mac 上」, and build-box-02 gives 「在 build-box-02 上」.
+ * zhSpaced("在", "本机", "上") is 「在本机上」, and build-box-02 gives 「在 build-box-02 上」.
  * AutoCorrect checks the literal strings in the source, so it cannot see a gap made by `${}`.
  */
 export function zhSpaced(...parts: string[]) {
@@ -545,7 +545,7 @@ export const sessionBudget = { cost: sessionLimits.budget, tokens: 500_000, warn
 export const updateDownloadPercent = 64
 /** The context the composer demos show: Claude Opus 5.5's 200K window, 42.6K of it used by messages, tools and the system prompt. */
 export const composerContext = { max: contextWindowK * 1000, messages: 31_200, tools: 9_800, system: 1_600 }
-/** Where the penguin-harness project lives on This Mac: the workspace its sessions run in. */
+/** Where the penguin-harness project lives on this machine: the workspace its sessions run in. */
 export const workspacePath = projectPath("penguin-harness")
 /** The latest reply in the Field migration (Claude Opus 5.5): its input and output tokens and its speed in tokens a second. */
 export const lastReply = { session: "migrate" as SessionId, input: 12_400, output: 1_208, tokensPerSecond: 84 }
@@ -567,7 +567,7 @@ export const bumpViteTools = [
   { name: "edit_file", spans: [{ from: 34, to: 50 }] },
   { name: "subagent", spans: [{ from: 62, to: 90, variant: "live" as const }] },
 ]
-/** What PenguinHarness keeps on This Mac, in GB, against the 64 GB it may use: 33.5 GB in all. */
+/** What PenguinHarness keeps on this machine, in GB, against the 64 GB it may use: 33.5 GB in all. */
 export const storageGB = { limit: 64, sessions: 18.4, models: 9.1, worktrees: 4.7, logs: 1.2, cache: 0.08 }
 /** The Windows-installer session's id, for a demo that shows one. */
 export const windowsInstallerSessionId = "sess_01HZX8M4Q2K9WZ7RTV3B6N"
@@ -594,7 +594,7 @@ export const fixFlakyCommit = { hash: "4f9c2e1" }
 export const siteUrl = "https://penguin.ooo"
 /** The landing page's download page, for the desktop app. */
 export const downloadUrl = `${siteUrl}/download`
-/** Pairing a phone with This Mac: the code it shows, and the one Refresh issues once that code expires. */
+/** Pairing a phone with this machine: the code it shows, and the one Refresh issues once that code expires. */
 export const phonePairing = { code: "7F3A-9C2B", next: "8D1E-4F60", url: (code: string) => `${siteUrl}/pair?code=${code}` }
 /** The two files the composer demos attach: the notes of the release out now and the checklist of the next, in bytes. */
 export const releaseDocs = [
@@ -626,7 +626,7 @@ export const fixFlakyFailure = { test: "keeps the selection after a refresh", li
 export const addMachineSteps = ["Enter the address", "Choose a name", "Connect"]
 /** The steps of setting PenguinHarness up on a machine: build-box-03 (`newMachine`) is at the download of the 0.2.19 runtime. */
 export const setupSteps = ["Check the machine", "Download the runtime", "Start the service", "Choose a default model"]
-/** The stages of installing the 0.2.20 update on This Mac: it is in the download, at `updateDownloadPercent`. */
+/** The stages of installing the 0.2.20 update on this machine: it is in the download, at `updateDownloadPercent`. */
 export const updateStages = ["Checking", "Downloading", "Starting"]
 /** How far the runtime download to gpu-runner got before the machine went offline, 2 days ago, in percent. */
 export const gpuRunnerDownloadPercent = 62
@@ -650,7 +650,7 @@ export const migrateRun = {
   fieldTests: ["links the label to its control", "shows the error under the control", "marks a required field"],
   earlyFailure: { test: "shows the error under the control", at: "31:18" },
 }
-/** The flaky-e2e session's first turn on This Mac: 2m 4s, then `pnpm install` and the spec on its own, which failed on `fixFlakyFailure`. */
+/** The flaky-e2e session's first turn on this machine: 2m 4s, then `pnpm install` and the spec on its own, which failed on `fixFlakyFailure`. */
 export const fixFlakyTurn = { worked: "2m 4s", commands: ["pnpm install", "pnpm test session-list"] }
 /** The title of the flaky-e2e session's commit, `fixFlakyCommit`. */
 export const fixFlakyCommitTitle = "Wait for the session list before checking the selection"
@@ -685,7 +685,7 @@ export const approvalPolicy = {
     { tool: "Push to main", policy: "Always ask" },
   ],
 }
-/** The full e2e suite on This Mac, `toolTimes.e2e` into its run when the tool demo offers to cancel it. */
+/** The full e2e suite on this machine, `toolTimes.e2e` into its run when the tool demo offers to cancel it. */
 export const e2eRun = { command: "pnpm test e2e", elapsed: toolTimes.e2e }
 /** The command that adds a machine from a terminal; the machine then shows on the Machines page. */
 export const connectCommand = "penguin connect"
@@ -748,7 +748,7 @@ export const kitTestRun = {
 }
 /** The preview deploy of the docs site: the packages it installs, the files it uploads, its time in seconds. */
 export const deployPreview = { packages: 412, files: 38, seconds: 36.8 }
-/** The lines in this morning's server.log on This Mac. */
+/** The lines in this morning's server.log on this machine. */
 export const serverLogLines = 100_000
 /** The nightly dependency audit (sessions.dependencyAudit): the packages it found with a newer patch release, the skills it used and the log it attached. */
 export const nightlyAudit = { patchUpdates: 2, skills: ["release-notes", "changelog"], log: { name: "build.log", mb: 2.4 } }

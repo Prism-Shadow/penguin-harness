@@ -684,11 +684,10 @@
       "id": "machine",
       "en": "machine",
       "zh": "机器",
-      "context": "noun (a host PenguinHarness runs on; 这台机器 / 这台 Mac)",
+      "context": "noun (a host PenguinHarness runs on); 本机 / This machine for the local machine (DC)",
       "enPattern": "\\bmachines?\\b",
       "accept": [
         "机器",
-        "这台 Mac",
         "本机"
       ],
       "forbidden": [

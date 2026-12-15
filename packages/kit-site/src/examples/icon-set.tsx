@@ -16,12 +16,12 @@ export function IconSet() {
     <div className="flex flex-wrap items-center gap-3">
       <Button variant="outline">
         <Icon name="plus" />
-        New session
+        New chat
       </Button>
       <IconProvider icons={{ plus: BlockPlusIcon }}>
         <Button variant="outline">
           <Icon name="plus" />
-          New session
+          New chat
         </Button>
       </IconProvider>
     </div>

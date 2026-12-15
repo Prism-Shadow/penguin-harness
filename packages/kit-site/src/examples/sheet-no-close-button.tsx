@@ -12,8 +12,8 @@ import {
 import { appShortcuts } from "../blocks/demo-data"
 
 const shortcuts = [
-  { label: "Search sessions", keys: appShortcuts.searchSessions },
-  { label: "New session", keys: appShortcuts.newSession },
+  { label: "Search chats", keys: appShortcuts.searchSessions },
+  { label: "New chat", keys: appShortcuts.newSession },
   { label: "Resume", keys: appShortcuts.resume },
   { label: "Archive", keys: appShortcuts.archive },
 ]

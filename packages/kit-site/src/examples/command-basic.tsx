@@ -14,7 +14,7 @@ export function CommandBasic() {
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Suggestions">
-          <CommandItem>New session</CommandItem>
+          <CommandItem>New chat</CommandItem>
           <CommandItem>Switch model</CommandItem>
           <CommandItem>Open settings</CommandItem>
         </CommandGroup>

@@ -5,7 +5,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput, Kbd } from "@prismshadow/
 export function InputGroupKbd() {
   return (
     <InputGroup className="max-w-sm">
-      <InputGroupInput placeholder="Search sessions…" />
+      <InputGroupInput placeholder="Search chats…" />
       <InputGroupAddon>
         <SearchIcon className="text-muted-foreground" />
       </InputGroupAddon>

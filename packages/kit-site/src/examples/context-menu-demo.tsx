@@ -73,7 +73,7 @@ export function ContextMenuDemo() {
         <ContextMenuGroup>
           <ContextMenuRadioGroup value={machines.buildBox.name}>
             <ContextMenuLabel>Machine</ContextMenuLabel>
-            <ContextMenuRadioItem value="local">This Mac</ContextMenuRadioItem>
+            <ContextMenuRadioItem value="local">This machine</ContextMenuRadioItem>
             <ContextMenuRadioItem value={machines.buildBox.name}>
               {machines.buildBox.name}
             </ContextMenuRadioItem>

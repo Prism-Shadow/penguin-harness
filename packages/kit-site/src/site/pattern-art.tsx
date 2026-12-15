@@ -356,7 +356,7 @@ function SurfacesHero() {
       <div className="bg-card flex min-h-56 w-full flex-col gap-3 rounded-lg border p-3 text-xs">
         <span className="text-muted-foreground flex items-center gap-1">
           <ArrowLeftIcon aria-hidden="true" className="size-3" />
-          {t("Sessions", "会话")}
+          {t("Chats", "对话")}
         </span>
         <span className="font-heading text-sm font-semibold">{d.title("migrate")}</span>
         <SessionPage />
@@ -428,7 +428,7 @@ function SessionList({
   return (
     <div className={cn("bg-card relative w-full overflow-hidden rounded-lg border text-xs", dim && "min-h-56")}>
       <div className="flex items-center justify-between border-b px-3 py-2">
-        <span className="font-medium">{t("Sessions", "会话")}</span>
+        <span className="font-medium">{t("Chats", "对话")}</span>
         <Button size="xs" variant="outline" tabIndex={-1}>
           <FilterIcon data-icon="inline-start" />
           {t("Filter", "筛选")}
@@ -485,7 +485,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
     return (
       <SessionList dim>
         <div className={cn(dialogSurface, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3 text-xs")}>
-          <span className="text-sm font-medium">{t("Filter sessions", "筛选会话")}</span>
+          <span className="text-sm font-medium">{t("Filter chats", "筛选对话")}</span>
           <FilterOptions />
           <span className="flex justify-end gap-1.5">
             <Button size="xs" variant="outline" tabIndex={-1}>
@@ -515,7 +515,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
               {t("Cancel", "取消")}
             </Button>
             <Button size="xs" variant="destructive" tabIndex={-1}>
-              {t("Delete session", "删除会话")}
+              {t("Delete chat", "删除对话")}
             </Button>
           </span>
         </div>
@@ -549,7 +549,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
       <SessionList dim="sheet" selected>
         <div className={cn(floating, "absolute inset-y-1.5 right-1.5 flex w-[55%] flex-col gap-2 rounded-xl p-3 shadow-lg")}>
           <span className="flex items-center justify-between text-sm font-medium">
-            {t("Edit session", "编辑会话")}
+            {t("Edit chat", "编辑对话")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
           </span>
           <Input className="h-7 text-xs" defaultValue={d.title("migrate")} tabIndex={-1} readOnly />
@@ -568,7 +568,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
     return (
       <SessionList dim>
         <div className={cn(dialogSurface, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3")}>
-          <span className="text-sm font-medium">{t("Edit session", "编辑会话")}</span>
+          <span className="text-sm font-medium">{t("Edit chat", "编辑对话")}</span>
           <Input className="h-7 text-xs" defaultValue={d.title("migrate")} tabIndex={-1} readOnly />
           <span className="flex justify-end gap-1.5">
             <Button size="xs" variant="outline" tabIndex={-1}>
@@ -713,7 +713,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
               // Over the scrim (a later sibling), from the first row's rule to the list's end.
               <div className={cn(dialogSurface, "relative z-10 col-start-1 row-start-1 mx-2 flex flex-col gap-2 rounded-xl p-3")}>
                 <span className="text-sm font-medium">{t("Success!", "成功！")}</span>
-                <span className="text-muted-foreground">{t("The session was archived successfully.", "会话已成功归档。")}</span>
+                <span className="text-muted-foreground">{t("The chat was archived successfully.", "对话已成功归档。")}</span>
                 <span className="mt-auto flex justify-end">
                   <Button size="xs" tabIndex={-1}>
                     {t("OK", "确定")}
@@ -791,7 +791,7 @@ function NotificationsHero() {
           <div className="relative">
             <Alert>
               <InfoIcon />
-              <AlertTitle className="font-normal">{t("Keys are stored on this machine only.", "密钥只保存在这台机器上。")}</AlertTitle>
+              <AlertTitle className="font-normal">{t("Keys are stored on this machine only.", "密钥只保存在本机上。")}</AlertTitle>
             </Alert>
             <Pin n={2} className="top-1/2 -left-12 -translate-y-1/2" />
           </div>

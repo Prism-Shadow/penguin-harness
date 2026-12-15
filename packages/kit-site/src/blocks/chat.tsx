@@ -69,6 +69,7 @@ import {
   TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
+  TraceTarget,
   TraceTitle,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
@@ -79,8 +80,8 @@ import type { BlockMeta } from "../site/blocks"
 
 export const meta: BlockMeta = {
   description: {
-    en: "Session screen with tool calls",
-    zh: "带工具调用的会话界面",
+    en: "Chat screen with tool calls",
+    zh: "带工具调用的对话界面",
   },
   category: "chat",
   featured: true,
@@ -108,8 +109,8 @@ function listed(list: DemoSession[], lang: Lang): Session[] {
 
 const copy = {
   en: {
-    newSession: "New session",
-    search: "Search sessions",
+    newSession: "New chat",
+    search: "Search chats",
     today: "Today",
     yesterday: "Yesterday",
     earlier: "Earlier",
@@ -136,8 +137,8 @@ const copy = {
       "I searched e2e/ and found two more fixed waits, in login.spec.ts and settings.spec.ts. Both now wait for the element they need instead of a set time, and the suite passes ten runs in a row.",
   },
   zh: {
-    newSession: "新建会话",
-    search: "搜索会话",
+    newSession: "新建对话",
+    search: "搜索对话",
     today: "今天",
     yesterday: "昨天",
     earlier: "更早",
@@ -192,6 +193,21 @@ function withCode(text: string) {
   )
 }
 
+/**
+ * A tool row's verb and what it acted on: "Ran `cmd`" is the title "Ran" and a code TraceTarget, so
+ * the row stays on one line and the command is what gives way (ruling DE). Other copy stays the title.
+ */
+function ToolTitle({ text }: { text: string }) {
+  const m = /^([^`]*?)\s*`([^`]+)`$/.exec(text)
+  if (!m) return <TraceTitle>{withCode(text)}</TraceTitle>
+  return (
+    <>
+      <TraceTitle>{m[1]}</TraceTitle>
+      <TraceTarget code>{m[2]}</TraceTarget>
+    </>
+  )
+}
+
 /** A command the agent ran, with its output folded under it. */
 function RanCommand({ title, output }: { title: string; output: string }) {
   return (
@@ -201,7 +217,7 @@ function RanCommand({ title, output }: { title: string; output: string }) {
           <TraceIcon>
             <TerminalIcon />
           </TraceIcon>
-          <TraceTitle>{withCode(title)}</TraceTitle>
+          <ToolTitle text={title} />
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
@@ -369,7 +385,7 @@ export default function ChatBlock() {
                           <TraceIcon>
                             <FileCodeIcon />
                           </TraceIcon>
-                          <TraceTitle>{withCode(t.read)}</TraceTitle>
+                          <ToolTitle text={t.read} />
                         </TraceLine>
                         <RanCommand title={t.ran} output={t.output} />
                       </Trace>

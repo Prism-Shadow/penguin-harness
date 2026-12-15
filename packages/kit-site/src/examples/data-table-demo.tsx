@@ -48,11 +48,11 @@ const row = (session: SessionData, title: string, machine: string): Session => (
 
 // The sessions with a cost so far: the ones the dashboard lists by tokens.
 const data: Session[] = [
-  row(sessions.fixFlaky, "Fix flaky e2e in session list", "This Mac"),
+  row(sessions.fixFlaky, "Fix flaky e2e in session list", "This machine"),
   row(sessions.migrate, "Migrate settings forms to Field", machines.buildBox.name),
   row(sessions.bumpBaseUi, "Bump Base UI to 1.6", machines.buildBox.name),
-  row(sessions.releaseNotes, "Draft release notes for 0.3", "This Mac"),
-  row(sessions.auditImporter, "Audit theme-pack importer", "This Mac"),
+  row(sessions.releaseNotes, "Draft release notes for 0.3", "This machine"),
+  row(sessions.auditImporter, "Audit theme-pack importer", "This machine"),
 ]
 
 const statusLabel: Record<Session["status"], string> = {
@@ -241,7 +241,7 @@ export function DataTableDemo() {
             ) : (
               <TableRow>
                 <TableCell colSpan={columnCount} className="h-24 text-center">
-                  No sessions match.
+                  No chats match.
                 </TableCell>
               </TableRow>
             )}

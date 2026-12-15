@@ -6,12 +6,12 @@ export function TooltipKeyboard() {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Button variant="outline" size="icon-sm" aria-label="New session" />}
+        render={<Button variant="outline" size="icon-sm" aria-label="New chat" />}
       >
         <SquarePenIcon />
       </TooltipTrigger>
       <TooltipContent>
-        New session <Kbd>⌘N</Kbd>
+        New chat <Kbd>⌘N</Kbd>
       </TooltipContent>
     </Tooltip>
   )

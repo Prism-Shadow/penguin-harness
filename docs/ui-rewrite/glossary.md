@@ -58,7 +58,7 @@ Status:
 | reasoning effort / thinking level | **思考等级** | setting name; the English label is “Thinking level” | 推理强度 / 推理努力 / 推理工作量 / 推理等级 (anywhere); 思考强度 / 思考级别 (anywhere) |  | approved (D3) |
 | MCP server | **MCP Server** | noun; keep English, capital S | MCP 服务器 (anywhere); MCP 服务 (anywhere) | The original is split between MCP 服务器 and MCP Server, so the English stays. | approved (D7) |
 | workbench | **工作台** | noun (PenguinHarness: a plugin-provided page inside a session) | — |  | approved (P1) |
-| machine | **机器** | noun (a host PenguinHarness runs on; 这台机器 / 这台 Mac) | 设备 for a machine |  | approved (P1) |
+| machine | **机器** | noun (a host PenguinHarness runs on); 本机 / This machine for the local machine (DC) | 设备 for a machine |  | approved (P1) |
 | dock | **Dock** | noun (the kit's Dock: the tabbed side or bottom panel); keep English, capital D | 停靠栏 (anywhere); 程序坞 (the macOS Dock) | No settled Chinese: the original never names the dock (右侧栏 / 下侧栏 / 面板) and 停靠栏 is rare. | approved (P1) |
 | tooltip | **工具提示** | noun (the hover or focus label on a control) | 悬浮提示 / 悬停提示 | Bare 提示 is a hint (see prompt), so say 工具提示 in full. | approved |
 | toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |

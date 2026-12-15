@@ -8,7 +8,7 @@ import { NavIcon } from "../site/nav-icon"
 
 const rows = [
   { icon: ShieldCheckIcon, label: "Approvals", state: "Hover", className: "bg-accent", pointer: true },
-  { icon: MessageCircleIcon, label: "Sessions", state: "Rest", className: "" },
+  { icon: MessageCircleIcon, label: "Chats", state: "Rest", className: "" },
   { icon: ServerIcon, label: "Machines", state: "Selected: fill + medium weight", className: "bg-accent font-medium" },
   { icon: CreditCardIcon, label: "Billing", state: "Disabled", className: "opacity-50", disabled: true },
 ]

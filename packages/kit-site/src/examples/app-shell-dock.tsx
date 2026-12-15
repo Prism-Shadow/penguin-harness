@@ -69,9 +69,9 @@ export default function AppShellDockDemo() {
               <SidebarGroup>
                 <SidebarMenu>
                   <SidebarMenuItem>
-                    <SidebarMenuButton tooltip="Sessions" isActive>
+                    <SidebarMenuButton tooltip="Chats" isActive>
                       <NavIcon icon={MessageCircleIcon} />
-                      <span>Sessions</span>
+                      <span>Chats</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>

@@ -23,7 +23,7 @@ const sessions = [
 export function TableDemo() {
   return (
     <Table>
-      <TableCaption>Recent sessions</TableCaption>
+      <TableCaption>Recent chats</TableCaption>
       <TableHeader>
         <TableRow>
           <TableHead>Session</TableHead>

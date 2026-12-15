@@ -74,7 +74,7 @@ const normal = {
       { value: "usage", label: "Usage", count: 0 },
     ],
     tabBody: "The agent edited 3 files and is waiting for you to approve a push.",
-    crumbs: ["Projects", "penguin-harness", "Sessions"],
+    crumbs: ["Projects", "penguin-harness", "Chats"],
     current: "Fix flaky e2e in session list",
     page: 5,
     pages: 15,
@@ -85,8 +85,8 @@ const normal = {
     sidebar: {
       workspace: "Penguin Labs",
       plan: "Team",
-      newSession: "New session",
-      sessionsLabel: "Sessions",
+      newSession: "New chat",
+      sessionsLabel: "Chats",
       sessions: [
         { title: "Migrate settings forms to Field", badge: 0 },
         { title: "Fix flaky e2e in session list", badge: 2 },
@@ -114,7 +114,7 @@ const normal = {
       { value: "usage", label: "用量", count: 0 },
     ],
     tabBody: "Agent 编辑了 3 个文件，正在等你批准一次推送。",
-    crumbs: ["项目", "penguin-harness", "会话"],
+    crumbs: ["项目", "penguin-harness", "对话"],
     current: "修复会话列表中不稳定的 e2e 测试",
     page: 5,
     pages: 15,
@@ -125,8 +125,8 @@ const normal = {
     sidebar: {
       workspace: "企鹅实验室",
       plan: "团队版",
-      newSession: "新建会话",
-      sessionsLabel: "会话",
+      newSession: "新建对话",
+      sessionsLabel: "对话",
       sessions: [
         { title: "把设置表单迁移到 Field", badge: 0 },
         { title: "修复会话列表中不稳定的 e2e 测试", badge: 2 },
@@ -169,7 +169,7 @@ const worst: Record<"en" | "zh", Copy> = {
     sidebar: {
       workspace: "Northwind Industries Holdings (EMEA, APAC and Americas)",
       plan: EMAIL,
-      newSession: "Start a new session on build-box-02 with Claude Opus 5.5",
+      newSession: "Start a new chat on build-box-02 with Claude Opus 5.5",
       sessionsLabel: "Sessions shared with you by people in Northwind Industries Holdings",
       sessions: [
         { title: `Refactor every settings form in packages/web on ${LONG_MACHINE}`, badge: 1234567 },
@@ -208,7 +208,7 @@ const worst: Record<"en" | "zh", Copy> = {
     sidebar: {
       workspace: "Northwind Industries Holdings（欧洲、亚太和美洲区）",
       plan: EMAIL,
-      newSession: "在 build-box-02 上用 Claude Opus 5.5 新建会话",
+      newSession: "在 build-box-02 上用 Claude Opus 5.5 新建对话",
       sessionsLabel: "Northwind Industries Holdings 的成员分享给你的会话",
       sessions: [
         { title: `在 ${LONG_MACHINE} 上重构 packages/web 的所有设置表单`, badge: 1234567 },

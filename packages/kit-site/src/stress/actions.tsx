@@ -23,7 +23,7 @@ const normal = {
     variants: "Variants",
     sizes: "Sizes",
     states: "States",
-    newSession: "New session",
+    newSession: "New chat",
     allow: "Allow once",
     deny: "Deny",
     stop: "Stop session",
@@ -58,7 +58,7 @@ const normal = {
     variants: "变体",
     sizes: "尺寸",
     states: "状态",
-    newSession: "新建会话",
+    newSession: "新建对话",
     allow: "仅本次允许",
     deny: "拒绝",
     stop: "停止会话",
@@ -95,7 +95,7 @@ type Copy = (typeof normal)["en"]
 const worst: Record<"en" | "zh", Copy> = {
   en: {
     ...normal.en,
-    newSession: "Start a new session on build-box-02 with Claude Opus 5.5",
+    newSession: "Start a new chat on build-box-02 with Claude Opus 5.5",
     allow: "Allow once and don’t ask again for the rest of this session",
     deny: "No",
     stop: "Stop all 1,234,567 queued tool calls",
@@ -130,7 +130,7 @@ const worst: Record<"en" | "zh", Copy> = {
   },
   zh: {
     ...normal.zh,
-    newSession: "在 build-box-02 上用 Claude Opus 5.5 新建会话",
+    newSession: "在 build-box-02 上用 Claude Opus 5.5 新建对话",
     allow: "仅本次允许，并在本会话剩余时间内不再询问",
     deny: "否",
     stop: "停止全部 1,234,567 个排队中的工具调用",

@@ -4,7 +4,7 @@ import { machines as demoMachines } from "../blocks/demo-data"
 
 // The three machines, one card each: wider together than the area, so it scrolls sideways.
 const machines = [
-  { name: "This Mac", detail: `Online · ${demoMachines.local.sessions} sessions` },
+  { name: "This machine", detail: `Online · ${demoMachines.local.sessions} sessions` },
   { name: demoMachines.buildBox.name, detail: `Online · ${demoMachines.buildBox.sessions} sessions` },
   { name: demoMachines.gpuRunner.name, detail: "Offline · last seen 2 days ago" },
 ]

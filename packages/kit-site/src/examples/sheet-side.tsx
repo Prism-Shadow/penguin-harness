@@ -49,7 +49,7 @@ export default function SheetSide() {
             className="data-[side=bottom]:max-h-[50vh] data-[side=top]:max-h-[50vh]"
           >
             <SheetHeader>
-              <SheetTitle>Sessions</SheetTitle>
+              <SheetTitle>Chats</SheetTitle>
             </SheetHeader>
             <SheetBody>
               {sessions.map((session) => (

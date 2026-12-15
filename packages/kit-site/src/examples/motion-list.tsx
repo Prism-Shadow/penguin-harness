@@ -41,7 +41,7 @@ export function MotionListDemo() {
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={add} data-motion-action="add">
           <PlusIcon />
-          New session
+          New chat
         </Button>
         <Button variant="outline" size="sm" onClick={bump} data-motion-action="bump">
           Move the last to top

@@ -8,7 +8,7 @@ export function RadioGroupDisabled() {
       <Field orientation="horizontal">
         <RadioGroupItem value="local" id="machine-local" />
         <FieldLabel htmlFor="machine-local" className="font-normal">
-          This Mac
+          This machine
         </FieldLabel>
       </Field>
       <Field orientation="horizontal">

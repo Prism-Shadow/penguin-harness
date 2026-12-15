@@ -45,7 +45,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 
 | Moment | en | zh |
 |---|---|---|
-| Menu item | New session ⌥⌘N | 新建会话 ⌥⌘N |
+| Menu item | New chat ⌥⌘N | 新建对话 ⌥⌘N |
 | Tooltip | Toggle sidebar ⌘B | 切换侧边栏 ⌘B |
 | Next approval | 1 waiting for approval J | 1 项待审批 J |
 | Stop | Stop the run · Esc | 停止运行 · Esc |

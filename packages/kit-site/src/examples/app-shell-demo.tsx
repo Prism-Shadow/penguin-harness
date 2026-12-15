@@ -95,16 +95,16 @@ export default function AppShellDemo() {
             <SidebarHeader>
               <Button className="justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
                 <NavIcon icon={PlusIcon} />
-                <span className="group-data-[collapsible=icon]:hidden">New session</span>
+                <span className="group-data-[collapsible=icon]:hidden">New chat</span>
               </Button>
             </SidebarHeader>
             <SidebarContent>
               <SidebarGroup>
                 <SidebarMenu>
                   <SidebarMenuItem>
-                    <SidebarMenuButton tooltip="Sessions" isActive>
+                    <SidebarMenuButton tooltip="Chats" isActive>
                       <NavIcon icon={MessageCircleIcon} />
-                      <span>Sessions</span>
+                      <span>Chats</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
@@ -153,7 +153,7 @@ export default function AppShellDemo() {
               <Breadcrumb>
                 <BreadcrumbList>
                   <BreadcrumbItem>
-                    <BreadcrumbLink href="#">Sessions</BreadcrumbLink>
+                    <BreadcrumbLink href="#">Chats</BreadcrumbLink>
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem>

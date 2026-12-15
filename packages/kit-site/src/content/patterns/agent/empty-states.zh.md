@@ -22,7 +22,7 @@
 
 | 为什么是空的 | 标题 | 操作 |
 |---|---|---|
-| 还没有创建过（首次使用） | 还没有 `{things}` | 创建第一个：新建会话、连接机器 |
+| 还没有创建过（首次使用） | 还没有 `{things}` | 创建第一个：新建对话、连接机器 |
 | 搜索或筛选没有匹配 | 没有 `{things}` 匹配「`{query}`」（有筛选条件时一并写明） | 清除搜索，或清除筛选 |
 | 全部处理完了 | 没有需要你处理的事；没有未读消息 | 无 |
 | 用户没有权限 | 你没有 `{thing}` 的访问权限 | 有途径时提供「申请访问」 |
@@ -43,11 +43,11 @@
 
 | 场景 | en | zh |
 |---|---|---|
-| 首次使用 | No sessions yet · New session | 还没有会话 · 新建会话 |
+| 首次使用 | No chats yet · New chat | 还没有对话 · 新建对话 |
 | 首次使用 | No apps yet · Build an app | 还没有应用 · 构建应用 |
-| 无结果 | No sessions match “`{query}`” · Clear search | 没有会话匹配「`{query}`」 · 清除搜索 |
-| 有筛选时无结果 | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
-| 筛选后为空 | No archived sessions · Show all sessions | 没有已归档的会话 · 显示全部会话 |
+| 无结果 | No chats match “`{query}`” · Clear search | 没有对话匹配「`{query}`」 · 清除搜索 |
+| 有筛选时无结果 | No chats match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有对话匹配「`{query}`」 · 清除筛选 |
+| 筛选后为空 | No archived chats · Show all chats | 没有已归档的对话 · 显示全部对话 |
 | 全部完成 | Nothing is waiting for you | 没有需要你处理的事 |
 | 没有权限 | You don’t have access to this project · Ask for access | 你没有这个 Project 的访问权限 · 申请访问 |
 

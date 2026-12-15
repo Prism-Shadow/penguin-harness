@@ -5,7 +5,7 @@ export function InputButtonGroup() {
     <Field>
       <FieldLabel htmlFor="input-button-group">Search</FieldLabel>
       <ButtonGroup>
-        <Input id="input-button-group" placeholder="Search sessions…" />
+        <Input id="input-button-group" placeholder="Search chats…" />
         <Button variant="outline">Search</Button>
       </ButtonGroup>
     </Field>

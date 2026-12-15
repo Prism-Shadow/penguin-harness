@@ -5,6 +5,8 @@ import {
   CircleCheckIcon,
   CirclePauseIcon,
   ClockIcon,
+  FileDiffIcon,
+  FilePenIcon,
   FilterIcon,
   FolderGitIcon,
   LayoutGridIcon,
@@ -32,6 +34,14 @@ import {
   Bubble as KitBubble,
   BubbleContent,
   Button,
+  Changes,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesStat,
+  ChangesTitle,
   ClampedText,
   ClampedTextContent,
   ClampedTextTrigger,
@@ -276,7 +286,7 @@ function FormsHero() {
         <Field>
           <FieldLabel>{t("API key", "API 密钥")}</FieldLabel>
           <Pinned n={1} depth={1}>
-            <FieldDescription className="break-keep">{t("Starts with ", "以 ")}<code className="font-mono">sk-or-</code>{t(". Stored on this machine only.", " 开头，只保存在这台机器上。")}</FieldDescription>
+            <FieldDescription className="break-keep">{t("Starts with ", "以 ")}<code className="font-mono">sk-or-</code>{t(". Stored on this machine only.", " 开头，只保存在本机上。")}</FieldDescription>
           </Pinned>
           <Input aria-invalid defaultValue="or-v1-8f2c" tabIndex={-1} readOnly lang="en" />
           <Pinned n={2} depth={1}>
@@ -406,7 +416,7 @@ function SessionsSearch({ query }: { query: string }) {
   const t = useT()
   return (
     <div className="border-b p-2">
-      <SearchInput defaultValue={query} aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 text-xs" />
+      <SearchInput defaultValue={query} aria-label={t("Search chats", "搜索对话")} tabIndex={-1} readOnly className="h-7 text-xs" />
     </div>
   )
 }
@@ -422,16 +432,16 @@ function EmptyHero() {
           label: t("First use", "首次使用"),
           caption: t("The action that creates the first one.", "给出创建第一项的操作。"),
           node: (
-            <Panel title={t("Sessions", "会话")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
+            <Panel title={t("Chats", "对话")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
               {/* The body fills the card and centres the empty state, as "All done" does. */}
               <EmptyBlock
                 className="flex-1"
                 icon={<MessageSquarePlusIcon />}
-                title={t("No sessions yet", "还没有会话")}
+                title={t("No chats yet", "还没有对话")}
                 action={
                   <Button size="sm" tabIndex={-1}>
                     <PlusIcon data-icon="inline-start" />
-                    {t("New session", "新建会话")}
+                    {t("New chat", "新建对话")}
                   </Button>
                 }
               />
@@ -443,12 +453,12 @@ function EmptyHero() {
           label: t("No results", "无结果"),
           caption: t("What was searched, and a way back.", "说明搜了什么，并给出退路。"),
           node: (
-            <Panel title={t("Sessions", "会话")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
+            <Panel title={t("Chats", "对话")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
               <SessionsSearch query="deploy" />
               <EmptyBlock
                 className="flex-1"
                 icon={<SearchXIcon />}
-                title={t("No sessions match “deploy”", "没有会话匹配「deploy」")}
+                title={t("No chats match “deploy”", "没有对话匹配「deploy」")}
                 action={
                   <Button size="sm" variant="outline" tabIndex={-1}>
                     {t("Clear search", "清除搜索")}
@@ -515,11 +525,11 @@ const emptyArt: Record<string, () => React.ReactNode> = {
   "empty-no-results-named": function EmptyNoResultsNamed() {
     const t = useT()
     return (
-      <Panel title={t("Sessions", "会话")}>
+      <Panel title={t("Chats", "对话")}>
         <SessionsSearch query="deploy" />
         <EmptyBlock
           icon={<SearchXIcon />}
-          title={t("No sessions match “deploy”", "没有会话匹配「deploy」")}
+          title={t("No chats match “deploy”", "没有对话匹配「deploy」")}
           action={
             <Button size="sm" variant="outline" tabIndex={-1}>
               {t("Clear search", "清除搜索")}
@@ -532,7 +542,7 @@ const emptyArt: Record<string, () => React.ReactNode> = {
   "empty-no-data": function EmptyNoData() {
     const t = useT()
     return (
-      <Panel title={t("Sessions", "会话")}>
+      <Panel title={t("Chats", "对话")}>
         <SessionsSearch query="deploy" />
         <EmptyBlock icon={<SearchXIcon />} title={t("No data", "暂无数据")} />
       </Panel>
@@ -542,7 +552,7 @@ const emptyArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel
-        title={t("Sessions", "会话")}
+        title={t("Chats", "对话")}
         action={
           <Button size="xs" variant="outline" tabIndex={-1}>
             <FilterIcon data-icon="inline-start" />
@@ -552,10 +562,10 @@ const emptyArt: Record<string, () => React.ReactNode> = {
       >
         <EmptyBlock
           icon={<ArchiveIcon />}
-          title={t("No archived sessions", "没有已归档的会话")}
+          title={t("No archived chats", "没有已归档的对话")}
           action={
             <Button size="sm" variant="outline" tabIndex={-1}>
-              {t("Show all sessions", "显示全部会话")}
+              {t("Show all chats", "显示全部对话")}
             </Button>
           }
         />
@@ -569,10 +579,10 @@ const emptyArt: Record<string, () => React.ReactNode> = {
         <EmptyBlock
           className="py-10"
           icon={<ArchiveIcon />}
-          title={t("No archived sessions", "没有已归档的会话")}
+          title={t("No archived chats", "没有已归档的对话")}
           action={
             <Button size="sm" variant="outline" tabIndex={-1}>
-              {t("Show all sessions", "显示全部会话")}
+              {t("Show all chats", "显示全部对话")}
             </Button>
           }
         />
@@ -644,7 +654,7 @@ function LoadingHero() {
           label: t("Under 1 s", "1 秒内"),
           caption: t("Nothing: the content arrives before a spinner would register.", "什么都不显示：内容在 Spinner 出现前就到了。"),
           node: (
-            <Panel title={t("Sessions", "会话")}>
+            <Panel title={t("Chats", "对话")}>
               <SessionRows />
             </Panel>
           ),
@@ -654,7 +664,7 @@ function LoadingHero() {
           label: t("1–3 s", "1–3 秒"),
           caption: t("A skeleton in the shape of what is coming.", "按即将出现的内容画出骨架屏。"),
           node: (
-            <Panel title={t("Sessions", "会话")}>
+            <Panel title={t("Chats", "对话")}>
               <SkeletonRows />
             </Panel>
           ),
@@ -708,7 +718,7 @@ const loadingArt: Record<string, () => React.ReactNode> = {
   "loading-skeleton": function LoadingSkeleton() {
     const t = useT()
     return (
-      <Panel title={t("Sessions", "会话")}>
+      <Panel title={t("Chats", "对话")}>
         <SkeletonRows />
       </Panel>
     )
@@ -716,7 +726,7 @@ const loadingArt: Record<string, () => React.ReactNode> = {
   "loading-page-spinner": function LoadingPageSpinner() {
     const t = useT()
     return (
-      <Panel title={t("Sessions", "会话")} bodyClassName="flex h-16 items-center justify-center">
+      <Panel title={t("Chats", "对话")} bodyClassName="flex h-16 items-center justify-center">
         <Spinner className="text-muted-foreground size-5" />
       </Panel>
     )
@@ -884,11 +894,11 @@ function MachinesPartial() {
             {/* The machine name never splits at its hyphens. */}
             {d.lang === "zh" ? (
               <>
-                无法加载 <span className="whitespace-nowrap">{box}</span> 上的会话。
+                无法加载 <span className="whitespace-nowrap">{box}</span> 上的对话。
               </>
             ) : (
               <>
-                Couldn’t load the sessions on <span className="whitespace-nowrap">{box}</span>.
+                Couldn’t load the chats on <span className="whitespace-nowrap">{box}</span>.
               </>
             )}
           </AlertTitle>
@@ -1002,7 +1012,7 @@ function DisabledHero() {
     <PinFrame>
       <div className="bg-card ring-foreground/10 flex flex-col gap-4 rounded-xl p-4 ring-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="font-heading text-base font-medium">{t("Session", "会话")}</span>
+          <span className="font-heading text-base font-medium">{t("Chat", "对话")}</span>
           <Status status="running" />
         </span>
         <Field>
@@ -1098,7 +1108,7 @@ function ListBehind({ minus, tall }: { minus?: boolean; tall?: boolean }) {
   const t = useT()
   const d = useDemo()
   return (
-    <Panel title={t("Sessions", "会话")} className={tall ? "min-h-72" : "min-h-52"}>
+    <Panel title={t("Chats", "对话")} className={tall ? "min-h-72" : "min-h-52"}>
       {(minus ? finished.slice(1) : finished).map((id) => (
         <Row key={id}>{d.title(id)}</Row>
       ))}
@@ -1146,7 +1156,7 @@ function DeleteSessionScene({ vague }: { vague?: boolean }) {
                 {t("Cancel", "取消")}
               </Button>
               <Button size="xs" variant="destructive" tabIndex={-1}>
-                {t("Delete session", "删除会话")}
+                {t("Delete chat", "删除对话")}
               </Button>
             </span>
           </AlertCard>
@@ -1172,7 +1182,7 @@ function TypeToConfirm({ small }: { small?: boolean }) {
           body={
             small
               ? undefined
-              : t(`Its ${count} sessions, their messages and every checkpoint will be deleted.`, `其中的 ${count} 个会话、它们的消息和所有检查点都会被删除。`)
+              : t(`Its ${count} chats, their messages and every checkpoint will be deleted.`, `其中的 ${count} 个对话、它们的消息和所有检查点都会被删除。`)
           }
         >
           <Field className="gap-1.5">
@@ -1280,7 +1290,7 @@ function StatusHero() {
     <PinFrame>
       <div className="bg-card ring-foreground/10 rounded-xl text-xs ring-1">
         <div className="relative flex min-h-10 items-center justify-between gap-2 border-b px-3 py-2">
-          <span className="text-sm font-medium">{t("Sessions", "会话")}</span>
+          <span className="text-sm font-medium">{t("Chats", "对话")}</span>
           <Status status="pending" className="shrink-0">{t("1 waiting for approval", "1 项待审批")}</Status>
           <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" />
         </div>
@@ -1304,7 +1314,7 @@ const statusArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     const dots = useDotStates()
     return (
-      <Panel title={t("Sessions", "会话")}>
+      <Panel title={t("Chats", "对话")}>
         {dots.map((m) => (
           <Row key={m.name} wrap end={<Status status={m.status} className="shrink-0">{m.word}</Status>}>
             {m.name}
@@ -1318,7 +1328,7 @@ const statusArt: Record<string, () => React.ReactNode> = {
     const dots = useDotStates()
     const dot = { running: "bg-muted-foreground", pending: "bg-warning", error: "bg-destructive", success: "bg-success" } as const
     return (
-      <Panel title={t("Sessions", "会话")}>
+      <Panel title={t("Chats", "对话")}>
         {dots.map((m) => (
           <Row key={m.name} end={<span className={cn("size-2 shrink-0 rounded-full", dot[m.status])} />}>
             {m.name}
@@ -1331,7 +1341,7 @@ const statusArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     const runs = useRuns()
     return (
-      <Panel title={t("Sessions", "会话")}>
+      <Panel title={t("Chats", "对话")}>
         {runs.map((r) => (
           <Row key={r.name} wrap end={<Status status={r.status} className="shrink-0">{r.word}</Status>}>
             {r.name}
@@ -1344,7 +1354,7 @@ const statusArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     const runs = useRuns()
     return (
-      <Panel title={t("Sessions", "会话")}>
+      <Panel title={t("Chats", "对话")}>
         {runs.map((r) => (
           <Row key={r.name} wrap end={<Badge variant={toneBadge[r.status]}>{r.word}</Badge>}>
             <span className={cn("font-medium", toneText[r.status])}>{r.name}</span>
@@ -1478,7 +1488,7 @@ function FilterBar({
   return (
     <div className="flex flex-col gap-2 border-b p-2.5">
       <div className="relative">
-        <SearchInput defaultValue={query ?? q} aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 text-xs" />
+        <SearchInput defaultValue={query ?? q} aria-label={t("Search chats", "搜索对话")} tabIndex={-1} readOnly className="h-7 text-xs" />
         {pins ? <Pin n={1} className="top-1/2 -left-10.5 -translate-y-1/2" /> : null}
       </div>
       {chips ? (
@@ -1490,7 +1500,7 @@ function FilterBar({
       ) : null}
       {count ? (
         <span className="text-muted-foreground relative flex items-center justify-between gap-2 text-xs">
-          {t(`${found} of ${sessionList.length} sessions`, `${sessionList.length} 个会话中的 ${found} 个`)}
+          {t(`${found} of ${sessionList.length} chats`, `${sessionList.length} 个对话中的 ${found} 个`)}
           {chips ? (
             <Button size="xs" variant="ghost" tabIndex={-1} className="h-5 px-1.5">
               {t("Clear all", "全部清除")}
@@ -1515,7 +1525,7 @@ function SearchHero() {
         </div>
       </div>
       {/* The pins stand outside the card, so they are not clipped by it. */}
-      <span className="sr-only">{t("Sessions filtered by “flaky”", "按「不稳定」筛选的会话")}</span>
+      <span className="sr-only">{t("Chats filtered by “flaky”", "按「不稳定」筛选的对话")}</span>
     </PinFrame>
   )
 }
@@ -1536,14 +1546,14 @@ const searchArt: Record<string, () => React.ReactNode> = {
       <Panel>
         <div className="flex flex-col gap-2 border-b p-2.5">
           <div className="flex items-center gap-2">
-            <SearchInput defaultValue={q} aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 flex-1 text-xs" />
+            <SearchInput defaultValue={q} aria-label={t("Search chats", "搜索对话")} tabIndex={-1} readOnly className="h-7 flex-1 text-xs" />
             <Button size="xs" variant="outline" tabIndex={-1} className="relative">
               <FilterIcon data-icon="inline-start" />
               {t("Filter", "筛选")}
               <span className="bg-foreground absolute -top-1 -right-1 size-2 rounded-full" />
             </Button>
           </div>
-          <span className="text-muted-foreground text-xs">{t(`${matchIds.length} of ${sessionList.length} sessions`, `${sessionList.length} 个会话中的 ${matchIds.length} 个`)}</span>
+          <span className="text-muted-foreground text-xs">{t(`${matchIds.length} of ${sessionList.length} chats`, `${sessionList.length} 个对话中的 ${matchIds.length} 个`)}</span>
         </div>
         <Results />
       </Panel>
@@ -1557,7 +1567,7 @@ const searchArt: Record<string, () => React.ReactNode> = {
         <EmptyBlock
           className="py-4"
           icon={<SearchXIcon />}
-          title={t("No sessions match “deploy” with these filters", "在当前筛选条件下，没有会话匹配「deploy」")}
+          title={t("No chats match “deploy” with these filters", "在当前筛选条件下，没有对话匹配「deploy」")}
           action={
             <Button size="sm" variant="outline" tabIndex={-1}>
               {t("Clear filters", "清除筛选")}
@@ -1602,7 +1612,7 @@ function KeyboardHero() {
         <Pinned n={1} at="top">
           <StaticMenu
             items={[
-              { label: t("New session", "新建会话"), keys: ["⌥", "⌘", "N"] },
+              { label: t("New chat", "新建对话"), keys: ["⌥", "⌘", "N"] },
               { label: t("Search", "搜索"), keys: ["⌥", "⌘", "S"] },
               { label: t("Archive", "归档") },
               { label: t("Rename", "重命名") },
@@ -1852,27 +1862,36 @@ function ComposerChips({ all }: { all: boolean }) {
 /** The files demo-data's Windows-installer session changed: three long paths in one folder. */
 const changed = sessions.windowsInstaller.files!
 
+/**
+ * The kit's Changes card, as every files list on the site draws it. The Do cuts each path with
+ * ChangesPath (the kit's one path rule); the Don't keeps the same row and cuts the path at its end.
+ */
 function FileList({ middle }: { middle: boolean }) {
   const t = useT()
   return (
-    <Panel title={t(`${changed.length} files changed`, `改动了 ${changed.length} 个文件`)}>
-      {changed.map(({ path: p, added, removed }) => (
-        <div key={p} className="flex min-h-8 items-center gap-2 border-b px-3 py-1.5 last:border-b-0">
-          {middle ? (
-            <Truncate position="middle" className="font-mono text-[0.8125rem]" lang="en">
-              {p}
-            </Truncate>
-          ) : (
-            <span className="min-w-0 truncate font-mono text-[0.8125rem]" lang="en">
-              {p}
-            </span>
-          )}
-          <span className="ml-auto shrink-0 font-mono text-[0.8125rem] tabular-nums">
-            <span className="text-success">+{added}</span> <span className="text-destructive">−{removed}</span>
-          </span>
-        </div>
-      ))}
-    </Panel>
+    <Changes className="w-full">
+      <ChangesHeader>
+        <FileDiffIcon />
+        <ChangesTitle>{t(`${changed.length} files changed`, `改动了 ${changed.length} 个文件`)}</ChangesTitle>
+      </ChangesHeader>
+      <ChangesList>
+        {changed.map(({ path: p, added, removed }) => (
+          <ChangesItem key={p}>
+            <ChangesItemIcon>
+              <FilePenIcon />
+            </ChangesItemIcon>
+            {middle ? (
+              <ChangesPath path={p} lang="en" />
+            ) : (
+              <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]" lang="en">
+                {p}
+              </span>
+            )}
+            <ChangesStat additions={added} deletions={removed} />
+          </ChangesItem>
+        ))}
+      </ChangesList>
+    </Changes>
   )
 }
 
@@ -1936,15 +1955,13 @@ function LongHero() {
           <Pin n={2} className="top-0 -left-12" />
         </div>
         <div className="relative flex flex-col">
-          {/* As the file list: the path takes the row's width up to the counts, and is cut only by it. */}
+          {/* The Changes row's path and counts (ChangesPath, ChangesStat), without the file icon: at 390 the
+              hero card has room for '…/program-directory.nsh' only without it. The path takes the row's
+              width up to the counts, and is cut only by it. */}
           {heroFiles.map(({ path: p, added, removed }) => (
             <span key={p} className="flex min-h-6 items-center gap-2">
-              <Truncate position="middle" className="font-mono text-[0.8125rem]" lang="en">
-                {p}
-              </Truncate>
-              <span className="ml-auto shrink-0 font-mono text-[0.8125rem] tabular-nums">
-                <span className="text-success">+{added}</span> <span className="text-destructive">−{removed}</span>
-              </span>
+              <ChangesPath path={p} lang="en" />
+              <ChangesStat additions={added} deletions={removed} />
             </span>
           ))}
           <Pin n={3} className="top-0.5 -left-12" />

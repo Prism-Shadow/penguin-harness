@@ -1,6 +1,6 @@
 import { GlideHighlight } from "@prismshadow/penguin-kit"
 
-const links = ["Overview", "Sessions", "Agents", "Machines", "Settings"]
+const links = ["Overview", "Chats", "Agents", "Machines", "Settings"]
 
 export default function GlideHighlightNav() {
   return (

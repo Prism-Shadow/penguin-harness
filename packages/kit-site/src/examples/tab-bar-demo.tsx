@@ -10,7 +10,7 @@ import { agentMonthSpend, models, usd, waitingSessions } from "../blocks/demo-da
 const items = [
   {
     value: "sessions",
-    label: "Sessions",
+    label: "Chats",
     icon: MessageSquareIcon,
     // The sessions waiting for an approval.
     badge: waitingSessions.length,
@@ -38,7 +38,7 @@ const items = [
     icon: ServerIcon,
     badge: 0,
     rows: [
-      { title: "This Mac", meta: "Online" },
+      { title: "This machine", meta: "Online" },
       { title: "build-box-02", meta: "Online" },
       { title: "gpu-runner", meta: "Offline" },
     ],
