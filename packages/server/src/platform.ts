@@ -1,15 +1,8 @@
 import { PlatformHttpPolicy } from "./http/platform-policy.js";
 import { StorageModule } from "./storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
-import {
-  DataRootModule,
-  ScopeNodes,
-  ScopeRegistry,
-  ServerIdentity,
-  type ScopeProvider,
-} from "@prismshadow/penguin-library-scope";
-import { projectDir, projectRunDir } from "@prismshadow/penguin-core";
-import { Bind, Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
+import { DataRootModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
+import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -359,7 +352,6 @@ export class Startup {
     Config,
     Db,
     ServerIdentity,
-    ScopeRegistry,
     ScopeNodes,
     Channels,
     Proxy,
@@ -394,33 +386,9 @@ export class RuntimeModule {}
 })
 export class IdentityModule {}
 
-/** Contributes the `project` scope dimension's physical layout to ScopeModule.providers. */
-@Component({
-  contributes: {
-    "ScopeModule.providers": [{ id: "project.scope", kind: "project" }],
-  },
-})
-export class ProjectScopeProvider {
-  @Use() private readonly paths!: Paths;
-  @Bind("project.scope") provider!: ScopeProvider;
-
-  setup() {
-    const root = this.paths.root;
-    this.provider = {
-      kind: "project",
-      resolveLayout: (container) => ({
-        dir: projectDir(root, container.id),
-        runDir: projectRunDir(root, container.id),
-      }),
-    };
-  }
-}
-
-/** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 @Module({
   children: [
     ProjectsRepo,
-    ProjectScopeProvider,
     ModelPromotionsRepo,
     ModelOffPeakRepo,
     ModelProviderAuthTokensRepo,
