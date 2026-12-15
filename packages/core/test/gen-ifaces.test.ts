@@ -37,6 +37,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { satisfies } from "../src/kernel/sig.js";
 
 const BIN = fileURLToPath(new URL("../bin/gen-ifaces.mjs", import.meta.url));
 const SOURCE = path.join("src", "index.ts");
@@ -667,5 +668,233 @@ export default { modules: [ParityComp] } satisfies Plugin;
       expect(fs.existsSync(path.join(dir, "--check"))).toBe(false);
     },
     SPAWN_BUDGET,
+  );
+});
+describe("external plugin declaration builds without workspace source", () => {
+  const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+  const KIT_SCRIPT = path.join(REPO_ROOT, "scripts/penguin-kit.mjs");
+  const DIST_CLI = fileURLToPath(new URL("../dist/penguin-kit/cli.js", import.meta.url));
+  const CORE_PKG_DIR = path.resolve(import.meta.dirname, "..");
+  const TSC_BIN = path.join(REPO_ROOT, "node_modules/typescript/bin/tsc");
+
+  it(
+    "resolves published .d.ts interface re-exports via generated ifaces.json and rejects unmarked, missing-table, and forged-alias inputs",
+    () => {
+      const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-ext-")));
+      dirs.push(root);
+      const writeTree = (base: string, files: Record<string, string>) => {
+        for (const [rel, text] of Object.entries(files)) {
+          const full = path.join(base, rel);
+          fs.mkdirSync(path.dirname(full), { recursive: true });
+          fs.writeFileSync(full, text);
+        }
+      };
+      const linkCore = (nm: string) => {
+        const dest = path.join(nm, "@prismshadow/penguin-core");
+        fs.mkdirSync(dest, { recursive: true });
+        fs.copyFileSync(path.join(CORE_PKG_DIR, "package.json"), path.join(dest, "package.json"));
+        fs.symlinkSync(path.join(CORE_PKG_DIR, "dist"), path.join(dest, "dist"));
+        fs.symlinkSync(path.join(CORE_PKG_DIR, "bin"), path.join(dest, "bin"));
+      };
+
+      // Build a minimal re-exporting host package into real .d.ts + dist/ifaces.json, then delete .ts sources.
+      const buildDir = path.join(root, "build");
+      writeTree(buildDir, {
+        "owner/package.json": JSON.stringify({ name: "@example/owner", type: "module" }),
+        "owner/src/index.ts": `import { Interface } from "@prismshadow/penguin-core/kernel";
+export interface Row { id: string }
+@Interface()
+export abstract class Store {
+  abstract get(id: string): Row | null;
+}
+`,
+        "host/package.json": JSON.stringify({
+          name: "@example/host",
+          type: "module",
+          exports: {
+            "./plugin": { types: "./dist/host/src/index.d.ts", import: "./dist/host/src/index.js" },
+            "./ifaces.json": "./dist/ifaces.json",
+          },
+        }),
+        "host/tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            target: "ES2022",
+            module: "NodeNext",
+            moduleResolution: "NodeNext",
+            strict: true,
+            declaration: true,
+            outDir: "./dist",
+            rootDir: "..",
+            skipLibCheck: true,
+          },
+          include: ["src", "../owner/src"],
+        }),
+        "host/src/index.ts": `import { Component } from "@prismshadow/penguin-core/kernel";
+export type { Row, Store } from "../../owner/src/index.js";
+export abstract class Unmarked { abstract ping(): void; }
+@Component()
+export class Concrete { run(): void {} }
+`,
+      });
+      linkCore(path.join(buildDir, "node_modules"));
+      const hostDir = path.join(buildDir, "host");
+      const tscHost = spawnSync(process.execPath, [TSC_BIN, "-p", "tsconfig.json"], {
+        cwd: hostDir,
+        encoding: "utf8",
+      });
+      expect(tscHost.status, tscHost.stdout + tscHost.stderr).toBe(0);
+      const genHost = spawnSync(
+        process.execPath,
+        [KIT_SCRIPT, "build", "--project", "tsconfig.json", "--out", "dist/ifaces.json"],
+        { cwd: hostDir, encoding: "utf8" },
+      );
+      expect(genHost.status, genHost.stderr).toBe(0);
+      const hostTableText = fs.readFileSync(path.join(hostDir, "dist/ifaces.json"), "utf8");
+      const hostTable = JSON.parse(hostTableText);
+      expect(hostTable.aliases).toEqual({ "@example/host#Store": "@example/owner#Store" });
+
+      // Stage published-only consumer (ESM + .d.ts + dist/ifaces.json; zero .ts sources in node_modules).
+      const consumer = path.join(root, "consumer");
+      writeTree(consumer, {
+        "package.json": JSON.stringify({ name: "@example/ext", type: "module" }),
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            target: "ES2022",
+            module: "NodeNext",
+            moduleResolution: "NodeNext",
+            strict: true,
+            noEmit: true,
+            skipLibCheck: true,
+          },
+          include: ["src"],
+        }),
+        "src/index.ts": `import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { Plugin } from "@prismshadow/penguin-core/plugin";
+import type { Row, Store } from "@example/host/plugin";
+
+@Component()
+export class MyStore implements Store {
+  @Use() private readonly backing!: Store;
+  get(id: string): Row | null { return this.backing.get(id); }
+}
+export default { replaces: [MyStore] } satisfies Plugin;
+`,
+      });
+      linkCore(path.join(consumer, "node_modules"));
+      const pubHost = path.join(consumer, "node_modules/@example/host");
+      fs.mkdirSync(pubHost, { recursive: true });
+      fs.copyFileSync(path.join(hostDir, "package.json"), path.join(pubHost, "package.json"));
+      fs.cpSync(path.join(hostDir, "dist"), path.join(pubHost, "dist"), { recursive: true });
+      fs.rmSync(buildDir, { recursive: true, force: true });
+
+      const tscConsumer = spawnSync(
+        process.execPath,
+        [TSC_BIN, "--noEmit", "-p", "tsconfig.json"],
+        {
+          cwd: consumer,
+          encoding: "utf8",
+        },
+      );
+      expect(tscConsumer.status, tscConsumer.stdout + tscConsumer.stderr).toBe(0);
+
+      const runKit = spawnSync(
+        process.execPath,
+        [KIT_SCRIPT, "build", "--project", "tsconfig.json", "--out", "ifaces.json"],
+        { cwd: consumer, encoding: "utf8" },
+      );
+      expect(runKit.status, runKit.stderr).toBe(0);
+      const runDist = spawnSync(
+        process.execPath,
+        [DIST_CLI, "build", "--project", "tsconfig.json", "--out", "ifaces-dist.json"],
+        { cwd: consumer, encoding: "utf8" },
+      );
+      expect(runDist.status, runDist.stderr).toBe(0);
+      const outText = fs.readFileSync(path.join(consumer, "ifaces.json"), "utf8");
+      expect(fs.readFileSync(path.join(consumer, "ifaces-dist.json"), "utf8")).toBe(outText);
+
+      const emitted = JSON.parse(outText);
+      expect(emitted.plugin).toEqual({ modules: [], replaces: ["MyStore"] });
+      expect(emitted.modules.MyStore).toEqual({
+        name: "MyStore",
+        kind: "component",
+        requires: { backing: { iface: "@example/owner#Store" } },
+        provides: {
+          MyStore: "@example/ext#MyStore",
+          Store: "@example/owner#Store",
+        },
+        contributes: {},
+        children: [],
+      });
+      expect(emitted.ifaces["@example/owner#Store"]).toEqual(
+        hostTable.ifaces["@example/owner#Store"],
+      );
+      expect(emitted.types["@example/owner#Row"]).toEqual({ id: "string" });
+      expect(
+        satisfies(
+          emitted.ifaces["@example/ext#MyStore"],
+          hostTable.ifaces["@example/owner#Store"],
+          emitted,
+        ),
+      ).toEqual([]);
+
+      // Negative control 1: unmarked class & concrete @Component class are rejected.
+      const badFile = path.join(consumer, "src/bad.ts");
+      fs.writeFileSync(
+        badFile,
+        `import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { Concrete, Unmarked } from "@example/host/plugin";
+@Component()
+export class Bad implements Concrete {
+  @Use() private readonly u!: Unmarked;
+  run() {}
+}
+`,
+      );
+      const badClass = spawnSync(
+        process.execPath,
+        [DIST_CLI, "build", "--project", "tsconfig.json", "--out", "bad.json"],
+        { cwd: consumer, encoding: "utf8" },
+      );
+      expect(badClass.status).toBe(1);
+      expect(badClass.stderr).toContain("implements 'Concrete', which is not an interface class");
+      expect(badClass.stderr).toContain("got 'Unmarked'");
+      expect(fs.existsSync(path.join(consumer, "bad.json"))).toBe(false);
+      fs.rmSync(badFile, { force: true });
+
+      // Negative control 2: forged / invalid aliases (cross-name, dangling target, cyclic) are rejected.
+      const pubIfaces = path.join(pubHost, "dist/ifaces.json");
+      const forgedAliases: Array<Record<string, string>> = [
+        { "@example/host#Unmarked": "@example/owner#Store" },
+        { "@example/host#Store": "@example/ghost#Store" },
+        {
+          "@example/host#Store": "@example/owner#Store",
+          "@example/owner#Store": "@example/host#Store",
+        },
+      ];
+      for (const aliases of forgedAliases) {
+        fs.writeFileSync(pubIfaces, JSON.stringify({ ...hostTable, aliases }));
+        const forgedRun = spawnSync(
+          process.execPath,
+          [DIST_CLI, "build", "--project", "tsconfig.json", "--out", "forged.json"],
+          { cwd: consumer, encoding: "utf8" },
+        );
+        expect(forgedRun.status).toBe(1);
+        expect(fs.existsSync(path.join(consumer, "forged.json"))).toBe(false);
+      }
+
+      // Negative control 3: missing published table is rejected even if a checkout src/ifaces.json exists.
+      fs.rmSync(pubIfaces, { force: true });
+      fs.mkdirSync(path.join(pubHost, "src"), { recursive: true });
+      fs.writeFileSync(path.join(pubHost, "src/ifaces.json"), hostTableText);
+      const missingRun = spawnSync(
+        process.execPath,
+        [DIST_CLI, "build", "--project", "tsconfig.json", "--out", "missing.json"],
+        { cwd: consumer, encoding: "utf8" },
+      );
+      expect(missingRun.status).toBe(1);
+      expect(missingRun.stderr).toContain("not an interface class");
+      expect(fs.existsSync(path.join(consumer, "missing.json"))).toBe(false);
+    },
+    SPAWN_BUDGET * 2,
   );
 });

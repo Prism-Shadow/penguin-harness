@@ -4,6 +4,12 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
+import {
+  PLATFORM_PLUGIN_PAYLOAD_DIR,
+  buildPlatformPlugin,
+  platformPluginPackages,
+  stagePlatformPluginPayload,
+} from "../../scripts/lib/platform-plugins.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
@@ -78,6 +84,8 @@ export default defineConfig({
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.
     "@prismshadow/penguin-library-db",
+    "@prismshadow/penguin-library-scope",
+    "@scure/base",
     "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",
@@ -122,6 +130,19 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
+    // Ship the generated interface table beside the published declarations (`./ifaces.json`)
+    // so external plugins resolve `@prismshadow/penguin-server/plugin` contracts without checkout source.
+    fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
+    // Build and stage every required platform plugin into a non-node_modules host-owned payload
+    // under `dist/platform-plugins/` so published npm tarballs ship each separate package intact.
+    const platformPlugins = platformPluginPackages(repo);
+    for (const plugin of platformPlugins) {
+      buildPlatformPlugin(plugin.dir, repo);
+    }
+    await stagePlatformPluginPayload(
+      path.join(here, "dist", PLATFORM_PLUGIN_PAYLOAD_DIR),
+      platformPlugins,
+    );
     if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

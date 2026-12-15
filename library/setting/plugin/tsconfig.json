@@ -1,0 +1,13 @@
+{
+  "extends": "../../../packages/server/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "src/index.ts",
+    "../src/repos/server-settings.ts",
+    "../src/repos/ui-prefs.ts",
+    "../src/setting.ts",
+    "../src/attachment-limits.ts"
+  ]
+}

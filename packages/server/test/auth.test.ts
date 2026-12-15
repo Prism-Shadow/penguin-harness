@@ -466,6 +466,45 @@ describe("auth", () => {
     }
   });
 
+  it("exempts keyed cross-origin writes only for caller-configured prefixes", async () => {
+    const makeApp = (prefixes?: readonly string[]) => {
+      const app = new Hono();
+      app.onError(handleError);
+      app.use(
+        "*",
+        sameOriginWrites({ trustProxy: false, acceptOwnOrigin: false }, undefined, prefixes),
+      );
+      app.post("*", (c) => c.body(null, 204));
+      return app;
+    };
+    const crossPost = (app: Hono, pathname: string, headers: Record<string, string> = {}) =>
+      app.request(`http://example.com${pathname}`, {
+        method: "POST",
+        headers: {
+          host: "example.com",
+          origin: "https://evil.example",
+          "content-type": "application/json",
+          ...headers,
+        },
+      });
+    const defaultApp = makeApp();
+    expect(
+      (await crossPost(defaultApp, "/api/amsp/v1/sessions", { authorization: "Bearer pgk_123" }))
+        .status,
+    ).toBe(403);
+    const amspApp = makeApp(["/api/amsp/v1"]);
+    expect(
+      (await crossPost(amspApp, "/api/amsp/v1/sessions", { authorization: "Bearer pgk_123" }))
+        .status,
+    ).toBe(204);
+    expect(
+      (await crossPost(amspApp, "/api/amsp/v1/sessions", { cookie: "penguin_session=abc" })).status,
+    ).toBe(403);
+    expect(
+      (await crossPost(amspApp, "/api/projects", { authorization: "Bearer pgk_123" })).status,
+    ).toBe(403);
+  });
+
   it("parses media types rather than accepting JSON-looking prefixes", async () => {
     const app = new Hono();
     app.onError(handleError);

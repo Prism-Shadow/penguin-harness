@@ -7,13 +7,18 @@
       "@prismshadow/penguin-library-http/iface-check": ["../http/src/iface-check.ts"],
       "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-core": ["../../packages/core/src/index.ts"],
+      "@prismshadow/penguin-core/atomic-write": [
+        "../../packages/core/src/internal/atomic-write.ts"
+      ],
       "@prismshadow/penguin-core/cli": ["../../packages/core/src/cli/index.ts"],
       "@prismshadow/penguin-core/interfaces": ["../../packages/core/src/interfaces/index.ts"],
       "@prismshadow/penguin-core/kernel": ["../../packages/core/src/kernel/index.ts"],
       "@prismshadow/penguin-core/plugin": ["../../packages/core/src/plugin/index.ts"],
+      "@prismshadow/penguin-core/plugin-host": ["../../packages/core/src/plugin/host.ts"],
       "@prismshadow/penguin-core/plugin-index": [
         "../../packages/core/src/plugin/index-document.ts"
       ],
+      "@prismshadow/penguin-core/version": ["../../packages/core/src/internal/version.ts"],
       "@prismshadow/penguin-hmr/manifest": ["../../packages/hmr/src/manifest.ts"],
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent/agent-vocab": ["../agent/src/agent-vocab.ts"],

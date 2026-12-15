@@ -84,7 +84,13 @@ import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js"
 import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import type { DocsSync } from "../services/docs-sync.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadPluginHost, pluginBases } from "../plugin/loader.js";
+import { loadPluginHost, pluginBases } from "@prismshadow/penguin-library-plugin/loader";
+import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
+import {
+  REQUIRED_PLATFORM_PLUGINS,
+  applyModuleReplacements,
+  loadPlatformPlugins,
+} from "../plugin/platform-plugins.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
 import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
@@ -505,6 +511,13 @@ async function createInner(
     });
   }
 
+  // Required platform code plugins (settings, etc.) are distinct from optional user plugins:
+  // they load strictly from staged builtin prefixes and fail fast if missing or incompatible.
+  const platformPlugins =
+    caps === null
+      ? null
+      : await loadPlatformPlugins(ctx.resources, REQUIRED_PLATFORM_PLUGINS, caps.hmr.assetsDir());
+
   // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
   // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed
   // over by the runtime, so the rule for reading it ships by push like every other policy.
@@ -569,7 +582,10 @@ async function createInner(
         platformDef(
           caps,
           adoptable,
-          kept.modules,
+          [
+            ...applyModuleReplacements(platformPlugins!.modules(), kept.replacements),
+            ...kept.modules,
+          ],
           kept.replacements,
           reassemble,
           // The predecessor's state boots in place of a fresh AgentState node: this App's
@@ -577,7 +593,7 @@ async function createInner(
           takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
         ),
         {
-          ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
+          ifaces: plugins.ifaces(platformPlugins!.ifaces(ifaceTable as unknown as IfaceTable)),
           resources: ctx.resources,
           parked: parkedModules(context),
         },
@@ -699,6 +715,7 @@ async function createInner(
   }
   // The imported plugin objects, handed to whoever boots next — parked state, registered
   // at the commit so a create() that threw leaves the previous App's host in place.
+  platformPlugins?.commit(ctx.resources);
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
   const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
@@ -801,8 +818,15 @@ async function resumeStopped(
  * successor. One window stays open by design: `park()` cannot wait, so a push
  * that parks exactly while a re-assembly is mid-swap parks the tree being replaced.
  */
-export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
-  async create(ctx, context) {
+export const platformImpl = {
+  async create(
+    ctx,
+    context,
+    _children,
+    onReady?: (reload: (change?: ReassemblyChange) => Promise<boolean>) => void,
+  ): Promise<PlatformApi> {
+    // A pushed platform has its own copy of the plugin library.
+    ensurePluginPlatformPorts();
     // Taken HERE, once: this create() is what a push boots, and only its first inner boot is
     // the push's. A re-assembly later boots the same inner impl with nobody waiting on it.
     let push = takePushSlip(ctx.resources);
@@ -909,6 +933,8 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
         return inner.api.drained();
       });
     });
+    // Only the shell's creator can capture this instance's driver, never an API consumer.
+    onReady?.(reassemble);
     return {
       log: (line) => inner.api.log(line),
       park: () => inner.api.park(),
@@ -966,7 +992,7 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       drained: () => drained,
     };
   },
-};
+} satisfies Impl<PlatformApi, PlatformCtx>;
 
 /** A bare kernel's tree: the sandbox floor and whatever contributes to it, nothing that needs a capability. */
 function bareTree(

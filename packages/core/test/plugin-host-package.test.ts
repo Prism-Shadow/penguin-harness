@@ -245,4 +245,69 @@ console.log(JSON.stringify({ loaded: true, names: [own, carried] }));
     );
     expect(run(program)).toEqual({ loaded: true, names: ["humanizer", "goal,humanizer"] });
   });
+
+  it("shares built ESM export identity and singleton state between leaf subpaths, root barrel, and bundled host", () => {
+    const distDir = path.resolve(import.meta.dirname, "../dist");
+    const rootMod = pathToFileURL(path.join(distDir, "index.js")).href;
+    const hostMod = pathToFileURL(path.join(distDir, "plugin/host.js")).href;
+    const atomicMod = pathToFileURL(path.join(distDir, "internal/atomic-write.js")).href;
+    const versionMod = pathToFileURL(path.join(distDir, "internal/version.js")).href;
+
+    const named = path.join(scratch, "leaf-host");
+    const prefix = path.join(scratch, "leaf-prefix");
+    fs.mkdirSync(named, { recursive: true });
+    fs.mkdirSync(prefix, { recursive: true });
+    fs.writeFileSync(
+      path.join(named, "package.json"),
+      JSON.stringify({ name: "leaf-embedder", dependencies: { "@penguinharness/goal": "*" } }),
+    );
+    GOAL_PLUGIN(path.join(named, "node_modules", "@penguinharness", "goal"));
+    fs.writeFileSync(
+      path.join(prefix, "package.json"),
+      JSON.stringify({ name: "leaf-prefix", dependencies: { "@acme/installed-leaf": "1.0.0" } }),
+    );
+    const installedFiles = {
+      ...pluginPackage({ name: "@acme/installed-leaf" }, { skills: ["installed-leaf"] }),
+      "skills/installed-leaf/SKILL.md": skillFile("installed-leaf", "2026.10.01.1"),
+    };
+    const installedDir = path.join(prefix, "node_modules", "@acme", "installed-leaf");
+    for (const [rel, text] of Object.entries(installedFiles)) {
+      fs.mkdirSync(path.dirname(path.join(installedDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(installedDir, rel), text);
+    }
+
+    const probe = path.join(scratch, "leaf-singleton-probe.mjs");
+    fs.writeFileSync(
+      probe,
+      `
+import assert from "node:assert/strict";
+import * as root from ${JSON.stringify(rootMod)};
+import * as host from ${JSON.stringify(hostMod)};
+import * as atomic from ${JSON.stringify(atomicMod)};
+import * as ver from ${JSON.stringify(versionMod)};
+import * as bundled from ${JSON.stringify(pathToFileURL(bundle).href)};
+
+assert.strictEqual(host.useInstalledPluginPrefix, root.useInstalledPluginPrefix);
+assert.strictEqual(host.useLibraryHost, root.useLibraryHost);
+assert.strictEqual(host.usePushedPluginLibrary, root.usePushedPluginLibrary);
+assert.strictEqual(host.usePreinstallExclusions, root.usePreinstallExclusions);
+assert.strictEqual(host.loadLibraryPlugins, root.loadLibraryPlugins);
+assert.strictEqual(host.libraryPlugin, root.libraryPlugin);
+assert.strictEqual(atomic.atomicWriteStream, root.atomicWriteStream);
+assert.strictEqual(ver.userAgent, root.userAgent);
+
+// Set host via bundled copy, installed prefix via leaf subpath, exclusions via root barrel:
+bundled.useLibraryHost(${JSON.stringify(named)});
+host.useInstalledPluginPrefix(${JSON.stringify(prefix)});
+const names = root.loadLibraryPlugins().map((p) => p.name).sort();
+root.usePreinstallExclusions(["goal"]);
+const preinstalled = host.loadPreinstalledPlugins().map((p) => p.name);
+console.log(JSON.stringify({ loaded: true, names: [...names, "pre:" + preinstalled.join(",")] }));
+`,
+    );
+    expect(run(probe)).toEqual({
+      loaded: true,
+      names: ["goal", "installed-leaf", "pre:"],
+    });
+  });
 });

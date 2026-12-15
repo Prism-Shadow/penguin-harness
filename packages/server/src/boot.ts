@@ -16,7 +16,8 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
-import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
@@ -29,7 +30,7 @@ import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-pas
 import type { L0 } from "./l0.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { loadPlugins } from "./plugin/loader.js";
+import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
 import { docsSyncSettled } from "./services/docs-sync.js";
 import { startProgress, type StartProgress } from "./start-progress.js";
 
@@ -228,19 +229,8 @@ class PenguinProduct {
   private async loadPlugins(host: ServerHmrHost): Promise<void> {
     this.progress.step("load-plugins");
     this.host = host;
-    const plugins = new PluginHost();
-    const result = await loadPlugins(this.config.root);
-    for (const entry of result.loaded) {
-      try {
-        plugins.use(entry);
-      } catch (err) {
-        result.failed.set(entry.specifier, err instanceof Error ? err.message : String(err));
-      }
-    }
-    for (const [specifier, reason] of result.failed) {
-      console.error(`[plugins] skipped ${specifier}: ${reason}`);
-    }
-    this.plugins = plugins;
+    ensurePluginPlatformPorts();
+    this.plugins = await loadPluginHost(host.resources, this.config.root);
   }
 
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {

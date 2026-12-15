@@ -11,6 +11,15 @@ export default defineConfig({
       "@prismshadow/penguin-server/http": fileURLToPath(
         new URL("../../packages/server/src/http", import.meta.url),
       ),
+      "@prismshadow/penguin-core/plugin-host": fileURLToPath(
+        new URL("../../packages/core/src/plugin/host.ts", import.meta.url),
+      ),
+      "@prismshadow/penguin-core/atomic-write": fileURLToPath(
+        new URL("../../packages/core/src/internal/atomic-write.ts", import.meta.url),
+      ),
+      "@prismshadow/penguin-core/version": fileURLToPath(
+        new URL("../../packages/core/src/internal/version.ts", import.meta.url),
+      ),
       "@prismshadow/penguin-core/plugin-index": fileURLToPath(
         new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
       ),

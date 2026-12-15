@@ -11,6 +11,7 @@
       "@prismshadow/penguin-library-agent-api/agent-api-repo": [
         "../../library/agent-api/src/agent-api-repo.ts"
       ],
+      "@prismshadow/penguin-library-agent-api/prefix": ["../../library/agent-api/src/prefix.ts"],
       "@prismshadow/penguin-library-agent/agent-app-data": [
         "../../library/agent/src/agent-app-data.ts"
       ],
@@ -221,6 +222,8 @@
       ],
       "@prismshadow/penguin-library-http/typescript": ["../../library/http/src/typescript.ts"],
       "@prismshadow/penguin-library-http/user-channel": ["../../library/http/src/user-channel.ts"],
+      "@prismshadow/penguin-library-http/channel": ["../../library/http/src/channel.ts"],
+      "@prismshadow/penguin-library-http/proxy-env": ["../../library/http/src/proxy-env.ts"],
       "@prismshadow/penguin-library-http/validate": ["../../library/http/src/validate.ts"],
       "@prismshadow/penguin-library-http/zip-entries": ["../../library/http/src/zip-entries.ts"],
       "@prismshadow/penguin-library-machine": ["../../library/machine/src/index.ts"],

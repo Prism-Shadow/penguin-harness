@@ -21,6 +21,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  buildPlatformPlugin,
+  platformPluginPackages,
+  stagePlatformPlugins,
+} from "./lib/platform-plugins.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGINS = path.join(ROOT, "plugins");
@@ -57,6 +62,11 @@ function checkoutCodePlugins() {
 }
 
 const plugins = checkoutCodePlugins();
+const platformPlugins = platformPluginPackages(ROOT);
+for (const plugin of platformPlugins) {
+  const missing = plugin.files.some((rel) => !fs.existsSync(path.join(plugin.dir, rel)));
+  if (missing) buildPlatformPlugin(plugin.dir, ROOT);
+}
 fs.rmSync(PREFIX, { recursive: true, force: true });
 fs.mkdirSync(PREFIX, { recursive: true });
 for (const plugin of plugins) {
@@ -67,11 +77,14 @@ for (const plugin of plugins) {
     if (fs.existsSync(from)) fs.cpSync(from, path.join(target, rel), { recursive: true });
   }
 }
+const stagedPlatform = await stagePlatformPlugins(PREFIX, platformPlugins);
 const dependencies = Object.fromEntries(plugins.map((p) => [p.name, p.version]));
-fs.writeFileSync(
-  path.join(PREFIX, "package.json"),
-  `${JSON.stringify({ ...PREFIX_MANIFEST, dependencies }, null, 2)}\n`,
-);
+const manifest = {
+  ...PREFIX_MANIFEST,
+  dependencies,
+  ...(Object.keys(stagedPlatform).length > 0 ? { platformPlugins: stagedPlatform } : {}),
+};
+fs.writeFileSync(path.join(PREFIX, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(
-  `[stage-dev-plugins] ${plugins.map((p) => p.name).join(", ") || "no plugins"} -> ${path.relative(ROOT, PREFIX)}`,
+  `[stage-dev-plugins] ${[...plugins, ...platformPlugins].map((p) => p.name).join(", ") || "no plugins"} -> ${path.relative(ROOT, PREFIX)}`,
 );

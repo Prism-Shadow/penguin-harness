@@ -74,6 +74,7 @@
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.js"
     },
+    "./ifaces.json": "./dist/ifaces.json",
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"
@@ -171,11 +172,11 @@
     "@prismshadow/penguin-library-plugin": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-sandbox": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-terminal": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
-    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",

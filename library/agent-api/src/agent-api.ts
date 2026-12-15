@@ -14,7 +14,7 @@ import type { ApprovalMode, ModelRefDto } from "@prismshadow/penguin-library-ses
 export const DEFAULT_API_CONCURRENT_RUNS = 4;
 
 /** Where the public group is mounted; the wire version is in the path. */
-export const AMSP_PREFIX = "/api/amsp/v1";
+export { AMSP_PREFIX } from "./prefix.js";
 
 /** One Agent's API settings row. */
 export interface AgentApiRow extends Omit<AgentApiSettings, "keys"> {

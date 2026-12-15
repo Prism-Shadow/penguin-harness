@@ -31,6 +31,10 @@
     "./agent-api": {
       "types": "./dist/agent-api.d.ts",
       "import": "./dist/agent-api.js"
+    },
+    "./prefix": {
+      "types": "./dist/prefix.d.ts",
+      "import": "./dist/prefix.js"
     }
   },
   "scripts": {

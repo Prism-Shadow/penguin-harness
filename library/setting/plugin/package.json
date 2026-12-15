@@ -1,0 +1,29 @@
+{
+  "name": "@prismshadow/penguin-plugin-setting",
+  "version": "0.2.22",
+  "type": "module",
+  "description": "Packaged settings plugin for PenguinHarness: provides SettingsModule (ServerSettingsRepo and UiPrefsRepo) implementing Settings and UiPrefsStore over the host Db capability.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/index.js",
+    "ifaces.json"
+  ],
+  "scripts": {
+    "build": "node ../../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --sources ../src/repos --out ifaces.json && ../node_modules/.bin/tsup"
+  },
+  "private": true
+}

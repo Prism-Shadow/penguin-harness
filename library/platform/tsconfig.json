@@ -132,6 +132,8 @@
         "../http/src/socket-stream-answer.ts"
       ],
       "@prismshadow/penguin-library-http/user-channel": ["../http/src/user-channel.ts"],
+      "@prismshadow/penguin-library-http/channel": ["../http/src/channel.ts"],
+      "@prismshadow/penguin-library-http/proxy-env": ["../http/src/proxy-env.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-http/zip-entries": ["../http/src/zip-entries.ts"],
       "@prismshadow/penguin-library-machine": ["../machine/src/index.ts"],

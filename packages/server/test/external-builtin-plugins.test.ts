@@ -49,7 +49,10 @@ import {
 import { readPnpmLock } from "../../../scripts/lib/locked-prefix.mjs";
 import { checkPinsAgainstIndex } from "../../../scripts/lib/plugin-index.mjs";
 import { libraryPayload } from "../../../scripts/library-payload.mjs";
-import { discoverBuiltinPlugins, readPluginDeclaration } from "../src/plugin/loader.js";
+import {
+  discoverBuiltinPlugins,
+  readPluginDeclaration,
+} from "@prismshadow/penguin-library-plugin/loader";
 import { fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { makeTempRoot, removeTempRoot } from "./helpers.js";
 import { contentTable, writeClassPackage } from "./plugin-fixtures.js";

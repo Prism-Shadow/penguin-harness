@@ -205,7 +205,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "tsup && node ../../scripts/lib/platform-plugins.mjs plugin"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

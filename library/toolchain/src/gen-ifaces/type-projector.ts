@@ -7,6 +7,7 @@ import {
   isInterfaceClassDecl,
   where,
 } from "./literals.js";
+import type { ExternalIfaceResolver } from "./external-ifaces.js";
 import type { GenState, PendingIface } from "./types.js";
 
 /** The lib's keyed and unkeyed collections, by the expression that carries them. */
@@ -33,6 +34,7 @@ export function createTypeProjector(
   state: GenState,
   checker: ts.TypeChecker,
   componentKeyBySymbol: ReadonlyMap<ts.Symbol, string>,
+  externalIfaces: ExternalIfaceResolver,
 ): TypeProjector {
   const {
     ts: tsMod,
@@ -104,7 +106,11 @@ export function createTypeProjector(
       recordAlias(primary, symbol, decl, exportingFile, externalHost);
       return primary;
     }
-    const owner = exportingFile && !externalHost ? exportingFile : declFile;
+    const samePackageExport =
+      exportingFile !== null &&
+      !externalHost &&
+      names.packageNameOf(exportingFile.fileName) === names.packageNameOf(declFile.fileName);
+    const owner = samePackageExport ? exportingFile : declFile;
     const key =
       componentKeyBySymbol.get(symbol) ??
       ifaceKeyOverrideOf(tsMod, decl) ??
@@ -165,7 +171,8 @@ export function createTypeProjector(
   const isIfaceClass = (symbol: ts.Symbol | undefined): boolean =>
     symbol !== undefined &&
     (componentKeyBySymbol.has(symbol) ||
-      (symbol.declarations ?? []).some((d) => isInterfaceClassDecl(tsMod, d)));
+      (symbol.declarations ?? []).some((d) => isInterfaceClassDecl(tsMod, d)) ||
+      externalIfaces.resolve(symbol) !== null);
 
   const isHostDeclared = (symbol: ts.Symbol | undefined): boolean =>
     symbol !== undefined &&
@@ -469,6 +476,10 @@ export function createTypeProjector(
       if (anonymous && type.aliasSymbol && hasMethods(type, atNode)) {
         const aliasDecl = type.aliasSymbol.declarations?.[0];
         if (aliasDecl) return { iface: keyOf(type.aliasSymbol, aliasDecl) };
+      }
+      const externalIface = symbol ? externalIfaces.resolve(symbol) : null;
+      if (externalIface !== null) {
+        return { iface: externalIfaces.importInto(externalIface) };
       }
       if (!anonymous && isHostDeclared(symbol)) {
         return { opaque: opaqueId(name!, symbol!.declarations![0]!.getSourceFile().fileName) };

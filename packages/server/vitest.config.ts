@@ -94,6 +94,24 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/platform/src", import.meta.url)),
       },
       {
+        find: "@prismshadow/penguin-core/plugin-host",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/plugin/host.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/atomic-write",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/internal/atomic-write.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/version",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/internal/version.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core/plugin-index",
         replacement: fileURLToPath(
           new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),

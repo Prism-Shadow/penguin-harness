@@ -1,3 +1,4 @@
+import { PlatformHttpPolicy } from "./http/platform-policy.js";
 import { StorageModule } from "./l1/storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
 import {
@@ -22,7 +23,6 @@ import {
   RuntimeDesktop,
   RuntimeHmr,
   RuntimeHmrControl,
-  AppReassembly,
   RuntimeProxy,
   RuntimeResourceGroups,
   SystemClock,
@@ -33,7 +33,6 @@ import {
   Db,
   Desktop,
   Hmr,
-  Reassembly,
   HmrControl,
   Log,
   Paths,
@@ -89,8 +88,6 @@ import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
-import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -252,7 +249,6 @@ import {
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
-import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import {
   Admin,
   Auth,
@@ -352,7 +348,6 @@ export class Startup {
     RuntimeProxy,
     RuntimeHmr,
     RuntimeHmrControl,
-    AppReassembly,
     RuntimeDesktop,
     RuntimeAuthState,
     RuntimeResourceGroups,
@@ -364,15 +359,14 @@ export class Startup {
   exports: [
     Config,
     Db,
-    Channels,
     ServerIdentity,
     ScopeRegistry,
     ScopeNodes,
     ScopeLifecycle,
+    Channels,
     Proxy,
     Hmr,
     HmrControl,
-    Reassembly,
     Desktop,
     AuthState,
     ResourceGroups,
@@ -402,7 +396,6 @@ export class RuntimeModule {}
 })
 export class IdentityModule {}
 
-/** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 /** Contributes the `project` scope dimension's physical layout to ScopeModule.providers. */
 @Component({
   contributes: {
@@ -425,11 +418,12 @@ export class ProjectScopeProvider {
   }
 }
 
+/** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 @Module({
   children: [
     ProjectsRepo,
-    ModelPromotionsRepo,
     ProjectScopeProvider,
+    ModelPromotionsRepo,
     ModelOffPeakRepo,
     ModelProviderAuthTokensRepo,
     MembersRepo,
@@ -505,13 +499,6 @@ export class ProjectsModule {}
   ],
 })
 export class SessionRuntimeModule {}
-
-/** Server-wide settings and per-user UI preferences repositories. */
-@Module({
-  children: [ServerSettingsRepo, UiPrefsRepo],
-  exports: [Settings, UiPrefsStore],
-})
-export class SettingsModule {}
 
 /**
  * What an account keeps on the server beside its preferences: unsent drafts and the custom
@@ -641,6 +628,7 @@ export class CompanyModule {}
     UpdateCheckService,
     UpdateJobService,
     HarnessHistoryServiceProvider,
+    PlatformHttpPolicy,
     HttpModule,
     StartPageModule,
     WebModule,
@@ -730,7 +718,6 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
-    SettingsModule,
     AccountDataModule,
     PluginConfigModule,
     PluginSourceSettingsModule,
@@ -805,7 +792,10 @@ export function platformDef(
     [RuntimeProxy, new RuntimeProxy(caps)],
     [RuntimeHmr, new RuntimeHmr(caps)],
     [RuntimeHmrControl, new RuntimeHmrControl(caps)],
-    [AppReassembly, new AppReassembly(reassemble)],
+    // Only these plugin adapters get the host callback. It is not a tree capability.
+    [AdminPluginRoutes, new AdminPluginRoutes(reassemble)],
+    [InstalledPluginRoutes, new InstalledPluginRoutes(reassemble)],
+    [PluginModulesServiceProvider, new PluginModulesServiceProvider(reassemble)],
     [RuntimeDesktop, new RuntimeDesktop(caps)],
     [RuntimeAuthState, new RuntimeAuthState(caps)],
     [RuntimeResourceGroups, new RuntimeResourceGroups(adoptable)],

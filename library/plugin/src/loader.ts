@@ -30,8 +30,8 @@ import {
   parsePluginTables,
   projectConfigPath,
   readPluginTable,
-} from "@prismshadow/penguin-core";
-import type { PluginDeclaration } from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/plugin-host";
+import type { PluginDeclaration } from "@prismshadow/penguin-core/plugin-host";
 import { findPackageJSON } from "node:module";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -484,37 +484,25 @@ function asPlugin(module: unknown): Plugin | null {
  * be read or parsed contributes nothing (readProjectPluginList): the deployment comes up for
  * every other Project, and that one's list view reports the fault.
  */
-export async function loadPlugins(
-  root: string,
-  /**
-   * The assets of the version being booted, or undefined to read the COMMITTED one.
-   *
-   * The distinction is the difference between loading this push's plugins and the previous
-   * one's. A hot upgrade materializes its assets and publishes them BEFORE the new platform's
-   * create() runs, but commits `harness.json` only after that boot succeeds — so a create()
-   * that reads the committed pointer is reading the version it is replacing, and every push
-   * would ship plugins one version stale. Seen exactly that way: a corrected plugin arrived
-   * on a machine and the previous build's copy kept running until the NEXT push.
-   */
-  assetsDir?: string | null,
-  /**
-   * Entries an earlier App already imported, by specifier. Reused when the specifier still
-   * resolves to the FILE that entry came from, unchanged since — the objects then keep their
-   * identity across a swap, which is what the plugin host is parked for. A different file
-   * (a push moves the builtin plugins to a new assets directory) or a file rewritten in
-   * place (a package updated under `<root>/plugins`) means different code, and that is imported.
-   */
-  reuse: ReadonlyMap<string, LoadedPlugin> = new Map(),
-  /** This server's own machine id, which selects its `[plugins.<id>]` tables; null reads the shared tables alone. */
-  machineId: string | null = null,
+/**
+ * Loads an explicit list of plugin specifiers against `bases`, reusing unchanged entries from
+ * `reuse` and checking each plugin's generated `ifaces.json` and interface compatibility.
+ *
+ * Pure loading primitive shared by the optional Project-closure loader (`loadPlugins`) and the
+ * host's required platform-plugin selection: caller controls which specifiers are requested,
+ * which bases are searched, and whether failures are skipped or fatal.
+ */
+export async function loadPluginSpecifiers(
+  specifiers: readonly string[],
+  bases: readonly PluginBase[],
+  options: {
+    assetsDir?: string | null;
+    reuse?: ReadonlyMap<string, LoadedPlugin>;
+  } = {},
 ): Promise<PluginLoadResult> {
   const failed = new Map<string, string>();
-  const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
-  const bases = pluginBases(root, pushedAssets);
-  // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
-  // available without a download — that is what `builtin` means — but availability is not
-  // consent: it loads when a Project asks for it, like every other plugin.
-  const specifiers = await readPluginClosure(root, machineId);
+  const pushedAssets = options.assetsDir ?? null;
+  const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
   const loaded: LoadedPlugin[] = [];
   for (const specifier of specifiers) {
     // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
@@ -586,6 +574,39 @@ export async function loadPlugins(
     }
   }
   return { loaded, failed };
+}
+
+export async function loadPlugins(
+  root: string,
+  /**
+   * The assets of the version being booted, or undefined to read the COMMITTED one.
+   *
+   * The distinction is the difference between loading this push's plugins and the previous
+   * one's. A hot upgrade materializes its assets and publishes them BEFORE the new platform's
+   * create() runs, but commits `harness.json` only after that boot succeeds — so a create()
+   * that reads the committed pointer is reading the version it is replacing, and every push
+   * would ship plugins one version stale. Seen exactly that way: a corrected plugin arrived
+   * on a machine and the previous build's copy kept running until the NEXT push.
+   */
+  assetsDir?: string | null,
+  /**
+   * Entries an earlier App already imported, by specifier. Reused when the specifier still
+   * resolves to the FILE that entry came from, unchanged since — the objects then keep their
+   * identity across a swap, which is what the plugin host is parked for. A different file
+   * (a push moves the builtin plugins to a new assets directory) or a file rewritten in
+   * place (a package updated under `<root>/plugins`) means different code, and that is imported.
+   */
+  reuse: ReadonlyMap<string, LoadedPlugin> = new Map(),
+  /** This server's own machine id, which selects its `[plugins.<id>]` tables; null reads the shared tables alone. */
+  machineId: string | null = null,
+): Promise<PluginLoadResult> {
+  const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
+  const bases = pluginBases(root, pushedAssets);
+  // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
+  // available without a download — that is what `builtin` means — but availability is not
+  // consent: it loads when a Project asks for it, like every other plugin.
+  const specifiers = await readPluginClosure(root, machineId);
+  return loadPluginSpecifiers(specifiers, bases, { assetsDir: pushedAssets, reuse });
 }
 
 /**

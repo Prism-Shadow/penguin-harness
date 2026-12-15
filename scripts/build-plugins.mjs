@@ -62,11 +62,16 @@ import {
 import { run } from "./lib/run-command.mjs";
 import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notices.mjs";
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
+import {
+  buildPlatformPlugin,
+  platformPluginPackages,
+  stagePlatformPlugins,
+} from "./lib/platform-plugins.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMPLETE = ".complete";
 /** Folded into the cache key: bump when what this script WRITES changes, not only what it reads. */
-const PACK_FORMAT = 16;
+const PACK_FORMAT = 17;
 /** The prefix's own manifest: npm needs one above `node_modules`, and it is ours, never a package's. */
 const PREFIX_MANIFEST = { name: "penguin-builtin-plugins", private: true, version: "0.0.0" };
 /**
@@ -229,6 +234,7 @@ export async function pluginPackages(root) {
  */
 export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = process.env } = {}) {
   const plugins = await pluginPackages(root);
+  const platformPlugins = platformPluginPackages(root);
   // A native module publishes one package per `<os>-<cpu>` (koffi: `@koromix/koffi-win32-x64`)
   // and depends on all of them optionally; the lockfile names them, so the closure holds the
   // ones for TARGET_PLATFORMS and this build never hardcodes a platform triple.
@@ -251,7 +257,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0`);
   h.update(process.env.PENGUIN_RELEASE_TAG || "").update("\0");
   h.update(lockCacheInput(lock, closure)).update("\0");
-  for (const plugin of [...plugins, ...offline]) {
+  for (const plugin of [...plugins, ...platformPlugins, ...offline]) {
     h.update(plugin.name).update("\0");
     await sourceHash(plugin.dir, h);
   }
@@ -327,10 +333,22 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
       // them from the registry rather than leave the unpacked copies alone.
       const dependencies = Object.fromEntries(plugins.map((p) => [p.name, p.version]));
       const overrides = Object.fromEntries(closure);
+      let stagedPlatform = {};
       const writeManifest = () =>
         fsp.writeFile(
           path.join(out, "package.json"),
-          `${JSON.stringify({ ...PREFIX_MANIFEST, dependencies, overrides }, null, 2)}\n`,
+          `${JSON.stringify(
+            {
+              ...PREFIX_MANIFEST,
+              dependencies,
+              ...(Object.keys(stagedPlatform).length > 0
+                ? { platformPlugins: stagedPlatform }
+                : {}),
+              overrides,
+            },
+            null,
+            2,
+          )}\n`,
         );
       await writeManifest();
       if (tarballs.length > 0) {
@@ -407,7 +425,14 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         });
         dependencies[pin.name] = pin.version;
       }
-      if (staged.length > 0) await writeManifest();
+      if (platformPlugins.length > 0) {
+        for (const plugin of platformPlugins) {
+          buildPlatformPlugin(plugin.dir, root, env);
+          log(`platform plugin ${plugin.name}@${plugin.version}: built`);
+        }
+        stagedPlatform = await stagePlatformPlugins(out, platformPlugins);
+      }
+      if (staged.length > 0 || platformPlugins.length > 0) await writeManifest();
       await stageOfflineArchives({
         out,
         candidates: offline,

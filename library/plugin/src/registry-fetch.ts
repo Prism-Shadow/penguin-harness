@@ -12,7 +12,7 @@
  * - Only trusts `Content-Length` when HTTP `Content-Encoding` is absent or `identity`, and
  *   only caps byte sizes when `maxBytes` is explicitly provided.
  */
-import { userAgent } from "@prismshadow/penguin-core";
+import { userAgent } from "@prismshadow/penguin-core/version";
 import { fetchFailureText } from "./fetch-error.js";
 
 /** Long enough for a registry document over a slow link; short enough that a dead address is not a hang. */

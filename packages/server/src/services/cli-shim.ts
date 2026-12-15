@@ -47,7 +47,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { cliShimDir } from "@prismshadow/penguin-library-platform/agent-env";
+import { cliShimDir } from "@prismshadow/penguin-library-http/proxy-env";
 
 export { checkoutRoot, cliShimDir };
 

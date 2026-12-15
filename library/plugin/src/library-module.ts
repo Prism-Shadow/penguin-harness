@@ -21,8 +21,8 @@ import {
   useInstalledPluginPrefix,
   useLibraryHost,
   usePushedPluginLibrary,
-} from "@prismshadow/penguin-core";
-import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/plugin-host";
+import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core/plugin-host";
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type {
   DocsContribution,

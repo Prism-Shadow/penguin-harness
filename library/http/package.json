@@ -35,6 +35,10 @@
       "types": "./dist/avatar-limits.d.ts",
       "import": "./dist/avatar-limits.js"
     },
+    "./channel": {
+      "types": "./dist/channel.d.ts",
+      "import": "./dist/channel.js"
+    },
     "./contained-file": {
       "types": "./dist/contained-file.d.ts",
       "import": "./dist/contained-file.js"
@@ -103,6 +107,10 @@
     "./plugin-ports": {
       "types": "./dist/plugin-ports.d.ts",
       "import": "./dist/plugin-ports.js"
+    },
+    "./proxy-env": {
+      "types": "./dist/proxy-env.d.ts",
+      "import": "./dist/proxy-env.js"
     },
     "./public-origin": {
       "types": "./dist/public-origin.d.ts",

@@ -18,7 +18,6 @@ import type { SessionVia, Auth } from "./auth.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
-import { AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import {
@@ -173,18 +172,15 @@ export { requireHuman } from "./require-human.js";
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
- * The Agent API's writes are cross-origin by contract, and its own group is what judges them.
- * `/api/amsp/v1` answers a preflight from any origin and sends `Access-Control-Allow-Origin: *`
- * on a request that carries `Authorization` (amsp/cors.ts; the server-api page states it as the
- * public contract), so a program outside PenguinHarness calls it from a page of its own. The
- * credential there is the Agent's key as a Bearer, never this app's cookie: the group's gate
- * checks the key and a cookie falls through to its 401 (amsp/gate.ts). Hence the one exception
- * below — inside the exact prefix boundary and with a parseable Bearer — while a cookie-bearing
- * or credential-less write is still held to the same-origin rule.
+ * Cross-origin Bearer-keyed writes under caller-declared API prefixes (such as the public Agent
+ * API's `/api/amsp/v1`, whose own group answers CORS preflights and verifies the key). Only
+ * requests inside an exact prefix boundary that carry a parseable Bearer pass here; a
+ * cookie-bearing or credential-less write is still held to the same-origin rule.
  */
-function isAmspKeyedWrite(c: Context): boolean {
+function isKeyedCrossOriginWrite(c: Context, prefixes: readonly string[]): boolean {
+  if (prefixes.length === 0) return false;
   const path = c.req.path;
-  if (path !== AMSP_PREFIX && !path.startsWith(`${AMSP_PREFIX}/`)) return false;
+  if (!prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return false;
   return bearerToken(c.req.header("authorization")) !== null;
 }
 
@@ -203,14 +199,22 @@ function isAmspKeyedWrite(c: Context): boolean {
  * runtime's copy in front of the seam (app.ts) passes the writes a route group declaring
  * `origin: "own"` may answer (http/own-origin.ts), and the platform — which mounts those groups
  * ahead of its own copy (http/app.ts) — decides them.
+ *
+ * `keyedCrossOriginPrefixes` names prefixes whose own gate authenticates cross-origin Bearer
+ * writes without ambient cookies (inverted policy input so `library/auth` does not depend on
+ * `library/agent-api`).
  */
 export const sameOriginWrites =
-  (rule: OriginRule = NO_PROXY_RULE, ownOrigin: OwnOrigin = () => false): MiddlewareHandler =>
+  (
+    rule: OriginRule = NO_PROXY_RULE,
+    ownOrigin: OwnOrigin = () => false,
+    keyedCrossOriginPrefixes: readonly string[] = [],
+  ): MiddlewareHandler =>
   async (c, next) => {
     if (
       WRITE_METHODS.has(c.req.method) &&
       !ownOrigin(c.req.path) &&
-      !isAmspKeyedWrite(c) &&
+      !isKeyedCrossOriginWrite(c, keyedCrossOriginPrefixes) &&
       !(
         sameOriginSite(c.req.header("sec-fetch-site")) &&
         acceptsOrigin(c.req.header("origin"), c.req.url, forwardedHeaders(c), rule)

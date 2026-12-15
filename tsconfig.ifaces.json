@@ -36,6 +36,7 @@
     "node_modules",
     "**/node_modules",
     "**/dist",
+    "library/*/plugin",
     "library/*/src/web",
     "plugins/*/src/web"
   ]

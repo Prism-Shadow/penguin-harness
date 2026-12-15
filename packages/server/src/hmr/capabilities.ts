@@ -36,7 +36,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
-import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ChannelHub, Channel } from "@prismshadow/penguin-library-http/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "./platform.js";
@@ -509,7 +509,7 @@ export type Replacements = ReadonlyArray<readonly [ModuleClass, object]>;
 @Module()
 export class RuntimeConfig {
   @Provide() config!: Config;
-  constructor(private readonly caps: HmrCapabilities) {}
+  constructor(private readonly caps: Pick<HmrCapabilities, "config">) {}
   setup() {
     this.config = this.caps.config;
   }
@@ -517,7 +517,7 @@ export class RuntimeConfig {
 @Module()
 export class RuntimeChannels {
   @Provide() channels!: Channels;
-  constructor(private readonly caps: HmrCapabilities) {}
+  constructor(private readonly caps: Pick<HmrCapabilities, "channels">) {}
   setup() {
     this.channels = this.caps.channels;
   }
@@ -525,7 +525,7 @@ export class RuntimeChannels {
 @Module()
 export class RuntimeProxy {
   @Provide() proxy!: Proxy;
-  constructor(private readonly caps: HmrCapabilities) {}
+  constructor(private readonly caps: Pick<HmrCapabilities, "proxyControl">) {}
   setup() {
     this.proxy = { apply: this.caps.proxyControl };
   }
@@ -533,7 +533,7 @@ export class RuntimeProxy {
 @Module()
 export class RuntimeHmr {
   @Provide() hmr!: Hmr;
-  constructor(private readonly caps: HmrCapabilities) {}
+  constructor(private readonly caps: Pick<HmrCapabilities, "hmr">) {}
   setup() {
     this.hmr = this.caps.hmr;
   }
@@ -541,43 +541,15 @@ export class RuntimeHmr {
 @Module()
 export class RuntimeHmrControl {
   @Provide() hmrControl!: HmrControl;
-  constructor(private readonly caps: HmrCapabilities) {}
+  constructor(private readonly caps: { hmrControl: HmrControl }) {}
   setup() {
     this.hmrControl = this.caps.hmrControl;
   }
 }
 
-/**
- * The App re-assembling itself from the same bundle — how a plugin change applies without
- * a process restart. The PLATFORM's own, above the seam: it re-boots its inner tree with
- * the kernel's upgrade, and the runtime holds the same outer instance throughout (see
- * hmr/platform.ts). Nothing here is a runtime capability, so it works on every runtime.
- */
-/**
- * A configuration change that a re-assembly applies: written just before the new tree
- * boots, in the same queue as every other re-assembly (so two edits of one file never
- * interleave), and undone before the previous tree is restored when that boot fails — the
- * restore boot reads the same configuration, and a change that broke the tree once would
- * break it again.
- */
-export interface ReassemblyChange {
-  write(): Promise<void>;
-  undo(): Promise<void>;
-}
-/** Triggers in-process App tree re-assembly when the active plugin set changes. */
-@Interface()
-export abstract class Reassembly {
-  /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
-}
-@Module()
-export class AppReassembly {
-  @Provide() reassembly!: Reassembly;
-  constructor(private readonly run: (change?: ReassemblyChange) => Promise<boolean>) {}
-  setup() {
-    this.reassembly = { reassemble: this.run };
-  }
-}
+/** Data for a queued plugin edit, not a capability exported by RuntimeModule. */
+export type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
+
 @Module()
 export class RuntimeDesktop {
   @Provide() desktop!: Desktop;
@@ -606,7 +578,7 @@ export class RuntimeDesktop {
 @Module()
 export class RuntimeAuthState {
   @Provide() authState!: AuthState;
-  constructor(private readonly caps: HmrCapabilities) {}
+  constructor(private readonly caps: Pick<HmrCapabilities, "authState">) {}
   setup() {
     this.authState = this.caps.authState;
   }

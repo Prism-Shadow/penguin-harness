@@ -20,16 +20,13 @@ import { ownOriginPrefixes } from "./own-origin.js";
 import { adoptGroup } from "./foreign-groups.js";
 import { upgradeDispatch } from "./upgrade-endpoints.js";
 import type { WebSocketUpgrade } from "./upgrade-endpoints.js";
-import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { jsonCompression } from "@prismshadow/penguin-library-http/json-compression";
 import { jsonValidators } from "@prismshadow/penguin-library-http/json-validators";
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
-import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
 import type { Auth, Users } from "@prismshadow/penguin-library-auth";
-import type { Access } from "@prismshadow/penguin-library-project";
-import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { HttpPolicy } from "./policy.js";
 
 /**
  * The assembled business surface: one request in, one response (or a decline) out.
@@ -109,9 +106,8 @@ export class HttpModule {
   @Use() private readonly config!: Config;
   @Use() private readonly log!: Log;
   @Use() private readonly auth!: Auth;
-  @Use() private readonly errors!: Errors;
+  @Use() private readonly policy!: HttpPolicy;
   @Use() private readonly settings!: Settings;
-  @Use() private readonly access!: Access;
   @Use() private readonly users!: Users;
   @Provide() http!: Http;
   setup({ contributions }: ClassCtx) {
@@ -184,16 +180,9 @@ export class HttpModule {
     }[],
     gate: MiddlewareHandler<AppEnv>,
   ): Hono<AppEnv> {
-    const errors = this.errors;
-    const access = this.access;
     const app = new Hono<AppEnv>();
     app.onError((err, c) => {
-      const projectId = attributedProjectId(c, { access });
-      errors.record({
-        source: "http",
-        err,
-        ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-      });
+      this.policy.record(err, c);
       return handleError(err, c);
     });
     app.notFound(() => declined());
@@ -218,10 +207,9 @@ export class HttpModule {
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
     let capped: { size: number; mw: MiddlewareHandler } | null = null;
     app.use("/api/*", (c, next) => {
-      // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
-      const size = isAgentImport(c.req.method, c.req.path)
-        ? MAX_PACKAGE_BYTES
-        : bodyLimitBytes(this.settings.getAttachmentLimitsMb());
+      const size =
+        this.policy.uploadLimit(c.req.method, c.req.path) ??
+        bodyLimitBytes(this.settings.getAttachmentLimitsMb());
       if (capped === null || capped.size !== size) {
         capped = {
           size,
@@ -273,12 +261,14 @@ export class HttpModule {
       app.use(`${r.prefix.replace(/\/$/, "")}/*`, jsonOnlyWrites(origins));
       mount(r);
     }
-    app.use("/api/*", sameOriginWrites(origins));
+    app.use("/api/*", sameOriginWrites(origins, undefined, [AMSP_PREFIX]));
     // A machine's API is reached through this server (machines/proxy.ts), with this server's
     // cookie: the same question, asked here because the hop drops the Origin.
-    app.use("/server/*", sameOriginWrites(origins));
+    app.use("/server/*", sameOriginWrites(origins, undefined, [AMSP_PREFIX]));
     app.use("/api/*", jsonOnlyWrites(origins));
     for (const r of routes) if (r.origin !== "own") mount(r);
     return app;
   }
 }
+
+export { HttpPolicy } from "./policy.js";

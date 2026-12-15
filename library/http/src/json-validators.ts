@@ -19,8 +19,7 @@
  * download or a page is not JSON.
  */
 import { createHash } from "node:crypto";
-import type { MiddlewareHandler } from "hono";
-import type { AppEnv } from "./app-env.js";
+import type { Env, MiddlewareHandler } from "hono";
 import { isJsonAnswer, replaceAnswer } from "./json-answer.js";
 
 /** The weak ETag of one JSON answer: its content type and bytes, hashed. */
@@ -44,7 +43,7 @@ export function ifNoneMatchHits(header: string | undefined, etag: string): boole
 /** The headers a 304 does not carry: they describe a body it does not have. */
 const BODY_HEADERS = ["content-type", "content-length", "content-encoding", "transfer-encoding"];
 
-export function jsonValidators(): MiddlewareHandler<AppEnv> {
+export function jsonValidators<E extends Env = Env>(): MiddlewareHandler<E> {
   return async (c, next) => {
     await next();
     const res = c.res;

@@ -28,12 +28,6 @@ export interface ReassemblyChange {
   undo(): Promise<void>;
 }
 
-/** Re-assembling the App after a plugin module change (the server's `Reassembly` satisfies this structurally). */
-@Interface()
-export abstract class PluginReassembly {
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
-}
-
 /** One live channel a module change notifies (the server's channel hub satisfies this structurally). */
 @Interface()
 export abstract class PluginChannel {
@@ -62,7 +56,7 @@ export abstract class PluginClock {
  * The server's own platform facts the plugin loader reads: where a pushed bundle's assets are
  * unpacked (the server's `unpackedAssetsDir`), and the platform's own interface table
  * (`ifaces.json`) the loader compares a plugin's host interfaces against. The server binds
- * these once at its import paths; the package reads them through `pluginPlatformPorts()`.
+ * these at startup and platform creation; the package reads them through `pluginPlatformPorts()`.
  */
 export interface PluginPlatformPorts {
   unpackedAssetsDir(dir: string): string;
@@ -73,17 +67,15 @@ export interface PluginPlatformPorts {
 
 let platformPorts: PluginPlatformPorts | null = null;
 
-/** Binds the server's platform facts; the server's import paths call this before anything loads. */
+/** Binds the platform facts before plugin discovery. */
 export function bindPluginPlatformPorts(next: PluginPlatformPorts): void {
   platformPorts = next;
 }
 
-/** The bound platform facts; throws when nothing bound them (a server import path always has). */
+/** The platform facts for the running bundle. */
 export function pluginPlatformPorts(): PluginPlatformPorts {
   if (platformPorts === null) {
-    throw new Error(
-      "the plugin platform ports are not bound: import the server's plugin loader path first",
-    );
+    throw new Error("the plugin platform ports are not bound: bind them before plugin discovery");
   }
   return platformPorts;
 }

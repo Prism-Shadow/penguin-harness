@@ -60,9 +60,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
-import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import {
@@ -100,7 +98,7 @@ import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
 import { installRoutes } from "@prismshadow/penguin-library-setting/install-routes";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { ChannelHub } from "@prismshadow/penguin-library-http/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
   createCoreSessionLoader,
@@ -179,6 +177,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Auth } from "@prismshadow/penguin-library-auth";
+import { registerDefaultPlatformPluginsPrefix } from "./plugin/platform-plugins.js";
 
 /**
  * What the runtime process holds after boot: the capabilities it owns for the process
@@ -234,7 +233,7 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * `plugins` is what index.ts's loadPlugins shim imported — handed in rather than registered
  * by the caller because the platform boots inside this function, and everything it claims has
  * to be in the registry first. The platform builds its own host from the Projects' closure
- * either way (plugin/loader.ts); this only lets it reuse objects already imported, and lets a
+ * either way (loadPluginHost); this only lets it reuse objects already imported, and lets a
  * platform older than that move find a host at all.
  *
  * `testPlugins` is the other half of that: entries a TEST stands up in process, which no
@@ -392,6 +391,7 @@ export async function bootAppDeps(
     if (testPlugins !== undefined) {
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
+    registerDefaultPlatformPluginsPrefix(activeHmr.resources);
 
     // Boot the platform now rather than on the first request: the business surface —
     // services, routes, the scheduler — is assembled inside its create(). The check reads
@@ -622,7 +622,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // The route groups that judge their callers' origin themselves are the current generation's
   // to name (`origin: "own"`, Http.ownOrigin); one pushed before it could name them has the
   // pairing route exempted by its path, as before (hmr/legacy-browser.ts).
-  app.use("/api/*", sameOriginWrites(originRule(deps.config), ownOrigin));
+  app.use("/api/*", sameOriginWrites(originRule(deps.config), ownOrigin, [AMSP_PREFIX]));
   app.use("/api/*", jsonOnlyWrites(originRule(deps.config)));
 
   // THE seam: every route is one the platform may take over by push — the upgrade channel

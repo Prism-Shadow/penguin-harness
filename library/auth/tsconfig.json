@@ -3,7 +3,6 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
-      "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent/types": ["../agent/src/types.ts"],
       "@prismshadow/penguin-library-auth": ["./src/index.ts"],
       "@prismshadow/penguin-library-cli/server-lock": ["../cli/src/server-lock.ts"],
