@@ -36,21 +36,23 @@ export function PromptInputTrayDemo() {
   return (
     <div className="mx-auto w-full max-w-3xl py-6">
       <PromptInputTray>
-        <PromptInputTrayBar>
-          <Button variant="ghost" size="sm">
+        {/* On a narrow tray the Agent and the machine show their marks alone (their names stay
+            the accessible names) and the workspace name truncates first. */}
+        <PromptInputTrayBar className="@container/tray">
+          <Button variant="ghost" size="sm" aria-label="Agent: Docs Expert">
             <BotIcon />
-            Docs Expert
+            <span className="@max-[26rem]/tray:hidden">Docs Expert</span>
             <ChevronDownIcon />
           </Button>
-          <Button variant="ghost" size="sm">
+          <Button variant="ghost" size="sm" className="min-w-0 shrink">
             <FolderIcon />
-            docs-site
+            <span className="min-w-0 truncate">docs-site</span>
             <ChevronDownIcon />
           </Button>
-          <span aria-hidden className="flex-1" />
+          <span aria-hidden className="min-w-2 flex-1" />
           <Button variant="ghost" size="sm" aria-label="This machine, connected">
             <MonitorIcon />
-            This machine
+            <span className="@max-[26rem]/tray:hidden">This machine</span>
             <StatusDot status="success" className="size-1.5" />
             <ChevronDownIcon />
           </Button>

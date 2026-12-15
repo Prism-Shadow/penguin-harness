@@ -39,7 +39,7 @@ export function SelectInvalid() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <FieldError>Choose a machine to run the session on.</FieldError>
+      <FieldError>Choose a machine to run the chat on.</FieldError>
     </Field>
   )
 }

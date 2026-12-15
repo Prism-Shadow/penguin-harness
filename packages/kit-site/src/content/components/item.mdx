@@ -145,12 +145,13 @@ Use the `render` prop to render the item as a link. The hover and focus states w
 
 ### Item
 
-The main component for displaying content with media, title, description, and actions.
+The main component for displaying content with media, title, description, and actions. Set `interactive` when an Item is one target as a whole and reads as a card, such as a ticket on a board: it takes the interactive Card's elevation, `shadow-4` at rest and `shadow-8` with a tint under the pointer.
 
 | Prop      | Type                                | Default     |
 | --------- | ----------------------------------- | ----------- |
 | `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
+| `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
 
 ### ItemGroup

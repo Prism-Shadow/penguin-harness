@@ -261,7 +261,7 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
 
 function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string) => void }) {
   return (
-    <PromptInput className="w-full" onSubmit={({ text }) => {
+    <PromptInput variant="raised" className="w-full" onSubmit={({ text }) => {
         if (text.trim()) onSend(text.trim())
       }}>
       <PromptInputBody>
@@ -328,7 +328,7 @@ export default function ChatBlock() {
   const { turns, send } = useScriptedTurns(t.streamed)
   return (
     <SidebarProvider className="h-svh min-h-0">
-      <Sidebar>
+      <Sidebar variant="inset">
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1">
             <img src="/penguin-logo.svg" alt="" className="size-5 rounded-[5px]" />

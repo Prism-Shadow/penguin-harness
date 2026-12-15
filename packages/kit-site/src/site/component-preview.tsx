@@ -78,7 +78,8 @@ const blockPrefixes = ["app-shell-"]
  * A sidebar lays out against its own viewport, and the docs column (638px at 1024 and 1440) is under
  * the kit's 768px mobile breakpoint, so it would show only its phone sheet. Between a phone and that
  * breakpoint, a sidebar-* frame renders at the breakpoint, at real size, and the stage scrolls
- * sideways (with a fade at the cut edge). It is not scaled to fit: 638/768 would paint a 14px label
+ * sideways (with a fade at the cut edge). The app-shell-* blocks follow the same rule, so the sheet and
+ * the desktop sidebar (both from md) show. It is not scaled to fit: 638/768 would paint a 14px label
  * at 11.6px, and no UI text in a preview goes under 12px. The sidebar is at the frame's start, so it
  * is whole; the inset's end is what scrolls. On a phone the stage is the phone layout.
  */
@@ -100,7 +101,7 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
     return () => ro.disconnect()
   }, [])
   const width = size?.width ?? 0
-  const wide = name.startsWith("sidebar-") && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH
+  const wide = isBlockExample(name) && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
   const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
   return (

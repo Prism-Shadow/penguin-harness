@@ -117,7 +117,7 @@ export function TokensPage() {
             ? "阴影阶梯沿用 Fluent 2：一道锐利的主阴影叠在一圈柔和的环境阴影上，深色模式下透明度加倍。按钮、输入框和代码块没有阴影。"
             : "Fluent 2’s ramp: a sharp key shadow over a soft ambient halo, doubled in dark. Buttons, fields and code blocks cast none."}
         </p>
-        <div className="bg-background grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-6 rounded-xl border p-5">
+        <div className="bg-background grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-6 rounded-xl border p-5 xl:grid-cols-7">
           {SHADOWS.map((s) => (
             <div key={s.token} className="flex flex-col gap-2">
               <div

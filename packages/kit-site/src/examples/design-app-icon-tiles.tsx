@@ -24,7 +24,7 @@ const sizes = [
 /** One app tile per hue, then one icon at every size it is drawn at. */
 export function DesignAppIconTiles() {
   return (
-    <div className="flex w-full max-w-md flex-col gap-6">
+    <div className="flex w-full max-w-lg flex-col gap-6">
       <figure className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start gap-3">
           {hues.map((hue) => (

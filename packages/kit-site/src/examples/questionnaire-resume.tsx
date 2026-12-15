@@ -47,7 +47,7 @@ export function QuestionnaireResume() {
       <QuestionnaireItem name="change" required>
         <QuestionnaireTitle>What kind of migration is this?</QuestionnaireTitle>
         <QuestionnaireDescription>
-          This answer was saved during the previous session.
+          This answer was saved in your last chat.
         </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="incremental" defaultChecked>
@@ -65,7 +65,7 @@ export function QuestionnaireResume() {
           How should the migration be verified?
         </QuestionnaireTitle>
         <QuestionnaireDescription>
-          These checks were selected during the previous session.
+          These checks were picked in your last chat.
         </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="tests" defaultChecked>

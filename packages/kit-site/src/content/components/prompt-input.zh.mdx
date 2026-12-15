@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e2f60b7a5008 */}
+{/* en: sha256:88520a6c8cd3 */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -123,7 +123,9 @@ PromptInputTray
 
 两层输入框。托盘栏放消息发往哪里：Agent、工作区、机器。叠在上面的浮起卡片放要说的话和运行方式。
 
-卡片用 `shadow-4`，文字获得焦点时换成 `shadow-8`；工具栏上的控件变成幽灵按钮，发送是唯一实心的控件。托盘栏里的 `Button` 或 `Toggle` 都画成安静的文字选择器，输入框较窄时托盘栏横向滚动。
+卡片用 `shadow-4`，文字获得焦点时换成 `shadow-8`；工具栏上的控件变成幽灵按钮，发送是唯一实心的控件。托盘栏里的 `Button` 或 `Toggle` 都画成安静的文字选择器，输入框较窄时托盘栏横向滚动，被截断的一侧渐隐。
+
+托盘较窄时，选择器只显示图标，名称留作无障碍名称，如示例在托盘栏窄于 26rem 时那样：工作区名称最先截断，机器保留图标和状态点。
 
 <ComponentPreview
   name="prompt-input-tray"

@@ -115,10 +115,11 @@ const useT = () => {
 }
 
 const mono = "font-mono"
-// A dialog's picture: the ring alone, the scrim does the separating; the scrim darkens past the
-// overlay token at this size (DESIGN.md §Elevation, scaled-down pictures).
-const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 ring-1"
-const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
+// A dialog's picture: the popover surface, ring, transparent border and shadow-64; the scrim darkens
+// to 40% in light, past the overlay token, at this size (DESIGN.md §Elevation, scaled-down pictures).
+const dialogSurface =
+  "bg-popover text-popover-foreground ring-foreground/10 shadow-64 border border-transparent ring-1"
+const scrim = "bg-black/40 dark:bg-black/65 absolute inset-0"
 // A popup drawn still: the popover surface, its ring and shadow (pattern-art.tsx `floating`).
 const floatingCard = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
 

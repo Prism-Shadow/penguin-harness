@@ -212,11 +212,12 @@ export function Rows({ n = 4 }: { n?: number }) {
 }
 
 export const floating = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
-// A dialog takes the ring alone; the scrim does the separating (DESIGN.md §Elevation, level 4).
-export const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 ring-1"
-// A picture of a modal darkens its scrim past the overlay token, which vanishes at this size
-// (DESIGN.md §Elevation allows it for scaled-down pictures only).
-export const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
+// A dialog: the popover surface, its ring, a transparent border and shadow-64 (DESIGN.md §Elevation).
+export const dialogSurface =
+  "bg-popover text-popover-foreground ring-foreground/10 shadow-64 border border-transparent ring-1"
+// A picture of a modal darkens its scrim to 40% in light, past the 30% overlay token, which fades
+// at this size (DESIGN.md §Elevation allows it for scaled-down pictures only).
+export const scrim = "bg-black/40 dark:bg-black/65 absolute inset-0"
 // A sheet's picture is about the page beside it, so its scrim stays light (DESIGN.md §Elevation).
 const sheetScrim = "bg-overlay dark:bg-black/45 absolute inset-0"
 

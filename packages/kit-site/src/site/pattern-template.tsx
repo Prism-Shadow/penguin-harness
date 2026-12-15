@@ -38,7 +38,10 @@ export function Hero({ name }: { name: string }) {
       lang={htmlLang(lang)}
       // A container (`art`): the picture adapts to the box it is drawn in, not to the window, so
       // the art uses `@max-sm/art:` / `@sm/art:` variants (a Do/Don't frame is one too).
-      className="kit-pattern-hero @container/art bg-muted/40 my-6 flex min-h-64 w-full items-center justify-center overflow-hidden rounded-2xl border px-4 py-8 sm:px-10 sm:py-10"
+      // The frame (and a Do/Don't frame): in dark the recessed `surface` (0.191), so the cards it
+      // holds (0.281) step up; in light muted at 40%, since light muted fills (segmented tracks,
+      // user bubbles, code blocks, 0.97) would vanish on the 0.97 surface.
+      className="kit-pattern-hero @container/art bg-muted/40 dark:bg-surface my-6 flex min-h-64 w-full items-center justify-center overflow-hidden rounded-2xl border px-4 py-8 sm:px-10 sm:py-10"
       data-hero={name}
     >
       <HeroArt name={name} />
@@ -114,7 +117,7 @@ function Example({
         // A container (`art`, as the hero): a two-column frame at 768–1440 is narrower than the
         // phone's one-column frame, so the art follows this box's width, never the window's.
         className={cn(
-          "@container/art bg-muted/40 flex min-w-0 justify-center rounded-xl border p-4 sm:min-h-32 sm:p-5",
+          "@container/art bg-muted/40 dark:bg-surface flex min-w-0 justify-center rounded-xl border p-4 sm:min-h-32 sm:p-5",
           align === "start" ? "items-start" : "items-center"
         )}
       >

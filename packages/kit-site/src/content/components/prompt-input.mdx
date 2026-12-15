@@ -121,7 +121,9 @@ Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submit
 
 A two-layer composer. The tray's bar holds where the message goes: the agent, the workspace, the machine. The raised card on it holds what is said and how it runs.
 
-The card takes `shadow-4`, and `shadow-8` while its text has focus. Its toolbar controls become ghost buttons, so send is the one filled control. A `Button` or `Toggle` in the bar becomes a quiet text picker, and the bar scrolls sideways when the composer is narrow.
+The card takes `shadow-4`, and `shadow-8` while its text has focus. Its toolbar controls become ghost buttons, so send is the one filled control. A `Button` or `Toggle` in the bar becomes a quiet text picker, and the bar scrolls sideways when the composer is narrow, its cut edge fading.
+
+On a narrow tray, show the pickers' marks alone and keep their names as accessible names, as the demo does below 26rem of bar: the workspace name truncates first, and the machine keeps its mark and status dot.
 
 <ComponentPreview
   name="prompt-input-tray"

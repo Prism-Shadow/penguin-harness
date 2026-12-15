@@ -59,7 +59,7 @@ const copy = {
 export default function LoginBlock() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
-    <main className="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
+    <main className="bg-surface flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <a href="#" lang="en" className="flex items-center gap-2 self-center font-medium">
           <img src="/penguin-logo.svg" alt="" className="size-6 rounded-md" />

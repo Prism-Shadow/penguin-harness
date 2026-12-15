@@ -31,7 +31,7 @@ export function DesignWritingUseful() {
         </ItemActions>
       </Item>
       {/* The toast the button raises, drawn in place so the pair reads without a click. */}
-      <div className="bg-popover w-fit max-w-full self-end rounded-2xl px-4 py-3 text-sm font-medium text-pretty shadow-lg ring-1 ring-foreground/10">
+      <div className="bg-popover w-fit max-w-full self-end rounded-2xl px-4 py-3 text-sm font-medium text-pretty shadow-8 ring-1 ring-foreground/10">
         Archived “Dependency audit”
       </div>
     </div>
