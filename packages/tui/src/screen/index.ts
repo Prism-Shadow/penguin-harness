@@ -60,6 +60,7 @@ import type {
 
 const DEFAULT_EXIT_CONFIRM_MS = 2000;
 const DEFAULT_FOOTER_FLASH_MS = 3000;
+const LIVE_TOOL_POLL_INTERVAL_MS = 200;
 const DEFAULT_TOOL_HEAD = 4;
 const DEFAULT_TOOL_TAIL = 4;
 const DEFAULT_MAX_EXPANDED_TOOL_LINES = 400;
@@ -187,6 +188,8 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
   let exitConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   let footerFlash: FooterFlash | null = null;
   let footerFlashTimer: ReturnType<typeof setTimeout> | null = null;
+  let liveToolPollTimer: ReturnType<typeof setInterval> | null = null;
+  let activityBarRunning = false;
   const toolItemIds = new Set<string>();
   let activeOverlay: ActiveOverlay | null = null;
   let pendingApprovalResolver: ((result: ApprovalResult) => void) | null = null;
@@ -209,24 +212,63 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     tui.requestRender(force);
   };
 
-  const transcript = new TranscriptView(options.initialState?.banner ?? null, {
-    theme,
-    copy,
-    toolsExpanded,
-    thinkingVisible,
-    toolCollapseHead: options.toolCollapseHead ?? DEFAULT_TOOL_HEAD,
-    toolCollapseTail: options.toolCollapseTail ?? DEFAULT_TOOL_TAIL,
-    maxExpandedToolLines: options.maxExpandedToolLines ?? DEFAULT_MAX_EXPANDED_TOOL_LINES,
-    maxStoredToolLines: options.maxStoredToolLines ?? DEFAULT_MAX_STORED_TOOL_LINES,
-  });
-
-  const activityBar = new ActivityBar(
-    theme,
-    copy,
-    () => requestRender(),
-    options.spinnerIntervalMs ?? (ownsProcessTerminal ? 100 : 0),
+  const transcript = new TranscriptView(
+    options.initialState?.banner ?? null,
+    {
+      theme,
+      copy,
+      toolsExpanded,
+      thinkingVisible,
+      toolCollapseHead: options.toolCollapseHead ?? DEFAULT_TOOL_HEAD,
+      toolCollapseTail: options.toolCollapseTail ?? DEFAULT_TOOL_TAIL,
+      maxExpandedToolLines: options.maxExpandedToolLines ?? DEFAULT_MAX_EXPANDED_TOOL_LINES,
+      maxStoredToolLines: options.maxStoredToolLines ?? DEFAULT_MAX_STORED_TOOL_LINES,
+    },
+    {
+      requestRender: () => requestRender(),
+      onLiveToolsEmpty: () => syncLiveToolPolling(),
+    },
   );
+
+  const spinnerIntervalMs = options.spinnerIntervalMs ?? (ownsProcessTerminal ? 100 : 0);
+  const activityBar = new ActivityBar(theme, copy, () => requestRender(), spinnerIntervalMs);
   const queueBar = new QueueBar(theme, copy);
+
+  const isSpinnerTicking = (): boolean =>
+    activityBarRunning && activity.status !== "idle" && spinnerIntervalMs > 0;
+
+  const stopLiveToolPolling = (): void => {
+    if (liveToolPollTimer !== null) {
+      clearInterval(liveToolPollTimer);
+      liveToolPollTimer = null;
+    }
+  };
+
+  const shouldPollLiveTools = (): boolean =>
+    running && !suspended && !disposed && !isSpinnerTicking() && transcript.hasLiveTools();
+
+  const syncLiveToolPolling = (): void => {
+    if (shouldPollLiveTools()) {
+      if (liveToolPollTimer === null) {
+        liveToolPollTimer = setInterval(() => {
+          if (!shouldPollLiveTools()) {
+            stopLiveToolPolling();
+            return;
+          }
+          requestRender();
+        }, LIVE_TOOL_POLL_INTERVAL_MS);
+        liveToolPollTimer.unref?.();
+      }
+    } else {
+      stopLiveToolPolling();
+    }
+  };
+
+  const setActivityBarRunning = (active: boolean): void => {
+    activityBarRunning = active;
+    activityBar.setScreenRunning(active);
+    syncLiveToolPolling();
+  };
 
   const resolveActiveApproval = (result: ApprovalResult, emit: boolean): void => {
     const resolver = pendingApprovalResolver;
@@ -408,7 +450,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         tui.addChild(footerBar);
       }
     }
-    activityBar.setScreenRunning(running && !suspended && !disposed && nextMode === "normal");
+    setActivityBarRunning(running && !suspended && !disposed && nextMode === "normal");
   }
 
   function syncToolItems(items: readonly TranscriptItem[]): void {
@@ -1122,8 +1164,9 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     cancelEditorPendingInput();
     disarmExitConfirm();
     clearFooterFlashInternal(false);
-    activityBar.setScreenRunning(false);
+    setActivityBarRunning(false);
     activityBar.stopTimer();
+    stopLiveToolPolling();
 
     if (reason === "exit") {
       // TuiBase's exit listener (registered in tui.start() before our lifecycle guard)
@@ -1191,7 +1234,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       throw err;
     }
     running = true;
-    activityBar.setScreenRunning(!approvalPanel.isActive() && !promptPanel.isActive());
+    setActivityBarRunning(!approvalPanel.isActive() && !promptPanel.isActive());
     // Install after tui.start() so TuiBase's own exit restore runs first on process.exit().
     lifecycleGuard.install();
   }
@@ -1202,8 +1245,9 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     cancelEditorPendingInput();
     disarmExitConfirm();
     clearFooterFlashInternal(false);
-    activityBar.setScreenRunning(false);
+    setActivityBarRunning(false);
     activityBar.stopTimer();
+    stopLiveToolPolling();
     if (!running) return;
     try {
       tui.stop({ preserveScreen: true });
@@ -1229,8 +1273,9 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       cancelEditorPendingInput();
       disarmExitConfirm();
       clearFooterFlashInternal(false);
-      activityBar.setScreenRunning(false);
+      setActivityBarRunning(false);
       activityBar.stopTimer();
+      stopLiveToolPolling();
 
       if (activeOverlay !== null) {
         const current = activeOverlay;
@@ -1289,6 +1334,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     tui.invalidate();
     if (running) {
       tui.renderNow(true);
+      syncLiveToolPolling();
     }
   }
 
@@ -1310,6 +1356,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     copy = getScreenCopy(locale);
     transcript.updateRenderOptions({ copy });
     activityBar.update(activity, copy);
+    syncLiveToolPolling();
     queueBar.update(queued, copy);
     approvalPanel.setCopy(copy);
     promptPanel.setLocale(locale);
@@ -1425,6 +1472,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     if (patch.approval !== undefined && (patch.approval !== null || approvalPanel.isActive())) {
       setApproval(patch.approval);
     } else {
+      syncLiveToolPolling();
       syncFooter();
       requestRender();
     }
@@ -1452,6 +1500,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       if (items.length === 0) {
         resetHistoryViewForNewConversation();
       }
+      syncLiveToolPolling();
       syncFooter();
       requestRender();
     },
@@ -1465,6 +1514,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       } else if (toolItemIds.delete(item.id)) {
         syncFooter();
       }
+      syncLiveToolPolling();
       requestRender();
     },
     removeItem: (id: string) => {
@@ -1472,6 +1522,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       if (toolItemIds.delete(id)) {
         syncFooter();
       }
+      syncLiveToolPolling();
       requestRender();
     },
     clearTranscript: () => {
@@ -1481,6 +1532,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
         syncFooter();
       }
       resetHistoryViewForNewConversation();
+      syncLiveToolPolling();
       requestRender();
     },
     setQueued: (nextQueued: readonly QueuedMessage[]) => {
@@ -1491,6 +1543,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     setActivity: (nextActivity: ScreenActivity) => {
       activity = nextActivity;
       activityBar.update(activity, copy);
+      syncLiveToolPolling();
       syncFooter();
       requestRender();
     },
@@ -1509,6 +1562,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
       if (toolsExpanded === expanded) return;
       toolsExpanded = expanded;
       transcript.updateRenderOptions({ toolsExpanded });
+      syncLiveToolPolling();
       syncFooter();
       requestRender();
     },
@@ -1559,6 +1613,7 @@ export function createTuiScreen(options: TuiScreenOptions = {}): PenguinTuiScree
     renderNow: (force = false) => {
       if (!running || suspended || disposed) return;
       tui.renderNow(force);
+      syncLiveToolPolling();
     },
     requestRender,
     getRenderedLines: (width?: number) => {
@@ -1580,6 +1635,17 @@ export {
   type FooterContext,
   type FooterHintMode,
 } from "./footer.js";
+export {
+  MIN_STICKY_BODY_ROWS,
+  MIN_STICKY_HISTORY_ROWS,
+  formatStickyPromptLine,
+  type StickyPromptBlock,
+  type StickyPromptLayoutIndex,
+  type StickyPromptMatch,
+  type StickyPromptRecord,
+  type StickyViewportState,
+  type TranscriptAnchor,
+} from "./sticky-prompt.js";
 export type {
   ApprovalOption,
   ApprovalRequest,
