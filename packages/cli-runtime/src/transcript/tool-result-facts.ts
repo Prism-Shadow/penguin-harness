@@ -1,5 +1,5 @@
 /**
- * Pure classification and verified result-count extractors for tool calls (Section 4).
+ * Pure classification and verified result-count extractors for tool calls.
  *
  * Every count returned here is backed by structured metadata or exact tool output structure;
  * truncated, ambiguous, or error outputs return `undefined` (unknown `—`) rather than guessing
@@ -105,13 +105,20 @@ const EDIT_HEADER_RE = /^Replaced (\d+) occurrences? in ".*"\.$/;
 const EDIT_OMITTED_RE = /^…and \d+ more replacements?$/;
 const GREP_MATCH_FILE_RE = /^([^\s:][^:]*):(\d+)(?::\d+)?:/;
 const GREP_COUNT_FILE_RE = /^([^\s:][^:]*):(\d+)$/;
-const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const ENV_ASSIGN_RE = /^([A-Za-z_][A-Za-z0-9_]*)=/;
+const ANSI_ESCAPE_RE = /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[@-Z\\-_])/g;
+const GREP_CONFIG_ENV_VARS = new Set(["RIPGREP_CONFIG_PATH", "GREP_OPTIONS"]);
 
 const GREP_DISQUALIFYING_LONG = new Set([
   "--context",
   "--before-context",
   "--after-context",
   "--heading",
+  "--pretty",
+  "--break",
+  "--function-context",
+  "--show-function",
+  "--open-files-in-pager",
   "--json",
   "--stats",
   "--vimgrep",
@@ -128,13 +135,39 @@ const GREP_DISQUALIFYING_LONG = new Set([
   "--passthru",
   "--only-matching",
   "--replace",
+  "--field-match-separator",
+  "--field-context-separator",
+  "--context-separator",
   "--type-list",
   "--pcre2-version",
+  "--generate",
   "--include-zero",
   "--count-matches",
 ]);
 
-const GREP_DISQUALIFYING_SHORT = new Set(["A", "B", "C", "U", "L", "q", "o", "0", "Z", "V"]);
+const GREP_DISQUALIFYING_SHORT = new Set([
+  "A",
+  "B",
+  "C",
+  "U",
+  "L",
+  "q",
+  "o",
+  "p",
+  "W",
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "Z",
+  "V",
+]);
 
 const GREP_VALUE_LONG = new Set([
   "--regexp",
@@ -150,19 +183,30 @@ const GREP_VALUE_LONG = new Set([
   "--max-filesize",
   "--max-columns",
   "--encoding",
+  "--engine",
   "--color",
   "--colors",
+  "--hyperlink-format",
   "--path-separator",
   "--sort",
   "--sortr",
   "--threads",
+  "--pre",
+  "--pre-glob",
+  "--hostname-bin",
+  "--binary-files",
+  "--devices",
+  "--directories",
   "--exclude",
   "--exclude-dir",
+  "--exclude-from",
   "--include",
   "--label",
 ]);
 
-const GREP_VALUE_SHORT = new Set(["e", "f", "g", "t", "T", "m", "d", "E", "j", "M"]);
+const RG_VALUE_SHORT = new Set(["e", "f", "g", "t", "T", "m", "d", "E", "j", "M"]);
+const GREP_VALUE_SHORT = new Set(["e", "f", "m", "d", "D"]);
+const GIT_GREP_VALUE_SHORT = new Set(["e", "f", "m"]);
 
 const FIND_DISQUALIFYING = new Set([
   "-exec",
@@ -178,6 +222,8 @@ const FIND_DISQUALIFYING = new Set([
   "-fprint0",
   "-fprintf",
   "-quit",
+  "--help",
+  "--version",
 ]);
 
 const FD_DISQUALIFYING = new Set([
@@ -190,19 +236,27 @@ const FD_DISQUALIFYING = new Set([
   "-l",
   "--list-details",
   "--format",
+  "-h",
   "--help",
+  "-V",
   "--version",
+  "--gen-completions",
 ]);
+const FD_DISQUALIFYING_SHORT = new Set(["x", "X", "0", "l", "h", "V"]);
+const FD_VALUE_SHORT = new Set(["d", "t", "e", "E", "c", "j", "S"]);
 
 const GIT_LS_FILES_DISQUALIFYING = new Set([
   "-z",
   "-s",
+  "-h",
   "--stage",
   "--format",
   "--debug",
   "--eol",
   "--help",
 ]);
+const GIT_LS_FILES_DISQUALIFYING_SHORT = new Set(["z", "s", "h"]);
+const GIT_LS_FILES_VALUE_SHORT = new Set(["x", "X"]);
 
 type SearchCommandSpec =
   | { readonly family: "grep"; readonly mode: "matches" | "files" | "count" }
@@ -251,8 +305,8 @@ function extractJsonStringField(argsJson: string, field: string): string | undef
   return out.length > 0 ? out : undefined;
 }
 
-/** Extracts the shell command text (`cmd` or `command` alias) from `exec_command` arguments JSON. */
-export function extractCommandText(argsJson: string): string | undefined {
+/** Extracts the shell command text from complete JSON arguments only (no streaming fallback). */
+function parseExactCommandText(argsJson: string): string | undefined {
   if (!argsJson) return undefined;
   try {
     const parsed: unknown = JSON.parse(argsJson);
@@ -260,8 +314,21 @@ export function extractCommandText(argsJson: string): string | undefined {
       const obj = parsed as Record<string, unknown>;
       if (typeof obj.cmd === "string" && obj.cmd.trim().length > 0) return obj.cmd;
       if (typeof obj.command === "string" && obj.command.trim().length > 0) return obj.command;
-      return undefined;
     }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/** Extracts the shell command text (`cmd` or `command` alias) from `exec_command` arguments JSON. */
+export function extractCommandText(argsJson: string): string | undefined {
+  if (!argsJson) return undefined;
+  const exact = parseExactCommandText(argsJson);
+  if (exact !== undefined) return exact;
+  try {
+    JSON.parse(argsJson);
+    return undefined;
   } catch {
     // Fall back to partial extraction while arguments are still streaming.
   }
@@ -303,9 +370,16 @@ function tokenizeSimpleCommand(cmd: string): string[] | null {
         quote = null;
       } else if (ch === "`" || (ch === "$" && trimmed[i + 1] === "(")) {
         return null;
-      } else if (ch === "\\" && i + 1 < trimmed.length) {
-        i += 1;
-        cur += trimmed[i]!;
+      } else if (ch === "\\") {
+        if (i + 1 >= trimmed.length) return null;
+        const next = trimmed[i + 1]!;
+        if (next === "\n" || next === "\r") return null;
+        if (next === '"' || next === "\\" || next === "$" || next === "`") {
+          i += 1;
+          cur += next;
+        } else {
+          cur += ch;
+        }
       } else {
         cur += ch;
       }
@@ -316,12 +390,16 @@ function tokenizeSimpleCommand(cmd: string): string[] | null {
       hasToken = true;
       continue;
     }
-    if (ch === "\\" && i + 1 < trimmed.length) {
+    if (ch === "\\") {
+      if (i + 1 >= trimmed.length) return null;
+      const next = trimmed[i + 1]!;
+      if (next === "\n" || next === "\r") return null;
       i += 1;
-      cur += trimmed[i]!;
+      cur += next;
       hasToken = true;
       continue;
     }
+    if (ch === "#" && !hasToken) return null;
     if (
       ch === "|" ||
       ch === ";" ||
@@ -336,7 +414,17 @@ function tokenizeSimpleCommand(cmd: string): string[] | null {
     ) {
       return null;
     }
-    if (ch === "$" && trimmed[i + 1] === "(") return null;
+    if (ch === "$") {
+      const next = trimmed[i + 1];
+      if (
+        next === "(" ||
+        next === "'" ||
+        next === '"' ||
+        (next !== undefined && /[A-Za-z0-9_{@*?#!-]/.test(next))
+      ) {
+        return null;
+      }
+    }
     if (/\s/.test(ch)) {
       if (hasToken) {
         tokens.push(cur);
@@ -358,7 +446,12 @@ function classifySearchCommand(cmd: string): SearchCommandSpec | null {
   if (!tokens) return null;
 
   let idx = 0;
-  while (idx < tokens.length && ENV_ASSIGN_RE.test(tokens[idx]!)) idx += 1;
+  while (idx < tokens.length) {
+    const envMatch = ENV_ASSIGN_RE.exec(tokens[idx]!);
+    if (!envMatch) break;
+    if (GREP_CONFIG_ENV_VARS.has(envMatch[1]!)) return null;
+    idx += 1;
+  }
   if (idx >= tokens.length) return null;
 
   const bin = tokens[idx]!.replace(/^.*[\\/]/, "").toLowerCase();
@@ -366,8 +459,15 @@ function classifySearchCommand(cmd: string): SearchCommandSpec | null {
 
   if (bin === "rg" || bin === "grep" || (bin === "git" && rest[0] === "grep")) {
     const args = bin === "git" ? rest.slice(1) : rest;
-    let mode: "matches" | "files" | "count" = "matches";
+    const valueShort =
+      bin === "rg" ? RG_VALUE_SHORT : bin === "grep" ? GREP_VALUE_SHORT : GIT_GREP_VALUE_SHORT;
+    let mode: "matches" | "files" | "count" | null = null;
     let rgFilesOnly = false;
+    const setMode = (next: "files" | "count"): boolean => {
+      if (mode !== null && mode !== next) return false;
+      mode = next;
+      return true;
+    };
     for (let i = 0; i < args.length; i += 1) {
       const arg = args[i]!;
       if (arg === "--") break;
@@ -378,15 +478,21 @@ function classifySearchCommand(cmd: string): SearchCommandSpec | null {
         if (GREP_DISQUALIFYING_LONG.has(flag)) return null;
         if (flag === "--files" && bin === "rg") {
           rgFilesOnly = true;
-          mode = "files";
+          if (!setMode("files")) return null;
           continue;
         }
         if (flag === "--files-with-matches" || flag === "--name-only") {
-          mode = "files";
+          if (!setMode("files")) return null;
           continue;
         }
         if (flag === "--count") {
-          mode = "count";
+          if (!setMode("count")) return null;
+          continue;
+        }
+        if (flag === "--max-count") {
+          const val = eq === -1 ? args[i + 1] : arg.slice(eq + 1);
+          if (val === "0") return null;
+          if (eq === -1) i += 1;
           continue;
         }
         if (eq === -1 && GREP_VALUE_LONG.has(flag)) {
@@ -397,19 +503,28 @@ function classifySearchCommand(cmd: string): SearchCommandSpec | null {
       // Short flags (possibly bundled, e.g. `-rn`, `-c`, `-A2`).
       for (let j = 1; j < arg.length; j += 1) {
         const ch = arg[j]!;
-        if (GREP_DISQUALIFYING_SHORT.has(ch)) return null;
+        if (
+          GREP_DISQUALIFYING_SHORT.has(ch) ||
+          (bin === "rg" && (ch === "h" || ch === "r")) ||
+          (bin === "grep" && ch === "z") ||
+          (bin === "git" && (ch === "h" || ch === "z" || ch === "O"))
+        ) {
+          return null;
+        }
         if (ch === "l") {
-          mode = "files";
+          if (!setMode("files")) return null;
         } else if (ch === "c") {
-          mode = "count";
-        } else if (GREP_VALUE_SHORT.has(ch)) {
+          if (!setMode("count")) return null;
+        } else if (valueShort.has(ch)) {
+          const val = j === arg.length - 1 ? args[i + 1] : arg.slice(j + 1);
+          if (ch === "m" && val === "0") return null;
           if (j === arg.length - 1) i += 1; // value is the next token
           break; // remainder of this token is the option value
         }
       }
     }
     if (rgFilesOnly) return { family: "files", mode: "files" };
-    return { family: "grep", mode };
+    return { family: "grep", mode: mode ?? "matches" };
   }
 
   if (bin === "find") {
@@ -420,19 +535,46 @@ function classifySearchCommand(cmd: string): SearchCommandSpec | null {
   }
 
   if (bin === "fd" || bin === "fdfind") {
-    for (const arg of rest) {
+    for (let i = 0; i < rest.length; i += 1) {
+      const arg = rest[i]!;
       if (arg === "--") break;
-      const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
-      if (FD_DISQUALIFYING.has(flag)) return null;
+      if (!arg.startsWith("-") || arg === "-") continue;
+      if (arg.startsWith("--")) {
+        const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+        if (FD_DISQUALIFYING.has(flag)) return null;
+        continue;
+      }
+      for (let j = 1; j < arg.length; j += 1) {
+        const ch = arg[j]!;
+        if (FD_DISQUALIFYING_SHORT.has(ch)) return null;
+        if (FD_VALUE_SHORT.has(ch)) {
+          if (j === arg.length - 1) i += 1;
+          break;
+        }
+      }
     }
     return { family: "files", mode: "files" };
   }
 
   if (bin === "git" && rest[0] === "ls-files") {
-    for (const arg of rest.slice(1)) {
+    const args = rest.slice(1);
+    for (let i = 0; i < args.length; i += 1) {
+      const arg = args[i]!;
       if (arg === "--") break;
-      const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
-      if (GIT_LS_FILES_DISQUALIFYING.has(flag)) return null;
+      if (!arg.startsWith("-") || arg === "-") continue;
+      if (arg.startsWith("--")) {
+        const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+        if (GIT_LS_FILES_DISQUALIFYING.has(flag)) return null;
+        continue;
+      }
+      for (let j = 1; j < arg.length; j += 1) {
+        const ch = arg[j]!;
+        if (GIT_LS_FILES_DISQUALIFYING_SHORT.has(ch)) return null;
+        if (GIT_LS_FILES_VALUE_SHORT.has(ch)) {
+          if (j === arg.length - 1) i += 1;
+          break;
+        }
+      }
     }
     return { family: "files", mode: "files" };
   }
@@ -440,7 +582,7 @@ function classifySearchCommand(cmd: string): SearchCommandSpec | null {
   return null;
 }
 
-/** Classifies a tool call into its Section 4 presentation/metrics category. */
+/** Classifies a tool call into its presentation/metrics category. */
 export function classifyToolCategory(name: string, argumentsText = ""): ToolMetricCategory {
   if (name === "read_file") return "file_read";
   if (name === "write_file") return "file_write";
@@ -665,6 +807,15 @@ function parseEditFileResult(
   };
 }
 
+function stripAnsi(text: string): string {
+  return text.includes("\x1b") ? text.replace(ANSI_ESCAPE_RE, "") : text;
+}
+
+function cleanSearchLine(line: string): string {
+  const plain = stripAnsi(line);
+  return plain.endsWith("\r") ? plain.slice(0, -1) : plain;
+}
+
 function parseSearchCommandResult(
   argumentsText: string,
   rawOutput: string,
@@ -674,7 +825,7 @@ function parseSearchCommandResult(
   if (!command || command.background || command.signal != null) return undefined;
   if (typeof command.exitCode !== "number") return undefined;
 
-  const cmd = extractCommandText(argumentsText);
+  const cmd = parseExactCommandText(argumentsText);
   if (!cmd) return undefined;
   const spec = classifySearchCommand(cmd);
   if (!spec) return undefined;
@@ -701,14 +852,16 @@ function parseSearchCommandResult(
 
   if (spec.family === "files") {
     if (command.exitCode !== 0) return undefined;
-    const nonEmpty = bodyLines.filter((l) => l.length > 0);
+    const nonEmpty = bodyLines.map(cleanSearchLine).filter((l) => l.length > 0);
     return { kind: "search", unit: "files", count: nonEmpty.length };
   }
 
   // Grep family: exit 1 with empty body is a confirmed zero-match result; exit >= 2 is an error.
   if (command.exitCode === 1) {
-    const hasBody = bodyLines.some((l) => l.trim().length > 0);
-    if (hasBody || (command.rawOutputBytes !== undefined && command.rawOutputBytes > 0)) {
+    if (
+      bodyLines.length > 0 ||
+      (command.rawOutputBytes !== undefined && command.rawOutputBytes > 0)
+    ) {
       return undefined;
     }
     return {
@@ -719,14 +872,19 @@ function parseSearchCommandResult(
   }
   if (command.exitCode !== 0) return undefined;
 
+  // Exit 0 in the grep family requires at least one output line; empty stdout contradicts exit 0.
+  const cleaned = bodyLines.map(cleanSearchLine);
+  if (cleaned.length === 0) return undefined;
+
   if (spec.mode === "files") {
-    const nonEmpty = bodyLines.filter((l) => l.length > 0);
+    const nonEmpty = cleaned.filter((l) => l.length > 0);
+    if (nonEmpty.length === 0) return undefined;
     return { kind: "search", unit: "files", count: nonEmpty.length };
   }
 
   if (spec.mode === "count") {
-    const nonEmpty = bodyLines.filter((l) => l.trim().length > 0);
-    if (nonEmpty.length === 0) return { kind: "search", unit: "matches", count: 0 };
+    const nonEmpty = cleaned.filter((l) => l.trim().length > 0);
+    if (nonEmpty.length === 0) return undefined;
     if (nonEmpty.length === 1 && /^\d+$/.test(nonEmpty[0]!.trim())) {
       return {
         kind: "search",
@@ -739,17 +897,22 @@ function parseSearchCommandResult(
     for (const line of nonEmpty) {
       const m = GREP_COUNT_FILE_RE.exec(line.trim());
       if (!m) return undefined;
-      files.add(m[1]!);
-      total += Number.parseInt(m[2]!, 10);
+      const n = Number.parseInt(m[2]!, 10);
+      if (n > 0) files.add(m[1]!);
+      total += n;
     }
-    return { kind: "search", unit: "matches", count: total, fileCount: files.size };
+    return {
+      kind: "search",
+      unit: "matches",
+      count: total,
+      ...(files.size > 0 ? { fileCount: files.size } : {}),
+    };
   }
 
   // Standard match lines.
-  if (bodyLines.length === 0) return { kind: "search", unit: "matches", count: 0 };
   const files = new Set<string>();
   let allFilePrefixed = true;
-  for (const line of bodyLines) {
+  for (const line of cleaned) {
     const m = GREP_MATCH_FILE_RE.exec(line);
     if (m) files.add(m[1]!);
     else allFilePrefixed = false;
@@ -757,7 +920,7 @@ function parseSearchCommandResult(
   return {
     kind: "search",
     unit: "matches",
-    count: bodyLines.length,
+    count: cleaned.length,
     ...(allFilePrefixed && files.size > 0 ? { fileCount: files.size } : {}),
   };
 }

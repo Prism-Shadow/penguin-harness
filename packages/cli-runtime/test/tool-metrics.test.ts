@@ -1,5 +1,5 @@
 /**
- * Live per-tool execution metrics and verified result counts for `Transcript` (Section 4).
+ * Live per-tool execution metrics and verified result counts for `Transcript`.
  *
  * - Given a tool call streaming arguments, awaiting approval, then allowed, keeps execution
  *   `elapsedMs` null until `partial_tool_call_output.start` and excludes arg streaming & approval wait.
@@ -594,6 +594,124 @@ describe("tool-metrics — verified file and search result counts", () => {
         rawOutput: "[exit code: 1]",
         status: "completed",
         imageCount: 0,
+      }),
+    ).toBeUndefined();
+
+    // Tightened false-positive guards: shell quoting/expansion/config, format-altering flags,
+    // contradictory exit 0 empty output, exit 1 with blank body, and truncated JSON arguments.
+    for (const cmd of [
+      "rg $'a\\'b' | grep 'c'",
+      "rg $FLAGS needle src/",
+      "rg --files \\\n--json",
+      "rg needle # comment",
+      "RIPGREP_CONFIG_PATH=/tmp/rc rg needle src/",
+      "rg -p needle src/",
+      "rg --pretty needle src/",
+      "rg -h",
+      "rg --generate complete-zsh",
+      "rg -r '$1\\n$2' needle src/",
+      "rg -m 0 needle src/",
+      "rg --max-count=0 needle src/",
+      "rg -l -c needle src/",
+      "grep -E -C 2 needle src/",
+      "grep -3 needle src/",
+      "git grep -W needle",
+      "git grep -p needle",
+      "fd -h",
+      "fd -Hl src/",
+      "find --help",
+      "git ls-files -oz",
+    ]) {
+      expect(classifyToolCategory("exec_command", JSON.stringify({ cmd })), cmd).toBe("command");
+    }
+
+    // Valid flags and quotes stay classified cleanly (POSIX double-quote backslash, grep -El, fd -ehtml, LC_ALL=C).
+    expect(classifyToolCategory("exec_command", '{"cmd":"LC_ALL=C rg \\"\\\\-l\\" src/"}')).toBe(
+      "search",
+    );
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: JSON.stringify({ cmd: 'rg "\\-l" src/' }),
+        rawOutput: "src/a.ts:1:-l\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 14 },
+      }),
+    ).toEqual({ kind: "search", unit: "matches", count: 1, fileCount: 1 });
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"grep -El needle src/"}',
+        rawOutput: "src/a.ts\nsrc/b.ts\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 18 },
+      }),
+    ).toEqual({ kind: "search", unit: "files", count: 2 });
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"fd -ehtml src/"}',
+        rawOutput: "\x1b[34msrc/a.html\x1b[0m\r\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 21 },
+      }),
+    ).toEqual({ kind: "search", unit: "files", count: 1 });
+
+    // ESC/ANSI color and OSC-8 hyperlink neutrality + grep -c zero-hit files excluded from fileCount.
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"LC_ALL=C rg --color=always -n needle src/"}',
+        rawOutput:
+          "\x1b]8;;file:///src/a.ts\x1b\\\x1b[35msrc/a.ts\x1b[0m\x1b]8;;\x1b\\:\x1b[32m10\x1b[0m:const \x1b[1;31mneedle\x1b[0m = 1;\r\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 86 },
+      }),
+    ).toEqual({ kind: "search", unit: "matches", count: 1, fileCount: 1 });
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"grep -c --color=always needle a.ts b.ts"}',
+        rawOutput: "\x1b[35ma.ts\x1b[0m:\x1b[32m2\x1b[0m\n\x1b[35mb.ts\x1b[0m:\x1b[32m0\x1b[0m\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 42 },
+      }),
+    ).toEqual({ kind: "search", unit: "matches", count: 2, fileCount: 1 });
+
+    // Exit 0 with empty grep stdout, exit 1 with blank stdout, and malformed JSON args -> undefined.
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"rg needle src/"}',
+        rawOutput: "[no output]",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 0 },
+      }),
+    ).toBeUndefined();
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"rg needle src/"}',
+        rawOutput: "\n[exit code: 1]",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 1, signal: null, background: false },
+      }),
+    ).toBeUndefined();
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"rg needle',
+        rawOutput: "src/a.ts:1:needle\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 18 },
       }),
     ).toBeUndefined();
   });
