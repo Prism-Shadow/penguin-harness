@@ -23,6 +23,7 @@ export interface BoundedToolOutput {
   totalChars: number;
   omittedChars: number;
   totalLines: number;
+  retainedHeadLines?: number;
 }
 
 /** Counts display lines in `text` without allocating a split array (ignores a single trailing `\n`). */
@@ -77,6 +78,7 @@ export function boundToolOutputText(
     totalChars: raw.length,
     omittedChars: Math.max(0, raw.length - text.length),
     totalLines,
+    retainedHeadLines: countOutputLines(head),
   };
 }
 
@@ -93,6 +95,7 @@ export class StreamingToolOutput {
   private readonly tailBudget: number;
   private raw = "";
   private head = "";
+  private headLines = 0;
   private tail = "";
   private truncated = false;
   private totalChars = 0;
@@ -128,6 +131,7 @@ export class StreamingToolOutput {
           ? this.raw.slice(0, this.headBudget)
           : this.raw + chunk.slice(0, headNeed);
       this.head = snapHead(rawHead);
+      this.headLines = countOutputLines(this.head);
 
       if (chunk.length >= this.tailBudget) {
         this.tail = chunk.slice(chunk.length - this.tailBudget);
@@ -174,6 +178,7 @@ export class StreamingToolOutput {
       totalChars: this.totalChars,
       omittedChars: Math.max(0, this.totalChars - text.length),
       totalLines,
+      retainedHeadLines: this.headLines,
     };
   }
 }

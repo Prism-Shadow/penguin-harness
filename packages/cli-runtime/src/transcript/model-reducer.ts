@@ -60,10 +60,16 @@ function applyBoundedOutput(entry: ToolCallEntry, bounded: BoundedToolOutput): v
     entry.outputTotalChars = bounded.totalChars;
     entry.outputOmittedChars = bounded.omittedChars;
     entry.outputTotalLines = bounded.totalLines;
+    if (bounded.retainedHeadLines !== undefined) {
+      entry.outputHeadLines = bounded.retainedHeadLines;
+    } else {
+      delete entry.outputHeadLines;
+    }
   } else {
     delete entry.outputTotalChars;
     delete entry.outputOmittedChars;
     delete entry.outputTotalLines;
+    delete entry.outputHeadLines;
   }
 }
 

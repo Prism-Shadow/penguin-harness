@@ -184,6 +184,8 @@ export interface ToolCallEntry {
   outputOmittedChars?: number;
   /** Total line count of the original tool output (present when `outputTruncated`). */
   outputTotalLines?: number;
+  /** Number of retained head lines before the omitted middle (present when `outputTruncated`). */
+  outputHeadLines?: number;
   /** Number of images carried by the tool output (0 when none). */
   imageCount: number;
   /** Lightweight placeholder entries matching `imageCount` (never retains raw base64 payloads). */
