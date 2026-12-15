@@ -42,6 +42,7 @@ import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type { Access, ProjectEvents } from "@prismshadow/penguin-library-project";
 import type {
   ApprovalMode,
+  SessionTitleEvent,
   SessionDrivers,
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
@@ -160,7 +161,7 @@ export class HostAgentTasks {
         type: "session_title",
         sessionId: session.sessionId,
         title: task.title,
-      });
+      } satisfies SessionTitleEvent);
     }
     const text = buildSkillsMessage(task.skills ?? [], task.prompt);
     this.drivers.note(session.sessionId, task.userId);

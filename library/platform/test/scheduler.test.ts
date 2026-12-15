@@ -38,7 +38,7 @@ import type { ScheduleSessionCreator, ScheduleTaskRunner } from "../src/schedule
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { Scheduler } from "../src/scheduler.js";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
-import type { ScheduleServerEvent } from "@prismshadow/penguin-library-project";
+import type { ScheduleNotification } from "@prismshadow/penguin-library-session/schedules";
 import { makeTempRoot } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
@@ -56,9 +56,9 @@ describe("scheduler", () => {
   let busy: Set<string>;
   let started: Array<{ sessionId: string; text: string }>;
   let created: Array<Parameters<ScheduleSessionCreator["createSession"]>[0]>;
-  let events: Array<{ userId: string; event: ScheduleServerEvent }>;
+  let events: Array<{ userId: string; event: ScheduleNotification }>;
   /** Runs inside the notification itself: what a client refetching on the event would see. */
-  let onNotify: ((event: ScheduleServerEvent) => void) | null;
+  let onNotify: ((event: ScheduleNotification) => void) | null;
   let errors: ErrorRecordArgs[];
   let scheduler: Scheduler;
 
@@ -119,7 +119,7 @@ describe("scheduler", () => {
       },
       projectConfig: wire(ProjectConfigService, { paths: { root } }),
       errors: { record: (args: ErrorRecordArgs) => void errors.push(args) },
-      notify: (userId: string, event: ScheduleServerEvent) => {
+      notify: (userId: string, event: ScheduleNotification) => {
         onNotify?.(event);
         events.push({ userId, event });
       },
