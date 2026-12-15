@@ -33,7 +33,6 @@
     "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
     "@penguinharness/use-bento-slides": "workspace:*",
-    "@penguinharness/use-keenable": "workspace:*",
     "fs-native-extensions": "1.6.0"
   },
   "devDependencies": {
