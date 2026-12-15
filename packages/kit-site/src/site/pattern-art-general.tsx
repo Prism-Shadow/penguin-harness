@@ -835,7 +835,7 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
       {banner === "named" ? (
         <AlertBanner variant="warning">
           <TriangleAlertIcon />
-          <AlertDescription className="break-keep">{t(`${models.opus.provider} isn’t serving ${model}. Sessions that use it are paused.`, `${models.opus.provider} 暂时无法提供 ${model}，使用它的会话已暂停。`)}</AlertDescription>
+          <AlertDescription className="break-keep">{t(`${models.opus.provider} isn’t serving ${model}. Chats that use it are paused.`, `${models.opus.provider} 暂时无法提供 ${model}，使用它的对话已暂停。`)}</AlertDescription>
         </AlertBanner>
       ) : banner === "vague" ? (
         <AlertBanner variant="warning">
@@ -935,7 +935,7 @@ function DegradedHero() {
         {
           id: "provider",
           label: t("Provider down", "Provider 无响应"),
-          caption: t("Only the sessions that use it pause.", "只有用到它的会话暂停。"),
+          caption: t("Only the chats that use it pause.", "只有用到它的对话暂停。"),
           node: <ProviderSessions banner="named" />,
         },
         {

@@ -46,7 +46,7 @@ const history: ChatMessage[] = [
   {
     id: "hist-1-assistant",
     role: "assistant",
-    text: `The nightly dependency audit finished at ${sessionClock(audit, "en")}. It found ${nightlyAudit.patchUpdates} packages with a newer patch release and no advisories.\n\nNo other session ran on \`build-box-02\` until Migrate settings forms to Field started at ${sessionClock(migrate, "en")}.`,
+    text: `The nightly dependency audit finished at ${sessionClock(audit, "en")}. It found ${nightlyAudit.patchUpdates} packages with a newer patch release and no advisories.\n\nNo other chat ran on \`build-box-02\` until Migrate settings forms to Field started at ${sessionClock(migrate, "en")}.`,
   },
   { id: "hist-2-user", role: "user", text: "Did the failed Base UI bump run again?" },
   {
@@ -64,13 +64,13 @@ const history: ChatMessage[] = [
   {
     id: "hist-4-assistant",
     role: "assistant",
-    text: "Not likely. The Base UI bump asked for a version the registry doesn’t have, and the Vite bump doesn’t touch Base UI.\n\nIf the build breaks, its log stays on `build-box-02` next to the session.",
+    text: "Not likely. The Base UI bump asked for a version the registry doesn’t have, and the Vite bump doesn’t touch Base UI.\n\nIf the build breaks, its log stays on `build-box-02` next to the chat.",
   },
   { id: "hist-5-user", role: "user", text: "Keep an eye on both and tell me if either fails." },
   {
     id: "hist-5-assistant",
     role: "assistant",
-    text: "I will check both sessions every few minutes and post here if either stops with an error.\n\nIf both finish, I will list what each changed so you can review them together.",
+    text: "I will check both chats every few minutes and post here if either stops with an error.\n\nIf both finish, I will list what each changed so you can review them together.",
   },
 ]
 

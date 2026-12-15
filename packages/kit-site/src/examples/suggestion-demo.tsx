@@ -6,13 +6,14 @@ import { ArrowUpIcon, PlusIcon } from "lucide-react"
 import {
   Bubble,
   BubbleContent,
-  Button,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
   Message,
   MessageContent,
+  Suggestion,
+  Suggestions,
 } from "@prismshadow/penguin-kit"
 
 import { sessionChanges, sessions, uploadStory, versions } from "../blocks/demo-data"
@@ -26,20 +27,16 @@ const suggestions = [
   "Draft release notes for 0.3",
 ]
 
-// What each of those sessions did.
+// What each of those sessions did, in the same order. Matched by position, not by text, so the
+// Chinese demo (its copy swapped from zh.json) finds the reply too.
 const migrate = sessionChanges(sessions.migrate)
-const replies: Record<string, string> = {
-  "Fix the flaky upload test":
-    `The test clicked Upload before the file input mounted. It now waits for the input, passes ${uploadStory.check.runs} runs in a row, and the fix is up as pull request #${uploadStory.pr.number}.`,
-  "Bump Vite and fix the build":
-    `Bumped Vite to ${versions.vite}. The upgrade made the HMR test flaky; it now waits for the reload before it checks the page.`,
-  "Fix flaky e2e in session list":
-    "A refresh between the click and the selection dropped the selected row. The list now keeps its selection, and the test waits for the list to settle. Pushing the fix needs your approval.",
-  "Migrate settings forms to Field":
-    `Moved the settings forms to Field and added its tests: ${migrate.files} files, +${migrate.added} −${migrate.removed}.`,
-  "Draft release notes for 0.3":
-    "Drafted the release notes for 0.3 in the docs project.",
-}
+const replies = [
+  `The test clicked Upload before the file input mounted. It now waits for the input, passes ${uploadStory.check.runs} runs in a row, and the fix is up as pull request #${uploadStory.pr.number}.`,
+  `Bumped Vite to ${versions.vite}. The upgrade made the HMR test flaky; it now waits for the reload before it checks the page.`,
+  "A refresh between the click and the selection dropped the selected row. The list now keeps its selection, and the test waits for the list to settle. Pushing the fix needs your approval.",
+  `Moved the settings forms to Field and added its tests: ${migrate.files} files, +${migrate.added} −${migrate.removed}.`,
+  "Drafted the release notes for 0.3 in the docs project.",
+]
 
 export function SuggestionDemo() {
   const [text, setText] = React.useState("")
@@ -54,7 +51,7 @@ export function SuggestionDemo() {
     setTurn({
       prompt,
       reply:
-        replies[prompt] ?? "This demo only knows the suggestions. Pick one.",
+        replies[suggestions.indexOf(prompt)] ?? "This demo only knows the suggestions. Pick one.",
     })
     setText("")
   }
@@ -87,19 +84,11 @@ export function SuggestionDemo() {
         </div>
       )}
       <div className="flex flex-col gap-2">
-        <div className="flex scroll-fade-x scrollbar-none gap-2 overflow-x-auto overscroll-x-contain">
+        <Suggestions>
           {suggestions.map((suggestion) => (
-            <Button
-              key={suggestion}
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              onClick={() => send(suggestion)}
-            >
-              {suggestion}
-            </Button>
+            <Suggestion key={suggestion} suggestion={suggestion} onClick={send} />
           ))}
-        </div>
+        </Suggestions>
         <form ref={formRef} onSubmit={onSubmit}>
           <InputGroup>
             <InputGroupTextarea

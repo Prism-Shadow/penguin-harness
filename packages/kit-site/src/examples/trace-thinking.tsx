@@ -18,10 +18,10 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const question = "Why does the trace view lag on a long session?"
+const question = "Why does the trace view lag on a long chat?"
 
 const reasoning =
-  "The trace view renders every row of the session at once. Each new line that streams in changes the list, so every row renders again, and a long session has thousands of them."
+  "The trace view renders every row of the chat at once. Each new line that streams in changes the list, so every row renders again, and a long chat has thousands of them."
 
 const answer =
   "Every row renders again when a line streams in. Memoize the rows and virtualize the list, so only the rows on screen render."

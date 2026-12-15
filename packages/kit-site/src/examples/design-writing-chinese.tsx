@@ -7,8 +7,8 @@ export function DesignWritingChinese() {
   return (
     <Card size="sm" lang="zh-CN" className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle>清理旧会话</CardTitle>
-        <CardDescription>3 个 Agent 会话自 6 月 2 日起没有运行，归档后随时可以恢复。</CardDescription>
+        <CardTitle>清理旧对话</CardTitle>
+        <CardDescription>3 个 Agent 对话自 6 月 2 日起没有运行，归档后随时可以恢复。</CardDescription>
       </CardHeader>
       <CardFooter className="justify-end">
         <Button size="sm">归档</Button>

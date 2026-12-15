@@ -51,7 +51,7 @@ export default function FieldDemo() {
                   <code className="font-mono">user@host</code> or an SSH config alias
                 </FieldDescription>
               </Field>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-[--spacing(18)_minmax(0,1fr)_minmax(0,1fr)] gap-4 sm:grid-cols-3">
                 <Field>
                   <FieldLabel htmlFor="machine-port">Port</FieldLabel>
                   <Input id="machine-port" inputMode="numeric" defaultValue={String(newMachine.port)} />

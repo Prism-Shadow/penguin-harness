@@ -124,12 +124,12 @@ const script: ChatMessage[] = [
   {
     id: "anim-1-user",
     role: "user",
-    text: "List the sessions that are still waiting for approval.",
+    text: "List the chats that are still waiting for approval.",
   },
   {
     id: "anim-1-assistant",
     role: "assistant",
-    text: `One session is waiting. Fix flaky e2e in session list wants to run \`${push}\`.\n\nIt has been waiting for ${minutesAgo(sessions.fixFlaky)} minutes.`,
+    text: `One chat is waiting. Fix flaky e2e in session list wants to run \`${push}\`.\n\nIt has been waiting for ${minutesAgo(sessions.fixFlaky)} minutes.`,
   },
   {
     id: "anim-2-user",

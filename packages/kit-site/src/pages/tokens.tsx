@@ -9,7 +9,7 @@ type L = { en: string; zh: string }
 /** The roles of the Typography page's specimen, each with the classes that set it and the same product copy. */
 const TYPE: { cls: string; label: L; sample: L }[] = [
   { cls: "text-4xl font-semibold tracking-tight", label: { en: "Display", zh: "展示标题" }, sample: { en: "Agents at work", zh: "Agent 正在工作" } },
-  { cls: "text-2xl font-semibold tracking-tight", label: { en: "Title", zh: "页面标题" }, sample: { en: "Sessions", zh: "会话" } },
+  { cls: "text-2xl font-semibold tracking-tight", label: { en: "Title", zh: "页面标题" }, sample: { en: "Chats", zh: "对话" } },
   { cls: "text-base font-medium", label: { en: "Card heading", zh: "卡片标题" }, sample: { en: "Approval needed", zh: "需要审批" } },
   { cls: "text-[15px] leading-relaxed", label: { en: "Body", zh: "正文" }, sample: { en: "The agent wants to run the migration.", zh: "Agent 想运行这次迁移。" } },
   { cls: "text-sm", label: { en: "UI", zh: "界面文字" }, sample: { en: "Allow once", zh: "仅本次允许" } },

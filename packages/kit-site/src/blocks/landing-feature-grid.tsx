@@ -8,6 +8,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import * as React from "react"
+
 import { useKitLocale } from "@prismshadow/penguin-kit"
 
 export const meta = {
@@ -37,7 +39,7 @@ const copy = {
   },
   zh: {
     eyebrow: "功能",
-    heading: "平时不打扰，需要你时说清楚",
+    heading: "平时不打扰，|需要你时说清楚",
     features: [
       { title: "审批随时送到你面前", text: "等待中的命令会发到电脑、手机和聊天应用，在哪儿都能处理。" },
       { title: "合并前先看差异", text: "查看会话改动过的每个文件，保留、撤销，或附上说明退回。" },
@@ -49,13 +51,23 @@ const copy = {
   },
 }
 
+/** Chinese breaks only at the "|" phrase marks; a copy of landing-bento.tsx's `phrases`. */
+function phrases(text: string) {
+  return text.split("|").map((part, i) => (
+    <React.Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {part}
+    </React.Fragment>
+  ))
+}
+
 export default function LandingFeatureGrid() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-12 px-4 py-16 sm:px-8 sm:py-24">
       <header className="flex max-w-2xl flex-col gap-3">
         <p className="text-muted-foreground text-sm font-medium">{t.eyebrow}</p>
-        <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{t.heading}</h1>
+        <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance break-keep wrap-break-word sm:text-4xl">{phrases(t.heading)}</h1>
       </header>
       <ul className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
         {t.features.map((f, i) => {
