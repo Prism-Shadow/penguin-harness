@@ -213,7 +213,7 @@ Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草�
 | `Ctrl+G` | 暂停 TUI 并在 `$VISUAL` 或 `$EDITOR` 中编辑当前草稿。 |
 | `Ctrl+L` | 打开模型选择器（列出可用对话模型与配置入口）。选中可用模型后按 `Ctrl+S` 可保存为 Project 默认模型，不切换当前会话。 |
 | `Ctrl+P` / `Shift+Ctrl+P` | 在可用对话模型（或本次会话通过 `/scoped-models` 限定的子集）之间向前或向后轮换。 |
-| `Shift+Tab` | 循环切换当前 Session 的思考等级（`low`、`medium`、`high`、`xhigh`、`max`）。 |
+| `Shift+Tab` | 按当前模型列出的等级（至少两档）循环切换 Session 的思考等级；否则回退到全部六档（`none`、`low`、`medium`、`high`、`xhigh`、`max`）。 |
 | `Ctrl+O` | 在默认精简工具摘要与展开工具输出之间切换，并将合并后的已识别读取、列表或搜索调用展开为单条记录。 |
 | `Ctrl+R` | 搜索本次运行已提交的提示词，并将选中内容放回草稿。 |
 | `Ctrl+T` | 显示或隐藏思考过程（默认折叠）。 |
@@ -233,7 +233,7 @@ Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草�
 | `/settings` | 打开快捷设置菜单，集中调整模型、配置状态、Project 默认模型、移除 API Key、思考等级、工具输出展开、思考过程显示与切换 Session。 |
 | `/permissions [mode]` | 为新草稿或空闲 Session 打开权限模式选择器，或直接指定模式如 `/permissions read-only`（见[审批模式（--approve）](#审批模式--approve)）。选择 `allow-all` 需要明确确认，且 Project 策略仍会生效。 |
 | `/session` | 显示当前 Session 详情（Session id、标题、状态、Project、Agent、模型、思考等级、审批模式、Workspace、服务连接、已启用的输入模式、Token 与上下文用量以及恢复命令）。 |
-| `/thinking [level]` | 不带参数时打开思考等级选择器，带参数时直接固定该等级。 |
+| `/thinking [level]` | 不带参数时打开思考等级选择器，按当前模型列出的等级（至少两档）展示，否则回退到含 `none` 在内的全部六档。带参数时可直接固定六档中的任意等级；若模型未列出该等级，提示会注明实际按哪一档生效。 |
 | `/agent [agent_id]` | 打开 Project 的 Agent 选择器（或按 id 切换），并在所选 Agent 下开启新对话。 |
 | `/tasks` | 以只读方式查看当前 Session 的子 Agent 状态与任务详情（运行期间也可用），与切换当前 Agent 的 `/agent` 不同。 |
 | `/resume [session_id]` | 打开当前 Agent 的近期 Session 选择器，或按完整 id、唯一片段切换。 |

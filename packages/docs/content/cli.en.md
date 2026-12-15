@@ -213,7 +213,7 @@ For long approval payloads, press `PgUp` or `PgDn` to page through the prompt an
 | `Ctrl+G` | Edit the current draft in `$VISUAL` or `$EDITOR` while the TUI suspends. |
 | `Ctrl+L` | Open the model picker (ready chat models plus setup entry). Press `Ctrl+S` on a ready model to save it as the Project default without switching this Session. |
 | `Ctrl+P` / `Shift+Ctrl+P` | Cycle forward or backward across ready chat models (or the current session's `/scoped-models` subset). |
-| `Shift+Tab` | Cycle the Session's thinking level (`low`, `medium`, `high`, `xhigh`, `max`). |
+| `Shift+Tab` | Cycle the Session's thinking level across the active model's levels when it lists two or more, falling back to all six (`none`, `low`, `medium`, `high`, `xhigh`, `max`). |
 | `Ctrl+O` | Toggle between compact tool summaries (default) and expanded tool outputs, expanding grouped recognized read, list, or search calls into individual entries. |
 | `Ctrl+R` | Search prompts submitted during this run and restore a match into the draft. |
 | `Ctrl+T` | Show or hide reasoning (collapsed by default). |
@@ -233,7 +233,7 @@ The TUI supports the shared commands under [In-REPL commands](#in-repl-commands)
 | `/settings` | Open the quick settings menu for model, setup status, Project default, API key removal, thinking level, tool output display, reasoning visibility, and Session switching. |
 | `/permissions [mode]` | Open the permission mode selector for a new draft or idle Session, or pass a mode such as `/permissions read-only` (see [Approval modes (--approve)](#approval-modes---approve)). Choosing `allow-all` asks for explicit confirmation, and Project policy still applies. |
 | `/session` | Show current Session details (Session id, title, status, Project, Agent, model, thinking level, approval mode, Workspace, server connection, active composer modes, token and context usage, and resume command). |
-| `/thinking [level]` | Open the thinking-level picker when given no level, or pin `<level>` directly. |
+| `/thinking [level]` | Open the thinking-level picker using the active model's levels when it lists two or more, falling back to all six (including `none`). Passing `<level>` pins any of the six levels directly and notes the level it applies as when the model does not list it. |
 | `/agent [agent_id]` | Open a searchable picker of the Project's Agents (or switch by id) and start a fresh conversation on that Agent. |
 | `/tasks` | Inspect read-only subagent status and task details for the current Session (available while busy), distinct from `/agent` (which switches the active Agent). |
 | `/resume [session_id]` | Open a searchable picker of the current Agent's recent Sessions, or switch by full id or unique fragment. |
