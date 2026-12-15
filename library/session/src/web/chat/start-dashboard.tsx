@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
@@ -43,9 +43,10 @@ import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
 import { SavedPrompts } from "./saved-prompts";
 import { useProjectApps, type ProjectApps } from "./use-project-apps";
+import { ComposerFooter } from "./body/composer-footer";
 
 export interface StartDashboardProps {
-  /** The composer on its tray: set between the greeting and the quick starts. */
+  /** The composer on its tray: pinned at the page's foot, where a conversation has it. */
   composer: ReactNode;
   /** Whether the Agent's Skills have been read: until then nothing knows what a fill would pin. */
   skillsLoaded: boolean;
@@ -72,55 +73,60 @@ export function StartDashboard({
 }: StartDashboardProps) {
   const { currentProject } = useProject();
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
-  const { scrollRef, blockRef } = useRestingCentre();
   return (
-    <div
-      ref={scrollRef}
-      className="ui-start flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4"
-    >
-      {/* Centred at rest, then held there: its top margin is set from the block's resting height
-          (useRestingCentre), and the space under it is the auto margin. 49rem: the composer's
-          card, one unit inside its tray, keeps the full composer's 48rem and every label in its
-          toolbar. */}
-      <div ref={blockRef} className="mx-auto mb-auto w-full min-w-0 max-w-[49rem] shrink-0 py-4">
-        {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft edge),
-            the same in both modes, and the question the composer under it answers. */}
-        <div data-slot="brand" className="mb-6 flex flex-col items-center gap-4 text-center">
-          <div
-            data-slot="brand-mark"
-            role="img"
-            aria-label={S.appName}
-            className="size-12 shrink-0 overflow-hidden rounded-[24%] bg-card shadow-4 ring-1 ring-edge-soft"
-          >
-            <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full" />
+    // `ui-start`: the whole start page, the composer included (the theme hook).
+    <div className="ui-start flex min-h-0 flex-1 flex-col">
+      {/* The conversation's transcript before its first message: the region a conversation
+          scrolls in, holding the mark, the one line and the quick starts, centred in the room
+          above the composer. They leave with the page once the first message is sent. */}
+      <div
+        data-slot="start"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
+      >
+        <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">
+          {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft
+              edge), the same in both modes, and the question the composer answers. */}
+          <div data-slot="brand" className="flex flex-col items-center gap-4 text-center">
+            <div
+              data-slot="brand-mark"
+              role="img"
+              aria-label={S.appName}
+              className="size-12 shrink-0 overflow-hidden rounded-[24%] bg-card shadow-4 ring-1 ring-edge-soft"
+            >
+              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full" />
+            </div>
+            <h1
+              data-slot="title"
+              className="max-w-full text-2xl leading-tight font-medium tracking-tight text-balance wrap-anywhere"
+            >
+              {S.chat.start.greeting}
+            </h1>
           </div>
-          <h1
-            data-slot="title"
-            className="max-w-full text-2xl leading-tight font-medium tracking-tight text-balance wrap-anywhere"
-          >
-            {S.chat.start.greeting}
-          </h1>
+          <ExamplesSection
+            ready={skillsLoaded}
+            fill={fill}
+            exampleText={exampleText}
+            readComposerText={readComposerText}
+            projectId={activeProjectId}
+            machineId={machineId}
+          />
         </div>
-        {composer}
-        <ExamplesSection
-          ready={skillsLoaded}
-          fill={fill}
-          exampleText={exampleText}
-          readComposerText={readComposerText}
-          projectId={activeProjectId}
-          machineId={machineId}
-        />
-        <WaitingRow />
       </div>
+      {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
+          person just above the composer, then the composer on its tray. */}
+      <ComposerFooter>
+        <WaitingRow />
+        {composer}
+      </ComposerFooter>
     </div>
   );
 }
 
 /**
- * The home speaks about other work only when it needs the person: one row, under the quick starts,
- * while a conversation waits on an approval. One waiting opens it; more say how many and open a
- * list of them. Its 44px are reserved when nothing waits, so the block never moves when one
- * starts or stops waiting.
+ * The home speaks about other work only when it needs the person: one row, just above the
+ * composer's tray and on its edges, while a conversation waits on an approval. One waiting opens
+ * it; more say how many and open a list of them. Nothing waiting, it takes no room: the foot
+ * grows upward, so the composer under it never moves.
  */
 function WaitingRow() {
   const { sessions } = useSessions();
@@ -143,12 +149,12 @@ function WaitingRow() {
     <Button
       type="button"
       variant="ghost"
-      className="h-11 w-full min-w-0 justify-start gap-3 rounded-xl px-3 font-normal ring-1 ring-edge-soft"
+      className="h-10 w-full min-w-0 justify-start gap-3 rounded-[calc(var(--radius-2xl)+var(--spacing))] px-3 font-normal ring-1 ring-edge-soft"
       {...props}
     />
   );
   return (
-    <div data-slot="waiting" className="mx-auto mt-6 flex min-h-11 w-full max-w-xl">
+    <div data-slot="waiting" className="mb-2 flex w-full empty:hidden">
       {first !== undefined &&
         (waiting.length === 1 ? (
           row({
@@ -218,48 +224,6 @@ function WaitingRowBody({
       )}
     </>
   );
-}
-
-/**
- * Holds the start block where centring puts it at rest. Centred with auto margins, the block
- * would rise by half of anything that opens inside it: the slash or Agent list (one keystroke)
- * moved the logo and the line being typed by about 74px. Here the top margin is computed from the
- * block's resting height, its height less the open list's (`[data-composer-list]`), so the logo
- * and the text line stay where they are and the list only pushes down what follows it. The floor
- * of 0 keeps a short pane (the dock, a phone) scrolling rather than clipping. Re-measured when the
- * pane or the block resizes.
- */
-function useRestingCentre() {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const blockRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const scroll = scrollRef.current;
-    const block = blockRef.current;
-    if (!scroll || !block || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const style = getComputedStyle(scroll);
-      const room =
-        scroll.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      let others = 0;
-      for (const child of Array.from(scroll.children)) {
-        if (child === block) continue;
-        const margins = getComputedStyle(child);
-        others +=
-          (child as HTMLElement).offsetHeight +
-          parseFloat(margins.marginTop) +
-          parseFloat(margins.marginBottom);
-      }
-      const list = block.querySelector<HTMLElement>("[data-composer-list]");
-      const resting = block.offsetHeight - (list?.offsetHeight ?? 0);
-      block.style.marginTop = `${Math.max(0, Math.floor((room - others - resting) / 2))}px`;
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroll);
-    observer.observe(block);
-    return () => observer.disconnect();
-  }, []);
-  return { scrollRef, blockRef };
 }
 
 // ---------------------------------------------------------------------------

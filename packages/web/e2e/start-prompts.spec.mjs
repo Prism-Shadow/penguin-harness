@@ -100,8 +100,10 @@ test("long shortcut names fit the keyboard-accessible row on a desktop", async (
   const brand = await page.locator('[data-slot="brand"]').boundingBox(),
     box = await page.locator('[data-slot="composer"]').boundingBox(),
     starts = await page.locator('[data-slot="examples"]').boundingBox();
-  expect(brand.y + brand.height).toBeLessThanOrEqual(box.y);
-  expect(starts.y).toBeGreaterThan(box.y + box.height);
+  // The home is the conversation before its first message: the mark, the line and the quick
+  // starts above, the composer pinned at the foot under them.
+  expect(brand.y + brand.height).toBeLessThanOrEqual(starts.y);
+  expect(starts.y + starts.height).toBeLessThanOrEqual(box.y);
 });
 
 for (const lang of ["zh", "en"]) {

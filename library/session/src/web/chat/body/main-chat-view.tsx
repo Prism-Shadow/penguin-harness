@@ -21,6 +21,7 @@ import { agentPagePath } from "../session/main-chat-dock";
 import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
+import { SessionTray } from "./session-tray";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -209,6 +210,8 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
+      // The home's tray, read-only: where this conversation runs (session-tray.tsx).
+      tray={<SessionTray session={selected} agent={sessionAgent} />}
       // The conversation's machine out of reach: the box says where it stands, over what is
       // typed in it, which stays as it was until the machine is back.
       cover={

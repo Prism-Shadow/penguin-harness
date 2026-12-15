@@ -927,7 +927,6 @@ export function ChatInput({
   controlRef,
   draftUploads,
   resizableDraft = false,
-  listsBelow = false,
   tray,
   variant = "session",
   cover = null,
@@ -1207,16 +1206,11 @@ export function ChatInput({
   /** The start page can give a long draft more writing space. */
   resizableDraft?: boolean;
   /**
-   * The two-layer composer's context row (a `PromptInputTrayBar`: the new chat's Agent, workspace
-   * and machine): with it the card stands on a recessed tray that holds this row above it.
+   * The two-layer composer's context row (a `PromptInputTrayBar`: the Agent, workspace, Files and
+   * machine — pickers on the home, read-only in a conversation): with it the card stands on a
+   * recessed tray that holds this row above it.
    */
   tray?: ReactNode;
-  /**
-   * The slash and Agent lists open under the text body instead of over it: on the start page the
-   * composer stands at a fixed place in the middle of the page, so a list opening above the
-   * text would push the line being typed down; under it, it only pushes what follows.
-   */
-  listsBelow?: boolean;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -2679,15 +2673,10 @@ export function ChatInput({
             S.chat.inputPlaceholderShort;
   const actionLabel = stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send;
 
-  // The slash list or the Agent switch list, inline in a band of the composer: over the text
-  // body in a conversation (the composer's foot stays put and it grows upward), under it on the
-  // start page (listsBelow).
+  // The slash list or the Agent switch list, inline in a band of the composer over the text
+  // body: the composer's foot stays put and it grows upward, on the home as in a conversation.
   const commandLists = (slashOpen || agentSwitchOpen) && (
-    <PromptInputHeader
-      data-composer-list=""
-      // Under the text body it keeps the flow's order: after the text, before the tools.
-      className={listsBelow ? "order-none" : undefined}
-    >
+    <PromptInputHeader data-composer-list="">
       {agentSwitchOpen ? (
         <div className="flex w-full flex-col gap-1">
           <span className="px-2 text-xs font-medium text-muted-foreground">
@@ -2922,8 +2911,8 @@ export function ChatInput({
           not drawn, inert), keeping what was typed, staged or picked. The form is a size
           container, so the toolbar collapses by the composer's own width (the Files panel
           squeezes it as much as the viewport does). */}
-      {/* The card is raised (a filled card, shadow-4) on the page and, on the start page, on
-          the tray that holds the new chat's context row above it (DESIGN.md §Elevation). */}
+      {/* The card is raised (a filled card, shadow-4) on the tray that holds the conversation's
+          context row above it — the home's and every conversation's (DESIGN.md §Elevation). */}
       <TrayFrame tray={tray}>
       <div
         data-slot="composer"
@@ -2948,7 +2937,7 @@ export function ChatInput({
                 <div className="w-full">{banner}</div>
               </PromptInputHeader>
             )}
-            {!listsBelow && commandLists}
+            {commandLists}
             {(images.length > 0 || attachments.length > 0 || chipRowShown) && (
               <PromptInputHeader>
                 {/* The staged images, then the staged files, as one row of tiles: the same
@@ -3091,9 +3080,8 @@ export function ChatInput({
                 onPaste={onPaste}
               />
             </PromptInputBody>
-            {listsBelow && commandLists}
             {/* One row at every width, stepping down by composer width: the permission chip's
-                name goes first (below 48rem, a full-width composer), then the select values and
+                name goes first (below 47rem: a full-width composer's card, 47.5rem on its tray, keeps it), then the select values and
                 the context share (45rem), then the model name (30rem); the context meter is the
                 first to leave a composer too narrow for all of them. */}
             <PromptInputFooter>

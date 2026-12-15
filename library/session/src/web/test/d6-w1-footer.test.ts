@@ -18,7 +18,8 @@ import { GROUP_HEAD_STICKY, LIST_HEAD_STICKY } from "../session-list/sticky-head
 const source = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 describe("composer footer on the transcript's column (W1-01)", () => {
-  const body = source("../chat/body/main-chat-body.tsx");
+  // The foot is one component now, the home's and every conversation's (E4).
+  const body = source("../chat/body/composer-footer.tsx");
   const stream = source("../chat/message-stream.tsx");
   const footer = body.slice(body.indexOf('data-wallpaper-surface="canvas"'), body.indexOf('data-wallpaper-surface="canvas"') + 300);
   it("pads like the transcript frame", () => {
@@ -30,6 +31,8 @@ describe("composer footer on the transcript's column (W1-01)", () => {
   it("reserves the same stable thin gutter", () => {
     for (const token of ["overflow-hidden", "scrollbar-thin", "[scrollbar-gutter:stable]"]) expect(footer).toContain(token);
     expect(body).toContain('<div className="mx-auto max-w-3xl">');
+    expect(source("../chat/body/main-chat-body.tsx")).toContain("<ComposerFooter>");
+    expect(source("../chat/start-dashboard.tsx")).toContain("<ComposerFooter>");
     expect(stream).toContain('contentClassName="mx-auto max-w-3xl py-4"');
   });
 });

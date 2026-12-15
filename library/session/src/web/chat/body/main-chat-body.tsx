@@ -32,6 +32,7 @@ import { PathCapsulesProvider } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
+import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
 const NO_LOAD = () => {};
@@ -272,14 +273,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           }
                           className="shrink-0"
                         >
-                          {/* The transcript's box: the same side pads and the same stable
-                              scrollbar gutter as MessageStream's scroller, so the goal bar,
-                              notices and composer share its centred column to the pixel. */}
-                          <div
-                            data-wallpaper-surface="canvas"
-                            className="shrink-0 overflow-hidden border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] scrollbar-thin [scrollbar-gutter:stable] md:px-6 md:pb-3"
-                          >
-                            <div className="mx-auto max-w-3xl">
+                          {/* The page's foot, the home's too (ComposerFooter): the goal bar,
+                              notices and composer on the transcript's centred column. */}
+                          <ComposerFooter>
                               {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
@@ -292,8 +288,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               )}
                               {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                               {input}
-                            </div>
-                          </div>
+                          </ComposerFooter>
                         </div>
                       </Activity>
                     </>

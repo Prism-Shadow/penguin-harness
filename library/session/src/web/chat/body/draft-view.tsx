@@ -1095,7 +1095,7 @@ export function DraftView({
     </PromptInputTrayBar>
   );
 
-  // The composer on its tray, which the dashboard sets between its greeting and its quick starts.
+  // The composer on its tray, which the dashboard pins at the page's foot, where a conversation has it.
   const composer = (
     <>
       {models && chatModels.length === 0 && (
@@ -1112,7 +1112,6 @@ export function DraftView({
       <ChatInput
         {...(uploads ? { draftUploads: uploads } : {})}
         resizableDraft
-        listsBelow
         status="idle"
         controlRef={composerRef}
         onSend={onSend}
