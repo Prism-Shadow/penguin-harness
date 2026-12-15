@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** change
 - **Scope:** `web`, `ui`, `session`
-- **PR:** PR_URL
+- **PR:** [#2244](https://github.com/Prism-Shadow/penguin-harness/pull/2244)
 
 [中文版](2026-12-14-steer-as-bubble.zh.md)
 
