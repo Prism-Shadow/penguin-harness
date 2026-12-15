@@ -2,12 +2,47 @@ import { stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil
 import type { ToolCallMetrics, ToolMetricPhase } from "@prismshadow/penguin-cli-runtime/transcript";
 import { sanitizeSingleLine } from "./sanitize.js";
 import type { ScreenTheme } from "./theme.js";
+import { createToolHighlightPalette } from "./tool-highlight.js";
 import type { ScreenLocale } from "./types.js";
 
 const INDENT = "  ";
 const WAITING = new Set<ToolMetricPhase>(["preparing", "awaiting_approval", "approved"]);
 const LIVE = new Set<ToolMetricPhase>(["running", "quiet", "waiting_remote"]);
 type StyleKey = "dim" | "accent" | "warning" | "warningBold" | "danger";
+
+interface StatsStyles {
+  readonly dim: (text: string) => string;
+  readonly accent: (text: string) => string;
+  readonly warning: (text: string) => string;
+  readonly warningBold: (text: string) => string;
+  readonly danger: (text: string) => string;
+  readonly success: (text: string) => string;
+  readonly diffAdd: (text: string) => string;
+  readonly diffRemove: (text: string) => string;
+}
+
+const RICH_STYLES_CACHE = new Map<string, StatsStyles>();
+
+function resolveStatsStyles(theme: ScreenTheme): StatsStyles {
+  if (!theme.colorEnabled || (theme.colorDepth !== "truecolor" && theme.colorDepth !== "256")) {
+    return theme;
+  }
+  const palette = createToolHighlightPalette(theme);
+  const cached = RICH_STYLES_CACHE.get(palette.cacheKey);
+  if (cached) return cached;
+  const styles: StatsStyles = {
+    dim: palette.muted,
+    accent: palette.command,
+    warning: palette.warn,
+    warningBold: palette.warnStrong,
+    danger: palette.fail,
+    success: palette.pass,
+    diffAdd: palette.diffAdd,
+    diffRemove: palette.diffRemove,
+  };
+  RICH_STYLES_CACHE.set(palette.cacheKey, styles);
+  return styles;
+}
 
 const PHASE_META: Partial<Record<ToolMetricPhase, readonly [string, string, StyleKey]>> = {
   preparing: ["preparing", "准备中", "dim"],
@@ -72,7 +107,12 @@ function fmtBytes(bytes: number): string {
   return `${mib < 99.95 ? trimZero(mib) : Math.round(mib)} MiB`;
 }
 
-function buildSegments(m: ToolCallMetrics, zh: boolean, t: ScreenTheme): string[] {
+function buildSegments(
+  m: ToolCallMetrics,
+  zh: boolean,
+  t: StatsStyles,
+  speed: (text: string) => string,
+): string[] {
   const out: string[] = [];
   const push = (v: string | null | undefined) => v && out.push(v);
   const dimId = (s?: string) =>
@@ -121,7 +161,7 @@ function buildSegments(m: ToolCallMetrics, zh: boolean, t: ScreenTheme): string[
       return out;
     }
     if (isNonNeg(m.rateBytesPerSec)) {
-      out.push((m.rateBytesPerSec > 0 ? t.footer.speed : t.dim)(fmtLiveRate(m.rateBytesPerSec)));
+      out.push((m.rateBytesPerSec > 0 ? speed : t.dim)(fmtLiveRate(m.rateBytesPerSec)));
     }
     if (isNonNeg(m.lastOutputAgeMs)) out.push(ageSeg(m.lastOutputAgeMs, "last", "最近输出"));
     else if (m.outputState === "never" && !m.hasOutput)
@@ -204,9 +244,10 @@ export function renderToolStats(
 ): string {
   const avail = (Number.isFinite(width) ? Math.floor(width) : 0) - INDENT.length;
   if (avail <= 0) return "";
-  const segments = buildSegments(metrics, locale === "zh", theme);
+  const styles = resolveStatsStyles(theme);
+  const segments = buildSegments(metrics, locale === "zh", styles, theme.footer.speed);
   if (segments.length === 0) return "";
-  const sep = theme.dim(" · ");
+  const sep = styles.dim(" · ");
   let body = "";
   let used = 0;
   for (const part of segments) {
