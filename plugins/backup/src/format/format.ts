@@ -1,7 +1,7 @@
 /**
- * The backup file (PRFC-0049): one `.tar.gz` holding a consistent copy of a whole data root, read
- * by the restore (data-root-restore/) and written by the backup plugin (`@penguinharness/backup`).
- * Its entries come in a fixed order:
+ * The backup file (PRFC-0049): one `.tar.gz` holding a consistent copy of a whole data root,
+ * written by the writer (../archive/) and read by the restore (../restore/). Its entries come in a
+ * fixed order:
  *
  *   backup.json       the manifest, first: reading it alone is enough to show a summary
  *   data/…            the data root's files, at their paths relative to the root

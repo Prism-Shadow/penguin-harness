@@ -4,36 +4,38 @@
  *
  * The moves are the old data root to the new one, then each Workspace outside it that the user
  * mapped (or that the backup carried and the restore placed). They are applied, in the source
- * system's spelling and written in the target's (root-paths/path-flavor.ts), to:
+ * system's spelling and written in the target's (core's path-flavor rules, through
+ * `@prismshadow/penguin-core/data-root`), to:
  *
- * - web.db, through the host's store: the same table of columns the layout migration rewrites.
- *   The store also puts back the database's secrets, clears every sign-in session and browser
- *   extension pairing (they belong to the old computer), and marks schedules and messaging bots
- *   as waiting to be enabled.
- * - the files that record paths (root-paths/path-files.ts): Project defaults, organizations,
+ * - web.db, through the store (web-db-store.ts): the plugin's copy of the table of columns the
+ *   layout migration rewrites (web-db-paths.ts). The store also puts back the database's secrets,
+ *   clears every sign-in session and browser extension pairing (they belong to the old computer),
+ *   and holds schedules and messaging bots at the next start (a start hold).
+ * - the files that record paths (core's `projectPathFiles`): Project defaults, organizations,
  *   schedules;
  * - Workspace Memory, which is keyed by a Workspace's real path (rekey-memory);
  * - the links of the data root (`links.json`), rebuilt the way the target system makes them;
- * - `restored-from.json`, through which a path a Trace recorded is found at its new place.
+ * - the data root's relocation record (core's `relocations.json`), through which core and the
+ *   server find a path a Trace recorded at its new place.
  *
  * Traces are not rewritten.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { BackupLink } from "../../backup/format.js";
-import type { DbSecretRecord } from "../../backup/secrets.js";
-import { rekeyWorkspaceMemory } from "../../layout-migration/rekey-memory.js";
-import { listProjectDirs } from "../../project-dirs.js";
-import { projectPathFiles } from "../../root-paths/path-files.js";
 import {
+  appendRelocation,
+  listProjectDirs,
   movedPathAcross,
   pathOf,
+  projectPathFiles,
+  rekeyWorkspaceMemory,
   rewriteFilePathsAcross,
   type FlavoredMove,
   type PathFlavor,
-} from "../../root-paths/path-flavor.js";
+} from "@prismshadow/penguin-core/data-root";
+import type { BackupLink } from "../../format/format.js";
+import type { DbSecretRecord } from "../../format/secrets.js";
 import { entrySegments } from "../names.js";
-import { appendRestoredFrom } from "../restored-from.js";
 
 /** What the restore asks of the host's database (the server implements it over web.db). */
 export interface RestoreStore {
@@ -42,7 +44,7 @@ export interface RestoreStore {
   /**
    * Finishes the staged database at `dbPath` in one pass: every stored path through `mapPath`,
    * the secrets put back, sign-in sessions and extension pairings cleared, schedules and bots
-   * marked as waiting. Answers the machines whose SSH setup stays on the old computer.
+   * held at the next start. Answers the machines whose SSH setup stays on the old computer.
    */
   finishDatabase(dbPath: string, work: RestoreDatabaseWork): Promise<RestoreDatabaseResult>;
 }
@@ -50,7 +52,7 @@ export interface RestoreStore {
 export interface RestoreDatabaseWork {
   mapPath(recorded: string): string | null;
   secrets: readonly DbSecretRecord[];
-  /** When the restore ran (ISO): the waiting mark records it. */
+  /** When the restore ran (ISO): the start hold records it. */
   restoredAt: string;
 }
 
@@ -162,13 +164,7 @@ export async function rewriteRestoredPaths(input: PathsInput): Promise<PathsResu
       }
     }
     await rekeyWorkspaceMemory(staging, moves, input.log, undefined, mapPath);
-    await appendRestoredFrom(staging, {
-      at: input.restoredAt,
-      from: source,
-      to: target,
-      root: input.moves[0] ?? { from: input.sourceRoot, to: input.root },
-      moves,
-    });
+    await appendRelocation(staging, { at: input.restoredAt, from: source, to: target, moves });
   }
   const unrestoredLinks = await rebuildLinks(input);
   return { machines, unrestoredLinks };

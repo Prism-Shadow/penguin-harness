@@ -1,7 +1,6 @@
 /**
  * The plugin's own suites: a backup written from a data root built on disk, checked and restored
- * through the restore the CLI runs (`@prismshadow/penguin-server/restore`), and the `penguin
- * backup` command.
+ * through the plugin's restore, and the `penguin backup` commands.
  *
  * The host is reached through its sources, the way tsconfig.json resolves them: the plugin does
  * not depend on the server package, which depends on it.
@@ -17,7 +16,6 @@ export default defineConfig({
     alias: {
       "@prismshadow/penguin-server/plugin": server("plugin/index.ts"),
       "@prismshadow/penguin-server/api": server("api/types.ts"),
-      "@prismshadow/penguin-server/restore": server("restore/index.ts"),
     },
   },
   test: {

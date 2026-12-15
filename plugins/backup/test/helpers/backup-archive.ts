@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as tar from "tar";
-import type { BackupLink, BackupManifest } from "../../src/state/backup/format.js";
+import type { BackupLink, BackupManifest } from "../../src/format/format.js";
 
 export interface ArchiveContents {
   manifest: BackupManifest;

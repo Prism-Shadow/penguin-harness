@@ -8,10 +8,14 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { BACKUP_FORMAT, type BackupManifest } from "../backup/format.js";
-import { serverHoldingRoot } from "../layout-migration/server-lock.js";
-import { listProjectDirs } from "../project-dirs.js";
-import { flavorOf, movedPathAcross, type PathFlavor } from "../root-paths/path-flavor.js";
+import {
+  flavorOf,
+  listProjectDirs,
+  movedPathAcross,
+  serverHoldingRoot,
+  type PathFlavor,
+} from "@prismshadow/penguin-core/data-root";
+import { BACKUP_FORMAT, type BackupManifest } from "../format/format.js";
 import { RestoreError } from "./error.js";
 
 /** What the data root holds now: nothing, only what a first start creates, or conversations. */

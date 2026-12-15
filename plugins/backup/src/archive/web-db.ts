@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabaseReadOnly } from "@prismshadow/penguin-library-db";
-import { recordedWebDbWorkspaces } from "@prismshadow/penguin-library-db/recorded-paths";
+import { recordedWebDbWorkspaces } from "../restore/web-db-paths.js";
 import { takeDbSecrets, type DbSecrets, type PluginSecretFields } from "./secret-locations.js";
 
 const sqlite = process.getBuiltinModule("node:sqlite");

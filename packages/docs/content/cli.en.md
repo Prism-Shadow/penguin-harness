@@ -756,6 +756,7 @@ A backup of the whole data root in one file — every Project, agent, conversati
 penguin backup [--out <folder or file>] [--secrets] [--passphrase-file <file>]
                [--include-workspace <path>]… [--include-logs] [--root <data root>]
 penguin backup verify <file>                                 # check the summary and every file's checksum
+penguin backup restore <file> …                              # see below
 ```
 
 - It reads the data root directly and asks no server, so it works whether a server runs or not; what lets you run it is access to the data root's files. A server that runs meanwhile keeps working: each file is read as it is at that moment, and `web.db` as one consistent copy.
@@ -763,13 +764,13 @@ penguin backup verify <file>                                 # check the summary
 - Secrets — model API keys, agents' vaults, messaging bots' credentials, SSH passwords — are left out unless `--secrets`, which encrypts them under a passphrase: from `--passphrase-file`, `PENGUIN_BACKUP_PASSPHRASE`, or asked twice without echo. It is never an argument, which other users of the computer could read. Without it the command says how many secrets it left out.
 - Workspaces outside the data root are listed with their sizes but not packed unless named with `--include-workspace`. Their conversations are in the backup either way. Dependency folders (`node_modules`, `.venv`, `__pycache__`), the agents' tool environments, caches and logs are left out; `--include-logs` packs the logs.
 
-## penguin restore
+### penguin backup restore
 
-Restores a backup made by `penguin backup` or [Settings › Backup & move](/settings), replacing this computer's data root. What was there is moved aside whole, never deleted.
+Restores a backup made by `penguin backup` or [Settings › Backup & move](/settings), replacing this computer's data root. What was there is moved aside whole, never deleted. It needs no server and no plugin loader, so it works on a fresh install and with the backup module turned off.
 
 ```bash
-penguin restore <file> [--root <data root>] [--map <old path>=<new path>]…
-                [--passphrase-file <file> | --no-secrets] [--dry-run] [--yes]
+penguin backup restore <file> [--root <data root>] [--map <old path>=<new path>]…
+                       [--passphrase-file <file> | --no-secrets] [--dry-run] [--yes]
 ```
 
 - Refused while a server runs on the data root: quit PenguinHarness or stop the server first ([`penguin server stop`](#penguin-server-stop)).

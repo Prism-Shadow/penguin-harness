@@ -3,9 +3,9 @@
  * it. Its CLI half (`./cli`, `penguin backup`) is compiled into the CLI at build time.
  *
  * The card says `preinstall: true` (PRFC-0030): every Project lists the module, so the backup is
- * there whether or not a Project enables any other plugin. Restoring is not here: it replaces the
- * whole data root before any plugin loads, so it is a platform step (core's data-root-restore,
- * `penguin restore`), which works when every plugin is broken.
+ * there whether or not a Project enables any other plugin. Restoring replaces the whole data root
+ * before any server or plugin loads, so it runs from the CLI half (`penguin backup restore`),
+ * which the CLI compiles in.
  */
 import { Component } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";

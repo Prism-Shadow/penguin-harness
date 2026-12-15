@@ -11,7 +11,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { BackupManifest } from "../../backup/format.js";
+import type { BackupManifest } from "../../format/format.js";
 import { EXTERNAL_STAGING_DIR } from "./unpack.js";
 
 export const RESTORED_EXTERNAL_DIR = "restored-external";

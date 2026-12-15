@@ -1,6 +1,6 @@
 /**
- * Making a backup of a whole data root (PRFC-0049): one `.tar.gz` in the format core reads
- * (`@prismshadow/penguin-core/backup`), written while the server keeps running.
+ * Making a backup of a whole data root (PRFC-0049): one `.tar.gz` in the backup format
+ * (../format/), written while the server keeps running.
  *
  * 1. Measure: what will be read (select.ts), how many Projects, Agents and conversations, which
  *    Workspaces outside the data root the data names, where its secrets are, and whether the
@@ -31,8 +31,8 @@ import {
   type BackupPlugin,
   type BackupRecipient,
   type SecretRecord,
-} from "@prismshadow/penguin-core/backup";
-import { projectPathFiles, recordedWorkspaces } from "@prismshadow/penguin-core";
+} from "../format/index.js";
+import { projectPathFiles, recordedWorkspaces } from "@prismshadow/penguin-core/data-root";
 import type { BackupLayout } from "./layout.js";
 import type { PluginSecretFields } from "./secret-locations.js";
 import {

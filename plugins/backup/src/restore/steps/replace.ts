@@ -10,7 +10,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { heldOpen, moveDir } from "../../layout-migration/move.js";
+import { heldOpen, moveDir } from "@prismshadow/penguin-core/data-root";
 import { RestoreError } from "../error.js";
 import { EXTERNAL_STAGING_DIR, RESTORE_META_DIR } from "./unpack.js";
 

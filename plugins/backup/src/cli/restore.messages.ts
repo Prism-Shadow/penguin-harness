@@ -1,12 +1,13 @@
 /**
- * The messages of `penguin restore` (packages/cli/src/commands/restore.ts), spread into the CLI's
- * message table (../cli/i18n.ts).
+ * The messages of `penguin backup restore` (restore.ts): a group of the backup CLI module's own
+ * messages (backup.messages.ts), named apart from the CLI host's groups.
  */
 
 export interface RestoreText {
-  restore: {
+  backupRestore: {
     desc: string;
     file: string;
+    root: string;
     map: string;
     passphraseFile: string;
     noSecrets: string;
@@ -64,9 +65,10 @@ export interface RestoreText {
 
 /** The English half. */
 export const restoreEn: RestoreText = {
-  restore: {
+  backupRestore: {
     desc: "Restore a backup made by `penguin backup` or the Settings page, replacing this data root (the server must be stopped; what is here now is moved aside and kept)",
     file: "the backup file (.tar.gz)",
+    root: "the data root to replace (default: this computer's)",
     map: "where a Workspace outside the data root goes on this computer, as <old path>=<new path>; <old path>= leaves it out (repeatable)",
     passphraseFile:
       "read the passphrase of the backup's secrets from this file (or set PENGUIN_BACKUP_PASSPHRASE)",
@@ -138,9 +140,10 @@ export const restoreEn: RestoreText = {
 
 /** The Chinese half. */
 export const restoreZh: RestoreText = {
-  restore: {
+  backupRestore: {
     desc: "从 `penguin backup` 或设置页做的备份恢复，替换本机的数据根目录（须先停止服务；现有数据会挪到旁边保留）",
     file: "备份文件（.tar.gz）",
+    root: "要替换的数据根目录（默认：本机的）",
     map: "数据根之外的 Workspace 在本机的新位置，写作 <旧路径>=<新路径>；<旧路径>= 表示不对应（可重复）",
     passphraseFile: "从该文件读取备份密钥段的口令（或设置 PENGUIN_BACKUP_PASSPHRASE）",
     noSecrets: "不恢复备份中的密钥，之后再手工填写",
