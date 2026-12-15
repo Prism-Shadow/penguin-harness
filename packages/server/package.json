@@ -34,6 +34,10 @@
       "types": "./dist/lock.d.ts",
       "import": "./dist/lock.js"
     },
+    "./start-progress": {
+      "types": "./dist/start-progress.d.ts",
+      "import": "./dist/start-progress.js"
+    },
     "./initial-password": {
       "types": "./dist/initial-password.d.ts",
       "import": "./dist/initial-password.js"

@@ -879,8 +879,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // the page no longer lists them: they stay below as retired rows, which are not presets. --
   {
     // DeepSeek's pricing page names this model `deepseek-flash` (model version
-    // DeepSeek-V4.1-Flash, released as of the 2026-09-10 read): 1M context, image input, and
-    // the Flash series peak price and off-peak schedule.
+    // DeepSeek-V4.1-Flash, released as of the 2026-09-10 read; DeepSeek-V4.1-Flash-1214 since
+    // 2026-12-14, at unchanged prices, re-read that day): 1M context, image input, and the Flash
+    // series peak price and off-peak schedule. The API takes no dated id: it answers
+    // `deepseek-v4.1-flash-1214` with "The supported API model names are deepseek-flash,
+    // deepseek-v4-pro" (live call 2026-12-14).
     modelId: "deepseek-flash",
     displayName: "DeepSeek V4.1 Flash",
     provider: "deepseek",
@@ -1078,6 +1081,22 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // input from the same listing.
     modelId: "deepseek/deepseek-v4.1-flash",
     displayName: "DeepSeek V4.1 Flash",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // The 1214 snapshot, served by DeepSeek's own endpoint alone (models API and endpoints API
+    // read 2026-12-14): $0.15 / $0.60 / $0.003 off-peak, double in DeepSeek's weekday windows,
+    // so the row stores that peak and declares DEEPSEEK_OFF_PEAK like the row above. 393,216
+    // output tokens at most. Its Responses path streams the chain of thought as reasoning_text
+    // and takes every reasoning.effort from none (thinking off) to max (live calls 2026-12-14).
+    modelId: "deepseek/deepseek-v4.1-flash-1214",
+    displayName: "DeepSeek V4.1 Flash 1214",
     provider: "openrouter",
     contextWindow: 1048576,
     pricing: usd(0.006, 0.3, 1.2),
@@ -2238,8 +2257,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // 2026-10-13). On the 0731 and 0813 rows it does so in the peak tier alone and bills
   // off-peak at exactly half the list; a declared discount would come off the off-peak tier
   // too, so theirs is not recorded, and the cost center prices their peak hours 25% above what
-  // the gateway bills. The rest of the group carries neither, so list price and billed rate
-  // coincide.
+  // the gateway bills. The two dated V4.1 Flash rows follow the same schedule: deepseek-v4.1-
+  // flash-1017 with 25% off both tiers, declared in `discount`, and deepseek-v4.1-flash-1214 at
+  // the list price, as does deepseek-flash-latest, the alias for it (re-read 2026-12-14). The
+  // rest of the group carries neither, so list price and billed rate coincide.
   //
   // A running promotion usually also shows in a model's `description`, which opens with a
   // bracketed 限时 ("limited-time") tag. The tag is neither exhaustive nor authoritative on the
@@ -2320,8 +2341,41 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // The 1017 snapshot, priced exactly as the row above in the public catalog (re-read
-    // 2026-10-23): the same peak tier, schedule and 20% promotion. The gateway prices no
+    // The 1214 snapshot (public catalog read 2026-12-14): the list peak tier CNY 0.04 / 2 / 8 and
+    // half that outside DeepSeek's weekday windows, billed as listed — no `reference` price, so
+    // no promotion. The gateway prices its three protocols alike; its Responses path for this id
+    // relays DeepSeek's own, streaming the chain of thought as reasoning_text, so the row takes
+    // DeepSeek's client at the gateway's base URL, as MMSP's registry does, which carries the
+    // thinking level and replays the reasoning as DeepSeek takes it.
+    modelId: "deepseek-v4.1-flash-1214",
+    displayName: "DeepSeek V4.1 Flash 1214",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "deepseek-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // The gateway's alias for DeepSeek's newest Flash, DeepSeek-V4.1-Flash-1214 as of 2026-12-14
+    // by its catalog description: priced, scheduled and served exactly as the row above, and a
+    // live call that day reported the same upstream model, deepseek-flash. The row follows the
+    // alias, so it moves with DeepSeek's next Flash release.
+    modelId: "deepseek-flash-latest",
+    displayName: "DeepSeek Flash Latest",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "deepseek-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // The 1017 snapshot: the same list tier and schedule as the rows above, with a 25% promotion
+    // on both tiers (public catalog re-read 2026-12-14: it bills 0.015 / 0.75 / 3 off-peak and
+    // 0.03 / 1.5 / 6 at peak against the `reference` 0.02 / 1 / 4). The gateway prices no
     // Responses path for it, so it takes Messages, as MMSP's registry does, which carries the
     // thinking level.
     modelId: "deepseek-v4.1-flash-1017",
@@ -2329,7 +2383,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(0.04, 2, 8),
-    discount: 0.2,
+    discount: 0.25,
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
     clientType: "ant-messages",
@@ -2724,13 +2778,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: PENGUIN_GO_BASE_URL,
   },
   {
-    // Owner-confirmed relay list prices (2026-10-14), matching Google's introductory
-    // rates. Any further Penguin Go promotion comes from authorization or model sync.
+    // Penguin Go's list prices as its catalog sends them (2026-12-14; owner decision): Google's
+    // standard rates, the introductory half price having ended on 2026-11-30. Any Penguin Go
+    // promotion comes from authorization or model sync.
     modelId: "gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
-    pricing: usd(0.1, 2, 10),
+    pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,

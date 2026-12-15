@@ -110,6 +110,7 @@ import {
   Select,
   Spinner,
   Switch,
+  Textarea,
   TodoNotice,
   Waiting,
   WallpaperSurface,
@@ -180,6 +181,7 @@ import {
   type FastModeProtocol,
   type ModelProviderBridgeAuth,
   type ModelProviderInfo,
+  type OffPeakDiscount,
 } from "../../model-catalog/index";
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
@@ -219,7 +221,12 @@ import {
 } from "./model-group-pins";
 import { AddNewModelsButton, AddNewModelsConfirm, RestoreDefaultsConfirm } from "./preset-sync";
 import type { PresetSyncHost } from "./preset-sync";
-import { buildImportedRows, groupImportConnection, pickableModelIds } from "./group-import";
+import {
+  buildImportedRows,
+  groupImportConnection,
+  pickableModelIds,
+  typedModelIds,
+} from "./group-import";
 import { CUSTOM_CONTEXT_DEFAULT } from "./custom-context";
 import { ImportPickList } from "./group-import-picker";
 import {
@@ -478,6 +485,12 @@ export interface RowState {
    */
   discount?: number;
   /**
+   * The platform's peak/off-peak schedule the server reports for this row (Penguin Go's sync
+   * stores it): the card's off-peak badge follows it. A save that changes the price or identity
+   * drops it, as it drops the promotion. Absent when the platform sent none.
+   */
+  offPeak?: OffPeakDiscount;
+  /**
    * The row's OWN base URL input (empty = follow the group, else the client's default endpoint);
    * compared against originalBaseUrl to decide omit/override/clear (null).
    */
@@ -712,6 +725,7 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
   if (m.credential) row.credential = m.credential;
   if (m.discount !== undefined) row.discount = m.discount;
+  if (m.offPeak !== undefined) row.offPeak = m.offPeak;
   return row;
 }
 
@@ -926,9 +940,13 @@ export function ModelsPage() {
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Models trail's raised badge, or undefined — "Add new models" and the notice appear with it. */
-  const todo = useUpdateBadges().todos.models;
+  const badges = useUpdateBadges();
+  /** The raised trail: the notice under the title, which "Dismiss" puts down. */
+  const todo = badges.todos.models;
+  /** What "Add new models" would add, dismissed or not: the header button and its confirmation. */
+  const presetDelta = badges.presetDelta;
   /** What the trail says, read at render time: `S` is a live binding swapped on locale change. */
-  const syncNote = todo ? S.todo.presetUpdates(todo.count) : "";
+  const syncNote = presetDelta ? S.todo.presetUpdates(presetDelta.count) : "";
   /** The notice's confirmation of adding the new presets is open (it lists the refs the delta named). */
   const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
   /** "Restore defaults" is waiting on its danger confirmation. */
@@ -1265,6 +1283,11 @@ export function ModelsPage() {
       adopt(res);
       if (res.added === 0 && res.updated === 0) toastInfo(S.models.platformUpToDate);
       else toastSuccess(S.models.platformSyncResult(res.added, res.updated));
+      // Built-in Penguin Go models the platform's catalog does not list: the sync cannot add them,
+      // and saying nothing would read as "there is nothing to add".
+      if (res.unlisted !== undefined && res.unlisted.length > 0) {
+        toastInfo(S.models.platformUnlisted(res.unlisted.length));
+      }
     } catch (error) {
       if (error instanceof ApiError && error.code === "platform_reauthorization_required") {
         keyLanded.current = false;
@@ -1344,25 +1367,19 @@ export function ModelsPage() {
   /**
    * Import-mode landing from the add-group dialog: one table PUT carrying the group's connection
    * (base URL, protocol, key — written once, in `[providers.<name>]`) and the appended rows,
-   * which inherit it. Returns persist's verdict so the dialog stays up (fields intact) when
-   * saving failed; the table then stays as it stood, so the dialog's own name check does not
-   * report the name as taken on the retry.
+   * which inherit it — whether they were ticked in the endpoint's list or typed by hand; `done`
+   * is the toast the dialog words for either. Returns persist's verdict so the dialog stays up
+   * (fields intact) when saving failed; the table then stays as it stood, so the dialog's own
+   * name check does not report the name as taken on the retry.
    */
   const importGroup = async (
     nextRows: RowState[],
     name: string,
     connection: ProviderConnectionUpdate,
-    added: number,
-    skipped: number,
+    done: string,
   ): Promise<boolean> => {
     if (!projectId) return false;
-    const ok = await persist(
-      nextRows,
-      defaultModel,
-      visionModel,
-      S.models.groupImported(added, skipped),
-      { [name]: connection },
-    );
+    const ok = await persist(nextRows, defaultModel, visionModel, done, { [name]: connection });
     if (!ok) return false;
     setAddGroupOpen(false);
     return true;
@@ -1878,9 +1895,11 @@ export function ModelsPage() {
                 header's width on one. That is also why the dot is gone: it marked this button as
                 the end of the models trail, and on a button that exists only when the trail does,
                 it would be lit every time it was seen. The sr-only sentence stays, folding what is
-                waiting into the accessible name in the wording the trail carried down.
-                Owner-only — the gate never raises this for a member. */}
-            {isOwner && todo && presetHost && (
+                waiting into the accessible name in the wording the trail carried down. It
+                follows what is waiting, not the trail: dismissing the notice puts the dot down
+                and leaves this button, or those presets could never be added again short of
+                "Restore defaults". Owner-only — the gate never raises this for a member. */}
+            {isOwner && presetDelta && presetHost && (
               <AddNewModelsButton
                 onOpen={() => setSyncConfirmOpen(true)}
                 disabled={busy || rows === null}
@@ -2140,11 +2159,11 @@ export function ModelsPage() {
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      {todo && syncConfirmOpen && presetHost && (
+      {presetDelta && syncConfirmOpen && presetHost && (
         <AddNewModelsConfirm
           host={presetHost}
-          title={S.todo.modelsConfirmTitle(todo.count)}
-          items={todo.items}
+          title={S.todo.modelsConfirmTitle(presetDelta.count)}
+          items={presetDelta.items}
           busy={syncing}
           setSyncing={setSyncing}
           onClose={() => setSyncConfirmOpen(false)}
@@ -2298,11 +2317,20 @@ export function ModelsPage() {
  *   with its ticks once all three match again. The three are locked while a fetch or the save
  *   runs, so a request never answers for values that changed under it.
  *
+ *   A listing that comes to nothing — the protocol cannot list, the request fails, or the
+ *   list holds no usable id — says why and points below, where it opens a model-ID box (the
+ *   manual path, issue #2193): one id per line, checked like listing entries (typedModelIds),
+ *   with a connection test on the first id; "add N models" then saves them exactly as an
+ *   import would — the group's connection once, the rows bare. The box stays for the life of
+ *   the dialog (an edited key, URL or protocol does not clear what was typed), Fetch stays
+ *   beside its button for a retry, and a listing that does land hides it while it is shown.
+ *
  * Detection failure turns the suffix amber and keeps both ways out usable — pick the
  * protocol by hand, or switch back to create-only. Errors render inside the dialog;
- * nothing persists until a listing succeeded. A name the rule refuses, or one already taken,
- * is said under the field as it is typed, and holds both actions until it is fixed. Closing
- * the dialog with anything typed asks first; nothing closes it while an import is running.
+ * nothing persists until a listing succeeded or ids were typed and added. A name the rule
+ * refuses, or one already taken, is said under the field as it is typed, and holds both actions
+ * until it is fixed. Closing the dialog with anything typed asks first; nothing closes it while
+ * an import is running.
  */
 function AddGroupDialog({
   projectId,
@@ -2316,30 +2344,34 @@ function AddGroupDialog({
   onClose: () => void;
   /** Create-only confirm: open the add-model dialog for the named group. */
   onManual: (name: string) => void;
-  /** Import landing: persist the group's connection and the appended rows; resolves false when saving failed (the dialog stays open). */
+  /** Import landing: persist the group's connection and the appended rows, toasting `done`; resolves false when saving failed (the dialog stays open). */
   onImport: (
     nextRows: RowState[],
     name: string,
     connection: ProviderConnectionUpdate,
-    added: number,
-    skipped: number,
+    done: string,
   ) => Promise<boolean>;
 }) {
   /**
    * What is typed or found: the name, and for an import the key, the base URL and the protocol
-   * the import will speak (null until a detection lands or the user picks one). The mode is how
-   * the dialog is used, not something typed, so switching it asks nothing on the way out.
+   * the import will speak (null until a detection lands or the user picks one), and the model
+   * ids typed into the manual box. The mode is how the dialog is used, not something typed, so
+   * switching it asks nothing on the way out.
    */
   const form = useFormDraft<{
     name: string;
     apiKey: string;
     baseUrl: string;
     clientType: ProtocolClientType | null;
-  }>({ name: "", apiKey: "", baseUrl: "", clientType: null });
-  const { name, apiKey, baseUrl, clientType } = form.draft;
+    typedIds: string;
+  }>({ name: "", apiKey: "", baseUrl: "", clientType: null, typedIds: "" });
+  const { name, apiKey, baseUrl, clientType, typedIds } = form.draft;
   const [mode, setMode] = useState<"create" | "import">("create");
   const [detecting, setDetecting] = useState(false);
   const [detectFailed, setDetectFailed] = useState(false);
+  /** The manual path: opened by the first listing that came to nothing, then kept. */
+  const [manualOpen, setManualOpen] = useState(false);
+  const [testing, setTesting] = useState(false);
   /** Progress line while list/save runs (null = idle); also gates every action against re-entry. */
   const [importing, setImporting] = useState<string | null>(null);
   /**
@@ -2457,11 +2489,13 @@ function AddGroupDialog({
         clientType,
         ...(key ? { apiKey: key } : {}),
       });
+      // Each way the listing comes to nothing opens the model-ID box, and its words point there.
       if (!listed.ok || !listed.models) {
+        setManualOpen(true);
         setError(
           listed.unsupported
             ? S.models.groupImportUnsupported
-            : toldNode(listed.message ?? S.models.groupImportFailed, {
+            : toldNode(S.models.groupImportFailed(listed.message ?? null), {
                 what: "an endpoint's model list could not be read",
                 detail: listed.message ?? null,
               }),
@@ -2470,6 +2504,7 @@ function AddGroupDialog({
       }
       const { ids, dropped } = pickableModelIds(listed.models);
       if (ids.length === 0) {
+        setManualOpen(true);
         setError(S.models.groupImportEmpty);
         return;
       }
@@ -2480,7 +2515,13 @@ function AddGroupDialog({
         picked: new Set(ids),
       });
     } catch (e) {
-      setError(failureNode(e, { what: "an endpoint's model list could not be read" }));
+      setManualOpen(true);
+      setError(
+        failureNode(e, {
+          what: "an endpoint's model list could not be read",
+          text: S.models.groupImportFailed(apiErrorText(e)),
+        }),
+      );
     } finally {
       setImporting(null);
     }
@@ -2498,13 +2539,85 @@ function AddGroupDialog({
         [...rows, ...built.rows],
         n,
         groupImportConnection({ baseUrl: baseUrl.trim(), clientType, apiKey: apiKey.trim() }),
-        built.added,
-        list.dropped + built.skipped,
+        S.models.groupImported(built.added, list.dropped + built.skipped),
       );
     } catch (e) {
       setError(failureNode(e, { what: "a model group could not be imported" }));
     } finally {
       setImporting(null);
+    }
+  };
+
+  /** The ids in the model-ID box, each once and usable (typedModelIds). */
+  const typed = typedModelIds(typedIds);
+
+  /** The manual path's save: the typed ids become the same bare rows an import writes. */
+  const runManual = async () => {
+    const url = baseUrl.trim();
+    if (!nameValid || clientType === null || typed.ids.length === 0) return;
+    if (!detectableBaseUrl(url)) {
+      setError(S.models.groupImportNeedUrl);
+      return;
+    }
+    const built = buildImportedRows(rows, trimmed, typed.ids);
+    setError(null);
+    setImporting(S.models.groupManualSaving(built.added));
+    try {
+      await onImport(
+        [...rows, ...built.rows],
+        trimmed,
+        groupImportConnection({ baseUrl: url, clientType, apiKey: apiKey.trim() }),
+        S.models.groupManualAdded(built.added, typed.dropped + built.skipped),
+      );
+    } catch (e) {
+      setError(failureNode(e, { what: "a model group could not be created from typed ids" }));
+    } finally {
+      setImporting(null);
+    }
+  };
+
+  /**
+   * The manual path's connection test, on the first typed id, against the dialog's endpoint as
+   * typed (POST models/test takes a model not yet saved from the request alone). Said in a toast
+   * naming that id, like the model dialog's test.
+   */
+  const runManualTest = async () => {
+    const modelId = typed.ids[0];
+    const url = baseUrl.trim();
+    if (modelId === undefined || clientType === null) return;
+    if (!detectableBaseUrl(url)) {
+      setError(S.models.groupImportNeedUrl);
+      return;
+    }
+    setTesting(true);
+    const failed = (message: string, err?: unknown) => {
+      const text = S.models.groupManualTestFailed(modelId, message);
+      if (err !== undefined) toastApiError(err, { text, what: "a model test failed" });
+      else {
+        toastFailure(
+          toldFailure(text, {
+            what: "a model test failed",
+            facts: [["Model", `${trimmed}/${modelId}`]],
+            detail: message === "" ? null : message,
+          }),
+        );
+      }
+    };
+    try {
+      const key = apiKey.trim();
+      const res = await api.testModel(projectId, {
+        provider: trimmed,
+        modelId,
+        baseUrl: url,
+        clientType,
+        ...(key ? { apiKey: key } : {}),
+      });
+      if (res.ok) toastSuccess(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
+      else failed(res.message ?? "");
+    } catch (e) {
+      failed(apiErrorText(e), e);
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -2538,17 +2651,39 @@ function AddGroupDialog({
           ) : (
             // The import actions exist only once the protocol is determined (detected or
             // hand-picked): before that there is nothing meaningful to run. Fetch the list
-            // first; once it is on screen, import what is ticked.
+            // first; once it is on screen, import what is ticked. Once a listing came to
+            // nothing, the typed ids are what the dialog saves, and Fetch stays beside that
+            // action as a retry.
             clientType !== null &&
             (list === null ? (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={busy || !nameValid || baseUrlMissing}
-                onClick={() => void fetchList()}
-              >
-                {S.models.groupImportFetch}
-              </Button>
+              manualOpen ? (
+                <>
+                  <Button
+                    size="sm"
+                    disabled={busy || !nameValid || baseUrlMissing}
+                    onClick={() => void fetchList()}
+                  >
+                    {S.models.groupImportFetch}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busy || !nameValid || baseUrlMissing || typed.ids.length === 0}
+                    onClick={() => void runManual()}
+                  >
+                    {S.models.groupManualAdd(typed.ids.length)}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || !nameValid || baseUrlMissing}
+                  onClick={() => void fetchList()}
+                >
+                  {S.models.groupImportFetch}
+                </Button>
+              )
             ) : (
               <Button
                 size="sm"
@@ -2669,6 +2804,8 @@ function AddGroupDialog({
               </div>
               {baseUrlError && <FieldError>{baseUrlError}</FieldError>}
             </div>
+            {/* Above the model-ID box, which a failed listing's words point down to. */}
+            {error && <FieldError>{error}</FieldError>}
             {list !== null && (
               <ImportPickList
                 ids={list.ids}
@@ -2677,12 +2814,41 @@ function AddGroupDialog({
                 onChange={(picked) => setListing({ ...list, picked })}
               />
             )}
+            {list === null && manualOpen && (
+              // The manual path: the connection test at the label's right, like Detect above.
+              <div className="block">
+                <span className="mb-1 flex items-baseline justify-between gap-2">
+                  <FieldLabel required block={false}>
+                    {S.models.groupManualIds}
+                  </FieldLabel>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    loading={testing}
+                    disabled={busy || testing || baseUrlMissing || typed.ids.length === 0}
+                    onClick={() => void runManualTest()}
+                    className="shrink-0"
+                  >
+                    {testing ? S.models.testing : S.models.testConnection}
+                  </Button>
+                </span>
+                <Textarea
+                  aria-label={S.models.groupManualIds}
+                  required
+                  mono
+                  rows={4}
+                  value={typedIds}
+                  disabled={busy}
+                  hint={S.models.groupManualHint}
+                  onChange={(e) => form.patch({ typedIds: e.target.value })}
+                />
+              </div>
+            )}
             {importing !== null && (
               <p className="text-xs text-gray-500 dark:text-gray-400">{importing}</p>
             )}
           </>
         )}
-        {error && <FieldError>{error}</FieldError>}
       </div>
     </Modal>
   );
@@ -3552,8 +3718,9 @@ function ModelDialog({
     const cacheRead = priceToSubmit(form.cacheRead, row?.cacheRead, currency);
     const cacheWrite = priceToSubmit(form.cacheWrite, row?.cacheWrite, currency);
     const output = priceToSubmit(form.output, row?.output, currency);
-    // The server cancels the promotion of a row saved with a new price or identity, so the row
-    // drops it too: the card would otherwise keep showing it until the save lands.
+    // The server cancels the promotion (and the platform's schedule) of a row saved with a new
+    // price or identity, so the row drops them too: the card would otherwise keep showing them
+    // until the save lands.
     const cancelsPromotion =
       row !== null &&
       (cacheRead !== row.cacheRead ||
@@ -3571,7 +3738,7 @@ function ModelDialog({
         cacheRead,
         cacheWrite,
         output,
-        ...(cancelsPromotion ? { discount: undefined } : {}),
+        ...(cancelsPromotion ? { discount: undefined, offPeak: undefined } : {}),
       },
       cancelsPromotion,
     };

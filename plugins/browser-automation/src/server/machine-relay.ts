@@ -42,7 +42,7 @@ import type {
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
 import { isHttpError } from "@prismshadow/penguin-server/plugin";
-import { refusedOutsideOwnStore } from "./backend-runtime.js";
+import { heardOutsideOwnStore, refusedOutsideOwnStore } from "./cdp-policy.js";
 import { reservedCdpMethod } from "./input-gate.js";
 import type { BrowserBackendRuntime } from "./backend-runtime.js";
 import { HUB_WS_PATH } from "./hub-ws.js";
@@ -101,11 +101,6 @@ const HANDSHAKE_TIMEOUT_MS = 15_000;
 const MAX_FRAME_BYTES = 64 * 1024 * 1024;
 /** The longest a relayed command may run here: the machine gives up on its own clock first. */
 const RELAY_TIMEOUT_MS = 120_000;
-
-/** A CDP event a machine may hear: not the network's (cookies ride its headers), nor a refused domain's. */
-function relayedEvent(method: string): boolean {
-  return !method.startsWith("Network.") && !refusedOutsideOwnStore(method);
-}
 
 /** The most points one pointer gesture carries (a move plans at most 26). */
 const MAX_POINTER_POINTS = 64;
@@ -421,7 +416,10 @@ class MachineChannel {
       }
       case "cdp": {
         this.page(command.tabId);
-        if (refusedOutsideOwnStore(command.method) || reservedCdpMethod(command.method)) {
+        if (
+          refusedOutsideOwnStore(command.method, command.params) ||
+          reservedCdpMethod(command.method)
+        ) {
           throw new BrowserLinkError("refused", "cdp_refused");
         }
         if (this.browser().userHolds(command.tabId)) {
@@ -434,7 +432,7 @@ class MachineChannel {
             throw new BrowserLinkError("refused", "bad_url");
           }
         }
-        const events = command.events?.filter(relayedEvent);
+        const events = command.events?.filter(heardOutsideOwnStore);
         return this.browser().relay(
           { ...command, ...(events !== undefined ? { events } : {}) },
           RELAY_TIMEOUT_MS,
@@ -533,7 +531,7 @@ class MachineChannel {
         if (!this.told.has(event.tabId)) return;
         return this.send(event);
       case "cdp-event":
-        if (!this.told.has(event.tabId) || !relayedEvent(event.method)) return;
+        if (!this.told.has(event.tabId) || !heardOutsideOwnStore(event.method)) return;
         return this.send(event);
       default:
         // Popups become tabs here (open-request), and the load is this server's to watch.

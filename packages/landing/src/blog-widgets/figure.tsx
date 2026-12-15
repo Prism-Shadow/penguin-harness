@@ -11,6 +11,7 @@ import { SuperAgentArchitectureWidget } from "./super-agent-architecture";
 import { AgentTakeoverEvolutionWidget } from "./agent-takeover-evolution";
 import { SkillAdamWidget } from "./gdpevo-skilladam";
 import { GdpevoOrchestrationWidget } from "./gdpevo-orchestration";
+import { RsiFigure } from "./chatbot-rsi";
 import { RouterLabComparison, RouterLabFlow } from "./router-lab-intro";
 import { RouterLabThreshold } from "./router-lab-threshold";
 import { RouterLabPrompt } from "./router-lab-reproduce";
@@ -29,6 +30,7 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "agent-takeover-evolution" && <AgentTakeoverEvolutionWidget />}
       {widget === "skilladam-loop" && <SkillAdamWidget />}
       {widget === "gdpevo-orchestration" && <GdpevoOrchestrationWidget />}
+      {widget?.startsWith("rsi-") && <RsiFigure widget={widget} />}
       {widget === "router-lab-comparison" && <RouterLabComparison />}
       {widget === "router-lab-flow" && <RouterLabFlow />}
       {widget === "router-lab-threshold" && <RouterLabThreshold />}

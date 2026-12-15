@@ -139,6 +139,10 @@
       "types": "./dist/repos/model-promotions.d.ts",
       "import": "./dist/repos/model-promotions.js"
     },
+    "./repos/model-off-peak": {
+      "types": "./dist/repos/model-off-peak.d.ts",
+      "import": "./dist/repos/model-off-peak.js"
+    },
     "./repos/model-provider-auth-tokens": {
       "types": "./dist/repos/model-provider-auth-tokens.d.ts",
       "import": "./dist/repos/model-provider-auth-tokens.js"

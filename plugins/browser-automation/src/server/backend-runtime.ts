@@ -62,6 +62,7 @@ import {
   tabReleasedError,
 } from "./link.js";
 import type { BrowserLink } from "./link.js";
+import { refusedOutsideOwnStore } from "./cdp-policy.js";
 import { InputGate, gatedLink, reservedCdpMethod } from "./input-gate.js";
 import { TurnLeases, userInControlError } from "./lease.js";
 import { assessLoad, systemMemory } from "./load.js";
@@ -136,35 +137,6 @@ const THROTTLE_TIMEOUT_MS = 5_000;
 
 /** The page a tab opens or navigates to; see service.ts's browserUrl. */
 export type UrlCheck = (raw: unknown, blankWhenEmpty: boolean) => string;
-
-/**
- * Raw CDP methods the chrome backend refuses: other targets, the browser itself, every way to
- * read or write the user's cookies and stores or to intercept their traffic, the page's security
- * state, files from the user's disk and where downloads go. Chrome holds the user's real
- * sign-ins; the page scripts use none of these. The extension refuses the same list.
- */
-const CHROME_REFUSED_DOMAINS = [
-  "Target.",
-  "Browser.",
-  "Storage.",
-  "Fetch.",
-  "Extensions.",
-  "Tethering.",
-  "Security.",
-];
-const CHROME_REFUSED_METHODS = new Set([
-  "Network.getAllCookies",
-  "Network.getCookies",
-  "Network.setCookie",
-  "Network.setCookies",
-  "Network.deleteCookies",
-  "Network.clearBrowserCookies",
-  "Network.clearBrowserCache",
-  "Network.setRequestInterception",
-  // Hands the page a file from the user's disk, or decides where downloads land.
-  "DOM.setFileInputFiles",
-  "Page.setDownloadBehavior",
-]);
 
 export interface BackendRuntimeDeps {
   maxOpen?: () => number;
@@ -361,6 +333,11 @@ export class BrowserBackendRuntime {
     activate?: boolean;
     /** The Session's agent asks (its lease is checked and renewed), not a person's panel. */
     agent?: boolean;
+    /**
+     * The user opened it from a link in the conversation: a user's page (tabs.ts), which an
+     * agent's command without a tab id never lands in. Only pages the Web App creates keep it.
+     */
+    userPage?: boolean;
   }): Promise<BuiltinBrowserTab> {
     await this.ready();
     const agentSession = opts.agent === true ? opts.sessionId : undefined;
@@ -377,7 +354,14 @@ export class BrowserBackendRuntime {
     const activate = opts.activate !== false;
     const tabId = this.link.capabilities.createsTabs
       ? await this.createTab(url, activate, opts.sessionId, opts.projectId)
-      : await this.requestTab(url, activate, opts.sessionId, opts.projectId, opts.machineId);
+      : await this.requestTab(
+          url,
+          activate,
+          opts.sessionId,
+          opts.projectId,
+          opts.machineId,
+          opts.userPage === true,
+        );
     // A machine's Session owns its page whichever browser holds it (the user's Chrome shares one
     // group, so ownership is the registry's to keep).
     if (opts.machineId !== undefined && opts.sessionId !== undefined) {
@@ -452,6 +436,8 @@ export class BrowserBackendRuntime {
     await this.ready();
     if (agent && sessionId !== undefined) this.refuseWhileUserHolds(sessionId);
     const tabId = this.resolve(tab, sessionId);
+    // An agent switching to a user's page takes it up (tabs.ts `agentUses`); the user's click does not.
+    if (agent && this.tabs.agentUses(tabId)) this.schedulePublish();
     if (this.tabs.activate(tabId)) this.schedulePublish();
     if (agent && sessionId !== undefined) this.leases.touch(sessionId, tabId);
     if (this.link.capabilities.createsTabs) {
@@ -837,7 +823,7 @@ export class BrowserBackendRuntime {
     // A browser whose cookie store this server may not touch (the user's Chrome, or the person's
     // browser a hub relays) is held to the stricter list.
     if (!this.link.capabilities.cookieStore) {
-      if (refusedOutsideOwnStore(method)) {
+      if (refusedOutsideOwnStore(method, params)) {
         throw new HttpError(
           403,
           "cdp_refused",
@@ -910,11 +896,13 @@ export class BrowserBackendRuntime {
     sessionId: string | undefined,
     projectId?: string,
     machineId?: string,
+    userPage = false,
   ): Promise<number> {
     const request = this.requestOpen({
       partition: this.deps.partition?.(sessionId, projectId),
       url,
       activate,
+      ...(userPage ? { userPage } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(machineId !== undefined ? { machineId } : {}),
     });
@@ -1016,6 +1004,9 @@ export class BrowserBackendRuntime {
     const tabId = this.resolve(tab, sessionId);
     const crashed = this.tabs.get(tabId)?.crashed;
     if (crashed !== undefined) throw tabCrashedError(tabId, crashed);
+    // An agent named a user's page by its id: from now on it is the agents' tab like any other.
+    // A Session names the agent; the user's own changes (the page size) name none.
+    if (sessionId !== undefined && this.tabs.agentUses(tabId)) this.schedulePublish();
     if (this.tabs.activate(tabId)) this.schedulePublish();
     // An agent's action (it names its Session) holds the Session's turn lease.
     if (sessionId !== undefined) this.leases.begin(sessionId, tabId);
@@ -1084,6 +1075,7 @@ export class BrowserBackendRuntime {
   private requestOpen(opts: {
     url: string;
     activate: boolean;
+    userPage?: boolean;
     openerTabId?: number;
     sessionId?: string;
     machineId?: string;
@@ -1096,6 +1088,7 @@ export class BrowserBackendRuntime {
       url: opts.url,
       partition: opts.partition ?? "persist:penguin-browser",
       activate: opts.activate,
+      ...(opts.userPage === true ? { userPage: true } : {}),
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
       ...(opts.machineId !== undefined ? { machineId: opts.machineId } : {}),
       ...(opts.openerTabId !== undefined ? { openerTabId: opts.openerTabId } : {}),
@@ -1367,14 +1360,6 @@ export class BrowserBackendRuntime {
       }
     }, this.timing.publishDelayMs);
   }
-}
-
-/** Whether a raw CDP method is refused on a browser whose cookie store is not this server's. */
-export function refusedOutsideOwnStore(method: string): boolean {
-  return (
-    CHROME_REFUSED_METHODS.has(method) ||
-    CHROME_REFUSED_DOMAINS.some((domain) => method.startsWith(domain))
-  );
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));

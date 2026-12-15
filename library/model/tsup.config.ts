@@ -16,6 +16,7 @@ export default defineConfig({
     "src/model-catalog/env-keys.ts",
     "src/model-catalog/seed.ts",
     "src/repos/model-promotions.ts",
+    "src/repos/model-off-peak.ts",
     "src/repos/model-provider-auth-tokens.ts",
     "src/model-balance.ts",
     "src/tool-binding-key.ts",

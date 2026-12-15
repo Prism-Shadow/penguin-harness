@@ -173,6 +173,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     deleteProject: async () => unused("deleteProject"),
     destroyProject: async (projectId: string) => {
       projects.delete(projectId);
+      return [];
     },
     listMembers: () => [],
     addMember: () => unused("addMember"),

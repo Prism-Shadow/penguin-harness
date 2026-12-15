@@ -29,29 +29,9 @@ const CONTENT_TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-/** A relative path of plain segments: no leading slash, no backslash, no empty, `.` or `..` segment. */
-export function isSafeRelPath(rel: string): boolean {
-  if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
-
-/**
- * The file `rel` names under `dir`, or null: `rel` must be a safe relative path, and the file must
- * exist, be a regular file and be reached through no link — resolved, it is exactly `rel` under
- * the resolved `dir`, so neither a link out of the folder nor one inside it hands out a file.
- * `dir` itself may lie below a link (a package in a linked prefix).
- */
-export async function containedFile(dir: string, rel: string): Promise<string | null> {
-  if (!isSafeRelPath(rel)) return null;
-  try {
-    const root = await fs.realpath(dir);
-    const file = await fs.realpath(path.join(dir, rel));
-    if (file !== path.join(root, rel)) return null;
-    return (await fs.stat(file)).isFile() ? file : null;
-  } catch {
-    return null;
-  }
-}
+// One containment rule for every folder a route serves from (library/http's contained-file.ts):
+// a code plugin's page and a domain library's folder are held to the same check.
+export { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 
 /** The file as a response: its content type by extension, revalidated on every load. */
 export async function uiFileResponse(c: Context, file: string): Promise<Response> {

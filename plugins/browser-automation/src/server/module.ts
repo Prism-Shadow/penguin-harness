@@ -33,6 +33,7 @@ import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/plugin";
 import type { Hono } from "hono";
 import type {
   BrowserBackend,
+  BrowserLinks,
   BuiltinBrowserServerEvent,
   UiPrefs,
 } from "@prismshadow/penguin-server/api";
@@ -108,21 +109,24 @@ export abstract class BrowserExtensionGate {
   abstract connect(token: string, socket: Opaque<"ExtensionSocket", ExtensionSocket>): void;
 }
 
+/** A user's ui_prefs as stored; a missing or unreadable row reads as none. */
+function readUiPrefs(store: UiPrefsStore, userId: string): UiPrefs {
+  const raw = store.get(userId);
+  if (raw === null) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null ? (parsed as UiPrefs) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * The users' backend choice and their "Let me use the browser while the Agent drives", kept in
  * their ui_prefs (`browserBackend`, `browserAllowWhileDriving`).
  */
 function backendPrefs(store: UiPrefsStore) {
-  const read = (userId: string): UiPrefs => {
-    const raw = store.get(userId);
-    if (raw === null) return {};
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return typeof parsed === "object" && parsed !== null ? (parsed as UiPrefs) : {};
-    } catch {
-      return {};
-    }
-  };
+  const read = (userId: string) => readUiPrefs(store, userId);
   return {
     get: (userId: string): BrowserBackend | null => {
       const chosen = read(userId).browserBackend;
@@ -136,6 +140,20 @@ function backendPrefs(store: UiPrefsStore) {
       set: (userId: string, allow: boolean): void => {
         store.set(userId, JSON.stringify({ ...read(userId), browserAllowWhileDriving: allow }));
       },
+    },
+  };
+}
+
+/** Where the users' link clicks open, kept in their ui_prefs (`browserLinks`). */
+function linkPrefs(store: UiPrefsStore) {
+  const read = (userId: string) => readUiPrefs(store, userId);
+  return {
+    get: (userId: string): BrowserLinks | null => {
+      const chosen = read(userId).browserLinks;
+      return chosen === "builtin" || chosen === "system" ? chosen : null;
+    },
+    set: (userId: string, links: BrowserLinks): void => {
+      store.set(userId, JSON.stringify({ ...read(userId), browserLinks: links }));
     },
   };
 }
@@ -196,6 +214,12 @@ function backendPrefs(store: UiPrefsStore) {
         key: "browserAllowWhileDriving",
         message:
           "browserAllowWhileDriving is set through PUT /api/builtin-browser/user-input, not the prefs.",
+      },
+      {
+        // Where link clicks open has its own route too: the plugin owns the value it reads.
+        id: "BuiltinBrowserRoutes.linksPref",
+        key: "browserLinks",
+        message: "browserLinks is chosen through PUT /api/builtin-browser/links, not the prefs.",
       },
     ],
   },
@@ -283,6 +307,7 @@ export class BuiltinBrowserRoutes {
           return undefined;
         }
       },
+      linkPrefs: linkPrefs(this.prefs),
     });
     const pairing = new ExtensionPairing({
       store,

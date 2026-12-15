@@ -11,15 +11,20 @@
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
- * Given an upload the server refuses as too large, then the tile stops on that reason; given a
- *   lost connection, the tile stops on it and a retry uploads it again.
+ * Given an upload the server refuses as too large, then the tile stops on that reason at once.
+ * Given an upload that loses its connection, then it is tried again by itself — the tile still
+ *   uploading meanwhile — and lands when the link comes back; only after every automatic try
+ *   failed does the tile stop on the error, where a retry uploads it again.
+ * Given a tile removed while its upload waits to be retried, then nothing is uploaded again.
  * Given a server without staging (an older machine), or one already holding the user's whole
  *   staging allowance, then the image is ready and goes inline.
- * Given an image the browser cannot decode, then its tile says so and nothing is uploaded.
+ * Given an image the browser cannot decode, then its tile says so and nothing is uploaded; a HEIC
+ *   photo says it is one, so the tile can say how to get a JPEG instead.
  * Given a tile removed after its upload, then its staged copy is dropped on the server.
  */
 import { describe, expect, it } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
+import { UnreadableImage } from "../src/lib/attachment-tray/image-process";
 import type { IntakeContext, IntakeRefusal, TrayPorts } from "../src/lib/attachment-tray";
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
 
@@ -66,6 +71,8 @@ function fakePorts() {
     done: ReturnType<typeof deferred<{ uploadId: string }>>;
   }[] = [];
   const unstaged: string[] = [];
+  /** Retry pauses asked for, by attempt; each waits until the test lets it go. */
+  const waits: { attempt: number; done: ReturnType<typeof deferred<void>> }[] = [];
   let preparing = 0;
   let maxPreparing = 0;
   let waiting: (() => void)[] = [];
@@ -103,12 +110,19 @@ function fakePorts() {
     async readDataUrl() {
       return "data:image/jpeg;base64,bm9ybWFsaXplZA==";
     },
+    waitToRetry(attempt, signal) {
+      const done = deferred<void>();
+      signal.addEventListener("abort", () => done.reject(new Error("aborted")));
+      waits.push({ attempt, done });
+      return done.promise;
+    },
   };
   return {
     ports,
     prepares,
     stages,
     unstaged,
+    waits,
     get maxPreparing() {
       return maxPreparing;
     },
@@ -209,32 +223,88 @@ describe("attachment tray", () => {
     ]);
   });
 
-  it("stops a refused upload on its reason, and retries one that lost its connection", async () => {
+  it("stops a refused upload on its reason at once", async () => {
     const fake = fakePorts();
     const tray = new AttachmentTray(fake.ports);
-    const { ctx } = context();
-
-    tray.addImages([photo("big.jpg"), photo("flaky.jpg")], ctx);
+    tray.addImages([photo("big.jpg")], context().ctx);
     await decodeAll(fake);
     await flush();
     fake.stages[0]!.done.reject(
       new StageError("refused", "The image exceeds the 20MB image limit.", "image_too_large"),
     );
-    fake.stages[1]!.done.reject(new StageError("network", "network error"));
     await flush();
-    const [big, flaky] = tray.getSnapshot().images;
+
+    const [big] = tray.getSnapshot().images;
     expect(big!.state).toBe("error");
     expect(big!.error?.reason).toBe("too_large");
-    expect(flaky!.error?.reason).toBe("network");
-    expect(tray.failed).toBe(2);
+    expect(fake.waits).toEqual([]);
+  });
 
-    tray.retry(flaky!.id);
+  it("tries an upload that lost its connection again by itself, until the link is back", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    tray.addImages([photo("tunnel.jpg")], context().ctx);
+    await decodeAll(fake);
     await flush();
-    expect(fake.stages).toHaveLength(3);
-    fake.stages[2]!.done.resolve({ uploadId: "up-retry" });
+
+    fake.stages[0]!.done.reject(new StageError("network", "network error"));
     await flush();
-    expect(tray.getSnapshot().images[1]!.state).toBe("ready");
-    expect(tray.failed).toBe(1);
+    // Still uploading as far as anyone can see, waiting out its first pause.
+    expect(tray.getSnapshot().images[0]!.state).toBe("uploading");
+    expect(tray.failed).toBe(0);
+    expect(fake.waits.map((w) => w.attempt)).toEqual([1]);
+
+    fake.waits[0]!.done.resolve();
+    await flush();
+    expect(fake.stages).toHaveLength(2);
+    fake.stages[1]!.done.resolve({ uploadId: "up-after-tunnel" });
+    await flush();
+    expect(tray.getSnapshot().images[0]!.state).toBe("ready");
+    expect(await tray.imageParts(null)).toEqual([{ uploadId: "up-after-tunnel" }]);
+  });
+
+  it("stops on the error once every automatic try failed, and a retry uploads it again", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    tray.addImages([photo("offline.jpg")], context().ctx);
+    await decodeAll(fake);
+    await flush();
+
+    for (let i = 0; ; i++) {
+      fake.stages[i]!.done.reject(new StageError("network", "network error"));
+      await flush();
+      const wait = fake.waits[i];
+      if (!wait) break;
+      wait.done.resolve();
+      await flush();
+    }
+    const [offline] = tray.getSnapshot().images;
+    expect(offline!.state).toBe("error");
+    expect(offline!.error?.reason).toBe("network");
+    expect(fake.stages).toHaveLength(5);
+
+    tray.retry(offline!.id);
+    await flush();
+    expect(fake.stages).toHaveLength(6);
+    fake.stages[5]!.done.resolve({ uploadId: "up-retry" });
+    await flush();
+    expect(tray.getSnapshot().images[0]!.state).toBe("ready");
+    expect(tray.failed).toBe(0);
+  });
+
+  it("uploads nothing more for a tile removed while it waited to retry", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    tray.addImages([photo("dropped.jpg")], context().ctx);
+    await decodeAll(fake);
+    await flush();
+    fake.stages[0]!.done.reject(new StageError("network", "network error"));
+    await flush();
+
+    tray.remove(tray.getSnapshot().images[0]!.id);
+    await flush();
+    expect(fake.stages).toHaveLength(1);
+    expect(tray.isEmpty).toBe(true);
   });
 
   it("sends inline when the server has no staging", async () => {
@@ -280,6 +350,24 @@ describe("attachment tray", () => {
     const [broken] = tray.getSnapshot().images;
     expect(broken!.state).toBe("error");
     expect(broken!.error?.reason).toBe("unreadable");
+    expect(fake.stages).toEqual([]);
+  });
+
+  it("says HEIC photos this browser cannot decode are HEIC, on each tile and once for the batch", async () => {
+    const fake = fakePorts();
+    fake.ports.prepare = () => Promise.reject(new UnreadableImage(true));
+    const tray = new AttachmentTray(fake.ports);
+    const { ctx, refusals } = context();
+    tray.addImages([photo("IMG_0001.HEIC"), photo("IMG_0002.HEIC")], ctx);
+    await flush();
+
+    const images = tray.getSnapshot().images;
+    expect(images.map((i) => [i.state, i.error?.reason])).toEqual([
+      ["error", "heic"],
+      ["error", "heic"],
+    ]);
+    // A touch screen never shows a tile's hint: the reason is said once, out loud.
+    expect(refusals).toEqual([{ kind: "unreadable", heic: true }]);
     expect(fake.stages).toEqual([]);
   });
 

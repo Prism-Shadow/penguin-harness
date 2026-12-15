@@ -103,6 +103,10 @@
       "types": "./dist/max-output-tokens-migration.d.ts",
       "import": "./dist/max-output-tokens-migration.js"
     },
+    "./penguin-go-off-peak-migration": {
+      "types": "./dist/penguin-go-off-peak-migration.d.ts",
+      "import": "./dist/penguin-go-off-peak-migration.js"
+    },
     "./project-config-seed": {
       "types": "./dist/project-config-seed.d.ts",
       "import": "./dist/project-config-seed.js"

@@ -78,6 +78,8 @@ import {
   imageUrlMessage,
   partialText,
   partialToolCallOutput,
+  requestBegin,
+  requestEnd,
   sessionMeta,
   thinkingMessage,
   tokenUsage,
@@ -105,7 +107,11 @@ import {
   TAIL_UNITS,
   createStreamController,
 } from "../src/lib/amsp/stream-controller";
-import type { HistoryTransfer, StreamController } from "../src/lib/amsp/stream-controller";
+import type {
+  HistoryTransfer,
+  StreamController,
+  StreamControllerDeps,
+} from "../src/lib/amsp/stream-controller";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import { FakeHistoryStream, deliver, progressOf, windowEvents } from "./helpers/history-stream";
 import {
@@ -168,7 +174,7 @@ interface Harness {
 const isWindowRead = (q: HistoryStreamQuery) => q.kind === "tail" || q.kind === "full";
 const isOlderRead = (q: HistoryStreamQuery) => q.kind === "before";
 
-function createHarness(): Harness {
+function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
   const stream = new FakeHistoryStream();
   const states: SessionStatus[] = [];
   const pendingSteering: PendingSteeringInfo[][] = [];
@@ -195,6 +201,7 @@ function createHarness(): Harness {
     onModelChange: () => {},
     onPendingChange: () => {},
     now: () => 1_000_000,
+    ...over,
   });
   return {
     controller,
@@ -744,6 +751,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       error: null,
       errorCause: null,
       beyondTail: false,
+      held: false,
     });
     // Then each scroll to the top asks for 20 more.
     const scroll = h.controller.loadOlder();
@@ -858,6 +866,95 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
     expect(stats.stats!.tokens).toBe(1000 + 500);
   });
 
+  it("loads history by itself only up to its byte cap, then one window per request, and not held at the beginning", async () => {
+    // A Task far larger than a page: every window from its middle counts no Task, so only the
+    // bytes stop the backfill. Each window here weighs a little over 1 KB; the cap is 3 KB.
+    const h = createHarness({ autoLoadBytes: 3_000 });
+    const started = "2026-07-04T00:00:00.000Z";
+    const middle = (before: string) =>
+      pageInfo({ before, earlierTurns: 1, units: 0, taskStartedAt: started });
+    const step = (text: string, ts: string) =>
+      at(assistantText(text + " " + "x".repeat(1_000)), ts);
+    const reads = () => h.queries().filter((q) => q.kind === "before").length;
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    h.resolveLoad([step("tail", "2026-07-04T01:00:00.000Z")], undefined, null, middle("1:40"));
+    await p;
+    await flush();
+    h.resolveOlder([step("w3", "2026-07-04T00:45:00.000Z")], middle("1:30"));
+    await flush();
+    h.resolveOlder([step("w2", "2026-07-04T00:30:00.000Z")], middle("1:20"));
+    await flush();
+    // Three windows on screen weigh past 3 KB: the backfill stops with older history left.
+    expect(reads()).toBe(2);
+    expect(h.controller.older).toMatchObject({ hasMore: true, loading: false, held: true });
+
+    // A request loads exactly the window before, and the page stays held.
+    const more = h.controller.loadOlder();
+    h.resolveOlder([step("w1", "2026-07-04T00:15:00.000Z")], middle("1:10"));
+    await more;
+    await flush();
+    expect(reads()).toBe(3);
+    expect(h.controller.older).toMatchObject({ hasMore: true, held: true });
+
+    // The window that starts the Task is the beginning: nothing is held back any more.
+    const first = h.controller.loadOlder();
+    h.resolveOlder(
+      [at(userText("go"), started), step("w0", "2026-07-04T00:00:01.000Z")],
+      pageInfo({ earlierTurns: 0, units: 1 }),
+    );
+    await first;
+    await flush();
+    expect(h.controller.older).toMatchObject({ hasMore: false, held: false });
+  });
+
+  it("a Task split across two windows reads as one: the tail carries it on from its start, the window before draws no stats row", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    // The tail starts partway into the Task, at the request carrying the tool's output.
+    h.resolveLoad(
+      [
+        at(requestBegin(), "2026-07-04T01:00:00.000Z"),
+        at(assistantText("all done"), "2026-07-04T01:00:01.000Z"),
+        at(requestEnd("completed"), "2026-07-04T01:00:02.000Z"),
+        at(tokenUsage(counts(900), counts(900)), "2026-07-04T01:00:02.000Z"),
+      ],
+      undefined,
+      null,
+      pageInfo({
+        before: "1:5",
+        earlierTurns: 1,
+        units: 0,
+        taskStartedAt: "2026-07-04T00:00:00.000Z",
+        prior: { ...pageInfo().prior, apiMs: 2_000 },
+      }),
+    );
+    await p;
+    // The Task's elapsed runs from when it began, the hour before the tail included.
+    expect(h.controller.model.stats.sessionElapsedMs).toBe(3_600_000 + 2_000);
+    // The window before ends partway into the same Task: it is left open, so no second row.
+    h.resolveOlder(
+      [
+        at(userText("go"), "2026-07-04T00:00:00.000Z"),
+        at(requestBegin(), "2026-07-04T00:00:01.000Z"),
+        at(
+          toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+          "2026-07-04T00:00:02.000Z",
+        ),
+        at(requestEnd("completed"), "2026-07-04T00:00:03.000Z"),
+        at(
+          toolCallOutput({ output: "ok", toolCallId: "c1", status: "completed" }),
+          "2026-07-04T00:59:59.000Z",
+        ),
+      ],
+      pageInfo({ earlierTurns: 0, units: 1 }),
+    );
+    await flush();
+    expect(h.controller.prefixItems.map((i) => i.kind)).toEqual(["user_text", "tool_call"]);
+    expect(h.controller.model.items.filter((i) => i.kind === "task_stats")).toHaveLength(1);
+  });
+
   it("an older window is prepended: frozen items ahead of the live model, unique ids, closed stats row", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -882,6 +979,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       error: null,
       errorCause: null,
       beyondTail: false,
+      held: false,
     });
     expect(h.controller.outlineOffset).toBe(0);
     // Ids stay unique across the concatenated view (negative prefix base vs. positive live ids).
@@ -1369,6 +1467,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       // What failed, kept beside its words for judging whether it is a defect.
       errorCause: expect.objectContaining({ code: "test_failure" }),
       beyondTail: false,
+      held: false,
     });
     expect(h.controller.prefixItems).toHaveLength(0);
     expect(h.loadCalls()).toBe(2);

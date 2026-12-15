@@ -13,8 +13,9 @@
  * staying byte-identical with no `page` envelope.
  *
  * The byte budget (MESSAGES_PAGE_MAX_BYTES):
- * - Given a newest unit larger than the budget, the page holds that unit alone and a cursor,
- *   and the page before it continues exactly where it stopped.
+ * - Given a newest unit larger than the budget, the page holds its newest step — from the request
+ *   that carries the oversized tool output on — with a cursor and the Task's start time; the page
+ *   before holds the step with that output alone, and the one before it the rest.
  * - Given units that together pass the budget, they join newest-first until the next one
  *   would pass it, and the cut page equals a unit-count cut at the same place (cursor,
  *   prior stats, messages) — even when the whole history is within the unit count.
@@ -759,26 +760,42 @@ describe("messages windowed reads", () => {
     expect(tail.messages).toEqual(await service.readMessages(P, A, S));
   });
 
-  it("a newest unit over the byte budget comes alone with a cursor, and the page before continues there", async () => {
+  it("a newest unit over the byte budget is split at its steps, and each page before continues there", async () => {
     await writeTraceFile(root, P, A, "2026-07-20", S, 1, [
       sessionMeta(metaPayload()),
       ...turn(0, 1, 1000),
       ...turn(1, 2, 2000),
       ...heavyTurn(2, 3, MESSAGES_PAGE_MAX_BYTES + 1),
     ]);
+    // The step after the oversized output: the answer, with when its Task began.
     const tail = await service.readMessagesPage(P, A, S, { kind: "tail", limit: 50 });
-    expect(userTexts(tail.messages)).toEqual(["q3"]);
-    expect(tail.before).toBeDefined();
-    expect(tail.prior.turns).toBe(2);
+    expect(userTexts(tail.messages)).toEqual([]);
+    expect(textOf(tail.messages.find((m) => m.type === "model_msg")!)).toBe("a3");
+    expect(tail.taskStartedAt).toBe("2026-07-20T10:02:00.000Z");
+    expect(tail.units).toBe(0);
+    expect(tail.prior.turns).toBe(3);
 
-    const rest = await service.readMessagesPage(P, A, S, {
+    // The step that holds the output comes alone, over the budget: nothing splits it further.
+    const heavy = await service.readMessagesPage(P, A, S, {
       kind: "before",
       cursor: decodeCursor(tail.before!)!,
       limit: 50,
     });
+    expect(userTexts(heavy.messages)).toEqual(["q3"]);
+    expect(heavy.taskStartedAt).toBeUndefined();
+    expect(heavy.units).toBe(1);
+    expect(heavy.prior.turns).toBe(2);
+
+    const rest = await service.readMessagesPage(P, A, S, {
+      kind: "before",
+      cursor: decodeCursor(heavy.before!)!,
+      limit: 50,
+    });
     expect(userTexts(rest.messages)).toEqual(["q1", "q2"]);
     expect(rest.before).toBeUndefined();
-    expect([...rest.messages, ...tail.messages]).toEqual(await service.readMessages(P, A, S));
+    expect([...rest.messages, ...heavy.messages, ...tail.messages]).toEqual(
+      await service.readMessages(P, A, S),
+    );
   });
 
   it("units join newest-first until the next would pass the budget; the cut equals a unit-count cut there", async () => {

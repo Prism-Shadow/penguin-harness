@@ -506,6 +506,24 @@ describe("discountedPrice", () => {
     expect(promoted.billed.output).toBeCloseTo(edited * 0.8, 5);
   });
 
+  it("a row the platform schedules follows the platform's schedule, though its price is not the catalog's", () => {
+    // Penguin Go's sync stores its schedule with the price it writes, which is the catalog's
+    // only to six decimals: the badge must not wait for the two to match to the digit.
+    const row = {
+      ...listPriceRow(entry),
+      cacheRead: String(entry.pricing.cache_read + 1e-9),
+      offPeak: schedule,
+      discount: 0.4,
+    };
+    const off = discountedPrice(row, OFF_PEAK)!;
+    expect(off.percent).toBe(Math.round((0.4 + rate - 0.4 * rate) * 100));
+    expect(off.billed.output).toBeCloseTo(entry.pricing.output * 0.6 * (1 - rate), 5);
+    expect(discountedPrice(row, PEAK)?.percent).toBe(40);
+    // Without the platform's schedule the same edited price is never put on the tier.
+    const { offPeak: _offPeak, ...unscheduled } = row;
+    expect(discountedPrice(unscheduled, OFF_PEAK)?.percent).toBe(40);
+  });
+
   it("ignores a discount outside (0, 1)", () => {
     const priced = {
       provider: "custom",
