@@ -49,7 +49,7 @@ import { S } from "./strings";
  * keeping a floor. Below it: the name and the size on the first line, the bar under them.
  */
 const ROW =
-  "grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-sm max-sm:py-1.5 sm:grid-cols-[minmax(8rem,1fr)_minmax(4rem,12rem)_4.5rem]";
+  "grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-sm max-sm:py-1.5 sm:grid-cols-[minmax(8rem,1fr)_minmax(4rem,10rem)_4.5rem]";
 /** The bar's cell: its own line on a phone, the middle column from `sm` up. */
 const BAR = "order-last col-span-2 sm:order-none sm:col-span-1";
 const SIZE = "text-end tabular-nums";
@@ -162,8 +162,7 @@ export function ProjectBreakdown({ usage }: { usage: StorageUsage }) {
         })}
         {others !== undefined && others.count > 0 && (
           <div className={ROW}>
-            <RowName>{S.storage.otherProjects(others.count)}</RowName>
-            <span aria-hidden className={BAR} />
+            <RowName className="sm:col-span-2">{S.storage.otherProjects(others.count)}</RowName>
             <span className={SIZE}>{formatSize(others.bytes)}</span>
           </div>
         )}
