@@ -10,11 +10,13 @@
  *   by the person glyph and a short label, with the images and files it carried inside it; and
  *   `notice`, a quiet mono line — an abort, a model request retrying or failed — in the muted
  *   ink: a bracketed label and its cause ("[Aborted]: …"), a long text clamped to three lines
- *   with an Expand, and its presses as bracketed text actions after it ("[Retry]"). A line the
- *   caller composes (a countdown in it) stays one run of text. The two boxed variants, the
- *   person's own words, carry the `ui-edge` hook, so a theme that draws the edge of what a
- *   person wrote draws theirs. The person's own words sit on the accent's tint, so they follow
- *   the accent the person chose; with the theme's own accent that tint is a gray.
+ *   with an Expand, and its presses as bracketed text actions after it ("[Retry]"). The web
+ *   addresses in a notice's text are links (`LinkedText`): a cause often carries a provider's or
+ *   a hook's URL. A line the caller composes (a countdown in it) stays one run of text, as the
+ *   caller drew it. The two boxed variants, the person's own words, carry the `ui-edge` hook, so
+ *   a theme that draws the edge of what a person wrote draws theirs. The person's own words sit
+ *   on the accent's tint, so they follow the accent the person chose; with the theme's own accent
+ *   that tint is a gray.
  * - `MessageAttachments` holds what a prompt carried, above its text: the images and the files,
  *   each an `AttachmentList` row (attachments.tsx), in the order the composer showed them.
  * - `MessageMeta` is the footer: the time and a copy button. From `sm` up it is invisible but
@@ -31,6 +33,7 @@
 import type { ReactNode } from "react";
 import { CopyButton } from "../../actions/copy-button/copy-button";
 import { ClampedText } from "../../content/clamped-text/clamped-text";
+import { LinkedText } from "../../content/linked-text/linked-text";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
 
@@ -113,7 +116,9 @@ export function MessageBubble({
           } ${actions !== undefined ? "flex flex-wrap items-center gap-x-2 gap-y-1" : ""}`}
         >
           {typeof children === "string" ? (
-            <ClampedText>{children}</ClampedText>
+            <ClampedText>
+              <LinkedText text={children} />
+            </ClampedText>
           ) : (
             // One flex item, so the parts of a composed line do not take the row's gaps.
             <span className="min-w-0">{children}</span>
