@@ -274,7 +274,9 @@ describe("an app's full-colour icon", () => {
     const mask = after.querySelector<HTMLElement>("img[hidden]")!.parentElement!;
     expect(mask.style.maskImage || mask.getAttribute("style")).toContain("/api/icons/mono.svg");
 
-    const { container } = await mount(h(AppFaviconIcon, { appId: "acme/peaks", colorImage, size: 14 }));
+    const { container } = await mount(
+      h(AppFaviconIcon, { appId: "acme/peaks", colorImage, size: 14 }),
+    );
     await act(async () => {
       pictureOf(container)!.dispatchEvent(new Event("error"));
     });

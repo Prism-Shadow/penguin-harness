@@ -839,21 +839,22 @@ describe("packages the operator installed on the server", () => {
     const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M2 2h20v20H2z"/></svg>`;
     const colour = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f766e"/></svg>`;
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
-    const withColour = (name: string, colorIcon: string, files: Record<string, string | Uint8Array>) => ({
+    const withColour = (
+      name: string,
+      colorIcon: string,
+      files: Record<string, string | Uint8Array>,
+    ) => ({
       ...notes(name, { card: { icon: "mark.svg", colorIcon } }),
       "mark.svg": mark,
       ...files,
     });
-    await setUp(
-      ["@acme/vivid", "@acme/photo", "@acme/flat", "@acme/absent", "@acme/mislabelled"],
-      {
-        "@acme/vivid": withColour("@acme/vivid", "icon.svg", { "icon.svg": colour }),
-        "@acme/photo": withColour("@acme/photo", "art/icon.png", { "art/icon.png": png }),
-        "@acme/flat": withColour("@acme/flat", "flat.svg", { "flat.svg": mark }),
-        "@acme/absent": withColour("@acme/absent", "none.svg", {}),
-        "@acme/mislabelled": withColour("@acme/mislabelled", "icon.png", { "icon.png": colour }),
-      },
-    );
+    await setUp(["@acme/vivid", "@acme/photo", "@acme/flat", "@acme/absent", "@acme/mislabelled"], {
+      "@acme/vivid": withColour("@acme/vivid", "icon.svg", { "icon.svg": colour }),
+      "@acme/photo": withColour("@acme/photo", "art/icon.png", { "art/icon.png": png }),
+      "@acme/flat": withColour("@acme/flat", "flat.svg", { "flat.svg": mark }),
+      "@acme/absent": withColour("@acme/absent", "none.svg", {}),
+      "@acme/mislabelled": withColour("@acme/mislabelled", "icon.png", { "icon.png": colour }),
+    });
     const byName = new Map(loadLibraryPlugins().map((p) => [p.name, p]));
     // The mark stays the icon; the colour icon is its own image, never tinted, SVG or raster.
     expect(byName.get("vivid")?.icon).toMatchObject({ format: "svg", tint: true });

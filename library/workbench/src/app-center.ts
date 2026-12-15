@@ -315,7 +315,10 @@ export function appCenterIconRef(
   workbenchId: string,
   icon: { rev: string; tint: boolean },
 ): IconRef {
-  return { url: `${workbenchBase(projectId, agentId, workbenchId)}/app-center/icon?rev=${icon.rev}`, tint: icon.tint };
+  return {
+    url: `${workbenchBase(projectId, agentId, workbenchId)}/app-center/icon?rev=${icon.rev}`,
+    tint: icon.tint,
+  };
 }
 
 /** The declared colour icon as a listing sends it: its own route, never tinted. */
@@ -365,7 +368,12 @@ function shortcutOf(
       : {}),
     ...(manifest.colorIcon !== undefined
       ? {
-          colorIcon: appCenterColorIconRef(projectId, agent.agentId, workbenchId, manifest.colorIcon),
+          colorIcon: appCenterColorIconRef(
+            projectId,
+            agent.agentId,
+            workbenchId,
+            manifest.colorIcon,
+          ),
         }
       : {}),
     path: appCenter?.tab !== undefined ? `${page}/${segment(appCenter.tab)}` : page,

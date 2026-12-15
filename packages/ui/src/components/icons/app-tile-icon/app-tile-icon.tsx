@@ -84,7 +84,12 @@ export function AppTileIcon({
         data-app-hue="white"
         data-app-id={appId}
         size={size}
-        style={{ ...appTileMaterial("white"), position: "relative", overflow: "hidden", boxShadow: shadow }}
+        style={{
+          ...appTileMaterial("white"),
+          position: "relative",
+          overflow: "hidden",
+          boxShadow: shadow,
+        }}
         className={className}
       >
         <ColorIconPicture icon={color} shadow={shadow} onError={() => setFailed(color.url)} />
