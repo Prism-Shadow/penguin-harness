@@ -938,9 +938,18 @@ describe("TUI picker disabled-entry navigation and Pi overlay polish", () => {
       expect(visibleWidth(line)).toBeLessThanOrEqual(84);
     }
 
-    // End jumps to final shortcuts; Home returns to top; PageDown/PageUp navigate cleanly.
+    // Given the scrollable Help overlay, when pressing End/Up/Home/PageDown/PageUp,
+    // then End jumps to the final legend item, Up reveals Ctrl+D, and Home/Page keys navigate cleanly.
     term.send("\x1b[F"); // End
-    expect(captureOverlayFrame(term, screen).join("\n")).toContain("Ctrl+D");
+    const helpEndPlain = captureOverlayFrame(term, screen).join("\n");
+    expect(helpEndPlain).toMatch(
+      /Ctrl\+O\s+Expand or collapse tool output and grouped call details/,
+    );
+    expect(helpEndPlain).not.toContain("Ctrl+D");
+    term.send("\x1b[A"); // Up one line from End reveals Session control's Ctrl+D row
+    const helpUpPlain = captureOverlayFrame(term, screen).join("\n");
+    expect(helpUpPlain).toContain("Ctrl+D");
+    expect(helpUpPlain).not.toContain("Expand or collapse tool output and grouped call details");
     term.send("\x1b[H"); // Home
     expect(captureOverlayFrame(term, screen).join("\n")).toContain("Compose and send");
     term.send("\x1b[6~"); // PageDown

@@ -139,7 +139,10 @@ const EN_COPY: ScreenCopy = {
           description: "Connect provider & API key, or clear credentials",
         },
         { keys: "/settings", description: "Preferences (/default, /resume, /agent, /clear)" },
-        { keys: "Ctrl+O  Ctrl+T", description: "Toggle tool output (Ctrl+O) or thinking (Ctrl+T)" },
+        {
+          keys: "Ctrl+O  Ctrl+T",
+          description: "Show/hide tool output (Ctrl+O) or thinking (Ctrl+T)",
+        },
         { keys: "PgUp / PgDn", description: "Scroll transcript (or wheel; pages long approvals)" },
         {
           keys: "Ctrl+Home / End",
@@ -179,7 +182,11 @@ const EN_COPY: ScreenCopy = {
         },
         {
           keys: "ctx",
-          description: "Main context used; kept during subagents, — if unknown",
+          description: "Main context used, kept during subagents, — if unknown",
+        },
+        {
+          keys: "ctx ~... tok",
+          description: "Estimated tool output tokens, excluding images and args",
         },
         {
           keys: "$ +",
@@ -199,7 +206,7 @@ const EN_COPY: ScreenCopy = {
         },
         {
           keys: "Ctrl+O",
-          description: "Expand or collapse tool output to inspect full details",
+          description: "Expand or collapse tool output and grouped call details",
         },
       ],
     },
@@ -285,7 +292,10 @@ const ZH_COPY: ScreenCopy = {
         { keys: "Shift+Tab", description: "循环切换思考等级（或 /thinking）" },
         { keys: "/login  /logout", description: "连接模型提供商与 API Key，或清除凭据" },
         { keys: "/settings", description: "偏好设置（/default、/resume、/agent、/clear）" },
-        { keys: "Ctrl+O  Ctrl+T", description: "展开折叠工具输出（Ctrl+O）或思考过程（Ctrl+T）" },
+        {
+          keys: "Ctrl+O  Ctrl+T",
+          description: "展开/折叠工具输出（Ctrl+O）或显示/隐藏思考（Ctrl+T）",
+        },
         { keys: "PgUp / PgDn", description: "滚动对话记录（也支持滚轮；长审批时翻页）" },
         {
           keys: "Ctrl+Home / End",
@@ -322,7 +332,11 @@ const ZH_COPY: ScreenCopy = {
         },
         {
           keys: "ctx",
-          description: "主会话上下文占用；子 Agent 运行时保留，未知显示 —",
+          description: "主会话上下文占用，子 Agent 运行时保留，未知显示 —",
+        },
+        {
+          keys: "ctx ~... tok",
+          description: "估算的工具输出 Token 数，不含图片和参数",
         },
         {
           keys: "$ +",
@@ -342,7 +356,7 @@ const ZH_COPY: ScreenCopy = {
         },
         {
           keys: "Ctrl+O",
-          description: "展开或折叠工具输出，查看完整执行细节",
+          description: "展开或折叠工具输出，逐条查看合并调用详情",
         },
       ],
     },
