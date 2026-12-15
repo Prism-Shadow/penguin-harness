@@ -166,6 +166,7 @@ export * from "./components/content/code-block/code-languages";
 export * from "./components/content/code-block/code-place";
 export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
+export * from "./components/content/linked-text/linked-text";
 export * from "./components/content/diff-viewer/diff-viewer";
 
 export * from "./a2ui";
@@ -341,6 +342,7 @@ export * from "./components/shell/rail/rail";
 export * from "./components/shell/mobile-top-bar/mobile-top-bar";
 export * from "./components/shell/window-band/window-band";
 export * from "./components/shell/sidebar-frame/sidebar-frame";
+export * from "./components/shell/update-button/update-button";
 export * from "./components/shell/session-row/session-row";
 
 // The drag image every draggable row hands the browser: an opaque, themed copy of the row.

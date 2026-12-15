@@ -53,7 +53,7 @@ export function useMainSidebarInputs(
   const chatMatch = useMatch("/chat/:sessionId");
   const activeSessionId = chatMatch?.params.sessionId ?? null;
 
-  /** The badges over the update and to-do trails (use-update-badges.ts); the avatar's dot follows the update flow's offer / restart states. */
+  /** The badges over the update and to-do trails (use-update-badges.ts). */
   const badges = useUpdateBadges();
   const { sections, modes, badges: slotBadges, useModes, useNotes } = useSidebarBindings();
   const modeStates = useModes();
