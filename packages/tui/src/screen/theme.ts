@@ -24,6 +24,9 @@ export type TerminalAppearance = "dark" | "light";
 /** Detected terminal color capability tier. */
 export type TerminalColorDepth = "none" | "basic" | "256" | "truecolor";
 
+/** Semantic status tone for full-width tool surface backgrounds. */
+export type ToolSurfaceTone = "pending" | "ok" | "error";
+
 /** Optional overrides for building `ScreenTheme` without querying the terminal. */
 export interface ScreenThemeOptions {
   readonly env?: NodeJS.ProcessEnv;
@@ -72,6 +75,9 @@ export interface ScreenTheme {
   readonly surfaceShadingEnabled: boolean;
   readonly surfaceBg: (text: string) => string;
   readonly shadeRow: (line: string, width: number) => string;
+  readonly toolSurface: {
+    readonly shadeRow: (tone: ToolSurfaceTone, line: string, width: number) => string;
+  };
   readonly accent: (text: string) => string;
   readonly accentBold: (text: string) => string;
   readonly bold: (text: string) => string;
@@ -124,6 +130,28 @@ const DARK_SURFACE_TRUECOLOR_OPEN = "\x1b[48;2;48;52;60m";
 const LIGHT_SURFACE_TRUECOLOR_OPEN = "\x1b[48;2;236;238;242m";
 const DARK_SURFACE_256_OPEN = "\x1b[48;5;236m";
 const LIGHT_SURFACE_256_OPEN = "\x1b[48;5;254m";
+
+// Soft status-keyed tool backgrounds tuned to preserve inner syntax contrast.
+const TOOL_SURFACE_BG: Readonly<
+  Record<"truecolor" | "256", Record<TerminalAppearance, Record<ToolSurfaceTone, string>>>
+> = {
+  truecolor: {
+    dark: {
+      pending: "\x1b[48;2;40;44;54m",
+      ok: "\x1b[48;2;34;48;42m",
+      error: "\x1b[48;2;56;38;42m",
+    },
+    light: {
+      pending: "\x1b[48;2;238;240;245m",
+      ok: "\x1b[48;2;232;244;236m",
+      error: "\x1b[48;2;248;234;235m",
+    },
+  },
+  "256": {
+    dark: { pending: "\x1b[48;5;236m", ok: "\x1b[48;5;235m", error: "\x1b[48;5;52m" },
+    light: { pending: "\x1b[48;5;254m", ok: "\x1b[48;5;194m", error: "\x1b[48;5;224m" },
+  },
+};
 
 /** Detect whether ANSI colors should be emitted for the current environment. */
 export function detectColorSupport(isTTY: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
@@ -253,6 +281,27 @@ function resolveSurfaceBgOpen(
   return "";
 }
 
+function createToolSurfaceRowShader(
+  colorEnabled: boolean,
+  colorDepth: TerminalColorDepth,
+  appearance: TerminalAppearance,
+): (tone: ToolSurfaceTone, line: string, width: number) => string {
+  const bgs =
+    colorEnabled && (colorDepth === "truecolor" || colorDepth === "256")
+      ? TOOL_SURFACE_BG[colorDepth][appearance]
+      : null;
+  if (!bgs) {
+    const plainRow = createRowShader(colorEnabled, "");
+    return (_tone, line, width) => plainRow(line, width);
+  }
+  const shaders: Record<ToolSurfaceTone, (line: string, width: number) => string> = {
+    pending: createRowShader(colorEnabled, bgs.pending),
+    ok: createRowShader(colorEnabled, bgs.ok),
+    error: createRowShader(colorEnabled, bgs.error),
+  };
+  return (tone, line, width) => shaders[tone](line, width);
+}
+
 function wrapSgr(enabled: boolean, open: string, close = "\x1b[0m"): (text: string) => string {
   if (!enabled || open.length === 0) return (text) => text;
   return (text) => (text.length === 0 ? "" : `${open}${text}${close}`);
@@ -290,7 +339,8 @@ export function createRowShader(
     }
 
     const pad = Math.max(0, safeWidth - visibleWidth(fitted));
-    const padded = pad > 0 ? `${fitted}${" ".repeat(pad)}` : fitted;
+    const closed = pad > 0 && colorEnabled ? closeOpenAnsiAtLineEnd(fitted) : fitted;
+    const padded = pad > 0 ? `${closed}${" ".repeat(pad)}` : closed;
     let endsWithReset = false;
     const reapplied = padded.replace(
       SGR_SEQUENCE_RE,
@@ -508,6 +558,9 @@ export function createScreenTheme(
   const surfaceShadingEnabled = effectiveColor && surfaceBgOpen.length > 0;
   const surfaceBg = wrapSgr(surfaceShadingEnabled, surfaceBgOpen, "\x1b[0m");
   const shadeRow = createRowShader(effectiveColor, surfaceBgOpen);
+  const toolSurface = {
+    shadeRow: createToolSurfaceRowShader(effectiveColor, colorDepth, appearance),
+  };
 
   const accent = wrapSgr(effectiveColor, "\x1b[36m");
   const accentBold = wrapSgr(effectiveColor, "\x1b[1;36m");
@@ -575,6 +628,7 @@ export function createScreenTheme(
     surfaceShadingEnabled,
     surfaceBg,
     shadeRow,
+    toolSurface,
     accent,
     accentBold,
     bold,
