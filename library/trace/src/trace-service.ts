@@ -62,6 +62,8 @@ import {
   parseTraceLines,
   parseUserSteeringText,
   readTraceTolerant,
+  relocatedPath,
+  relocatedText,
   resumeTrace,
   scratchpadDir,
   tracesDir,
@@ -165,10 +167,15 @@ function rewriteForkText(
   sourceScratchpad: string,
   forkScratchpad: string,
   sessions: { source: string; fork: string },
+  /** Where a recorded path is now (core's relocatedPath over the data root). */
+  relocated: (recorded: string) => string,
 ): string {
   const source = modelVisiblePath(sourceScratchpad).replace(/\/$/, "");
   const target = modelVisiblePath(forkScratchpad).replace(/\/$/, "");
-  const rewriteTarget = (value: string): string | null => {
+  const rewriteTarget = (recorded: string): string | null => {
+    // A line written before the data root's places were relocated names the old scratchpad.
+    const now = relocated(recorded);
+    const value = now === recorded ? recorded : modelVisiblePath(now);
     if (value === source) return target;
     if (value.startsWith(`${source}/`)) return `${target}${value.slice(source.length)}`;
     return null;
@@ -604,7 +611,7 @@ export class TraceService implements Traces {
     agentId: string,
     sessionId: string,
   ): Promise<HistoryMessage[]> {
-    return this.readAll(projectId, agentId, sessionId);
+    return (await this.readAll(projectId, agentId, sessionId)).map(this.relocatedReply);
   }
 
   private async readAll(
@@ -844,7 +851,8 @@ export class TraceService implements Traces {
     sessionId: string,
     req: MessagesPageRequest,
   ): Promise<MessagesPageResult> {
-    return this.readPage(projectId, agentId, sessionId, req);
+    const page = await this.readPage(projectId, agentId, sessionId, req);
+    return { ...page, messages: page.messages.map(this.relocatedReply) };
   }
 
   private async readPage(
@@ -1061,11 +1069,25 @@ export class TraceService implements Traces {
     };
     if (req.kind === "full") {
       const messages = await this.readAll(projectId, agentId, sessionId, sources);
-      return { messages, sources: messages.map(sourceOf) };
+      return { messages: messages.map(this.relocatedReply), sources: messages.map(sourceOf) };
     }
     const { messages, ...page } = await this.readPage(projectId, agentId, sessionId, req, sources);
-    return { messages, sources: messages.map(sourceOf), page };
+    return { messages: messages.map(this.relocatedReply), sources: messages.map(sourceOf), page };
   }
+
+  /**
+   * An assistant's text as the chat serves it: the paths it names where they are now. A Trace
+   * written before the data root's places were relocated names the old ones, and a file link the
+   * chat draws from such a path would open nothing. The person's own text, tool records and the
+   * Trace on disk stay as written.
+   */
+  private readonly relocatedReply = (m: HistoryMessage): HistoryMessage => {
+    const p = m.payload as { type?: string; role?: string; text?: unknown };
+    if (m.type !== "model_msg" || p.type !== "text" || p.role !== "assistant") return m;
+    if (typeof p.text !== "string") return m;
+    const text = relocatedText(this.root, p.text);
+    return text === p.text ? m : ({ ...m, payload: { ...m.payload, text } } as HistoryMessage);
+  };
 
   /**
    * Every Trace file of the Session and of its descendants (subagent children, recursively, by
@@ -1236,6 +1258,7 @@ export class TraceService implements Traces {
     const scratchpadRoot = scratchpadDir(this.root, projectId, agentId);
     const sourceScratchpad = path.join(scratchpadRoot, sourceSessionId);
     const forkScratchpad = path.join(scratchpadRoot, newSessionId);
+    const relocated = (recorded: string): string => relocatedPath(this.root, recorded);
     const written: string[] = [];
 
     const rewrite = (msg: AmspRecord): AmspRecord => {
@@ -1268,7 +1291,7 @@ export class TraceService implements Traces {
           ...msg,
           payload: {
             ...msg.payload,
-            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, sessions),
+            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, sessions, relocated),
           },
         } as AmspRecord;
       }
@@ -1282,7 +1305,13 @@ export class TraceService implements Traces {
           payload: {
             ...msg.payload,
             handoff: {
-              text: rewriteForkText(handoff.text, sourceScratchpad, forkScratchpad, sessions),
+              text: rewriteForkText(
+                handoff.text,
+                sourceScratchpad,
+                forkScratchpad,
+                sessions,
+                relocated,
+              ),
               ...(handoff.trace_path !== undefined
                 ? { trace_path: forkTracePath(handoff.trace_path, sessions) }
                 : {}),
