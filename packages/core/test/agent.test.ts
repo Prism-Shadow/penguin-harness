@@ -39,12 +39,14 @@ import {
 } from "../src/state/paths.js";
 import {
   addModel,
+  appendRelocation,
   assistantText,
   compactionBegin,
   compactionEnd,
   createAgent,
   DEFAULT_AGENT_ID,
   DEFAULT_PROJECT_ID,
+  flavorOf,
   imageUrlMessage,
   installSkill,
   loadProjectConfig,
@@ -95,16 +97,24 @@ const capturedLLMConfigs = vi.hoisted(() => ({ list: [] as { thinkingLevel?: str
  * The provider stream, scripted for the few tests that run a Session for real: while `replies`
  * is set, every GenerativeModel constructed has its provider client's stream replaced by one
  * that answers each request with the next reply, as a text-only response, and keeps the
- * messages it was sent. Everything above the provider client runs for real. A request past the
+ * messages and the system prompt it was sent. Everything above the provider client runs for real. A request past the
  * script is answered with a text that says so, which the test's assertions then name.
  */
 const scriptedProvider = vi.hoisted(() => {
-  const state = { replies: null as string[] | null, requests: [] as unknown[] };
+  const state = {
+    replies: null as string[] | null,
+    requests: [] as unknown[],
+    systemPrompts: [] as (string | undefined)[],
+  };
   const install = (model: unknown): void => {
     const client = (model as { client: { _client: { _streamingResponseInternal: unknown } } })
       .client._client;
-    client._streamingResponseInternal = async function* (options: { messages: unknown[] }) {
+    client._streamingResponseInternal = async function* (options: {
+      messages: unknown[];
+      config: { system_prompt?: string };
+    }) {
       state.requests.push(JSON.parse(JSON.stringify(options.messages)) as unknown);
+      state.systemPrompts.push(options.config.system_prompt);
       const text = state.replies?.shift() ?? "(a request the script did not expect)";
       const usage = (prompt: number | null, response: number | null) => ({
         cached_tokens: prompt === null ? null : 0,
@@ -169,6 +179,7 @@ afterEach(async () => {
   restoreKeys();
   scriptedProvider.state.replies = null;
   scriptedProvider.state.requests = [];
+  scriptedProvider.state.systemPrompts = [];
   await fs.rm(tmpRoot, { recursive: true, force: true });
 });
 
@@ -1990,6 +2001,63 @@ describe("Agent.createSession credential rule (a keyless gateway row never borro
     });
     try {
       expect(session.modelId).toBe("claude-sonnet-4-6");
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
+describe("a Session resumed after its data root's recorded places were relocated", () => {
+  // The Trace was written on alice's computer and is never rewritten; the relocation record
+  // (`relocations.json`) says the data root is now tmpRoot and her Workspace is bob's site.
+  const OLD_ROOT = "/old-computer/alice/.penguin/data";
+  const OLD_WORKSPACE = "/old-computer/alice/code/site";
+  const sessionId = "session-2026-12-01-09-00-00-abcdef08";
+
+  it("runs in the Workspace the record names, and its open context reads the moved paths", async () => {
+    const bobWorkspace = path.join(tmpRoot, "bob", "code", "site");
+    await fs.mkdir(bobWorkspace, { recursive: true });
+    const dir = path.join(tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "2026-12-01");
+    await fs.mkdir(dir, { recursive: true });
+    const records: AmspRecord[] = [
+      sessionMeta({
+        session_id: sessionId,
+        provider: "deepseek",
+        model_id: "deepseek-flash",
+        model_context_window: 1_000_000,
+        system_prompt: `# Environment\n- CWD: ${OLD_WORKSPACE}`,
+        agent_state: `${OLD_ROOT}/projects/${DEFAULT_PROJECT_ID}/agents/${DEFAULT_AGENT_ID}/agent_state`,
+        workspace: OLD_WORKSPACE,
+        source: "user",
+      }),
+      userText("Make the site."),
+      requestBegin(),
+      assistantText("Made it."),
+      requestEnd("completed"),
+    ];
+    const trace = path.join(dir, `${sessionId}_001.jsonl`);
+    await fs.writeFile(trace, records.map((m) => JSON.stringify(m) + "\n").join(""), "utf8");
+    await appendRelocation(tmpRoot, {
+      at: "2026-12-14T09:30:00.000Z",
+      from: "posix",
+      to: flavorOf(process.platform),
+      moves: [
+        { from: OLD_ROOT, to: tmpRoot },
+        { from: OLD_WORKSPACE, to: bobWorkspace },
+      ],
+    });
+
+    const agent = await createAgent();
+    const session = await agent.resumeSession({ sessionId });
+    try {
+      expect(session.workspaceDir).toBe(bobWorkspace);
+      scriptedProvider.state.replies = ["Polished."];
+      await drain(session.run([userText("Polish it.")]));
+      const system = scriptedProvider.state.systemPrompts.at(-1);
+      expect(system).toContain(`CWD: ${bobWorkspace}`);
+      expect(system).not.toContain(OLD_WORKSPACE);
+      // The Trace keeps what the old computer wrote.
+      expect((await readTrace(trace))[0]!.payload).toMatchObject({ workspace: OLD_WORKSPACE });
     } finally {
       session.dispose();
     }

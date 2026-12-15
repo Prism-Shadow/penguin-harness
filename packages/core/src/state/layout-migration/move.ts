@@ -5,8 +5,9 @@
  * indexer, an antivirus scan, an editor), so a refusal there is tried again for a few seconds
  * before the step fails.
  *
- * The restore from a backup (data-root-restore/, PRFC-0049) moves its folders through it too, so
- * it is not removed with the migration at 1.0: it moves out of this folder then.
+ * Compatibility owner: core's `state/layout-migration/`. Also exported through the `./data-root`
+ * subpath, for code that works on a data root: it moves out of this folder when the migration is
+ * removed at 1.0.
  */
 import type { Stats } from "node:fs";
 import fs from "node:fs/promises";

@@ -7,6 +7,15 @@ export * from "./paths.js";
 export { SEMANTIC_ID_PATTERN } from "./ids.js";
 export { installedWindowsDataLocation } from "./windows-data-location.js";
 export * from "./windows-data-relocation.js";
+// The data root's relocation record: where its recorded paths moved (relocatedPath applies it).
+export {
+  RELOCATIONS_FILE,
+  appendRelocation,
+  isRelocated,
+  readRelocations,
+  type Relocation,
+} from "./relocation/record.js";
+export { flavorOf, type FlavoredMove, type PathFlavor } from "./relocation/path-flavor.js";
 export * from "./project-dirs.js";
 export * from "./benchmark-dirs.js";
 // The data root's one-time layout migration (PRFC-0034), until 1.0.

@@ -1,9 +1,8 @@
 /**
- * Moving recorded absolute paths from one computer's spelling to another's. A data root restored
- * from a backup (PRFC-0049) may come from Windows onto macOS or Linux, or the other way, under
- * another user name or drive: every path it records under the old data root, or under a
- * Workspace the user mapped to a new place, gets the same place under the new one, written the
- * way the new system writes it.
+ * Moving recorded absolute paths from one computer's spelling to another's. A data root whose
+ * folders moved to another computer may come from Windows onto macOS or Linux, or the other way,
+ * under another user name or drive: every path it records under a moved place gets the same place
+ * under the new one, written the way the new system writes it.
  *
  * A path is compared in the SOURCE system's spelling — on Windows without regard to letter case,
  * and with either separator — and its remainder below the matched prefix is joined onto the new
@@ -26,7 +25,7 @@ export interface FlavoredMove {
   to: string;
 }
 
-/** The flavor of a platform name (`process.platform`, or the one a backup recorded). */
+/** The flavor of a platform name (`process.platform`, or one recorded on another computer). */
 export function flavorOf(platform: string): PathFlavor {
   return platform === "win32" ? "win32" : "posix";
 }
@@ -97,6 +96,13 @@ function startsValue(prev: string | undefined): boolean {
 /** Where a path written in a TOML or YAML document ends: a quote, a line end, a flow delimiter. */
 const VALUE_END = /["'\r\n\t,\]}]/;
 
+/**
+ * Where a path written in free text — a chat message, Markdown — ends: also at a space, or at the
+ * Markdown and quoting delimiters a path sits between. A path with a space in it keeps its moved
+ * prefix and leaves the rest of the text as it was.
+ */
+export const TEXT_VALUE_END = /[\s"'`<>()[\]{},;|*]/;
+
 /** One way a document may write a path: as it is, with doubled backslashes, or with slashes. */
 interface Spelling {
   needle: string;
@@ -134,6 +140,8 @@ export function rewriteTextPathsAcross(
   moves: readonly FlavoredMove[],
   source: PathFlavor,
   target: PathFlavor,
+  /** Where a written path ends: a document's value end by default, {@link TEXT_VALUE_END} in prose. */
+  valueEnd: RegExp = VALUE_END,
 ): string {
   let out = text;
   for (const move of bySpecificity(moves)) {
@@ -144,20 +152,21 @@ export function rewriteTextPathsAcross(
       let at = haystack.indexOf(needle);
       while (at !== -1) {
         let end = at + needle.length;
-        if (!startsValue(out[at - 1]) || !endsPrefix(out[end])) {
+        if (!startsValue(out[at - 1]) || !(endsPrefix(out[end]) || valueEnd.test(out[end]!))) {
           at = haystack.indexOf(needle, at + needle.length);
           continue;
         }
-        while (end < out.length && !VALUE_END.test(out[end]!)) end += 1;
+        while (end < out.length && !valueEnd.test(out[end]!)) end += 1;
         const moved = movedPathAcross(spelling.read(out.slice(at, end)), [move], source, target);
         if (moved === null) {
           at = haystack.indexOf(needle, end);
           continue;
         }
         // A Windows path written into a double-quoted string (TOML basic, YAML double-quoted, JSON)
-        // doubles its backslashes, or `\U` in `C:\Users` would read as an escape.
+        // doubles its backslashes, or `\U` in `C:\Users` would read as an escape. Prose has no
+        // escapes: a quote there is only a quote.
         const written =
-          target === "win32" && !spelling.escaped && out[at - 1] === '"'
+          target === "win32" && !spelling.escaped && out[at - 1] === '"' && valueEnd === VALUE_END
             ? moved.replaceAll("\\", "\\\\")
             : spelling.write(moved);
         out = out.slice(0, at) + written + out.slice(end);
@@ -192,7 +201,7 @@ export async function rewriteFilePathsAcross(
   }
   const next = rewriteTextPathsAcross(text, moves, source, target);
   if (next === text) return false;
-  const tmp = `${file}.${process.pid}.restore.tmp`;
+  const tmp = `${file}.${process.pid}.relocate.tmp`;
   await fs.writeFile(tmp, next, { mode });
   await fs.rename(tmp, file);
   return true;

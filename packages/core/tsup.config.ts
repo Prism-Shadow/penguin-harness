@@ -26,6 +26,9 @@ export default defineConfig([
       // Window/threshold arithmetic plus its two defaults: pure numbers, no Node dependency, so
       // the web app can bundle the compaction-threshold derivation its context ring fills against.
       "src/llm/context-limits.ts",
+      // Helpers for code that works on a data root as a whole (its layout, the files that record
+      // paths, moving folders, the relocation record): Node-only, without the SDK's root entry.
+      "src/state/data-root.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
     ],

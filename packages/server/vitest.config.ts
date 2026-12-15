@@ -106,6 +106,12 @@ export default defineConfig({
         ),
       },
       {
+        find: "@prismshadow/penguin-core/data-root",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/data-root.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core",
         replacement: fileURLToPath(new URL("../../packages/core/src", import.meta.url)),
       },

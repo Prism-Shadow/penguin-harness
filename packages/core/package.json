@@ -45,6 +45,10 @@
       "types": "./dist/state/model-connection.d.ts",
       "import": "./dist/state/model-connection.js"
     },
+    "./data-root": {
+      "types": "./dist/state/data-root.d.ts",
+      "import": "./dist/state/data-root.js"
+    },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",

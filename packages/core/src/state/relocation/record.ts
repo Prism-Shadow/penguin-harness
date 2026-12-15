@@ -1,108 +1,121 @@
 /**
- * Where a restored data root came from (`<root>/restored-from.json`), and the one function that
- * takes a path a Trace recorded there to where it is now.
+ * The data root's relocation record (`<root>/relocations.json`): the places this data root's
+ * recorded paths moved to, and the functions that take a recorded path, or text naming one, to
+ * where it is now.
  *
- * A restore rewrites every path the data root's files and web.db record, but never a Trace:
- * Traces are immutable. A Trace written before the restore keeps naming the old data root and the
- * old Workspaces — `C:\Users\alice\.penguin\data\projects\…`, `/Users/bob/code/app` — and every
- * place that opens a path a Trace recorded (a picture or attachment in the chat, a file link, the
- * fallback that finds a Session's Workspace from its Trace, the Trace viewer) asks
- * {@link restoredPath} first. Each restore of the same root appends its moves, and they are
- * applied in order, so a path from before two restores reaches its place after both.
+ * Traces are immutable. When the folders a data root records — the data root itself, the
+ * Workspaces outside it — come to be somewhere else, possibly on another system under another
+ * user name, the Traces written before keep naming the old places
+ * (`C:\Users\alice\.penguin\data\projects\…`, `/Users/bob/code/app`). Whatever moved them
+ * appends one entry here; every reader of a recorded path applies the entries in order, so a path
+ * from before two moves reaches its place after both. Each entry carries the spelling of the
+ * system the paths were recorded on and of the one they moved to (path-flavor.ts).
  *
- * This is part of the restore, not compatibility code: it has no removal date.
+ * The record is read where no server or plugin is loaded (core's resume, CLI direct mode), so it
+ * lives in the data root, beside what it describes. It is read again when its mtime changes.
  */
 import fs from "node:fs";
 import path from "node:path";
 import {
   movedPathAcross,
-  segmentsUnder,
+  rewriteTextPathsAcross,
+  TEXT_VALUE_END,
   type FlavoredMove,
   type PathFlavor,
-} from "../root-paths/path-flavor.js";
+} from "./path-flavor.js";
 
-export const RESTORED_FROM_FILE = "restored-from.json";
+export const RELOCATIONS_FILE = "relocations.json";
 
-/** One restore of this data root. */
-export interface RestoredFrom {
-  /** When it ran (ISO). */
+/** One relocation of this data root's recorded places. */
+export interface Relocation {
+  /** When it happened (ISO). */
   at: string;
-  /** The backup's source system's spelling, and the target's. */
+  /** How the system the paths were recorded on spells them, and how the one they moved to does. */
   from: PathFlavor;
   to: PathFlavor;
-  /** The data root's old path and its new one, recorded even when it did not change. */
-  root: FlavoredMove;
-  /** Every place that moved: the data root (when it did), then each Workspace mapped to a new place. */
+  /** Every place that moved, its old path in `from`'s spelling and its new one in `to`'s. */
   moves: FlavoredMove[];
 }
 
-export interface RestoredFromFile {
-  restores: RestoredFrom[];
+interface RelocationsFile {
+  relocations: Relocation[];
 }
 
-export function restoredFromPath(root: string): string {
-  return path.join(root, RESTORED_FROM_FILE);
+function recordPath(root: string): string {
+  return path.join(root, RELOCATIONS_FILE);
 }
 
-/** The restores recorded in `root` (none when the file is missing or unreadable). */
-export function readRestoredFrom(root: string): RestoredFrom[] {
+function isRelocation(value: unknown): value is Relocation {
+  const r = value as Partial<Relocation> | null;
+  return (
+    r !== null &&
+    typeof r === "object" &&
+    (r.from === "win32" || r.from === "posix") &&
+    (r.to === "win32" || r.to === "posix") &&
+    Array.isArray(r.moves) &&
+    r.moves.every((m) => typeof m?.from === "string" && typeof m?.to === "string")
+  );
+}
+
+/** The relocations recorded in `root`, oldest first (none when the file is missing or unreadable). */
+export function readRelocations(root: string): Relocation[] {
   try {
     const doc = JSON.parse(
-      fs.readFileSync(restoredFromPath(root), "utf8"),
-    ) as Partial<RestoredFromFile>;
-    return Array.isArray(doc.restores) ? doc.restores : [];
+      fs.readFileSync(recordPath(root), "utf8"),
+    ) as Partial<RelocationsFile> | null;
+    return Array.isArray(doc?.relocations) ? doc.relocations.filter(isRelocation) : [];
   } catch {
     return [];
   }
 }
 
-/** Appends a restore to the record of the data root being built at `dir`. */
-export async function appendRestoredFrom(dir: string, entry: RestoredFrom): Promise<void> {
-  const restores = [...readRestoredFrom(dir), entry];
-  const file = restoredFromPath(dir);
-  await fs.promises.writeFile(`${file}.tmp`, `${JSON.stringify({ restores }, null, 2)}\n`);
+/** Appends a relocation to the record of the data root at `dir` (written beside it, then renamed). */
+export async function appendRelocation(dir: string, entry: Relocation): Promise<void> {
+  const relocations = [...readRelocations(dir), entry];
+  const file = recordPath(dir);
+  await fs.promises.writeFile(`${file}.tmp`, `${JSON.stringify({ relocations }, null, 2)}\n`);
   await fs.promises.rename(`${file}.tmp`, file);
 }
 
-const cache = new Map<string, { mtimeMs: number; restores: RestoredFrom[] }>();
+const cache = new Map<string, { mtimeMs: number; relocations: Relocation[] }>();
 
-function restoresOf(root: string): RestoredFrom[] {
+/** The record of `root`, re-read only when its file changed. */
+function relocationsOf(root: string): Relocation[] {
+  const at = path.resolve(root);
   let mtimeMs: number;
   try {
-    mtimeMs = fs.statSync(restoredFromPath(root)).mtimeMs;
+    mtimeMs = fs.statSync(recordPath(at)).mtimeMs;
   } catch {
-    cache.delete(root);
+    cache.delete(at);
     return [];
   }
-  const known = cache.get(root);
-  if (known !== undefined && known.mtimeMs === mtimeMs) return known.restores;
-  const restores = readRestoredFrom(root);
-  cache.set(root, { mtimeMs, restores });
-  return restores;
+  const known = cache.get(at);
+  if (known !== undefined && known.mtimeMs === mtimeMs) return known.relocations;
+  const relocations = readRelocations(at);
+  cache.set(at, { mtimeMs, relocations });
+  return relocations;
 }
 
 /**
- * Where the path `recorded` — written into a Trace of the data root at `root`, possibly before
- * one or more restores — is now; `recorded` itself when no restore moved it.
+ * Where the path `recorded`, written by the data root at `root` before any of its relocations, is
+ * now by the record; `recorded` itself when no entry moved it.
  */
-export function restoredPath(root: string, recorded: string): string {
+export function recordedPathNow(root: string, recorded: string): string {
   let at = recorded;
-  for (const r of restoresOf(path.resolve(root))) {
-    at = movedPathAcross(at, r.moves, r.from, r.to) ?? at;
-  }
+  for (const r of relocationsOf(root)) at = movedPathAcross(at, r.moves, r.from, r.to) ?? at;
   return at;
 }
 
-/**
- * Whether the data root at `root` was restored from a data root that was at `oldRoot`, somewhere
- * else: a model context begun there still names the old place in its system prompt. A restore
- * into the same path (same system, same user) answers false.
- */
-export function wasRestoredFrom(root: string, oldRoot: string): boolean {
-  return restoresOf(path.resolve(root)).some((r) => {
-    const move = r.root;
-    if (move === undefined) return false;
-    const moved = r.from !== r.to || segmentsUnder(move.to, move.from, r.from)?.length !== 0;
-    return moved && segmentsUnder(oldRoot, move.from, r.from)?.length === 0;
-  });
+/** `text` — free text, such as a message — with every recorded path in it moved by the record. */
+export function recordedTextNow(root: string, text: string): string {
+  let out = text;
+  for (const r of relocationsOf(root)) {
+    out = rewriteTextPathsAcross(out, r.moves, r.from, r.to, TEXT_VALUE_END);
+  }
+  return out;
+}
+
+/** Whether the record moved `recorded` somewhere else. */
+export function isRelocated(root: string, recorded: string): boolean {
+  return recordedPathNow(root, recorded) !== recorded;
 }
