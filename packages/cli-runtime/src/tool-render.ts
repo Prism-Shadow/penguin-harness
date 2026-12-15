@@ -156,6 +156,36 @@ function extractPartialStringField(argsJson: string, field: string): string | nu
   return extractField(argsJson, field)?.value ?? null;
 }
 
+/** Structured `cmd`/`command` and `description` extracted from partial command arguments. */
+export interface PartialCommandArgs {
+  readonly command?: string;
+  readonly description?: string;
+}
+
+const MAX_PARTIAL_COMMAND_SCAN_CHARS = 65_536;
+
+/** Extract raw `cmd` (falling back to `command`) and `description` from partial JSON arguments. */
+export function extractPartialCommandArgs(
+  argsJson: string,
+  maxScanChars = MAX_PARTIAL_COMMAND_SCAN_CHARS,
+): PartialCommandArgs {
+  if (!argsJson || maxScanChars <= 0) return {};
+  const src = argsJson.length > maxScanChars ? argsJson.slice(0, maxScanChars) : argsJson;
+  const trimmed = src.trimStart();
+  if (!trimmed.startsWith("{")) return {};
+  const pick = (field: string): string | undefined => {
+    const keyIndex = trimmed.indexOf(`"${field}"`);
+    if (keyIndex === -1) return undefined;
+    const prefix = trimmed.slice(1, keyIndex);
+    if (prefix.includes("{") || prefix.includes("[")) return undefined;
+    const val = extractField(trimmed, field)?.value;
+    return val?.trim() ? val : undefined;
+  };
+  const command = pick("cmd") ?? pick("command");
+  const description = pick("description");
+  return { ...(command ? { command } : {}), ...(description ? { description } : {}) };
+}
+
 /** The three file tools: previewed as `<name> <shortened file_path>`. */
 const FILE_TOOL_NAMES = new Set(["read_file", "edit_file", "write_file"]);
 

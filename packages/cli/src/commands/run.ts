@@ -35,10 +35,10 @@ import type { Command } from "commander";
 import { Option } from "commander";
 
 import { buildInfo } from "@prismshadow/penguin-core";
-import { StreamRenderer, dim } from "../render.js";
+import { StreamRenderer, dim } from "@prismshadow/penguin-cli-runtime/render";
 import { parseDurationMs } from "../duration.js";
-import { parseTokenBudget, UNLIMITED_BUDGET } from "../goal-command.js";
-import { resolveThinkingLevel } from "../thinking-command.js";
+import { parseTokenBudget, UNLIMITED_BUDGET } from "@prismshadow/penguin-cli-runtime/goal-command";
+import { resolveThinkingLevel } from "@prismshadow/penguin-cli-runtime/thinking-command";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
   denyActivePrompt,
@@ -61,8 +61,8 @@ import {
   pinThinkingLevel,
   renameSession,
   resolveWorkspace,
-} from "../server-session.js";
-import { SessionStream, watchTask } from "../server-task.js";
+} from "@prismshadow/penguin-cli-runtime/server-session";
+import { SessionStream, watchTask } from "@prismshadow/penguin-cli-runtime/server-task";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 

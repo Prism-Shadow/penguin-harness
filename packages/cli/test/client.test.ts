@@ -29,7 +29,7 @@ import {
   writeSession,
 } from "@prismshadow/penguin-server/cli";
 
-import { FakeServer } from "./fake-server.js";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 

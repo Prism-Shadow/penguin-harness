@@ -71,6 +71,58 @@ describe("builders", () => {
     ).toBe(false);
   });
 
+  it("toolCallOutput carries optional command metadata, preserves zero values, and omits empty metadata", () => {
+    const msg = toolCallOutput({
+      output: "[no output]",
+      toolCallId: "call_cmd",
+      status: "completed",
+      command: {
+        exit_code: 0,
+        signal: null,
+        background: false,
+        raw_output_bytes: 0,
+      },
+    });
+    expect(msg.payload.command).toEqual({
+      exit_code: 0,
+      signal: null,
+      background: false,
+      raw_output_bytes: 0,
+    });
+    const revived = JSON.parse(JSON.stringify(msg)) as { payload: ToolCallOutputPayload };
+    expect(revived.payload.command).toEqual({
+      exit_code: 0,
+      signal: null,
+      background: false,
+      raw_output_bytes: 0,
+    });
+
+    const bg = toolCallOutput({
+      output: "[command running in background]",
+      toolCallId: "call_bg",
+      status: "completed",
+      command: { background: true, process_id: "proc-abc", raw_output_bytes: 42 },
+    });
+    expect(bg.payload.command).toEqual({
+      background: true,
+      process_id: "proc-abc",
+      raw_output_bytes: 42,
+    });
+
+    expect(
+      "command" in toolCallOutput({ output: "ok", toolCallId: "c1", status: "completed" }).payload,
+    ).toBe(false);
+    expect(
+      "command" in
+        toolCallOutput({
+          output: "ok",
+          toolCallId: "c2",
+          status: "completed",
+          command: { process_id: "", raw_output_bytes: -1 },
+        }).payload,
+    ).toBe(false);
+  });
+
   it("partialToolCallOutput delta carries optional images (whole image in one delta)", () => {
     const dataUrl = "data:image/png;base64,AAAA";
     const msg = partialToolCallOutput({

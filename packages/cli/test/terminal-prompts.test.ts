@@ -25,7 +25,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { IPty } from "node-pty";
 import { toolCall } from "@prismshadow/penguin-core";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { FakeServer } from "./fake-server.js";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 const resolveHere = createRequire(import.meta.url);
 const pty = resolveHere("node-pty") as typeof import("node-pty");

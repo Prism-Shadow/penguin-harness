@@ -18,7 +18,7 @@ import { Command } from "commander";
 import { partialText, toolCall } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { FakeServer, type FakeSessionState } from "./fake-server.js";
+import { FakeServer, type FakeSessionState } from "@prismshadow/penguin-cli-runtime/testing";
 
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";

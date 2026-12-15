@@ -142,7 +142,8 @@ npm install -g @prismshadow/penguin-cli           # npm，Node >= 24
 
 ```bash
 penguin web     # 在 http://127.0.0.1:7364 打开 Web App，并给出首次登录链接
-penguin chat    # 在终端里对话
+penguin tui     # 原生终端界面（别名 penguin cli，或 penguin chat --tui）
+penguin chat    # 在终端里逐行对话
 penguin run -m "分析 data.csv，输出季度销售额"   # 单次任务
 ```
 

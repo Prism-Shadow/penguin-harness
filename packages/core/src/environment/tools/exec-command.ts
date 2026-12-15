@@ -131,6 +131,11 @@ export function createExecCommandTool(
           note:
             `[command running in background with process_id ${id}; its completion will arrive ` +
             `as a user message — no need to poll. Use input_command to interact (kill: true stops it)]`,
+          command: {
+            background: true,
+            process_id: id,
+            raw_output_bytes: 0,
+          },
         };
       }
 
@@ -148,13 +153,28 @@ export function createExecCommandTool(
           yield delta(chunk);
         }
 
-        if (signal?.aborted) return { status: "aborted" };
+        if (signal?.aborted) {
+          const exit = session.exit;
+          return {
+            status: "aborted",
+            command: {
+              ...(exit !== null ? { exit_code: exit.code, signal: exit.signal } : {}),
+              background: false,
+              raw_output_bytes: session.lastCollectedOutputBytes,
+            },
+          };
+        }
         if (session.running) {
           // Still running: register as a background process, returning process_id so
           // input_command can continue accessing it. Whatever was collected up to this point
           // has already been yielded, so it stays in this call's output.
           const id = manager.register(session);
           registered = true;
+          const bgCommand = {
+            background: true,
+            process_id: id,
+            raw_output_bytes: session.lastCollectedOutputBytes,
+          };
           if (detachSignal?.aborted) {
             // Detached by the user rather than by the yield deadline: the model never chose
             // to poll this one, so arm the completion report the way a run_in_background
@@ -167,19 +187,28 @@ export function createExecCommandTool(
                 `do not poll it or send it input — its completion will arrive on its own as a ` +
                 `[background_task_done] user message. Move on to other work, or end the turn if ` +
                 `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
+              command: bgCommand,
             };
           }
           return {
             status: "completed",
             note: `[process running with process_id ${id}; use input_command to send input or poll for output]`,
+            command: bgCommand,
           };
         }
         // Already exited: report exit status; process group cleanup (reaping any leftover
         // background children) is handled uniformly in finally.
         if (session.error) {
-          return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
+          return {
+            status: "fatal",
+            note: `[spawn error: ${session.error.message}]`,
+            command: {
+              background: false,
+              raw_output_bytes: session.lastCollectedOutputBytes,
+            },
+          };
         }
-        return resultForExit(session.exit);
+        return resultForExit(session.exit, { rawOutputBytes: session.lastCollectedOutputBytes });
       } finally {
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();

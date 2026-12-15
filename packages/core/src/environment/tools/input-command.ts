@@ -28,6 +28,7 @@ import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import {
   DEFAULT_EMPTY_POLL_YIELD_MS,
   DEFAULT_WRITE_YIELD_MS,
+  commandMetaForExit,
   isStopSignal,
   resultForExit,
 } from "./command/index.js";
@@ -79,7 +80,7 @@ export function createInputCommandTool(
       // Termination path (kill: true): disarm the report, drain, kill the group, drop the row.
       if (args["kill"] === true) {
         session.clearExitWatchers();
-        const pending = session.drainPending();
+        const { text: pending, rawBytes } = session.drainPendingWithBytes();
         if (pending) yield delta(pending);
         const wasRunning = session.running;
         const exit = session.exit;
@@ -88,6 +89,11 @@ export function createInputCommandTool(
           return {
             status: "completed",
             note: `[process ${processId} killed (SIGTERM to the process group, SIGKILL after a grace period)]`,
+            command: {
+              background: false,
+              process_id: processId,
+              raw_output_bytes: rawBytes,
+            },
           };
         }
         // Same vocabulary the completion report uses: a stop signal ended it on purpose,
@@ -100,6 +106,9 @@ export function createInputCommandTool(
         return {
           status: "completed",
           note: `[process ${processId} had already exited (${status}); session removed]`,
+          command: session.error
+            ? { background: false, process_id: processId, raw_output_bytes: rawBytes }
+            : commandMetaForExit(exit, { processId, rawOutputBytes: rawBytes }),
         };
       }
 
@@ -111,7 +120,16 @@ export function createInputCommandTool(
         definition.timeoutMs,
       );
 
-      if (signal?.aborted) return { status: "aborted" };
+      if (signal?.aborted) {
+        return {
+          status: "aborted",
+          command: {
+            background: session.running,
+            process_id: processId,
+            raw_output_bytes: 0,
+          },
+        };
+      }
 
       // Write / interrupt (empty chars just polls). U+0003 mixed with other content errors out
       // rather than being written silently (same as codex): a pipe has no terminal line
@@ -129,19 +147,44 @@ export function createInputCommandTool(
 
       for await (const chunk of session.collect(yieldMs, signal)) yield delta(chunk);
 
-      if (signal?.aborted) return { status: "aborted" };
+      if (signal?.aborted) {
+        return {
+          status: "aborted",
+          command: {
+            background: session.running,
+            process_id: processId,
+            raw_output_bytes: session.lastCollectedOutputBytes,
+          },
+        };
+      }
       if (session.running) {
         return {
           status: "completed",
           note: `[process still running with process_id ${processId}]`,
+          command: {
+            background: true,
+            process_id: processId,
+            raw_output_bytes: session.lastCollectedOutputBytes,
+          },
         };
       }
       // Already exited: clean up the registry and report the exit status.
       manager.remove(processId);
       if (session.error) {
-        return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
+        return {
+          status: "fatal",
+          note: `[spawn error: ${session.error.message}]`,
+          command: {
+            background: false,
+            process_id: processId,
+            raw_output_bytes: session.lastCollectedOutputBytes,
+          },
+        };
       }
-      return resultForExit(session.exit);
+      return resultForExit(session.exit, {
+        processId,
+        rawOutputBytes: session.lastCollectedOutputBytes,
+      });
     },
   };
 }

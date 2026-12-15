@@ -35,7 +35,7 @@ import type { Command } from "commander";
 import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
-import { StreamRenderer, dim } from "../render.js";
+import { StreamRenderer, dim } from "@prismshadow/penguin-cli-runtime/render";
 import { parseDurationMs } from "../duration.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
@@ -47,8 +47,12 @@ import {
   shortSessionId,
 } from "@prismshadow/penguin-server/cli";
 
-import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
-import { SessionStream, watchTask } from "../server-task.js";
+import {
+  getSessionInfo,
+  getSessionMessages,
+  resolveSessionTarget,
+} from "@prismshadow/penguin-cli-runtime/server-session";
+import { SessionStream, watchTask } from "@prismshadow/penguin-cli-runtime/server-task";
 
 /**
  * The most recent complete assistant text of the main session (poll's snapshot); null when none

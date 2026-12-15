@@ -142,7 +142,8 @@ npm install -g @prismshadow/penguin-cli           # npm, Node >= 24
 
 ```bash
 penguin web     # the Web App at http://127.0.0.1:7364, with a first-login link
-penguin chat    # a conversation in the terminal
+penguin tui     # the native terminal UI (alias: penguin cli; also penguin chat --tui)
+penguin chat    # a line-oriented conversation in the terminal
 penguin run -m "Analyze data.csv and summarize quarterly sales"   # one task
 ```
 
