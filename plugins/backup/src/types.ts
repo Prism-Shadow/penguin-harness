@@ -1,13 +1,14 @@
 /**
- * The restore's admin routes (routes.ts) on the wire: types only, re-exported through
- * `@prismshadow/penguin-server/api` (api/types.ts) for the Web App.
+ * The wire shapes of the backup plugin's restore routes (`/api/admin/backup/restore*`,
+ * src/server/restore-routes.ts), read by its web half. Types only, so the web half imports them
+ * without any server code.
  *
- * The report is restated here rather than imported from core's restore module, which the Web App
- * cannot resolve (it carries the archive reader); routes.ts assigns core's `RestoreReport` to
- * {@link RestoreReportDto}, so the two cannot drift apart without a type error.
+ * The report is restated here rather than imported from src/restore/report.ts, which sits beside
+ * the archive reader; restore-routes.ts assigns the report it reads to {@link RestoreReportDto},
+ * so the two cannot drift apart without a type error.
  */
 
-/** `restore-report.json` (core's data-root-restore/report.ts), as the server answers it. */
+/** `restore-report.json` (src/restore/report.ts), as the server answers it. */
 export interface RestoreReportDto {
   restoredAt: string;
   /** The backup file restored from. */
@@ -39,7 +40,7 @@ export interface RestoreReportDto {
     /** The server has tried reinstalling them. */
     done?: boolean;
   };
-  /** Schedules and messaging bots did not run after the restore until enabled (see `waiting`). */
+  /** Schedules and messaging bots did not start after the restore until enabled (see `held`). */
   paused: boolean;
   /** Sessions that were running when the backup was made: their last turn may be incomplete. */
   runningSessions: string[];
@@ -47,14 +48,14 @@ export interface RestoreReportDto {
   dismissedAt?: string;
 }
 
-/** What a restore still holds off (`server_settings` `restore:waiting`). */
-export interface RestoreWaitingDto {
-  /** When the restore ran (ISO). */
+/** A background part the server holds at boot until it is enabled. */
+export type RestoreHeldPart = "schedules" | "messaging";
+
+/** What the server still holds at boot (the host's start holds). */
+export interface RestoreHeldDto {
+  /** When the hold was written (ISO): when the restore ran. */
   since: string;
-  /** The schedule scheduler and company mode's scheduler. */
-  schedules: boolean;
-  /** Every messaging binding's connection. */
-  messaging: boolean;
+  parts: RestoreHeldPart[];
 }
 
 /** A data root a restore moved aside, beside the current one. */
@@ -66,17 +67,17 @@ export interface RestoreAsideDto {
   modifiedAt: string;
 }
 
-/** GET /api/admin/restore, and the answer of every write under it. */
+/** GET /api/admin/backup/restore, and the answer of every write under it. */
 export interface AdminRestoreResponse {
   /** The last restore's report; null when this data root was never restored. */
   report: RestoreReportDto | null;
-  /** What is still held off; null when nothing is. */
-  waiting: RestoreWaitingDto | null;
+  /** What is still held at boot; null when nothing is. */
+  held: RestoreHeldDto | null;
   /** The `<root-name>.before-restore-*` folders beside the data root, oldest first. */
   aside: RestoreAsideDto[];
 }
 
-/** POST /api/admin/restore/enable — the parts to enable; an empty body enables both. */
+/** POST /api/admin/backup/restore/enable — the parts to enable; an empty body enables both. */
 export interface AdminRestoreEnableRequest {
   schedules?: boolean;
   messaging?: boolean;

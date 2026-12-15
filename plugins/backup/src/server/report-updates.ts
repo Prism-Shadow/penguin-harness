@@ -1,15 +1,11 @@
 /**
  * Changes the running server makes to the restore report (`<root>/restore-report.json`, written
- * by the restore, core's data-root-restore/report.ts): the outcome of reinstalling the plugins
- * (plugins.ts) and the person's dismissal on the Settings page (routes.ts). Each is a read, a
- * change and an atomic write; they are queued per data root, so one cannot write over the other.
+ * by the restore, ../restore/report.ts): the outcome of reinstalling the plugins (reinstall.ts)
+ * and the person's dismissal on the Settings page (restore-routes.ts). Each is a read, a change
+ * and an atomic write; they are queued per data root, so one cannot write over the other.
  */
 import path from "node:path";
-import {
-  readRestoreReport,
-  writeRestoreReport,
-  type RestoreReport,
-} from "@prismshadow/penguin-core";
+import { readRestoreReport, writeRestoreReport, type RestoreReport } from "../restore/report.js";
 
 const queues = new Map<string, Promise<unknown>>();
 

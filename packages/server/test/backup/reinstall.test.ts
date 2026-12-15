@@ -1,23 +1,35 @@
 /**
  * The plugins after a restore onto another system or architecture (PRFC-0049 D7): what the
- * backup carried may not run here, so the server installs each listed plugin again — a
- * registry one by name and version, an uploaded one from the package kept in
+ * backup carried may not run here, so the backup plugin's server module installs each listed
+ * plugin again — a registry one by name and version, an uploaded one from the package kept in
  * `plugins/archives/` — and records the outcome in the restore report, once.
  *
+ * - Given a report that lists a registry plugin, an uploaded one and one the registry no longer
+ *   has, each is installed again from where it came, the one that failed stays as it was, the
+ *   report records it, the App loads what was installed, and a second try does nothing.
+ * - Given a restore onto the same system, the plugins are left alone.
+ * - Given the App booting with the plugin on such a data root, the module asks the host's
+ *   installer and re-assembles the App, in the background, once.
+ *
  * The installer is the one boundary stood in for: it records what it was asked and lays a
- * package down as npm would, or fails for the plugin a case names.
+ * package down as npm would, or fails for the plugin a case names. Booting the App, the
+ * re-assembly is stood in for as well, counted.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { InstalledPackage } from "@prismshadow/penguin-library-plugin/install";
+import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 import {
   readRestoreReport,
   writeRestoreReport,
   type RestoreReport,
-} from "@prismshadow/penguin-core";
-import type { InstalledPackage } from "@prismshadow/penguin-library-plugin/install";
-import { reinstallRestoredPlugins } from "../src/restore/plugins.js";
-import { makeTempRoot, removeTempRoot } from "./helpers.js";
+} from "../../../../plugins/backup/src/restore/report.js";
+import { reinstallRestoredPlugins } from "../../../../plugins/backup/src/server/reinstall.js";
+import { AppReassembly } from "../../src/hmr/capabilities.js";
+import { createTestApp, makeTempRoot, removeTempRoot } from "../helpers.js";
+import type { TestApp } from "../helpers.js";
+import { backupPlugin } from "./plugin.js";
 
 const REGISTRY = "@penguinharness/charts";
 const UPLOADED = "my-uploaded-tool";
@@ -175,5 +187,78 @@ describe("reinstalling the plugins a restore carried from another system", () =>
     expect(await run()).toBeNull();
     expect(asked).toEqual([]);
     expect(applied).toBe(0);
+  });
+});
+
+describe("the backup module coming up on a data root restored from another system", () => {
+  let t: TestApp | undefined;
+  const asked: string[] = [];
+  let reassembled = 0;
+
+  afterEach(async () => {
+    await t?.cleanup();
+    t = undefined;
+  });
+
+  it("installs the listed plugins again through the host's installer and re-assembles the App, once", async () => {
+    const packages: PluginPackages = {
+      check: async () => {},
+      install: async (root, spec) => {
+        asked.push(spec);
+        const at = spec.lastIndexOf("@");
+        const name = spec.slice(0, at);
+        const dir = path.join(root, "plugins", "node_modules", ...name.split("/"));
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(path.join(dir, "package.json"), JSON.stringify({ name }));
+        return { name, version: spec.slice(at + 1) };
+      },
+      installFiles: async () => {
+        throw new Error("not used");
+      },
+      installTarball: async () => {
+        throw new Error("not used");
+      },
+      installChannel: async () => {
+        throw new Error("not used");
+      },
+      remove: async () => {},
+    };
+    t = await createTestApp({
+      plugins: backupPlugin(),
+      pluginPackages: packages,
+      nodes: [
+        [
+          AppReassembly,
+          new AppReassembly(async () => {
+            reassembled += 1;
+            return true;
+          }),
+        ],
+      ],
+      // What a restore onto another system left: the report asking for the reinstall.
+      beforeSeed: (root) =>
+        writeRestoreReport(
+          root,
+          report({
+            reinstall: true,
+            list: [{ name: REGISTRY, version: "1.4.0", source: "registry" }],
+          }),
+        ),
+    });
+    const root = t.root;
+
+    const deadline = Date.now() + 10_000;
+    while ((await readRestoreReport(root))?.plugins.done !== true) {
+      if (Date.now() > deadline) throw new Error("the reinstall did not finish");
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect((await readRestoreReport(root))?.plugins).toMatchObject({ done: true, failed: [] });
+    expect(asked.filter((spec) => spec.startsWith(REGISTRY))).toEqual([`${REGISTRY}@1.4.0`]);
+    // The re-assembly runs behind the report's write.
+    const settled = Date.now() + 2000;
+    while (reassembled === 0 && Date.now() < settled) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(reassembled).toBe(1);
   });
 });

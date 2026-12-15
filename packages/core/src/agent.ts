@@ -45,7 +45,6 @@ import {
   resolveRoot,
   relocatedSystemPrompt,
   relocatedWorkspace,
-  restoredPath,
   sameModelRef,
   sessionScratchpadDir,
   systemConfigPath,
@@ -898,21 +897,7 @@ export class Agent {
     }
 
     // The Workspace carries over from the original Session and must still exist (throw if missing, never auto-create).
-    // A data root restored from a backup (PRFC-0049) keeps its Traces as they were written, on
-    // the old computer: the Workspace they record is taken to where the restore put it — the
-    // place web.db's row now names — and never to the old place, even where that still exists.
-    const workspaceDir = relocatedWorkspace(
-      this.state.root,
-      restoredPath(this.state.root, meta.workspace),
-    );
-    // The open context's system prompt names the data root and the Workspace it was assembled
-    // under (the Environment's App Data Dir and CWD). When a restore moved either, the next run
-    // first compacts it and opens the next context, assembled here (PRFC-0049 D6); a closed
-    // context is assembled here anyway, and a restore that moved nothing changes nothing.
-    const movedByRestore =
-      !resumed.contextClosed &&
-      (restoredPath(this.state.root, meta.agent_state) !== meta.agent_state ||
-        restoredPath(this.state.root, meta.workspace) !== meta.workspace);
+    const workspaceDir = relocatedWorkspace(this.state.root, meta.workspace);
     let stat;
     try {
       stat = await fs.stat(workspaceDir);
@@ -1080,7 +1065,6 @@ export class Agent {
         fromCompaction: resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
       },
       resumedHistory: resumed.renderMessages,
-      ...(movedByRestore ? { rotateContextBeforeRun: true } : {}),
     });
     return session;
   }

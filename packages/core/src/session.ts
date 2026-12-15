@@ -161,13 +161,6 @@ export interface SessionConfig {
   /** Session resume: the full historical messages of the current context (for rendering, including interrupted turns and their markers), for frontend display. */
   resumedHistory?: AmspRecord[];
   /**
-   * Session resume: the open context was assembled where a restore has since moved the data
-   * root or the Workspace from (PRFC-0049 D6) — its system prompt names the old App Data Dir
-   * and CWD. Before the next run, it is compacted and the next context opened, assembled where
-   * they are now: a model switch's rotation, on the model the Session is on.
-   */
-  rotateContextBeforeRun?: boolean;
-  /**
    * This Session's scratchpad directory: where an input image is saved when it becomes an
    * `[attached image: <path>]` line instead of riding the request as an image. The model
    * reads it back with read_file, and the Web turns the path into a
@@ -409,8 +402,6 @@ export class Session {
   private readonly modelSwitch: ModelSwitchSupport | undefined;
   /** The model a switch in flight opens the next context on: what the opener is told (see `switchModel`). */
   private switchTarget: ModelRef | undefined;
-  /** The open context names places a restore moved: the next run rotates it first (see SessionConfig.rotateContextBeforeRun). */
-  private rotateBeforeRun = false;
   /**
    * The hooks of the context that is running, and the spawner for a stop hook's subagent
    * answer: the first context's at construction, replaced whole by each context
@@ -461,7 +452,6 @@ export class Session {
     this.meta = sessionMeta(config.meta);
     this.metaWritten = config.metaAlreadyWritten ?? false;
     if (config.resumedHistory) this.resumedHistory = config.resumedHistory;
-    this.rotateBeforeRun = config.rotateContextBeforeRun === true;
     if (config.createBareLLM) this.createBareLLM = config.createBareLLM;
 
     this.imagesDir = config.imagesDir;
@@ -639,12 +629,6 @@ export class Session {
     newMessages: AmspRecord[],
     opts?: SessionRunOptions,
   ): AsyncGenerator<AmspRecord, RunCutoff | null> {
-    // A context that names where a restore moved the data root or the Workspace from goes
-    // first, before this run's Task: once, whatever its outcome.
-    if (this.rotateBeforeRun) {
-      this.rotateBeforeRun = false;
-      yield* this.rotateMovedContext(opts?.signal, opts?.approve);
-    }
     // The sandbox command policy is applied here, at the Human boundary itself: the
     // injected callback is wrapped so a `deny` hit is refused before the host is ever asked
     // and an `ask` hit reaches the host with a policy reason, which the host puts to a person
@@ -1132,33 +1116,6 @@ export class Session {
       return status;
     } finally {
       this.switchTarget = undefined;
-    }
-  }
-
-  /**
-   * The rotation a restore asks for (SessionConfig.rotateContextBeforeRun): the model switch's
-   * (`ContextEngine.switchContext`), on the model the Session is on — the running context is
-   * summarized and the next one opened by the opener, which assembles it under the data root
-   * and Workspace as they are now. Its records stream ahead of the run's Task. Short of
-   * `completed` (no compaction configured, the summary failed, a stop) the context stays as
-   * it was and the run goes on in it, as after a failed switch.
-   */
-  private async *rotateMovedContext(
-    signal: AbortSignal | undefined,
-    approve: ApproveFn | undefined,
-  ): AsyncGenerator<AmspRecord, void> {
-    if (!this.engineDeps.openNextContext) return;
-    if (!(yield* this.ensureEngine(signal))) return;
-    const status = yield* this.engine!.switchContext(
-      signal,
-      undefined,
-      this.compactionApprove(approve),
-    );
-    if (status === "completed") {
-      // As after a switch: input an aborted bootstrap left rides on as its text alone.
-      this.carryOverInput = this.carryOverInput.filter(
-        (m) => (m.payload as { type?: string }).type === "text",
-      );
     }
   }
 

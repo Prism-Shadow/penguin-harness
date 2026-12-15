@@ -1,6 +1,6 @@
 /**
  * The data roots a restore moved aside (PRFC-0049 step 9): `<root-name>.before-restore-<stamp>`,
- * beside the data root, on the same disk (core's data-root-restore `asidePath`). They are never
+ * beside the data root, on the same disk (../restore/plan.ts `asidePath`). They are never
  * removed on their own; the Settings page lists them with their size, and removes one when the
  * person asks.
  *

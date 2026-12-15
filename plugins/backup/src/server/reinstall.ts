@@ -2,30 +2,28 @@
  * The plugins after a restore (PRFC-0049 D7, step 11). A restore copies the plugin prefix
  * (`<root>/plugins/`) as the backup carried it: on the same system and architecture it is used
  * as it is. When either changed, a plugin built there may not run here (a native module), and
- * the report says `plugins.reinstall`: at the server's next start each listed plugin is
- * installed again through the plugin installer — a registry one by name and version, an
- * uploaded one from its package kept in `plugins/archives/` — in the background, never holding
- * up the boot. A plugin that cannot be installed again stays as it was, and is named in the
- * report (`plugins.failed`); `plugins.done` records that it was tried, so it is tried once.
- * When any plugin was installed again, the App re-assembles, so the new copy is the one loaded.
+ * the report says `plugins.reinstall`: when the plugin's server module comes up, each listed
+ * plugin is installed again through the host's plugin installer (`PluginPackages`) — a registry
+ * one by name and version, an uploaded one from its package kept in `plugins/archives/` — in the
+ * background, never holding up the boot. A plugin that cannot be installed again stays as it
+ * was, and is named in the report (`plugins.failed`); `plugins.done` records that it was tried,
+ * so it is tried once. When any plugin was installed again, the App re-assembles
+ * (`Reassembly`), so the new copy is the one loaded.
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import { readRestoreReport, type RestoreReport } from "@prismshadow/penguin-core";
 import {
   installedPackageDir,
   pluginsPrefix,
   prefixDependencies,
   STAGING_DIR,
 } from "@prismshadow/penguin-library-plugin/install";
-import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
-import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { Log, Paths, Reassembly } from "../hmr/capabilities.js";
+import type { PluginPackages } from "@prismshadow/penguin-server/plugin";
+import { readRestoreReport, type RestoreReport } from "../restore/report.js";
 import { updateRestoreReport } from "./report-updates.js";
 
-export interface RestoredPluginsDeps {
+export interface ReinstallDeps {
   root: string;
   packages: Pick<PluginPackages, "install" | "installTarball">;
   /** Loads what was installed (the App's re-assembly). */
@@ -41,7 +39,7 @@ async function exists(p: string): Promise<boolean> {
 
 /** Installs one listed plugin again, with what the backup carried moved aside meanwhile. */
 async function reinstallOne(
-  deps: RestoredPluginsDeps,
+  deps: ReinstallDeps,
   plugin: ListedPlugin,
   recorded: Readonly<Record<string, string>>,
   scratch: string,
@@ -88,7 +86,7 @@ const running = new Map<string, Promise<unknown>>();
  * null when there was nothing to do (no report, nothing to reinstall, already tried).
  */
 export function reinstallRestoredPlugins(
-  deps: RestoredPluginsDeps,
+  deps: ReinstallDeps,
 ): Promise<{ reinstalled: string[]; failed: string[] } | null> {
   const key = path.resolve(deps.root);
   const inFlight = running.get(key);
@@ -99,7 +97,7 @@ export function reinstallRestoredPlugins(
 }
 
 async function reinstall(
-  deps: RestoredPluginsDeps,
+  deps: ReinstallDeps,
 ): Promise<{ reinstalled: string[]; failed: string[] } | null> {
   const report = await readRestoreReport(deps.root);
   if (report === null || !report.plugins.reinstall || report.plugins.done === true) return null;
@@ -116,7 +114,7 @@ async function reinstall(
       } catch (err) {
         failed.push(plugin.name);
         deps.log(
-          `[restore] ${plugin.name} could not be installed again: ${err instanceof Error ? err.message : String(err)}`,
+          `[backup] ${plugin.name} could not be installed again: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
@@ -129,25 +127,4 @@ async function reinstall(
   });
   if (reinstalled.length > 0) await deps.apply();
   return { reinstalled, failed };
-}
-
-/** Starts the reinstall as the App comes up, in the background. */
-@Component()
-export class RestoredPlugins {
-  @Use() private readonly paths!: Paths;
-  @Use() private readonly packages!: PluginPackages;
-  @Use() private readonly reassembly!: Reassembly;
-  @Use() private readonly log!: Log;
-  @Use() private readonly errors!: Errors;
-  setup() {
-    const reassembly = this.reassembly;
-    void reinstallRestoredPlugins({
-      root: this.paths.root,
-      packages: this.packages,
-      apply: () => reassembly.reassemble(),
-      log: (line) => this.log.line(line),
-    }).catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "restore_plugins_failed" });
-    });
-  }
 }
