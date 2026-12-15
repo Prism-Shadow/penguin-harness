@@ -61,6 +61,7 @@ import {
   userText,
 } from "../src/index.js";
 import { metaMaxTokens } from "../src/agent.js";
+import { modelVisiblePath } from "../src/internal/model-visible-path.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
@@ -2013,10 +2014,16 @@ describe("a Session resumed after its data root's recorded places were relocated
   const OLD_ROOT = "/old-computer/alice/.penguin/data";
   const OLD_WORKSPACE = "/old-computer/alice/code/site";
   const sessionId = "session-2026-12-01-09-00-00-abcdef08";
+  const typeOf = (m: AmspRecord): string | undefined =>
+    m.type === "session_meta" ? "session_meta" : (m.payload as { type?: string }).type;
+  const promptOf = (m: AmspRecord): string =>
+    (m.payload as { system_prompt: string }).system_prompt;
 
-  it("runs in the Workspace the record names, and its open context reads the moved paths", async () => {
-    const bobWorkspace = path.join(tmpRoot, "bob", "code", "site");
-    await fs.mkdir(bobWorkspace, { recursive: true });
+  /** The Trace the old computer wrote: one context, opened under `meta`'s paths, one answered turn. */
+  async function oldComputerTrace(meta: {
+    agentState: string;
+    workspace: string;
+  }): Promise<string> {
     const dir = path.join(tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "2026-12-01");
     await fs.mkdir(dir, { recursive: true });
     const records: AmspRecord[] = [
@@ -2025,9 +2032,9 @@ describe("a Session resumed after its data root's recorded places were relocated
         provider: "deepseek",
         model_id: "deepseek-flash",
         model_context_window: 1_000_000,
-        system_prompt: `# Environment\n- CWD: ${OLD_WORKSPACE}`,
-        agent_state: `${OLD_ROOT}/projects/${DEFAULT_PROJECT_ID}/agents/${DEFAULT_AGENT_ID}/agent_state`,
-        workspace: OLD_WORKSPACE,
+        system_prompt: `# Environment\n- App Data Dir: ${meta.agentState}\n- CWD: ${meta.workspace}`,
+        agent_state: meta.agentState,
+        workspace: meta.workspace,
         source: "user",
       }),
       userText("Make the site."),
@@ -2037,27 +2044,120 @@ describe("a Session resumed after its data root's recorded places were relocated
     ];
     const trace = path.join(dir, `${sessionId}_001.jsonl`);
     await fs.writeFile(trace, records.map((m) => JSON.stringify(m) + "\n").join(""), "utf8");
+    return trace;
+  }
+
+  /** The relocation record: the old data root is tmpRoot, and the Workspace is `workspace`. */
+  async function relocated(workspace: string): Promise<void> {
     await appendRelocation(tmpRoot, {
       at: "2026-12-14T09:30:00.000Z",
       from: "posix",
       to: flavorOf(process.platform),
       moves: [
         { from: OLD_ROOT, to: tmpRoot },
-        { from: OLD_WORKSPACE, to: bobWorkspace },
+        { from: OLD_WORKSPACE, to: workspace },
       ],
     });
+  }
 
+  const oldAgentState = `${OLD_ROOT}/projects/${DEFAULT_PROJECT_ID}/agents/${DEFAULT_AGENT_ID}/agent_state`;
+
+  it("runs in the moved Workspace, in a new context assembled under the moved paths, and resumes there again without another", async () => {
+    const bobWorkspace = path.join(tmpRoot, "bob", "code", "site");
+    await fs.mkdir(bobWorkspace, { recursive: true });
+    const trace = await oldComputerTrace({ agentState: oldAgentState, workspace: OLD_WORKSPACE });
+    await relocated(bobWorkspace);
+    const agent = await createAgent();
+
+    const first = await agent.resumeSession({ sessionId });
+    try {
+      // The tools run where the record says the Workspace is, not where the Trace says it was.
+      expect(first.workspaceDir).toBe(bobWorkspace);
+      scriptedProvider.state.replies = [
+        "[summary]\n## Request\nMake the site.\n## Next steps\nPolish it.\n[/summary]",
+        "Polished.",
+      ];
+      const streamed = await drain(first.run([userText("Polish it.")]));
+
+      // Before the Task, the open context is summarized, as a model switch summarizes it.
+      const kinds = streamed.map(typeOf);
+      expect(kinds.indexOf("compaction_begin")).toBeLessThan(kinds.indexOf("task_begin"));
+      expect(streamed.find((m) => typeOf(m) === "compaction_end")?.payload).toMatchObject({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+      });
+      expect(scriptedProvider.state.replies).toEqual([]);
+    } finally {
+      first.dispose();
+    }
+
+    // The next context's file names this data root and bob's Workspace, never the old ones,
+    // in the spelling the model reads (forward slashes on Windows).
+    const located = await findLatestTraceFile(
+      tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      sessionId,
+    );
+    expect(located!.index).toBe(2);
+    const head = (await readTrace(located!.path))[0]!;
+    expect(promptOf(head)).toContain(
+      modelVisiblePath(path.join(tmpRoot, "projects", DEFAULT_PROJECT_ID)),
+    );
+    expect(promptOf(head)).toContain(`CWD: ${modelVisiblePath(bobWorkspace)}`);
+    expect(promptOf(head)).not.toContain(OLD_ROOT);
+    expect((head.payload as { workspace: string }).workspace).toBe(bobWorkspace);
+    // The Trace keeps what the old computer wrote.
+    expect((await readTrace(trace))[0]!.payload).toMatchObject({ workspace: OLD_WORKSPACE });
+
+    // Resumed again: its context already names the moved paths, so it simply goes on, carrying
+    // the summary it opened with.
+    const second = await agent.resumeSession({ sessionId });
+    try {
+      expect(second.workspaceDir).toBe(bobWorkspace);
+      scriptedProvider.state.requests = [];
+      scriptedProvider.state.replies = ["Done."];
+      const streamed = await drain(second.run([userText("Ship it.")]));
+      expect(streamed.map(typeOf)).not.toContain("compaction_begin");
+      expect(scriptedProvider.state.requests).toHaveLength(1);
+      const sent = JSON.stringify(scriptedProvider.state.requests[0]);
+      expect(sent.split("[context_summary]")).toHaveLength(2);
+      expect(sent).toContain("Polish it.");
+      expect(sent).toContain("Ship it.");
+      expect(
+        (await findLatestTraceFile(
+          tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+          sessionId,
+        ))!.index,
+      ).toBe(2);
+    } finally {
+      second.dispose();
+    }
+  });
+
+  it("goes on in its context when the record moved none of the paths that context names", async () => {
+    // A Session begun on this computer after the move: its context already names here.
+    const workspace = path.join(tmpRoot, "here");
+    await fs.mkdir(workspace, { recursive: true });
+    await oldComputerTrace({
+      agentState: path.join(
+        tmpRoot,
+        "projects",
+        DEFAULT_PROJECT_ID,
+        "agents",
+        DEFAULT_AGENT_ID,
+        "agent_state",
+      ),
+      workspace,
+    });
+    await relocated(path.join(tmpRoot, "bob", "code", "site"));
     const agent = await createAgent();
     const session = await agent.resumeSession({ sessionId });
     try {
-      expect(session.workspaceDir).toBe(bobWorkspace);
-      scriptedProvider.state.replies = ["Polished."];
-      await drain(session.run([userText("Polish it.")]));
-      const system = scriptedProvider.state.systemPrompts.at(-1);
-      expect(system).toContain(`CWD: ${bobWorkspace}`);
-      expect(system).not.toContain(OLD_WORKSPACE);
-      // The Trace keeps what the old computer wrote.
-      expect((await readTrace(trace))[0]!.payload).toMatchObject({ workspace: OLD_WORKSPACE });
+      expect(session.workspaceDir).toBe(workspace);
+      scriptedProvider.state.replies = ["Done."];
+      const streamed = await drain(session.run([userText("Go on.")]));
+      expect(streamed.map(typeOf)).not.toContain("compaction_begin");
+      expect(scriptedProvider.state.requests).toHaveLength(1);
     } finally {
       session.dispose();
     }

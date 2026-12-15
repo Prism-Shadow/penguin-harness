@@ -161,6 +161,15 @@ export interface SessionConfig {
   /** Session resume: the full historical messages of the current context (for rendering, including interrupted turns and their markers), for frontend display. */
   resumedHistory?: AmspRecord[];
   /**
+   * Session resume: the open context is to be replaced before the next run's Task, once — the
+   * composition layer asks for it when the context was assembled under paths that have since
+   * moved (its system prompt names them). The next context is opened by `openNextContext`, on
+   * the model the Session is on. With compaction configured the running context is summarized
+   * first, as a model switch summarizes it; with none, the next context opens with the
+   * engine's hand-off note naming the running Trace file, and no request is made.
+   */
+  rotateContextBeforeRun?: boolean;
+  /**
    * This Session's scratchpad directory: where an input image is saved when it becomes an
    * `[attached image: <path>]` line instead of riding the request as an image. The model
    * reads it back with read_file, and the Web turns the path into a
@@ -402,6 +411,8 @@ export class Session {
   private readonly modelSwitch: ModelSwitchSupport | undefined;
   /** The model a switch in flight opens the next context on: what the opener is told (see `switchModel`). */
   private switchTarget: ModelRef | undefined;
+  /** The next run replaces the open context first (see SessionConfig.rotateContextBeforeRun). */
+  private rotateBeforeRun = false;
   /**
    * The hooks of the context that is running, and the spawner for a stop hook's subagent
    * answer: the first context's at construction, replaced whole by each context
@@ -452,6 +463,7 @@ export class Session {
     this.meta = sessionMeta(config.meta);
     this.metaWritten = config.metaAlreadyWritten ?? false;
     if (config.resumedHistory) this.resumedHistory = config.resumedHistory;
+    this.rotateBeforeRun = config.rotateContextBeforeRun === true;
     if (config.createBareLLM) this.createBareLLM = config.createBareLLM;
 
     this.imagesDir = config.imagesDir;
@@ -629,6 +641,12 @@ export class Session {
     newMessages: AmspRecord[],
     opts?: SessionRunOptions,
   ): AsyncGenerator<AmspRecord, RunCutoff | null> {
+    // A context the composition layer asked to replace goes first, ahead of this run's Task:
+    // once, whatever its outcome.
+    if (this.rotateBeforeRun) {
+      this.rotateBeforeRun = false;
+      yield* this.rotateContextFirst(opts?.signal, opts?.approve);
+    }
     // The sandbox command policy is applied here, at the Human boundary itself: the
     // injected callback is wrapped so a `deny` hit is refused before the host is ever asked
     // and an `ask` hit reaches the host with a policy reason, which the host puts to a person
@@ -1116,6 +1134,36 @@ export class Session {
       return status;
     } finally {
       this.switchTarget = undefined;
+    }
+  }
+
+  /**
+   * The rotation SessionConfig.rotateContextBeforeRun asks for, on the model the Session is on;
+   * its records stream ahead of the run's Task.
+   *
+   * - With compaction configured it is a model switch's (`ContextEngine.switchContext`): a
+   *   context with completed turns is summarized and the next one opened by the opener, which
+   *   assembles it as things are now. Short of `completed` (a stop, an opener that fails) the
+   *   context stays as it was and the run goes on in it, as after a failed switch.
+   * - With none there is no summary to ask for (`ContextEngine.handOverContext`): the next
+   *   context opens with the engine's hand-off note naming the running Trace file. Nothing is
+   *   sent and no compaction pair is written; the note heads the next context's file, where a
+   *   resume finds it again, and until that file is opened nothing was written at all.
+   */
+  private async *rotateContextFirst(
+    signal: AbortSignal | undefined,
+    approve: ApproveFn | undefined,
+  ): AsyncGenerator<AmspRecord, void> {
+    if (!this.engineDeps.openNextContext) return;
+    if (!(yield* this.ensureEngine(signal))) return;
+    const status = this.engineDeps.compaction
+      ? yield* this.engine!.switchContext(signal, undefined, this.compactionApprove(approve))
+      : yield* this.engine!.handOverContext();
+    if (status === "completed") {
+      // As after a switch: input an aborted bootstrap left rides on as its text alone.
+      this.carryOverInput = this.carryOverInput.filter(
+        (m) => (m.payload as { type?: string }).type === "text",
+      );
     }
   }
 

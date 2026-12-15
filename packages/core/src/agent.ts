@@ -31,6 +31,7 @@ import {
   ensureDataRootLayout,
   formatModelRef,
   getModel,
+  isRelocated,
   listInstalledSkills,
   listScheduleNames,
   loadAgentState,
@@ -898,6 +899,14 @@ export class Agent {
 
     // The Workspace carries over from the original Session and must still exist (throw if missing, never auto-create).
     const workspaceDir = relocatedWorkspace(this.state.root, meta.workspace);
+    // The open context's system prompt names the Agent State and the Workspace it was assembled
+    // under. When the data root's relocation record has since moved either, the next run first
+    // replaces that context with one assembled where they are now; a closed context is
+    // assembled here anyway, and a record that moved neither changes nothing.
+    const rotateContextBeforeRun =
+      !resumed.contextClosed &&
+      (isRelocated(this.state.root, meta.agent_state) ||
+        isRelocated(this.state.root, meta.workspace));
     let stat;
     try {
       stat = await fs.stat(workspaceDir);
@@ -1065,6 +1074,7 @@ export class Agent {
         fromCompaction: resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
       },
       resumedHistory: resumed.renderMessages,
+      ...(rotateContextBeforeRun ? { rotateContextBeforeRun: true } : {}),
     });
     return session;
   }
