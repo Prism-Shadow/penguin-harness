@@ -214,7 +214,7 @@ describe("TUI editor routing (Ctrl+R history search, paste protection, timers, l
     expect(intents).toEqual([]);
     expect(screen.hasOverlay()).toBe(false);
     expect(screen.getToolsExpanded()).toBe(false);
-    expect(screen.getThinkingVisible()).toBe(false);
+    expect(screen.getThinkingVisible()).toBe(true);
 
     // Esc cancels search without interrupting the running task and preserves draft + cursor.
     terminal.send("\x1b");

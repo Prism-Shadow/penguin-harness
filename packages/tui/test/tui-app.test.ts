@@ -19,8 +19,9 @@
  * - Given the server refuses the first `/goal` turn with 409, then the newly created Session is
  *   deleted, the `/goal` command is restored to the draft, and retrying creates one Session and runs it.
  * - Given a streaming turn with thinking, assistant text, multi-line tool output, and token usage,
- *   then the reply renders cleanly with no `[stats]` noise after the task ends, `Ctrl+T` reveals
- *   hidden reasoning, and `Ctrl+O` expands compact tool output (staying in sync with `/verbose`).
+ *   then public thinking renders expanded by default while tool output stays compact with no
+ *   `[stats]` noise after the task ends, `Ctrl+T` toggles reasoning off and back on, and `Ctrl+O`
+ *   expands compact tool output (staying in sync with `/verbose`).
  * - Given a running Task with an unfinished editor draft and an open Help overlay, when an
  *   `approval_request` arrives, then the overlay closes, the approval prompt (`Run this command?`)
  *   takes focus without touching the draft, `Ctrl+L` / `F1` do not steal focus, and approving with
@@ -462,16 +463,26 @@ describe("runTui: streaming, thinking, tool collapsing, and approval focus prote
     tui.term.pasteAndSubmit("inspect project");
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("All checks passed."));
     const initial = tui.term.plainOutput();
-    // Collapsed by default: tool output body and thinking body stay hidden, with no [stats] noise.
+    // Default view: public thinking is expanded while tool output stays collapsed with no [stats] noise.
     expect(initial).toContain("ls");
     expect(initial).not.toContain("tool-line-7");
-    expect(initial).not.toContain("checking files");
+    expect(initial).toContain("Thinking  Ctrl+T to hide");
+    expect(initial).toContain("checking files");
     expect(initial).not.toContain("[stats]");
 
-    // Ctrl+T reveals hidden reasoning.
-    const markThinking = tui.term.mark();
+    // Ctrl+T hides reasoning, and pressing Ctrl+T again restores it.
+    const markHideThinking = tui.term.mark();
     tui.term.send("\x14");
-    await vi.waitFor(() => expect(tui.term.outputSince(markThinking)).toContain("checking files"));
+    await vi.waitFor(() => expect(tui.term.writes.length).toBeGreaterThan(markHideThinking));
+    const hiddenFrame = tui.term.outputSince(markHideThinking);
+    expect(hiddenFrame).toContain("All checks passed.");
+    expect(hiddenFrame).not.toContain("checking files");
+
+    const markShowThinking = tui.term.mark();
+    tui.term.send("\x14");
+    await vi.waitFor(() =>
+      expect(tui.term.outputSince(markShowThinking)).toContain("checking files"),
+    );
 
     // Ctrl+O expands compact tool output.
     const markExpand = tui.term.mark();

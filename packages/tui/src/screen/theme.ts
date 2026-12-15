@@ -88,6 +88,7 @@ export interface ScreenTheme {
   readonly userMarker: (text: string) => string;
   readonly userText: (text: string) => string;
   readonly thinking: (text: string) => string;
+  readonly thinkingHeader?: (text: string) => string;
   readonly success: (text: string) => string;
   readonly warning: (text: string) => string;
   readonly warningBold: (text: string) => string;
@@ -279,6 +280,33 @@ function resolveSurfaceBgOpen(
     return appearance === "light" ? LIGHT_SURFACE_256_OPEN : DARK_SURFACE_256_OPEN;
   }
   return "";
+}
+
+// Quiet readable thinking styles calibrated per color depth/appearance without double-dimming.
+function resolveThinkingOpen(
+  colorDepth: TerminalColorDepth,
+  appearance: TerminalAppearance,
+): string {
+  if (colorDepth === "truecolor") {
+    return appearance === "light" ? "\x1b[3;38;2;96;104;124m" : "\x1b[3;38;2;162;170;194m";
+  }
+  if (colorDepth === "256") {
+    return appearance === "light" ? "\x1b[3;38;5;242m" : "\x1b[3;38;5;248m";
+  }
+  return "\x1b[2;3m";
+}
+
+function resolveThinkingHeaderOpen(
+  colorDepth: TerminalColorDepth,
+  appearance: TerminalAppearance,
+): string {
+  if (colorDepth === "truecolor") {
+    return appearance === "light" ? "\x1b[38;2;76;84;106m" : "\x1b[38;2;182;190;214m";
+  }
+  if (colorDepth === "256") {
+    return appearance === "light" ? "\x1b[38;5;60m" : "\x1b[38;5;146m";
+  }
+  return "\x1b[2m";
 }
 
 function createToolSurfaceRowShader(
@@ -571,7 +599,8 @@ export function createScreenTheme(
   const strikethrough = wrapSgr(effectiveColor, "\x1b[9m");
   const userMarker = accentBold;
   const userText = (text: string): string => text;
-  const thinking = wrapSgr(effectiveColor, "\x1b[2;3m");
+  const thinking = wrapSgr(effectiveColor, resolveThinkingOpen(colorDepth, appearance));
+  const thinkingHeader = wrapSgr(effectiveColor, resolveThinkingHeaderOpen(colorDepth, appearance));
   const success = wrapSgr(effectiveColor, "\x1b[32m");
   const warning = wrapSgr(effectiveColor, "\x1b[33m");
   const warningBold = wrapSgr(effectiveColor, "\x1b[1;33m");
@@ -639,6 +668,7 @@ export function createScreenTheme(
     userMarker,
     userText,
     thinking,
+    thinkingHeader,
     success,
     warning,
     warningBold,

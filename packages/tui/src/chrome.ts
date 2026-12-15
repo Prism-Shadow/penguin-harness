@@ -527,7 +527,10 @@ export interface ScreenSyncDeps {
 
 export interface ScreenSyncController {
   getModelChoices(): ModelChoice[];
-  buildInitialState(opts: { readonly toolsExpanded: boolean }): ScreenState;
+  buildInitialState(opts: {
+    readonly toolsExpanded: boolean;
+    readonly thinkingVisible?: boolean;
+  }): ScreenState;
   sync(): void;
   scheduleSync(): void;
   refreshCommands(): void;
@@ -602,7 +605,10 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       pluginModes: deps.getPluginModes(),
     });
 
-  const buildInitialState = (opts: { readonly toolsExpanded: boolean }): ScreenState => {
+  const buildInitialState = (opts: {
+    readonly toolsExpanded: boolean;
+    readonly thinkingVisible?: boolean;
+  }): ScreenState => {
     const session = deps.getSession();
     const transcript = deps.getTranscript();
     const state = transcript.snapshot();
@@ -662,7 +668,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       commands: buildCommands(),
       models,
       toolsExpanded: opts.toolsExpanded,
-      thinkingVisible: false,
+      thinkingVisible: opts.thinkingVisible ?? true,
       editorPlaceholder,
     };
   };

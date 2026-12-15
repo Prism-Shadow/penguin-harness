@@ -968,6 +968,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
 
     tui.term.pasteAndSubmit("check status");
     await vi.waitFor(() => expect(tui.term.plainOutput()).toContain("All good."));
+    expect(tui.term.plainOutput()).toContain("hidden reasoning trace");
 
     // /settings shows all management rows; selecting Tool output expands tool output.
     const markSettings = tui.term.mark();
@@ -980,6 +981,7 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
     expect(settingsFrame).toContain("Thinking level");
     expect(settingsFrame).toContain("Tool output");
     expect(settingsFrame).toContain("Reasoning visibility");
+    expect(settingsFrame).toContain("shown");
     expect(settingsFrame).toContain("Sessions");
 
     const markTools = tui.term.mark();
@@ -987,15 +989,30 @@ describe("runTui management: guards, /settings, /session, /new, /hotkeys, and cy
     tui.term.send("\r");
     await vi.waitFor(() => expect(tui.term.outputSince(markTools)).toContain("tool-row-6"));
 
-    // /settings -> Reasoning visibility reveals hidden reasoning.
-    const markReason = tui.term.mark();
+    // /settings -> Reasoning visibility toggles default-shown reasoning off, then back on.
+    const markHideReason = tui.term.mark();
     tui.term.pasteAndSubmit("/settings");
-    await vi.waitFor(() => expect(tui.term.outputSince(markReason)).toContain("Settings"));
+    await vi.waitFor(() => expect(tui.term.outputSince(markHideReason)).toContain("Settings"));
     tui.term.type("Reasoning");
     tui.term.send("\r");
     await vi.waitFor(() =>
-      expect(tui.term.outputSince(markReason)).toContain("hidden reasoning trace"),
+      expect(tui.term.outputSince(markHideReason)).toContain("Reasoning blocks are now hidden"),
     );
+
+    const markShowReason = tui.term.mark();
+    tui.term.pasteAndSubmit("/settings");
+    await vi.waitFor(() => {
+      const frame = tui.term.outputSince(markShowReason);
+      expect(frame).toContain("Settings");
+      expect(frame).toContain("hidden");
+    });
+    tui.term.type("Reasoning");
+    tui.term.send("\r");
+    await vi.waitFor(() => {
+      const frame = tui.term.outputSince(markShowReason);
+      expect(frame).toContain("Reasoning blocks are now shown");
+      expect(frame).toContain("hidden reasoning trace");
+    });
 
     // /settings -> Default model, Model setup, and Remove API key invoke each setup mode.
     for (const [query, expected] of [

@@ -282,7 +282,7 @@ describe("TUI secret-safe inline prompt input", () => {
 
     expect(intents).toEqual([]);
     expect(screen.getToolsExpanded()).toBe(false);
-    expect(screen.getThinkingVisible()).toBe(false);
+    expect(screen.getThinkingVisible()).toBe(true);
     expect(screen.hasOverlay()).toBe(false);
 
     term.send("\r");

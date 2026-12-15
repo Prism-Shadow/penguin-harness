@@ -15,8 +15,10 @@
  *   and trailing-blank cleanup), streaming placeholders, and Markdown blockquotes with leading
  *   blank lines, compact banners stay one line, rhythm stays tight without double blank gaps,
  *   color mode keeps high contrast, and NO_COLOR emits zero ANSI.
- * - Given hidden thinking items, collapsed mode leaves zero blank gaps and preserves cached line
- *   identity across hidden thinking streams; enabling visibility reveals dim-italic thinking.
+ * - Given hidden thinking items (opted into `thinkingVisible: false`), collapsed mode leaves zero
+ *   blank gaps and preserves cached line identity across hidden thinking streams; enabling
+ *   visibility reveals a quiet indented italic body (non-dim on truecolor/256, dim-italic fallback
+ *   on basic 16-color) with a distinct short heading and one restrained Ctrl+T hint.
  * - Given failed commands with `[exit code: 2]` or signal markers, denied/error statuses, and a
  *   `read_file` literally containing `[exit code: 2]`, failures render red `✗` with error rows
  *   (expanding stack frames on Ctrl+O) while `read_file` stays green `✓`.
@@ -126,6 +128,7 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
         ],
         editorPlaceholder: "/ for commands",
         footer: meta,
+        thinkingVisible: false,
       },
     });
     activeScreens.push(screen);
@@ -407,8 +410,8 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
     expectAll(pOut, ["› Explain caching.", "» Steer: focus", "◦ streaming"]);
   });
 
-  it("hides thinking with zero blank gap, keeps cached line refs while hidden, and reveals dim-italic body", () => {
-    const view = makeTranscript(true);
+  it("hides thinking with zero blank gap, keeps cached line refs while hidden, and reveals readable italic body with one Ctrl+T hint", () => {
+    const view = makeTranscript(true, "en", 2000, { colorDepth: "truecolor", appearance: "dark" });
     const th = {
       id: "th",
       kind: "assistant",
@@ -416,12 +419,13 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
       thinking: "Step 1",
       thinkingStreaming: true,
     } as const;
-    view.setItems([
+    const items: TranscriptItem[] = [
       { id: "u1", kind: "user", text: "Check layout" },
       th,
       tool("t1", "read_file", "src/app.ts"),
       { id: "a1", kind: "assistant", thinking: "Internal note", text: "Looks good." },
-    ]);
+    ];
+    view.setItems(items);
 
     const before = view.render(80);
     expect(stripTerminalSequences(before.join("\n"))).not.toMatch(/Thinking|Step 1|\n\n\n/);
@@ -432,8 +436,21 @@ describe("TUI transcript layout, theme, and tool summaries", () => {
 
     view.updateRenderOptions({ thinkingVisible: true });
     const revealed = view.render(80).join("\n");
-    expect(stripTerminalSequences(revealed)).toContain("Thinking  Ctrl+T to hide");
-    expect(revealed).toContain("\x1b[2;3mMore steps...\x1b[0m");
+    const revealedPlain = stripTerminalSequences(revealed);
+    expect(revealedPlain).toContain("Thinking  Ctrl+T to hide");
+    expect(revealedPlain.split("Ctrl+T to hide").length - 1).toBe(1);
+    expect(revealed).toContain("\x1b[38;2;182;190;214mThinking\x1b[0m");
+    expect(revealed).toContain("\x1b[3;38;2;162;170;194mMore steps...\x1b[0m");
+    expect(revealed).not.toContain("\x1b[2;3mMore steps...");
+
+    const basicView = makeTranscript(true, "en", 2000, { colorDepth: "basic", appearance: "dark" });
+    basicView.setItems([
+      { id: "th", kind: "assistant", text: "", thinking: "Step 1\nMore steps..." },
+    ]);
+    basicView.updateRenderOptions({ thinkingVisible: true });
+    const basicRevealed = basicView.render(80).join("\n");
+    expect(basicRevealed).toContain("\x1b[2mThinking\x1b[0m");
+    expect(basicRevealed).toContain("\x1b[2;3mMore steps...\x1b[0m");
   });
 
   it("marks failed commands via [exit code: 2] and statuses without misclassifying read_file", () => {

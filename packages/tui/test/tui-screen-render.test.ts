@@ -12,9 +12,10 @@
  *   configured expanded bound and emits `toggle-tools`; pressing Ctrl+O again collapses back.
  * - Given a huge tool output exceeding `maxStoredToolLines`, memory stays bounded while keeping
  *   the head, tail, and accurate omitted count.
- * - Given an assistant message with thinking text, when rendered with thinking hidden by default,
- *   thinking is hidden completely; pressing Ctrl+T reveals the thinking body and emits
- *   `toggle-thinking`.
+ * - Given an assistant message with thinking text, when rendered with default options, thinking is
+ *   shown expanded with a short heading and restrained Ctrl+T hint; pressing Ctrl+T hides it and
+ *   emits `toggle-thinking` (`visible: false`), pressing Ctrl+T again restores it, and explicit
+ *   `thinkingVisible: false` stays hidden.
  * - Given diff content in a file tool, a fenced `diff` Markdown block, or an approval payload,
  *   added (`+`), removed (`-`), and hunk (`@@`) lines receive theme-aware semantic diff colors
  *   (dark/light truecolor and 16-color fallback) on tools/Markdown and native ANSI colors on approvals.
@@ -259,49 +260,68 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(recollapsed).not.toMatch(/\boutput-line-3\b/);
   });
 
-  it("hides thinking body by default and toggles it cleanly on Ctrl+T", () => {
+  it("shows thinking expanded by default, toggles cleanly on Ctrl+T, and honors explicit thinkingVisible: false", () => {
     const term = new FakeTerminal(90, 28);
     const intents: ScreenIntent[] = [];
+    const items: TranscriptItem[] = [
+      {
+        id: "a1",
+        kind: "assistant",
+        thinking: "Step 1: inspect layout\nStep 2: verify width",
+        text: "Here is the answer.",
+      },
+    ];
     const screen = trackScreen(
       createTuiScreen({
         terminal: term,
         color: false,
-        initialState: {
-          items: [
-            {
-              id: "a1",
-              kind: "assistant",
-              thinking: "Step 1: inspect layout\nStep 2: verify width",
-              text: "Here is the answer.",
-            },
-          ],
-        },
+        initialState: { items },
         onIntent: (intent) => intents.push(intent),
       }),
     );
     screen.start();
 
+    expect(screen.getThinkingVisible()).toBe(true);
+    const shownByDefault = screen.getRenderedLines(90).join("\n");
+    expect(shownByDefault).toContain("Thinking  Ctrl+T to hide");
+    expect(shownByDefault).toContain("  Step 1: inspect layout");
+    expect(shownByDefault).toContain("  Step 2: verify width");
+    expect(shownByDefault).toContain("Here is the answer.");
+
+    term.send("\x14"); // Ctrl+T hides thinking
+    expect(screen.getThinkingVisible()).toBe(false);
+    expect(intents).toEqual([{ type: "toggle-thinking", visible: false }]);
     const hidden = screen.getRenderedLines(90).join("\n");
     expect(hidden).not.toContain("Thinking");
     expect(hidden).not.toContain("Ctrl+T");
     expect(hidden).not.toContain("Step 1: inspect layout");
     expect(hidden).toContain("Here is the answer.");
 
-    term.send("\x14"); // Ctrl+T
+    term.send("\x14"); // Ctrl+T restores thinking
     expect(screen.getThinkingVisible()).toBe(true);
-    expect(intents).toEqual([{ type: "toggle-thinking", visible: true }]);
+    expect(intents).toEqual([
+      { type: "toggle-thinking", visible: false },
+      { type: "toggle-thinking", visible: true },
+    ]);
+    const shownAgain = screen.getRenderedLines(90).join("\n");
+    expect(shownAgain).toContain("Thinking  Ctrl+T to hide");
+    expect(shownAgain).toContain("Step 1: inspect layout");
+    expect(shownAgain).toContain("Step 2: verify width");
 
-    const shown = screen.getRenderedLines(90).join("\n");
-    expect(shown).toContain("Thinking");
-    expect(shown).toContain("Step 1: inspect layout");
-    expect(shown).toContain("Step 2: verify width");
-    expect(shown).toContain("Ctrl+T to hide");
-
-    term.send("\x14"); // Ctrl+T hides completely again
-    expect(screen.getThinkingVisible()).toBe(false);
-    const hiddenAgain = screen.getRenderedLines(90).join("\n");
-    expect(hiddenAgain).not.toContain("Thinking");
-    expect(hiddenAgain).not.toContain("Step 1: inspect layout");
+    // Explicit opt-out via initialState is honored on startup.
+    const optedOut = trackScreen(
+      createTuiScreen({
+        terminal: new FakeTerminal(90, 28),
+        color: false,
+        initialState: { items, thinkingVisible: false },
+      }),
+    );
+    optedOut.start();
+    expect(optedOut.getThinkingVisible()).toBe(false);
+    const optedOutRendered = optedOut.getRenderedLines(90).join("\n");
+    expect(optedOutRendered).not.toContain("Thinking");
+    expect(optedOutRendered).not.toContain("Step 1: inspect layout");
+    expect(optedOutRendered).toContain("Here is the answer.");
   });
 
   it("applies semantic theme-aware diff colors to file tools and fenced diff Markdown blocks, and native ANSI diff colors to approvals", () => {
@@ -545,14 +565,15 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     );
     screen.start();
 
-    const enCollapsedLines = screen.getRenderedLines(100);
-    const enCollapsed = enCollapsedLines.join("\n");
-    const enFooterLines = extractFooterLines(enCollapsedLines);
-    expect(enCollapsed).not.toContain("Thinking");
-    expect(enCollapsed).not.toContain("Plan next step");
-    expect(enCollapsed).toContain("Run command");
-    expect(enCollapsed).toContain("approved");
-    expect(enCollapsed).toContain("Queued (1)");
+    const enLines = screen.getRenderedLines(100);
+    const enText = enLines.join("\n");
+    const enFooterLines = extractFooterLines(enLines);
+    expect(enText).toContain("Thinking");
+    expect(enText).toContain("Ctrl+T to hide");
+    expect(enText).toContain("Plan next step");
+    expect(enText).toContain("Run command");
+    expect(enText).toContain("approved");
+    expect(enText).toContain("Queued (1)");
     expect(enFooterLines).toHaveLength(3);
     expect(enFooterLines[0]).toContain("claude-opus-4");
     expect(enFooterLines[0]).toContain("/repo/app");
@@ -561,11 +582,12 @@ describe("TUI screen rendering, caching, toggles, CJK, diffs, bilingual copy, an
     expect(enFooterLines[1]).toContain("F1 help");
     expect(enFooterLines[2]).toContain("ctx4k");
 
-    screen.setThinkingVisible(true);
-    const enText = screen.getRenderedLines(100).join("\n");
-    expect(enText).toContain("Thinking");
-    expect(enText).toContain("Ctrl+T to hide");
+    screen.setThinkingVisible(false);
+    const enHidden = screen.getRenderedLines(100).join("\n");
+    expect(enHidden).not.toContain("Thinking");
+    expect(enHidden).not.toContain("Plan next step");
 
+    screen.setThinkingVisible(true);
     screen.setLocale("zh");
     const zhLines = screen.getRenderedLines(100);
     const zhText = zhLines.join("\n");

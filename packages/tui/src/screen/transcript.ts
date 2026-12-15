@@ -1,5 +1,6 @@
 import {
   Container,
+  stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
@@ -21,7 +22,12 @@ import {
   type StickyPromptRecord,
   type StickyPromptSource,
 } from "./sticky-prompt.js";
-import { shadeSurfaceLine, type ScreenTheme, type ToolSurfaceTone } from "./theme.js";
+import {
+  closeOpenAnsiAtLineEnd,
+  shadeSurfaceLine,
+  type ScreenTheme,
+  type ToolSurfaceTone,
+} from "./theme.js";
 import {
   classifyReadOnlyTool,
   ToolGroupComponent,
@@ -302,17 +308,40 @@ class UserMessageComponent implements Component {
   }
 }
 
-/** Cached assistant message item with semantic Markdown and hidden-by-default Ctrl+T thinking. */
+const VISIBLE_THINKING_CHAR_RE = /[^\s\p{Cf}\p{Mn}\p{Me}]/u;
+
+function sanitizeThinkingText(text: string | undefined): string {
+  if (!text) return "";
+  const clean = sanitizeMultiline(text)
+    .replace(/^(?:[ \t]*\n)+/, "")
+    .trimEnd();
+  return VISIBLE_THINKING_CHAR_RE.test(clean) ? clean : "";
+}
+
+function clipThinkingLine(line: string, maxWidth: number, colorEnabled: boolean): string {
+  if (visibleWidth(line) <= maxWidth) {
+    return colorEnabled ? closeOpenAnsiAtLineEnd(line) : stripTerminalSequences(line);
+  }
+  const clipped = truncateToWidth(line, maxWidth, "…");
+  return colorEnabled ? closeOpenAnsiAtLineEnd(clipped) : stripTerminalSequences(clipped);
+}
+
+/** Cached assistant message item with semantic Markdown and Ctrl+T collapsible thinking. */
 class AssistantMessageComponent implements Component {
   private item: AssistantTranscriptItem;
   private theme: ScreenTheme;
   private copy: ScreenCopy;
   private thinkingVisible: boolean;
+  private showThinkingHideHint = false;
   private trailingGap = true;
   private markdown: TranscriptMarkdown;
   private lastSanitizedText: string;
+  private lastSanitizedThinking: string;
   private cachedWidth = -1;
   private cachedLines: readonly string[] | null = null;
+  private cachedThinkingWidth = -1;
+  private cachedThinkingText: string | null = null;
+  private cachedThinkingBody: readonly string[] | null = null;
 
   constructor(
     item: AssistantTranscriptItem,
@@ -325,7 +354,18 @@ class AssistantMessageComponent implements Component {
     this.copy = copy;
     this.thinkingVisible = thinkingVisible;
     this.lastSanitizedText = sanitizeMultiline(item.text).replace(/^(?:[ \t]*\n)+/, "");
+    this.lastSanitizedThinking = sanitizeThinkingText(item.thinking);
     this.markdown = new TranscriptMarkdown(this.lastSanitizedText, theme, item.streaming === true);
+  }
+
+  hasRenderableThinking(): boolean {
+    return this.lastSanitizedThinking.length > 0;
+  }
+
+  setShowThinkingHideHint(show: boolean): void {
+    if (this.showThinkingHideHint === show) return;
+    this.showThinkingHideHint = show;
+    this.cachedLines = null;
   }
 
   isVisible(thinkingVisible: boolean): boolean {
@@ -333,7 +373,7 @@ class AssistantMessageComponent implements Component {
       return true;
     }
     if (!thinkingVisible) return false;
-    return Boolean(this.item.thinkingStreaming) || Boolean(this.item.thinking?.trim().length);
+    return this.hasRenderableThinking();
   }
 
   update(item: AssistantTranscriptItem, copy: ScreenCopy, thinkingVisible: boolean): boolean {
@@ -360,6 +400,19 @@ class AssistantMessageComponent implements Component {
     this.copy = copy;
     this.thinkingVisible = thinkingVisible;
 
+    let sanitizedThinkingChanged = false;
+    if (thinkingChanged) {
+      const nextThinking = sanitizeThinkingText(item.thinking);
+      if (nextThinking !== this.lastSanitizedThinking) {
+        this.lastSanitizedThinking = nextThinking;
+        sanitizedThinkingChanged = true;
+        this.clearThinkingBodyCache();
+      }
+    }
+    if (!thinkingVisible) {
+      this.clearThinkingBodyCache();
+    }
+
     if (textChanged) {
       const nextClean = sanitizeMultiline(item.text).replace(/^(?:[ \t]*\n)+/, "");
       if (nextClean !== this.lastSanitizedText) {
@@ -372,8 +425,14 @@ class AssistantMessageComponent implements Component {
       this.markdown.setStreaming(item.streaming === true);
     }
 
-    // Streaming thinking updates do not alter rendered lines while thinking stays hidden.
-    if (wasHiddenAndStaysHidden && !textChanged && !streamingChanged && !copyChanged) {
+    // Hidden thinking updates and empty/whitespace-only thinking state changes do not alter lines.
+    if (
+      !textChanged &&
+      !streamingChanged &&
+      !copyChanged &&
+      !visibilityChanged &&
+      (wasHiddenAndStaysHidden || !sanitizedThinkingChanged)
+    ) {
       return false;
     }
     this.cachedLines = null;
@@ -386,9 +445,54 @@ class AssistantMessageComponent implements Component {
     this.cachedLines = null;
   }
 
+  private clearThinkingBodyCache(): void {
+    this.cachedThinkingWidth = -1;
+    this.cachedThinkingText = null;
+    this.cachedThinkingBody = null;
+  }
+
+  private renderThinkingBody(safeWidth: number): readonly string[] {
+    if (
+      this.cachedThinkingBody !== null &&
+      this.cachedThinkingWidth === safeWidth &&
+      this.cachedThinkingText === this.lastSanitizedThinking
+    ) {
+      return this.cachedThinkingBody;
+    }
+
+    const indent = safeWidth >= 4 ? "  " : "";
+    const bodyWidth = Math.max(1, safeWidth - indent.length);
+    const body: string[] = [];
+    let prevBlank = false;
+    for (const rawLine of this.lastSanitizedThinking.split("\n")) {
+      const trimmedLine = rawLine.trimEnd();
+      if (trimmedLine.length === 0) {
+        if (!prevBlank) {
+          body.push("");
+          prevBlank = true;
+        }
+        continue;
+      }
+      prevBlank = false;
+      const wrapped = wrapTextWithAnsi(trimmedLine, bodyWidth);
+      for (const part of wrapped) {
+        const cleanPart = part.trimEnd();
+        if (cleanPart.length === 0) continue;
+        const row = `${indent}${this.theme.thinking(cleanPart)}`;
+        body.push(clipThinkingLine(row, safeWidth, this.theme.colorEnabled));
+      }
+    }
+
+    this.cachedThinkingWidth = safeWidth;
+    this.cachedThinkingText = this.lastSanitizedThinking;
+    this.cachedThinkingBody = body;
+    return body;
+  }
+
   invalidate(): void {
     this.markdown.invalidate();
     this.cachedLines = null;
+    this.clearThinkingBodyCache();
   }
 
   render(width: number): readonly string[] {
@@ -399,28 +503,23 @@ class AssistantMessageComponent implements Component {
     const safeWidth = Math.max(1, width);
     const lines: string[] = [];
 
-    if (this.thinkingVisible) {
-      const rawThinking = this.item.thinking ? sanitizeMultiline(this.item.thinking).trimEnd() : "";
-      if (rawThinking.length > 0 || this.item.thinkingStreaming) {
-        const header = `${this.theme.thinking(this.copy.thinkingTitle)}  ${this.theme.dim(this.copy.thinkingHideHint)}`;
-        lines.push(truncateToWidth(header, safeWidth, "…"));
-        const thinkingLines = rawThinking.length > 0 ? rawThinking.split("\n") : [];
-        const bodyWidth = Math.max(1, safeWidth - 2);
-        for (const rawLine of thinkingLines) {
-          if (rawLine.length === 0) {
-            lines.push("");
-            continue;
-          }
-          const wrapped = wrapTextWithAnsi(rawLine, bodyWidth);
-          for (const part of wrapped) {
-            const styled = part.length > 0 ? this.theme.thinking(part) : "";
-            const row = `  ${styled}`;
-            lines.push(visibleWidth(row) <= safeWidth ? row : truncateToWidth(row, safeWidth, "…"));
-          }
-        }
-        if (this.lastSanitizedText.trim().length > 0) {
-          lines.push("");
-        }
+    if (this.thinkingVisible && this.hasRenderableThinking()) {
+      const styleHeader = this.theme.thinkingHeader ?? this.theme.dim;
+      const title = this.copy.thinkingTitle;
+      const hint = this.copy.thinkingHideHint;
+      const showHint =
+        this.showThinkingHideHint && visibleWidth(title) + 2 + visibleWidth(hint) <= safeWidth;
+      const header = showHint
+        ? `${styleHeader(title)}  ${this.theme.dim(hint)}`
+        : styleHeader(title);
+      lines.push(clipThinkingLine(header, safeWidth, this.theme.colorEnabled));
+
+      for (const row of this.renderThinkingBody(safeWidth)) {
+        lines.push(row);
+      }
+
+      if (this.lastSanitizedText.trim().length > 0) {
+        lines.push("");
       }
     }
 
@@ -1621,6 +1720,8 @@ export class TranscriptView extends Container implements StickyPromptSource {
     const prevKind = prev.kind;
     const prevAssistantVisible =
       prev.kind === "assistant" ? prev.component.isVisible(this.opts.thinkingVisible) : false;
+    const prevAssistantHasThinking =
+      prev.kind === "assistant" ? prev.component.hasRenderableThinking() : false;
     const prevToolVersion = prev.kind === "tool" ? prev.component.getVersion() : -1;
     const prevToolClass = prev.kind === "tool" ? prev.component.getReadOnlyClassification() : null;
     const prevToolExpandable = prev.kind === "tool" ? prev.component.hasExpandableDetail() : false;
@@ -1646,7 +1747,11 @@ export class TranscriptView extends Container implements StickyPromptSource {
 
     if (next.kind === "assistant") {
       const nowVisible = next.component.isVisible(this.opts.thinkingVisible);
-      if (nowVisible !== prevAssistantVisible) {
+      const nowHasThinking = next.component.hasRenderableThinking();
+      if (
+        nowVisible !== prevAssistantVisible ||
+        (this.opts.thinkingVisible && nowHasThinking !== prevAssistantHasThinking)
+      ) {
         this.syncChildren();
         return;
       }
@@ -2520,6 +2625,7 @@ export class TranscriptView extends Container implements StickyPromptSource {
       if (!entry) continue;
       if (entry.kind === "assistant" && !entry.component.isVisible(this.opts.thinkingVisible)) {
         entry.component.setTrailingGap(false);
+        entry.component.setShowThinkingHideHint(false);
         continue;
       }
 
@@ -2563,6 +2669,22 @@ export class TranscriptView extends Container implements StickyPromptSource {
     }
 
     this.renderNodes = renderNodes;
+    let lastThinkingIdx = -1;
+    if (this.opts.thinkingVisible) {
+      for (let i = renderNodes.length - 1; i >= 0; i -= 1) {
+        const node = renderNodes[i]!;
+        if (node.kind === "assistant" && node.component.hasRenderableThinking()) {
+          lastThinkingIdx = i;
+          break;
+        }
+      }
+    }
+    for (let i = 0; i < renderNodes.length; i += 1) {
+      const node = renderNodes[i]!;
+      if (node.kind === "assistant") {
+        node.component.setShowThinkingHideHint(i === lastThinkingIdx);
+      }
+    }
     if (!this.opts.toolsExpanded) {
       for (const node of renderNodes) {
         if (node.kind === "tool") {
