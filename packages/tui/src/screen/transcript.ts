@@ -1288,10 +1288,48 @@ export class TranscriptView extends Container implements StickyPromptSource {
       lastIndexById.set(items[i]!.id, i);
     }
 
-    const nextOrder: string[] = [];
+    const deduped: TranscriptItem[] = [];
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i]!;
       if (lastIndexById.get(item.id) !== i) continue;
+      deduped.push(item);
+    }
+
+    let sameOrder = deduped.length === this.order.length && this.entries.size === this.order.length;
+    if (sameOrder) {
+      for (let i = 0; i < deduped.length; i += 1) {
+        const id = deduped[i]!.id;
+        if (id !== this.order[i] || !this.entries.has(id)) {
+          sameOrder = false;
+          break;
+        }
+      }
+    }
+
+    if (sameOrder) {
+      if (deduped.length === 0) return;
+
+      const lastIndex = deduped.length - 1;
+      let prefixChanged = false;
+      for (let i = 0; i < lastIndex; i += 1) {
+        if (this.reconcileEntry(deduped[i]!)) {
+          prefixChanged = true;
+        }
+      }
+
+      if (!prefixChanged) {
+        this.upsertItem(deduped[lastIndex]!);
+        return;
+      }
+
+      this.reconcileEntry(deduped[lastIndex]!);
+      this.syncChildren();
+      return;
+    }
+
+    const nextOrder: string[] = [];
+    for (let i = 0; i < deduped.length; i += 1) {
+      const item = deduped[i]!;
       nextOrder.push(item.id);
       this.reconcileEntry(item);
     }
