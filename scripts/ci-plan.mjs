@@ -112,6 +112,7 @@ const MODULE_EXTENSIONS = [
 const CI_ONLY = new Map([
   // style runs both in every run: `node --test scripts/test/ci-plan.test.mjs …` in ci.yml.
   ["scripts/test/ci-plan.test.mjs", null],
+  ["scripts/test/ci-build.test.mjs", null],
   ["scripts/test/ci-gate.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
   ["scripts/release-npm.sh", "packaging"],
