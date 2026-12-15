@@ -259,7 +259,7 @@ export * from "./components/overlays/command-palette/command-palette";
 // behind it, the assistant reply on it, and the changes card.
 // The reveal's pacing (stream-reveal.ts) stays inside the family: its hook is the door.
 export * from "./components/chat/message-bubble/message-bubble";
-// The images and files a message carries: the composer, the sent message and a steer's chip.
+// The images and files a message carries: the composer and the sent message.
 export * from "./components/chat/attachments/attachments";
 export * from "./components/chat/stream-text/stream-text";
 export * from "./components/chat/assistant-text/assistant-text";
@@ -276,6 +276,7 @@ export * from "./components/chat/thinking-block/thinking-block";
 export * from "./components/chat/tool-call-card/tool-call-card";
 export * from "./components/chat/approval-block/approval-block";
 export * from "./components/chat/transcript-note/transcript-note";
+export * from "./components/chat/queued-tray/queued-tray";
 export * from "./components/chat/subagent-chip/subagent-chip";
 
 // W6-B — the composer: its card, chip row, toolbar triggers, action button and slash list, the
@@ -331,9 +332,10 @@ export * from "./components/shell/floating-ball/floating-ball-geometry";
 
 // W7-B — the shell: the app window and its columns, the folded rail, the phone's top bar, the
 // pinned sidebar's frame with its list header and controls, the conversation row with the hover
-// actions it shares, and the app list's row.
+// actions it shares, and the app list's row with the speaker it and a dock tab wear.
 export * from "./components/shell/app-shell/app-shell";
 export * from "./components/shell/app-row/app-row";
+export * from "./components/shell/audio-toggle/audio-toggle";
 export * from "./components/shell/app-window/app-window";
 export * from "./components/shell/app-window/app-window-bar";
 export { WallpaperSurface } from "./components/shell/app-shell/wallpaper";
@@ -342,6 +344,7 @@ export * from "./components/shell/rail/rail";
 export * from "./components/shell/mobile-top-bar/mobile-top-bar";
 export * from "./components/shell/window-band/window-band";
 export * from "./components/shell/sidebar-frame/sidebar-frame";
+export * from "./components/shell/update-button/update-button";
 export * from "./components/shell/session-row/session-row";
 
 // The drag image every draggable row hands the browser: an opaque, themed copy of the row.

@@ -1,9 +1,17 @@
 /** @vitest-environment jsdom */
-/** The real window host and Apps group share one page workspace. */
+/**
+ * The real window host and Apps group share one page workspace.
+ *
+ * Sound, among the rest: an app whose page reports sound (lib/frame-audio.ts) wears a speaker on
+ * its row, and a click mutes it — the page is told, the account keeps it, and a muted app shows
+ * the crossed speaker while silent until it is unmuted. A reload reads the mute back and tells
+ * the page at once; a report from anything but the app's own frame, or from another origin,
+ * shows nothing.
+ */
 import { createElement as h, useEffect } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_APP_ART, appArtLayers } from "@prismshadow/penguin-ui";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { UiPrefs, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
@@ -19,6 +27,7 @@ import { publishPageAgent } from "../src/lib/page-agent";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
+import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
 import { useProject } from "../src/state/project";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
@@ -144,11 +153,18 @@ const litNav = () =>
 
 async function open(
   workbenches: WorkbenchInfo[],
-  options: { second?: WorkbenchInfo[]; at?: string; admin?: boolean; nav?: boolean } = {},
+  options: {
+    second?: WorkbenchInfo[];
+    at?: string;
+    admin?: boolean;
+    nav?: boolean;
+    prefs?: UiPrefs;
+  } = {},
 ) {
   setActiveStrings(en);
   const server = agentServer(undefined, {
     workbenches,
+    ...(options.prefs !== undefined && { prefs: options.prefs }),
     admin: options.admin ?? true,
     moreAgents: [{ agentId: "second", name: "Second" }],
     otherWorkbenches: { second: options.second ?? [] },
@@ -248,8 +264,30 @@ const back = (router: { navigate(to: number): unknown }) => run(() => router.nav
 const running = (title: string, agent: string | null = null) =>
   en.sidebarApps.rowName(title, agent, en.appCenter.running);
 
+/** A row's speaker: shown while its app sounds or is muted. */
+const speakerOf = (appKey: string) =>
+  row(appKey)?.closest("li")?.querySelector<HTMLButtonElement>("button[data-audio]") ?? null;
+/** The page in `title`'s window says whether it sounds, as the page's audio script does. */
+const sounds = (
+  title: string,
+  audible: boolean,
+  from: { source?: Window | null; origin?: string } = {},
+) =>
+  run(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: AUDIO_REPORT_MESSAGE, audible },
+        origin: from.origin ?? window.location.origin,
+        source: from.source === undefined ? frameOf(title)!.contentWindow : from.source,
+      }),
+    ),
+  );
+const muteMessage = (muted: boolean) =>
+  [{ type: AUDIO_MUTE_MESSAGE, muted }, window.location.origin] as const;
+
 afterEach(async () => {
   await unmountAll();
+  vi.restoreAllMocks();
   setActiveStrings(zh);
   // The current Agent is remembered per browser: a switch in one scenario must not open the next.
   localStorage.clear();
@@ -624,4 +662,58 @@ it("brings the tab forward when an app is dropped on the conversation it is alre
   await click(button("Drop on its conversation"));
   expect(isTabShown(tab)).toBe(true);
   detachDockPage(tab);
+});
+
+it("wears a speaker on an app's row while its page sounds; a click mutes it, tells the page and keeps it for the account", async () => {
+  const { server } = await open([workbench("board")], { prefs: {} });
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const told = vi.spyOn(frameOf("Board")!.contentWindow!, "postMessage");
+  await sounds("Board", false);
+  expect(speakerOf(key("board"))).toBeNull();
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(false));
+
+  await sounds("Board", true);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("playing");
+  expect(speakerOf(key("board"))!.getAttribute("aria-label")).toBe(en.appAudio.mute);
+  await click(speakerOf(key("board"))!);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("muted");
+  expect(speakerOf(key("board"))!.getAttribute("aria-label")).toBe(en.appAudio.unmute);
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(true));
+  await until(() => server.writes("/api/me/prefs").length === 1);
+  expect(server.writes("/api/me/prefs")[0]!.body).toEqual({
+    mutedApps: { [PROJECT_ID]: [key("board")] },
+  });
+
+  // Silent, it stays muted, and says so.
+  await sounds("Board", false);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("muted");
+  await click(speakerOf(key("board"))!);
+  expect(speakerOf(key("board"))).toBeNull();
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(false));
+  await until(() => server.writes("/api/me/prefs").length === 2);
+  expect(server.writes("/api/me/prefs")[1]!.body).toEqual({ mutedApps: {} });
+});
+
+it("reads a muted app back after a reload: its row shows the crossed speaker and its page is told at once", async () => {
+  await open([workbench("board")], {
+    prefs: { mutedApps: { [PROJECT_ID]: [key("board")], other: ["helper/notes"] } },
+  });
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  await until(() => speakerOf(key("board"))?.dataset.audio === "muted");
+  const told = vi.spyOn(frameOf("Board")!.contentWindow!, "postMessage");
+  await sounds("Board", false);
+  expect(told).toHaveBeenLastCalledWith(...muteMessage(true));
+});
+
+it("shows no speaker for a report from anything but the app's own frame, or from another origin", async () => {
+  await open([workbench("board")], { prefs: {} });
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  await sounds("Board", true, { source: window });
+  await sounds("Board", true, { origin: "http://elsewhere.invalid" });
+  expect(speakerOf(key("board"))).toBeNull();
+  await sounds("Board", true);
+  expect(speakerOf(key("board"))!.dataset.audio).toBe("playing");
 });

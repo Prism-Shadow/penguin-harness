@@ -372,11 +372,15 @@ describe("the booted sidebar slots", () => {
   });
   it("binds main badge hooks and balance without restoring the retired todos provider", () => {
     const badges = badgesOf(sidebarSlots.navBadges ?? []);
-    for (const anchor of ["agents", "apps", "menu", "account"]) {
+    for (const anchor of ["agents", "apps", "menu"]) {
       const on = badges.filter((b) => b.anchor === anchor && typeof b.badge.useNote === "function");
       expect(on).toHaveLength(1);
       expect(typeof on[0]!.badge.useNote).toBe("function");
     }
+    // The software update's anchor beside the account is the update button, not a note.
+    expect(
+      badges.filter((b) => b.anchor === "account" && typeof b.badge.useNote === "function"),
+    ).toEqual([]);
     expect(marksFor(badges, "account").map((m) => m.Mark)).toEqual([PinnedBalanceBadge]);
   });
   it("does not register a retired proposal badge without its renderer owner", () => {
