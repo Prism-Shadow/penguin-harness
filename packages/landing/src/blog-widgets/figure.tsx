@@ -16,7 +16,7 @@ import { RouterLabComparison, RouterLabFlow } from "./router-lab-intro";
 import { RouterLabTestCost, RouterLabTradeoffs, RouterLabSourceSavings } from "./router-lab-charts";
 import { RouterLabThreshold } from "./router-lab-threshold";
 import { RouterLabPrompt } from "./router-lab-reproduce";
-import { RouterLabOutcomes, RouterLabRuns } from "./router-lab-results";
+import { RouterLabOutcomes } from "./router-lab-results";
 
 type MdFigureProps = ComponentPropsWithoutRef<"figure"> &
   ExtraProps & {
@@ -39,7 +39,6 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "router-lab-run-tradeoffs" && <RouterLabTradeoffs />}
       {widget === "router-lab-source-savings" && <RouterLabSourceSavings />}
       {widget === "router-lab-outcomes" && <RouterLabOutcomes />}
-      {widget === "router-lab-runs" && <RouterLabRuns />}
       {widget === "router-lab-prompt" && typeof children === "string" ? (
         <RouterLabPrompt label={figureProps["aria-label"] ?? ""} text={children} />
       ) : (

@@ -225,21 +225,33 @@ Across all 300 questions, hy4 cost about 345 times as much as hy4-flash, based o
 - A million uncached input tokens cost CNY 3 for hy4 and CNY 0.25 for hy4-flash. A million output tokens cost CNY 9 and CNY 1 respectively.
 - Across all 1,500 questions, hy4 averaged 5,439 output tokens per answer, including reasoning. The average for hy4-flash was 83.
 
-### 4.3 How much did routing save, and at what cost to accuracy?
+### 4.3 Accuracy and cost with routing
 
 At the fixed threshold of 0.192046, hy4-flash got 67 of its 88 questions right. On the other 212 questions, hy4 got 145 right. Together they answered 212 of 300 correctly, or 70.7%. The router’s test AUC was 0.711.
 
 <figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>Figure 4. All three policies use the same recorded answers. Routing got 30 more right than hy4-flash alone and saved CNY 2.56 against hy4 alone.</figcaption></figure>
 
-Compared with using hy4 throughout, **answer costs fell from CNY 14.76 to CNY 12.20, a 17.4% saving, with five fewer correct answers**.
+Compared with using hy4 throughout, **answer costs fell from CNY 14.76 to CNY 12.20, a saving of 17.4%. Five fewer correct answers lowered accuracy by about 1.7 percentage points.**
 
-Why did switching 29.3% of questions save only 17.4%? Those 88 questions were already relatively cheap for hy4. Their cost fell from CNY 2.574 with hy4 to CNY 0.013 with hy4-flash. The bill for the other 212 questions stayed the same.
+Figure 5 shows the 88 questions that went to hy4-flash. Switching models turned 11 correct answers into mistakes and six mistakes into correct answers. The other 71 questions scored the same either way.
 
-### 4.4 How training choices affect the results
+<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 5. Each cell represents one question, ordered by increasing score. Select Last 7 to inspect the questions closest to the threshold.</figcaption></figure>
 
-For each of the 14 runs, we chose a threshold on the validation set and evaluated it on the same 300 test questions. Figure 5 uses the same axes as Figure 2. Here each point represents a training run.
+Select Last 7. Of the seven questions closest to the threshold on the hy4-flash side, five went from right to wrong. Section 5.2 examines two of them.
 
-<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 5. Select a point or choose a run from the menu to compare costs and correct answers across 14 runs.</figcaption></figure>
+### 4.4 Savings by dataset
+
+The 88 questions that went to hy4-flash made up 29.3% of the test set. Answering them with hy4 cost CNY 2.574, about 17.4% of the original bill. With hy4-flash they cost CNY 0.013.
+
+<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 6. The last column shows how many more or fewer questions the router got right compared with using hy4 throughout.</figcaption></figure>
+
+The router switched 36 Big-Math questions and saved CNY 0.36. Just 26 WebInstruct questions saved CNY 1.55, about 60% of the total. Each switch saved about six times as much on WebInstruct as on Big-Math.
+
+### 4.5 Comparing training configurations
+
+Each point in Figure 7 represents one training run. We chose a threshold for each run on the validation set and evaluated it on the same 300 test questions. Points farther left cost less. Higher points have more correct answers.
+
+<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 7. Select a point or choose a run from the menu to compare costs and correct answers across 14 runs.</figcaption></figure>
 
 Select these two runs to compare them with `s-lora16`.
 
@@ -248,59 +260,32 @@ Select these two runs to compare them with `s-lora16`.
 
 ## 5. Individual routing decisions
 
-### 5.1 Why two questions with the same top label went to different models
+### 5.1 Simplifying a radical and finding hyperbola parameters
 
-For 299 of 300 test questions, the most likely label was 0.00. The two math problems in Figure 6 share that label, yet the router gave them very different scores.
+For 299 of 300 test questions, the most likely label was 0.00. The two MATH-500 problems in Figure 8 share that label. Including the other three labels in the weighted average puts the two scores on opposite sides of the threshold.
 
-<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-en-title"><title id="router-lab-two-routes-en-title">Two questions routed at the same threshold</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">Simplify 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">Score 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">Find hyperbola parameters</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">Score 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>Simplify 3/√27</li><li>Score 0.074</li><li>hy4-flash</li><li>Find hyperbola parameters</li><li>Score 0.319</li><li>hy4</li></ol><figcaption>Figure 6. With a threshold of 0.192046, the radical goes to hy4-flash and the hyperbola goes to hy4.</figcaption></figure>
+<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-en-title"><title id="router-lab-two-routes-en-title">Two questions routed at the same threshold</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">Simplify 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">Score 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">Find hyperbola parameters</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">Score 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>Simplify 3/√27</li><li>Score 0.074</li><li>hy4-flash</li><li>Find hyperbola parameters</li><li>Score 0.319</li><li>hy4</li></ol><figcaption>Figure 8. With a threshold of 0.192046, the radical goes to hy4-flash and the hyperbola goes to hy4.</figcaption></figure>
 
-- **Simplify 3/√27.** The router gave label 0.00 an 88.1% probability. The weighted score of 0.074 put the question below the threshold, so it went to hy4-flash. Both models got it right.
-- **Find a hyperbola parameter.** Label 0.00 had a probability of 57.6%, leaving over 40% for the other three labels. The weighted score of 0.319 put the question above the threshold. It went to hy4, the only model to get it right.
+**Simplify 3/√27.** The router gave label 0.00 an 88.1% probability. The weighted score of 0.074 sent the problem to hy4-flash. Both models returned √3/3.
 
-### 5.2 Where the five lost points came from
+**Find the parameters of a hyperbola.** The foci are (10, 2) and (−16, 2). The absolute difference between the distances from any point on the hyperbola to the two foci is 24. The question asks for the sum of the two center coordinates and the lengths of the two semi-axes.
 
-Look at the 88 questions that switched to hy4-flash. Both models got 61 right and both missed 10. Switching made no difference to the score on those 71 questions.
+Here the router assigned 57.6% probability to label 0.00 and 22.2% to label 1.00. The weighted score rose to 0.319, sending the problem to hy4. The center is (−3, 2) and the semi-axes have lengths 12 and 5. The correct sum is −3 + 2 + 12 + 5 = 16. Only hy4 got it right. All three hy4-flash attempts returned 6.
 
-Of the remaining 17 answers, 11 changed from right to wrong and six from wrong to right. **Eleven losses and six gains left us five points down.**
+### 5.2 Two errors near the threshold
 
-<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 7. Each cell represents one question, ordered by increasing score. Select Last 7 to inspect the questions closest to the threshold.</figcaption></figure>
+The two scores differed by about 0.0013 and fell just below the threshold of 0.192046. The router chose hy4-flash for both questions.
 
-Figure 7 sorts these questions by increasing score. Across the first 81, six losses and six gains canceled out. Select Last 7 to see the questions closest to the threshold. Only hy4 got five of these right. The other two scored the same either way.
+**Triangle area in polar coordinates**
 
-One question asked for an age. Its score of 0.188 was just below the threshold, so the router picked hy4-flash. The correct answer was 10. The three answers were 11, 10 and 10. Only the first counted, so we lost one point.
+> Given the pole O and the points A(2, π/3) and B(5, 5π/6), find the area of triangle AOB.
 
-Five fewer correct answers out of 300 meant a drop of about 1.7 percentage points. The one-point limit in Section 2.2 applies when choosing a threshold on validation questions. The drop can be larger on new questions.
+The angle between the two sides is 5π/6 − π/3 = π/2, so the area is 2 × 5 ÷ 2 = 5. That was the answer from hy4. The router gave the question a score of **0.186908**. All three hy4-flash attempts were wrong, returning 5√3/2, 5√3 and 5√3/2.
 
-### 5.3 Which questions saved the most?
+**Finding Chris’s age**
 
-Big-Math had the most switches in Figure 8, with 36 questions saving CNY 0.36. Just 26 WebInstruct questions saved CNY 1.55, about 60% of the total.
+> Amy, Ben and Chris have an average age of six. Four years ago, Chris was as old as Amy is now. In four years, Ben will be three-fifths as old as Amy will be then. How old is Chris now?
 
-<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 8. The last column shows how many more or fewer questions the router got right compared with using hy4 throughout.</figcaption></figure>
+Amy is six, Ben is two and Chris is ten. The answer from hy4 was 10. The router gave this question a score of **0.188166**. The three hy4-flash answers were 11, 10 and 10.
 
-That’s about CNY 0.06 saved per WebInstruct question switched, compared with CNY 0.01 for Big-Math. Each switch saved about six times as much on WebInstruct.
-
-## 6. Discussion and limitations
-
-### 6.1 Why disable thinking on hy4-flash?
-
-We ran a pilot on 150 questions. With thinking enabled on both models, first-attempt accuracy was 88.0% for hy4-flash and 80.7% for hy4. On just five questions, hy4-flash missed at least one of its three attempts and hy4 got the answer right.
-
-Disabling thinking on hy4-flash lowered its first-attempt accuracy to 64.0% and raised that count to 45. There were still 81 questions it got right all three times. This gave us more examples to test whether the router could distinguish reliable answers from likely errors.
-
-The pilot shared 30 questions with the test set. We didn’t evaluate hy4-flash with thinking enabled on all 300 test questions, so we can’t tell whether it would offer better value than routing.
-
-### 6.2 Why did savings fall when we retrained the router?
-
-We trained three times with the same settings. The reference run sent 88 questions to hy4-flash and saved 17.4%. The two reruns sent 66 and 50, saving 10.5% and 6.9% respectively.
-
-<figure class="post-figure" data-figure="training-runs" data-widget="router-lab-runs"><figcaption>Figure 9. Three runs with identical settings. Blue bars show the share sent to hy4-flash and green bars show the share of answer costs saved.</figcaption></figure>
-
-Retraining can change scores and reorder questions near the threshold. If a policy gets exactly 170 validation questions right, one more mistake puts it below the target. The next run may have to keep more questions with hy4.
-
-The screenshot in Section 3.8 shows a separate workbench run that saved 10.7%.
-
-### 6.3 Do the savings cover the cost of routing?
-
-The reference run saved CNY 2.56 over 300 questions, or **about CNY 0.0085 per question**. If scoring each question costs CNY 0.01, the router alone would cost CNY 3 for those 300 questions, more than we saved.
-
-To test this on your own workload, have both models answer the same requests with clear grading criteria. Record correctness and cost for each answer. Choose a threshold, then use a separate set of requests to see which answers change from right to wrong. Include labeling, training and routing costs when deciding whether to deploy.
+Under the labeling rule in Section 1.2, three misses give the triangle problem a label of **1.00**. The age problem gets **0.33** for a single miss. Both cost a point on the test because the only wrong answer to the age problem came on the first attempt.

@@ -229,21 +229,33 @@ Agent 会登记数据集并生成训练清单。逐项对照仓库的 `s-lora16`
 - 每百万个未缓存输入 token，hy4 收费 3 元，hy4-flash 收费 0.25 元。每百万个输出 token，分别收费 9 元和 1 元。
 - 统计全部 1,500 道题的作答记录，计入思考过程后，hy4 平均每次输出 5,439 个 token，hy4-flash 平均输出 83 个。
 
-### 4.3 分流后省了多少钱，少答对几道题
+### 4.3 分流前后的准确率与费用
 
-把阈值固定在 0.192046，路由器在 300 道测试题中挑出 88 道交给 hy4-flash，答对 67 道。其余 212 道交给 hy4，答对 145 道。两边合计答对 212 道，准确率为 70.7%。路由器在测试集上的 AUC 为 0.711。
+阈值固定为 0.192046 后，hy4-flash 接到 88 道题，答对 67 道。hy4 接到其余 212 道，答对 145 道。两者合计答对 212 道，准确率为 70.7%。路由器在测试集上的 AUC 为 0.711。
 
 <figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>图 4　三种策略使用同一批作答记录。分流比全用 hy4-flash 多答对 30 道，比全用 hy4 少花 2.56 元。</figcaption></figure>
 
-与全用 hy4 相比，**答题费从 14.76 元降到 12.20 元，节省 17.4%，少答对 5 道题**。
+与全用 hy4 相比，**答题费从 14.76 元降到 12.20 元，节省 17.4%。少答对 5 道题，准确率下降约 1.7 个百分点。**
 
-换了模型的 88 道题占总题数的 29.3%，为什么只省了 17.4%？这 88 道题原本就比较便宜。用 hy4 回答它们一共花了 2.574 元，换成 hy4-flash 后花了 0.013 元。其余 212 道的费用没有变化。
+图 5 列出换用 hy4-flash 的 88 道题。其中 11 道由对变错，6 道由错变对，其余 71 道得分不变。
 
-### 4.4 换一种训练配置，结果会怎样
+<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 5　每格代表一道题，按难度分从低到高排列。切换到「最后 7 道」，查看最靠近阈值的题目。</figcaption></figure>
 
-图 5 中的每个点代表一次训练。每次都在验证集上单独选阈值，再用同一批 300 道测试题评估。和图 2 一样，越靠左费用越低，越靠上答对的题越多。
+切换到「最后 7 道」，可以看到最接近阈值的 7 道题里，有 5 道由对变错。第 5.2 节选取其中两道，逐题对照模型的回答。
 
-<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 5　14 组训练结果。点击散点或在菜单中选择配置，查看答对题数和答题费。</figcaption></figure>
+### 4.4 不同题库的费用变化
+
+这 88 道题占测试集的 29.3%，用 hy4 回答共需 2.574 元，占原答题费的 17.4%。换用 hy4-flash 后，这部分费用降到 0.013 元。
+
+<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>图 6　按题目来源比较分流前后的变化。正数表示比全用 hy4 多答对的题数，负数表示少答对的题数。</figcaption></figure>
+
+Big-Math 有 36 道题换了模型，共省下 0.36 元。WebInstruct 只有 26 道，却省下 1.55 元，约占全部节省额的六成。平均每换一道题，WebInstruct 省下的费用约是 Big-Math 的 6 倍。
+
+### 4.5 不同训练配置的效果
+
+图 7 中的每个点代表一次训练。每次都在验证集上单独选阈值，再用同一批 300 道测试题评估。点越靠左费用越低，越靠上答对的题越多。
+
+<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 7　14 组训练结果。点击散点或在菜单中选择配置，查看答对题数和答题费。</figcaption></figure>
 
 从菜单中选出下面两组配置，与 `s-lora16` 对比。
 
@@ -252,57 +264,32 @@ Agent 会登记数据集并生成训练清单。逐项对照仓库的 `s-lora16`
 
 ## 5. 分流案例分析
 
-### 5.1 同样预测为 0.00，为什么选了不同的模型
+### 5.1 根式化简与双曲线参数
 
-如果只看概率最高的标签，300 道测试题里有 299 道都会被标为 0.00。图 6 中的两道数学题都属于这一档，但路由器对它们的判断有明显差别。
+300 道测试题里，有 299 道题概率最高的标签都是 0.00。图 8 中的两道 MATH-500 题就属于这一档。把其余三个标签的概率也算进去，两道题的难度分落在了阈值两侧。
 
-<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-zh-title"><title id="router-lab-two-routes-zh-title">两道题在同一阈值下的分流结果</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">化简 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">难度分 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">求双曲线参数</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">难度分 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>化简 3/√27</li><li>难度分 0.074</li><li>hy4-flash</li><li>求双曲线参数</li><li>难度分 0.319</li><li>hy4</li></ol><figcaption>图 6　以 0.192046 为分界，根式题交给 hy4-flash，双曲线题交给 hy4。</figcaption></figure>
+<figure class="post-figure" data-figure="two-routes"><svg class="fig-svg" style="min-width:0" viewBox="0 0 420 151" role="img" aria-labelledby="router-lab-two-routes-zh-title"><title id="router-lab-two-routes-zh-title">两道题在同一阈值下的分流结果</title><rect class="fig-terminal" x="7" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="106" y="27" text-anchor="middle">化简 3/√27</text><path class="fig-edge" d="M106 39v19m-4-4 4 4 4-4 M106 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="106" y="80" text-anchor="middle">难度分 0.074</text><rect class="fig-s2" x="27" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="106" y="135" text-anchor="middle">hy4-flash</text><rect class="fig-terminal" x="215" y="5" width="198" height="34" rx="7"/><text class="fig-title" x="314" y="27" text-anchor="middle">求双曲线参数</text><path class="fig-edge" d="M314 39v19m-4-4 4 4 4-4 M314 91v17m-4-4 4 4 4-4"/><text class="fig-num" x="314" y="80" text-anchor="middle">难度分 0.319</text><rect class="fig-s2" x="235" y="114" width="158" height="32" rx="7"/><text class="fig-title fig-code" x="314" y="135" text-anchor="middle">hy4</text></svg><ol class="fig-steps"><li>化简 3/√27</li><li>难度分 0.074</li><li>hy4-flash</li><li>求双曲线参数</li><li>难度分 0.319</li><li>hy4</li></ol><figcaption>图 8　以 0.192046 为分界，根式题交给 hy4-flash，双曲线题交给 hy4。</figcaption></figure>
 
-- **化简 3/√27**。路由器给标签 0.00 的概率是 88.1%。按四档概率加权，难度分为 0.074，低于阈值。这道题交给 hy4-flash，两个模型都能答对。
-- **求双曲线参数**。标签 0.00 的概率只有 57.6%，其余三档的概率合起来占了四成多。加权后难度分升到 0.319，超过阈值。这道题交给 hy4，只有它答对了。
+**化简 3/√27。** 路由器给标签 0.00 的概率为 88.1%，加权后的难度分为 0.074。这道题交给 hy4-flash，它和 hy4 都答出了 √3/3。
 
-### 5.2 为什么分流后少答对 5 道题
+**求双曲线参数。** 已知双曲线的两个焦点为 (10, 2) 和 (−16, 2)，曲线上任一点到两焦点的距离之差的绝对值为 24。题目要求把中心的两个坐标与实半轴长、虚半轴长相加。
 
-只看换了模型的 88 道题。图 7 中有 61 道两个模型都答对，10 道都答错。换模型对这 71 道题的得分没有影响。
+这道题中，标签 0.00 的概率只有 57.6%，标签 1.00 的概率达到 22.2%，把难度分拉高到 0.319。路由器选了 hy4。双曲线中心是 (−3, 2)，两条半轴长分别为 12 和 5，正确答案是 −3 + 2 + 12 + 5 = 16。hy4 答对了，hy4-flash 三次都答成了 6。
 
-剩下 17 道里，有 11 道从答对变成答错，另有 6 道从答错变成答对。两者相抵，**合计少答对 5 道**。
+### 5.2 阈值附近的两道错题
 
-<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 7　每格代表一道题，按难度分从低到高排列。切换到「最后 7 道」，查看最靠近阈值的题目。</figcaption></figure>
+这两道题的难度分只差约 0.0013，都略低于阈值 0.192046。路由器把它们交给了 hy4-flash。
 
-按难度分从低到高排列，前 81 道里，换模型后少答对和多答对的各有 6 道。点「最后 7 道」就能看到，最接近阈值的 7 道题里，有 5 道只有 hy4 答对，另 2 道得分不变。
+**极坐标下的三角形面积**
 
-其中一道年龄题的难度分是 0.188，略低于阈值，因此交给了 hy4-flash。正确答案是 10 岁，它三次分别回答 11、10、10。评估只计第一次，这道题就丢了 1 分。
+> 以 O 为极点，已知 A(2, π/3) 和 B(5, 5π/6)，求三角形 AOB 的面积。
 
-这 5 道题让测试准确率下降了约 1.7 个百分点。第 2.2 节设定的 1 个百分点是选阈值时对验证集的要求。换一批新题，降幅可能更大。
+两条边的夹角为 5π/6 − π/3 = π/2，面积为 2 × 5 ÷ 2 = 5。hy4 答对了。路由器给这道题的难度分是 **0.186908**，但 hy4-flash 三次分别答了 5√3/2、5√3、5√3/2，三次全错。
 
-### 5.3 哪类题省下的费用最多
+**根据年龄关系推算 Chris 的年龄**
 
-图 8 中，交给 hy4-flash 最多的是 Big-Math，共 36 道，省了 0.36 元。WebInstruct 只换了 26 道，却省了 1.55 元，占总节省额的六成。
+> Amy、Ben 和 Chris 的平均年龄是 6 岁。4 年前 Chris 的年龄等于 Amy 现在的年龄。4 年后，Ben 的年龄是当时 Amy 年龄的 3/5。Chris 现在几岁？
 
-<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>图 8　按题目来源比较分流前后的变化。正数表示比全用 hy4 多答对的题数，负数表示少答对的题数。</figcaption></figure>
+三人现在分别为 6 岁、2 岁和 10 岁。hy4 回答 10 岁。路由器给这道题打了 **0.188166** 分，hy4-flash 三次分别回答 11、10、10。
 
-换算到每道分流题，WebInstruct 平均省了约 0.06 元，Big-Math 约省 0.01 元。前者每道题省下的费用约是后者的 6 倍。
-
-## 6. 讨论与局限
-
-### 6.1 为什么关闭 hy4-flash 的思考模式
-
-预实验用了 150 道题。两个模型都开启思考时，hy4-flash 首次作答的准确率为 88.0%，hy4 为 80.7%。我们特别关注 hy4-flash 三次里至少错一次、hy4 能答对的题。这样的题只有 5 道。
-
-关闭思考后，hy4-flash 的首次准确率降至 64.0%，这样的题增加到 45 道。另有 81 道题，hy4-flash 三次都答对了。我们选用这组配置，便于观察路由器能否把 hy4-flash 经常答对的题和容易答错的题区分开。
-
-预实验有 30 道题与测试集重合。我们没有在完整的 300 道测试题上评估开启思考的 hy4-flash，因此还无法判断它和分流方案哪个更划算。
-
-### 6.2 为什么同样的配置，重训后省的钱变少了
-
-同一套配置训练了三次。参考模型把 88 道题交给 hy4-flash，省了 17.4%。两次重训分别只交给它 66 道和 50 道，节省率降到了 10.5% 和 6.9%。
-
-<figure class="post-figure" data-figure="training-runs" data-widget="router-lab-runs"><figcaption>图 9　三次训练使用相同的配置。蓝条表示交给 hy4-flash 的题目占比，绿条表示答题费节省率。</figcaption></figure>
-
-每次重训后，题目的难度分和排序都会略有变化。假设一套方案在验证集上刚好答对 170 道，只要有一道从对变错，就达不到要求了。重新选阈值时，可能就要把更多题留给 hy4。
-
-### 6.3 算上路由器的开销，还能省钱吗
-
-参考模型每 300 道题省下 2.56 元，**平均每题约省 0.0085 元**。如果给每道题打分就要花 0.01 元，300 道题的路由费便是 3 元，已经超过省下的答题费。
-
-在自己的业务上试用时，可以先让两个模型回答同一批有明确评分标准的问题，记录每题的对错和费用。选好阈值后，用另一批请求检查哪些答案由对变错，再把数据标注、训练和每次分流的开销都算进去，判断是否值得部署。
+按第 1.2 节的标注规则，极坐标题三次全错，难度标签为 **1.00**。年龄题只错了一次，标签为 **0.33**。两道题在测试中各丢了 1 分，因为年龄题唯一一次出错恰好在第一次作答。
