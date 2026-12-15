@@ -130,6 +130,14 @@ export const FIRST_PAINT_BYTES = 64 * 1024;
 export const OLDER_UNITS = 20;
 
 /**
+ * How much history the page loads by itself. The backfill after the first paint, and a scroll
+ * near the top, stop once the windows on screen (the tail and every older one) weigh this much;
+ * past it each older window loads on request, from the row's Load earlier. The Task count alone
+ * cannot bound it: a window from the middle of a Task too large for one page counts no Task.
+ */
+export const HISTORY_AUTO_LOAD_BYTES = 16 * 1024 * 1024;
+
+/**
  * Item-id space reserved per prepended window. The live model numbers its items upward
  * from 1; each prepended window numbers upward from its own NEGATIVE base, so ids stay
  * unique across the concatenated view (React keys, outline anchors) without ever
@@ -173,6 +181,8 @@ export interface StreamControllerDeps {
   onError: (message: string | null, cause?: unknown) => void;
   /** View model content changed (triggers a re-render). */
   onModelChange: () => void;
+  /** How much history loads by itself (HISTORY_AUTO_LOAD_BYTES when absent). */
+  autoLoadBytes?: number;
   /** Pending-approvals table changed. */
   onPendingChange: () => void;
   /** Auto-generated title pushed by the server (for updating the Session list in place). */
@@ -199,6 +209,11 @@ export interface OlderHistoryState {
    * fits the first 20 Tasks looks as it always has, with no marker).
    */
   beyondTail: boolean;
+  /**
+   * Older history exists but does not load by itself: the windows on screen reached
+   * HISTORY_AUTO_LOAD_BYTES, so the next one loads on request (loadOlder), one per request.
+   */
+  held: boolean;
 }
 
 /**
@@ -231,7 +246,7 @@ export interface StreamController {
   readonly older: OlderHistoryState;
   readonly transfer: HistoryTransfer;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
-  /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks. */
+  /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks or HISTORY_AUTO_LOAD_BYTES. */
   load: () => Promise<void>;
   /** Retry entry point after a history load failure (keeps the buffer, refetches history). */
   retry: () => Promise<void>;
@@ -294,12 +309,19 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * window prepended next must leave its last Task open depends on it (see freeze).
    */
   let prefixHeadPage: MessagesPageInfo | undefined;
+  const autoLoadBytes = deps.autoLoadBytes ?? HISTORY_AUTO_LOAD_BYTES;
+  /** Bytes of the tail window as read, and of every frozen window before it. */
+  let tailBytes = 0;
+  let prefixBytes = 0;
   const older: OlderHistoryState = {
     hasMore: false,
     loading: false,
     error: null,
     errorCause: null,
     beyondTail: false,
+    get held() {
+      return this.hasMore && tailBytes + prefixBytes >= autoLoadBytes;
+    },
   };
   /** Outline entries before the OLDEST loaded window (the outline's numbering offset). */
   let outlineOffset = 0;
@@ -409,6 +431,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     prefixSubagents = new Map();
     prependCount = 0;
     prefixUnits = 0;
+    prefixBytes = 0;
     nextBefore = null;
     tailStartCursor = null;
     tailPage = undefined;
@@ -915,6 +938,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           // is the earlier windows' already, so the sum can only exceed what is on screen — and
           // a bridge keeps everything that was, so no backfill is owed after it either way.
           prefixUnits += w.page!.units;
+          prefixBytes += w.bytes;
           prefixSubagents = new Map([...prefixSubagents, ...m.subagents]);
         }
         tailStartCursor = start;
@@ -926,6 +950,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       }
       // A window without a page is the whole transcript: nothing older to backfill.
       tailUnits = res.page?.units ?? 0;
+      tailBytes = res.bytes;
       const { messages, live, serverNowMs } = res;
       // Rebuild path: make the freshly-built model visible only now, atomically — the old model
       // stayed on screen throughout the refetch above (see rebuild). Initial load / retry pass no
@@ -1033,6 +1058,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       takeOverLiveChildren(m, res.messages);
       prefixItems = [...m.items, ...prefixItems];
       prefixUnits += res.page.units;
+      prefixBytes += res.bytes;
       // Child sessions live in exactly one window (a spawn is contained in its Task),
       // so the merge is disjoint; newer windows' entries win defensively on a clash.
       const mergedSubagents = new Map(m.subagents);
@@ -1062,19 +1088,26 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
 
   /**
    * After a first paint (or a rebuild that took a new baseline): older windows, each asking for
-   * the units still missing, until TAIL_UNITS are on screen or the beginning is reached. The
+   * the units still missing, until TAIL_UNITS are on screen, the windows on screen weigh
+   * HISTORY_AUTO_LOAD_BYTES (older.held), or the beginning is reached. The
    * whole run is one loading state — the older row says one thing from its start to its end,
    * never flipping between windows. Stops at the first window that does not land (a failure
    * shows on the older row and is retried from there; a newer epoch supersedes it).
    */
   const backfill = async (currentEpoch: number): Promise<void> => {
-    if (disposed || currentEpoch !== epoch || !older.hasMore) return;
+    if (disposed || currentEpoch !== epoch || !older.hasMore || older.held) return;
     if (unitsOnScreen() >= TAIL_UNITS) return;
     backfilling = true;
     older.loading = true;
     deps.onModelChange();
     try {
-      while (!disposed && currentEpoch === epoch && older.hasMore && unitsOnScreen() < TAIL_UNITS) {
+      while (
+        !disposed &&
+        currentEpoch === epoch &&
+        older.hasMore &&
+        !older.held &&
+        unitsOnScreen() < TAIL_UNITS
+      ) {
         if (!(await loadOlderWindow(TAIL_UNITS - unitsOnScreen(), true))) break;
       }
     } finally {

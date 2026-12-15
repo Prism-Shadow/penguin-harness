@@ -4565,7 +4565,8 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
         label: "Optimize App",
         desc: "Pick an existing workbench app to improve its design, usability or features",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
-          `Optimize <enter your requirements> of the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result.
+          `Optimize the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result. What to optimize:
+<Enter your requirements>
 
 Example: Optimize the current app's interface so complete beginners with no technical background can learn to use it right away, adding a tutorial when helpful.`,
       },
@@ -4698,6 +4699,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `[Load failed]: could not load earlier messages (${error})`,
     /** Top-of-stream marker once the loaded history reaches the very beginning (shown only after a backfill happened). */
     historyBeginning: "Beginning of conversation",
+    /** Top-of-stream action once the page holds as much history as it loads by itself: loads the previous window. */
+    loadEarlier: "Load earlier",
     /** Conversation minimap (tick rail over the stream's left gutter): rail aria-label. */
     outlineTitle: "Outline",
     /** Tick accessible name: turn number + the question (or the no-text placeholder). */
@@ -6932,6 +6935,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
     fileIssue: "File an issue on GitHub",
     crashed: "[Error]: this part of the page could not be shown",
     reload: "Reload",
+  },
+  leftovers: {
+    title: { session: "Chat deleted", project: "Project deleted" },
+    permission: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission. You can remove them by hand:`,
+    mixed: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission, or it is in use. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission, or they are in use. You can remove them by hand:`,
+    more: (n: number) => `${n} more not listed.`,
+    label: "Files not removed",
+    copy: "Copy paths",
+    copied: "Paths copied",
+    copyFailed: "Could not copy; select the paths and copy them by hand",
+    close: "OK",
   },
   errors: {
     networkError: "Network error, please check your connection",

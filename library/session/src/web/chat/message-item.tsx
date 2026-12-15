@@ -19,6 +19,7 @@ import {
   AttachmentImage,
   AttachmentList,
   CountdownText,
+  LinkedText,
   MessageAttachments,
   MessageBubble,
   MessageMeta,
@@ -314,6 +315,16 @@ function linkifySessionIds(text: string): ReactNode {
   return parts;
 }
 
+/**
+ * The person's own words in a bubble or a steer: their web addresses are links that open as a
+ * reply's do (LinkedText, the conversation's link resolver), and the Session ids in the runs
+ * between them open that conversation. Only the drawing changes; the text sent, stored and
+ * copied is the same string.
+ */
+function UserText({ text }: { text: string }) {
+  return <LinkedText text={text} plain={linkifySessionIds} />;
+}
+
 export function MessageItem({
   item,
   ctx,
@@ -390,7 +401,11 @@ export function MessageItem({
           {(text || carried) && (
             <MessageRow>
               {carried && <SentAttachments images={shown} files={files} size="md" />}
-              {text && <MessageBubble variant="user">{linkifySessionIds(text)}</MessageBubble>}
+              {text && (
+                <MessageBubble variant="user">
+                  <UserText text={text} />
+                </MessageBubble>
+              )}
               <SentMessageMeta atMs={item.atMs} {...(text ? { copyText: text } : {})} />
             </MessageRow>
           )}
@@ -435,7 +450,7 @@ export function MessageItem({
               ? { attachments: <SentAttachments images={shown} files={steerFiles} size="sm" /> }
               : {})}
           >
-            {linkifySessionIds(steerText)}
+            <UserText text={steerText} />
           </MessageBubble>
           <SentMessageMeta atMs={item.atMs} copyText={steerText} />
         </MessageRow>
