@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** feature
 - **Scope:** `web`, `ui`, `server`, `library/http`, `library/workbench`
+- **PR:** [#2250](https://github.com/Prism-Shadow/penguin-harness/pull/2250)
 
 [中文版](2026-12-15-app-audio-mute.zh.md)
 
