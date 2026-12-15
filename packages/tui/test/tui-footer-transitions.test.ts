@@ -11,9 +11,9 @@
  *   height across pending ready model (no usage), idle, flash (without displacing Row 3 stats),
  *   busy, first TTFT, live streaming `~tok/s`, settled `tok/s`, repeated request gaps, and n20
  *   quantiles, while setup (no active model), short (<= 20), compact (< 16), and overlays adapt.
- * - Given live metric transitions at 48, 80, 120, 160, and 220 cols (unknown `—` -> true `0` ->
- *   small -> large, price absent -> known -> `+`, sparkline 0 -> 8, n3..n19 -> n20), every
- *   stable field and separator stays motionless with zero horizontal twitch or overlap.
+ * - Given live metric transitions at 48, 80, 120, 160, and 220 cols (unknown cost `$—` + absent
+ *   speed -> known price + live `~tok/s` -> large + `+` cost + settled `tok/s` + n20), every
+ *   present label, right edge, and ` · ` separator stays motionless with zero horizontal twitch.
  * - Given `separateAgents = true`, `render()` omits agent detail rows below the composer while
  *   `renderAgents()` returns the agent group only when applicable (full/short idle/busy) and
  *   returns `[]` on compact, overlay, approval, exit-confirm, or empty agents (preserving compact
@@ -92,6 +92,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       expect(visibleWidth(lines[1]!)).toBe(width - 2);
       expect(lines[1]!.startsWith("  Read-only")).toBe(true);
       expect(lines[1]!.endsWith("F1 help")).toBe(true);
+      expect(lines[2]).not.toContain("|");
       expect(lines[2]).toContain("CH 83%");
       expect(lines[2]).toContain("62.4 tok/s");
       expect(lines[2]).toContain("$0.14");
@@ -108,6 +109,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       if (width >= 120) {
         expect(lines[2]).toContain("R16k");
         expect(lines[2]).toContain("W3k");
+        expect(lines[2]).toContain(" · last CH 83%");
         expect(lines[2]).toMatch(/62\.4 tok\/s [▁▂▃▄▅▆▇█]{8}/);
       }
       if (width >= 160) {
@@ -227,6 +229,9 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
         expect(lines[2]!.trim().length).toBeGreaterThan(0);
         for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 
+        if (!frame.state.usage) {
+          expect(lines[2]!.trim()).toBe("ctx—  $—");
+        }
         if (frame.state.usage === settledUsage && !frame.flash) {
           settledStatsRow = lines[2]!;
         } else if (frame.state.usage === settledUsage && frame.flash) {
@@ -312,6 +317,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
       expect(f1[2]).toContain("$—");
       expect(f1[2]).not.toContain("tok/s");
       expect(f1[2]).not.toMatch(/[▁▂▃▄▅▆▇█]/);
+      for (const row of [f1[2]!, f2[2]!, f3[2]!]) expect(row).not.toContain("|");
 
       // Every cluster anchor stays frozen across all 3 frames.
       expect(visibleWidth(f1[2]!)).toBe(visibleWidth(f2[2]!));
@@ -333,6 +339,7 @@ describe("TUI footer balanced anchors, steady transitions, anti-jitter, and sepa
         expect(leftEdgeOf(f1[2]!, /R0/)).toBe(leftEdgeOf(f3[2]!, /R16\.4k/));
         expect(leftEdgeOf(f1[2]!, /W500/)).toBe(leftEdgeOf(f3[2]!, /W3\.2k/));
         expect(leftEdgeOf(f1[2]!, / · /)).toBe(leftEdgeOf(f3[2]!, / · /));
+        expect(leftEdgeOf(f2[2]!, /[▁▂▃▄▅▆▇█]/)).toBe(leftEdgeOf(f3[2]!, /[▁▂▃▄▅▆▇█]/));
       }
     }
   });

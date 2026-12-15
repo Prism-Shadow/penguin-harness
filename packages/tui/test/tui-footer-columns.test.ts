@@ -161,11 +161,15 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
   ])("keeps every cluster anchor motionless at $width cols ($locale)", ({ locale, width }) => {
     // Empty state anchors `ctx—  $—` cleanly at the right gutter with zero dash clutter.
     const emptyRow = renderStatsRow(undefined, width, locale);
-    expect(emptyRow).toContain("ctx—");
-    expect(emptyRow).toContain("$—");
+    expect(emptyRow.trim()).toBe("ctx—  $—");
+    expect(emptyRow).not.toContain("|");
     expect(visibleWidth(emptyRow)).toBe(width - 2);
 
     const rows = activeVariants.map((u) => renderStatsRow(u, width, locale));
+    for (const row of rows) expect(row).not.toContain("|");
+    // True-zero frame without speed omits `tok/s` instead of showing placeholder dashes.
+    expect(rows[0]).not.toContain("tok/s");
+    expect(rows[0]).not.toContain("—");
 
     // Right gutter (`$`) and `ctx` right edge stay locked across every active frame.
     expectConstant(
@@ -209,6 +213,9 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
         rows.map((r) => leftEdgeOf(r, /TTFT /)),
         `TTFT@${width}`,
       );
+      if (width < 120) {
+        for (const row of rows) expect(row).not.toContain("·");
+      }
     }
     if (width >= 120) {
       expectConstant(
@@ -258,6 +265,19 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
         ),
       );
 
+      for (const row of rows) expect(row).not.toContain("|");
+      expectConstant(
+        rows.map((r) => leftEdgeOf(r, / · /)),
+        `dot@${width}`,
+      );
+      expectConstant(
+        rows.map((r) => leftEdgeOf(r, /last CH 80%/)),
+        `CH@${width}`,
+      );
+      expectConstant(
+        rows.map((r) => rightEdgeOf(r, /180 tok\/s/)),
+        `tok/s@${width}`,
+      );
       expectConstant(
         rows.map((r) => leftEdgeOf(r, /TTFT 250ms/)),
         `TTFT@${width}`,
@@ -316,6 +336,7 @@ describe("footer bottom-row fixed-anchor numeric alignment", () => {
       tpsP95: 999_999,
     };
     for (const width of [4, 8, 16, 24, 36, 47, 48, 80, 120, 160, 220] as const) {
+      expect(visibleWidth(renderStatsRow(undefined, width))).toBeLessThanOrEqual(width);
       const row = renderStatsRow(extreme, width);
       expect(visibleWidth(row)).toBeLessThanOrEqual(width);
     }

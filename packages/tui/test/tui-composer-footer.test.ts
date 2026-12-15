@@ -689,18 +689,25 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
       copy,
     );
     const busyWide = footer.render(90)[0]!;
-    expectContainsAll(busyWide, ["reviewer", "remote", "tokens 4.2k", "Esc interrupt"]);
-    expect(busyWide).toMatch(/Ask (every tool|tools)/);
+    expectContainsAll(busyWide, [
+      "reviewer",
+      "Ask tools",
+      "remote",
+      "tokens 4.2k",
+      "Esc interrupt",
+    ]);
     // Busy mode never advertises unavailable Ctrl+L model switching.
     expect(busyWide).not.toContain("Ctrl+L");
     expect(busyWide.endsWith("F1 help")).toBe(true);
 
     const busyNarrow = footer.render(34)[0]!;
-    expect(busyNarrow).toContain("Esc interrupt");
-    expect(busyNarrow).toMatch(/Ask (every tool|tools)/);
+    expect(visibleWidth(busyNarrow)).toBeLessThanOrEqual(34);
+    expectContainsAll(busyNarrow, ["Ask tools", "Esc interrupt"]);
+    expect(busyNarrow).not.toContain("Ctrl+L");
     const busyMedium = footer.render(48)[0]!;
-    expectContainsAll(busyMedium, ["reviewer", "remote", "Esc interrupt"]);
-    expect(busyMedium).toMatch(/Ask (every tool|tools)/);
+    expect(visibleWidth(busyMedium)).toBeLessThanOrEqual(48);
+    expectContainsAll(busyMedium, ["reviewer", "Ask tools", "remote", "Esc interrupt"]);
+    expect(busyMedium).not.toContain("Ctrl+L");
 
     const usageCases: ReadonlyArray<readonly [UsageSummary, string | null]> = [
       [{ tokensLabel: "9.1k" }, "tokens 9.1k"],
@@ -748,6 +755,22 @@ describe("TUI contextual multi-row and compact adaptive footer", () => {
     expect(multiRowFlash[1]!.endsWith("Copied ok")).toBe(true);
     expect(multiRowFlash[2]).toContain("ctx—");
     expect(multiRowFlash[2]).toContain("$—");
+    expect(multiRowFlash[2]).not.toContain("tok/s");
+
+    // Setup / no-active-model pre-session state stays 2 rows (omitting Row 3) and drops redundant
+    // [tag] flash prefixes when tight so the meaningful notice remains visible.
+    footer.update(
+      { agent: "default", workspace: "/Users/dev/wt/tui", approvalMode: "read-only" },
+      "idle",
+      copy,
+      {},
+      { text: "[model switch] the new conversation will use model-b (prov-b)", tone: "success" },
+    );
+    const setupFlash = footer.render(72);
+    expect(setupFlash).toHaveLength(2);
+    expect(setupFlash[0]).toContain("default");
+    expect(setupFlash[1]).toContain("Read-only");
+    expect(setupFlash[1]).toContain("the new conversation will use model-b (prov-b)");
 
     // Whitespace-only flash is ignored and normal shortcuts stay rendered on Row 2.
     footer.update(baseState, "idle", copy, {}, { text: "   ", tone: "success" });

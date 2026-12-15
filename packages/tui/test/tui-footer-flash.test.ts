@@ -35,10 +35,15 @@ import {
   type PenguinTuiScreen,
 } from "../src/screen/index.js";
 import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
-import { fullscreenRows } from "./tui-frame.js";
 
 const ANSI_SGR_PATTERN = /\x1b\[[0-9;]*m/;
+const SCREEN_OP_RE =
+  /\x1b\[\?1049h|\x1b\[2J|\x1b\[(?:(\d+);1)?H\x1b\[2K|\x1b\[(?:(\d+);1)?H\x1b\[0?J/g;
 const tEn = getMessages("en");
+
+function stripNoticePrefix(text: string): string {
+  return text.replace(/^\[[^\]]+\]\s+/, "");
+}
 
 class FakeTerminal implements Terminal {
   columns: number;
@@ -46,12 +51,14 @@ class FakeTerminal implements Terminal {
   kittyProtocolActive = false;
   started = false;
   writes: string[] = [];
+  private screen: string[];
   private onInput?: (data: string) => void;
   private onResize?: () => void;
 
   constructor(columns = 100, rows = 30) {
     this.columns = columns;
     this.rows = rows;
+    this.screen = Array.from({ length: rows }, () => "");
   }
 
   start(onInput: (data: string) => void, onResize?: () => void): void {
@@ -70,6 +77,24 @@ class FakeTerminal implements Terminal {
 
   write(data: string): void {
     this.writes.push(data);
+    const matches = [...data.matchAll(SCREEN_OP_RE)];
+    for (let i = 0; i < matches.length; i += 1) {
+      const match = matches[i]!;
+      const token = match[0];
+      const start = match.index + token.length;
+      const end = i + 1 < matches.length ? matches[i + 1]!.index : data.length;
+      if (token === "\x1b[?1049h" || token === "\x1b[2J") {
+        this.screen.fill("");
+      } else if (token.endsWith("2K")) {
+        const row = (match[1] ? Number(match[1]) : 1) - 1;
+        if (row >= 0 && row < this.screen.length) {
+          this.screen[row] = stripTerminalSequences(data.slice(start, end));
+        }
+      } else if (token.endsWith("J")) {
+        const row = (match[2] ? Number(match[2]) : 1) - 1;
+        this.screen.fill("", Math.max(0, row));
+      }
+    }
   }
 
   moveBy(): void {}
@@ -77,7 +102,9 @@ class FakeTerminal implements Terminal {
   showCursor(): void {}
   clearLine(): void {}
   clearFromCursor(): void {}
-  clearScreen(): void {}
+  clearScreen(): void {
+    this.screen.fill("");
+  }
   setTitle(): void {}
   setProgress(): void {}
   setProgramStatus(): void {}
@@ -95,22 +122,19 @@ class FakeTerminal implements Terminal {
     this.send("\r");
   }
 
-  mark(): number {
-    return this.writes.length;
-  }
-
-  plainSince(offset: number): string {
-    return stripTerminalSequences(this.writes.slice(offset).join(""));
-  }
-
   resize(columns: number, rows: number): void {
     this.columns = columns;
     this.rows = rows;
+    this.screen = Array.from({ length: rows }, (_, i) => this.screen[i] ?? "");
     this.onResize?.();
   }
 
-  lastFrameLines(): string[] {
-    return fullscreenRows(this.writes.join("")).map((line) => stripTerminalSequences(line));
+  visibleLines(): string[] {
+    return [...this.screen];
+  }
+
+  visibleText(): string {
+    return this.screen.join("\n");
   }
 }
 
@@ -475,64 +499,57 @@ describe("runTui end-to-end transient footer flashes vs persistent warnings and 
       await vi.advanceTimersByTimeAsync(ms);
     };
 
-    const fullScreenText = async (): Promise<string> => {
-      // Trigger a full-screen redraw via a 1-col resize so differential patches don't hide unchanged transcript rows.
-      const prevCols = term.columns;
-      term.resize(prevCols === 110 ? 109 : 110, term.rows);
-      await settle(50);
-      return term.lastFrameLines().join("\n");
-    };
-
     try {
       await settle();
       expect(term.started).toBe(true);
 
-      const footerRows = async (): Promise<readonly string[]> => {
-        const lines = (await fullScreenText()).split("\n");
-        return lines.slice(-3);
-      };
+      const footerRows = (): readonly string[] => term.visibleLines().slice(-3);
 
       // 1. Pre-session model switches via Ctrl+P use last-wins ~3s flash on Row 2 right (Row 3 stats stay intact).
+      const modelBNotice = stripNoticePrefix(tEn.switchModelHeld("model-b (prov-b)"));
+      const modelCNotice = stripNoticePrefix(tEn.switchModelHeld("model-c (prov-c)"));
       term.send("\x10"); // Ctrl+P -> model-b
       await settle(100);
-      expect(term.lastFrameLines().join("\n")).toContain(tEn.switchModelHeld("model-b (prov-b)"));
-      const [, modelBRow2, modelBRow3] = await footerRows();
-      expect(modelBRow2).toContain(tEn.switchModelHeld("model-b (prov-b)"));
+      const [modelBRow1, modelBRow2, modelBRow3] = footerRows();
+      expect(modelBRow1).toContain("model-b (prov-b)");
+      expect(modelBRow2).toContain(modelBNotice);
       expect(modelBRow3).toContain("ctx—");
       expect(modelBRow3).toContain("$—");
+      expect(modelBRow3).not.toContain("tok/s");
 
       await settle(1500);
       term.send("\x10"); // Ctrl+P -> model-c (resets timer, replaces model-b flash)
       await settle(100);
-      expect(term.lastFrameLines().join("\n")).toContain(tEn.switchModelHeld("model-c (prov-c)"));
-      const modelCScreen = await fullScreenText();
-      expect(modelCScreen).not.toContain("model-b (prov-b)");
-      expect(modelCScreen.split("\n").at(-2)).toContain(tEn.switchModelHeld("model-c (prov-c)"));
+      const [modelCRow1, modelCRow2, modelCRow3] = footerRows();
+      expect(term.visibleText()).not.toContain("model-b (prov-b)");
+      expect(modelCRow1).toContain("model-c (prov-c)");
+      expect(modelCRow2).toContain(modelCNotice);
+      expect(modelCRow3).toContain("ctx—");
+      expect(modelCRow3).toContain("$—");
 
-      // After 3s, the pre-session model flash vanishes and normal Row 2 shortcuts return.
+      // After 3s, the pre-session model flash vanishes via partial render and normal Row 2 shortcuts return.
       await settle(3100);
-      const afterModelScreen = await fullScreenText();
-      expect(afterModelScreen).not.toContain(tEn.switchModelHeld("model-c (prov-c)"));
-      expect(afterModelScreen.split("\n").at(-2)).toContain("Ctrl+L model");
-      expect(afterModelScreen.split("\n").at(-2)).toContain("F1 help");
+      expect(term.visibleText()).not.toContain(modelCNotice);
+      expect(footerRows()[1]).toContain("Ctrl+L model");
+      expect(footerRows()[1]).toContain("F1 help");
 
       // 2. Invalid /thinking error persists in the transcript even after a later flash expires.
       term.pasteAndSubmit("/thinking bogus");
       await settle(100);
-      expect(await fullScreenText()).toContain(tEn.thinkingInvalid("bogus"));
+      expect(term.visibleText()).toContain(tEn.thinkingInvalid("bogus"));
 
       // Pre-session /thinking high flashes transiently on Row 2 right while keeping left mode & stats intact.
+      const thinkingNotice = stripNoticePrefix(tEn.thinkingHeld("high"));
       term.pasteAndSubmit("/thinking high");
       await settle(100);
-      const [, thinkingRow2, thinkingRow3] = await footerRows();
+      const [, thinkingRow2, thinkingRow3] = footerRows();
       expect(thinkingRow2).toContain("server default");
-      expect(thinkingRow2).toContain("[thinking]");
+      expect(thinkingRow2).toContain(thinkingNotice);
       expect(thinkingRow3).toContain("ctx—");
       expect(thinkingRow3).toContain("$—");
       await settle(3100);
-      const afterThinkingScreen = await fullScreenText();
-      expect(afterThinkingScreen).not.toContain(tEn.thinkingHeld("high"));
-      expect(afterThinkingScreen).toContain(tEn.thinkingInvalid("bogus"));
+      expect(term.visibleText()).not.toContain(thinkingNotice);
+      expect(term.visibleText()).toContain(tEn.thinkingInvalid("bogus"));
 
       // 3. Ctrl+S save project default flashes transiently on Row 2 right and disappears after ~3s.
       term.send("\x0c"); // Ctrl+L (opens focused on active model-c)
@@ -542,42 +559,44 @@ describe("runTui end-to-end transient footer flashes vs persistent warnings and 
       await settle(100);
       term.send("\r"); // confirm
       await settle(100);
-      const [, defaultRow2, defaultRow3] = await footerRows();
+      const [, defaultRow2, defaultRow3] = footerRows();
       expect(defaultRow2).toContain("Project default model set to prov-b/model-b.");
       expect(defaultRow3).toContain("ctx—");
+      expect(defaultRow3).toContain("$—");
       await settle(3100);
-      expect(await fullScreenText()).not.toContain("Project default model set to prov-b/model-b.");
+      expect(term.visibleText()).not.toContain("Project default model set to prov-b/model-b.");
 
       // 4. Send a turn, then test /copy (transient flash) vs unavailable clipboard (persistent warning) and /verbose (transient).
       term.pasteAndSubmit("check status");
       await settle(150);
-      expect(await fullScreenText()).toContain("Everything looks clean.");
+      expect(term.visibleText()).toContain("Everything looks clean.");
 
       term.pasteAndSubmit("/copy");
       await settle(100);
       expect(copied).toEqual(["Everything looks clean."]);
-      const [, copyRow2, copyRow3] = await footerRows();
+      const [, copyRow2, copyRow3] = footerRows();
       expect(copyRow2).toContain("Copied latest assistant response");
       expect(copyRow3).toContain("ctx—");
       await settle(3100);
-      expect(await fullScreenText()).not.toContain("Copied latest assistant response");
+      expect(term.visibleText()).not.toContain("Copied latest assistant response");
 
       // Clipboard unavailable emits a persistent warning in transcript (never disappears after 3s).
       clipboardFail = true;
       term.send("\x18"); // Ctrl+X
       await settle(100);
-      expect(await fullScreenText()).toContain("No local clipboard command found");
+      expect(term.visibleText()).toContain("No local clipboard command found");
       await settle(3500);
-      expect(await fullScreenText()).toContain("No local clipboard command found");
+      expect(term.visibleText()).toContain("No local clipboard command found");
 
       // /verbose flashes transiently on Row 2 right and clears after ~3s.
+      const verboseNotice = stripNoticePrefix(tEn.verboseOn());
       term.pasteAndSubmit("/verbose");
       await settle(100);
-      const [, verboseRow2, verboseRow3] = await footerRows();
-      expect(verboseRow2).toContain(tEn.verboseOn());
+      const [, verboseRow2, verboseRow3] = footerRows();
+      expect(verboseRow2).toContain(verboseNotice);
       expect(verboseRow3).toContain("ctx—");
       await settle(3100);
-      expect(await fullScreenText()).not.toContain(tEn.verboseOn());
+      expect(term.visibleText()).not.toContain(verboseNotice);
 
       term.pasteAndSubmit("/exit");
       await settle(100);
