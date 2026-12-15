@@ -6,9 +6,9 @@ import { createRequire } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
-import { projectDir, projectRunDir } from "@prismshadow/penguin-core";
+import { projectDir } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import type { ScopeNodes, ScopeRegistry } from "@prismshadow/penguin-library-scope";
+import type { ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
 import { serverIdPath } from "@prismshadow/penguin-library-scope";
 import { hashPassword } from "@prismshadow/penguin-library-auth/password";
 import { bootAppDeps, createApp } from "../src/app.js";
@@ -368,20 +368,14 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
   });
   try {
     let nodes = boot.tree.api<ScopeNodes>("RuntimeModule", "ScopeNodes");
-    let registry = boot.tree.api<ScopeRegistry>("RuntimeModule", "ScopeRegistry");
-    const serverId = registry.rootScope()!.serverId;
+    let identity = boot.tree.api<ServerIdentity>("RuntimeModule", "ServerIdentity");
+    const serverId = identity.serverId;
     expect(fs.readFileSync(serverIdPath(root), "utf8").trim()).toBe(serverId);
 
     // 1. Pre-existing 0.2.x project was automatically backfilled into Scope on boot.
     const legacyNode = nodes.walk([{ kind: "project", id: "legacy_proj" }]);
     expect(legacyNode).not.toBeNull();
     expect(legacyNode!.deletedAt).toBeNull();
-    expect(
-      await registry.layout({ serverId, containers: [{ kind: "project", id: "legacy_proj" }] }),
-    ).toEqual({
-      dir: legacyDir,
-      runDir: projectRunDir(root, "legacy_proj"),
-    });
 
     // 2. Direction A: Scope unlink is strictly non-destructive (keeps physical dir and projects row)
     //    and tombstones are never resurrected across restart/reload.
@@ -402,8 +396,8 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
       seedAdminPassword: TEST_ADMIN_PASSWORD,
     });
     nodes = boot.tree.api<ScopeNodes>("RuntimeModule", "ScopeNodes");
-    registry = boot.tree.api<ScopeRegistry>("RuntimeModule", "ScopeRegistry");
-    expect(registry.rootScope()!.serverId).toBe(serverId);
+    identity = boot.tree.api<ServerIdentity>("RuntimeModule", "ServerIdentity");
+    expect(identity.serverId).toBe(serverId);
     expect(nodes.walk([{ kind: "project", id: "legacy_proj" }])).toBeNull();
     expect(nodes.tombstonedIds("project", "legacy_proj")).toEqual([legacyNode!.id]);
     expect(fs.readFileSync(legacySentinel, "utf8")).toBe("keep-me");
@@ -411,7 +405,7 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
       boot.db.prepare("SELECT project_id FROM projects WHERE project_id = ?").get("legacy_proj"),
     ).toEqual({ project_id: "legacy_proj" });
 
-    // 3. Direction B: Live POST /api/projects creates a bound Scope node and resolves its layout.
+    // 3. Direction B: Live POST /api/projects creates a bound Scope node.
     const app = createApp(boot);
     const { cookie } = await loginAdmin(app);
     const client = apiClient(app, cookie);
@@ -420,12 +414,6 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
     const firstGarden = nodes.walk([{ kind: "project", id: "garden" }]);
     expect(firstGarden).not.toBeNull();
     expect(firstGarden!.deletedAt).toBeNull();
-    expect(
-      await registry.layout({ serverId, containers: [{ kind: "project", id: "garden" }] }),
-    ).toEqual({
-      dir: projectDir(root, "garden"),
-      runDir: projectRunDir(root, "garden"),
-    });
 
     // 4. Live DELETE /api/projects/:id retires the Scope binding one-way (tombstone preserved).
     const deleteRes = await client.delete("/api/projects/garden");
