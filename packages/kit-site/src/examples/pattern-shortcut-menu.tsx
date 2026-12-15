@@ -36,7 +36,7 @@ export function PatternShortcutMenu() {
   return (
     <div className="flex flex-col items-center gap-3">
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline">Session</Button>} />
+        <DropdownMenuTrigger render={<Button variant="outline">Chat</Button>} />
         <DropdownMenuContent className="w-52">
           {actions.map((a) => (
             <DropdownMenuItem key={a.label} onClick={() => setLast(a.label)} aria-keyshortcuts={ariaKeys(a.hotkey)}>

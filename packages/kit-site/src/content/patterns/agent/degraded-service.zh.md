@@ -24,8 +24,8 @@
 | 出错的部分 | 在哪里显示 | 仍然能用的 | 何时解除 |
 |---|---|---|---|
 | 网络（离线） | 应用顶部的警告横幅 | 阅读已加载的全部内容；撰写消息，消息先排队 | 网络恢复；排队的消息发出 |
-| 某个 Provider | 使用它的会话上方的警告横幅；这些会话的状态为「已暂停」 | 使用其他 Provider 的所有会话 | Provider 重新响应 |
-| 某台机器 | 它所在的行或卡片显示错误和「重试」；它的会话显示「离线」 | 其他所有机器 | 机器重新连接 |
+| 某个 Provider | 使用它的对话上方的警告横幅；这些对话的状态为「已暂停」 | 使用其他 Provider 的所有对话 | Provider 重新响应 |
+| 某台机器 | 它所在的行或卡片显示错误和「重试」；它的对话显示「离线」 | 其他所有机器 | 机器重新连接 |
 | 页面的某一部分 | 该部分里的危险色内联提示，带「重试」 | 页面其余部分 | 重试成功 |
 | 全部（服务端宕机） | 整页错误，带「重试」和下次重试的时间 | 无 | 服务端恢复响应 |
 
@@ -49,9 +49,9 @@
 |---|---|---|
 | 离线横幅 | You’re offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
 | 排队的消息 | Sends when you reconnect | 重新连接后发送 |
-| Provider 无响应 | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
-| 已暂停的会话 | Paused | 已暂停 |
-| 部分加载失败 | Couldn’t load the sessions on build-box-02. · Retry | 无法加载 build-box-02 上的会话。 · 重试 |
+| Provider 无响应 | Anthropic isn’t serving Claude Opus 5.5. Chats that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的对话已暂停。 |
+| 已暂停的对话 | Paused | 已暂停 |
+| 部分加载失败 | Couldn’t load the chats on build-box-02. · Retry | 无法加载 build-box-02 上的对话。 · 重试 |
 | 下次重试 | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | 恢复 | 2 messages sent | 已发送 2 条消息 |
 

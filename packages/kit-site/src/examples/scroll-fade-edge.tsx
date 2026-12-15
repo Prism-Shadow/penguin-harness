@@ -10,7 +10,7 @@ const items = [
 
 // Session filters, as in the horizontal demo
 const tags = [
-  "All sessions",
+  "All chats",
   "Running",
   "Waiting for you",
   "Done",

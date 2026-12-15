@@ -21,7 +21,7 @@ export function ChatHeaderDemo() {
   return (
     <div className="w-full max-w-xl overflow-hidden rounded-xl border">
       <ChatHeader>
-        <Button variant="ghost" size="icon-sm" aria-label="Back to sessions">
+        <Button variant="ghost" size="icon-sm" aria-label="Back to chats">
           <ArrowLeftIcon />
         </Button>
         <Avatar size="sm">

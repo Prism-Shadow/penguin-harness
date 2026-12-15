@@ -34,7 +34,7 @@ export function PatternDestructiveTypeName() {
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete the project “${project}”?`}</AlertDialogTitle>
-          <AlertDialogDescription>{`Its ${count} sessions, their messages and every checkpoint will be deleted. This can’t be undone.`}</AlertDialogDescription>
+          <AlertDialogDescription>{`Its ${count} chats, their messages and every checkpoint will be deleted. This can’t be undone.`}</AlertDialogDescription>
         </AlertDialogHeader>
         <Field>
           <FieldLabel htmlFor="confirm-name" className="font-normal">

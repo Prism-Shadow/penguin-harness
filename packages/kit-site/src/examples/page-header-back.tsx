@@ -26,7 +26,7 @@ export default function PageHeaderBack() {
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>{machines.buildBox.name}</PageHeaderTitle>
-          <PageHeaderDescription>{`Connected over SSH · ${machines.buildBox.sessions} sessions running`}</PageHeaderDescription>
+          <PageHeaderDescription>{`Connected over SSH · ${machines.buildBox.sessions} chats running`}</PageHeaderDescription>
         </PageHeaderContent>
         <PageHeaderActions>
           <Button variant="outline">Disconnect</Button>

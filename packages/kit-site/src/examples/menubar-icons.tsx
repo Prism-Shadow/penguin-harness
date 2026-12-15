@@ -40,7 +40,7 @@ export function MenubarIcons() {
         </MenubarContent>
       </MenubarMenu>
       <MenubarMenu>
-        <MenubarTrigger>Session</MenubarTrigger>
+        <MenubarTrigger>Chat</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>
@@ -49,12 +49,12 @@ export function MenubarIcons() {
             </MenubarItem>
             <MenubarItem>
               <ArchiveIcon />
-              Archive session
+              Archive chat
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem variant="destructive">
               <TrashIcon />
-              Delete session
+              Delete chat
             </MenubarItem>
           </MenubarGroup>
         </MenubarContent>

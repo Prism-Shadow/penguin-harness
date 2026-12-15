@@ -47,7 +47,7 @@ export function MenubarSubmenu() {
             <MenubarSubTrigger>Find</MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarItem>
-                Find in session… <MenubarShortcut>⌘F</MenubarShortcut>
+                Find in chat… <MenubarShortcut>⌘F</MenubarShortcut>
               </MenubarItem>
               <MenubarItem>
                 Find next <MenubarShortcut>⌘G</MenubarShortcut>

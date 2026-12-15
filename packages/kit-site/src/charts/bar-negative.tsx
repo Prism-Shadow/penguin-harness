@@ -34,7 +34,7 @@ export default function ChartBarNegative() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Change in sessions</CardTitle>
+        <CardTitle>Change in chats</CardTitle>
         <CardDescription>Against the month before</CardDescription>
       </CardHeader>
       <CardContent>

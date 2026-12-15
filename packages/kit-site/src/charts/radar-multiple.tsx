@@ -7,6 +7,8 @@ import {
   CardHeader,
   CardTitle,
   ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -26,7 +28,7 @@ const chartData = [
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
     color: "var(--chart-1)",
   },
   approvals: {
@@ -39,7 +41,7 @@ export default function ChartRadarMultiple() {
   return (
     <Card>
       <CardHeader className="items-center pb-4 text-center">
-        <CardTitle>Sessions and approvals</CardTitle>
+        <CardTitle>Chats and approvals</CardTitle>
         <CardDescription>Per month, last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="pb-0">
@@ -50,6 +52,7 @@ export default function ChartRadarMultiple() {
             <PolarGrid />
             <Radar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" fillOpacity={0.6} />
             <Radar isAnimationActive={false} dataKey="approvals" fill="var(--color-approvals)" />
+            <ChartLegend content={<ChartLegendContent className="pt-7" />} />
           </RadarChart>
         </ChartContainer>
       </CardContent>

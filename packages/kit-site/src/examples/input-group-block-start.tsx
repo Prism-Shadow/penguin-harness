@@ -25,7 +25,7 @@ export function InputGroupBlockStart() {
             placeholder={person.name}
           />
           <InputGroupAddon align="block-start">
-            <InputGroupText>Shown on shared sessions</InputGroupText>
+            <InputGroupText>Shown on chats you share</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
       </Field>

@@ -38,19 +38,19 @@ export function PatternDegradedRetry() {
       <ul>
         <li className={row}>
           <MachineName>This machine</MachineName>
-          <span className="text-muted-foreground shrink-0 tabular-nums">{`${machines.local.sessions} sessions`}</span>
+          <span className="text-muted-foreground shrink-0 tabular-nums">{`${machines.local.sessions} chats`}</span>
         </li>
         {state === "loaded" ? (
           <li className={row}>
             <MachineName>build-box-02</MachineName>
-            <span className="text-muted-foreground shrink-0 tabular-nums">{`${machines.buildBox.sessions} sessions`}</span>
+            <span className="text-muted-foreground shrink-0 tabular-nums">{`${machines.buildBox.sessions} chats`}</span>
           </li>
         ) : (
           <li className="flex flex-col gap-2 border-b px-3 py-2">
             <MachineName>build-box-02</MachineName>
             <Alert variant="destructive" className="py-2">
               <OctagonXIcon />
-              <AlertTitle className="font-normal break-keep">{`Couldn’t load the sessions on ${box}.`}</AlertTitle>
+              <AlertTitle className="font-normal break-keep">{`Couldn’t load the chats on ${box}.`}</AlertTitle>
               <AlertAction>
                 <Button size="xs" variant="outline" onClick={retry} disabled={state === "retrying"}>
                   {state === "retrying" ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}

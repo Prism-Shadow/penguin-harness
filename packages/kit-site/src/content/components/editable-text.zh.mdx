@@ -6,11 +6,11 @@ base: base
 component: true
 ---
 
-{/* en: sha256:edce76ec5e7c */}
+{/* en: sha256:0e97064beaf9 */}
 
 <ComponentPreview name="editable-text-demo" />
 
-用于平时只读、偶尔改名的名称，比如会话标题。把它放进所属的标题或行里，它会沿用那里的字体。
+用于平时只读、偶尔改名的名称，比如对话标题。把它放进所属的标题或行里，它会沿用那里的字体。
 
 点击它或按 Enter 开始编辑。按 Enter 或点击别处保存，按 Escape 取消。文本为空时不保存，除非设置了 `allowEmpty`。
 
@@ -28,7 +28,7 @@ import { EditableText } from "@prismshadow/penguin-kit"
 <EditableText
   defaultValue="Migrate settings forms to Field"
   onValueChange={(title) => console.log(title)}
-  aria-label="Session title"
+  aria-label="Chat title"
 />
 ```
 

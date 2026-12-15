@@ -18,7 +18,7 @@ export function ItemDemo() {
       <Item variant="outline">
         <ItemContent>
           <ItemTitle>{machines.buildBox.name}</ItemTitle>
-          <ItemDescription>{`SSH · ${machines.buildBox.sessions} sessions`}</ItemDescription>
+          <ItemDescription>{`SSH · ${machines.buildBox.sessions} chats`}</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">

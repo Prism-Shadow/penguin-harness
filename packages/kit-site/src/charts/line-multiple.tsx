@@ -7,6 +7,8 @@ import {
   CardHeader,
   CardTitle,
   ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -26,7 +28,7 @@ const chartData = [
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
     color: "var(--chart-1)",
   },
   approvals: {
@@ -39,7 +41,7 @@ export default function ChartLineMultiple() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Sessions and approvals</CardTitle>
+        <CardTitle>Chats and approvals</CardTitle>
         <CardDescription>Per month, last 6 months</CardDescription>
       </CardHeader>
       <CardContent>
@@ -68,6 +70,7 @@ export default function ChartLineMultiple() {
               strokeWidth={2}
               dot={false}
             />
+            <ChartLegend content={<ChartLegendContent />} />
           </LineChart>
         </ChartContainer>
       </CardContent>

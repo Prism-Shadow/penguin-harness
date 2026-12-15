@@ -26,7 +26,7 @@ export function TableFooterExample() {
       <TableCaption>Recent chats</TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead>Session</TableHead>
+          <TableHead>Chat</TableHead>
           <TableHead>Model</TableHead>
           <TableHead>Status</TableHead>
           <TableHead className="text-right">Cost</TableHead>

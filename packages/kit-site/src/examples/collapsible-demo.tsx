@@ -25,7 +25,7 @@ export default function CollapsibleDemo() {
           render={<Button variant="ghost" size="icon" className="size-8" />}
         >
           <ChevronsUpDownIcon />
-          <span className="sr-only">Session details</span>
+          <span className="sr-only">Chat details</span>
         </CollapsibleTrigger>
       </div>
       <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">

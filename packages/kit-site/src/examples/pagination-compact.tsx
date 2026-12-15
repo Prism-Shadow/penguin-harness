@@ -19,7 +19,7 @@ export default function PaginationCompact() {
   return (
     <div className="flex w-64 flex-col gap-2 rounded-lg border p-2">
       <p className="px-1 text-sm font-medium">{groups[page - 1]}</p>
-      <Pagination aria-label="Session groups">
+      <Pagination aria-label="Chat groups">
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious

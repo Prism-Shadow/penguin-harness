@@ -27,7 +27,7 @@ const chartData = [
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
   },
   opus: {
     label: "Opus",
@@ -55,7 +55,7 @@ export default function ChartPieLegend() {
   return (
     <Card>
       <CardHeader className="items-center pb-0 text-center">
-        <CardTitle>Sessions by model</CardTitle>
+        <CardTitle>Chats by model</CardTitle>
         <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">

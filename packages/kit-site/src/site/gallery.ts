@@ -147,8 +147,8 @@ export const surfaceCopy: Record<SurfaceId, { title: L; description: L }> = {
   agents: {
     title: { en: "Agents", zh: "Agent" },
     description: {
-      en: "Every Agent with its activity, sessions, tools, Skills and schedules.",
-      zh: "每个 Agent 的活动、会话、工具、Skill 与定时任务。",
+      en: "Every Agent with its activity, chats, tools, Skills and schedules.",
+      zh: "每个 Agent 的活动、对话、工具、Skill 与定时任务。",
     },
   },
   "agent-settings": {

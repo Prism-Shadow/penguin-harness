@@ -11,7 +11,7 @@ export function DescriptionListVertical() {
   return (
     <DescriptionList orientation="vertical" className="w-full max-w-xs">
       <DescriptionListItem>
-        <DescriptionListTerm>Session</DescriptionListTerm>
+        <DescriptionListTerm>Chat</DescriptionListTerm>
         <DescriptionListDetails>Fix flaky e2e in session list</DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>

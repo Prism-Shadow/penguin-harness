@@ -23,7 +23,7 @@ export function DropdownMenuRadioGroupDemo() {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-44">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Sort sessions by</DropdownMenuLabel>
+          <DropdownMenuLabel>Sort chats by</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={sort} onValueChange={setSort}>
             <DropdownMenuRadioItem value="recent">Last active</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="cost">Cost</DropdownMenuRadioItem>

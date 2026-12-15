@@ -43,7 +43,7 @@ export function InputGroupInCard() {
             </InputGroup>
           </Field>
           <Field>
-            <FieldLabel htmlFor="website-input">Session link (optional)</FieldLabel>
+            <FieldLabel htmlFor="website-input">Chat link (optional)</FieldLabel>
             <InputGroup>
               <InputGroupAddon>
                 <InputGroupText>https://</InputGroupText>

@@ -83,7 +83,7 @@ export function PatternSearchFilter() {
         </div>
         <div className="flex min-h-6 items-center justify-between gap-2">
           <span role="status" className="text-muted-foreground text-xs">
-            {q || filtered ? `${shown.length} of ${sessions.length} sessions` : ""}
+            {q || filtered ? `${shown.length} of ${sessions.length} chats` : ""}
           </span>
           {q || filtered ? (
             <Button size="xs" variant="ghost" onClick={() => (setQuery(""), setProject(null), setMachine(null))}>

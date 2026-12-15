@@ -7,6 +7,8 @@ import {
   CardHeader,
   CardTitle,
   ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -26,7 +28,7 @@ const chartData = [
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
     color: "var(--chart-1)",
   },
   approvals: {
@@ -39,7 +41,7 @@ export default function ChartAreaGradient() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Sessions and approvals</CardTitle>
+        <CardTitle>Chats and approvals</CardTitle>
         {/* copy-ignore-next-line 41: every chart in the gallery plots the same six months */}
         <CardDescription>Per month, last 6 months</CardDescription>
       </CardHeader>
@@ -81,6 +83,7 @@ export default function ChartAreaGradient() {
               stroke="var(--color-sessions)"
               stackId="a"
             />
+            <ChartLegend content={<ChartLegendContent />} />
           </AreaChart>
         </ChartContainer>
       </CardContent>

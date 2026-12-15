@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="editable-text-demo" />
 
-Use it for a name that is mostly read and sometimes renamed, such as a session title. Put it inside the heading or row it belongs to; it takes that font.
+Use it for a name that is mostly read and sometimes renamed, such as a chat title. Put it inside the heading or row it belongs to; it takes that font.
 
 Click it or press Enter to edit. Enter or clicking away saves, and Escape cancels. Empty text isn't saved unless you set `allowEmpty`.
 
@@ -26,7 +26,7 @@ import { EditableText } from "@prismshadow/penguin-kit"
 <EditableText
   defaultValue="Migrate settings forms to Field"
   onValueChange={(title) => console.log(title)}
-  aria-label="Session title"
+  aria-label="Chat title"
 />
 ```
 

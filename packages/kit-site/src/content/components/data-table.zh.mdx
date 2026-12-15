@@ -8,7 +8,7 @@ links:
   doc: https://tanstack.com/table/latest/docs/overview
 ---
 
-{/* en: sha256:ec4db62c8dfe */}
+{/* en: sha256:c03201e96f14 */}
 
 <ComponentPreview
   name="data-table-demo"
@@ -34,7 +34,7 @@ pnpm add @tanstack/react-table
 
 ## 准备 \{#prerequisites\}
 
-表格显示会话，数据如下：
+表格显示对话，数据如下：
 
 ```tsx showLineNumbers
 type Session = {
@@ -382,7 +382,7 @@ export const columns = columnHelper.columns([
               Copy session ID
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Open session</DropdownMenuItem>
+            <DropdownMenuItem>Open chat</DropdownMenuItem>
             <DropdownMenuItem>View cost details</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -532,7 +532,7 @@ export const columns = columnHelper.columns([
 
 ## 筛选 \{#filtering\}
 
-加一个搜索框，按标题筛选会话。
+加一个搜索框，按标题筛选对话。
 
 features 对象里已经有 `columnFilteringFeature` 和筛选后的行模型，只需要接上筛选状态并渲染一个输入框。
 

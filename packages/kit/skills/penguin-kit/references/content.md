@@ -315,7 +315,7 @@ import { EditableText } from "@prismshadow/penguin-kit"
 <EditableText
   defaultValue="Migrate settings forms to Field"
   onValueChange={(title) => console.log(title)}
-  aria-label="Session title"
+  aria-label="Chat title"
 />
 ```
 

@@ -46,11 +46,11 @@ export default function ButtonGroupDropdown() {
             </DropdownMenuItem>
             <DropdownMenuItem>
               <ShareIcon />
-              Share session
+              Share chat
             </DropdownMenuItem>
             <DropdownMenuItem>
               <PinIcon />
-              Pin session
+              Pin chat
             </DropdownMenuItem>
             <DropdownMenuItem>
               <BellOffIcon />
@@ -58,14 +58,14 @@ export default function ButtonGroupDropdown() {
             </DropdownMenuItem>
             <DropdownMenuItem>
               <ArchiveIcon />
-              Archive session
+              Archive chat
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem variant="destructive">
               <TrashIcon />
-              Delete session
+              Delete chat
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>

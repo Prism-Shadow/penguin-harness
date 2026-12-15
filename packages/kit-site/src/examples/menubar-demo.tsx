@@ -30,7 +30,7 @@ export default function MenubarDemo() {
             <MenubarItem>
               Open Project… <MenubarShortcut>⌘O</MenubarShortcut>
             </MenubarItem>
-            <MenubarItem disabled>Reopen closed session</MenubarItem>
+            <MenubarItem disabled>Reopen closed chat</MenubarItem>
           </MenubarGroup>
           <MenubarSeparator />
           <MenubarGroup>
@@ -70,12 +70,12 @@ export default function MenubarDemo() {
               <MenubarSubTrigger>Find</MenubarSubTrigger>
               <MenubarSubContent>
                 <MenubarGroup>
-                  <MenubarItem>Search all sessions</MenubarItem>
+                  <MenubarItem>Search all chats</MenubarItem>
                 </MenubarGroup>
                 <MenubarSeparator />
                 <MenubarGroup>
                   <MenubarItem>
-                    Find in session… <MenubarShortcut>⌘F</MenubarShortcut>
+                    Find in chat… <MenubarShortcut>⌘F</MenubarShortcut>
                   </MenubarItem>
                   <MenubarItem>
                     Find next <MenubarShortcut>⌘G</MenubarShortcut>
@@ -118,7 +118,7 @@ export default function MenubarDemo() {
         </MenubarContent>
       </MenubarMenu>
       <MenubarMenu>
-        <MenubarTrigger>Session</MenubarTrigger>
+        <MenubarTrigger>Chat</MenubarTrigger>
         <MenubarContent>
           <MenubarRadioGroup value="sonnet">
             <MenubarRadioItem value="opus">Claude Opus 5.5</MenubarRadioItem>
@@ -127,11 +127,11 @@ export default function MenubarDemo() {
           </MenubarRadioGroup>
           <MenubarSeparator />
           <MenubarGroup>
-            <MenubarItem inset>Rename session…</MenubarItem>
+            <MenubarItem inset>Rename chat…</MenubarItem>
           </MenubarGroup>
           <MenubarSeparator />
           <MenubarGroup>
-            <MenubarItem inset>Archive session</MenubarItem>
+            <MenubarItem inset>Archive chat</MenubarItem>
           </MenubarGroup>
         </MenubarContent>
       </MenubarMenu>

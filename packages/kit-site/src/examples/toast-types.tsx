@@ -9,7 +9,7 @@ export function ToastTypes() {
     <div className="flex flex-wrap gap-2">
       <Button
         variant="outline"
-        onClick={() => toast.add({ title: "Session archived" })}
+        onClick={() => toast.add({ title: "Chat archived" })}
       >
         Default
       </Button>

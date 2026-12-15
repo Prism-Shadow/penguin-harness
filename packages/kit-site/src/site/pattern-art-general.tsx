@@ -877,7 +877,7 @@ function MachinesPartial() {
   const box = machines.buildBox.name
   return (
     <Panel title={t("Machines", "机器")}>
-      <Row end={<span className="text-muted-foreground tabular-nums">{t(`${machines.local.sessions} sessions`, `${machines.local.sessions} 个会话`)}</span>}>
+      <Row end={<span className="text-muted-foreground tabular-nums">{t(`${machines.local.sessions} chats`, `${machines.local.sessions} 个对话`)}</span>}>
         <span className="flex items-center gap-2">
           <ServerIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
           {machineName(machines.local, d.lang)}

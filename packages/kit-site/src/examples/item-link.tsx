@@ -15,8 +15,8 @@ export function ItemLink() {
     <div className="flex w-full max-w-md flex-col gap-4">
       <Item render={<a href="#" />}>
         <ItemContent>
-          <ItemTitle>Session history</ItemTitle>
-          <ItemDescription>{`${month.sessions.toLocaleString("en-US")} sessions this month`}</ItemDescription>
+          <ItemTitle>Chat history</ItemTitle>
+          <ItemDescription>{`${month.sessions.toLocaleString("en-US")} chats this month`}</ItemDescription>
         </ItemContent>
         <ItemActions>
           <ChevronRightIcon className="size-4" />

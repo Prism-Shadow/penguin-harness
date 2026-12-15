@@ -92,18 +92,18 @@ import {
 ```tsx
 <AlertDialog>
   <AlertDialogTrigger render={<Button variant="outline" />}>
-    Delete session
+    Delete chat
   </AlertDialogTrigger>
   <AlertDialogContent>
     <AlertDialogHeader>
-      <AlertDialogTitle>Delete this session?</AlertDialogTitle>
+      <AlertDialogTitle>Delete this chat?</AlertDialogTitle>
       <AlertDialogDescription>
         Its messages and files are removed. This can't be undone.
       </AlertDialogDescription>
     </AlertDialogHeader>
     <AlertDialogFooter>
       <AlertDialogCancel>Cancel</AlertDialogCancel>
-      <AlertDialogAction variant="destructive">Delete session</AlertDialogAction>
+      <AlertDialogAction variant="destructive">Delete chat</AlertDialogAction>
     </AlertDialogFooter>
   </AlertDialogContent>
 </AlertDialog>
@@ -410,11 +410,11 @@ import {
 ```tsx
 <Tooltip>
   <TooltipTrigger
-    render={<Button variant="outline" size="icon" aria-label="Copy session link" />}
+    render={<Button variant="outline" size="icon" aria-label="Copy chat link" />}
   >
     <CopyIcon />
   </TooltipTrigger>
-  <TooltipContent>Copy session link</TooltipContent>
+  <TooltipContent>Copy chat link</TooltipContent>
 </Tooltip>
 ```
 
@@ -470,11 +470,11 @@ import {
 ```tsx
 <DropdownMenu>
   <DropdownMenuTrigger render={<Button variant="outline" />}>
-    Session actions
+    Chat actions
   </DropdownMenuTrigger>
   <DropdownMenuContent>
     <DropdownMenuGroup>
-      <DropdownMenuLabel>Session</DropdownMenuLabel>
+      <DropdownMenuLabel>Chat</DropdownMenuLabel>
       <DropdownMenuItem>Rename</DropdownMenuItem>
       <DropdownMenuItem>Branch</DropdownMenuItem>
     </DropdownMenuGroup>

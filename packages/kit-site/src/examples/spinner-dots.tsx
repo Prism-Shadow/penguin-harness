@@ -10,7 +10,7 @@ export function SpinnerDots() {
       </Bubble>
       <p className="text-muted-foreground flex items-center gap-2 text-sm">
         <LoadingDots aria-hidden />
-        Loading sessions
+        Loading chats
       </p>
       <div className="flex items-end gap-6">
         <LoadingDots className="text-xs" />

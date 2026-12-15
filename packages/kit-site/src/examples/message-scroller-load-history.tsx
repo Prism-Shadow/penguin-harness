@@ -58,7 +58,7 @@ const history: ChatMessage[] = [
   {
     id: "hist-3-assistant",
     role: "assistant",
-    text: `${machines.buildBox.sessions} sessions: Migrate settings forms to Field, for ${minutesAgo(migrate)} minutes, and Bump Vite and fix the build, for ${minutesAgo(bumpVite)}.\n\nEach has its own checkout, so they don’t share a working tree.`,
+    text: `${machines.buildBox.sessions} chats: Migrate settings forms to Field, for ${minutesAgo(migrate)} minutes, and Bump Vite and fix the build, for ${minutesAgo(bumpVite)}.\n\nEach has its own checkout, so they don’t share a working tree.`,
   },
   { id: "hist-4-user", role: "user", text: "Will the Vite bump hit the same error?" },
   {

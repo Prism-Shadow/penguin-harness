@@ -7,6 +7,8 @@ import {
   CardHeader,
   CardTitle,
   ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -26,7 +28,7 @@ const chartData = [
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
     color: "var(--chart-1)",
   },
   approvals: {
@@ -39,7 +41,7 @@ export default function ChartAreaStacked() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Sessions and approvals</CardTitle>
+        <CardTitle>Chats and approvals</CardTitle>
         <CardDescription>Per month, last 6 months</CardDescription>
       </CardHeader>
       <CardContent>
@@ -70,6 +72,7 @@ export default function ChartAreaStacked() {
               stroke="var(--color-sessions)"
               stackId="a"
             />
+            <ChartLegend content={<ChartLegendContent />} />
           </AreaChart>
         </ChartContainer>
       </CardContent>

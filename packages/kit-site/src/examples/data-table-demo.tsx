@@ -119,8 +119,8 @@ export function DataTableDemo() {
     <div className="w-full">
       <div className="flex items-center gap-2 py-4">
         <Input
-          placeholder="Filter sessions…"
-          aria-label="Filter sessions"
+          placeholder="Filter chats…"
+          aria-label="Filter chats"
           value={filter}
           onChange={(event) => {
             setFilter(event.target.value)
@@ -171,7 +171,7 @@ export function DataTableDemo() {
               {show("status") && <TableHead>Status</TableHead>}
               <TableHead>
                 <Button variant="ghost" size="sm" className="-ml-2.5 whitespace-nowrap" onClick={() => toggleSort("title")}>
-                  Session <ArrowUpDownIcon />
+                  Chat <ArrowUpDownIcon />
                 </Button>
               </TableHead>
               {show("machine") && <TableHead>Machine</TableHead>}
@@ -250,7 +250,7 @@ export function DataTableDemo() {
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 py-4">
         <div className="flex-1 text-sm text-muted-foreground">
-          {`${filtered.filter((row) => selected.has(row.id)).length} of ${filtered.length} sessions selected`}
+          {`${filtered.filter((row) => selected.has(row.id)).length} of ${filtered.length} chats selected`}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => setPage(current - 1)} disabled={current === 0}>

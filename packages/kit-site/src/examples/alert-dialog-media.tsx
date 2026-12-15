@@ -18,14 +18,14 @@ export function AlertDialogWithMedia() {
   return (
     <AlertDialog>
       <AlertDialogTrigger
-        render={<Button variant="outline">Share session</Button>}
+        render={<Button variant="outline">Share chat</Button>}
       />
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogMedia>
             <CircleFadingPlusIcon />
           </AlertDialogMedia>
-          <AlertDialogTitle>Share this session?</AlertDialogTitle>
+          <AlertDialogTitle>Share this chat?</AlertDialogTitle>
           <AlertDialogDescription>
             Anyone with the link can read its messages and the files it changed.
           </AlertDialogDescription>

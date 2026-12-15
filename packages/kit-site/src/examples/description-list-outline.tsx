@@ -30,7 +30,7 @@ export function DescriptionListOutline() {
         </DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>
-        <DescriptionListTerm>Active sessions</DescriptionListTerm>
+        <DescriptionListTerm>Active chats</DescriptionListTerm>
         <DescriptionListDetails>{machine.sessions}</DescriptionListDetails>
       </DescriptionListItem>
     </DescriptionList>

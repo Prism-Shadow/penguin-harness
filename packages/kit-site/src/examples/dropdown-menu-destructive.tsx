@@ -33,7 +33,7 @@ export function DropdownMenuDestructive() {
         <DropdownMenuGroup>
           <DropdownMenuItem variant="destructive">
             <TrashIcon />
-            Delete session
+            Delete chat
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

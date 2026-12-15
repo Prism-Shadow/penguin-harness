@@ -31,7 +31,7 @@ export default function InputGroupButtonExample() {
     <div className="grid w-full max-w-sm gap-6">
       <InputGroup>
         <InputGroupInput
-          aria-label="Session link"
+          aria-label="Chat link"
           defaultValue={shareLink}
           readOnly
         />

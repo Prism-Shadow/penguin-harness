@@ -8,10 +8,10 @@ export function ToastSonner() {
       <Button
         variant="outline"
         onClick={() =>
-          toast("Session archived", {
-            description: "You can find it under Archived sessions.",
+          toast("Chat archived", {
+            description: "You can find it under Archived chats.",
             duration: 8000,
-            action: { label: "Undo", onClick: () => toast.success("Session restored") },
+            action: { label: "Undo", onClick: () => toast.success("Chat restored") },
           })
         }
       >

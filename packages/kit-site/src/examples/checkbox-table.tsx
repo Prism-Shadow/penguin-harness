@@ -62,7 +62,7 @@ export function CheckboxInTable() {
               onCheckedChange={handleSelectAll}
             />
           </TableHead>
-          <TableHead>Session</TableHead>
+          <TableHead>Chat</TableHead>
           <TableHead className="hidden sm:table-cell">Machine</TableHead>
           <TableHead className="text-right">Cost</TableHead>
         </TableRow>

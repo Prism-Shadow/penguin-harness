@@ -27,7 +27,7 @@ const totalSessions = chartData.reduce((sum, item) => sum + item.sessions, 0)
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
   },
   opus: {
     label: "Opus",
@@ -55,7 +55,7 @@ export default function ChartPieDonutText() {
   return (
     <Card>
       <CardHeader className="items-center pb-0 text-center">
-        <CardTitle>Sessions by model</CardTitle>
+        <CardTitle>Chats by model</CardTitle>
         <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
@@ -72,7 +72,7 @@ export default function ChartPieDonutText() {
                           {totalSessions.toLocaleString()}
                         </tspan>
                         <tspan x={viewBox.cx} y={(viewBox.cy || 0) + 24} className="fill-muted-foreground">
-                          Sessions
+                          Chats
                         </tspan>
                       </text>
                     )

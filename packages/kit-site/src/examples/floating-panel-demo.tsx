@@ -34,7 +34,7 @@ export default function FloatingPanelDemo() {
           <FloatingPanelContent container={stage} initialFocus={(type) => Boolean(type)} className="absolute h-72 w-80 min-w-0 max-w-[calc(100%-2rem)]">
             <FloatingPanelHeader>
               <FloatingPanelTitle>Side question</FloatingPanelTitle>
-              <FloatingPanelDescription>The running session isn’t interrupted.</FloatingPanelDescription>
+              <FloatingPanelDescription>The running chat isn’t interrupted.</FloatingPanelDescription>
             </FloatingPanelHeader>
             <FloatingPanelBody className="flex flex-col gap-3">
               <p>Why does the upload test only fail in CI?</p>

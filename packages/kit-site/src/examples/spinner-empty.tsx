@@ -16,7 +16,7 @@ export function SpinnerEmpty() {
         <EmptyMedia variant="icon">
           <Spinner />
         </EmptyMedia>
-        <EmptyTitle>Importing sessions</EmptyTitle>
+        <EmptyTitle>Importing chats</EmptyTitle>
         <EmptyDescription>Don’t refresh the page.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

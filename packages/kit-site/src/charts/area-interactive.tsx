@@ -148,7 +148,7 @@ export default function ChartAreaInteractive() {
   return (
     <Card>
       <CardHeader className="border-b">
-        <CardTitle>Running and waiting sessions</CardTitle>
+        <CardTitle>Running and waiting chats</CardTitle>
         <CardDescription>Per day</CardDescription>
         <CardAction>
           <Select items={ranges} value={range} onValueChange={(value) => setRange(value ?? "90d")}>

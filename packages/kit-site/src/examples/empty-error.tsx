@@ -17,7 +17,7 @@ export default function EmptyError() {
         <EmptyMedia variant="icon" className="text-destructive">
           <TriangleAlertIcon />
         </EmptyMedia>
-        <EmptyTitle>Sessions failed to load</EmptyTitle>
+        <EmptyTitle>Chats failed to load</EmptyTitle>
         <EmptyDescription>Check that the server is running, then try again.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

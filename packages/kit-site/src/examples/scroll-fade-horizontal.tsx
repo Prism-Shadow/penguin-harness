@@ -1,5 +1,5 @@
 const tags = [
-  "All sessions",
+  "All chats",
   "Running",
   "Waiting for you",
   "Done",

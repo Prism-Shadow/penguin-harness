@@ -24,8 +24,8 @@ When part of the product stops working, the rest keeps working. Say what failed,
 | What failed | Where it shows | What still works | Clears when |
 |---|---|---|---|
 | The connection (offline) | A warning banner at the top of the app | Reading everything already loaded; writing messages, which wait | The connection is back; queued messages are sent |
-| A provider | A warning banner over the sessions that use it; their status is Paused | Every session on another provider | The provider answers again |
-| A machine | Its row or card shows the error with Retry; its sessions show Offline | Every other machine | It reconnects |
+| A provider | A warning banner over the chats that use it; their status is Paused | Every chat on another provider | The provider answers again |
+| A machine | Its row or card shows the error with Retry; its chats show Offline | Every other machine | It reconnects |
 | One part of a page | An inline destructive alert in that part, with Retry | The rest of the page | Retry succeeds |
 | Everything (the server is down) | A full-page error with Retry and the time of the next try | Nothing | The server answers |
 
@@ -49,9 +49,9 @@ When part of the product stops working, the rest keeps working. Say what failed,
 |---|---|---|
 | Offline banner | You’re offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
 | Queued message | Sends when you reconnect | 重新连接后发送 |
-| Provider down | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
-| Paused session | Paused | 已暂停 |
-| Part failed | Couldn’t load the sessions on build-box-02. · Retry | 无法加载 build-box-02 上的会话。 · 重试 |
+| Provider down | Anthropic isn’t serving Claude Opus 5.5. Chats that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的对话已暂停。 |
+| Paused chat | Paused | 已暂停 |
+| Part failed | Couldn’t load the chats on build-box-02. · Retry | 无法加载 build-box-02 上的对话。 · 重试 |
 | Next try | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | Back | 2 messages sent | 已发送 2 条消息 |
 

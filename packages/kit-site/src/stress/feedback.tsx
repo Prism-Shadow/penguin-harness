@@ -62,7 +62,7 @@ const normal = {
       { variant: "warning", title: "Weekly budget at 80%", description: "New sessions pause when it runs out on Monday.", action: "Raise limit" },
       { variant: "destructive", title: "gpu-runner went offline", description: "2 sessions stopped. Reconnect the machine to resume them.", action: "Reconnect" },
     ],
-    toastOne: { type: "success", title: "Session archived", description: "Fix flaky e2e in session list", action: "Undo" } as ToastSpec,
+    toastOne: { type: "success", title: "Chat archived", description: "Fix flaky e2e in session list", action: "Undo" } as ToastSpec,
     toastError: { type: "error", title: "Couldn’t reach build-box-02", description: "SSH timed out after 30 seconds.", action: "Retry" } as ToastSpec,
     toastProgress: { title: "Uploading the workspace", description: "45 of 120 files", progress: 37.5 } as ToastSpec,
     toastStack: [
@@ -98,7 +98,7 @@ const normal = {
       { variant: "warning", title: "本周预算已用 80%", description: "预算用完后，新会话会暂停到周一。", action: "提高上限" },
       { variant: "destructive", title: "gpu-runner 已离线", description: "2 个会话已停止。重新连接这台机器即可继续。", action: "重新连接" },
     ],
-    toastOne: { type: "success", title: "会话已归档", description: "修复会话列表中不稳定的 e2e 测试", action: "撤销" } as ToastSpec,
+    toastOne: { type: "success", title: "对话已归档", description: "修复会话列表中不稳定的 e2e 测试", action: "撤销" } as ToastSpec,
     toastError: { type: "error", title: "无法连接 build-box-02", description: "SSH 在 30 秒后超时。", action: "重试" } as ToastSpec,
     toastProgress: { title: "正在上传工作区", description: "已上传 45／120 个文件", progress: 37.5 } as ToastSpec,
     toastStack: [

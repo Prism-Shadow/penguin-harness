@@ -27,7 +27,7 @@ const chartData = [
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
     color: "var(--chart-1)",
   },
 } satisfies ChartConfig
@@ -36,7 +36,7 @@ export default function ChartBarDefault() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Sessions per month</CardTitle>
+        <CardTitle>Chats per month</CardTitle>
         <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent>

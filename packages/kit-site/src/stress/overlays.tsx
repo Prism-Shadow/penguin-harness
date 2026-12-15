@@ -66,12 +66,12 @@ const normal = {
     },
     alert: {
       title: "Remove build-box-02?",
-      description: "Sessions running there stop now. You can add the machine again later.",
+      description: "Chats running there stop now. You can add the machine again later.",
       cancel: "Cancel",
       action: "Remove machine",
     },
     sheet: {
-      title: "Session details",
+      title: "Chat details",
       description: "Fix flaky e2e in session list",
       rows: [
         ["Status", "Waiting for approval"],
@@ -103,12 +103,12 @@ const normal = {
     },
     alert: {
       title: "移除 build-box-02？",
-      description: "在这台机器上运行的会话会立即停止。之后可以重新添加这台机器。",
+      description: "在这台机器上运行的对话会立即停止。之后可以重新添加这台机器。",
       cancel: "取消",
       action: "移除机器",
     },
     sheet: {
-      title: "会话详情",
+      title: "对话详情",
       description: "修复会话列表中不稳定的 e2e 测试",
       rows: [
         ["状态", "等待批准"],
@@ -144,12 +144,12 @@ const worst: Record<"en" | "zh", Copy> = {
     },
     alert: {
       title: `Remove ${LONG_MACHINE}?`,
-      description: `1,234,567 sessions running there stop now, including the ones started by ${EMAIL}. 🚨 Unsaved work in ${PATH} is lost.`,
+      description: `1,234,567 chats running there stop now, including the ones started by ${EMAIL}. 🚨 Unsaved work in ${PATH} is lost.`,
       cancel: "Keep it",
-      action: "Remove machine and stop all 1,234,567 sessions",
+      action: "Remove machine and stop all 1,234,567 chats",
     },
     sheet: {
-      title: "Session details for the refactor of every settings form in packages/web",
+      title: "Chat details for the refactor of every settings form in packages/web",
       description: "",
       rows: [
         ["Status", `Waiting for approval from ${EMAIL}`],
@@ -182,12 +182,12 @@ const worst: Record<"en" | "zh", Copy> = {
     },
     alert: {
       title: `移除 ${LONG_MACHINE}？`,
-      description: `在这台机器上运行的 1,234,567 个会话会立即停止，包括 ${EMAIL} 启动的会话。🚨 ${PATH} 中未保存的改动会丢失。`,
+      description: `在这台机器上运行的 1,234,567 个对话会立即停止，包括 ${EMAIL} 启动的对话。🚨 ${PATH} 中未保存的改动会丢失。`,
       cancel: "保留",
-      action: "移除机器并停止全部 1,234,567 个会话",
+      action: "移除机器并停止全部 1,234,567 个对话",
     },
     sheet: {
-      title: "重构 packages/web 中所有设置表单的会话详情",
+      title: "重构 packages/web 中所有设置表单的对话详情",
       description: "",
       rows: [
         ["状态", `等待 ${EMAIL} 批准`],

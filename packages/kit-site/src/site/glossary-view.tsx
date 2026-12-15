@@ -175,11 +175,11 @@ export function Glossary() {
                         // Inline, so a long note wraps on after the struck words rather than under them.
                         <li key={f.label}>
                           {words.map((w) => (
-                            <del key={w} lang="zh-CN" className="text-muted-foreground me-2 decoration-1 last:me-0">
+                            <del key={w} lang="zh-CN" className="text-muted-foreground me-2 decoration-1 last:me-0 [&:has(+span)]:me-1">
                               {w}
                             </del>
                           ))}
-                          {qualifier ? <span lang={lang === "zh" ? "zh-CN" : "en"}>{qualifier}</span> : null}
+                          {qualifier ? <span lang={lang === "zh" ? "zh-CN" : "en"} className="text-muted-foreground text-xs">{qualifier}</span> : null}
                         </li>
                       )
                     })}

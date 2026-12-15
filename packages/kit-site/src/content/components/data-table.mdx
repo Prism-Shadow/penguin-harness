@@ -32,7 +32,7 @@ pnpm add @tanstack/react-table
 
 ## Prerequisites
 
-The table shows sessions. The data looks like this:
+The table shows chats. The data looks like this:
 
 ```tsx showLineNumbers
 type Session = {
@@ -382,7 +382,7 @@ export const columns = columnHelper.columns([
               Copy session ID
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Open session</DropdownMenuItem>
+            <DropdownMenuItem>Open chat</DropdownMenuItem>
             <DropdownMenuItem>View cost details</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -532,7 +532,7 @@ This will automatically sort the table (asc and desc) when the user toggles on t
 
 ## Filtering
 
-Add a search box that filters sessions by title.
+Add a search box that filters chats by title.
 
 The `columnFilteringFeature` and filtered row model are already part of the features object, so we only need to wire up the filter state and render an input.
 

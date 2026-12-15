@@ -37,7 +37,7 @@ export default function ButtonGroupDemo() {
   return (
     <ButtonGroup>
       <ButtonGroup className="hidden sm:flex">
-        <Button variant="outline" size="icon" aria-label="Back to sessions">
+        <Button variant="outline" size="icon" aria-label="Back to chats">
           <ArrowLeftIcon />
         </Button>
       </ButtonGroup>
@@ -107,7 +107,7 @@ export default function ButtonGroupDemo() {
             <DropdownMenuGroup>
               <DropdownMenuItem variant="destructive">
                 <Trash2Icon />
-                Delete session
+                Delete chat
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

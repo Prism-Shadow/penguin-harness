@@ -26,11 +26,11 @@ export function DrawerSwipeHandle() {
   return (
     <Drawer showSwipeHandle>
       <DrawerTrigger render={<Button variant="secondary" />}>
-        Session details
+        Chat details
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Session details</DrawerTitle>
+          <DrawerTitle>Chat details</DrawerTitle>
           <DrawerDescription>Migrate settings forms to Field</DrawerDescription>
         </DrawerHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">

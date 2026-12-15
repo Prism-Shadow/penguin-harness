@@ -17,7 +17,7 @@ export function CollapsibleBasic() {
           <CollapsibleTrigger
             render={<Button variant="ghost" className="w-full" />}
           >
-            Session details
+            Chat details
             <ChevronDownIcon className="ml-auto group-data-panel-open/button:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col items-start gap-2 p-2.5 pt-0 text-sm">
@@ -25,7 +25,7 @@ export function CollapsibleBasic() {
               Started on build-box-02 with Claude Opus 5.5. 3 files changed,
               +244 −138.
             </div>
-            <Button size="xs">Open session</Button>
+            <Button size="xs">Open chat</Button>
           </CollapsibleContent>
         </Collapsible>
       </CardContent>

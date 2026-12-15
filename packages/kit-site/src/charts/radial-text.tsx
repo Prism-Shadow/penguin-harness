@@ -17,7 +17,7 @@ const chartData = [{ model: "opus", sessions: 275, fill: "var(--color-opus)" }]
 
 const chartConfig = {
   sessions: {
-    label: "Sessions",
+    label: "Chats",
   },
   opus: {
     label: "Opus",
@@ -29,7 +29,7 @@ export default function ChartRadialText() {
   return (
     <Card>
       <CardHeader className="items-center pb-0 text-center">
-        <CardTitle>Opus sessions</CardTitle>
+        <CardTitle>Opus chats</CardTitle>
         <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
@@ -53,7 +53,7 @@ export default function ChartRadialText() {
                           {chartData[0].sessions.toLocaleString()}
                         </tspan>
                         <tspan x={viewBox.cx} y={(viewBox.cy || 0) + 24} className="fill-muted-foreground">
-                          Sessions
+                          Chats
                         </tspan>
                       </text>
                     )

@@ -33,7 +33,7 @@ export default function ChartScatter() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Session length (min) against output tokens</CardTitle>
+        <CardTitle>Chat length (min) against output tokens</CardTitle>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>
@@ -63,7 +63,7 @@ export default function ChartScatter() {
           </ScatterChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="text-muted-foreground text-sm">16 sessions this week</CardFooter>
+      <CardFooter className="text-muted-foreground text-sm">16 chats this week</CardFooter>
     </Card>
   )
 }

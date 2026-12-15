@@ -38,7 +38,7 @@ export function ContextMenuDestructive() {
         <ContextMenuGroup>
           <ContextMenuItem variant="destructive">
             <TrashIcon />
-            Delete session
+            Delete chat
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>

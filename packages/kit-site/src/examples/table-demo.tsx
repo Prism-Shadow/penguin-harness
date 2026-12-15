@@ -26,7 +26,7 @@ export function TableDemo() {
       <TableCaption>Recent chats</TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead>Session</TableHead>
+          <TableHead>Chat</TableHead>
           {/* On a phone the model gives way, so status and cost fit without scrolling. */}
           <TableHead className="hidden sm:table-cell">Model</TableHead>
           <TableHead>Status</TableHead>

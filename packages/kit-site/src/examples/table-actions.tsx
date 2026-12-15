@@ -41,7 +41,7 @@ export function TableActions() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem>Rename</DropdownMenuItem>
-                <DropdownMenuItem>View sessions</DropdownMenuItem>
+                <DropdownMenuItem>View chats</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive">
                   Remove
@@ -65,7 +65,7 @@ export function TableActions() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem>Rename</DropdownMenuItem>
-                <DropdownMenuItem>View sessions</DropdownMenuItem>
+                <DropdownMenuItem>View chats</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive">
                   Remove
@@ -89,7 +89,7 @@ export function TableActions() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem>Rename</DropdownMenuItem>
-                <DropdownMenuItem>View sessions</DropdownMenuItem>
+                <DropdownMenuItem>View chats</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive">
                   Remove

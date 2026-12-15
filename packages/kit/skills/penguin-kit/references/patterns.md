@@ -708,8 +708,8 @@ When part of the product stops working, the rest keeps working. Say what failed,
 | What failed | Where it shows | What still works | Clears when |
 |---|---|---|---|
 | The connection (offline) | A warning banner at the top of the app | Reading everything already loaded; writing messages, which wait | The connection is back; queued messages are sent |
-| A provider | A warning banner over the sessions that use it; their status is Paused | Every session on another provider | The provider answers again |
-| A machine | Its row or card shows the error with Retry; its sessions show Offline | Every other machine | It reconnects |
+| A provider | A warning banner over the chats that use it; their status is Paused | Every chat on another provider | The provider answers again |
+| A machine | Its row or card shows the error with Retry; its chats show Offline | Every other machine | It reconnects |
 | One part of a page | An inline destructive alert in that part, with Retry | The rest of the page | Retry succeeds |
 | Everything (the server is down) | A full-page error with Retry and the time of the next try | Nothing | The server answers |
 
@@ -733,9 +733,9 @@ When part of the product stops working, the rest keeps working. Say what failed,
 |---|---|---|
 | Offline banner | You’re offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
 | Queued message | Sends when you reconnect | 重新连接后发送 |
-| Provider down | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
-| Paused session | Paused | 已暂停 |
-| Part failed | Couldn’t load the sessions on build-box-02. · Retry | 无法加载 build-box-02 上的会话。 · 重试 |
+| Provider down | Anthropic isn’t serving Claude Opus 5.5. Chats that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的对话已暂停。 |
+| Paused chat | Paused | 已暂停 |
+| Part failed | Couldn’t load the chats on build-box-02. · Retry | 无法加载 build-box-02 上的对话。 · 重试 |
 | Next try | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | Back | 2 messages sent | 已发送 2 条消息 |
 
@@ -906,7 +906,7 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-Before asking “Are you sure?”, ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
+Before asking “Are you sure?”, ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every chat of a project) ask the person to type its name.
 
 **Use when**
 
@@ -937,11 +937,11 @@ Before asking “Are you sure?”, ask whether the action can be undone. If it c
 1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don’t ask first. The first match wins: can be undone → toast; can’t, much at once → type to confirm; can’t → alert dialog.
 2. Prefer making an action undoable (archive, a trash kept 30 days) over confirming it.
 3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name, such as Delete “Draft release notes for 0.3”? Its description counts what is lost (“Its 48 messages and 3 checkpoints will be deleted”) and ends with “This can’t be undone.”
-4. Name the confirm button with the verb and the object (“Delete session”), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
+4. Name the confirm button with the verb and the object (“Delete chat”), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
 5. Never open the dialog with focus on the destructive button, so Enter right after opening doesn’t delete. With a name to type, focus the field; otherwise focus the dialog itself (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
 6. Ask the person to type the name only when much is lost at once: a workspace, a project, more than 10 items, or something other people use. Show the name to type in the code face in the label, and enable the destructive button only when it matches.
 7. Don’t ask for the name for a single ordinary item: it teaches people to type without reading.
-8. A bulk action says the count in its title (“Delete `{count}` sessions?”), not only in the description.
+8. A bulk action says the count in its title (“Delete `{count}` chats?”), not only in the description.
 9. After the action, put focus on the next item in the list, or on the list if it is empty.
 10. Never confirm an action twice, and never confirm after the fact (“Deleted. Are you sure?”).
 
@@ -952,10 +952,10 @@ Before asking “Are you sure?”, ask whether the action can be undone. If it c
 | Undoable | Archived “`{name}`” · Undo | 已归档「`{name}`」 · 撤销 |
 | Confirm title | Delete “`{name}`”? | 删除「`{name}`」？ |
 | Confirm description | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
-| Confirm button | Delete session | 删除会话 |
-| Bulk title | Delete `{count}` sessions? | 删除 `{count}` 个会话？ |
+| Confirm button | Delete chat | 删除对话 |
+| Bulk title | Delete `{count}` chats? | 删除 `{count}` 个对话？ |
 | Type to confirm | Type `{name}` to confirm | 输入 `{name}` 以确认 |
-| Project description | Its 4 sessions, their messages and every checkpoint will be deleted. | 其中的 4 个会话、它们的消息和所有检查点都会被删除。 |
+| Project description | Its 4 chats, their messages and every checkpoint will be deleted. | 其中的 4 个对话、它们的消息和所有检查点都会被删除。 |
 
 #### References
 

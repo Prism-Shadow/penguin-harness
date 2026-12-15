@@ -43,7 +43,7 @@ export function CommandManyItems() {
           </CommandItem>
           <CommandItem>
             <HistoryIcon />
-            <span>Resume last session</span>
+            <span>Resume last chat</span>
           </CommandItem>
           <CommandItem>
             <SearchIcon />
@@ -52,15 +52,15 @@ export function CommandManyItems() {
           </CommandItem>
           <CommandItem>
             <GitBranchIcon />
-            <span>Branch session</span>
+            <span>Branch chat</span>
           </CommandItem>
           <CommandItem>
             <ShareIcon />
-            <span>Share session</span>
+            <span>Share chat</span>
           </CommandItem>
           <CommandItem>
             <ArchiveIcon />
-            <span>Archive session</span>
+            <span>Archive chat</span>
           </CommandItem>
         </CommandGroup>
         <CommandSeparator />

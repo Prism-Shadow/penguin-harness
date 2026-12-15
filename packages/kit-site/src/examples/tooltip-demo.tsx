@@ -7,12 +7,12 @@ export function TooltipDemo() {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="outline" size="icon" aria-label="Copy session link" />
+          <Button variant="outline" size="icon" aria-label="Copy chat link" />
         }
       >
         <CopyIcon />
       </TooltipTrigger>
-      <TooltipContent>Copy session link</TooltipContent>
+      <TooltipContent>Copy chat link</TooltipContent>
     </Tooltip>
   )
 }

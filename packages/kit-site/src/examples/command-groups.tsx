@@ -25,7 +25,7 @@ export function CommandWithGroups() {
           </CommandItem>
           <CommandItem>
             <HistoryIcon />
-            <span>Resume last session</span>
+            <span>Resume last chat</span>
           </CommandItem>
           <CommandItem>
             <SearchIcon />

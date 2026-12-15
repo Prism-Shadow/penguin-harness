@@ -14,7 +14,7 @@ export const title = "Sparkline"
 export const description = "A small line beside a number, with no axes"
 
 const metrics = [
-  { label: "Sessions", value: "1,284", change: "+12%", data: [31, 40, 35, 52, 48, 61, 58, 66, 72, 69, 81, 88] },
+  { label: "Chats", value: "1,284", change: "+12%", data: [31, 40, 35, 52, 48, 61, 58, 66, 72, 69, 81, 88] },
   { label: "Tool calls", value: "18.2k", change: "+4%", data: [210, 260, 240, 290, 270, 310, 300, 330, 320, 360, 340, 372] },
   { label: "Approvals", value: "37", change: "−8%", data: [6, 5, 7, 4, 6, 3, 5, 4, 3, 4, 2, 3] },
 ]

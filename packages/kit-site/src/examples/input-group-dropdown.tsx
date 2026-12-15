@@ -59,7 +59,7 @@ export function InputGroupDropdown() {
               <DropdownMenuGroup>
                 <DropdownMenuItem>This Project</DropdownMenuItem>
                 <DropdownMenuItem>All Projects</DropdownMenuItem>
-                <DropdownMenuItem>Archived sessions</DropdownMenuItem>
+                <DropdownMenuItem>Archived chats</DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -22,11 +22,11 @@ export function DropdownMenuDemo() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
-        Session actions
+        Chat actions
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-48" align="start">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Session</DropdownMenuLabel>
+          <DropdownMenuLabel>Chat</DropdownMenuLabel>
           <DropdownMenuItem>
             Rename
             <DropdownMenuShortcut>F2</DropdownMenuShortcut>

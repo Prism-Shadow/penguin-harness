@@ -42,7 +42,7 @@ export default function ChartTooltipIcons() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Running and waiting sessions</CardTitle>
+        <CardTitle>Running and waiting chats</CardTitle>
         <CardDescription>Per day</CardDescription>
       </CardHeader>
       <CardContent>

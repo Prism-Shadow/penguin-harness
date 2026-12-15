@@ -16,11 +16,11 @@ export function DropdownMenuShortcuts() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
-        Session
+        Chat
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Session</DropdownMenuLabel>
+          <DropdownMenuLabel>Chat</DropdownMenuLabel>
           <DropdownMenuItem>
             New chat
             <DropdownMenuShortcut>⌘N</DropdownMenuShortcut>

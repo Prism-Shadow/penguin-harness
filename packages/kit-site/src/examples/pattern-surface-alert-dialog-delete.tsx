@@ -19,7 +19,7 @@ const { history } = sessions.releaseNotes
 export function PatternSurfaceAlertDialogDelete() {
   return (
     <AlertDialog>
-      <AlertDialogTrigger render={<Button variant="outline">Delete session</Button>} />
+      <AlertDialogTrigger render={<Button variant="outline">Delete chat</Button>} />
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “Draft release notes for 0.3”?</AlertDialogTitle>

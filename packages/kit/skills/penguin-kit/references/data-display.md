@@ -260,7 +260,7 @@ Sortable, filterable tables built with TanStack Table.
 
 ### Prerequisites
 
-The table shows sessions. The data looks like this:
+The table shows chats. The data looks like this:
 
 ```tsx
 type Session = {

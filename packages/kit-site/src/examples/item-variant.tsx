@@ -22,7 +22,7 @@ export function ItemVariant() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>{machines.buildBox.name}</ItemTitle>
-          <ItemDescription>{`${machines.buildBox.sessions} sessions running`}</ItemDescription>
+          <ItemDescription>{`${machines.buildBox.sessions} chats running`}</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="outline">
@@ -31,7 +31,7 @@ export function ItemVariant() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>This machine</ItemTitle>
-          <ItemDescription>{`${onThisMac("running")} session running, ${onThisMac("waiting")} waiting`}</ItemDescription>
+          <ItemDescription>{`${onThisMac("running")} chat running, ${onThisMac("waiting")} waiting`}</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="muted">
