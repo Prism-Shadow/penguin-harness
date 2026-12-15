@@ -561,7 +561,7 @@ export function HarnessNote({
   className,
 }: {
   icon?: ReactNode;
-  /** A value of its own at the line's trailing edge (a budget); under the facts when they fill the line. */
+  /** A value of its own after the facts (a budget): the last fact, kept whole, flowing with them. */
   trailing?: ReactNode;
   label: string;
   labelHidden?: boolean;
@@ -589,9 +589,7 @@ export function HarnessNote({
       <MarkerContent
         className={cn(
           "flex min-w-0 flex-1 flex-wrap items-center",
-          // A narrow line with a trailing value keeps its facts a step closer, so the second
-          // line (when, then the value) fits a phone's width whole.
-          said.length > 0 ? (hasTrailing ? "gap-x-2 md:gap-x-3" : "gap-x-3") : "gap-x-1.5",
+          said.length > 0 ? "gap-x-3" : "gap-x-1.5",
         )}
       >
         <span className={labelHidden ? "sr-only" : "shrink-0"}>{label}</span>
@@ -612,12 +610,6 @@ export function HarnessNote({
         {code !== undefined && <code className="font-mono text-xs text-foreground">{code}</code>}
         {said.map((fact, i) => (
           <Fragment key={`fact-${i}`}>
-            {/* With a trailing value, a narrow line breaks before the last fact: two tidy lines
-                (who and what / when and the value), both starting at the subject, instead of
-                the last fact wrapping alone and the value pushed to the far edge of a third. */}
-            {hasTrailing && said.length > 1 && i === said.length - 1 && (
-              <span aria-hidden="true" className="basis-full md:hidden" />
-            )}
             <span className="whitespace-nowrap">{fact}</span>
           </Fragment>
         ))}
@@ -629,8 +621,9 @@ export function HarnessNote({
           ) : null,
         )}
         {hasTrailing && (
-          // At the line's end on a wide line; on a narrow one it follows the last fact.
-          <span className="shrink-0 whitespace-nowrap tabular-nums md:ms-auto md:ps-2">
+          // The last fact, never pushed to the far edge: one left-aligned flow at every width,
+          // wrapping as text from the subject's column.
+          <span className="shrink-0 whitespace-nowrap tabular-nums">
             {trailing}
           </span>
         )}

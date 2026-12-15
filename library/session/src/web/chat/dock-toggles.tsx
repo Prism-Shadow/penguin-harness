@@ -1,6 +1,7 @@
 /**
- * Top-right dock switcher of the chat toolbar (Codex-style): exactly two icon toggles — pull
- * open the bottom dock, pull open the right dock — drawn as kit `Toggle`s
+ * Top-right dock switcher of the chat toolbar (Codex-style): two icon toggles — pull
+ * open the bottom dock, pull open the right dock — drawn as kit `Toggle`s (one, for the merged
+ * bottom surface, below the 1024px breakpoint)
  * and bound here to the dock store. Opening a dock that has no tabs yet lands on its start page
  * (what can open there); everything element-specific — the tab strips, each dock's "+" menu, the
  * start pages — lives on the dock surfaces themselves (features/dock).
@@ -22,11 +23,14 @@ import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
 import {
   dockVersion,
   isDockVisible,
+  isNarrow,
   isTabShown,
+  mergedDockOpen,
   openPanel,
   panelDock,
   subscribeDock,
   toggleDock,
+  toggleMergedView,
   type DockPosition,
   panelLabel,
 } from "../dock";
@@ -99,6 +103,24 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
 
   const bottomTitle = useShortcutTitle(S.dock.bottomDock, "dock.toggleBottom");
   const rightTitle = useShortcutTitle(S.dock.rightDock, "dock.toggleRight");
+
+  // Below the breakpoint both docks are one bottom surface: one toggle for it, pressed while
+  // that surface is up, carrying the dot wherever the agents tab lives.
+  if (isNarrow()) {
+    return (
+      <div data-testid="panels-toolbar" className="flex shrink-0 items-center gap-1">
+        <PanelToggle
+          testId="dock-toggle-bottom"
+          label={S.dock.bottomDock}
+          tooltip={bottomTitle}
+          icon={PanelBottomIcon}
+          active={mergedDockOpen()}
+          pending={agentsPending}
+          onToggle={toggleMergedView}
+        />
+      </div>
+    );
+  }
 
   // Hiding a dock keeps every body mounted (dock-panel.tsx renders it at zero size), so a tab
   // holding unsaved work has nothing to lose and nothing to ask.

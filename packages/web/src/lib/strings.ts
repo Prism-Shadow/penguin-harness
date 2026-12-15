@@ -154,8 +154,8 @@ export const zh = {
       "本服务端没有可推送的安装镜像。打包安装或 tarball 安装自带镜像，源码检出会在每次安装时自行构建；本服务端两者都不是。",
     /** A source checkout builds the image it installs; the build's own last lines follow this sentence. */
     checkoutImageFailed: "本服务端从源码检出运行，未能构建要装到机器上的安装镜像。构建输出：",
-    /** The tag on this server's own row. */
-    localTitle: "本服务端",
+    /** The tag on this server's own row, shown only while the row wears a custom alias (DC: 本机). */
+    localTitle: "本机",
     noneInUse: "还没有在用的机器",
     sshHint: "用「添加机器」从 ssh 配置里选一台，或手动填写一台新的。",
     /** The ssh host form — the add dialog's manual tab, and configuring a host this app wrote. */
@@ -675,7 +675,7 @@ export const zh = {
     terminalImpact: "所选会话中正在运行的终端命令会停止。",
     browserImpact: "所选会话中的浏览器标签页将被关闭。",
     unavailableMachine: "不可用",
-    here: "本机服务端",
+    here: "本机",
 
     /** The dock header's "+" menu: panels and shells this dock can take a tab for. */
     addTab: "添加面板",
@@ -789,6 +789,9 @@ export const zh = {
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "个人",
     groupServer: "服务端",
+    /** A plugin page's two parts, named by whom they apply to (not the rail's group names). */
+    pluginPartPersonal: "只对你",
+    pluginPartServer: "对本服务端的所有用户",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "插件",
     /** Personal pages of the settings dialog. */
@@ -2248,7 +2251,7 @@ export const zh = {
     /** The list's call to action while the Project has no agent beyond the built-in default. */
     firstAgentTitle: "还没有自己的 Agent",
     firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
-    sessionCount: (n: number): string => `${n} 个会话`,
+    sessionCount: (n: number): string => `${n} 个对话`,
     toolCount: (n: number): string => `${n} 个工具`,
     vaultKeyCount: (n: number): string => `${n} 个密钥`,
     scheduleCount: (n: number): string => `${n} 个定时任务`,
@@ -3469,7 +3472,7 @@ export const zh = {
     sessionSearch: "搜索标题或 id…",
     sessionNoMatch: "无匹配的对话",
     sessionEmpty: "该 Agent 暂无对话",
-    /** The picker's value when the bound id names no chat of this Agent any more (shown with the id's last 6 characters). */
+    /** The picker's value when the bound id names no chat of this Agent any more (shown with its id, see sessionIdTag). */
     sessionMissing: "已不存在的对话",
     workspace: "工作区",
     model: "模型",
@@ -3644,7 +3647,7 @@ export const zh = {
       toAgents: "继续选择 Agent",
       ready: "服务端已准备好",
       /** Where the plugin installs, under its name, when no machine is selected. */
-      thisServer: "这台服务器",
+      thisServer: "本机",
       /** The primary button of a plugin the server already carries. */
       enableNow: "启用",
       installDetails: "对服务端的影响",
@@ -3654,9 +3657,9 @@ export const zh = {
       chooseAfterInstall: "插件已经装好。选一个 Agent 来使用它；添加之前，没有 Agent 会用到它。",
       chooseLater: "以后再选",
       addAnother: "添加给其他 Agent",
-      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些 Agent 可以使用它。",
-      preparePackage: "这台服务器上的所有项目共用一份插件。安装后即可查看它提供的功能。",
-      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给 Agent。",
+      prepareForAgents: "本服务端上的所有项目共用一份插件。安装后，选择哪些 Agent 可以使用它。",
+      preparePackage: "本服务端上的所有项目共用一份插件。安装后即可查看它提供的功能。",
+      prepareService: "本服务端上的所有项目共用一份插件。这项服务无需添加给 Agent。",
       projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给 Agent。",
       projectReady: "当前项目已启用这款插件的服务。",
       projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
@@ -3666,7 +3669,7 @@ export const zh = {
       serverDone: (name: string) => `${name} 已在服务端，所有 Project 共用。`,
       askTitle: "需要管理员来安装",
       askBody:
-        "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择 Agent。",
+        "这款插件还没有装到本服务端，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择 Agent。",
       askAdmin: "请管理员安装",
       askedTitle: "已经告诉管理员",
       asked: "管理员装好之后，回到这里选择要使用它的 Agent。",
@@ -3693,7 +3696,7 @@ export const zh = {
       /** The sheet once everything it started is complete. */
       doneTitle: (name: string) => `${name} 可以用了`,
       doneAgents: (agents: string) => `已添加给 ${agents}。`,
-      doneService: "它已经装到这台服务器，当前项目现在就能使用。",
+      doneService: "它已经装到本服务端，当前项目现在就能使用。",
       /** The sheet when the server install failed. */
       failedTitle: (name: string) => `没能装上 ${name}`,
       failedHelp:
@@ -3892,7 +3895,7 @@ export const zh = {
       awaiting: "待启用",
       restart: "待重启",
       failed: "加载失败",
-      "not-here": "不在本机",
+      "not-here": "未同步",
       incompatible: "不兼容",
       stopped: "已停用",
       available: "可安装",
@@ -3907,7 +3910,9 @@ export const zh = {
       restart: "已安装，重启服务器后载入",
       failed: (reason: string) => `加载失败：${reason}`,
       elsewhere: (machines: string) => `只在 ${machines} 上运行，本机不运行`,
-      unsynced: "已安装，尚未同步到该机器",
+      /** A machine's section: listed for that machine, not reported running there yet (null: unnamed). */
+      unsynced: (machine: string | null) =>
+        machine === null ? "已安装，尚未同步到该机器" : `${machine} 上还没有它`,
       awaiting: "等待管理员启用它的服务端模块",
       stopped: "管理员已停用它的服务端模块",
       /** Appended to a library status counted with Agents on a machine out of reach. */
@@ -4126,7 +4131,7 @@ export const zh = {
     uninstalledToast: (plugin: string, agent: string): string => `已从 ${agent} 卸载 ${plugin}`,
     /** The manage-installs dialog's first row: a new Agent for this plugin, made through the Create agent dialog. */
     blankAgent: "新建空白 Agent",
-    blankAgentCreate: "新建并安装",
+    blankAgentCreate: "新建",
     /** The row button's hint: it opens a dialog rather than creating at once. */
     blankAgentHint: "打开「创建 Agent」对话框，已勾选此插件",
     /** Names the new Agent alone: its default name is the plugin's title, which the list's title already shows. */
@@ -6100,14 +6105,14 @@ export const zh = {
     zoomIn: "放大",
     zoomOut: "缩小",
     zoomFit: "适应窗口",
-    mainSessionNote: "主会话请在对话区查看",
+    mainSessionNote: "主对话请在对话区查看",
     empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",
     nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
-    openAsSession: "跳转到该会话",
+    openAsSession: "打开为完整对话",
     /** The child's session record no longer exists and could not be revived. */
-    subagentGone: "该子会话已不存在，无法恢复",
+    subagentGone: "该子 Agent 的对话已不存在，无法恢复",
   },
 
   files: {
@@ -6895,7 +6900,7 @@ export const zh = {
       blockReasonHint: "一句话说明卡在哪里",
       blockByHint: "等哪张工单或哪位主体",
       sessions: "关联工单会话",
-      sessionsCount: (n: number): string => `${n} 个会话`,
+      sessionsCount: (n: number): string => `${n} 个对话`,
       progress: "进度",
       progressEmpty: "还没有进度记录",
       addProgress: "追加进度",
@@ -6928,6 +6933,8 @@ export const zh = {
       showAll: "显示全部工单",
       searchNoMatch: "没有匹配的工单",
       dropHere: "拖到这里",
+      /** The board's sideways scroller, a tab stop while it overflows. */
+      boardLabel: "工单看板",
       overdue: "已逾期",
       summary: "基本信息",
       history: "操作历史",
@@ -6944,6 +6951,11 @@ export const zh = {
         session_attached: "挂接会话",
         edited: "编辑",
       } as Record<string, string>,
+      /** A move or an assignment whose entry names no column or owner: the verb without an object. */
+      historyActionsBare: {
+        moved: "移动了状态",
+        assigned: "修改了负责人",
+      },
       slug: "id 短名",
       slugHint: "小写英文单词用连字符连接，如 marketplace-site；不能有数字，留空则由标题生成",
       slugInvalid: "只能用小写英文单词，以连字符连接，不能有数字",

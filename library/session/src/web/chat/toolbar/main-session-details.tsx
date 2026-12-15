@@ -149,7 +149,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
       >
         {/* Wide: the chip row. When there's no cost (the Model has no pricing configured) the
             cost chip is left out rather than showing a "—" that reads as zero or broken. */}
-        <span className="hidden items-center gap-3 whitespace-nowrap px-0.5 text-xs @xl/session-toolbar:flex">
+        <span className="hidden items-center gap-3 whitespace-nowrap px-0.5 text-xs @lg/session-toolbar:flex">
           <StatChip
             icon={DatabaseIcon}
             value={hs.tokensText}
@@ -176,7 +176,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
         </span>
         {/* Narrow: the info icon alone (the chips would crowd the title out). */}
         <Tooltip>
-          <TooltipTrigger render={<span className="flex @xl/session-toolbar:hidden" />}>
+          <TooltipTrigger render={<span className="flex @lg/session-toolbar:hidden" />}>
             <InfoIcon aria-hidden />
           </TooltipTrigger>
           <TooltipContent>{S.chat.infoPanel}</TooltipContent>

@@ -16,7 +16,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  * The sidebar's one fold control is the kit's `SidebarTrigger`: in the window's title band, else
  * at the top of the column (and of the rail). The app's keymap owns its shortcut.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Location } from "react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
@@ -81,6 +81,33 @@ const SIDEBAR_MAX_WIDTH = 480;
  */
 function pinnedSidebarOnScreen(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+}
+
+/** The expanded column's width in px: the dragged width, else the app's own (20rem). */
+function expandedSidebarPx(dragged: number | null): number {
+  if (dragged !== null) return Math.max(SIDEBAR_MIN_WIDTH, dragged);
+  const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return 20 * (Number.isFinite(root) && root > 0 ? root : 16);
+}
+
+/**
+ * Whether the open right dock would crowd the chat beside the expanded column, re-read on every
+ * dock change and window resize. A boolean snapshot, so the shell re-renders only when it flips.
+ */
+function useDockCrowdsChat(dragged: number | null): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const off = dock.subscribeDock(onChange);
+      window.addEventListener("resize", onChange);
+      return () => {
+        off();
+        window.removeEventListener("resize", onChange);
+      };
+    },
+    () =>
+      pinnedSidebarOnScreen() &&
+      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged)),
+  );
 }
 
 interface LayoutProps {
@@ -153,6 +180,23 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
+  // Decision DD: while a right dock would leave the chat under its reading width beside the
+  // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
+  // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
+  // persisted, so the stored preference stays the reader's own.
+  const dockCrowds = useDockCrowdsChat(sidebarWidth.width);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!dockCrowds) setHeld(false);
+  }, [dockCrowds]);
+  const stepped = dockCrowds && !collapsed && !held;
+  const shownCollapsed = collapsed || stepped;
+  // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
+  // the column open until the dock closes); otherwise it flips the stored preference.
+  const toggleShown = () => {
+    if (stepped) setHeld(true);
+    else toggleCollapsed();
+  };
   // The commands whose surface is this layout. Each declines (returns false, so the browser's
   // own key runs) when its effect could not be seen: the pinned sidebar exists only from the
   // `md` breakpoint up (below it the drawer's own sidebar answers while open), and a contributed
@@ -169,35 +213,35 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       onCommand("sidebar.toggle", () => {
         if (!pinnedSidebarOnScreen()) return false;
         setOpenSearchOnExpand(false);
-        toggleCollapsed();
+        toggleShown();
       }),
       onCommand("chat.new", () => {
         if (!inDefaultMode) return false;
         newChat();
       }),
       onCommand("sessions.search", () => {
-        if (!inDefaultMode || !pinnedSidebarOnScreen() || !collapsed) return false;
+        if (!inDefaultMode || !pinnedSidebarOnScreen() || !shownCollapsed) return false;
         setOpenSearchOnExpand(true);
-        toggleCollapsed();
+        toggleShown();
       }),
     ];
     return () => {
       for (const off of offs) off();
     };
-  }, [collapsed, inDefaultMode, newChat]);
+  }, [collapsed, shownCollapsed, stepped, inDefaultMode, newChat]);
 
   const foldSidebar = () => {
     setOpenSearchOnExpand(false);
-    toggleCollapsed();
+    toggleShown();
   };
   // In the desktop window the band's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
   const menuName = column.listName;
   return (
     <SidebarProvider
-      open={!collapsed}
+      open={!shownCollapsed}
       onOpenChange={(open) => {
-        if (open === collapsed) foldSidebar();
+        if (open === shownCollapsed) foldSidebar();
       }}
       // The app's keymap owns the toggle (`sidebar.toggle`), rebindable like every command.
       keyboardShortcut={false}
@@ -237,14 +281,14 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           {!fullScreen && (
             <KitSidebar collapsible="icon">
               <SidebarColumn
-                collapsed={collapsed}
+                collapsed={shownCollapsed}
                 band={band}
                 onFold={foldSidebar}
                 initialSearchOpen={openSearchOnExpand}
               />
               {/* The rail has no edge to drag. A double click drops the kept width, so the
                   column follows the app's own again. */}
-              {!collapsed && (
+              {!shownCollapsed && (
                 <SidebarResizeHandle
                   min={SIDEBAR_MIN_WIDTH}
                   max={SIDEBAR_MAX_WIDTH}

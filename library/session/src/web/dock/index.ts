@@ -63,6 +63,10 @@ export { isNarrow } from "./dock-state";
 
 export { toggleDock } from "./dock-state";
 
+export { mergedDockOpen, toggleMergedView } from "./dock-state";
+
+export { rightDockCrowdsChat } from "./use-panel-width";
+
 export type { DockPosition } from "./dock-state";
 
 export { setCloseGuard } from "@prismshadow/penguin-web/internal";

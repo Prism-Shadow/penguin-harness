@@ -433,7 +433,10 @@ export function modelAtOrigin(model: StreamModel, origin: readonly string[]): St
 // carry no description (the root never does) and simply center their single line instead.
 // Every length here is a CSS pixel at the default 16px root: the view sets them in rem, so the
 // box keeps fitting its two lines at every text size.
-export const NODE_W = 200;
+// Wide enough for a task title such as 'Evaluate CASE-004-citations on v15' whole in two lines beside
+// its avatar, status and time: siblings of one Agent are titled by their task
+// (agent-topology-view.tsx).
+export const NODE_W = 264;
 export const NODE_H = 46;
 export const GAP_X = 32;
 export const GAP_Y = 10;

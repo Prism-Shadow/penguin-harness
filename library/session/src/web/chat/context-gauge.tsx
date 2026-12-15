@@ -96,6 +96,8 @@ import {
   FieldError,
   FieldLabel,
   Input,
+  Segmented,
+  SegmentedItem,
   Spinner,
   Toggle,
   Tooltip,
@@ -150,7 +152,7 @@ type RankingView = "tools" | "files";
  */
 let lastRankingView: RankingView = "tools";
 
-/** The switch's two buttons. The labels are thunks: `S` is a live binding swapped on locale change. */
+/** The switch's two segments. The labels are thunks: `S` is a live binding swapped on locale change. */
 const RANKING_VIEWS: readonly { view: RankingView; label: () => string }[] = [
   { view: "tools", label: () => S.chat.contextRankTools },
   { view: "files", label: () => S.chat.contextRankFiles },
@@ -533,9 +535,9 @@ function ContextPanel({
           {composition.tools.length > 0 && (
             <>
               {/* The heading names the ranking on show and its tooltip says what it is ordered
-                  by; the two text buttons beside it swap both. A context with tool traffic but no
+                  by; the segmented switch beside it swaps both. A context with tool traffic but no
                   file traffic keeps the switch, so the Files view can say so itself. */}
-              <div className="mt-2 flex items-center justify-between gap-2 border-t pt-1.5">
+              <div className="mt-2 flex items-center justify-start gap-2 border-t pt-1.5">
                 <Hint
                   text={
                     ranking === "tools" ? S.chat.contextTopToolsHint : S.chat.contextTopFilesHint
@@ -545,24 +547,21 @@ function ContextPanel({
                     {ranking === "tools" ? S.chat.contextTopTools : S.chat.contextTopFiles}
                   </p>
                 </Hint>
-                <div
-                  role="group"
+                {/* A switch, not column heads: it sits right after the title, clear of the
+                    figure columns, and the chosen view is a filled segment however it was reached. */}
+                <Segmented
+                  size="sm"
                   aria-label={S.chat.contextRankLabel}
-                  className="flex shrink-0 items-center gap-1"
+                  value={ranking}
+                  onValueChange={(next) => pickRanking(next as RankingView)}
+                  className="shrink-0"
                 >
                   {RANKING_VIEWS.map(({ view, label }) => (
-                    <Button
-                      key={view}
-                      variant="ghost"
-                      size="xs"
-                      aria-pressed={ranking === view}
-                      onClick={() => pickRanking(view)}
-                      className="h-5 px-1 text-muted-foreground aria-pressed:font-medium aria-pressed:text-foreground"
-                    >
+                    <SegmentedItem key={view} value={view}>
                       {label()}
-                    </Button>
+                    </SegmentedItem>
                   ))}
-                </div>
+                </Segmented>
               </div>
               {/* The rankings share the parts' rows, without a swatch (they have no segment)
                   and without a pin: hovering one only lights its own row. */}
@@ -592,7 +591,7 @@ function ContextPanel({
                         onMouseEnter={() => setHovered(row.key)}
                         onMouseLeave={() => setHovered(null)}
                         className={cn(
-                          "flex items-center gap-2 rounded-sm px-1.5 py-1 tabular-nums transition-colors",
+                          "-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 tabular-nums transition-colors",
                           hovered === row.key && "bg-accent text-accent-foreground",
                         )}
                       >

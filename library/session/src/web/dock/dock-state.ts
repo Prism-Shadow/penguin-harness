@@ -789,6 +789,26 @@ export function toggleDock(position: DockPosition): void {
   commit();
 }
 
+/**
+ * Below the breakpoint the two docks are one bottom surface, so the header has one toggle for
+ * it: on screen while either dock is open. Pressing it when open puts both away (as the merged
+ * view's ×); when closed it opens the bottom dock, the surface the merged view inherits.
+ */
+export function mergedDockOpen(): boolean {
+  return layout.right.open || layout.bottom.open;
+}
+
+export function toggleMergedView(): void {
+  if (mergedDockOpen()) {
+    layout.right.open = false;
+    layout.bottom.open = false;
+  } else {
+    layout.bottom.open = true;
+    layout.focus = "bottom";
+  }
+  commit();
+}
+
 /** The merged view's ×: both docks away (wide views pass their own position instead). */
 export function hideView(view: DockView): void {
   if (view.merged) {

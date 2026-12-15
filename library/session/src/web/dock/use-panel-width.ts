@@ -29,8 +29,14 @@ import {
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 
+import { docksOnScreen, fullscreenDock, isDockVisible, isNarrow } from "./dock-state";
+
 const MIN_WIDTH = 320;
-export const MIN_CONVERSATION_WIDTH = 320;
+/**
+ * The chat's reading width beside a right dock (px): its title keeps its stats, a context
+ * alert keeps its actions on one row. A dock never opens or drags narrower than that leaves.
+ */
+export const MIN_CONVERSATION_WIDTH = 480;
 const WIDTH_STORAGE_KEY = "penguin.panelWidth";
 
 /** Width cap: at most half the window (keeping the chat column usable), plus a hard 720px readability ceiling. */
@@ -47,6 +53,18 @@ export const RESIZE_HANDLE_PX = 6;
 /** Keep the conversation usable when the navigation column takes a larger share of the window. */
 export function dockWidthFor(preferred: number, hostWidth: number): number {
   return Math.max(0, Math.min(preferred, hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX));
+}
+
+/**
+ * Whether the right dock, open on a wide layout, would leave the chat under its reading width
+ * in a host this wide (the window less the expanded navigation column): the dock's own minimum
+ * and the chat's do not both fit. The app shell answers by stepping its sidebar to the rail
+ * while this holds, and bringing it back when the dock closes.
+ */
+export function rightDockCrowdsChat(hostWidth: number): boolean {
+  if (!docksOnScreen() || isNarrow() || !isDockVisible("right")) return false;
+  if (fullscreenDock() === "right") return false;
+  return hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX < MIN_WIDTH;
 }
 
 /**

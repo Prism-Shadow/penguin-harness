@@ -3080,13 +3080,17 @@ export function ChatInput({
               />
             </PromptInputBody>
             {listsBelow && commandLists}
-            {/* One row at every width: every control is drawn whole, the model pill truncates
-                first, then the kit shows the selects as icons, and the context meter is the
+            {/* One row at every width: the permission chip's name truncates first, then the
+                model pill, then the kit shows the selects as icons, and the context meter is the
                 first to leave a composer too narrow for all of them. */}
             <PromptInputFooter>
               {/* While a dictation runs, its strip (cancel, time, level) stands in for the tools
                   and the hint; the right group keeps every control, so Send stays where it was. */}
-              <PromptInputTools className="flex-none overflow-x-visible">
+              {/* The tools give way before the model group (a shrink weight so large the model
+                  group loses not even a fraction of a pixel while they can still give): the
+                  permission chip's name truncates first, down to its icon square. The floor is
+                  the three squares and their gaps, so the tools never run under the model. */}
+              <PromptInputTools className="min-w-28 flex-[0_1000000_auto] overflow-x-visible">
                 {dictation.strip ?? (
                   <>
                     {/* "+" extension menu, leading the row: input add-ons (image upload, file

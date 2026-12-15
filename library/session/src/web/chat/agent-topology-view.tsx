@@ -62,6 +62,22 @@ const CANVAS_KEY_PAN = 48;
 /** Pointer movement (px) that turns a press into a canvas pan rather than a node click. */
 const PAN_SLOP_PX = 4;
 
+/**
+ * A task title with its hyphenated tokens ('CASE-001-hooks') kept on one line: the token is what
+ * tells siblings apart, so the line breaks at the spaces around it rather than at its hyphens.
+ */
+function keepHyphenatedWhole(text: string): ReactNode {
+  return text.split(/(\s+)/).map((part, i) =>
+    /\S-\S/.test(part) ? (
+      <span key={i} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function AgentTopologyView({
   nodes,
   selectedId,
@@ -85,6 +101,16 @@ export function AgentTopologyView({
   notice?: ReactNode;
 }) {
   const layout = useMemo(() => layoutTopology(nodes), [nodes]);
+  /** Labels two or more children share: those nodes are titled by their task instead. */
+  const sharedLabels = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const node of nodes) {
+      if (node.depth === 0) continue;
+      const label = labelFor(node);
+      seen.set(label, (seen.get(label) ?? 0) + 1);
+    }
+    return new Set([...seen].filter(([, count]) => count > 1).map(([label]) => label));
+  }, [nodes, labelFor]);
   const drawing = useMemo<CanvasSize>(
     () => ({ width: layout.width, height: layout.height }),
     [layout.width, layout.height],
@@ -397,6 +423,24 @@ export function AgentTopologyView({
             </svg>
             {layout.nodes.map(({ node, x, y }) => {
               const label = labelFor(node);
+              // Siblings spawned from one Agent share its name, so the name tells them apart not
+              // at all: such a node is titled by its task, and the name moves to the tooltip.
+              const byTask = node.description !== null && sharedLabels.has(label);
+              const title = byTask ? node.description! : label;
+              // Elapsed: ticking from first appearance while running, frozen at the settled span
+              // when done; omitted when the stamps are unknown (always for the root). Decorative —
+              // the aria-label pins the accessible name.
+              const elapsed = (node.running
+                ? node.startedMs !== undefined
+                : node.elapsedMs !== undefined) && (
+                <span className="shrink-0 text-xs leading-tight tabular-nums text-muted-foreground">
+                  {node.running ? (
+                    <ElapsedTime startTime={node.startedMs} />
+                  ) : (
+                    <ElapsedTime startTime={0} endTime={node.elapsedMs ?? 0} />
+                  )}
+                </span>
+              );
               const selected = node.sessionId === selectedId;
               const stateLabel = node.running
                 ? S.subagentPanel.nodeRunning
@@ -428,7 +472,9 @@ export function AgentTopologyView({
                             aria-label={
                               node.depth === 0
                                 ? `${label} · ${stateLabel}`
-                                : `${label} · ${stateLabel} · ${node.sessionId}`
+                                : byTask
+                                  ? `${title} · ${label} · ${stateLabel} · ${node.sessionId}`
+                                  : `${label} · ${stateLabel} · ${node.sessionId}`
                             }
                             aria-pressed={selected}
                             onClick={() => onSelect(node)}
@@ -437,45 +483,57 @@ export function AgentTopologyView({
                       />
                     }
                   >
-                    <span className="flex w-full min-w-0 items-center gap-1.5">
-                      <AgentAvatar
-                        id={node.agentId ?? node.sessionId}
-                        size={18}
-                        src={avatarFor(node)}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
-                      {/* Elapsed: ticking from first appearance while running, frozen at the settled
-                        span when done; omitted when the stamps are unknown (always for the root).
-                        Decorative next to the label — the aria-label pins the accessible name. */}
-                      {(node.running
-                        ? node.startedMs !== undefined
-                        : node.elapsedMs !== undefined) && (
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                          {node.running ? (
-                            <ElapsedTime startTime={node.startedMs} />
-                          ) : (
-                            <ElapsedTime startTime={0} endTime={node.elapsedMs ?? 0} />
-                          )}
+                    {byTask ? (
+                      // Titled by its task: the title takes two lines beside the avatar, and the
+                      // status sits over the time in a column of their own at the end.
+                      <span className="flex w-full min-w-0 items-center gap-1.5">
+                        <AgentAvatar
+                          id={node.agentId ?? node.sessionId}
+                          size={18}
+                          src={avatarFor(node)}
+                        />
+                        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-medium wrap-break-word">
+                          {keepHyphenatedWhole(title)}
                         </span>
-                      )}
-                      {/* Status is already part of the button's accessible name: keep the glyph decorative. */}
-                      <StatusIcon
-                        status={node.running ? "running" : "success"}
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                      />
-                    </span>
-                    {/* Second line: what this child was spawned to do. It sits a rung below the
-                      name (small under body), so the node reads as who first and what second — CJK
-                      text on the name's own rung looks larger than a Latin name above it. Indented to
-                      the label's own left edge (avatar width + gap) and truncated to one line — the
-                      model writes a free-form sentence into a fixed-size box, and the full text is in
-                      the tooltip. Nodes without one (the root, a standalone child, an omitted
-                      description) drop the line and the single row centers itself in the box instead. */}
-                    {node.description !== null && (
-                      <span className="w-full truncate pl-[24px] text-xs leading-tight text-muted-foreground">
-                        {node.description}
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          <StatusIcon
+                            status={node.running ? "running" : "success"}
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0"
+                          />
+                          {elapsed}
+                        </span>
                       </span>
+                    ) : (
+                      <>
+                        <span className="flex w-full min-w-0 items-center gap-1.5">
+                          <AgentAvatar
+                            id={node.agentId ?? node.sessionId}
+                            size={18}
+                            src={avatarFor(node)}
+                          />
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
+                          {elapsed}
+                          {/* Status is already part of the button's accessible name: keep the glyph decorative. */}
+                          <StatusIcon
+                            status={node.running ? "running" : "success"}
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0"
+                          />
+                        </span>
+                        {/* Second line: what this child was spawned to do. It sits a rung below the
+                          name (small under body), so the node reads as who first and what second — CJK
+                          text on the name's own rung looks larger than a Latin name above it. Indented to
+                          the label's own left edge (avatar width + gap) and truncated to one line — the
+                          model writes a free-form sentence into a fixed-size box, and the full text is in
+                          the tooltip. Nodes without one (the root, a standalone child, an omitted
+                          description) drop the line and the single row centers itself in the box instead. */}
+                        {node.description !== null && (
+                          <span className="w-full truncate pl-[24px] text-xs leading-tight text-muted-foreground">
+                            {node.description}
+                          </span>
+                        )}
+                      </>
                     )}
                   </TooltipTrigger>
                   <TooltipContent className="whitespace-pre-line">

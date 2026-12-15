@@ -94,6 +94,7 @@ export {
   ownTerminals,
   panelLabel,
   readLauncherHidden,
+  rightDockCrowdsChat,
   selectTerminal,
   setCloseGuard,
   shownTerminalId,

@@ -123,7 +123,9 @@ test("Host breakpoints override the Kit's default width", async ({ page }) => {
   await expect
     .poll(() =>
       trigger.evaluate((el) => {
-        const host = el.parentElement.getBoundingClientRect();
+        // The field, not the trigger's parent: a responsive Field wraps its control (and any
+        // control beside it) in a row of their own, as wide as what it holds.
+        const host = el.closest('[data-slot="field"]').getBoundingClientRect();
         const width = el.getBoundingClientRect().width;
         return width > 190 && width < host.width - 30;
       }),
@@ -140,10 +142,17 @@ test("Collapsing the sidebar releases space for the conversation", async ({ page
   const expanded = await drawer.evaluate((node) => node.offsetWidth);
   expect(expanded).toBeGreaterThan(200);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  const rail = await page
-    .locator("html")
-    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize) * 3);
-  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", rail + "px");
+  // The rail is 12 spacing units (its button between the group's padding), so it follows the
+  // theme pack's spacing unit rather than the root font size.
+  const rail = await page.locator("html").evaluate((el) => {
+    const probe = document.createElement("div");
+    probe.style.width = "calc(var(--spacing) * 12)";
+    el.querySelector("body").append(probe);
+    const width = getComputedStyle(probe).width;
+    probe.remove();
+    return width;
+  });
+  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", rail);
   await page.getByRole("button", { name: "Expand sidebar" }).click();
   for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", expanded + "px");
 });

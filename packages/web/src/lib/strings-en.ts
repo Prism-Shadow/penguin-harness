@@ -136,7 +136,8 @@ export const en: Strings = {
       "This server has no install image to push. A packaged or tarball install carries one, and a source checkout builds one for each install; this server is neither.",
     checkoutImageFailed:
       "This server runs from a source checkout and could not build the install image it puts on machines. The build said:",
-    localTitle: "This server",
+    /** The tag on this server's own row, shown only while the row wears a custom alias (DC: This machine). */
+    localTitle: "This machine",
     noneInUse: "No machine in use yet",
     sshHint: "Add machine picks one from the ssh config, or fills in a new one.",
     host: {
@@ -591,7 +592,7 @@ export const en: Strings = {
     terminalImpact: "Running commands in the selected Sessions will stop.",
     browserImpact: "The selected Sessions’ browser tabs will close.",
     unavailableMachine: "Unavailable",
-    here: "This server",
+    here: "This machine",
 
     addTab: "Add panel",
     startPage: "Start page",
@@ -672,6 +673,9 @@ export const en: Strings = {
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "Personal",
     groupServer: "Server",
+    /** A plugin page's two parts, named by whom they apply to (not the rail's group names). */
+    pluginPartPersonal: "Just for you",
+    pluginPartServer: "For everyone on this server",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "Plugins",
     /** Personal pages of the settings dialog. */
@@ -1279,7 +1283,7 @@ export const en: Strings = {
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
     empty:
-      "A workbench is a page an agent hosts beside the chat, and it can also open full page. A workbench an agent creates appears here once it loads; to keep one off, turn off “Show in the App Center” on its row in the agent's settings.",
+      "A workbench is a page an Agent hosts beside the chat, and it can also open full page. A workbench an Agent creates appears here once it loads; to keep one off, turn off “Show in the App Center” on its row in the Agent's settings.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "Failed to load",
     /** A tile whose app is still being built: it opens once the build is done. */
@@ -1301,7 +1305,7 @@ export const en: Strings = {
       state === null ? `${title}, system app` : `${title}, system app, ${state}`,
     systemRunningTip: (title: string) =>
       `${title}, system app. Running; a click brings its window back`,
-    workbenchesEmptyTitle: "No apps from agents yet",
+    workbenchesEmptyTitle: "No apps from Agents yet",
     /** A folder's hint and accessible name: its apps, and how many of them are running. */
     folderTip: (name: string, count: number, running: number) =>
       `${name}, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
@@ -1322,7 +1326,7 @@ export const en: Strings = {
       moveBackward: "Move backward",
       removeFromFolder: "Remove from group",
       removeFromAppCenter: "Hide from the App Center",
-      viewInSettings: "View in agent settings",
+      viewInSettings: "View in Agent settings",
       showError: "Show error",
       rename: "Rename",
       dissolve: "Ungroup",
@@ -1368,7 +1372,7 @@ export const en: Strings = {
       install: "Install on the default Agent",
     },
     aiCreateTitle: "Create an app with AI",
-    aiCreateDescription: "The agent you pick builds a workbench and puts it in the App Center.",
+    aiCreateDescription: "The Agent you pick builds a workbench and puts it in the App Center.",
     aiCreatePlaceholder: "Describe the app you want, such as a board for daily to-dos",
     /** The fixed instruction after the user's draft: a Workbench of the Agent's own, shown here. */
     aiCreateTail:
@@ -1382,7 +1386,7 @@ export const en: Strings = {
       },
       digest: {
         label: "Page digest",
-        description: "Paste a link and the agent reads it for you",
+        description: "Paste a link and the Agent reads it for you",
         prompt:
           "Make a page digest tool: I paste a link, the agent reads the page and gives a three-line summary and the key points, and past digests are listed newest first.",
       },
@@ -1989,7 +1993,7 @@ export const en: Strings = {
     promptLabel: "Prompt",
     /** Under the empty prompt box, after Edit in chat. */
     promptRequired: "Describe what you want, or pick an example.",
-    noAgent: "This Project has no agent yet",
+    noAgent: "This Project has no Agent yet",
   },
 
   agent: {
@@ -2000,40 +2004,40 @@ export const en: Strings = {
       " — new conversations pick it up right away, running ones after their next compaction",
     listTitle: "Agents",
     searchPlaceholder: "Search Agents",
-    searchEmpty: "No agent matches that.",
-    groupByLabel: "Group agents by",
+    searchEmpty: "No Agent matches that.",
+    groupByLabel: "Group Agents by",
     groupBy: { author: "Group by author", none: "No grouping" },
     authorGroups: {
       user: "Created by users",
-      agent: "Created by agents",
+      agent: "Created by Agents",
       company: "Created in company mode",
     },
-    agentCount: (n: number): string => (n === 1 ? "1 agent" : `${n} agents`),
+    agentCount: (n: number): string => (n === 1 ? "1 Agent" : `${n} Agents`),
     authorLabel: "Author",
     authors: { user: "User", agent: "Agent", company: "Company mode" },
     authorInfo:
-      "Who created this agent: a person, another agent in a chat, or company mode. The Agents list can group by it.",
-    create: "Create agent",
-    createTitle: "Create agent",
-    id: "Agent id",
+      "Who created this Agent: a person, another Agent in a chat, or company mode. The Agents list can group by it.",
+    create: "Create Agent",
+    createTitle: "Create Agent",
+    id: "Agent ID",
     idHint:
       "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
     /** Under an empty id, after Create. */
-    idRequired: "Enter an id, or generate one from the name.",
+    idRequired: "Enter an ID, or generate one from the name.",
     /** The id field's generation clause: none, since the Generate button beside the box says it. */
     idGenerateHint: "",
-    nameHint: "Leave empty to use the agent id as the name",
+    nameHint: "Leave empty to use the Agent ID as the name",
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
     createPluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} selected`,
     createPluginsHint:
-      "Installed with the agent; change them later in its Plugins tab.",
+      "Installed with the Agent; change them later in its Plugins tab.",
     createPluginsEmpty: "The plugin library has nothing to install.",
     createLocation: "Location",
-    createLocationHere: "This server",
+    createLocationHere: "This machine",
     createLocationInfo:
-      "An agent created on a machine belongs to it: its plugins, settings and chats all live there.",
+      "An Agent created on a machine belongs to it: its plugins, settings and chats all live there.",
     createStdioQuestion: (agent: string): string => `Create ${agent}?`,
     /** The directory-skills picker's trigger (the field's own label is createDirSkills). */
     createSkillsPlaceholder: "No skills selected",
@@ -2046,15 +2050,15 @@ export const en: Strings = {
     createDirSkillsFound: (n: number): string =>
       `${n} skill${n === 1 ? "" : "s"} found in this directory`,
     createDirSkillsClear: "Don't import from a directory",
-    createFromFileHint: "Creating an agent from an exported file?",
-    aiCreateTitle: "Create an agent with AI",
+    createFromFileHint: "Creating an Agent from an exported file?",
+    aiCreateTitle: "Create an Agent with AI",
     aiCreateIntro:
-      "Describe what the agent does, for whom, and what it produces.",
-    aiCreatePlaceholder: "e.g. Create an agent that turns my meeting recordings into to-do lists…",
+      "Describe what the Agent does, for whom, and what it produces.",
+    aiCreatePlaceholder: "e.g. Create an Agent that turns my meeting recordings into to-do lists…",
     aiExamples: [
       {
         key: "jotting",
-        label: "Jotting agent",
+        label: "Jotting Agent",
         description: "Fragments of thought filed into a Markdown file system",
         prompt:
           "Create a jotting agent: I will keep sending it fragments of thoughts and half-sentences, and it organizes them into a Markdown file system in the Workspace (one file per topic, an index file it maintains, duplicates merged, a timeline kept), replying after each message with where it filed the content.",
@@ -2068,22 +2072,22 @@ export const en: Strings = {
       },
       {
         key: "rag",
-        label: "Document RAG agent",
+        label: "Document RAG Agent",
         description: "Indexes docs/ first, then answers with citations",
         prompt:
           "Create a document Q&A agent: I will put material into the Workspace's docs/ directory; it first builds an index (a summary per file and section), cites the specific file and passage in every answer, and says plainly that it does not know when the material gives no basis for an answer.",
       },
       {
         key: "research",
-        label: "Deep research report agent",
+        label: "Deep research report Agent",
         description: "Outline, multi-round search, cross-checked, a cited report",
         prompt:
           "Create a deep research report agent: given a topic, it first drafts a research outline, then searches and reads sources over several rounds and cross-checks the facts, and finally writes a Markdown report in the Workspace with a table of contents, citations and appendices.",
       },
       {
         key: "report-writer",
-        label: "Report-writing agent",
-        description: "Structured reports from loose material; id report-writer",
+        label: "Report-writing Agent",
+        description: "Structured reports from loose material; ID report-writer",
         prompt:
           "Create a report-writing agent with the agent id report-writer: it turns loose material into structured business or technical reports (summary, background, analysis, conclusions and recommendations), produces Markdown files, and attaches a writing checklist.",
       },
@@ -2096,9 +2100,9 @@ export const en: Strings = {
       "- Do not touch any other agent; run the skill's validation when done.",
       "Finish by telling me the new agent's id, the skills you installed, and how to start a conversation with it (the New chat button on its card on the Agents page).",
     ].join("\n"),
-    firstAgentTitle: "No agent of your own yet",
-    firstAgentDesc: "Describe the agent you want and let AI create it — or set one up manually.",
-    sessionCount: (n: number): string => `${n} session${n === 1 ? "" : "s"}`,
+    firstAgentTitle: "No Agent of your own yet",
+    firstAgentDesc: "Describe the Agent you want and let AI create it — or set one up manually.",
+    sessionCount: (n: number): string => `${n} chat${n === 1 ? "" : "s"}`,
     toolCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
     vaultKeyCount: (n: number): string => `${n} vault key${n === 1 ? "" : "s"}`,
     scheduleCount: (n: number): string => `${n} scheduled task${n === 1 ? "" : "s"}`,
@@ -2109,7 +2113,7 @@ export const en: Strings = {
     backToList: "Back to Agents",
     /** The settings page of an Agent it could not read: the title over the failure. */
     notFoundTitle: "Agent not found",
-    openFailedTitle: "Couldn’t open this agent",
+    openFailedTitle: "Couldn’t open this Agent",
     tabOverview: "Overview",
     tabPrompt: "System Prompt",
     tabMemory: "Memory",
@@ -2154,13 +2158,13 @@ export const en: Strings = {
       ["{{DATE}}", "Current date"],
       [
         "{{PROJECT_DIR}}",
-        "PenguinHarness app data root — all agents' data and project-level data; not the task working directory",
+        "PenguinHarness app data root — all Agents' data and project-level data; not the task working directory",
       ],
-      ["{{AGENT_ID}}", "Current agent id"],
+      ["{{AGENT_ID}}", "Current Agent ID"],
       ["{{CWD}}", "Absolute Workspace path"],
       ["{{PROVIDER}}", "Model provider group"],
-      ["{{MODEL_ID}}", "Upstream model id"],
-      ["{{SESSION_ID}}", "Current Session id"],
+      ["{{MODEL_ID}}", "Upstream model ID"],
+      ["{{SESSION_ID}}", "Current Session ID"],
     ] as ReadonlyArray<readonly [string, string]>,
     maxTurns: "Maximum turns per task",
     maxTurnsHint: "-1 means unlimited",
@@ -2227,7 +2231,7 @@ export const en: Strings = {
       "When enabled, the model writes a short description for each tool call, shown while it runs. Turning this off stops requesting that description. Available only for tools that accept a description.",
     mcpServers: "MCP Servers",
     mcpDesc:
-      "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+      "Connect external MCP Servers: their tools join this Agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2244,13 +2248,13 @@ export const en: Strings = {
     mcpArgsHint: "One argument per line",
     mcpEnv: "Environment variables",
     mcpEnvHint:
-      "One KEY=value per line; a ${KEY} in a value is read from the agent's vault when the server connects, and nothing else from the vault reaches the process",
+      "One KEY=value per line; a ${KEY} in a value is read from the Agent's vault when the server connects, and nothing else from the vault reaches the process",
     mcpCwd: "Working directory",
     mcpCwdHint: "Leave empty to use the Session's Workspace",
     mcpUrl: "Server URL",
     mcpHeaders: "Request headers",
     mcpHeadersHint:
-      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is read from the agent's vault when the server connects",
+      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is read from the Agent's vault when the server connects",
     mcpPermission: "Access permissions",
     mcpPermissionAuto: "Automatic",
     mcpPermissionAutoLabel: "Automatic",
@@ -2302,45 +2306,45 @@ export const en: Strings = {
     mcpFromPlugin: (plugin: string): string =>
       `From plugin ${plugin}: reinstalling the plugin replaces this entry.`,
     mcpRemoveFromPlugin: (plugin: string): string =>
-      `The ${plugin} plugin installed it; reinstall it under Plugins in this agent's settings.`,
+      `The ${plugin} plugin installed it; reinstall it under Plugins in this Agent's settings.`,
     defaultValue: "(default)",
     onMachineHint: (machine: string) =>
-      `This agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's agents of the same id.`,
-    usageThisServerOnly: "The usage center counts this server's agents only",
-    readingMachineAgents: (machine: string): string => `Reading the agents on ${machine}…`,
+      `This Agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's Agents of the same ID.`,
+    usageThisServerOnly: "The usage center counts this server's Agents only",
+    readingMachineAgents: (machine: string): string => `Reading the Agents on ${machine}…`,
     deleteConfirmOnMachine: (name: string, machine: string): string =>
-      `Delete agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
-    deleteAgent: "Delete agent",
+      `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
+    deleteAgent: "Delete Agent",
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
-    builtinUndeletable: "Built-in agents cannot be deleted",
+    builtinUndeletable: "Built-in Agents cannot be deleted",
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
     systemTag: "System",
     systemTagHint:
-      "The system agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
+      "The system Agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
     systemAppsDesc:
-      "The system apps this agent owns. They come with the platform and open from the App Center.",
+      "The system apps this Agent owns. They come with the platform and open from the App Center.",
     systemAppsEmpty: "No system apps yet.",
     systemInventoryHint: "Installed components on the system Agent are read-only.",
     pluginCountUnknown: "Plugin count unavailable from this server",
     systemAppCount: (n: number) => `${n} ${n === 1 ? "system app" : "system apps"}`,
     systemIdHeld: (name: string): string =>
-      `Agent "${name}" holds the id reserved for the system agent. Export it, import it under another id, then delete it; the system agent is added the next time the agents load.`,
+      `Agent "${name}" holds the ID reserved for the system Agent. Export it, import it under another ID, then delete it; the system Agent is added the next time the Agents load.`,
     employeesSection: "Company employees",
     employeesSectionInfo:
-      "These agents are employees of an organization and work in company mode. You can still chat with them and change their settings here; one can be deleted only after it leaves its organization in company mode.",
+      "These Agents are employees of an organization and work in company mode. You can still chat with them and change their settings here; one can be deleted only after it leaves its organization in company mode.",
     employmentLine: (orgName: string, title: string): string => `${orgName} · ${title}`,
     employedUndeletable: (employments: ReadonlyArray<{ orgName: string; title: string }>): string =>
-      `This agent is an employee of ${employments.map((e) => `organization "${e.orgName}" (${e.title})`).join(", ")}; make it leave ${employments.length > 1 ? "those organizations" : "the organization"} in company mode first`,
+      `This Agent is an employee of ${employments.map((e) => `organization "${e.orgName}" (${e.title})`).join(", ")}; make it leave ${employments.length > 1 ? "those organizations" : "the organization"} in company mode first`,
     employeeMark: (employments: ReadonlyArray<{ orgName: string; title: string }>): string =>
       `Company employee: ${employments.map((e) => `${e.orgName} · ${e.title}`).join(", ")}`,
     deleteConfirm: (name: string): string =>
-      `Delete agent "${name}"? Its directory (including all Traces) will be removed recursively and cannot be recovered.`,
-    deletingAgent: (name: string): string => `Deleting agent "${name}"`,
-    deletedAgent: (name: string): string => `Deleted agent "${name}"`,
+      `Delete Agent "${name}"? Its directory (including all Traces) will be removed recursively and cannot be recovered.`,
+    deletingAgent: (name: string): string => `Deleting Agent "${name}"`,
+    deletedAgent: (name: string): string => `Deleted Agent "${name}"`,
     deleteIncomplete: (name: string): string =>
-      `Some files of agent "${name}" could not be removed`,
+      `Some files of Agent "${name}" could not be removed`,
     deleteCounting: (found: number): string =>
       `Counting: ${found.toLocaleString("en-US")} ${found === 1 ? "item" : "items"} found`,
     deleteRemoving: (removed: number, total: number): string =>
@@ -2352,11 +2356,11 @@ export const en: Strings = {
     stateTitle: "Agent State",
     stateVersion: "Agent State version",
     transferDesc:
-      "Export… packs the agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
+      "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
     replaceOpen: "Replace from file…",
-    exportAgent: "Export agent",
-    importAgent: "Import agent",
+    exportAgent: "Export Agent",
+    importAgent: "Import Agent",
     exportTitle: (name: string): string => `Export Agent: ${name}`,
     exportInclude: "Include",
     exportSkills: "Skills",
@@ -2376,7 +2380,7 @@ export const en: Strings = {
     replaceTitle: (name: string): string => `Replace from file: ${name}`,
     migrateTitle: "Migrate from another framework",
     migrateInfo:
-      "The Project's default agent reads the source in a new conversation with the agent-porting skill, creates the new agent, and says what it could not move. The prompt only lands in the message box; sending it is up to you.",
+      "The Project's default Agent reads the source in a new conversation with the agent-porting skill, creates the new Agent, and says what it could not move. The prompt only lands in the message box; sending it is up to you.",
     migrateFramework: "Source framework",
     migrateOther: "Other",
     migratePath: "Path",
@@ -2400,24 +2404,24 @@ export const en: Strings = {
     importFileTitle: "Import a file",
     importFileHint: ".zip, or an older .tar.gz package until 1.0",
     importPick: "Choose a file",
-    importFileRequired: "Choose an exported agent package (.zip) to import.",
-    importFileType: "That file is not an agent package. Choose a .zip export, or an older .tar.gz.",
-    migratePathRequired: "Enter the folder to read, or say where the agent lives.",
+    importFileRequired: "Choose an exported Agent package (.zip) to import.",
+    importFileType: "That file is not an Agent package. Choose a .zip export, or an older .tar.gz.",
+    migratePathRequired: "Enter the folder to read, or say where the Agent lives.",
     importAction: "Import",
     importing: "Importing…",
-    importExists: (id: string): string => `The id ${id} is taken`,
-    importRename: "Use another id",
-    importOverwrite: "Overwrite the existing agent",
+    importExists: (id: string): string => `The ID ${id} is taken`,
+    importRename: "Use another ID",
+    importOverwrite: "Overwrite the existing Agent",
     replaceAction: "Replace",
     overwriteTitle: "Replace the Agent State",
     overwriteBody: (agentId: string, file: string): string =>
       `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations, vault and API keys stay. A backup snapshot is written first.`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
-      `${overwritten ? "Overwrote" : "Imported"} the agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
+      `${overwritten ? "Overwrote" : "Imported"} the Agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
     resetConfigTitle: "Restore default configuration",
     resetConfigAction: "Restore default configuration",
     resetConfigConfirmBody:
-      "This overwrites the agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
+      "This overwrites the Agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
     resetConfigDone: "Configuration restored to the current defaults",
     kernelTitle: "Kernel",
     kernelLegacy: "predates kernel versioning",
@@ -2438,7 +2442,7 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",
@@ -2477,15 +2481,15 @@ export const en: Strings = {
       `Delete the key "${name}"? Programs using it are refused at once; this cannot be undone.`,
     apiOpen: "Allow keyless access",
     apiOpenHint:
-      "Anything that can reach this address can talk to the agent; recommended for loopback use only.",
+      "Anything that can reach this address can talk to the Agent; recommended for loopback use only.",
     apiExamples: "Examples",
     apiOpenTitle: "Allow keyless access?",
     apiOpenBody:
-      "Once on, anything that can reach this server's address can talk to this agent without a key, on the Project's models and credentials, with tools run under the API conversations' approval mode. Turn it on only for a server that listens on loopback.",
+      "Once on, anything that can reach this server's address can talk to this Agent without a key, on the Project's models and credentials, with tools run under the API conversations' approval mode. Turn it on only for a server that listens on loopback.",
     apiOpenConfirm: "Allow anyway",
     apiOffTitle: "Turn API access off?",
     apiOffBody:
-      "External programs can no longer talk to this agent. The approval mode and the keys are kept and work again once it is back on.",
+      "External programs can no longer talk to this Agent. The approval mode and the keys are kept and work again once it is back on.",
     apiOff: "Turn off",
     apiOn: "API access on",
     apiTry: "Try it",
@@ -3227,10 +3231,10 @@ export const en: Strings = {
     sessionId: "Chat",
     /** Bind-Session picker (searchable dropdown): trigger placeholder, search box, and empty states. */
     chooseSession: "Choose the chat to bind",
-    sessionSearch: "Search title or id…",
+    sessionSearch: "Search title or ID…",
     sessionNoMatch: "No matching chat",
     sessionEmpty: "This Agent has no chats yet",
-    /** The picker's value when the bound id names no chat of this Agent any more (shown with the id's last 6 characters). */
+    /** The picker's value when the bound id names no chat of this Agent any more (shown with its id, see sessionIdTag). */
     sessionMissing: "Chat no longer exists",
     workspace: "Workspace",
     model: "Model",
@@ -3247,7 +3251,7 @@ export const en: Strings = {
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
     panelSubtitle:
-      "Ask the agent to run tasks, send reminders or monitor for updates on a schedule",
+      "Ask the Agent to run tasks, send reminders or monitor for updates on a schedule",
     panelSearchPlaceholder: "Search scheduled tasks",
     filterAll: "All",
     filterActive: "Active",
@@ -3419,7 +3423,7 @@ export const en: Strings = {
       backToServer: "Back to server install",
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
-      thisServer: "This server",
+      thisServer: "This machine",
       enableNow: "Enable",
       installDetails: "How this affects the server",
       chooseAgent: "Choose an Agent",
@@ -3644,7 +3648,7 @@ export const en: Strings = {
     pageTitle: "Plugins",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",
-    thisServer: "This server",
+    thisServer: "This machine",
     /** The machine picker's first choice: every machine's cards at once (the default). */
     allMachines: "All machines",
     /** A row the Project lists for a machine that has not reported it running yet. */
@@ -3690,7 +3694,7 @@ export const en: Strings = {
       awaiting: "Awaiting the admin",
       restart: "Restart to load",
       failed: "Failed to load",
-      "not-here": "Not on this server",
+      "not-here": "Not synced",
       incompatible: "Incompatible",
       stopped: "Stopped",
       available: "Available",
@@ -3707,8 +3711,10 @@ export const en: Strings = {
       moduleAvailable: "Not installed on the server",
       restart: "Installed; loads after a server restart",
       failed: (reason: string) => `Failed to load: ${reason}`,
-      elsewhere: (machines: string) => `Runs only on ${machines}, not on this server`,
-      unsynced: "Installed, not on that machine yet",
+      elsewhere: (machines: string) => `Runs only on ${machines}, not on this machine`,
+      /** A machine's section: listed for that machine, not reported running there yet (null: unnamed). */
+      unsynced: (machine: string | null) =>
+        machine === null ? "Installed, not on that machine yet" : `Not on ${machine} yet`,
       awaiting: "Waiting for the admin to enable its server module",
       stopped: "The admin stopped its server module",
       /** Appended to a library status counted with Agents on a machine out of reach. */
@@ -3940,7 +3946,7 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank Agent",
-    blankAgentCreate: "Create and install",
+    blankAgentCreate: "Create",
     blankAgentHint: "Opens Create Agent with this plugin picked",
     blankAgentCreatedToast: (agent: string): string =>
       `Created ${agent} with this plugin installed`,
@@ -4329,7 +4335,7 @@ export const en: Strings = {
       `Compacting the context on "${from}" — the conversation moves to "${to}" when it finishes.`,
     modelSwitchInSessionSwitching: (to: string): string => `Switching to "${to}".`,
     modelSwitchInSessionApplied: (to: string): string => `Switched to "${to}".`,
-    workspaceHere: "here",
+    workspaceHere: "This machine",
     /** Why a listed machine cannot be picked — shown ON its row, where the question is asked. */
     workspaceMachineWhy: {
       "no-identity": "not identified",
@@ -5814,8 +5820,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "No subagents in this conversation yet",
     nodeRunning: "running",
     nodeDone: "done",
-    openAsSession: "Jump to this session",
-    subagentGone: "This subagent session no longer exists and could not be revived",
+    openAsSession: "Open as a full chat",
+    subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
   files: {
@@ -6634,7 +6640,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       blockReasonHint: "One line on what it is stuck on",
       blockByHint: "The ticket or principal it waits on",
       sessions: "Ticket sessions",
-      sessionsCount: (n: number): string => `${n} session${n === 1 ? "" : "s"}`,
+      sessionsCount: (n: number): string => `${n} chat${n === 1 ? "" : "s"}`,
       progress: "Progress",
       progressEmpty: "No progress recorded yet",
       addProgress: "Add progress",
@@ -6666,6 +6672,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       showAll: "Show all tickets",
       searchNoMatch: "No matching tickets",
       dropHere: "Drop here",
+      boardLabel: "Ticket board",
       overdue: "Overdue",
       summary: "Details",
       history: "History",
@@ -6681,6 +6688,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
         session_attached: "attached a session",
         edited: "edited",
       } as Record<string, string>,
+      historyActionsBare: {
+        moved: "changed the status",
+        assigned: "changed the owner",
+      },
       slug: "Id slug",
       slugHint:
         "Lowercase English words joined by hyphens, e.g. marketplace-site; no digits, derived from the title when left empty",

@@ -374,24 +374,27 @@ export function SubagentsView({
         </div>
       ) : (
         <>
-          {/* Slim identity strip for the conversation below. The spawning call's description
-              belongs to its node in the graph above, not here — one line, one place. */}
+          {/* Slim identity strip for the conversation below: who, then what it was spawned to
+              do (what tells siblings of one Agent apart). The session id is no reading matter:
+              it lives behind the copy action, in its tooltip and its name. */}
           <DockSubBar size="sm" className="gap-2">
             <AgentAvatar
               id={activeAgentId ?? active.sessionId}
               src={activeAgentId ? avatarSrc(activeAgentId, machine) : undefined}
               size={16}
             />
-            <span className="min-w-0 truncate text-xs font-semibold">{activeLabel}</span>
-            <Tooltip>
-              <TooltipTrigger
-                render={<span className="shrink-0 font-mono text-xs text-muted-foreground" />}
-              >
-                {shortSessionId(active.sessionId)}
-              </TooltipTrigger>
-              <TooltipContent className="font-mono">{active.sessionId}</TooltipContent>
-            </Tooltip>
-            <CopyButton value={active.sessionId} aria-label={S.chat.copySessionId} size="icon-xs" />
+            <span className="max-w-1/2 shrink-0 truncate text-xs font-semibold">{activeLabel}</span>
+            {activeNode?.description != null && activeNode.description !== activeLabel && (
+              <span className="min-w-0 truncate text-xs text-muted-foreground">
+                {activeNode.description}
+              </span>
+            )}
+            <CopyButton
+              value={active.sessionId}
+              aria-label={`${S.chat.copySessionId} · ${active.sessionId}`}
+              size="icon-xs"
+              className="shrink-0"
+            />
             {activeRunning && (
               <Spinner role="img" aria-label={S.chat.subagentRunning} className="size-3 text-muted-foreground" />
             )}
