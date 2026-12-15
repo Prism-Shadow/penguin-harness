@@ -534,9 +534,12 @@ export interface ScreenSyncController {
   cancelPending(): void;
 }
 
+const STREAM_SYNC_INTERVAL_MS = 16;
+
 /**
  * Tracks last-sent `ScreenState` slices so streaming updates only patch what actually changed,
- * and coalesces synchronous bursts of transcript mutations into a single microtask sync.
+ * and coalesces scheduled sync bursts into a leading microtask and bounded 16ms frame updates
+ * while the transcript is active.
  */
 export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
   let lastModelsSource: ModelsResponse | undefined;
@@ -553,8 +556,21 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
   let lastPlaceholder: string | null = null;
   let lastTranscript: Transcript | null = null;
   let lastTranscriptVersion = -1;
+  let lastTranscriptStatus: TranscriptState["status"] | null = null;
+  let lastPendingApprovalCount = 0;
+  let lastActivityOverride: ScreenActivity | null = null;
   let lastLocalNotices: readonly LocalNotice[] | null = null;
-  let syncScheduled = false;
+  let microtaskScheduled = false;
+  let trailingTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastScheduledSyncAt: number | null = null;
+
+  const clearScheduledSync = (): void => {
+    microtaskScheduled = false;
+    if (trailingTimer !== null) {
+      clearTimeout(trailingTimer);
+      trailingTimer = null;
+    }
+  };
 
   const footerData = createFooterDataController({
     onChange: () => {
@@ -632,6 +648,9 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
     lastPlaceholder = editorPlaceholder;
     lastTranscript = transcript;
     lastTranscriptVersion = state.version;
+    lastTranscriptStatus = state.status;
+    lastPendingApprovalCount = state.pendingApprovals?.size ?? 0;
+    lastActivityOverride = deps.getActivityOverride();
     lastLocalNotices = deps.getLocalNotices();
 
     return {
@@ -649,7 +668,7 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
   };
 
   const sync = (): void => {
-    syncScheduled = false;
+    clearScheduledSync();
     const screen = deps.getScreen();
     if (!screen || deps.isLeaving()) return;
 
@@ -716,7 +735,15 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
       }
     }
 
-    const nextActivity = projectActivity(state, deps.copy, deps.getActivityOverride());
+    const activityOverride = deps.getActivityOverride();
+    lastTranscriptStatus = state.status;
+    lastPendingApprovalCount = state.pendingApprovals?.size ?? 0;
+    lastActivityOverride = activityOverride;
+    if (state.status === "idle") {
+      lastScheduledSyncAt = null;
+    }
+
+    const nextActivity = projectActivity(state, deps.copy, activityOverride);
     if (!sameActivity(lastActivity, nextActivity)) {
       lastActivity = nextActivity;
       activity = nextActivity;
@@ -777,12 +804,60 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
     });
   };
 
+  const shouldThrottleScheduledSync = (): boolean => {
+    if (lastScheduledSyncAt === null) return false;
+    const transcript = deps.getTranscript();
+    const status = transcript.status;
+    if (status !== "running" && status !== "compacting") return false;
+    if (transcript !== lastTranscript || status !== lastTranscriptStatus) return false;
+    if ((transcript.pendingApprovals?.size ?? 0) > 0 || lastPendingApprovalCount > 0) return false;
+    if (
+      (transcript.pendingSteering !== undefined &&
+        transcript.pendingSteering !== lastPendingSteering) ||
+      (transcript.pendingFollowUps !== undefined &&
+        transcript.pendingFollowUps !== lastPendingFollowUps)
+    ) {
+      return false;
+    }
+    if (deps.getLocalNotices() !== lastLocalNotices) return false;
+    if (deps.getActivityOverride() !== lastActivityOverride) return false;
+    return true;
+  };
+
+  const runScheduledSync = (): void => {
+    lastScheduledSyncAt = performance.now();
+    sync();
+  };
+
   const scheduleSync = (): void => {
-    if (syncScheduled || deps.isLeaving() || !deps.getScreen()) return;
-    syncScheduled = true;
+    if (microtaskScheduled || deps.isLeaving() || !deps.getScreen()) return;
+    if (shouldThrottleScheduledSync()) {
+      const elapsed = performance.now() - lastScheduledSyncAt!;
+      if (elapsed >= 0 && elapsed < STREAM_SYNC_INTERVAL_MS) {
+        if (trailingTimer !== null) return;
+        const remaining = Math.max(1, Math.ceil(STREAM_SYNC_INTERVAL_MS - elapsed));
+        const timer = setTimeout(() => {
+          trailingTimer = null;
+          if (deps.isLeaving() || !deps.getScreen()) return;
+          runScheduledSync();
+        }, remaining);
+        if (typeof timer === "object" && timer !== null && "unref" in timer) {
+          (timer as { unref?: () => void }).unref?.();
+        }
+        trailingTimer = timer;
+        return;
+      }
+    }
+    if (trailingTimer !== null) {
+      clearTimeout(trailingTimer);
+      trailingTimer = null;
+    }
+    microtaskScheduled = true;
     queueMicrotask(() => {
-      if (!syncScheduled) return;
-      sync();
+      if (!microtaskScheduled) return;
+      microtaskScheduled = false;
+      if (deps.isLeaving() || !deps.getScreen()) return;
+      runScheduledSync();
     });
   };
 
@@ -793,7 +868,8 @@ export function createScreenSync(deps: ScreenSyncDeps): ScreenSyncController {
   };
 
   const cancelPending = (): void => {
-    syncScheduled = false;
+    clearScheduledSync();
+    lastScheduledSyncAt = null;
     footerData.dispose();
   };
 
