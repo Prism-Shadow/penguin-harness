@@ -26,6 +26,7 @@ import {
 import { useTheme } from "../state/theme";
 import { requestSettingsPage } from "../lib/settings-request";
 import { toastApiError } from "../lib/toast-api-error";
+import { notifySystem } from "../lib/system-notification";
 import { toneDot, toneInk, toneSurface } from "../lib/tone";
 import { currentDockScope, isTabShown, openPanel } from "@prismshadow/penguin-library-session/web";
 import { isOpenPageDrag } from "../lib/page-layout";
@@ -57,6 +58,7 @@ provideWebHost({
   formatBytes,
   useFormatMoney,
   subscribeUserEvents,
+  notifySystem,
   toneInk,
   toneSurface,
   toneDot,

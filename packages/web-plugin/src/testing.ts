@@ -11,7 +11,8 @@
  * - the dock has no tab on screen and the conversation scope is the placeholder `~none`; a tone
  *   map names the tone (`tone-danger`), which is enough to tell tones apart;
  * - a date prints as the ISO text it was handed, a byte count as its number of bytes, and a cost
- *   as `$` and its number of dollars.
+ *   as `$` and its number of dollars;
+ * - a system notification is recorded and answers that it showed.
  *
  * Anything else a test needs differently it passes in `overrides`. Calling it again replaces the
  * previous stand-in.
@@ -20,6 +21,7 @@ import {
   provideWebHost,
   type ApiErrorShape,
   type ApiFetchOptions,
+  type SystemNotice,
   type Tone,
   type WebHost,
 } from "./bridge";
@@ -33,6 +35,8 @@ export interface TestHostRecord {
   settings: Array<string | undefined>;
   /** Each dock panel opened, by kind. */
   panels: string[];
+  /** Each system notification shown, in order. */
+  notices: SystemNotice[];
 }
 
 class TestApiError extends Error implements ApiErrorShape {
@@ -87,7 +91,7 @@ async function fetchJson<T>(path: string, options: ApiFetchOptions = {}): Promis
 
 /** Hands the face a stand-in host; answers what it records. */
 export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecord {
-  const record: TestHostRecord = { toasts: [], settings: [], panels: [] };
+  const record: TestHostRecord = { toasts: [], settings: [], panels: [], notices: [] };
   const apiErrorText = (err: unknown): string =>
     err instanceof TestApiError
       ? (contributedErrorText(err.code) ?? err.message)
@@ -117,6 +121,10 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     formatBytes: (bytes) => `${bytes}B`,
     useFormatMoney: () => (usd) => `$${usd}`,
     subscribeUserEvents: () => () => undefined,
+    notifySystem: (notice) => {
+      record.notices.push(notice);
+      return true;
+    },
     toneInk: tones(),
     toneSurface: tones(),
     toneDot: tones(),

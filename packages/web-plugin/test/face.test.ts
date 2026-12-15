@@ -10,13 +10,15 @@
  * - A plugin's error codes are found in the language on screen; a code no table carries is not.
  * - The testing stand-in sends a plugin's request through the global fetch as JSON, throws the
  *   API error the server named and words it with the plugin's own text for that code, and
- *   records the toast, the Settings request and the dock opening it cannot show.
+ *   records the toast, the Settings request, the dock opening and the system notification it
+ *   cannot show.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   apiFetch,
   defineStrings,
+  notifySystem,
   openPanel,
   requestSettings,
   subscribeUserEvents,
@@ -71,6 +73,10 @@ function standInHost(calls: unknown[][]): WebHost {
       calls.push(["subscribeUserEvents", typeof listener]);
       return () => undefined;
     },
+    notifySystem: (notice) => {
+      calls.push(["notifySystem", notice]);
+      return true;
+    },
     toneInk: tones,
     toneSurface: tones,
     toneDot: tones,
@@ -92,10 +98,12 @@ describe("the face's host abilities", () => {
     const unsubscribe = subscribeUserEvents(() => undefined);
     expect(typeof unsubscribe).toBe("function");
     expect(useFormatMoney()(1.5)).toBe("money 1.5");
+    expect(notifySystem({ title: "Board", body: "Full", tag: "board" })).toBe(true);
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],
       ["subscribeUserEvents", "function"],
+      ["notifySystem", { title: "Board", body: "Full", tag: "board" }],
     ]);
     expect(new HostApiError(409, "busy", "x") instanceof ApiError).toBe(true);
     expect(toneInk.danger).toBe("d");
@@ -170,10 +178,12 @@ describe("the testing stand-in host", () => {
     toastApiError(failed);
     requestSettings({ section: "board" });
     openPanel("board");
+    expect(notifySystem({ title: "Board", body: "Locked" })).toBe(true);
     expect(record).toEqual({
       toasts: ["The board is locked."],
       settings: ["board"],
       panels: ["board"],
+      notices: [{ title: "Board", body: "Locked" }],
     });
     expect(toneInk.danger).toBe("tone-danger");
   });

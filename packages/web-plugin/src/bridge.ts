@@ -28,6 +28,14 @@ export interface UserChannelEvent {
   readonly event?: { readonly type: string };
 }
 
+/** A system notification a plugin asks for: in the desktop window, an OS notification. */
+export interface SystemNotice {
+  title: string;
+  body: string;
+  /** A newer notice with the same tag replaces the one before it. */
+  tag?: string;
+}
+
 /** The dock a panel's tab lands in. */
 export type DockPosition = "right" | "bottom";
 
@@ -107,6 +115,12 @@ export interface WebHost {
   useFormatMoney(): (usd: number) => string;
   /** Calls `listener` with every event on this server's user channel (`/api/events`) until the returned function is called. */
   subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void;
+  /**
+   * Shows a system notification when the person turned notifications on and the platform grants
+   * permission (the gates of the task-completion notification); answers whether it showed. It
+   * never asks for permission: that prompt belongs to the person's own switch.
+   */
+  notifySystem(notice: SystemNotice): boolean;
   toneInk: Readonly<Record<Tone, string>>;
   toneSurface: Readonly<Record<Tone, string>>;
   toneDot: Readonly<Record<Tone, string>>;
@@ -226,4 +240,8 @@ export function useFormatMoney(): (usd: number) => string {
 
 export function subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void {
   return need("subscribeUserEvents")(listener);
+}
+
+export function notifySystem(notice: SystemNotice): boolean {
+  return need("notifySystem")(notice);
 }

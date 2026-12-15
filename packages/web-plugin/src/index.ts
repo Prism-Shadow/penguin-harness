@@ -23,6 +23,7 @@ export {
   isOpenPageDrag,
   isTabShown,
   navigate,
+  notifySystem,
   openPanel,
   requestSettings,
   subscribeUserEvents,
@@ -38,6 +39,7 @@ export type {
   ApiFetchOptions,
   DockPosition,
   FailureContext,
+  SystemNotice,
   Tone,
   UserChannelEvent,
 } from "./bridge";
