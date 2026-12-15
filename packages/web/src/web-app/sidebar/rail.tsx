@@ -21,7 +21,6 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { useOnSystemApp } from "../../lib/system-apps";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 import { navPagesOf, pageTitle, useWebAppPages } from "../index";
-import { useUpdateBadges } from "../../lib/use-update-badges";
 import { useAuth } from "../../state/auth";
 import { useProject } from "../../state/project";
 import { useSessions } from "../../state/sessions";
@@ -29,6 +28,7 @@ import { useCompany } from "../../lib/company-context";
 
 import { parseOrgKey } from "../../lib/company-nav";
 import { UserMenu } from "./user-menu";
+import { RailUpdate } from "./update-button";
 import { isCurrentPath, renderRouterLink } from "./router-link";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
@@ -37,7 +37,8 @@ import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-sessi
  * band's sidebar toggle instead, and the rail has none); below it, in product-specified order,
  * last conversation / new chat / Agents / App Center (the system apps are the App Center's tiles,
  * and its entry is lit on their pages); the user avatar at the bottom, opening the same account
- * menu the pinned sidebar's avatar does. No logo.
+ * menu the pinned sidebar's avatar does, with the update button above it while the software
+ * update has something to do or something moving. No logo.
  *
  * In company mode the top slot is the organization's all-hands channel, the slot after it stays
  * empty, the organization's pages replace the development ones, and its other channels, desks
@@ -59,13 +60,6 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
   const navigate = useNavigate();
   const { currentProject, setCurrentAgentId } = useProject();
   const { sessions, loading } = useSessions();
-  /**
-   * Passive: the layout above owns the one fetch per session, so the rail only reads the
-   * shared caches — and gets pushed a result that lands while it is mounted. The avatar
-   * mirrors the pinned sidebar's software dot (the user menu behind it holds the App info row);
-   * every other badge here rides on a page entry, which is where its trail continues.
-   */
-  const badges = useUpdateBadges();
   const { modes, sections, useModes, useNotes } = sidebarDeps.useDeps();
   const modeStates = useModes();
   const currentMode = currentModeIndex(modeStates);
@@ -161,8 +155,8 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
    * since that is the name the account chose to be called. The trigger itself is nothing but an
    * avatar, so without this the collapsed rail offers a control with no name at all; the visible
    * tooltip says what the control does instead, because neither an initial in a circle nor a
-   * photograph is a name a reader needs read back. Both carry what the update trail is waiting
-   * on, which from this rail is the only route left to the App info row.
+   * photograph is a name a reader needs read back. Both carry a note a plugin contributed for
+   * the account, when there is one.
    */
   const accountName = user?.displayName ?? user?.userId;
   const avatarName =
@@ -192,34 +186,35 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
         /* The account menu opens here, on the rail, instead of the avatar expanding the sidebar
            first: appearance and Settings, the App info row and signing out all stay one click
            away while collapsed. Same component as the pinned sidebar's (user-menu.tsx). */
-        <UserMenu
-          className="mt-auto shrink-0"
-          menuClass="w-56 origin-bottom-left"
-          portal={{ direction: "up", align: "left" }}
-          anchorRect={menuAnchor}
-          anchorOwner={() => avatarRef.current}
-          trigger={({ open, toggle }) => (
-            /* The tooltip names the same avatar the open menu hangs off, so it stands down
+        <>
+          {/* The software update's one prompt, above the avatar it sits beside in the pinned
+            sidebar. */}
+          <RailUpdate />
+          <UserMenu
+            className="mt-auto shrink-0"
+            menuClass="w-56 origin-bottom-left"
+            portal={{ direction: "up", align: "left" }}
+            anchorRect={menuAnchor}
+            anchorOwner={() => avatarRef.current}
+            trigger={({ open, toggle }) => (
+              /* The tooltip names the same avatar the open menu hangs off, so it stands down
                while the menu is up rather than covering it. */
-            <Tooltip label={avatarTooltip} suppressed={open}>
-              <RailAccountButton
-                buttonRef={avatarRef}
-                label={avatarName}
-                expanded={open}
-                onClick={() => {
-                  setMenuAnchor(measureMenuAnchor());
-                  toggle();
-                }}
-              >
-                <UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}>
-                  {/* Update reminder, mirroring the pinned sidebar's avatar: the App info row sits
-                      in the menu this opens, and the label above names what is waiting. */}
-                  {badges.software !== null && <UpdateDot />}
-                </UserAvatar>
-              </RailAccountButton>
-            </Tooltip>
-          )}
-        />
+              <Tooltip label={avatarTooltip} suppressed={open}>
+                <RailAccountButton
+                  buttonRef={avatarRef}
+                  label={avatarName}
+                  expanded={open}
+                  onClick={() => {
+                    setMenuAnchor(measureMenuAnchor());
+                    toggle();
+                  }}
+                >
+                  <UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})} />
+                </RailAccountButton>
+              </Tooltip>
+            )}
+          />
+        </>
       }
     >
       {/* 1. Last conversation: a history mark (a clock read backwards) — the entry goes BACK to
