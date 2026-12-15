@@ -1,4 +1,4 @@
-/** Shared by the standalone server and the complete platform. Only the host closes SQLite. */
+/** Core SQLite, data-root, server-identity, and scope storage module. Only the host closes SQLite. */
 import { Module } from "@prismshadow/penguin-core/kernel";
 import { Db, DbModule } from "@prismshadow/penguin-library-db";
 import {

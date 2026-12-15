@@ -26,7 +26,7 @@ import { AMSP_PREFIX as LEAF_AMSP_PREFIX } from "@prismshadow/penguin-library-ag
 import { AMSP_PREFIX as BARREL_AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api";
 import { resolveHostConfig } from "../src/host-config.js";
 import { resolveServerConfig } from "../src/config.js";
-import { startL1 } from "../src/l1/index.js";
+import { bootMinimalHost } from "./minimal-host.js";
 import { readHarnessInfo } from "../src/hmr/manifest.js";
 import {
   UNSATISFIED_PLUGINS_HEADER,
@@ -46,7 +46,7 @@ import { decorators, lower } from "./plugin-fixtures.js";
 
 const require = createRequire(import.meta.url);
 const honoUrl = pathToFileURL(require.resolve("hono")).href;
-const l1PlatformSrc = fileURLToPath(new URL("../src/l1/platform.ts", import.meta.url));
+const minimalPlatformSrc = fileURLToPath(new URL("./minimal-host-platform.ts", import.meta.url));
 
 async function writeFlowerPlugin(
   dir: string,
@@ -177,8 +177,8 @@ function gzipUpgrade(platformCode: string): Buffer {
 it("L0 -> standalone L1: disk plugin, normal auth, real HMR replacement on same port, failed/incompatible push recovery, and restart", async () => {
   const root = await makeTempRoot();
   const buildDir = await makeTempRoot();
-  const bundleOut = path.join(buildDir, "l1-platform.mjs");
-  await compilePushBundle(pushBundleOptions(l1PlatformSrc, bundleOut));
+  const bundleOut = path.join(buildDir, "minimal-host-platform.mjs");
+  await compilePushBundle(pushBundleOptions(minimalPlatformSrc, bundleOut));
   const realL1Bundle = await fsp.readFile(bundleOut, "utf8");
 
   const config = {
@@ -193,7 +193,7 @@ it("L0 -> standalone L1: disk plugin, normal auth, real HMR replacement on same 
   const pluginDir = path.join(root, "plugins/node_modules/@acme/flower");
   const pluginEntry = await writeFlowerPlugin(pluginDir, "v1");
 
-  let server = await startL1(config);
+  let server = await bootMinimalHost(config);
   try {
     const origin = `http://127.0.0.1:${server.port}`;
 
@@ -259,8 +259,8 @@ it("L0 -> standalone L1: disk plugin, normal auth, real HMR replacement on same 
 
     // 4. Failed push (broken bundle) leaves v2 serving and preserves Scope + serverId
     const brokenBundle = `
-        const iface = { kind: "iface", name: "l1", version: 1, context: { strictParse: (d) => ({ ok: true, value: d ?? {} }), describe: () => ({ kind: "any" }) }, methods: ["park", "http", "business"], children: {}, migrations: {} };
-        export const hotPlatform = { id: "l1-broken", iface, impl: { create() { throw new Error("boom-push"); } }, context: {} };
+        const iface = { kind: "iface", name: "minimal-host", version: 1, context: { strictParse: (d) => ({ ok: true, value: d ?? {} }), describe: () => ({ kind: "any" }) }, methods: ["park", "http", "business"], children: {}, migrations: {} };
+        export const hotPlatform = { id: "minimal-host-broken", iface, impl: { create() { throw new Error("boom-push"); } }, context: {} };
       `;
     const pushBroken = await fetch(`${origin}/api/hmr/upgrade`, {
       method: "POST",
@@ -312,7 +312,7 @@ it("L0 -> standalone L1: disk plugin, normal auth, real HMR replacement on same 
     expect(committedBeforeRestart?.bundles.platform).toBeTruthy();
 
     await server.close();
-    server = await startL1(config);
+    server = await bootMinimalHost(config);
     const restartedOrigin = `http://127.0.0.1:${server.port}`;
     const afterRestart = (await (await fetch(`${restartedOrigin}/api/flower`)).json()) as {
       version: string;
@@ -467,7 +467,7 @@ it("L1 host/platform bundles exclude upper domain leaves and keep single-owner r
   expect(host.dbPath).toBe(full.dbPath);
 
   const esbuild = await import("esbuild");
-  const l1IndexSrc = fileURLToPath(new URL("../src/l1/index.ts", import.meta.url));
+  const minimalHostSrc = fileURLToPath(new URL("./minimal-host.ts", import.meta.url));
   const forbidden = [
     /(^|\/)library\/session\//,
     /(^|\/)library\/platform\//,
@@ -478,7 +478,7 @@ it("L1 host/platform bundles exclude upper domain leaves and keep single-owner r
     /@prismshadow[+/]mmsp/,
     /@aws-sdk[+/]|@smithy[+/]/,
   ];
-  for (const entry of [l1IndexSrc, l1PlatformSrc]) {
+  for (const entry of [minimalHostSrc, minimalPlatformSrc]) {
     const result = await esbuild.build({
       ...pushBundleOptions(entry, path.join(path.dirname(entry), "check.mjs")),
       metafile: true,

@@ -67,7 +67,7 @@ export const PLATFORM_PLUGINS_RESOURCE_ID = "penguin.platform-plugins";
 
 /**
  * Optional resource id naming the staged prefix or host payload directory holding platform plugins.
- * Host entrypoints (`startL1`, `bootAppDeps`) register the server package's own packaged payload
+ * Host startup (`bootAppDeps`) registers the server package's own packaged payload
  * (`dist/platform-plugins`) when executing from `dist/`, or its checkout `plugins/` prefix when
  * executing from `src/`; tests can register an isolated disposable prefix (`isolated: true`) to
  * verify detection, removal, and replacement without touching the checkout's own staged directory.

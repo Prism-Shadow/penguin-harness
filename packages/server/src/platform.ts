@@ -1,5 +1,5 @@
 import { PlatformHttpPolicy } from "./http/platform-policy.js";
-import { StorageModule } from "./l1/storage.js";
+import { StorageModule } from "./storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
 import {
   DataRootModule,
