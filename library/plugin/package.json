@@ -320,12 +320,12 @@
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
-    "hono": "^4.13.11",
-    "minimatch": "^10.2.6",
+    "hono": "^4.13.24",
+    "minimatch": "^11.0.12",
     "parse5": "^8.0.1",
     "safe-regex": "^2.1.1",
     "smol-toml": "^1.9.1",
-    "tar": "^7.5.21",
+    "tar": "^8.1.6",
     "which": "^5.0.0"
   },
   "devDependencies": {
@@ -335,7 +335,7 @@
     "@types/which": "^3.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

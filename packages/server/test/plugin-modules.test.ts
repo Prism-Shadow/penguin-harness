@@ -27,6 +27,7 @@
  * - `skipModules`: the Agent part is written, no table changes, `modules` says how things stand.
  * - Creating an Agent with a `plugins` list enables a built-in module.
  * - The administrator's routes refuse everyone else; the member route refuses a non-member.
+ * - The local API token may list the requests but never decide one: the request stays pending.
  * - A pending request outlives its Project with no Project named, and approving it is refused.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,7 +54,14 @@ import {
   writePrefixPackage,
 } from "./plugin-fixtures.js";
 import type { HybridPackage } from "./plugin-fixtures.js";
-import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  provisionUser,
+  tokenClient,
+  waitFor,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const HYBRID: HybridPackage = {
@@ -490,6 +498,28 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
         .status,
     ).toBe(404);
     expect(await rowOf(admin, "default_project", HYBRID.name)).toBeUndefined();
+  });
+
+  // Every Agent's shell holds the local API token, which stands for the administrator: enabling
+  // a server module runs code inside this server, so that decision takes a person.
+  it("the local API token may list the requests but never decide one", async () => {
+    await installOnServer(LINKED);
+    await install(member, MEMBER_PROJECT, ["linked"]);
+    const agent = tokenClient(t.app, t.deps.authService.localApiToken()!);
+
+    expect((await agent.get("/api/admin/plugin-modules")).status).toBe(200);
+    const res = await agent.post("/api/admin/plugin-modules/decide", {
+      package: LINKED.name,
+      decision: "enable",
+    });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: { code: "human_required" } });
+    expect(await ledger()).toMatchObject({
+      pending: 1,
+      requests: [expect.objectContaining({ package: LINKED.name, decision: null })],
+    });
+    expect(await rowOf(member, MEMBER_PROJECT, LINKED.name)).toBeUndefined();
   });
 
   it("a pending request outlives its Project with no Project named, and approving it is refused", async () => {

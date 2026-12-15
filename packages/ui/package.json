@@ -14,6 +14,8 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./primitives": "./src/primitives/index.ts",
+    "./icons": "./src/primitives/lucide-icons.tsx",
     "./a2ui": "./src/a2ui.ts",
     "./theme.css": {
       "style": "./src/theme.css",
@@ -52,6 +54,7 @@
     "sync:font-licenses": "node scripts/sync-font-licenses.mjs",
     "fonts:misans": "uv run scripts/build-misans.py",
     "fonts:wenkai": "node scripts/vendor-wenkai.mjs",
+    "fonts:sora": "uv run scripts/build-sora-brand.py",
     "draw:doodle": "node scripts/draw-doodle-edges.mjs"
   },
   "peerDependencies": {
@@ -61,7 +64,7 @@
   "dependencies": {
     "@shikijs/langs": "^4.3.1",
     "@shikijs/themes": "^4.3.1",
-    "katex": "^0.16.47",
+    "katex": "^0.19.1",
     "mdast-util-gfm-footnote": "^2.1.0",
     "mdast-util-gfm-strikethrough": "^2.0.0",
     "mdast-util-gfm-table": "^2.0.0",

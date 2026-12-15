@@ -86,6 +86,7 @@ import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/ba
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { ModelPromotionsRepo } from "@prismshadow/penguin-library-model/repos/model-promotions";
+import { ModelOffPeakRepo } from "@prismshadow/penguin-library-model/repos/model-off-peak";
 import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/repos/model-provider-auth-tokens";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
@@ -175,7 +176,10 @@ import {
   configurePluginLibraryHost,
 } from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
-import { pushedLibraryDir } from "./hmr/asset-archives.js";
+import { pushedLibraryDir, unpackedAssetsDir } from "./hmr/asset-archives.js";
+import { setRipgrepAssetsSource } from "@prismshadow/penguin-core";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
@@ -205,7 +209,11 @@ import {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
+import {
+  ModelOAuth,
+  ModelOffPeakSchedules,
+  ModelProviderAuthTokens,
+} from "@prismshadow/penguin-library-model";
 import {
   AgentState,
   Schedules,
@@ -385,6 +393,7 @@ export class IdentityModule {}
   children: [
     ProjectsRepo,
     ModelPromotionsRepo,
+    ModelOffPeakRepo,
     ModelProviderAuthTokensRepo,
     MembersRepo,
     AgentsRepo,
@@ -409,6 +418,7 @@ export class IdentityModule {}
     ProjectLifecycle,
     ProjectConfigStore,
     ModelProviderAuthTokens,
+    ModelOffPeakSchedules,
     ModelOAuth,
     PlatformAuth,
     ModelScopeAuth,
@@ -744,6 +754,11 @@ export function platformDef(
     pushed: pushedLibraryDir(caps.hmr.assetsDir()),
     host: serverPackageDir(),
     installedPrefix: pluginsPrefix(caps.config.root),
+  });
+  setRipgrepAssetsSource(() => {
+    const pushed = caps.hmr.assetsDir() ?? null;
+    if (pushed === null) throw new Error("no assets directory available");
+    return createRequire(path.join(unpackedAssetsDir(pushed), "index.mjs"));
   });
   const instances = new Map<ModuleClass, object>([
     [RuntimeConfig, new RuntimeConfig(caps)],

@@ -11,6 +11,7 @@
 export * from "./features/semantic-id";
 
 export {
+  ConversationCitedFiles,
   PathCapsulesProvider,
   openTempSession,
   parseOrgKey,

@@ -13,6 +13,8 @@ import {
 import type { ProjectLifecycle } from "./project.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 import type { ProjectMachines } from "./ports.js";
+import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
+import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 
 /** What this route group reaches — bound by the module below. */
 export interface ProjectsRouteDeps {
@@ -53,6 +55,13 @@ export interface ProjectUpdateResponse {
   project: ProjectSummary;
 }
 
+/**
+ * DELETE /api/projects/:projectId when the deletion left files on disk (200; 204 when it left
+ * nothing). The Project is deleted either way; what is named here are the entries of its folder
+ * the operating system would not let the server remove, each with the OS's code.
+ */
+export type ProjectDeleteResponse = SkippedPaths;
+
 export function projectsRoutes(deps: ProjectsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
@@ -86,7 +95,11 @@ export function projectsRoutes(deps: ProjectsRouteDeps): Hono<AppEnv> {
 
   app.delete("/:projectId", async (c) => {
     // Defensive id validation: deleteProject constructs the project directory path and recursively deletes it.
-    await deps.projectService.deleteProject(c.var.user.userId, requireValidId(c, "projectId"));
+    const skipped = await deps.projectService.deleteProject(
+      c.var.user.userId,
+      requireValidId(c, "projectId"),
+    );
+    if (skipped.length > 0) return c.json(skippedPaths(skipped) satisfies ProjectDeleteResponse);
     return c.body(null, 204);
   });
 

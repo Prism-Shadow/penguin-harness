@@ -57,6 +57,8 @@ export * from "./components/feedback/waiting/waiting";
 export * from "./components/feedback/empty-state/empty-state";
 export * from "./components/feedback/load-failed/load-failed";
 export * from "./components/feedback/away-cover/away-cover";
+export * from "./components/feedback/agent-cursor/agent-cursor";
+export * from "./components/feedback/driving-shield/driving-shield";
 
 // W1 — actions.
 export * from "./components/actions/close-button/close-button";
@@ -164,6 +166,7 @@ export * from "./components/content/code-block/code-languages";
 export * from "./components/content/code-block/code-place";
 export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
+export * from "./components/content/linked-text/linked-text";
 export * from "./components/content/diff-viewer/diff-viewer";
 
 export * from "./a2ui";
@@ -293,8 +296,8 @@ export * from "./components/chat/channel-bubble/channel-bubble";
 
 // W7-A — files: the pointer-drag machine with the resize handle and the split pane built on it,
 // the file tree and its row logic, the read-only file browser, the Files panel's tree and preview
-// panes, the drop overlay, the file menu's rows, the in-place editor, the breadcrumbs and their
-// fit, and the frontmatter helper the Markdown readers share.
+// panes, the media player, the drop overlay, the file menu's rows, the in-place editor, the
+// breadcrumbs and their fit, and the frontmatter helper the Markdown readers share.
 export * from "./components/layout/resize-handle/use-pointer-drag";
 export * from "./components/layout/resize-handle/resize-handle";
 export * from "./components/layout/resize-handle/split-pane";
@@ -302,6 +305,7 @@ export * from "./components/files/file-tree/tree-rows";
 export * from "./components/files/file-tree/file-tree";
 export * from "./components/files/file-browser/file-browser";
 export * from "./components/files/tree-pane/tree-pane";
+export * from "./components/files/media-preview/media-preview";
 export * from "./components/files/preview-pane/preview-pane";
 export * from "./components/files/drop-overlay/drop-overlay";
 export * from "./components/files/workspace-file-menu/workspace-file-menu";
@@ -316,6 +320,7 @@ export * from "./components/content/prose/frontmatter";
 export * from "./components/navigation/dock-tabs/dock-tabs";
 export * from "./components/navigation/panel-tabs/panel-tabs";
 export * from "./components/shell/dock-frame/dock-frame";
+export * from "./components/shell/download-panel/download-panel";
 export * from "./components/shell/dock-picker/dock-picker";
 export * from "./components/shell/launch-grid/launch-grid";
 export * from "./components/shell/panels-toolbar/panels-toolbar";
@@ -326,9 +331,10 @@ export * from "./components/shell/floating-ball/floating-ball-geometry";
 
 // W7-B — the shell: the app window and its columns, the folded rail, the phone's top bar, the
 // pinned sidebar's frame with its list header and controls, the conversation row with the hover
-// actions it shares, and the app list's row.
+// actions it shares, and the app list's row with the speaker it and a dock tab wear.
 export * from "./components/shell/app-shell/app-shell";
 export * from "./components/shell/app-row/app-row";
+export * from "./components/shell/audio-toggle/audio-toggle";
 export * from "./components/shell/app-window/app-window";
 export * from "./components/shell/app-window/app-window-bar";
 export { WallpaperSurface } from "./components/shell/app-shell/wallpaper";
@@ -337,6 +343,7 @@ export * from "./components/shell/rail/rail";
 export * from "./components/shell/mobile-top-bar/mobile-top-bar";
 export * from "./components/shell/window-band/window-band";
 export * from "./components/shell/sidebar-frame/sidebar-frame";
+export * from "./components/shell/update-button/update-button";
 export * from "./components/shell/session-row/session-row";
 
 // The drag image every draggable row hands the browser: an opaque, themed copy of the row.

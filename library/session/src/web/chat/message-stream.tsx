@@ -58,6 +58,8 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
+import { openLinkByContributor } from "./link-actions";
+import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
 /**
  * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
@@ -108,6 +110,14 @@ export interface StreamRenderContext {
    * the route does not target. The button does not render if this isn't wired up.
    */
   onRetry?: () => Promise<void>;
+  /**
+   * "Edit" beside the stop marker's Retry: puts the message that opened the stopped run back in
+   * the composer for the person to change and send again (stopped-turn.ts says which message).
+   * Resolves true once it is there, false when the composer refused it. Offered where Retry is,
+   * and only when that message was one the person sent. The action does not render if this
+   * isn't wired up.
+   */
+  onEditStopped?: (message: StoppedMessage) => Promise<boolean>;
   /**
    * Opens a failed or retrying model request's details — 「[详情]」 on its line: a report to copy
    * or to file as a GitHub issue. On every level (a subagent's request fails the same way). The
@@ -218,6 +228,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   let tailAt = items.length - 1;
   while (tailAt >= 0 && items[tailAt]!.kind === "task_stats") tailAt--;
   const tail = items[tailAt];
+  // A stop marker there may also offer Edit: the message the stopped run holds, if any.
+  const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
 
   const renderSeg = (seg: Seg, i: number): ReactNode =>
     seg.type === "group" ? (
@@ -244,6 +256,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         item={seg.item}
         ctx={ctx}
         last={seg.item === tail}
+        {...(seg.item === tail && stopped !== null ? { stopped } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />
     );
@@ -341,6 +354,12 @@ export interface OlderHistoryControls {
    * on: only then does reaching the beginning say so. Absent = true (every window counts).
    */
   beyondTail?: boolean;
+  /**
+   * Older history no longer loads by itself (the page holds as much as it loads unasked, see
+   * HISTORY_AUTO_LOAD_BYTES): scrolling to the top loads nothing, and the row offers Load
+   * earlier, one window per press.
+   */
+  held?: boolean;
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
@@ -455,7 +474,7 @@ export function MessageStream({
   /** Near the top of loaded history: fetch the previous window (loading/error states gate re-triggering; the retry row is click-driven). */
   const maybeLoadOlder = (el: HTMLDivElement) => {
     const o = olderRef.current;
-    if (!o || !o.hasMore || o.loading || o.error !== null) return;
+    if (!o || !o.hasMore || o.loading || o.error !== null || o.held === true) return;
     if (el.scrollTop < OLDER_TRIGGER_PX) o.onLoad();
   };
 
@@ -679,7 +698,9 @@ export function MessageStream({
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
-              nothing — scrolling near the top triggers the fetch by itself — but the row keeps
+              nothing — scrolling near the top triggers the fetch by itself — unless the page
+              already holds as much as it loads unasked (`held`): then Load earlier, one window
+              per press. The row keeps
               its height the moment there IS history above: a spinner that took space only
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
@@ -714,6 +735,8 @@ export function MessageStream({
                 >
                   {S.chat.loadEarlierFailed(older.error)}
                 </MessageBubble>
+              ) : older.hasMore && older.held === true ? (
+                <TextAction onClick={older.onLoad}>{S.chat.loadEarlier}</TextAction>
               ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
                 <span className="py-1 text-xs text-gray-400 dark:text-gray-500">
                   {S.chat.historyBeginning}
@@ -726,9 +749,12 @@ export function MessageStream({
           ) : (
             // Links in replies, reasoning and compaction summaries name files of this Session's
             // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
+            // A web link's plain click goes to the link actions first: in the desktop app, the
+            // built-in browser opens it beside the conversation.
             <WorkspaceLinksProvider
               workspace={ctx.workspace ?? null}
               onOpenFile={ctx.onOpenFile}
+              onOpenWeb={openLinkByContributor}
               navigate={navigate}
             >
               <FindRevealContext.Provider value={revealedForFind}>
