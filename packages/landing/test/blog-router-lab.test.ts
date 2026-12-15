@@ -43,18 +43,20 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
-  it("keeps training settings in the walkthrough and reports results afterwards", () => {
-    const [methods, rest = ""] = body.split("## 3. ");
-    const [walkthrough, report = ""] = rest.split("## 4. ");
-    const [results, cases] = report.split("## 5. ");
+  it("presents the test comparison before the breakdown and validation sweep", () => {
+    const [methods, walkthrough, results = "", cases] = body.split(/^## [345]\. /m);
     expect(methods).toContain('data-figure="routing-flow"');
     expect(methods).not.toContain("17.4%");
     expect(walkthrough).toContain("s-lora16.yaml");
     expect(walkthrough).toContain("04_evaluate.sh");
-    expect(results).toContain('data-figure="validation-sweep"');
-    expect(results).toContain('data-figure="answer-pairs"');
-    expect(results).toContain('data-figure="routed-answers"');
-    expect(results).toContain('data-figure="source-savings"');
+    const sections = results.split(/^### 4\.\d+ /m).slice(1);
+    expect(sections[0]).toContain('data-figure="test-cost"');
+    expect(sections[0]).toContain("17.4%");
+    expect(sections[1]).toContain('data-figure="answer-pairs"');
+    expect(sections[1]).toContain('data-figure="routed-answers"');
+    expect(sections[2]).toContain('data-figure="source-savings"');
+    expect(sections[3]).toContain('data-figure="validation-sweep"');
+    expect(sections[4]).toContain('data-figure="run-tradeoffs"');
     expect(cases).toContain('data-figure="two-routes"');
     expect(cases).not.toMatch(/^## /m);
   });

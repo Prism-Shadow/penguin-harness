@@ -200,63 +200,62 @@ If a trial lowers validation loss, repeat Section 3.8 to check whether accuracy 
 
 ## 4. Results
 
-### 4.1 Why we chose 0.192046
+### 4.1 Accuracy and cost with and without routing
 
-We’ll use the published `s-lora16` run to read the results. Of the six checkpoints, step 125 had the highest validation AUC (0.688). We used it to score the 200 validation questions.
+With `s-lora16` routing the questions, the two models answered 212 of 300 test questions correctly (70.7%). Compared with using hy4 throughout, **answer costs fell from CNY 14.76 to CNY 12.20, a saving of 17.4%**. Five fewer correct answers lowered accuracy by about 1.7 percentage points.
 
-Using hy4 throughout cost CNY 8.27 and gave 172 correct answers. Allowing two fewer correct answers sets the minimum at **170 out of 200**.
+<figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>Figure 2. All three policies use the same recorded answers. Routing got 30 more right than hy4-flash alone and saved CNY 2.56 against hy4 alone.</figcaption></figure>
 
-Each point in Figure 2 represents a threshold. Points farther left cost less. Higher points have more correct answers. **Find the leftmost point on or above the dashed line.** Of the 219 thresholds we tried, that point gives the lowest cost that meets the target.
+The router sent 88 questions to hy4-flash, which got 67 right. On the other 212 questions, hy4 got 145 right. The router’s test AUC was 0.711.
 
-<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 2. Switch thresholds to move the blue point. The dashed line marks 170 correct answers.</figcaption></figure>
+### 4.2 How routing changed the answers
 
-Select **0.192046**. The router sends 58 questions to hy4-flash and 142 to hy4. Together they get 170 right for CNY 6.43. Now select **0.20**. The cost falls to CNY 6.08, but only 166 answers are correct. That saves another CNY 0.35 and leaves us four short of the target.
-
-### 4.2 Which questions did each model get right?
-
-On the 300 test questions, hy4 got 217 right and hy4-flash got 182 right. Figure 3 shows where the 35-question gap came from. Only hy4 got 61 questions right, while only hy4-flash got another 26 right.
+Figure 3 compares the two models on all 300 questions. Both got 156 right and both missed 57. The choice of model affected the score on the remaining 87 questions. Only hy4 got 61 of them right, and only hy4-flash got the other 26 right.
 
 <figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 3. Rows show the first attempt by hy4-flash and columns show the first attempt by hy4. Select a cell to compare costs for those questions.</figcaption></figure>
 
-Select **156** in the top left. Both models answered all of these questions correctly. They cost CNY 3.48 with hy4 and CNY 0.03 with hy4-flash. If the router could spot those questions in advance, it could save most of that cost without losing a point.
+Of the 88 questions sent to hy4-flash, 17 came from that group of 87. Compared with using hy4 throughout, **11 answers changed from right to wrong and six from wrong to right, for a net loss of five correct answers**. The other 71 questions scored the same either way.
+
+<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 4. Each cell represents a question sent to hy4-flash. A minus sign marks a lost point and a plus sign marks a gain.</figcaption></figure>
+
+Figure 4 sorts these questions by increasing score. On the first 81, six losses and six gains canceled out. Select Last 7 to see the questions closest to the threshold. On five of them, only hy4 was right. Section 5.2 examines two of these questions.
+
+### 4.3 Savings by dataset
+
+WebInstruct accounted for about 60% of the CNY 2.56 saved. Switching 26 WebInstruct questions saved CNY 1.55. Switching 36 Big-Math questions saved just CNY 0.36.
+
+<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 5. The last column shows how many more or fewer questions the router got right compared with using hy4 throughout.</figcaption></figure>
+
+The 88 questions sent to hy4-flash made up 29.3% of the test set. Answering them with hy4 cost CNY 2.574, just 17.4% of the original bill. With hy4-flash they cost CNY 0.013.
 
 Across all 300 questions, hy4 cost about 345 times as much as hy4-flash, based on unrounded charges. Two factors explain the gap.
 
 - A million uncached input tokens cost CNY 3 for hy4 and CNY 0.25 for hy4-flash. A million output tokens cost CNY 9 and CNY 1 respectively.
 - Across all 1,500 questions, hy4 averaged 5,439 output tokens per answer, including reasoning. The average for hy4-flash was 83.
 
-### 4.3 Accuracy and cost with routing
+### 4.4 How the threshold affects accuracy and cost
 
-At the fixed threshold of 0.192046, hy4-flash got 67 of its 88 questions right. On the other 212 questions, hy4 got 145 right. Together they answered 212 of 300 correctly, or 70.7%. The router’s test AUC was 0.711.
+For the test results above, we used a threshold of **0.192046**. It gave the lowest answer cost among the thresholds that met the accuracy target on the 200 validation questions.
 
-<figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>Figure 4. All three policies use the same recorded answers. Routing got 30 more right than hy4-flash alone and saved CNY 2.56 against hy4 alone.</figcaption></figure>
+Of the six `s-lora16` checkpoints, step 125 had the highest validation AUC (0.688). We used it to score the validation questions. Using hy4 throughout cost CNY 8.27 and gave 172 correct answers. Under the rule in Section 2.2, routing had to get at least 170 right.
 
-Compared with using hy4 throughout, **answer costs fell from CNY 14.76 to CNY 12.20, a saving of 17.4%. Five fewer correct answers lowered accuracy by about 1.7 percentage points.**
+Each point in Figure 6 represents one of the 219 thresholds we tried. Points farther left cost less. Higher points have more correct answers. **Find the leftmost point on or above the dashed line.**
 
-Figure 5 shows the 88 questions that went to hy4-flash. Switching models turned 11 correct answers into mistakes and six mistakes into correct answers. The other 71 questions scored the same either way.
+<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 6. Switch thresholds to move the blue point. The dashed line marks 170 correct answers.</figcaption></figure>
 
-<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 5. Each cell represents one question, ordered by increasing score. Select Last 7 to inspect the questions closest to the threshold.</figcaption></figure>
+At **0.192046**, the router sends 58 questions to hy4-flash and 142 to hy4. Together they get 170 right for CNY 6.43. Select **0.20**. The cost falls to CNY 6.08, but only 166 answers are correct. That saves another CNY 0.35 and leaves us four short of the target.
 
-Select Last 7. Of the seven questions closest to the threshold on the hy4-flash side, five went from right to wrong. Section 5.2 examines two of them.
-
-### 4.4 Savings by dataset
-
-The 88 questions that went to hy4-flash made up 29.3% of the test set. Answering them with hy4 cost CNY 2.574, about 17.4% of the original bill. With hy4-flash they cost CNY 0.013.
-
-<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 6. The last column shows how many more or fewer questions the router got right compared with using hy4 throughout.</figcaption></figure>
-
-The router switched 36 Big-Math questions and saved CNY 0.36. Just 26 WebInstruct questions saved CNY 1.55, about 60% of the total. Each switch saved about six times as much on WebInstruct as on Big-Math.
+We allowed a drop of one percentage point when choosing a threshold on the validation set. On the 300 test questions, the same threshold led to a drop of about 1.7 percentage points.
 
 ### 4.5 Comparing training configurations
 
-Each point in Figure 7 represents one training run. We chose a threshold for each run on the validation set and evaluated it on the same 300 test questions. Points farther left cost less. Higher points have more correct answers.
+Among the 14 runs, the full fine-tune `base-1` got 216 right for CNY 11.80. That’s four more correct answers than `s-lora16` for CNY 0.40 less.
 
 <figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 7. Select a point or choose a run from the menu to compare costs and correct answers across 14 runs.</figcaption></figure>
 
-Select these two runs to compare them with `s-lora16`.
+Each point in Figure 7 represents one training run. We chose a threshold for each run on the validation set and evaluated it on the same 300 test questions.
 
-- The full fine-tune, `base-1`, got 216 right for CNY 11.80. That’s four more correct answers for CNY 0.40 less.
-- `b1-l64-lr5e5-e5` matched the reference run at 212 correct answers and cost CNY 11.67. Savings relative to hy4 alone rose from 17.4% to 20.9%.
+Select `b1-l64-lr5e5-e5` to see another run that matched `s-lora16` at 212 correct answers. It cost CNY 11.67, raising savings relative to hy4 alone from 17.4% to 20.9%.
 
 ## 5. Individual routing decisions
 
