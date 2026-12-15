@@ -99,13 +99,20 @@ const itemVariants = cva(
   }
 )
 
+/**
+ * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
+ * and reads as a card (a ticket on a board): it takes Card's interactive recipe, shadow-4 at rest
+ * and shadow-8 with the hover wash under the pointer.
+ */
 function Item({
   className,
   variant = "default",
   size = "default",
+  interactive,
   render,
   ...props
-}: useRender.ComponentProps<"div"> & VariantProps<typeof itemVariants>) {
+}: useRender.ComponentProps<"div"> &
+  VariantProps<typeof itemVariants> & { interactive?: boolean }) {
   const inGroup = React.useContext(ItemGroupContext)
   // In a group, a plain Item is the list item. A link or button Item cannot take that role,
   // so it is wrapped in one instead.
@@ -116,7 +123,8 @@ function Item({
       {
         className: cn(itemVariants({ variant, size, className })),
         role: inGroup && !wrap ? "listitem" : undefined,
-      },
+        "data-interactive": interactive ? "" : undefined,
+      } as React.ComponentProps<"div">,
       props
     ),
     render,

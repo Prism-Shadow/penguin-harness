@@ -666,7 +666,7 @@ The message failed, and nothing will send it again.
 The banner names the provider and what stopped.
 **Don’t**
 
-“Network error” doesn’t say why two sessions paused.
+“Network error” doesn’t say why two chats paused.
 
 ### Related
 

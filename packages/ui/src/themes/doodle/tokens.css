@@ -272,11 +272,11 @@
   /* ---- Gray bridge ---- */
   --color-white: #ffffff;
   --color-gray-50: #f7f0e4;
-  --color-gray-100: #f9eff6;
-  --color-gray-200: #dbd1c2;
-  --color-gray-300: #cdc2b2;
-  --color-gray-400: #c0b5a4;
-  --color-gray-500: #a39888;
+  --color-gray-100: #fffefe;
+  --color-gray-200: #e5dbcc;
+  --color-gray-300: #d7ccbb;
+  --color-gray-400: #c9beac;
+  --color-gray-500: #b0a494;
   --color-gray-600: #665c50;
   --color-gray-700: #403932;
   --color-gray-800: #352f29;
@@ -286,16 +286,18 @@
   /* ---- Colour — surfaces ---- */
   --ui-canvas: #211d29;
   --ui-surface: #36243f;
-  --ui-surface-muted: #3c2744;
+  /* The muted fill steps 0.056 above the overlay (L 0.361). The inks clear the dark floors on
+     it: body 11.1:1 (which leaves the body ink all but white), muted 6.1:1, subtle 4.6:1. */
+  --ui-surface-muted: #4a3352;
   --ui-fill-neutral: color-mix(in srgb, var(--ui-accent) 7%, #352f29);
   --ui-inset: #171412;
   --ui-overlay: #39273f;
 
   /* ---- Colour — text ---- */
-  --ui-fg: #f9eff6;
+  --ui-fg: #fffefe;
   --ui-fg-emphasis: #f7f0e4;
-  --ui-fg-muted: #c0b5a4;
-  --ui-fg-subtle: #a39888;
+  --ui-fg-muted: #c9beac;
+  --ui-fg-subtle: #b0a494;
   --ui-fg-link: #8bbaf2;
   --ui-fg-link-hover: #b0d0f7;
 

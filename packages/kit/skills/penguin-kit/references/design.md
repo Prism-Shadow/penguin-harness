@@ -30,13 +30,13 @@ Every neutral is achromatic (chroma 0). The planes (chrome, sheet, recessed, rai
 | `chrome` | `oklch(0.97 0 0)` (grey96) | `oklch(0.145 0 0)` (grey4) | The window chrome: title bar and sidebar, one plane (Fluent's base layer). The darkest plane in both modes |
 | `background` | white `oklch(1 0 0)` | `oklch(0.239 0 0)` (grey12) | The sheet: the main pane and the page canvas (Fluent's content layer) |
 | `surface` (`code` aliases it) | `oklch(0.97 0 0)` | `oklch(0.191 0 0)` (grey8) | The recessed plane inside the sheet: the composer tray, code wells, a dark field's well |
-| `card` / `popover` | white | `oklch(0.281 0 0)` (grey16) | Cards and every floating surface. In light a card is told from the sheet by its ring and shadow, not by a tint; in dark it is also a step lighter |
+| `card` / `popover` | white | `oklch(0.281 0 0)` (grey16) | Cards and every floating surface. In light a card is told from the sheet by its ring and shadow, not by a tint; in dark it is also a step lighter. In dark a flyout (menu, list, popover) sits one step up: `--flyout`, `popover` + 5% toward the foreground |
 | `foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text |
 | `primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | Primary actions. Flat: no inner highlight, no shadow. One per view |
-| `secondary` / `muted` | `oklch(0.97 0 0)` | `oklch(0.32 0 0)` (grey20) | Opaque quiet fills: secondary buttons, the track of a progress bar or slider, a skeleton. Above the card in dark |
+| `secondary` / `muted` | `oklch(0.97 0 0)` | `oklch(0.335 0 0)` | Opaque quiet fills: secondary buttons, the track of a progress bar or slider, a skeleton. In dark ΔL ≥ 0.04 above the card and the dialog, so they read on every plane |
 | `accent` | black at 4% | white at 6% | The hover and selected wash: a ghost button, a row, a menu or sidebar item, the highlighted item of a list. Translucent, so it reads on every plane (Fluent's subtle hover) |
 | `accent-pressed` | black at 8% | black at 12% | The pressed wash, for the moment a press lasts. Darker than rest in both modes, as Fluent |
-| `muted-foreground` | `oklch(0.54 0 0)` | `oklch(0.708 0 0)` | Secondary text. A hair darker than shadcn's 0.556 (4.34:1 on its own `muted`) so it stays above 4.5:1 on `muted`, `accent` and a checked choice card as well as on white |
+| `muted-foreground` | `oklch(0.54 0 0)` | `oklch(0.785 0 0)` | Secondary text. In light a hair darker than shadcn's 0.556 (4.34:1 on its own `muted`) so it stays above 4.5:1 on `muted`, `accent` and a checked choice card as well as on white. In dark lighter than shadcn's 0.708 so it holds the dark floor of 6:1 on `muted` (and `foreground` 11:1), the floors the theme packs keep |
 | `highlight` | = `accent` | = `accent` | Kept as an alias of `accent` for existing code. New code uses `accent` |
 | `border` | `oklch(0.922 0 0)` | white at 10% | The hairline: cards, separators, tables |
 | `input` | `oklch(0.922 0 0)` | white at 15% | The edge of inputs, selects, textareas and outline buttons: a hairline as light as `border`, with no shadow. A field is identified by its edge, placeholder and label; focus (the ring) and invalid (destructive) carry the contrast |
@@ -61,7 +61,7 @@ Rules:
 - Primary actions are `primary`. There is one primary action per view. That one action may take the brand color instead, if the view wants a brand accent at all. A specimen on a docs page (a demo stage, a do/don’t frame) is its own view: the rule holds inside each specimen, not across the page.
 - Status color appears only where it carries meaning: an icon, a dot or a word. Never a stripe, a colored outline round a card, an underline or a large tinted panel (an alert keeps the card surface too).
 - CodeBlock is AI Elements' well: the `code` fill, no border, a 1px ring of `foreground` at 5%, 16px padding. The other code wells (Diff, LogView, CodeEditor, HtmlPreview) have the hairline `border`. A destructive or waiting block keeps that neutral edge; only its icon takes the status hue.
-- A component or design preview stays on the canvas (`background`) with the hairline, as on ui.shadcn.com. A pattern hero and a do/don’t frame are the page’s own inset, not a card: `muted` at 40% with the hairline, so the specimen’s own cards stand out on it: in light by their white fill, in dark (where `card` and the frame are close) by their ring. `surface` (`code` aliases it) is the recessed plane: code wells, the composer tray and other recessed areas inside a component.
+- A component or design preview stays on the canvas (`background`) with the hairline, as on ui.shadcn.com. A pattern hero and a do/don’t frame are the page’s own inset: the recessed `surface` with the hairline, so the specimen’s cards step up from it in both modes. `surface` (`code` aliases it) is the recessed plane: code wells, the composer tray and other recessed areas inside a component.
 - A status alert keeps the card surface and ink text; only its icon takes the status hue. A banner (AlertBanner) is the same rule across a row: the muted surface for every variant, ink text, the hue on its icon only. The default alert's icon is ink, not a status color. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
 - **Mix status colors toward ink in oklab, never oklch.** `color-mix(in oklch, …)` interpolates hue the short way round the wheel, and ink's hue (or a neutral's undefined hue) is far from the status hue, so the mix swings: warning toward ink in oklch came out pink (hue 5.8) and destructive magenta. In oklab the mix stays on the line between the two colors. The same holds for any `color-mix` in the kit.
 - Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
@@ -146,16 +146,16 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Main pane sheet | `background` | `shadow-sheet` | `ring-1 ring-edge-soft` |
 | Canvas, inline content, fields, outline buttons | — | none (no shadow on any control) | the field's own edge |
 | Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
-| Interactive or prominent card (Agent cards, quick starts, the pick-up row) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
+| Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
 | Composer tray | `surface` | none | `ring-1 ring-edge-soft` |
 | Composer card on the tray | `card` | `shadow-4` | the ring |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
-| Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover` | `shadow-16` | ring + transparent border |
+| Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
 | Sheet or drawer | `popover` | `shadow-28` in light, `shadow-64` in dark, turned toward the page when docked | ring on the open edge |
 | Dialog, alert dialog, command palette | `popover` | `shadow-64` | ring + transparent border |
 
-In dark mode each plane up is lighter (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281), so black shadows still show; shadows keep their geometry at double opacity (24% / 28%), and every elevated surface keeps its 1px ring (`edge`, white at 10%). Adjacent dark planes differ by ΔL 0.04 or more.
+In dark mode each plane up is lighter (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281), so black shadows still show; shadows keep their geometry at double opacity (24% / 28%), and every elevated surface keeps its 1px ring (`edge`, white at 10%). Adjacent dark planes differ by ΔL 0.04 or more, and so does a muted fill from the plane it sits on. The one exception is a flyout over a card or a dialog: ΔL about 0.035, with its `shadow-16` and ring to tell it apart.
 
 A floating surface carries `border border-transparent` as well as its ring (Fluent's transparent stroke): invisible normally, it becomes the edge in forced-colours mode, where box shadows (and so rings) are not painted.
 
@@ -167,7 +167,7 @@ A code well's ring is `foreground` at 5%; on a card in dark it steps to 10%. A d
 
 An action drawn over a picture (the remove button on an image attachment) carries its own surface: a round chip of `background` at 80% with a 1px edge, solid on hover and focus.
 
-A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than the menu it opens from.
+A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than its menu, which is itself one step above the card.
 
 Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: Fluent's Smoke, black at 30% in both modes, with no blur (a dim, not a frost; blur is Acrylic's job). A scaled-down picture of a modal on a docs or pattern page darkens its scrim to black at 40% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, keeps the token in light and darkens to 45% in dark), or the veil vanishes at that size; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet is docked to its edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque. The image lightbox is the exception: its scrim (`lightbox-scrim`) hides the page.
 

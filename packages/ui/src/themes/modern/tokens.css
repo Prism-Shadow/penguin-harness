@@ -14,8 +14,8 @@
  * - Light is a near-neutral grey ramp with a faint cool cast: the canvas `#fafafa` (never a
  *   stark white slab), the navigation column and grouped rows `#f3f4f5`, cards white, lines a
  *   step above the fill they sit on. Dark is the same ramp inverted, set calm but not dim — the
- *   body ink about 11:1 on the muted surface, the near-white kept for headings, the muted ink
- *   6.5:1 and the subtle 4.9:1 there.
+ *   body ink about 15:1 on the canvas, the near-white kept for headings, the muted ink 8.4:1 and
+ *   the subtle 6.4:1 there; on the muted fill they keep the dark floors (11.1, 6.1 and 4.6:1).
  * - The accent family derives from `--ui-accent`: hover and active are the accent shaded, the
  *   wash and the line are the accent at an alpha, so a preset sets the one value per mode.
  * - Semantic tones use Sierra's hues, tuned until every tone reads at 4.5:1 as text on its own
@@ -404,12 +404,12 @@
      the ink ramp — 500 subtle, 400 muted, 100 body, 50 the near-white for headings. white
      stays literal: `dark:*-white/N` hairlines read it as ink. */
   --color-white: #ffffff;
-  --color-gray-50: #f5f5f6;
-  --color-gray-100: #e4e4e5;
-  --color-gray-200: #cfd0d2;
-  --color-gray-300: #bcbdbf;
-  --color-gray-400: #adaeb0;
-  --color-gray-500: #95979a;
+  --color-gray-50: #fcfcfd;
+  --color-gray-100: #f7f7f8;
+  --color-gray-200: #dfe0e2;
+  --color-gray-300: #c9cacc;
+  --color-gray-400: #b8b9bb;
+  --color-gray-500: #9ea1a4;
   --color-gray-600: #6a6c70;
   --color-gray-700: #3a3c3f;
   --color-gray-800: #2f3033;
@@ -421,12 +421,14 @@
      rows a step above. Each plane up is lighter, so shadows still read on what floats. */
   --ui-canvas: #1e1f21;
   --ui-surface: #28292b;
-  --ui-surface-muted: #2a2b2e;
+  --ui-surface-muted: #36373a;
   --ui-fill-neutral: var(--color-gray-800);
   --ui-inset: #141517;
   --ui-overlay: #28292b;
 
-  /* Colour — text: body about 11:1 on the muted surface, muted 6.5:1 and subtle 4.9:1 there */
+  /* Colour — text: body about 15:1 on the canvas, muted 8.4:1 and subtle 6.4:1 there. The
+     muted fill (L 0.337) steps 0.056 above the card, and the inks are lifted to clear the dark
+     floors on it too: body 11.1:1, muted 6.1:1, subtle 4.6:1. */
   --ui-fg: var(--color-gray-100);
   --ui-fg-emphasis: var(--color-gray-50);
   --ui-fg-muted: var(--color-gray-400);

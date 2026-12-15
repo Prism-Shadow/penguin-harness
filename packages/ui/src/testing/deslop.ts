@@ -766,11 +766,11 @@ const tinyTextToken: TokenPredicate = (token) => {
   return px !== null && px < SMALLEST_TEXT_PX ? token.raw : null;
 };
 
-/** Rule 19: a shadow other than `shadow-sm|lg|xl|none` or `shadow-[var(--ui-shadow-*)]`; any `drop-shadow`. */
+/** Rule 19: a shadow other than `shadow-sm|lg|xl|none`, the Fluent ramp `shadow-2|4|8|16|28|64|sheet` or `shadow-[var(--ui-shadow-*)]`; any `drop-shadow`. */
 const shadowToken: TokenPredicate = (token) => {
   const u = token.utility;
   if (!/^(?:shadow|inset-shadow|drop-shadow)(?:-|$)/.test(u)) return null;
-  if (/^shadow-(?:sm|lg|xl|none)$/.test(u)) return null;
+  if (/^shadow-(?:sm|lg|xl|none|2|4|8|16|28|64|sheet)$/.test(u)) return null;
   if (/^shadow-(?:\[var\(--ui-shadow-[a-z]+\)\]|\(--ui-shadow-[a-z]+\))$/.test(u)) return null;
   return token.raw;
 };

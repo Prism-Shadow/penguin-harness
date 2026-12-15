@@ -332,14 +332,15 @@ function PromptInputTray({ className, ...props }: React.ComponentProps<"div">) {
 /**
  * The tray's row of context pickers. Any Button or Toggle in it is a quiet text picker (no edge,
  * no fill until hovered, open or pressed, muted ink); the row scrolls sideways on a narrow
- * composer instead of wrapping.
+ * composer instead of wrapping, its cut edge fading. On a narrow tray a caller shows the pickers'
+ * marks alone (the names stay their accessible names) and lets a long name truncate first.
  */
 function PromptInputTrayBar({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="prompt-input-tray-bar"
       className={cn(
-        "pk-prompt-input-tray-bar flex min-w-0 items-center overflow-x-auto scrollbar-none",
+        "pk-prompt-input-tray-bar flex min-w-0 items-center overflow-x-auto scrollbar-none scroll-fade-x",
         className
       )}
       {...props}

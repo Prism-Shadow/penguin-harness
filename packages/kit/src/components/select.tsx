@@ -104,7 +104,7 @@ function SelectContent({
           data-align-trigger={alignItemWithTrigger}
           data-anchor-footprint={position.footprint}
           className={cn(
-            "pk-select-content pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--motion-from-scale:1] data-[align-trigger=true]:px-px",
+            "pk-select-content pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--motion-from-scale:1]",
             className
           )}
           {...props}

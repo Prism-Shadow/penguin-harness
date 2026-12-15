@@ -326,11 +326,13 @@ function ModelSelectorLogoGroup({ className, ...props }: React.ComponentProps<"d
 }
 
 /**
- * A model's name. One line, an ellipsis and its full text as a title when it is cut.
+ * A model's name. One line, an ellipsis and its full text as a title when it is cut. It takes its
+ * content width (basis auto), so a button sized to the name never cuts it by a rounding error.
  *
- * With `wrap` (an option row in a picker, where two models may share a long prefix) it is never
- * cut: it keeps its whole width, an `ModelSelectorItemId` after it gives way first, and only a name
- * wider than the row on its own wraps.
+ * With `wrap` (an option row in a picker, where two models may share a long prefix) the name keeps
+ * its width while anything else can give way: the `ModelSelectorItemId` first, then the badges from
+ * the end. Only when the row cannot hold the name and one badge does it end with an ellipsis. It
+ * never wraps; the prop keeps its name for compatibility.
  */
 function ModelSelectorName({
   className,
@@ -342,12 +344,12 @@ function ModelSelectorName({
   const composedRef = useComposedRefs(titleRef, ref)
   return (
     <span
-      ref={wrap ? ref : composedRef}
+      ref={composedRef}
       data-slot="model-selector-name"
       data-wrap={wrap ? "" : undefined}
       className={cn(
-        "pk-model-selector-name min-w-0 text-left",
-        wrap ? "flex-[0_1_auto] wrap-break-word" : "flex-1 truncate",
+        "pk-model-selector-name min-w-0 truncate text-left",
+        wrap ? "shrink-[0.01]" : "flex-auto",
         className
       )}
       {...props}
@@ -377,14 +379,15 @@ function ModelSelectorItemId({ className, ref, children, ...props }: React.Compo
 }
 
 /**
- * An option's capability badges, after its name (and id): one run that never wraps or shrinks, so
- * a row with badges keeps the one-line pitch of a row without.
+ * An option's capability badges, after its name (and id), on one line: when the row is short of
+ * room they collapse from the end, whole badges at a time, and the first one stays. A row with
+ * badges keeps the one-line pitch of a row without.
  */
 function ModelSelectorBadges({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="model-selector-badges"
-      className={cn("pk-model-selector-badges flex shrink-0 items-center", className)}
+      className={cn("pk-model-selector-badges flex items-center", className)}
       {...props}
     />
   )

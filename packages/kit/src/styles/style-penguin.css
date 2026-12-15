@@ -29,28 +29,25 @@
   /* AlertAction takes its own trailing column beside the title (at most half the alert), so a long
      title wraps beside it instead of running under it; the description spans the full width below. */
   .pk-alert {
-    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=alert-action]:gap-x-2 has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>svg]:has-data-[slot=alert-action]:grid-cols-[auto_minmax(0,1fr)_auto] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
+    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=alert-action]:gap-x-2 has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>svg]:has-data-[slot=alert-action]:grid-cols-[auto_minmax(0,1fr)_auto] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-alert-variant-default {
-    @apply bg-card text-card-foreground;
-  }
-
+  /* Every alert keeps the card surface and ink text (.pk-alert); only the icon carries the status
+     hue. */
   .pk-alert-variant-destructive {
-    @apply bg-card text-card-foreground *:[svg]:text-destructive;
+    @apply *:[svg]:text-destructive;
   }
 
-  /* Status alerts keep the card surface and ink text; only the icon carries the status hue. */
   .pk-alert-variant-success {
-    @apply bg-card text-card-foreground *:[svg]:text-success;
+    @apply *:[svg]:text-success;
   }
 
   .pk-alert-variant-warning {
-    @apply bg-card text-card-foreground *:[svg]:text-warning;
+    @apply *:[svg]:text-warning;
   }
 
   .pk-alert-variant-info {
-    @apply bg-card text-card-foreground *:[svg]:text-info;
+    @apply *:[svg]:text-info;
   }
 
   /* A banner owns its row: square, a rule under it, the muted surface for every variant, its text
@@ -439,6 +436,11 @@
     }
   }
 
+  /* In dark the range band and today step 10% off the plane under them, a lifted flyout too. */
+  .pk-calendar:is(.dark *) {
+    --muted: color-mix(in oklab, var(--popover), var(--foreground) 10%);
+  }
+
   /* A day is one rounded square: the same radius on all four corners, whichever column it is in.
      Only the middle of a range is square, so the band runs through. */
   .pk-calendar-day-button:not([data-range-middle="true"]) {
@@ -485,8 +487,9 @@
   /* An interactive card (one target as a whole: a stretched link or button inside) is Fluent's
      filled card: shadow-4 at rest; under the pointer shadow-8 and the hover wash over the fill;
      pressed, back to shadow-4 with the pressed wash. The change is instant, as Fluent's Card. A flat
-     card keeps the ring alone. */
-  .pk-card[data-interactive] {
+     card keeps the ring alone. An EntityCard with a stretched title and an interactive Item are
+     interactive cards too. */
+  .pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive] {
     @apply relative shadow-4 hover:shadow-8 hover:bg-[image:linear-gradient(var(--accent),var(--accent))] active:shadow-4 active:bg-[image:linear-gradient(var(--accent-pressed),var(--accent-pressed))] has-focus-visible:ring-2 has-focus-visible:ring-ring;
   }
 
@@ -760,7 +763,7 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-16 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-16 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Dialog */
@@ -1043,7 +1046,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Empty */
@@ -1406,7 +1409,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Navigation Menu */
@@ -1562,6 +1565,17 @@
      forced colours the ring, a box-shadow, is not painted, and the border becomes the edge. */
   :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-popover-content, .pk-hover-card-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-context-menu-content, .pk-context-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content, .pk-select-content, .pk-combobox-content, .pk-tooltip-content) {
     @apply border border-transparent;
+  }
+
+  /* In dark a flyout sits one step above the card and the dialog it opens over (ΔL ≈ 0.035), a
+     submenu one more; dialogs and sheets keep `popover`. Its fill, sticky parts and scroll hint
+     all read `--popover`. */
+  :is(.pk-popover-content, .pk-hover-card-content, .pk-dropdown-menu-content, .pk-context-menu-content, .pk-menubar-content, .pk-select-content, .pk-combobox-content, .pk-info-popover-content, .pk-chart-tooltip, .pk-navigation-menu-viewport, .pk-navigation-menu-popup):is(.dark *) {
+    --popover: var(--flyout);
+  }
+
+  :is(.pk-dropdown-menu-sub-content, .pk-context-menu-sub-content, .pk-menubar-sub-content):is(.dark *) {
+    --popover: color-mix(in oklab, var(--flyout), var(--foreground) 5%);
   }
 
   .pk-popover-header {
@@ -1751,7 +1765,7 @@
     @apply bg-border -mx-1 my-1 h-px;
   }
 
-  /* The arrows span the popup's inner width (inset-x-0, inside the 1px align-trigger padding) and are
+  /* The arrows span the popup's inner width (inset-x-0, inside the 1px transparent border) and are
      exactly --spacing(6) tall: the popup's scroll-py-6 reserves that band, so a highlighted option
      never stops under an arrow. */
   .pk-select-scroll-up-button,
@@ -1924,9 +1938,10 @@
 
   .pk-sidebar-menu-button {
     /* Hover is the wash on the chrome, pressed the darker wash. The current item is raised off
-       the chrome: the sheet's fill at control elevation (shadow-2), with the 1px edge in dark, and
+       the chrome: the sheet's fill at control elevation (shadow-2); in dark the selected fill (muted), so
+       it stays lighter than the hover wash in every pack, with the 1px edge, and
        medium weight; no marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
+    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
   }
 
   .pk-sidebar-menu-button-variant-default {
@@ -1980,7 +1995,7 @@
 
   .pk-sidebar-menu-sub-button {
     /* Selected = raised off the chrome and medium weight, as .pk-sidebar-menu-button. */
-    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-background data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -3314,12 +3329,13 @@
     @apply @max-[45rem]/prompt-input:hidden;
   }
 
-  /* The model's name gives way last: the pill keeps it down to 30rem (truncating as it shrinks)
-     and shows its logo alone only below that. The order of giving way on a narrowing composer is
-     the permission name (the app's chip, at 48rem), the select values and the context share
-     (45rem), then the model name (30rem). */
+  /* The model's name gives way last: the pill keeps it whole down to 30.5rem and shows its logo
+     alone below that. The step sits where the tools row reaches its floor, so the name is whole or
+     hidden, never cut (at 30rem it truncated across 480–487px in the app, d7 K1-03). The order of
+     giving way on a narrowing composer is the permission name (the app's chip, at 48rem), the
+     select values and the context share (45rem), then the model name (30.5rem). */
   .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) :is(.pk-model-selector-name, .pk-model-selector-caret) {
-    @apply @max-[30rem]/prompt-input:hidden;
+    @apply @max-[30.5rem]/prompt-input:hidden;
   }
 
   /* Shown as an icon alone, a select or model pill is a square, as an icon button beside it. The
@@ -3330,7 +3346,7 @@
   }
 
   .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) {
-    @apply @max-[30rem]/prompt-input:w-8 @max-[30rem]/prompt-input:px-0;
+    @apply @max-[30.5rem]/prompt-input:w-8 @max-[30.5rem]/prompt-input:px-0;
   }
 
   /* So is the context gauge while its share is hidden (below the warning tone). */
@@ -3448,7 +3464,7 @@
 
   /* Every option has the control pitch (8 units), with or without a capability Badge: a Badge is 5
      units, taller than the 20px line at a spacing unit above 0.25rem, and would grow only the rows
-     that carry one. A name that wraps still grows its row. */
+     that carry one. */
   .pk-model-selector-item {
     @apply min-h-8;
   }
@@ -3459,7 +3475,8 @@
 
   /* An option row reads logo | name | id | badges | key or check on one line. The name keeps its
      width; the id takes what is left (cut first, hidden below 1.75rem, where not even 'dee…' fits);
-     the badges never wrap. Only a name wider than the row alone wraps. */
+     then the badges collapse from the end onto a hidden second line, the first one stays. Last,
+     the name ends with an ellipsis. Nothing wraps. */
   .pk-model-selector-item-id {
     @apply @container/model-id font-mono text-xs text-muted-foreground;
   }
@@ -3469,7 +3486,7 @@
   }
 
   .pk-model-selector-badges {
-    @apply gap-1 whitespace-nowrap;
+    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[100];
   }
 
   /* MARK: Context */
@@ -4948,14 +4965,10 @@
   }
 
   /* MARK: Entity Card */
-  /* A card surface (Card's radius, fill and ring). With a stretched title link, hovering steps
-     the fill once and keyboard focus rings the whole card. */
+  /* A card surface (Card's radius, fill and ring). With a stretched title link it is an
+     interactive card (MARK: Card) and keyboard focus rings the whole card. */
   .pk-entity-card {
-    @apply ring-1 ring-foreground/10 bg-card text-card-foreground gap-3 rounded-xl p-4 text-sm transition-colors;
-  }
-
-  .pk-entity-card:has(.pk-entity-card-link) {
-    @apply hover:bg-muted/60;
+    @apply ring-1 ring-foreground/10 bg-card text-card-foreground gap-3 rounded-xl p-4 text-sm;
   }
 
   .pk-entity-card:has(.pk-entity-card-link:focus-visible) {

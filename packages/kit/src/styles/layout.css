@@ -256,7 +256,6 @@
 @source inline("data-[active=true]:translate-y-0");
 @source inline("data-[active=true]:z-10");
 @source inline("data-[align-trigger=true]:[--motion-from-scale:1]");
-@source inline("data-[align-trigger=true]:px-px");
 @source inline("data-[align=end]:flex-row-reverse");
 @source inline("data-[chips=true]:min-w-(--anchor-width)");
 @source inline("data-[direction=end]:data-[active=false]:translate-y-full");
@@ -444,8 +443,8 @@
 @source inline("fixed");
 @source inline("flex");
 @source inline("flex-1");
-@source inline("flex-[0_1_auto]");
 @source inline("flex-[1_1_0]");
+@source inline("flex-auto");
 @source inline("flex-col");
 @source inline("flex-col-reverse");
 @source inline("flex-none");
@@ -846,6 +845,7 @@
 @source inline("shimmer");
 @source inline("shrink");
 @source inline("shrink-0");
+@source inline("shrink-[0.01]");
 @source inline("size-(--cell-size)");
 @source inline("size-0");
 @source inline("size-2.5");

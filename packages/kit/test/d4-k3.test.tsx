@@ -139,9 +139,9 @@ describe("Composer popups share the composer's footprint on a phone (d4 K3-04, D
 })
 
 describe("Composer toolbar order of giving way (d4 K3-05)", () => {
-  it("keeps the model name down to 30rem (d5 K2-01) while the selects and context collapse at 45rem", () => {
-    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) :is\(\.pk-model-selector-name, \.pk-model-selector-caret\) \{\s*@apply @max-\[30rem\]\/prompt-input:hidden;/)
-    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) \{\s*@apply @max-\[30rem\]\/prompt-input:w-8 @max-\[30rem\]\/prompt-input:px-0;/)
+  it("keeps the model name down to 30.5rem (d5 K2-01, moved from 30rem by d7 K2) while the selects and context collapse at 45rem", () => {
+    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) :is\(\.pk-model-selector-name, \.pk-model-selector-caret\) \{\s*@apply @max-\[30\.5rem\]\/prompt-input:hidden;/)
+    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) \{\s*@apply @max-\[30\.5rem\]\/prompt-input:w-8 @max-\[30\.5rem\]\/prompt-input:px-0;/)
     expect(css).toMatch(/> \.pk-select-trigger-icon \{\s*@apply @max-\[45rem\]\/prompt-input:hidden;/)
     // d3 W1-05: the pill may still shrink (its name truncates) before it becomes a square.
     expect(css).toMatch(/\.pk-prompt-input-footer \.pk-model-selector-trigger \{\s*@apply shrink!;/)
@@ -149,7 +149,9 @@ describe("Composer toolbar order of giving way (d4 K3-05)", () => {
 })
 
 describe("Model option row on one line (d4 K3-06)", () => {
-  it("keeps a wrap name whole and lets the id give way first; badges never wrap", () => {
+  // d7 K1-02: the name never wraps; it keeps its width (it yields only after the badges) and
+  // ends with an ellipsis as a last resort; the badges collapse from the end.
+  it("keeps a wrap name whole and lets the id give way first, then the badges", () => {
     const html = renderToStaticMarkup(
       <>
         <ModelSelectorName wrap>DeepSeek V4.1 Flash</ModelSelectorName>
@@ -159,15 +161,15 @@ describe("Model option row on one line (d4 K3-06)", () => {
       </>
     )
     const [wrapName, idBox, badges, plain] = [...html.matchAll(/class="([^"]+)"/g)].map((m) => m[1]!.split(" "))
-    expect(wrapName).toContain("flex-[0_1_auto]")
-    expect(wrapName).not.toContain("truncate")
+    expect(wrapName).toContain("shrink-[0.01]")
+    expect(wrapName).not.toContain("wrap-break-word")
     // d5 K2-04: the box flexes; its text truncates inside and hides below about 3 characters.
     expect(idBox).toEqual(expect.arrayContaining(["pk-model-selector-item-id", "min-w-0", "flex-[1_1_0]"]))
     expect(css).toMatch(/\.pk-model-selector-item-id \{\s*@apply @container\/model-id /)
     expect(css).toMatch(/\.pk-model-selector-item-id > span \{\s*@apply block truncate @max-\[1\.75rem\]\/model-id:hidden;/)
-    expect(badges).toContain("shrink-0")
+    expect(badges).not.toContain("shrink-0")
     expect(plain).toContain("truncate")
-    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 whitespace-nowrap;/)
+    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[100\];/)
     // d3 K2-07: every option keeps the control pitch.
     expect(css).toMatch(/\.pk-model-selector-item \{\s*@apply min-h-8;/)
   })

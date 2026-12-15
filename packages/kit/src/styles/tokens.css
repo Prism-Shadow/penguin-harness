@@ -530,21 +530,24 @@
 .dark {
   /* Planes, dark (Fluent 2): each plane up is lighter, so black shadows still show on the
      surfaces that float. chrome grey4 0.145 < recessed grey8 0.191 < sheet grey12 0.239 <
-     cards and overlays grey16 0.281. Muted ink is 5.6:1 on the highest. */
+     cards and overlays grey16 0.281. Muted ink is 7.4:1 on the card. */
   --chrome: oklch(0.145 0 0);
   --background: oklch(0.239 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.281 0 0);
   --popover: oklch(0.281 0 0);
+  /* A flyout (menu, list, popover) steps one level above the card and the dialog it opens over. */
+  --flyout: color-mix(in oklab, var(--popover), var(--foreground) 5%);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  /* Filled neutrals (secondary button, track, skeleton) sit above the card: grey20 (Fluent
-     Background6), muted ink 4.9:1 on it. */
-  --secondary: oklch(0.32 0 0);
+  /* Filled neutrals (secondary button, track, skeleton) read on every plane: ΔL 0.054 above the
+     card and the dialog, near Fluent's Background1Selected. The inks hold the dark floors on it:
+     foreground 11.5:1, muted ink 6.1:1 (0.785, lifted from shadcn's 0.708 for that). */
+  --secondary: oklch(0.335 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.32 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  /* Hover goes lighter (white 6%: about 0.33 on a card, muted ink 4.7:1), pressed darker
+  --muted: oklch(0.335 0 0);
+  --muted-foreground: oklch(0.785 0 0);
+  /* Hover goes lighter (white 6%: about 0.33 on a card, muted ink 6.2:1), pressed darker
      (black 12%), as in Fluent's dark tokens. */
   --accent: oklch(1 0 0 / 0.06);
   --accent-foreground: oklch(0.985 0 0);

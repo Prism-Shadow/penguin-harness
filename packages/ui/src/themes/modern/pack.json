@@ -7,7 +7,7 @@
   "modes": ["light", "dark"],
   "swatches": {
     "light": { "canvas": "#fafafa", "ink": "#232527", "accent": "#232527" },
-    "dark": { "canvas": "#1e1f21", "ink": "#e4e4e5", "accent": "#f5f5f6" }
+    "dark": { "canvas": "#1e1f21", "ink": "#f7f7f8", "accent": "#f5f5f6" }
   },
   "accent": {
     "own": { "light": "#232527", "dark": "#f5f5f6" },

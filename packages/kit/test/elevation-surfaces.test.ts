@@ -50,7 +50,7 @@ describe("surface levels", () => {
   })
 
   it("an interactive card lifts from 4 to 8; a flat card has no shadow", () => {
-    expect(shadows(rule(".pk-card[data-interactive]"))).toEqual(["shadow-4", "hover:shadow-8", "active:shadow-4"])
+    expect(shadows(rule(".pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive]"))).toEqual(["shadow-4", "hover:shadow-8", "active:shadow-4"])
     expect(shadows(rule(".pk-card"))).toEqual([])
   })
 
