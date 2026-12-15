@@ -10,9 +10,12 @@
  * `README.md` there.
  * Nothing in a package is installed by convention, and nothing in it is run.
  *
- * The files are the runtime source of truth — read and parsed on every call, no caching (files
- * are small, calls are infrequent) — so editing a SKILL.md or a hook script takes effect at
- * once; editing a declaration takes the package's build. The shipped plugins are committed
+ * The files are the runtime source of truth, so editing a SKILL.md or a hook script takes effect
+ * at once; editing a declaration takes the package's build. A package is read again whenever
+ * anything under its directory changed since its last read, and only then: each call stamps the
+ * directory from its entries' metadata (./dir-stamp.ts) and gives the last read back while the
+ * stamp matches — a package's skills and workbench sources run to megabytes, and every listing,
+ * icon and Agent check would otherwise read all of them again. The shipped plugins are committed
  * content reached through declared dependencies (./library-host.ts), so one that fails to load —
  * or whose package reads with a warning — is a broken install or a broken plugin and throws with
  * the path, never a silently smaller library. Install / uninstall / scan live in core's state
@@ -34,6 +37,7 @@ import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";
+import { dirStamp } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
 import { readPluginIcon } from "./icon.js";
@@ -163,8 +167,35 @@ export interface LibraryPlugin {
   docsDir?: string;
 }
 
-/** Reads one root: a shipped plugin that will not read throws; an installed one is left out (null) with a warning. */
+/**
+ * What each root last read to, with the stamp of its package directory then (./dir-stamp.ts),
+ * keyed by everything the read takes from the root. A read whose stamp still matches is the
+ * same read: the files are the truth, and these are the files it was made from.
+ */
+const kept = new Map<string, { stamp: string; plugin: LibraryPlugin | null }>();
+
+const keyOf = (name: string, root: LibraryRoot): string =>
+  `${name}\0${root.packageName}\0${root.installed ? "installed" : "shipped"}\0${root.dir}`;
+
+/**
+ * Reads one root: a shipped plugin that will not read throws; an installed one is left out (null)
+ * with a warning. A root whose files have not changed since its last read gives that read again
+ * rather than reading them anew; a read that threw, or one of a directory written to in the last
+ * moments (dir-stamp.ts `settled`), is never kept.
+ */
 function readRoot(name: string, root: LibraryRoot): LibraryPlugin | null {
+  const key = keyOf(name, root);
+  const stamp = dirStamp(root.dir);
+  const last = kept.get(key);
+  if (stamp !== null && last !== undefined && last.stamp === stamp.stamp) return last.plugin;
+  const plugin = readRootFresh(name, root);
+  // A directory written to a moment ago may be written again within the same clock tick.
+  if (stamp === null || !stamp.settled) kept.delete(key);
+  else kept.set(key, { stamp: stamp.stamp, plugin });
+  return plugin;
+}
+
+function readRootFresh(name: string, root: LibraryRoot): LibraryPlugin | null {
   let plugin: LibraryPlugin;
   try {
     plugin = readPluginDir(name, root);
@@ -566,7 +597,11 @@ function readMcpServerEntries(declared: PluginMcpServer[], warnings: string[]): 
 
 /** Reads every plugin in the library (one per plugin package: the shipped ones, see ./library-host.ts, and the installed ones, see useInstalledPluginPrefix), sorted by name. */
 export function loadLibraryPlugins(): LibraryPlugin[] {
-  return [...libraryRoots()]
+  const roots = [...libraryRoots()];
+  // A root the library no longer lists keeps nothing.
+  const listed = new Set(roots.map(([name, root]) => keyOf(name, root)));
+  for (const key of kept.keys()) if (!listed.has(key)) kept.delete(key);
+  return roots
     .map(([name, root]) => readRoot(name, root))
     .filter((plugin): plugin is LibraryPlugin => plugin !== null)
     .sort((a, b) => a.name.localeCompare(b.name));
