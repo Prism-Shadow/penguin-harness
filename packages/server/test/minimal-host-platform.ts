@@ -22,7 +22,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 import type { Hmr, HmrHost, PlatformBundle } from "@prismshadow/penguin-hmr";
 import { DbModule } from "@prismshadow/penguin-library-db";
-import { DataRootModule, peekLegacyMachineId } from "@prismshadow/penguin-library-scope";
+import { DataRootModule } from "@prismshadow/penguin-library-scope";
 import type { AuthSessions, Users } from "@prismshadow/penguin-library-auth";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
@@ -236,8 +236,7 @@ const impl: Impl<MinimalHostApi, State> = {
       REQUIRED_PLATFORM_PLUGINS,
       hmr.assetsDir(),
     );
-    const machineId = peekLegacyMachineId(db);
-    const plugins = await loadPluginHost(ctx.resources, config.root, hmr.assetsDir(), machineId);
+    const plugins = await loadPluginHost(ctx.resources, config.root, hmr.assetsDir());
 
     const { tree, unsatisfied } = await bootWithComposedPlugins(plugins, push, (selection) =>
       bootModules(
