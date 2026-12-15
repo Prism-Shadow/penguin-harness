@@ -12,6 +12,9 @@ export function renderMainSessionList(scope: MainSidebarState) {
   const { groupMode, searchOpen, groupPagerRow, searching, hasSearchMatches } = scope;
   return (
     <Collapsible
+      // The rows and group heads drop parts by the list's own width (the sidebar's edge can
+      // be dragged), not the viewport's: a marked row's time and a group head's count.
+      className="@container/session-list"
       open={!scope.listFolded || searchOpen}
       onOpenChange={(open) => scope.setListFolded(!open)}
     >

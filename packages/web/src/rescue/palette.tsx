@@ -19,6 +19,7 @@ import {
   Command,
   CommandDialog,
   CommandEmpty,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
@@ -38,6 +39,9 @@ import { HarnessHistoryOverlay } from "./harness-history-overlay";
 
 /** A mount point with nothing to add shares one empty list, so the action memo stays put. */
 const NO_EXTRA: readonly PaletteAction[] = [];
+
+/** A palette row: an action, and what it does in muted words after its name when that is not obvious. */
+type PaletteEntry = PaletteAction & { detail?: string };
 
 const REPO_URL = "https://github.com/Prism-Shadow/penguin-harness";
 
@@ -160,7 +164,7 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
     };
   }, [isAdmin]);
 
-  const actions = useMemo<PaletteAction[]>(
+  const actions = useMemo<PaletteEntry[]>(
     () => [
       ...added,
       ...extra,
@@ -180,6 +184,7 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
       {
         id: "safe-mode",
         label: safe ? S.rescue.leaveAction : S.rescue.enterAction,
+        detail: safe ? S.rescue.leaveActionDetail : S.rescue.enterActionDetail,
         keywords: ["safe mode", "contributions", "plugins"],
         run: () => setSafeMode(!safe),
       },
@@ -236,19 +241,40 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
           />
           <CommandList>
             <CommandEmpty>{S.commandPalette.noResults}</CommandEmpty>
-            {filterPaletteActions(actions, query).map((action) => (
-              <CommandItem
-                key={action.id}
-                value={action.id}
-                onSelect={() => {
-                  // Close first: an action may open its own overlay and expects the palette gone.
-                  setOpen(false);
-                  action.run();
-                }}
-              >
-                {action.label}
-              </CommandItem>
-            ))}
+            {/* One group with no heading: it puts the rows on the field's inset, with the
+                group's gap between the field and the first row. */}
+            <CommandGroup>
+              {filterPaletteActions(actions, query).map((action) => (
+                <CommandItem
+                  key={action.id}
+                  value={action.id}
+                  // The row is named by its label alone; the muted words are its description.
+                  {...(action.detail !== undefined
+                    ? {
+                        "aria-labelledby": `palette-${action.id}-label`,
+                        "aria-describedby": `palette-${action.id}-detail`,
+                      }
+                    : {})}
+                  onSelect={() => {
+                    // Close first: an action may open its own overlay and expects the palette gone.
+                    setOpen(false);
+                    action.run();
+                  }}
+                >
+                  <span id={`palette-${action.id}-label`} className="shrink-0">
+                    {action.label}
+                  </span>
+                  {action.detail !== undefined && (
+                    <span
+                      id={`palette-${action.id}-detail`}
+                      className="min-w-0 truncate text-muted-foreground"
+                    >
+                      {action.detail}
+                    </span>
+                  )}
+                </CommandItem>
+              ))}
+            </CommandGroup>
           </CommandList>
           <div className="border-t border-border px-4 py-2 text-end text-xs text-muted-foreground">
             {S.commandPalette.hint(toggleShortcut)}
@@ -265,14 +291,16 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
  * query token must appear (case-insensitive substring) in the label or a keyword, in any order.
  * An empty query lists everything in registration order.
  */
-function filterPaletteActions<A extends { label: string; keywords?: readonly string[] }>(
+function filterPaletteActions<
+  A extends { label: string; detail?: string; keywords?: readonly string[] },
+>(
   actions: readonly A[],
   query: string,
 ): A[] {
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return [...actions];
   return actions.filter((a) => {
-    const hay = [a.label, ...(a.keywords ?? [])].join(" ").toLowerCase();
+    const hay = [a.label, a.detail ?? "", ...(a.keywords ?? [])].join(" ").toLowerCase();
     return tokens.every((t) => hay.includes(t));
   });
 }

@@ -65,6 +65,13 @@ import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The pinned sidebar's width until the reader drags its edge. */
 const DEFAULT_SIDEBAR_WIDTH = "20rem";
+/**
+ * The narrowest the reader can drag it: a session row's title floor, two marks and its state
+ * still fit (the list drops a marked row's time below 17rem, main-session-row.tsx). A width kept
+ * from before this floor is drawn at it.
+ */
+const SIDEBAR_MIN_WIDTH = 232;
+const SIDEBAR_MAX_WIDTH = 480;
 
 /**
  * Whether the pinned sidebar (or its rail) is on screen: the shell's navigation column is
@@ -203,7 +210,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       style={
         {
           "--sidebar-width":
-            sidebarWidth.width === null ? DEFAULT_SIDEBAR_WIDTH : `${sidebarWidth.width}px`,
+            sidebarWidth.width === null
+              ? DEFAULT_SIDEBAR_WIDTH
+              : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth.width)}px`,
           "--sidebar-width-icon": "calc(var(--spacing) * 12)",
         } as CSSProperties
       }
@@ -237,8 +246,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                   column follows the app's own again. */}
               {!collapsed && (
                 <SidebarResizeHandle
-                  min={200}
-                  max={480}
+                  min={SIDEBAR_MIN_WIDTH}
+                  max={SIDEBAR_MAX_WIDTH}
                   onValueCommitted={sidebarWidth.onChange}
                   onReset={() => sidebarWidth.onChange(null)}
                 />
@@ -404,15 +413,24 @@ function useFoldedOnceClosed(collapsed: boolean): boolean {
  * The phone's top bar, the app-shell block's `AppShellHeader md:hidden`: the trigger that opens
  * the sidebar's sheet, and the product's name. The trigger is named after what the sidebar lists,
  * and its dot says (in that name) that something inside waits.
+ *
+ * A page that draws its own header at the top of the page marks it `data-phone-bar` and leaves
+ * room at its start (`max-md:ps-11`, keyed on the same condition): the bar then draws no bar of
+ * its own, only the trigger, laid over that header's leading edge, so the phone shows one bar
+ * (a chat's title and actions after the trigger) instead of two stacked. With the
+ * initial-password banner between them the bar stays a bar, since the page's header is no
+ * longer at the top. The trigger stays first in the reading and tab order either way.
  */
 function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
   return (
-    <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden">
+    <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:absolute in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:start-0 in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:top-0 in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:w-auto in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:border-transparent in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:bg-transparent in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:pe-0">
       <SidebarTrigger aria-label={label} className="relative">
         <ControlIcon icon={PanelLeftOpenIcon} />
         {dot && <UpdateDot className="absolute end-1 top-1" />}
       </SidebarTrigger>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{S.appName}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:hidden">
+        {S.appName}
+      </span>
     </AppShellHeader>
   );
 }

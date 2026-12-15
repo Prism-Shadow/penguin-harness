@@ -78,7 +78,9 @@ export function GroupBlock({
   const labelPart = (
     <SidebarGroupLabel
       render={<CollapsibleTrigger />}
-      className="min-w-0 flex-1 gap-1.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+      // Transparent: the head's own box below draws the one hover fill. The row's gap, so the
+      // name starts where the rows' titles do after their avatar.
+      className="min-w-0 flex-1 gap-2 group-hover/header:text-sidebar-accent-foreground"
     >
       {icon !== undefined && (
         <span aria-hidden className="flex shrink-0 items-center">
@@ -87,7 +89,10 @@ export function GroupBlock({
       )}
       <span className="min-w-0 truncate">{label}</span>
       {qualifier !== undefined && <span className="shrink-0">{qualifier}</span>}
-      {count !== undefined && <span className="shrink-0 tabular-nums">{count}</span>}
+      {/* In a narrow list the count goes first, so the name keeps its words. */}
+      {count !== undefined && (
+        <span className="shrink-0 tabular-nums @max-[17rem]/session-list:hidden">{count}</span>
+      )}
       {pinned && (
         <>
           <LineIcon icon={PinIcon} box={12} />
@@ -114,30 +119,32 @@ export function GroupBlock({
             )}
           />
         )}
+        {/* The sticky wrapper bleeds to the sidebar's edges for its rule, so the hover fill is
+            the box inside it: the rows' box and radius, with the actions inside the fill. */}
         <div
           data-session-group-head
-          className={cn(
-            "group/header flex min-w-0 items-center gap-1",
-            GROUP_HEAD_STICKY,
-            draggable && "cursor-grab",
-          )}
+          className={cn(GROUP_HEAD_STICKY, draggable && "cursor-grab")}
           {...(draggable ? header : {})}
         >
-          {title !== undefined ? (
-            <Tooltip>
-              <TooltipTrigger render={labelPart} />
-              <TooltipContent side="right" className="max-w-80 break-all">
-                {title}
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            labelPart
-          )}
-          {actions !== undefined && (
-            <div className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/header:opacity-100 group-hover/header:opacity-100 has-aria-expanded:opacity-100 [@media(hover:none)]:opacity-100">
-              {actions}
-            </div>
-          )}
+          <div className="group/header flex min-w-0 items-center gap-1 rounded-md pe-1 hover:bg-sidebar-accent">
+            {title !== undefined ? (
+              <Tooltip>
+                <TooltipTrigger render={labelPart} />
+                {/* Below the head, over the first row: to its right it would cover the head's
+                    own actions, which show on the same hover. */}
+                <TooltipContent side="bottom" align="start" className="max-w-80 break-all">
+                  {title}
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              labelPart
+            )}
+            {actions !== undefined && (
+              <div className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within/header:opacity-100 group-hover/header:opacity-100 has-aria-expanded:opacity-100 [@media(hover:none)]:opacity-100">
+                {actions}
+              </div>
+            )}
+          </div>
         </div>
         <CollapsibleContent>
           <SidebarGroupContent>{open && children()}</SidebarGroupContent>

@@ -31,7 +31,11 @@ function ToolbarTitle({ title }: { title: string | null | undefined }) {
 // The kit's bar as it is: the pane-header height and the canvas fill, so its rule is one line
 // with the dock header's and the sidebar header's beside it.
 // Marked as the canvas surface, so the shell's wallpaper rules clear it with the page under it.
-const BAR = "@container/session-toolbar shrink-0";
+// On a phone it is the one top bar: `data-phone-bar` lets the shell lay its sidebar trigger over
+// the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
+// and the start padding is the trigger's room, under the same condition.
+const BAR =
+  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not(:has([data-banner]))]:ps-11";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
@@ -47,14 +51,24 @@ export function renderMainChatToolbar(scope: MainChatView) {
   return (
     <>
       {archivedRow && (
-        <ChatHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
+        <ChatHeader
+          data-session-toolbar
+          data-phone-bar
+          data-wallpaper-surface="canvas"
+          className={BAR}
+        >
           <ChatHeaderContent>
             <ToolbarTitle title={archivedRow.title} />
           </ChatHeaderContent>
         </ChatHeader>
       )}
       {selected && (
-        <ChatHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
+        <ChatHeader
+          data-session-toolbar
+          data-phone-bar
+          data-wallpaper-surface="canvas"
+          className={BAR}
+        >
           <ChatHeaderContent className="flex-row items-center gap-3">
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}

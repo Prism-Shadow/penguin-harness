@@ -86,7 +86,8 @@ async function openPalette(page) {
   for (const action of [
     "退出全屏（回到应用窗口）",
     "Harness 历史",
-    "进入安全模式（不加载服务端贡献）",
+    // The safe-mode row's name; what it does follows as its description (muted text).
+    "进入安全模式",
   ]) {
     await expect(page.getByRole("option", { name: action, exact: true })).toBeVisible();
   }

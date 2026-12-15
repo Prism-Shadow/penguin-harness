@@ -34,7 +34,7 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     agentNameById,
   } = scope;
 
-  /** Session rows shared by both modes; withAgentHint adds a small Agent avatar per row (workspace mode, where the group no longer names the Agent). */
+  /** Session rows shared by every mode; withAgentHint leads each row with a small Agent avatar (workspace and time modes, where the group does not name the Agent), else an empty slot of its width. */
   const renderRows = (
     rows: SessionInfo[],
     withAgentHint: boolean,

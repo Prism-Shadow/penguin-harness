@@ -56,6 +56,13 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
               <AgentAvatar id={agent.agentId} src={avatarSrc(agent.agentId)} size={16} />
             }
             label={name}
+            // The group's conversations, as a workspace head counts them: the server's share,
+            // loaded rows win a disagreement; while searching, the matches.
+            count={
+              searching
+                ? groupRows.length
+                : Math.max(countsByAgent.get(agent.agentId)?.active ?? 0, groupRows.length)
+            }
             pinned={pinned}
             {...(employeeNote === null ? {} : { title: employeeNote })}
             header={drag.header}

@@ -185,7 +185,10 @@ export function AppTitleBar() {
         disabled={!reach.forward}
         onClick={() => void navigate(1)}
       />
-      <TitleBarTitle className="text-center text-muted-foreground">{S.appName}</TitleBarTitle>
+      {/* Centred on the whole band, not on what the traffic lights and the buttons leave. */}
+      <TitleBarTitle align="center" className="text-muted-foreground">
+        {S.appName}
+      </TitleBarTitle>
     </TitleBar>
   );
 }

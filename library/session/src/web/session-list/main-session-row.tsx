@@ -165,7 +165,7 @@ export function SidebarSessionRow({
   lastActive: string;
   /** The interface language: it sets how wide the time's column is. */
   locale: "zh" | "en";
-  /** Agent display name; when set (workspace mode) a small avatar keeps the Agent visible on the row. */
+  /** Agent display name; when set (workspace and time modes) a small avatar keeps the Agent visible on the row, else the row keeps an empty slot of its width. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
   draggable?: boolean;
@@ -283,12 +283,16 @@ export function SidebarSessionRow({
                 aria-current={active ? "page" : undefined}
                 onClick={() => onOpen(s)}
                 // No gutter for the "more" button where it shows on hover: it takes the time's box.
-                className="md:pe-2"
+                // A marked row in a narrow list has no time box (below), so there it keeps the
+                // kit's gutter and the button never lands on the state.
+                className={marked ? "md:@min-[17rem]/session-list:pe-2" : "md:pe-2"}
               />
             }
           >
-            {/* Workspace mode: the Agent's avatar leads, since the group no longer names it. */}
-            {agentHint !== undefined && (
+            {/* Workspace and time modes: the Agent's avatar leads, since the group no longer
+                names it. Agent mode keeps the slot empty, so every title starts where its
+                group head's name does. */}
+            {agentHint !== undefined ? (
               <span role="img" aria-label={agentHint} className="flex shrink-0">
                 <AgentAvatar
                   id={s.agentId}
@@ -296,10 +300,16 @@ export function SidebarSessionRow({
                   size={16}
                 />
               </span>
+            ) : (
+              // The avatar's own 16px, so the titles of every mode start on one line.
+              <span aria-hidden className="shrink-0" style={{ width: 16 }} />
             )}
             {/* A floor for the title: the marks, the time and the phone's always-shown ⋯ would
                 otherwise squeeze it to a character or two. */}
-            <span data-row-part="title" className="min-w-16 flex-1 truncate">
+            <span
+              data-row-part="title"
+              className="min-w-16 flex-1 truncate @max-[17rem]/session-list:min-w-12"
+            >
               {title}
             </span>
             {source !== null && (
@@ -349,15 +359,17 @@ export function SidebarSessionRow({
             <LiveMark activity={activity} />
             {/* The time's column: one width for every row (the longest age the language writes),
                 end-aligned at the row's edge, so the states left of it line up too. On hover or
-                focus the menu button shows in this box and the time fades. On a phone a marked
-                row drops it, so the title keeps its room. */}
+                focus the menu button shows in this box and the time fades. On a phone, and in a
+                list narrower than 17rem (the sidebar dragged toward its minimum), a marked row
+                drops it, so the title, the marks and the state keep their room and nothing is
+                cut by the row's edge. */}
             {lastActive && (
               <span
                 data-row-part="time"
                 className={cn(
                   "shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0",
                   timeColumn,
-                  marked && "max-md:hidden",
+                  marked && "max-md:hidden @max-[17rem]/session-list:hidden",
                 )}
               >
                 {lastActive}
