@@ -80,7 +80,8 @@ const HUES: Readonly<Record<string, readonly [onLight: string, onDark: string]>>
   slate: ["oklch(58.5% 0.03 250)", "oklch(72% 0.025 250)"],
 };
 
-const MOTIFS = ["rings", "dots", "bands", "tiles"] as const;
+// No outlined frames: empty rectangles read as pictures that failed to load.
+const MOTIFS = ["rings", "dots", "bands"] as const;
 type Motif = (typeof MOTIFS)[number];
 
 /**
@@ -127,14 +128,6 @@ const MOTIF: Record<Motif, ReactNode> = {
       <rect x="96" y="-30" width="13" height="160" transform="rotate(32 100 45)" />
       <rect x="122" y="-30" width="7" height="160" transform="rotate(32 100 45)" />
       <rect x="140" y="-30" width="20" height="160" transform="rotate(32 100 45)" />
-    </g>
-  ),
-  tiles: (
-    <g fill="none">
-      <rect x="10" y="10" width="26" height="18" rx="3" />
-      <rect x="116" y="8" width="34" height="22" rx="3" />
-      <rect x="124" y="56" width="26" height="26" rx="3" />
-      <rect x="16" y="44" width="30" height="18" rx="3" />
     </g>
   ),
 };

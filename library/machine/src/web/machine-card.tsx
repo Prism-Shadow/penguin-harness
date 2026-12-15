@@ -309,6 +309,16 @@ export function retryStatus(
   };
 }
 
+/**
+ * The name a row shows: the alias, except on this server's own row while its alias is still the
+ * entry's id (no host name was given), where it reads "This machine".
+ */
+export function machineName(machine: Pick<MachineInfo, "id" | "alias" | "local">): string {
+  return machine.local && (machine.alias === "" || machine.alias === machine.id)
+    ? S.machines.card.local
+    : machine.alias;
+}
+
 export interface MachineCardProps {
   machine: MachineInfo;
   /** The machine's job: queued, running, or its last finished one. */
@@ -336,13 +346,14 @@ export interface MachineCardProps {
 
 /**
  * The row's facts: how the machine is reached, its build and its server's port. The state is said
- * once, beside the name, and the time of the last check is in the Machine sheet.
+ * once, beside the name, and the time of the last check is in the Machine sheet. This server's
+ * own row names no connection: its "This server" badge already says it.
  */
 function rowFacts(machine: MachineInfo): string[] {
   const card = S.machines.card;
   const status = machine.status;
   const port = status?.state === "running" ? (status.port ?? null) : null;
-  const facts = [machine.local ? card.local : card.ssh];
+  const facts = machine.local ? [] : [card.ssh];
   if (machine.installed !== null) facts.push(`v${machine.installed.version}`);
   if (port !== null) facts.push(card.port(port));
   return facts;
@@ -383,7 +394,7 @@ export function MachineCard({
       </ItemMedia>
       <ItemContent className="min-w-48">
         <ItemTitle className="flex-wrap">
-          <span className="break-all">{machine.alias}</span>
+          <span className="break-all">{machineName(machine)}</span>
           {/* One order on every row: the name, the state, then what else is true of it. */}
           <MachineStatus state={mark.state} word={mark.word} />
           {machine.local && <Badge variant="outline">{S.machines.localTitle}</Badge>}

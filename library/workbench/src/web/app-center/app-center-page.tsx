@@ -94,7 +94,6 @@ import {
   LayoutGridIcon,
   RotateCcwIcon,
   ServerIcon,
-  SparklesIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import {
@@ -121,7 +120,7 @@ import {
   useAgentAvatarSrc,
 } from "@prismshadow/penguin-web/internal";
 
-import { AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
+import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
 import { appTriggerId, AppTile, FolderTile, type TileMark } from "./app-tile";
@@ -501,17 +500,20 @@ export function AppCenterPage() {
     />
   );
 
-  const createWithAi = (
-    <Button onClick={() => setAiOpen(true)}>
-      <SparklesIcon />
-      {S.aiCreate.withAi}
-    </Button>
+  /** The one primary action: the shared wand button, at the header's rung or, alone in the empty state, the page rung. */
+  const createWithAi = (size: "sm" | "md") => (
+    <AiCreateButtons size={size} onAi={() => setAiOpen(true)} />
   );
   /** The header's actions: a new folder, a menu for the rarer ones, and the one primary action. */
   const headerActions = (
     <>
       <PageHeaderSecondary>
-        <Button ref={newFolderButton} variant="outline" onClick={() => setNewFolderPicked([])}>
+        <Button
+          ref={newFolderButton}
+          variant="outline"
+          size="sm"
+          onClick={() => setNewFolderPicked([])}
+        >
           <FolderPlusIcon />
           {S.appCenter.newFolderAction}
         </Button>
@@ -525,7 +527,7 @@ export function AppCenterPage() {
           <TooltipTrigger
             render={
               <DropdownMenuTrigger
-                render={<Button variant="outline" size="icon" aria-label={S.chat.moreActions} />}
+                render={<Button variant="outline" size="icon-sm" aria-label={S.chat.moreActions} />}
               />
             }
           >
@@ -550,7 +552,7 @@ export function AppCenterPage() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {hasWorkbench && createWithAi}
+      {hasWorkbench && createWithAi("sm")}
     </>
   );
 
@@ -564,7 +566,7 @@ export function AppCenterPage() {
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{S.appCenter.empty}</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>{createWithAi}</EmptyContent>
+      <EmptyContent>{createWithAi("md")}</EmptyContent>
     </Empty>
   );
 
@@ -572,129 +574,129 @@ export function AppCenterPage() {
     <WindowStack className="h-full">
       <AppWindow shown={!windowShown}>
         <PageFrame data-app-center-scroll contentClassName="min-h-full">
-            <PageHeader>
-              <PageHeaderContent>
-                <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
-              </PageHeaderContent>
-              {grid !== null && <PageHeaderActions>{headerActions}</PageHeaderActions>}
-            </PageHeader>
-            {error !== null && (
-              <Alert variant="destructive">
-                <CircleAlertIcon />
-                <AlertDescription>{error}</AlertDescription>
+          <PageHeader>
+            <PageHeaderContent>
+              <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
+            </PageHeaderContent>
+            {grid !== null && <PageHeaderActions>{headerActions}</PageHeaderActions>}
+          </PageHeader>
+          {error !== null && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{error}</AlertDescription>
+              <AlertAction>
+                <Button variant="outline" size="sm" onClick={reload}>
+                  {S.workbenches.retryHistory}
+                </Button>
+              </AlertAction>
+            </Alert>
+          )}
+          {projectId !== null && (
+            <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />
+          )}
+          {grid === null ? (
+            error === null && (
+              <ul className={gridClass} aria-busy aria-label={S.appCenter.loading}>
+                {[0, 1, 2, 3].map((i) => (
+                  <li key={i} className="flex flex-col items-center gap-2 p-2">
+                    <Skeleton className="size-12 rounded-xl" />
+                    <Skeleton className="h-3 w-16" />
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : grid.length === 0 ? (
+            emptyState(S.appCenter.emptyTitle)
+          ) : (
+            <ContextMenu>
+              {/* The grid's empty space: its menu, and a drop there puts the item at the end. */}
+              <ContextMenuTrigger
+                render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
+                className="relative flex flex-1 flex-col gap-6 pb-6"
+              >
+                {sections.map((section) => {
+                  const tiles = (
+                    <ul
+                      className={gridClass}
+                      aria-label={section.machineId === null ? S.appCenter.title : section.label}
+                    >
+                      {section.items.map((item) =>
+                        item.type === "app" ? (
+                          appTile(item, null)
+                        ) : (
+                          <FolderTile
+                            key={item.id}
+                            folder={item}
+                            expanded={openFolderId === item.id}
+                            onExpandedChange={(open) => {
+                              if (open) setOpenFolderId(item.id);
+                              else if (openFolderId === item.id) setOpenFolderId(null);
+                            }}
+                            titleOf={titleOf}
+                            ownerOf={ownerOf}
+                            drag={drag.tileProps({
+                              id: item.id,
+                              folder: true,
+                              from: null,
+                              canTakeInto: true,
+                            })}
+                            mark={markOf(drag.pending, item.id)}
+                            lifted={drag.dragged?.id === item.id}
+                            running={item.apps.filter((app) => runningIds.has(app.id)).length}
+                            menuItems={actions && <FolderMenu folder={item} actions={actions} />}
+                            notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
+                            panel={
+                              <FolderPanel
+                                folder={item}
+                                draggingOut={drag.dragged?.from === item.id}
+                                onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
+                              >
+                                {item.apps.map((app) => appTile(app, item.id))}
+                              </FolderPanel>
+                            }
+                          />
+                        ),
+                      )}
+                    </ul>
+                  );
+                  return section.machineId === null ? (
+                    <div key="" className="contents">
+                      {tiles}
+                    </div>
+                  ) : (
+                    <Section key={section.machineId} data-machine={section.machineId}>
+                      <SectionHeader>
+                        <SectionTitle className="gap-2">
+                          <ServerIcon className="size-4 text-muted-foreground" />
+                          {section.label}
+                        </SectionTitle>
+                      </SectionHeader>
+                      {tiles}
+                    </Section>
+                  );
+                })}
+                {!hasWorkbench && error === null && emptyState(S.appCenter.workbenchesEmptyTitle)}
+              </ContextMenuTrigger>
+              <ContextMenuContent className="w-60">
+                {actions && <GridMenu actions={actions} />}
+              </ContextMenuContent>
+            </ContextMenu>
+          )}
+          {unavailableMachines.length > 0 && (
+            <Alert variant="warning" className="mt-6">
+              <TriangleAlertIcon />
+              <AlertDescription>
+                {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
+              </AlertDescription>
+              {retryFailures !== null && (
                 <AlertAction>
-                  <Button variant="outline" size="sm" onClick={reload}>
-                    {S.workbenches.retryHistory}
+                  <Button variant="outline" size="sm" onClick={retryFailures}>
+                    {S.common.retry}
                   </Button>
                 </AlertAction>
-              </Alert>
-            )}
-            {projectId !== null && (
-              <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />
-            )}
-            {grid === null ? (
-              error === null && (
-                <ul className={gridClass} aria-busy aria-label={S.appCenter.loading}>
-                  {[0, 1, 2, 3].map((i) => (
-                    <li key={i} className="flex flex-col items-center gap-2 p-2">
-                      <Skeleton className="size-12 rounded-xl" />
-                      <Skeleton className="h-3 w-16" />
-                    </li>
-                  ))}
-                </ul>
-              )
-            ) : grid.length === 0 ? (
-              emptyState(S.appCenter.emptyTitle)
-            ) : (
-              <ContextMenu>
-                {/* The grid's empty space: its menu, and a drop there puts the item at the end. */}
-                <ContextMenuTrigger
-                  render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
-                  className="relative flex flex-1 flex-col gap-6 pb-6"
-                >
-                  {sections.map((section) => {
-                    const tiles = (
-                      <ul
-                        className={gridClass}
-                        aria-label={section.machineId === null ? S.appCenter.title : section.label}
-                      >
-                        {section.items.map((item) =>
-                          item.type === "app" ? (
-                            appTile(item, null)
-                          ) : (
-                            <FolderTile
-                              key={item.id}
-                              folder={item}
-                              expanded={openFolderId === item.id}
-                              onExpandedChange={(open) => {
-                                if (open) setOpenFolderId(item.id);
-                                else if (openFolderId === item.id) setOpenFolderId(null);
-                              }}
-                              titleOf={titleOf}
-                              ownerOf={ownerOf}
-                              drag={drag.tileProps({
-                                id: item.id,
-                                folder: true,
-                                from: null,
-                                canTakeInto: true,
-                              })}
-                              mark={markOf(drag.pending, item.id)}
-                              lifted={drag.dragged?.id === item.id}
-                              running={item.apps.filter((app) => runningIds.has(app.id)).length}
-                              menuItems={actions && <FolderMenu folder={item} actions={actions} />}
-                              notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
-                              panel={
-                                <FolderPanel
-                                  folder={item}
-                                  draggingOut={drag.dragged?.from === item.id}
-                                  onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
-                                >
-                                  {item.apps.map((app) => appTile(app, item.id))}
-                                </FolderPanel>
-                              }
-                            />
-                          ),
-                        )}
-                      </ul>
-                    );
-                    return section.machineId === null ? (
-                      <div key="" className="contents">
-                        {tiles}
-                      </div>
-                    ) : (
-                      <Section key={section.machineId} data-machine={section.machineId}>
-                        <SectionHeader>
-                          <SectionTitle className="gap-2">
-                            <ServerIcon className="size-4 text-muted-foreground" />
-                            {section.label}
-                          </SectionTitle>
-                        </SectionHeader>
-                        {tiles}
-                      </Section>
-                    );
-                  })}
-                  {!hasWorkbench && error === null && emptyState(S.appCenter.workbenchesEmptyTitle)}
-                </ContextMenuTrigger>
-                <ContextMenuContent className="w-60">
-                  {actions && <GridMenu actions={actions} />}
-                </ContextMenuContent>
-              </ContextMenu>
-            )}
-            {unavailableMachines.length > 0 && (
-              <Alert variant="warning" className="mt-6">
-                <TriangleAlertIcon />
-                <AlertDescription>
-                  {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
-                </AlertDescription>
-                {retryFailures !== null && (
-                  <AlertAction>
-                    <Button variant="outline" size="sm" onClick={retryFailures}>
-                      {S.common.retry}
-                    </Button>
-                  </AlertAction>
-                )}
-              </Alert>
-            )}
+              )}
+            </Alert>
+          )}
         </PageFrame>
       </AppWindow>
       {showHidden && projectId && (

@@ -54,16 +54,20 @@ const GPU: FakeMachine = {
   library: [CHARTS],
 };
 
-/** The card's first action, install (or the count of Agents that have it): cards and rows alike. */
+/** The card's first action, install (or manage install, once an Agent has it): cards and rows alike. */
 const ACTION =
   '[data-plugin="charts"] :is([data-slot="entity-card-actions"], [data-slot="item-actions"]) > button:first-child';
+/** Where the card says how many Agents have it: a badge, never the action's label. */
+const STATE = '[data-plugin="charts"] [data-testid="plugin-state"]';
 const INSTALL = en.skills.install;
+const MANAGE = en.plugins.manageInstall;
 const ON_ONE = en.plugins.marketAgentInstalls(1);
 const action = () => document.querySelector<HTMLButtonElement>(ACTION);
+const state = () => document.querySelector(STATE)?.textContent ?? null;
 
-/** Every word the action showed was one state's whole label (or nothing, before the card). */
+/** Every word the action showed was one verb's whole label (or nothing, before the card). */
 const singleStates = (texts: string[]) =>
-  texts.every((words) => ["", INSTALL, ON_ONE].includes(words));
+  texts.every((words) => ["", INSTALL, MANAGE].includes(words));
 
 /** The action's words are one line: a text node alone, no element under its label. */
 const oneLine = (node: HTMLButtonElement) =>
@@ -83,14 +87,15 @@ describe("the market card's install action", () => {
   });
 
   for (const layout of ["cards", "list"] as const) {
-    it(`reads the count alone for a plugin another Agent has, and opens the install flow (${layout})`, async () => {
+    it(`reads Manage install for a plugin another Agent has, the count as its badge, and opens the install flow (${layout})`, async () => {
       agentServer(undefined, { machines: [GPU], library: [CHARTS] });
       await api.installAgentPlugins(PROJECT_ID, AGENT_ID, ["charts"], "gpu1");
       const seen = watchText(ACTION);
       await openMarket(layout);
-      await waitFor(() => action()?.textContent === ON_ONE, 40);
+      await waitFor(() => action()?.textContent === MANAGE, 40);
       expect(oneLine(action()!)).toBe(true);
       expect(singleStates(seen.texts())).toBe(true);
+      expect(state()).toBe(ON_ONE);
 
       await click(action()!);
       expect(topDialog().getAttribute("aria-label")).toBe(
@@ -105,7 +110,7 @@ describe("the market card's install action", () => {
     });
   }
 
-  it("reads Install for a plugin no Agent has, installs it on the current Agent from the flow, then reads the count", async () => {
+  it("reads Install for a plugin no Agent has, installs it on the current Agent from the flow, then reads Manage install and the count", async () => {
     agentServer(undefined, { library: [CHARTS] });
     await openMarket("cards");
     await waitFor(() => action()?.textContent === INSTALL && !action()!.disabled, 40);
@@ -114,8 +119,9 @@ describe("the market card's install action", () => {
 
     await click(action()!);
     await click(button(en.plugins.installModel.addToAgent("Helper")));
-    await waitFor(() => action()?.textContent === ON_ONE, 40);
+    await waitFor(() => action()?.textContent === MANAGE, 40);
     expect(oneLine(action()!)).toBe(true);
-    expect(seen.texts()).toEqual([INSTALL, ON_ONE]);
+    expect(seen.texts()).toEqual([INSTALL, MANAGE]);
+    expect(state()).toBe(ON_ONE);
   });
 });

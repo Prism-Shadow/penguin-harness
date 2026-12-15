@@ -18,7 +18,9 @@ import {
   AlertDialogTitle,
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Field,
@@ -174,14 +176,21 @@ export interface ImportPluginTabsProps {
   onOpenChat: ((text: string) => void) | null;
   /** After an install landed: what the server says it installed (null when it did not), and the name to fall back on. */
   onLanded: (outcome: PluginInstallOutcome | null, fallbackName: string) => void;
+  /** The footer's Cancel: the dialog's guarded close. */
+  onCancel?: () => void;
 }
 
-/** The dialog's body: the server-wide line, then the tabs with the active one's form. */
+/**
+ * The dialog's body and footer: the server-wide line, then the tabs with the active one's form,
+ * and one ruled footer on every tab — Cancel, then the tab's primary at the trailing edge (Open
+ * chat on the Agent tab, Install on the others; on the zip tab Install waits for a chosen file).
+ */
 export function ImportPluginTabs({
   projectId,
   initial = { tab: IMPORT_TABS[0] },
   onOpenChat,
   onLanded,
+  onCancel,
 }: ImportPluginTabsProps) {
   const opened = (at: ImportTab) => (initial.tab === at ? (initial.value ?? "") : "");
   const [tab, setTab] = useState<ImportTab>(initial.tab);
@@ -206,6 +215,8 @@ export function ImportPluginTabs({
   // An install or an upload in flight holds the dialog's close until it answers.
   useSaving(installing || uploading, PLUGIN_IMPORT_SCOPE);
   const [uploadError, setUploadError] = useState<ReactNode>(null);
+  /** The zip chosen on its tab: installed when the footer's Install is pressed. */
+  const [zipFile, setZipFile] = useState<File | null>(null);
   // Non-null shows the replace confirm (the upload answered 409 plugin_exists).
   const [replacing, setReplacing] = useState<{
     dataBase64: string;
@@ -245,8 +256,8 @@ export function ImportPluginTabs({
     }
   };
 
-  const onPickFile = (file: File | undefined) => {
-    if (!file) return;
+  const uploadZip = (file: File | null) => {
+    if (!file || uploading) return;
     setUploadError(null);
     const fallbackName = file.name.replace(/\.zip$/i, "");
     const reader = new FileReader();
@@ -266,14 +277,48 @@ export function ImportPluginTabs({
     setDirectError(null);
   };
 
-  const directPanel = (from: DirectTab) => {
+  /** What the npm or the link field says of its value: see {@link linkFieldFault}. */
+  const faultOf = (from: DirectTab) => {
     const value = typed[from];
-    const npm = from === "npm";
-    const fault = !npm
+    return from === "link"
       ? linkFieldFault(value)
       : value.trim() === "" || tabTakes("npm", value)
         ? null
         : "invalid";
+  };
+
+  /** The footer's Install on the npm or the link tab: checked on the press, sent when it takes. */
+  const pressInstall = (from: DirectTab) => {
+    const value = typed[from];
+    if (!tabTakes(from, value)) {
+      // Said under the field (or, for a repository folder, the way out beside its hint takes
+      // the caret); nothing is sent.
+      setTried((t) => ({ ...t, [from]: true }));
+      requestAnimationFrame(() =>
+        (faultOf(from) === "subpath"
+          ? document.getElementById(`${fieldId}-${from}-ask`)
+          : document.getElementById(`${fieldId}-${from}`)
+        )?.focus(),
+      );
+      return;
+    }
+    void installDirect(from);
+  };
+
+  /** The footer's Open chat on the Agent tab: checked on the press, said under the source. */
+  const pressOpenChat = () => {
+    if (trimmedSource === "") {
+      setSourceMissing(true);
+      document.getElementById(`${fieldId}-source`)?.focus();
+      return;
+    }
+    onOpenChat?.(buildPluginImportPrompt(trimmedSource, projectId));
+  };
+
+  const directPanel = (from: DirectTab) => {
+    const value = typed[from];
+    const npm = from === "npm";
+    const fault = faultOf(from);
     // A folder link is a valid URL npm cannot install, not a malformed one: it reads as a muted
     // field hint with the way out beside it, not as a red error. Red (the `error` prop) stays for
     // a value the field rejects as wrong — a name on the link tab, an http: link.
@@ -298,8 +343,8 @@ export function ImportPluginTabs({
               {npm ? S.plugins.importNpmWhy : S.plugins.importLinkWhy}
             </InfoPopover>
           </div>
-          <div className="flex flex-wrap items-start gap-2">
-            <div className="min-w-48 flex-1">
+          <div>
+            <div>
               <Input
                 id={`${fieldId}-${from}`}
                 aria-label={label}
@@ -331,29 +376,6 @@ export function ImportPluginTabs({
                 </p>
               )}
             </div>
-            <Button
-              className="shrink-0"
-              disabled={installing}
-              aria-busy={installing}
-              onClick={() => {
-                if (!tabTakes(from, value)) {
-                  // Said under the field (or, for a repository folder, the way out beside
-                  // its hint takes the caret); nothing is sent.
-                  setTried((t) => ({ ...t, [from]: true }));
-                  requestAnimationFrame(() =>
-                    (fault === "subpath"
-                      ? document.getElementById(`${fieldId}-${from}-ask`)
-                      : document.getElementById(`${fieldId}-${from}`)
-                    )?.focus(),
-                  );
-                  return;
-                }
-                void installDirect(from);
-              }}
-            >
-              {installing && <Spinner />}
-              {installing ? S.plugins.installing : S.plugins.install}
-            </Button>
           </div>
           <FieldDescription>{S.plugins.importCost}</FieldDescription>
           <FieldDescription>{S.plugins.importScriptsRun}</FieldDescription>
@@ -367,15 +389,18 @@ export function ImportPluginTabs({
     <Field data-invalid={uploadError !== null || undefined}>
       <FileUpload
         accept=".zip"
-        value={[]}
+        value={zipFile === null ? [] : [zipFile]}
         disabled={uploading}
-        onValueChange={(files) => onPickFile(files[0])}
+        onValueChange={(files) => {
+          setUploadError(null);
+          setZipFile(files[0] ?? null);
+        }}
         onFileReject={() => setUploadError(S.plugins.importZipOnly)}
       >
         <FileUploadDropzone aria-label={S.plugins.importUploadAction} className="gap-2 py-8">
           {uploading ? <Spinner className="size-5" /> : <UploadIcon className="size-5" />}
-          <span className="text-sm font-medium">
-            {uploading ? S.plugins.installing : S.plugins.importUploadAction}
+          <span className="text-sm font-medium break-all">
+            {uploading ? S.plugins.installing : (zipFile?.name ?? S.plugins.importUploadAction)}
           </span>
           <span className="text-xs text-muted-foreground">{S.plugins.importUploadDrop}</span>
         </FileUploadDropzone>
@@ -412,57 +437,66 @@ export function ImportPluginTabs({
           onChange={(source) => form.patch({ source })}
         />
         <PromptFold text={prompt} />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={onOpenChat === null}
-            onClick={() => {
-              // Checked on the press (the kit's Forms pattern): said under the source.
-              if (trimmedSource === "") {
-                setSourceMissing(true);
-                document.getElementById(`${fieldId}-source`)?.focus();
-                return;
-              }
-              onOpenChat?.(buildPluginImportPrompt(trimmedSource, projectId));
-            }}
-          >
-            {S.skills.importOpenChat}
-          </Button>
-        </div>
       </div>
     </>
   );
 
-  return (
-    <div className="space-y-4">
-      <h3 className="flex items-center gap-1 text-sm font-medium">
-        {S.plugins.importDestination}
-        <InfoPopover subject={S.plugins.importDestination}>
-          <p>{S.plugins.importServerWide}</p>
-          <p className="mt-2">{S.plugins.importMcpNote}</p>
-        </InfoPopover>
-      </h3>
-      <Tabs
-        value={tab}
-        onValueChange={(next) => {
-          setTab(next as ImportTab);
-          setDirectError(null);
-        }}
+  const busy = installing || uploading;
+  const primary =
+    tab === "agent" ? (
+      <Button disabled={onOpenChat === null} onClick={pressOpenChat}>
+        {S.skills.importOpenChat}
+      </Button>
+    ) : (
+      <Button
+        disabled={busy || (tab === "zip" && zipFile === null)}
+        aria-busy={busy}
+        onClick={() => (tab === "zip" ? uploadZip(zipFile) : pressInstall(tab))}
       >
-        <TabsList variant="line" className="w-full justify-start overflow-x-auto">
-          {IMPORT_TABS.map((key) => (
-            <TabsTrigger key={key} value={key}>
-              {S.plugins.importTabs[key]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={tab} className="pt-3">
-          {tab === "npm" || tab === "link"
-            ? directPanel(tab)
-            : tab === "zip"
-              ? zipPanel
-              : agentPanel}
-        </TabsContent>
-      </Tabs>
+        {busy && <Spinner />}
+        {busy ? S.plugins.installing : S.plugins.install}
+      </Button>
+    );
+
+  return (
+    <>
+      <DialogBody className="space-y-4">
+        <h3 className="flex items-center gap-1 text-sm font-medium">
+          {S.plugins.importDestination}
+          <InfoPopover subject={S.plugins.importDestination}>
+            <p>{S.plugins.importServerWide}</p>
+            <p className="mt-2">{S.plugins.importMcpNote}</p>
+          </InfoPopover>
+        </h3>
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            setTab(next as ImportTab);
+            setDirectError(null);
+          }}
+        >
+          <TabsList variant="line" className="w-full justify-start overflow-x-auto">
+            {IMPORT_TABS.map((key) => (
+              <TabsTrigger key={key} value={key}>
+                {S.plugins.importTabs[key]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value={tab} className="pt-3">
+            {tab === "npm" || tab === "link"
+              ? directPanel(tab)
+              : tab === "zip"
+                ? zipPanel
+                : agentPanel}
+          </TabsContent>
+        </Tabs>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" disabled={busy} onClick={onCancel}>
+          {S.common.cancel}
+        </Button>
+        {primary}
+      </DialogFooter>
 
       {/* Replace confirm: the import dialog stays beneath, so cancel returns to it; confirm
           sends the same zip again with overwrite. */}
@@ -502,7 +536,7 @@ export function ImportPluginTabs({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
 
@@ -543,12 +577,15 @@ export function ImportPluginModal({
         if (!next) requestClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      {/* Pinned at the top: switching to a taller tab grows the dialog downward, so the tab strip
+          stays under the pointer. */}
+      <DialogContent placement="top" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{S.plugins.importPlugin}</DialogTitle>
         </DialogHeader>
         <ImportPluginTabs
           projectId={projectId}
+          onCancel={requestClose}
           onOpenChat={
             agentId === null
               ? null

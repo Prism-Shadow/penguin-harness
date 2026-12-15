@@ -66,7 +66,7 @@ import {
   RotateCwIcon,
   SendIcon,
   ServerIcon,
-  SparklesIcon,
+  WandSparklesIcon,
   SquareTerminalIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -125,7 +125,7 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";
-import { MarketPluginCard } from "./plugin-market-card";
+import { MarketPluginCard, StateBadge, type PluginStateBadge } from "./plugin-market-card";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { InstallProgress } from "./install-bar";
 import { installPlan, installStepWords } from "./install-progress";
@@ -590,10 +590,14 @@ export function PluginCard(props: PluginCardProps) {
     if (serverStep === "enable") {
       return shippedHybrid ? S.skills.install : S.plugins.installModel.enableModule;
     }
-    if (agentContent) return S.plugins.installModel.installAgent;
-    return serverStep === "done"
-      ? S.plugins.marketServerInstalled
-      : S.plugins.installModel.installServer;
+    // On an Agent already: the flow is where more are added and any is removed.
+    if (agentContent) {
+      return (usage?.usedBy.length ?? 0) > 0
+        ? S.plugins.manageInstall
+        : S.plugins.installModel.installAgent;
+    }
+    // On the server already: the flow is where it is managed (and removed). A verb, never a state.
+    return serverStep === "done" ? S.plugins.manageInstall : S.plugins.installModel.installServer;
   }
 
   const confirmUpdate = async () => {
@@ -774,7 +778,7 @@ export function PluginCard(props: PluginCardProps) {
       out.push(
         <CardAction
           key="repair"
-          glyph={SparklesIcon}
+          glyph={WandSparklesIcon}
           label={S.plugins.repair}
           name={`${S.plugins.repair} ${row.name}`}
           words={words}
@@ -835,6 +839,25 @@ export function PluginCard(props: PluginCardProps) {
       )),
   ];
   const quickStart = plugin === undefined ? null : libraryQuickStart(plugin);
+  /**
+   * Where the plugin stands, as a Badge beside its name (never as its install action's label):
+   * incompatible in the warning tone; not on that machine, on N Agents, or on the server neutral.
+   * Until this server has said what its own Agents hold, none: a count it would overturn.
+   */
+  const installCount = props.pending === true ? 0 : (usage?.usedBy.length ?? 0);
+  const serverInstalled = row.module?.state === "active" || row.module?.state === "pending";
+  const stateBadge: PluginStateBadge | null =
+    props.pending === true
+      ? null
+      : status === "incompatible"
+        ? { label: S.plugins.status.incompatible, tone: "warning", hint: note ?? hint }
+        : status === "not-here"
+          ? { label: S.plugins.status["not-here"], tone: "secondary", hint }
+          : plugin !== undefined && agentInstallable(plugin) && installCount > 0
+            ? { label: S.plugins.marketAgentInstalls(installCount), tone: "secondary" }
+            : serverInstalled
+              ? { label: S.plugins.marketServerInstalled, tone: "secondary" }
+              : null;
   /** What the finished install flow offers first: the plugin's app, else its example. */
   const flowNext = () => {
     if (firstOpen !== undefined) {
@@ -871,7 +894,15 @@ export function PluginCard(props: PluginCardProps) {
           machineId={row.origin?.machineId}
           row={row}
           head={{
-            status: <PluginStatusMark status={status} hint={hint} />,
+            // Said once: the badge beside the name, when it is the status's own word.
+            status:
+              stateBadge?.label === S.plugins.status[status] ? null : (
+                <PluginStatusMark status={status} hint={hint} />
+              ),
+            // The count of Agents is the facts line's "used by"; the other states sit by the name.
+            ...(stateBadge !== null && stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
+              ? { badge: <StateBadge {...stateBadge} /> }
+              : {}),
             categoryTitle,
             usedBy: usage === null ? null : usage.usedBy.length,
           }}
@@ -1162,31 +1193,33 @@ export function PluginCard(props: PluginCardProps) {
     const agentPackage = plugin !== undefined && agentInstallable(plugin);
     const updateAgents = behind.filter((key) => !usage?.lastSeen?.includes(key));
     const download = !agentPackage && mod?.state === "none" && !local?.libraryOnly;
-    // How many Agents carry it, across the Project: the install action's one state. Installed
-    // anywhere, it is that count; installed nowhere, it is Install. Either opens the install
-    // flow — on the server's step while the plugin is not there, else on the Agents', where the
-    // Agents still without it (the current one too) are one click away. The action is one line
-    // and names one state, never Install beside a count. Until this server has said what its own
-    // Agents hold, it is Install, held: a count of the machines' Agents alone is one the first
-    // answer would overturn.
-    const count = props.pending === true ? 0 : (usage?.usedBy.length ?? 0);
-    const serverInstalled = mod?.state === "active" || mod?.state === "pending";
+    // The install action is always a verb: Install while it is installed nowhere, Manage install
+    // once it is on an Agent or the server (the flow, where the Agents still without it are one
+    // click away and the server copy is removed), Update when copies are behind. Where it stands
+    // is the state badge's (`stateBadge`), beside the version. Incompatible, or not on that
+    // machine, the action is held and says why on hover. Until this server has said what its own
+    // Agents hold, it is Install, held.
     const badgeVersion = local?.version ?? version;
+    const stateHeld = status === "incompatible" || status === "not-here";
     const installLabel = () => {
       if (props.busy) return installStepWords(props.progress, props.stage, true);
       // The badge keeps the local version. Name the destination only when it differs.
       if (downloadUpdate) return S.plugins.updatePackageTo(release.to);
       if (updateAgents.length > 0) return S.skills.updateAction;
       if (shippedHybrid && serverStep === "enable") return S.skills.install;
-      if (shippedHybrid && serverStep === "unavailable") return S.plugins.status[status];
-      if (agentPackage) return count > 0 ? S.plugins.marketAgentInstalls(count) : S.skills.install;
-      if (serverInstalled) return S.plugins.marketServerInstalled;
-      if (mod && mod.state !== "none" && !agentPackage) return S.plugins.status[status];
+      if (stateHeld) return S.skills.install;
+      if (shippedHybrid && serverStep === "unavailable") return S.plugins.manageInstall;
+      if (agentPackage) return installCount > 0 ? S.plugins.manageInstall : S.skills.install;
+      if (serverInstalled) return S.plugins.manageInstall;
+      if (mod && mod.state !== "none" && !agentPackage) return S.plugins.manageInstall;
       return S.skills.install;
     };
     const action = installLabel();
     /** A member cannot act on the server: a package update, or a server module not here yet. */
     const memberHeld = !props.isAdmin && (downloadUpdate || (download && serverStep === "held"));
+    /** Held by where it stands: this build cannot run it, or it is not on that machine. */
+    const held =
+      stateHeld && !props.busy && !downloadUpdate && updateAgents.length === 0 && !memberHeld;
     const needAgent =
       !props.canQuickStart || (currentId !== undefined && props.unknown?.has(currentId));
     return (
@@ -1197,7 +1230,7 @@ export function PluginCard(props: PluginCardProps) {
           version={badgeVersion}
           title={title}
           description={description}
-          origin={row.origin?.label}
+          state={stateBadge}
           detailsLabel={title}
           cover={<PluginCover row={row} art={props.art ?? null} />}
           icon={<PluginTile row={row} />}
@@ -1217,8 +1250,9 @@ export function PluginCard(props: PluginCardProps) {
             disabled:
               props.batchMode && props.onToggleBatchSelect
                 ? false
-                : props.pending === true || (props.blocked && !props.busy) || memberHeld,
+                : props.pending === true || (props.blocked && !props.busy) || memberHeld || held,
             ...(memberHeld && !props.batchMode ? { hint: S.plugins.installModel.adminOnly } : {}),
+            ...(held && !props.batchMode ? { hint: stateBadge?.hint ?? hint } : {}),
             onClick: () => {
               if (props.batchMode && props.onToggleBatchSelect) {
                 props.onToggleBatchSelect();

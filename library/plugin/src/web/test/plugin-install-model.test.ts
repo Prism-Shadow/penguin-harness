@@ -363,7 +363,7 @@ describe("a shipped Skill with a Project server module", () => {
     const failed = row("failed");
     failed.module!.error = "The module did not load.";
     await show(props({ row: failed, status: "failed" }));
-    await click(installControl(en.plugins.status.failed)!);
+    await click(installControl(en.plugins.manageInstall)!);
     expect(dialog()!.textContent).toContain("The module did not load.");
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
   });

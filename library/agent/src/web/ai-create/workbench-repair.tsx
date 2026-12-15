@@ -31,7 +31,7 @@ import {
   Button,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { SparklesIcon, WandSparklesIcon } from "lucide-react";
+import { WandSparklesIcon } from "lucide-react";
 import { toastError } from "@prismshadow/penguin-ui";
 import {
   apiErrorText,
@@ -205,7 +205,7 @@ export function WorkbenchRepairButton({ target }: { target: FailedWorkbench }) {
         aria-busy={busy || undefined}
         onClick={() => repair(target)}
       >
-        {busy ? <Spinner /> : <SparklesIcon aria-hidden />}
+        {busy ? <Spinner /> : <WandSparklesIcon aria-hidden />}
         {S.plugins.repair}
       </Button>
       {modal}

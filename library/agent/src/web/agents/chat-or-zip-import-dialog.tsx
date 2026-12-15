@@ -243,7 +243,7 @@ export function ChatOrZipImportDialog<T>({
           if (!open) requestClose();
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent placement="top" className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>

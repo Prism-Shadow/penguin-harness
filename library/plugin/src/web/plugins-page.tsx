@@ -116,6 +116,9 @@ import {
   PageHeaderContent,
   PageHeaderTitle,
   SearchInput,
+  Section,
+  SectionHeader,
+  SectionTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -236,6 +239,7 @@ import {
   PLUGIN_GROUP_BYS,
   groupRows,
   initialPluginsGroupBy,
+  machineSections,
   pluginCategories,
   rowMatches,
   storePluginsGroupBy,
@@ -1812,7 +1816,30 @@ export function PluginsPage() {
             </MarketGrid>
           </div>
         ) : visible.length > 0 ? (
-          <MarketGrid layout={layout}>{visible.map(card)}</MarketGrid>
+          allMachines && visible.some((row) => row.origin !== undefined) ? (
+            // Across machines: a section per machine, this server first, each headed by the
+            // machine's name; the grouping (the tabs) applies inside each, and no card names its
+            // machine.
+            <div className="flex flex-col gap-8">
+              {machineSections(visible).map((section) => (
+                <Section
+                  key={section.machineId ?? ""}
+                  data-machine={section.machineId ?? undefined}
+                  aria-label={section.label ?? S.plugins.installModel.thisServer}
+                >
+                  <SectionHeader>
+                    <SectionTitle render={<h2 />} className="gap-2">
+                      <ServerIcon aria-hidden className="size-4 text-muted-foreground" />
+                      {section.label ?? S.plugins.installModel.thisServer}
+                    </SectionTitle>
+                  </SectionHeader>
+                  <MarketGrid layout={layout}>{section.rows.map(card)}</MarketGrid>
+                </Section>
+              ))}
+            </div>
+          ) : (
+            <MarketGrid layout={layout}>{visible.map(card)}</MarketGrid>
+          )
         ) : tab.elsewhere > 0 ? (
           <NoResults
             text={S.plugins.noMatchHere(tab.elsewhere)}

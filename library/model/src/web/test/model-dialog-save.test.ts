@@ -655,7 +655,7 @@ describe("the model config dialog", () => {
     await type(field(en.models.groupNameLabel), "acme");
     await click(segment(en.models.groupModeImport));
     const url = field(en.models.baseUrl);
-    expect(url.getAttribute("placeholder")).toBe(en.models.baseUrlEnterHint);
+    expect(url.getAttribute("placeholder")).toBe(en.models.baseUrlExample);
     expect(document.body.textContent).not.toContain(en.models.baseUrlRequired);
     expect(held(button(en.models.detectProtocol))).toBe(true);
 

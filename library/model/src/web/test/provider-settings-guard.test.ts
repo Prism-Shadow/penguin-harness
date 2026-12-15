@@ -273,10 +273,10 @@ describe("what the group settings dialog shows", () => {
     await dialog("my-group", { baseUrl: "http://a.example/v1" }, [row()]);
     expect(baseUrl().value).toBe("http://a.example/v1");
     expect(baseUrl().required).toBe(true);
-    expect(baseUrl().placeholder).toBe(S.models.baseUrlEnterHint);
+    expect(baseUrl().placeholder).toBe(S.models.baseUrlExample);
     await dialog("my-group", undefined, [row()]);
     expect(baseUrl().required).toBe(true);
-    expect(baseUrl().placeholder).toBe(S.models.baseUrlEnterHint);
+    expect(baseUrl().placeholder).toBe(S.models.baseUrlExample);
   });
 
   it("offers Penguin Go no protocol menu and no Detect, and names its fixed protocol", async () => {

@@ -331,11 +331,14 @@ export function HostFields({
             m.password,
             <PasswordInput
               required={!passwordSaved}
-              placeholder={passwordSaved ? m.passwordSavedPlaceholder : m.passwordPlaceholder}
+              // Stored: empty keeps it, which the placeholder says. Not stored: what goes in the
+              // field is the hint under it, which stays while typing.
+              {...(passwordSaved ? { placeholder: m.passwordSavedPlaceholder } : {})}
               {...input("password")}
               // Never the browser's saved password for this site: this one is another machine's.
               autoComplete="new-password"
             />,
+            passwordSaved ? undefined : m.passwordHint,
           )}
     </FieldGroup>
   );

@@ -365,7 +365,7 @@ export function AgentPluginDetail({
 }) {
   const footer = actions ? agentPluginActions(entry, title, isOwner, actions) : [];
   // The market's curation, as the Plugins page last read it: the same cover here as there. A
-  // server without one (404) leaves the generated cover.
+  // plugin without a picture (or a server without a curation, 404) shows no cover at all.
   const market = useRead(pluginMarket, MARKET_KEY, () => api.getPluginMarket()).value;
   const { missing } = entry;
   const carried =

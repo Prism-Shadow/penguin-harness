@@ -40,6 +40,7 @@ import {
   Button,
   Checkbox,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -507,142 +508,150 @@ export function ProviderSettingsDialog({
             }
             void save();
           }}
-          className="flex flex-col gap-6"
         >
-          <FieldGroup>
-            {/* The group key, with the vendor's key console beside its label. */}
-            <Field>
-              <div className="flex items-baseline justify-between gap-2">
-                <FieldLabel htmlFor={keyId}>{S.models.apiKey}</FieldLabel>
-                {provider.apiKeyUrl && (
-                  <Link href={provider.apiKeyUrl} external variant="standalone">
-                    {S.models.getApiKey}
-                  </Link>
-                )}
-              </div>
-              <PasswordInput
-                id={keyId}
-                value={draft.apiKey}
-                onChange={(e) => set({ apiKey: e.target.value, clearApiKey: false })}
-                className="font-mono"
-                autoComplete="off"
-                autoFocus
-                placeholder={keyPlaceholder}
-              />
-              {envKey !== undefined && S.models.providerEnvNotes[id] && (
-                <FieldDescription>{S.models.providerEnvNotes[id]}</FieldDescription>
-              )}
-              {group?.apiKeyMasked && !draft.apiKey && (
-                // The stored key as the server masks it, when it was set, and the box that clears it.
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
-                  <span className="font-mono">{group.apiKeyMasked}</span>
-                  {group.createdAt && (
-                    <span>
-                      {S.common.created} {formatDateTime(group.createdAt)}
-                    </span>
+          <DialogBody>
+            <FieldGroup>
+              {/* The group key, with the vendor's key console beside its label. */}
+              <Field>
+                <div className="flex items-baseline justify-between gap-2">
+                  <FieldLabel htmlFor={keyId}>{S.models.apiKey}</FieldLabel>
+                  {provider.apiKeyUrl && (
+                    <Link href={provider.apiKeyUrl} external variant="standalone">
+                      {S.models.getApiKey}
+                    </Link>
                   )}
-                  <Field orientation="horizontal" className="w-auto">
-                    <Checkbox
-                      id={clearId}
-                      checked={draft.clearApiKey}
-                      onCheckedChange={(on) => set({ clearApiKey: on })}
-                    />
-                    <FieldLabel htmlFor={clearId} className="font-normal">
-                      {S.models.clearGroupKey}
-                    </FieldLabel>
-                  </Field>
                 </div>
-              )}
-            </Field>
-
-            {/* The base URL, with Detect beside its label and the protocol as the field's
-                suffix: the path the client appends, which is also the protocol picker. */}
-            <Field data-invalid={baseUrlError !== null || undefined}>
-              <div className="flex items-baseline justify-between gap-2">
-                <FieldLabel htmlFor={urlId} info={S.models.baseUrlSuffixTitle}>
-                  {S.models.baseUrl}
-                </FieldLabel>
-                {/* Detection picks a protocol, and a fixed one is not picked. */}
-                {fixed === undefined && (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="xs"
-                          // Disabled but still hoverable and focusable: the tooltip says why.
-                          disabled={saving || !detectable || detecting}
-                          focusableWhenDisabled
-                          onClick={() => void detectFromButton()}
-                        />
-                      }
-                    >
-                      {detecting && <Spinner />}
-                      {detecting ? S.models.detecting : S.models.detectProtocol}
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {detectable ? S.models.detectProtocolHint : S.models.detectNeedsBaseUrl}
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-              <InputGroup>
-                <InputGroupInput
-                  id={urlId}
-                  required={required}
-                  aria-invalid={baseUrlError !== null || undefined}
-                  {...(baseUrlError !== null || fixedHint !== null
-                    ? { "aria-describedby": urlUnder }
-                    : {})}
-                  value={draft.baseUrl}
-                  onChange={(e) => {
-                    // An edited URL retires the previous probe's verdict, which described the old one.
-                    detectSeq.current++;
-                    setDetecting(false);
-                    setDetectFailed(false);
-                    set({ baseUrl: e.target.value });
-                  }}
+                <PasswordInput
+                  id={keyId}
+                  value={draft.apiKey}
+                  onChange={(e) => set({ apiKey: e.target.value, clearApiKey: false })}
                   className="font-mono"
-                  // A required field cannot be saved blank: empty, it asks for a URL instead.
-                  placeholder={required ? S.models.baseUrlEnterHint : S.models.baseUrlDefault}
+                  autoComplete="off"
+                  autoFocus
+                  placeholder={keyPlaceholder}
                 />
-                <InputGroupAddon align="inline-end">
-                  {fixed === undefined ? (
-                    <ProtocolSuffixMenu
-                      value={choice}
-                      path={suffix}
-                      detecting={detecting}
-                      tone={detectFailed ? "warn" : null}
-                      follow={{
-                        label: S.models.protocolNone,
-                        description: customLike
-                          ? S.models.protocolEachModel
-                          : S.models.protocolRoutedById,
-                        onPick: () => pickProtocol(null),
-                      }}
-                      onPick={pickProtocol}
-                    />
-                  ) : (
-                    <InputGroupText className="font-mono">{suffix}</InputGroupText>
-                  )}
-                </InputGroupAddon>
-              </InputGroup>
-              {baseUrlError !== null ? (
-                <FieldError id={urlUnder}>{baseUrlError}</FieldError>
-              ) : (
-                fixedHint !== null && <FieldDescription id={urlUnder}>{fixedHint}</FieldDescription>
-              )}
-            </Field>
+                {envKey !== undefined && S.models.providerEnvNotes[id] && (
+                  <FieldDescription>{S.models.providerEnvNotes[id]}</FieldDescription>
+                )}
+                {group?.apiKeyMasked && !draft.apiKey && (
+                  // The stored key as the server masks it, when it was set, and the box that clears it.
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+                    <span className="font-mono">{group.apiKeyMasked}</span>
+                    {group.createdAt && (
+                      <span>
+                        {S.common.created} {formatDateTime(group.createdAt)}
+                      </span>
+                    )}
+                    <Field orientation="horizontal" className="w-auto">
+                      <Checkbox
+                        id={clearId}
+                        checked={draft.clearApiKey}
+                        onCheckedChange={(on) => set({ clearApiKey: on })}
+                      />
+                      <FieldLabel htmlFor={clearId} className="font-normal">
+                        {S.models.clearGroupKey}
+                      </FieldLabel>
+                    </Field>
+                  </div>
+                )}
+              </Field>
 
-            {/* The vendor's model list, for picking what to add or checking an id: the group's
+              {/* The base URL, with Detect beside its label and the protocol as the field's
+                suffix: the path the client appends, which is also the protocol picker. */}
+              <Field data-invalid={baseUrlError !== null || undefined}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <FieldLabel htmlFor={urlId} info={S.models.baseUrlSuffixTitle}>
+                    {S.models.baseUrl}
+                  </FieldLabel>
+                  {/* Detection picks a protocol, and a fixed one is not picked. */}
+                  {fixed === undefined && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="xs"
+                            // Disabled but still hoverable and focusable: the tooltip says why.
+                            disabled={saving || !detectable || detecting}
+                            focusableWhenDisabled
+                            onClick={() => void detectFromButton()}
+                          />
+                        }
+                      >
+                        {detecting && <Spinner />}
+                        {detecting ? S.models.detecting : S.models.detectProtocol}
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {detectable ? S.models.detectProtocolHint : S.models.detectNeedsBaseUrl}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+                <InputGroup>
+                  <InputGroupInput
+                    id={urlId}
+                    required={required}
+                    aria-invalid={baseUrlError !== null || undefined}
+                    {...(baseUrlError !== null || fixedHint !== null
+                      ? { "aria-describedby": urlUnder }
+                      : {})}
+                    value={draft.baseUrl}
+                    onChange={(e) => {
+                      // An edited URL retires the previous probe's verdict, which described the old one.
+                      detectSeq.current++;
+                      setDetecting(false);
+                      setDetectFailed(false);
+                      set({ baseUrl: e.target.value });
+                    }}
+                    className="font-mono"
+                    // A required field cannot be saved blank: empty, it asks for a URL instead.
+                    placeholder={required ? S.models.baseUrlExample : S.models.baseUrlDefault}
+                  />
+                  <InputGroupAddon align="inline-end">
+                    {fixed === undefined ? (
+                      <ProtocolSuffixMenu
+                        value={choice}
+                        path={suffix}
+                        detecting={detecting}
+                        tone={detectFailed ? "warn" : null}
+                        follow={{
+                          label: S.models.protocolNone,
+                          description: customLike
+                            ? S.models.protocolEachModel
+                            : S.models.protocolRoutedById,
+                          onPick: () => pickProtocol(null),
+                        }}
+                        onPick={pickProtocol}
+                      />
+                    ) : (
+                      <InputGroupText className="font-mono">{suffix}</InputGroupText>
+                    )}
+                  </InputGroupAddon>
+                </InputGroup>
+                {baseUrlError !== null ? (
+                  <FieldError id={urlUnder}>{baseUrlError}</FieldError>
+                ) : (
+                  fixedHint !== null && (
+                    <FieldDescription id={urlUnder}>{fixedHint}</FieldDescription>
+                  )
+                )}
+              </Field>
+
+              {/* The vendor's model list, for picking what to add or checking an id: the group's
                 own reference page, so it closes the body rather than sitting beside one field. */}
-            {provider.modelsUrl && (
-              <Link href={provider.modelsUrl} external variant="standalone" className="self-start">
-                {S.models.modelList}
-              </Link>
-            )}
-          </FieldGroup>
+              {provider.modelsUrl && (
+                <Link
+                  href={provider.modelsUrl}
+                  external
+                  variant="standalone"
+                  className="self-start"
+                >
+                  {S.models.modelList}
+                </Link>
+              )}
+            </FieldGroup>
+          </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>
               {S.common.cancel}

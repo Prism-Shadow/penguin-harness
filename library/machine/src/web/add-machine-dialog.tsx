@@ -40,6 +40,7 @@ import {
   Button,
   Checkbox,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -142,7 +143,9 @@ function HostRowItem({
           )}
         </FieldContent>
         {machine.elsewhere !== undefined && (
-          <Badge variant="outline">{S.machines.addDialog.elsewhere(machine.elsewhere.version)}</Badge>
+          <Badge variant="outline">
+            {S.machines.addDialog.elsewhere(machine.elsewhere.version)}
+          </Badge>
         )}
       </Field>
     </FieldLabel>
@@ -176,12 +179,7 @@ function ConfigPanel({
           <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {a.noHosts}
         </p>
-        <Button
-          size="sm"
-          variant="outline"
-          data-action="to-manual"
-          onClick={() => onTab("manual")}
-        >
+        <Button size="sm" variant="outline" data-action="to-manual" onClick={() => onTab("manual")}>
           <PenLineIcon />
           {a.tabs.manual}
         </Button>
@@ -458,31 +456,36 @@ export function AddMachineDialog({
         if (!open) requestClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      {/* Anchored at the top: the hand-filled tab is twice as tall as the list, and switching
+          must not move the tab strip under the pointer. The body scrolls between the header
+          and the footer when the window is short. */}
+      <DialogContent className="sm:max-w-lg" placement="top">
         <DialogHeader>
           <DialogTitle>{a.title}</DialogTitle>
           <DialogDescription>{a.intro}</DialogDescription>
         </DialogHeader>
-        <AddMachineBody
-          tab={tab}
-          onTab={(next) => {
-            setTab(next);
-            setSubmitted(false);
-            setError(null);
-          }}
-          rows={rows}
-          offered={offered}
-          query={query}
-          onQuery={setQuery}
-          picked={picked}
-          onPick={pick}
-          form={form}
-          errors={errors}
-          pickError={pickError}
-          onField={field}
-          onSignIn={signIn}
-          error={error}
-        />
+        <DialogBody>
+          <AddMachineBody
+            tab={tab}
+            onTab={(next) => {
+              setTab(next);
+              setSubmitted(false);
+              setError(null);
+            }}
+            rows={rows}
+            offered={offered}
+            query={query}
+            onQuery={setQuery}
+            picked={picked}
+            onPick={pick}
+            form={form}
+            errors={errors}
+            pickError={pickError}
+            onField={field}
+            onSignIn={signIn}
+            error={error}
+          />
+        </DialogBody>
         <AddMachineFooter
           installNow={installNow}
           onInstallNow={(on) => draft.patch({ installNow: on })}

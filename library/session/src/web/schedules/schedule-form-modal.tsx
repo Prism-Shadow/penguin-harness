@@ -62,6 +62,7 @@ import {
   Spinner,
   Switch,
   Textarea,
+  cn,
   toast,
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
@@ -143,9 +144,11 @@ function filterSessions(sessions: SessionInfo[], query: string): SessionInfo[] {
 /**
  * Searchable Session picker for the bind-to-Session mode: a kit Combobox whose trigger reads like
  * the other form pickers and whose popup holds the search box. The Agent's full Session list is
- * fetched once when the picker first opens — un-paged, mirroring how the form one-shots
- * getModels — so search covers every Session rather than only the sidebar's loaded active page.
- * The stored value is still the plain sessionId; the trigger resolves it to the Session's title.
+ * fetched once, when the picker first opens or as soon as a bound id needs its title — un-paged,
+ * mirroring how the form one-shots getModels — so search covers every Session rather than only
+ * the sidebar's loaded active page. The stored value is still the plain sessionId; the trigger
+ * resolves it to the chat's title with the id's last six characters beside it, as the list rows
+ * show them, and names an id that resolves to no chat as gone rather than printing it bare.
  */
 function SessionSelect({
   id,
@@ -167,10 +170,12 @@ function SessionSelect({
   /** The machine the Agent lives on: its Sessions are there. */
   const machineId = useAgentLocation();
 
-  // Load lazily on first open, then keep the snapshot; a failed fetch degrades to an empty
-  // list (the user can still see the currently-bound id on the trigger and cancel out).
+  // Load on first open, or at once when a bound id needs its title on the trigger; then keep the
+  // snapshot. A failed fetch degrades to an empty list (the trigger then names the id as gone,
+  // with its short form, and the user can pick another or cancel out).
+  const needed = open || value !== "";
   useEffect(() => {
-    if (!open || sessions !== null) return;
+    if (!needed || sessions !== null) return;
     let cancelled = false;
     api
       .listSessions(projectId, agentId, undefined, machineId)
@@ -183,12 +188,19 @@ function SessionSelect({
     return () => {
       cancelled = true;
     };
-  }, [open, sessions, projectId, agentId]);
+  }, [needed, sessions, projectId, agentId]);
 
   const selected = sessions?.find((s) => s.sessionId === value) ?? null;
-  const label = selected
-    ? (selected.title ?? S.chat.defaultSessionTitle)
-    : value || S.schedule.chooseSession;
+  // Title in ink, or (while the list loads, or for an id that names no chat any more) a muted
+  // word; never the bare id.
+  const title =
+    value === ""
+      ? S.schedule.chooseSession
+      : selected
+        ? (selected.title ?? S.chat.defaultSessionTitle)
+        : sessions === null
+          ? S.common.loading
+          : S.schedule.sessionMissing;
 
   return (
     <Combobox<SessionInfo>
@@ -216,9 +228,20 @@ function SessionSelect({
           />
         }
       >
-        <span className="min-w-0 truncate">{label}</span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span
+            className={cn("min-w-0 truncate", value !== "" && !selected && "text-muted-foreground")}
+          >
+            {title}
+          </span>
+          {value !== "" && (
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              {value.slice(-6)}
+            </span>
+          )}
+        </span>
       </ComboboxTrigger>
-      <ComboboxContent className="w-80">
+      <ComboboxContent>
         <ComboboxInput showTrigger={false} placeholder={S.schedule.sessionSearch} />
         <ComboboxEmpty>
           {sessions === null

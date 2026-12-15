@@ -227,7 +227,7 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
           if (!open) requestClose();
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent placement="top" className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {replace ? S.agent.replaceTitle(replace.name) : S.agent.importAgent}

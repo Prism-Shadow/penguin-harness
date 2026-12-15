@@ -351,7 +351,34 @@ export function pluginTags(
 export function rowNote(row: PluginRow): string | undefined {
   const mod = row.module;
   if (mod?.unsatisfied === undefined) return undefined;
-  return mod.state === "disabled" ? mod.unsatisfied : S.plugins.runsPartly(mod.unsatisfied);
+  const why = reasonWords(mod.unsatisfied);
+  return mod.state === "disabled" ? S.plugins.reason.disabled(why) : S.plugins.reason.partly(why);
+}
+
+/** The loader's own text behind {@link rowNote}, for a disclosure under it; undefined when it runs whole. */
+export function rowNoteDetail(row: PluginRow): string | undefined {
+  return row.module?.unsatisfied;
+}
+
+/** A module or interface name as people read it: the `Module` / `Iface` suffix the code carries dropped. */
+const bareName = (name: string): string => name.replace(/(Module|Iface|Interface)$/, "") || name;
+
+/**
+ * The loader's unsatisfied-requirement text (`<path>: requires.<alias> from '<Module>': no such
+ * module`, one per problem, joined by "; ") said in words: which module, interface or slot this
+ * build lacks. A problem of another shape reads as a mismatch; the raw text stays one click away.
+ */
+export function reasonWords(raw: string): string {
+  const words = raw.split("; ").map((problem) => {
+    const module = /from '([^']+)': no such module/.exec(problem)?.[1];
+    if (module !== undefined) return S.plugins.reason.needsModule(bareName(module));
+    const iface = /names interface '([^']+)'/.exec(problem)?.[1];
+    if (iface !== undefined) return S.plugins.reason.needsInterface(bareName(iface));
+    const slot = /contributes to '([^']+)'/.exec(problem)?.[1];
+    if (slot !== undefined) return S.plugins.reason.noSlot(slot);
+    return S.plugins.reason.other;
+  });
+  return [...new Set(words)].join(S.plugins.reason.separator);
 }
 
 /** The icon a row is drawn with, when it has one: the library plugin's, else the index entry's. */

@@ -499,7 +499,7 @@ export function AgentSettingsPage() {
         >
           <TabsList variant="line" className="w-full justify-start">
             {tabs.map((t) => (
-              <TabsTrigger key={t.key} value={t.key} className="flex-none">
+              <TabsTrigger key={t.key} value={t.key}>
                 {t.label}
                 {t.key === "overview" && data.config.kernelOutdated && !system && (
                   <>
@@ -1477,6 +1477,23 @@ function ToolsTab({ data, onSave }: FormTabProps) {
     }
   };
 
+  // The stacked form (a column under 40rem): each row wraps as a flex line, reordered so the
+  // name, the switch and delete share the first line, the permission takes the second and the
+  // two numbers split the third.
+  // Half the kit's cell gutter between columns (the table's outer edges keep it), so every
+  // control shows its whole value and placeholder in a 40rem column in both languages.
+  const tightCells = "*:px-1 *:first:ps-2 *:last:pe-2";
+  const stackedOnly = "hidden @max-[40rem]/tools:block";
+  const stackedRow =
+    "@max-[40rem]/tools:flex @max-[40rem]/tools:flex-wrap @max-[40rem]/tools:items-start @max-[40rem]/tools:gap-x-2 @max-[40rem]/tools:gap-y-3 @max-[40rem]/tools:py-3 @max-[40rem]/tools:*:p-0 @max-[40rem]/tools:*:shadow-none @max-[40rem]/tools:not-last:shadow-[inset_0_-1px_0_var(--border)]";
+  const stacked = {
+    name: "@max-[40rem]/tools:order-1 @max-[40rem]/tools:min-w-0 @max-[40rem]/tools:flex-1",
+    permission: "@max-[40rem]/tools:order-4 @max-[40rem]/tools:basis-full",
+    number: "@max-[40rem]/tools:order-5 @max-[40rem]/tools:min-w-0 @max-[40rem]/tools:flex-1",
+    callDescription: "@max-[40rem]/tools:order-2",
+    remove: "@max-[40rem]/tools:order-3",
+  };
+
   const cellError = (row: ToolRowDraft, field: ToolNumberField): string | undefined =>
     submitted && errors?.has(`${row.name}/${field}`) === true
       ? S.agent.toolFieldInvalid(
@@ -1490,6 +1507,10 @@ function ToolsTab({ data, onSave }: FormTabProps) {
     const error = cellError(row, field);
     return (
       <div className="flex min-w-0 flex-col gap-1">
+        {/* The column head, said again over the box once the head row is hidden (stacked rows). */}
+        <span aria-hidden className={cn(stackedOnly, "text-xs text-muted-foreground")}>
+          {label}
+        </span>
         <Input
           disabled={writing}
           aria-label={`${row.name} ${label}`}
@@ -1512,23 +1533,26 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   // A cell's one line: as tall as the row's controls and centred on them, so a name, a switch
   // and the delete button share the inputs' centre line, also when an error grows the row.
   const cellRow = "flex h-8 min-w-0 items-center";
-  const headClass = "font-normal text-muted-foreground";
+  // A head wraps onto a second line before the table outgrows its column.
+  const headClass = "font-normal whitespace-normal text-muted-foreground";
 
   return (
-    <div ref={root} className="flex flex-col gap-4">
-      {/* Fixed columns: the table fits the settings column in both languages, the delete
-          column included; in a narrower column it scrolls sideways in the Table's own container. */}
-      <Table className="min-w-3xl table-fixed">
+    <div ref={root} className="@container/tools flex flex-col gap-4">
+      {/* Fixed columns that fit a 40rem (640px) column in both languages, the delete column included.
+          Below that (measured on the tab's column, not the viewport) each tool is a stacked row:
+          the name with its switch and delete, the permission across, then the two numbers side
+          by side; the head row hides and each control carries its column's name. */}
+      <Table className="table-fixed @max-[40rem]/tools:block">
         <colgroup>
           <col />
-          <col className="w-36" />
-          <col className="w-33" />
-          <col className="w-32" />
           <col className="w-31" />
-          <col className="w-11" />
+          <col className="w-30" />
+          <col className="w-29" />
+          <col className="w-22" />
+          <col className="w-10" />
         </colgroup>
-        <TableHeader>
-          <TableRow>
+        <TableHeader className="@max-[40rem]/tools:hidden">
+          <TableRow className={tightCells}>
             <TableHead className={headClass}>{S.common.name}</TableHead>
             <TableHead className={headClass}>{S.agent.toolPermission}</TableHead>
             <TableHead className={headClass}>{S.agent.toolTimeout}</TableHead>
@@ -1546,57 +1570,65 @@ function ToolsTab({ data, onSave }: FormTabProps) {
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="@max-[40rem]/tools:block">
           {form.draft.map((row) => {
             const tool = stored.find((t) => t.name === row.name);
             return (
-              <TableRow key={row.name}>
-                <TableCell className="align-top">
+              <TableRow key={row.name} className={cn(tightCells, stackedRow)}>
+                <TableCell className={cn("align-top", stacked.name)}>
                   <span className={cn(cellRow, "font-mono")}>
                     <span className="truncate">{row.name}</span>
                   </span>
                 </TableCell>
-                <TableCell className="align-top">
-                  <MenuSelect<ToolPermission>
-                    ariaLabel={`${row.name} ${S.agent.toolPermission}`}
-                    options={permissionOptions}
-                    disabled={writing}
-                    value={row.permission ?? "rw"}
-                    onChange={(permission) => setRow(row.name, { permission })}
-                  />
+                <TableCell className={cn("align-top", stacked.permission)}>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span aria-hidden className={cn(stackedOnly, "text-xs text-muted-foreground")}>
+                      {S.agent.toolPermission}
+                    </span>
+                    <MenuSelect<ToolPermission>
+                      ariaLabel={`${row.name} ${S.agent.toolPermission}`}
+                      options={permissionOptions}
+                      disabled={writing}
+                      value={row.permission ?? "rw"}
+                      onChange={(permission) => setRow(row.name, { permission })}
+                    />
+                  </div>
                 </TableCell>
-                <TableCell className="align-top">
+                <TableCell className={cn("align-top", stacked.number)}>
                   {numberCell(row, "timeoutMs", S.agent.toolTimeout)}
                 </TableCell>
-                <TableCell className="align-top">
+                <TableCell className={cn("align-top", stacked.number)}>
                   {numberCell(row, "maxOutputLength", S.agent.toolMaxOutput)}
                 </TableCell>
-                <TableCell className="align-top">
-                  <span className={cellRow}>
-                  {/* Per-tool call_description switch (missing = on): shown only for tools whose
-                      config schema actually declares the description argument. */}
-                  {tool !== undefined && hasDescriptionProperty(tool) ? (
-                    <Switch
-                      checked={flip?.name === row.name ? flip.on : tool.call_description !== false}
-                      disabled={writing}
-                      onCheckedChange={(on) => void flipCallDescription(row.name, on)}
-                      aria-label={`${row.name} ${S.agent.toolCallDescription}`}
-                    />
-                  ) : (
-                    /* No description argument to ask for: the same control, off and not
-                       pressable, with the reason as its hint. */
-                    <Tip label={S.agent.toolCallDescriptionUnsupported} wrap>
+                <TableCell className={cn("align-top", stacked.callDescription)}>
+                  <span className={cn(cellRow, "gap-2")}>
+                    <span aria-hidden className={cn(stackedOnly, "text-xs text-muted-foreground")}>
+                      {S.agent.toolCallDescription}
+                    </span>
+                    {/* Per-tool call_description switch (missing = on): shown only for tools whose
+                        config schema actually declares the description argument. */}
+                    {tool !== undefined && hasDescriptionProperty(tool) ? (
                       <Switch
-                        checked={false}
-                        disabled
+                        checked={flip?.name === row.name ? flip.on : tool.call_description !== false}
+                        disabled={writing}
+                        onCheckedChange={(on) => void flipCallDescription(row.name, on)}
                         aria-label={`${row.name} ${S.agent.toolCallDescription}`}
-                        aria-description={S.agent.toolCallDescriptionUnsupported}
                       />
-                    </Tip>
-                  )}
+                    ) : (
+                      /* No description argument to ask for: the same control, off and not
+                         pressable, with the reason as its hint. */
+                      <Tip label={S.agent.toolCallDescriptionUnsupported} wrap>
+                        <Switch
+                          checked={false}
+                          disabled
+                          aria-label={`${row.name} ${S.agent.toolCallDescription}`}
+                          aria-description={S.agent.toolCallDescriptionUnsupported}
+                        />
+                      </Tip>
+                    )}
                   </span>
                 </TableCell>
-                <TableCell className="align-top">
+                <TableCell className={cn("align-top", stacked.remove)}>
                   <span className={cn(cellRow, "justify-end")}>
                     <IconAction
                       icon={Trash2Icon}

@@ -2,7 +2,7 @@
  * Agent settings page "Memory" tab, composed as a settings page: the switch as a settings row
  * (FeatureSwitch) and the template Alert; then one Section per scope — user memory first (read
  * by every Session), then one per Workspace (its `.workspace` path as the description, newest
- * activity first) — whose title folds it (Collapsible), whose header action is Add with a menu
+ * activity first) — whose title folds it (the kit's Fold), whose header action is Add with a menu
  * of Export and Import, and whose content is an ItemGroup of memories: each Item its title,
  * description and a MetaLine of facts, with View beside a row DropdownMenu (Edit, Delete). The
  * prompts close the tab as a FieldSet. A memory or a kept file opens in a Dialog sized to what it
@@ -63,9 +63,6 @@ import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   CopyButton,
   Dialog,
   DialogBody,
@@ -87,6 +84,9 @@ import {
   FieldSet,
   FileUpload,
   FileUploadOverlay,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   InfoPopover,
   Item,
   ItemActions,
@@ -115,7 +115,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import {
   ArrowLeftIcon,
-  ChevronRightIcon,
   DownloadIcon,
   EyeIcon,
   FileCodeIcon,
@@ -785,28 +784,22 @@ export function MemoryTab({
     const open = !collapsed.has(scope.scopeKey);
     const title = scopeTitle(scope);
     const section = (
-      <Collapsible
+      <Fold
         open={open}
         onOpenChange={() => toggleCollapsed(scope.scopeKey)}
         render={<Section />}
       >
         <SectionHeader>
           <SectionTitle render={<h2 />} className="min-w-0">
-            {/* The title folds the group; the group's own actions sit beside it, outside the
-                toggle, since a button cannot hold another. */}
-            <CollapsibleTrigger
-              render={<Button variant="ghost" size="sm" className="min-w-0 max-w-full" />}
-            >
-              <ChevronRightIcon
-                aria-hidden
-                className={cn("motion-chevron text-muted-foreground", open && "rotate-90")}
-              />
+            {/* The title folds the group (the kit's Fold head, as on the Agents and Plugins
+                pages: ghost, no fill when open, its chevron on the column line); the group's own
+                actions sit beside it, outside the toggle, since a button cannot hold another. */}
+            <FoldTrigger className="ms-0 min-w-0 max-w-full">
               <span className="min-w-0 truncate">{title}</span>
-              <Badge variant="secondary" className="tabular-nums">
-                <span aria-hidden>{files.length}</span>
-                <span className="sr-only">{S.memory.itemCount(files.length)}</span>
+              <Badge variant="secondary" className="font-normal tabular-nums">
+                {S.memory.itemCount(files.length)}
               </Badge>
-            </CollapsibleTrigger>
+            </FoldTrigger>
           </SectionTitle>
           {scope.kind === "workspace" && scope.workspacePath !== undefined && (
             <SectionDescription className="font-mono text-xs break-all">
@@ -838,7 +831,7 @@ export function MemoryTab({
             </RowMenu>
           </SectionAction>
         </SectionHeader>
-        <CollapsibleContent render={<SectionContent />} className="flex flex-col gap-4">
+        <FoldContent render={<SectionContent />} className="flex flex-col gap-4">
           {files.length === 0 && orphanFiles.length === 0 ? (
             <Empty className="rounded-xl border p-6">
               <EmptyHeader>
@@ -862,8 +855,8 @@ export function MemoryTab({
                 )}
             </>
           )}
-        </CollapsibleContent>
-      </Collapsible>
+        </FoldContent>
+      </Fold>
     );
     // The owner may drop an exported zip on the group to import it; the menu's Import browses
     // for one. Either way the import dialog asks what to do with names the group already has.

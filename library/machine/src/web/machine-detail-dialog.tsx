@@ -70,6 +70,7 @@ import {
   SectionHeader,
   SectionTitle,
   Sheet,
+  SheetBody,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -132,7 +133,7 @@ import {
 } from "./machine-detail-view";
 
 import { outOfDate, readMachine, socketReading } from "./machines-view";
-import { MachineStatus, retryStatus } from "./machine-card";
+import { MachineStatus, machineName, retryStatus } from "./machine-card";
 import { RetryRow } from "./retry-row";
 
 /**
@@ -255,7 +256,9 @@ function FactRow({ fact, after }: { fact: Fact; after?: ReactNode }) {
           {after}
         </span>
         {fact.note !== undefined && (
-          <span className="block text-xs whitespace-pre-line text-muted-foreground">{fact.note}</span>
+          <span className="block text-xs whitespace-pre-line text-muted-foreground">
+            {fact.note}
+          </span>
         )}
       </DescriptionListDetails>
     </DescriptionListItem>
@@ -311,7 +314,9 @@ export function LogFold({ job }: { job: MachineJob }) {
         {open && (
           <Tooltip>
             <TooltipTrigger
-              render={<CopyButton value={job.log.join("\n")} aria-label={S.machines.detail.copyLog} />}
+              render={
+                <CopyButton value={job.log.join("\n")} aria-label={S.machines.detail.copyLog} />
+              }
             />
             <TooltipContent>{S.machines.detail.copyLog}</TooltipContent>
           </Tooltip>
@@ -342,7 +347,13 @@ function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: strin
       {lines.map((line) => {
         const Icon = line.glyph ?? MinusIcon;
         return (
-          <Item key={line.id} size="xs" className="px-0" data-check={line.id} data-state={line.state}>
+          <Item
+            key={line.id}
+            size="xs"
+            className="px-0"
+            data-check={line.id}
+            data-state={line.state}
+          >
             <ItemMedia className={cn("[&_svg]:size-4", TONE_INK[line.tone])}>
               <Icon aria-hidden="true" />
             </ItemMedia>
@@ -352,7 +363,9 @@ function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: strin
               </ItemTitle>
               {/* Not ItemDescription: it puts its words on a native title, a second hint. */}
               {line.detail !== null && (
-                <span className="text-xs whitespace-pre-line text-muted-foreground">{line.detail}</span>
+                <span className="text-xs whitespace-pre-line text-muted-foreground">
+                  {line.detail}
+                </span>
               )}
             </ItemContent>
           </Item>
@@ -391,7 +404,8 @@ export function MachineActions({
   const shown = items.filter((item) => !inMenu(item));
   const menu = items.filter(inMenu);
   const held = (item: ToolbarItem) => busy || item.held !== null;
-  const why = (item: ToolbarItem) => (item.held !== null && note !== null ? describedBy : undefined);
+  const why = (item: ToolbarItem) =>
+    item.held !== null && note !== null ? describedBy : undefined;
   return (
     <div className="flex flex-col gap-1.5">
       <div
@@ -431,12 +445,7 @@ export function MachineActions({
             </Tooltip>
             <DropdownMenuContent align="start">
               {menu.map((item) => (
-                <MenuVerb
-                  key={item.verb}
-                  item={item}
-                  disabled={held(item)}
-                  onAct={onAct}
-                />
+                <MenuVerb key={item.verb} item={item} disabled={held(item)} onAct={onAct} />
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -626,7 +635,7 @@ export function MachineDetailBody({
   const reconnect = machine.local ? null : reconnectView(machine, locale, now);
   const configSync = machine.local ? null : configSyncView(machine, locale, now);
   return (
-    <div className="flex flex-col gap-6 px-4 pb-6">
+    <div className="flex flex-col gap-6 pb-6">
       {error !== null && (
         <Alert variant="destructive">
           <CircleAlertIcon />
@@ -641,7 +650,8 @@ export function MachineDetailBody({
             {/* The version on offer is Details' to say, beside the installed one. */}
             {machine.installed !== null && (
               <Badge variant="outline">
-                {behind && <TriangleAlertIcon className="text-warning" />}v{machine.installed.version}
+                {behind && <TriangleAlertIcon className="text-warning" />}v
+                {machine.installed.version}
               </Badge>
             )}
             {machine.local && <Badge variant="outline">{m.localTitle}</Badge>}
@@ -686,7 +696,7 @@ export function MachineDetailBody({
             })}
           />
           <p className="text-xs text-muted-foreground">{d.reconnect.lasting(reconnect.lasting)}</p>
-          <DescriptionList size="sm">
+          <DescriptionList>
             {reconnect.lastError !== null && (
               <DescriptionListItem>
                 <DescriptionListTerm>{d.reconnect.lastError}</DescriptionListTerm>
@@ -758,7 +768,7 @@ export function MachineDetailBody({
       )}
 
       <DetailSection title={d.facts}>
-        <DescriptionList size="sm">
+        <DescriptionList>
           {[...facts.left, ...facts.right].map((fact) => (
             <FactRow key={fact.key} fact={fact} />
           ))}
@@ -772,7 +782,11 @@ export function MachineDetailBody({
                 <Tooltip>
                   <TooltipTrigger
                     render={
-                      <CopyButton size="icon-xs" value={facts.id.value} aria-label={d.copyMachineId} />
+                      <CopyButton
+                        size="icon-xs"
+                        value={facts.id.value}
+                        aria-label={d.copyMachineId}
+                      />
                     }
                   />
                   <TooltipContent>{d.copyMachineId}</TooltipContent>
@@ -843,24 +857,33 @@ export function MachineDetailDialog({
     >
       <SheetContent side="right" className="w-full sm:max-w-xl">
         <SheetHeader>
-          <SheetTitle className="break-all">{alias}</SheetTitle>
+          <SheetTitle className="break-all">{machineName(body.machine)}</SheetTitle>
         </SheetHeader>
-        <MachineDetailBody
-          {...body}
-          host={host}
-          now={Date.now()}
-          envOnlyDismissed={envOnlyDismissed}
-          onDismissEnvOnly={() => dismissNotice(envOnlyId, envOnly)}
-          skippedDismissed={skippedDismissed}
-          onDismissSkipped={() => dismissNotice(skippedId, skipped)}
-        />
+        {/* The one scroller: the title and the close button stay while the facts scroll. */}
+        <SheetBody>
+          <MachineDetailBody
+            {...body}
+            host={host}
+            now={Date.now()}
+            envOnlyDismissed={envOnlyDismissed}
+            onDismissEnvOnly={() => dismissNotice(envOnlyId, envOnly)}
+            skippedDismissed={skippedDismissed}
+            onDismissSkipped={() => dismissNotice(skippedId, skipped)}
+          />
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );
 }
 
 /** The socket this server holds to the machine, as a Details row; none when it reported none. */
-export function MachineSocketRow({ machine, locale }: { machine: MachineInfo; locale: "zh" | "en" }) {
+export function MachineSocketRow({
+  machine,
+  locale,
+}: {
+  machine: MachineInfo;
+  locale: "zh" | "en";
+}) {
   const socket = socketReading(machine);
   if (socket === null) return null;
   const ink =
@@ -892,7 +915,7 @@ export function MachineSocketDetails({
 }) {
   if (socketReading(machine) === null) return null;
   return (
-    <DescriptionList size="sm">
+    <DescriptionList>
       <MachineSocketRow machine={machine} locale={locale} />
     </DescriptionList>
   );

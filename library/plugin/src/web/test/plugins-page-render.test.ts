@@ -350,7 +350,7 @@ describe("the market’s versioned actions", () => {
         buttonWords(
           card(libraryRow, true, { ...current, layout, usage: { ...usage, lastSeen: ["bob"] } }),
         ).at(-2),
-      ).toBe(en.plugins.marketAgentInstalls(1));
+      ).toBe(en.plugins.manageInstall);
     }
   });
   it("only enables a demo on the Agent that carries it", () => {
@@ -362,26 +362,30 @@ describe("the market’s versioned actions", () => {
     ]);
     const usage = { usedBy: ["alice"], behind: [], lastSeen: [] };
     const ready = card(libraryRow, false, { ...current, installed, usage });
-    expect(buttonWords(ready).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
+    // The action is a verb; how many Agents have it is the card's state badge.
+    expect(buttonWords(ready).slice(-2)).toEqual(["Manage install", "Quick start"]);
+    expect(ready).toContain(en.plugins.marketAgentInstalls(1));
     expect(ready).toContain(en.plugins.quickStartHint);
     expect(ready).toMatch(/data-testid="plugin-version"[^>]*>(<span[^>]*>)?v0\.2\.13<\/span>/);
-    // Another Agent has it: the count alone, never Install beside it; the demo waits.
+    // Another Agent has it: Manage install, never Install beside the count; the demo waits.
     const other = card(libraryRow, false, { ...current, installed, usage, currentAgentId: "bob" });
-    expect(buttonWords(other).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
+    expect(buttonWords(other).slice(-2)).toEqual(["Manage install", "Quick start"]);
+    expect(other).toContain(en.plugins.marketAgentInstalls(1));
     expect(other).toContain(en.plugins.quickStartAfterInstall);
   });
   it("distinguishes a running server plugin from a shipped or downloaded package", () => {
     for (const layout of ["row", "cover"] as const) {
       const props = { ...current, layout };
-      expect(buttonWords(card(moduleRow("active"), true, props)).at(-2)).toBe(
-        "Installed on server",
-      );
+      // A state is the card's badge; the action stays a verb.
+      const running = card(moduleRow("active"), true, props);
+      expect(buttonWords(running).at(-2)).toBe("Manage install");
+      expect(running).toContain("Installed on server");
       expect(buttonWords(card(moduleRow("none"), true, props)).at(-2)).toBe("Install");
       expect(buttonWords(card(libraryRow, true, props)).at(-2)).toBe("Install");
       const usage = { usedBy: ["alice", "bob"], behind: [], lastSeen: [] };
-      expect(buttonWords(card(libraryRow, true, { ...props, usage })).at(-2)).toBe(
-        "Installed on 2 Agents",
-      );
+      const used = card(libraryRow, true, { ...props, usage });
+      expect(buttonWords(used).at(-2)).toBe("Manage install");
+      expect(used).toContain("Installed on 2 Agents");
     }
   });
   it("keeps a workbench with no example readable in both layouts", () => {
@@ -665,11 +669,11 @@ describe("a module-only plugin's display name", () => {
 });
 
 describe("the package's own details in the dialog", () => {
-  /** Every link in the markup: where it goes, its name, and whether it opens apart from this page. */
+  /** Every link in the markup: where it goes, its visible name, and whether it opens apart from this page. */
   const links = (html: string) =>
-    [...html.matchAll(/<a\s([^>]*)>/g)].map((m) => ({
+    [...html.matchAll(/<a\s([^>]*)>(.*?)<\/a>/gs)].map((m) => ({
       href: /href="([^"]*)"/.exec(m[1]!)?.[1],
-      name: /aria-label="([^"]*)"/.exec(m[1]!)?.[1],
+      name: m[2]!.replace(/<[^>]*>/g, "").trim(),
       apart: m[1]!.includes('target="_blank"') && m[1]!.includes('rel="noopener noreferrer"'),
     }));
   const details = (row: PluginRow) =>

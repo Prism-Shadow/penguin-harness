@@ -103,8 +103,9 @@ export function ApiConcurrencySettings({
         <FieldLabel htmlFor={id} info={S.agent.apiConcurrencyHint}>
           {S.agent.apiConcurrency}
         </FieldLabel>
-        {/* The field's own Save: it writes this number alone (the pickers above write at once),
-            so it stays on the field's row, on the grid the pickers use, in the form's size. */}
+        {/* The field's own Save: it writes this number alone (the pickers above write at once,
+            so a form foot would claim them too). It stays on the field's row, the field's height,
+            and only while there is an edit to write or drop. */}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             id={id}
@@ -121,21 +122,25 @@ export function ApiConcurrencySettings({
               setSaveError(null);
             }}
           />
-          <Button
-            variant="outline"
-            disabled={disabled || busy || !form.dirty}
-            onClick={() => {
-              form.reset();
-              setSaveError(null);
-              setSubmitted(false);
-            }}
-          >
-            {S.common.reset}
-          </Button>
-          <Button type="submit" disabled={disabled || busy || !form.dirty}>
-            {busy && <Spinner data-icon="inline-start" />}
-            {S.common.save}
-          </Button>
+          {(form.dirty || busy) && (
+            <>
+              <Button
+                variant="outline"
+                disabled={disabled || busy}
+                onClick={() => {
+                  form.reset();
+                  setSaveError(null);
+                  setSubmitted(false);
+                }}
+              >
+                {S.common.reset}
+              </Button>
+              <Button type="submit" disabled={disabled || busy}>
+                {busy && <Spinner data-icon="inline-start" />}
+                {S.common.save}
+              </Button>
+            </>
+          )}
         </div>
         {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
       </Field>

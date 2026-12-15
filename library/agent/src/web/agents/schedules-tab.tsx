@@ -146,6 +146,33 @@ export function SchedulesTab({
     void load();
   }, [load]);
 
+  // The chats the tasks post into, by title, for each row's hint. Asked only once the table
+  // says a task is bound to one, after the table itself (it never holds the table back); a
+  // failed read leaves the hint on the short id.
+  const bound = data?.schedules.some((item) => item.sessionId !== undefined) === true;
+  const [chats, setChats] = useState<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!projectId || !bound) return;
+    let cancelled = false;
+    api
+      .listSessions(projectId, agentId, undefined, machineId)
+      .then((res) => {
+        if (!cancelled) setChats(new Map(res.sessions.map((s) => [s.sessionId, s.title ?? S.chat.defaultSessionTitle])));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, agentId, machineId, bound]);
+  /** Where a task posts: the chat's title; a chat that is gone is named so, with its short id. */
+  const targetChat = (sessionId: string): string => {
+    const title = chats?.get(sessionId);
+    if (title !== undefined && title !== "") return S.schedule.targetFact(title);
+    return chats === null
+      ? S.schedule.targetFact(sessionId.slice(-6))
+      : `${S.schedule.sessionMissing} ${sessionId.slice(-6)}`;
+  };
+
   /** After a create, update or delete: the table, and the agent card's schedule count. */
   const changed = () => {
     void load();
@@ -279,7 +306,7 @@ export function SchedulesTab({
                                 <Tip
                                   label={[
                                     item.sessionId !== undefined
-                                      ? S.schedule.targetFact(item.sessionId)
+                                      ? targetChat(item.sessionId)
                                       : S.schedule.targetNew,
                                     item.nextFireAt && item.lastFiredAt
                                       ? S.agent.scheduleLastFired(formatDateTime(item.lastFiredAt))

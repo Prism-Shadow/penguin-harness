@@ -254,7 +254,8 @@ describe("API Session settings", () => {
     expect(thinking().disabled).toBe(true);
     expect(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`).disabled).toBe(true);
     expect(field(en.agent.apiConcurrency).disabled).toBe(true);
-    expect(button(en.common.save).disabled).toBe(true);
+    // The concurrency field's Save shows only while there is an edit, and none can be typed.
+    expect(() => button(en.common.save)).toThrow();
     expect(server.writes("/api")).toEqual([]);
   });
 });

@@ -1099,6 +1099,13 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       "workbenches/studio/ui/index.html":
         '<!doctype html>\n<title>AI PPT Workbench</title>\n<main id="deck"></main>\n<script type="module" src="app.js"></script>\n',
     },
+    // The market's first card: its Files tab opens on a Skill.
+    "use-bento-slides": {
+      "skills/use-bento-slides/SKILL.md":
+        "---\nname: use-bento-slides\nversion: 2026.11.14.1\ndescription: Make editable slides and save them as one HTML file.\n---\n\n# Bento slides\n\nDraft the outline first, then build each slide as a bento grid of blocks.\n\n## Saving\n\nWrite the deck as a single self-contained HTML file.\n",
+      "skills/use-bento-slides/package.json":
+        '{\n  "name": "@penguinharness/use-bento-slides",\n  "version": "0.2.26"\n}\n',
+    },
     goal: {
       "hooks/hooks.json":
         '{ "name": "goal", "version": "2026.09.02.1", "events": ["stop"], "scripts": { "stop": "stop.mjs" } }\n',

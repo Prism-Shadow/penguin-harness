@@ -34,6 +34,7 @@ import {
 import {
   Alert,
   AlertDescription,
+  AlertTitle,
   Badge,
   Breadcrumb,
   BreadcrumbItem,
@@ -53,8 +54,14 @@ import {
   DescriptionListTerm,
   Empty,
   EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   FileIcon,
   FindBar,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   FindBarControls,
   FindBarInput,
   Image,
@@ -86,7 +93,7 @@ import {
   Sheet,
   SheetContent,
   SheetFooter,
-  SheetHeader,
+  SheetBody,
   SheetTitle,
   Skeleton,
   Tabs,
@@ -100,7 +107,6 @@ import {
   TreeGroup,
   TreeItem,
   TreeItemLabel,
-  buttonVariants,
   cn,
   useFind,
   useHighlightedCode,
@@ -110,7 +116,9 @@ import {
   AnvilIcon,
   AppWindowIcon,
   BookOpenIcon,
+  FileXIcon,
   FishingHookIcon,
+  FolderOpenIcon,
   GitBranchIcon,
   GlobeIcon,
   PlugIcon,
@@ -141,7 +149,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
-import { PluginCover } from "./plugin-cover";
+import { PluginCover, coverSource } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
 import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
@@ -152,6 +160,7 @@ import {
   rowHasDescription,
   rowLinked,
   rowNote,
+  rowNoteDetail,
   rowShortDescription,
   rowTitle,
   rowVersion,
@@ -334,8 +343,13 @@ export function rowHasFiles(row: PluginRow): boolean {
 
 /** What the header says beside the icon, besides what the sheet's title already names. */
 export interface PluginDetailHead {
-  /** The status mark, drawn by the caller (PluginStatusMark on the market, the Agent's own on its settings page). */
+  /**
+   * The status mark, drawn by the caller (PluginStatusMark on the market, the Agent's own on its
+   * settings page); null when the badge beside the name already says it.
+   */
   status: ReactNode;
+  /** A state worth saying beside the name (incompatible, installed on N Agents), as a Badge; absent, none. */
+  badge?: ReactNode;
   categoryTitle: string;
   /** How many Agents use its Skills and hooks; null for a server module alone. */
   usedBy: number | null;
@@ -449,7 +463,16 @@ export function PluginDetailSections({
   return (
     <>
       <header className="flex flex-col gap-3 border-b p-4 pe-12">
-        <div className="flex min-w-0 items-start gap-3">
+        {/* A name alone on its line centres on the tile; with an eyebrow or a package line the
+            text column starts at the tile's top. */}
+        <div
+          className={cn(
+            "flex min-w-0 gap-3",
+            selected || (packageName !== undefined && title !== row.name)
+              ? "items-start"
+              : "items-center",
+          )}
+        >
           <SkillTile
             icon={marketIcon(row, art ?? null)}
             name={row.name}
@@ -461,7 +484,14 @@ export function PluginDetailSections({
             {selected && (
               <span className="text-xs text-muted-foreground">{S.plugins.selected}</span>
             )}
-            {heading(title)}
+            {head.badge !== undefined ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {heading(title)}
+                {head.badge}
+              </div>
+            ) : (
+              heading(title)
+            )}
             {packageName !== undefined && title !== row.name && (
               <span className="font-mono text-xs break-all text-muted-foreground">
                 {packageName}
@@ -473,7 +503,7 @@ export function PluginDetailSections({
         {tags.length > 0 && <div className="flex flex-wrap gap-1.5">{tags}</div>}
         <MetaLine>
           {version !== undefined && <MetaLineItem className="font-mono">v{version}</MetaLineItem>}
-          <MetaLineItem>{head.status}</MetaLineItem>
+          {head.status !== null && <MetaLineItem>{head.status}</MetaLineItem>}
           {head.usedBy !== null && (
             <MetaLineItem>{S.plugins.usedByAgents(head.usedBy)}</MetaLineItem>
           )}
@@ -481,15 +511,15 @@ export function PluginDetailSections({
         {actions !== undefined && <div className="flex flex-wrap gap-2">{actions}</div>}
       </header>
       {files === null ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">{overview}</div>
+        <SheetBody className="py-4">{overview}</SheetBody>
       ) : (
         <Tabs defaultValue="overview" className="flex min-h-0 flex-1 flex-col gap-0">
           <TabsList variant="line" className="w-full justify-start border-b px-4">
             <TabsTrigger value="overview">{S.plugins.detailOverview}</TabsTrigger>
             <TabsTrigger value="files">{S.plugins.detailFiles}</TabsTrigger>
           </TabsList>
-          <TabsContent value="overview" className="min-h-0 overflow-y-auto p-4">
-            {overview}
+          <TabsContent value="overview" className="flex min-h-0 flex-col">
+            <SheetBody className="py-4">{overview}</SheetBody>
           </TabsContent>
           {/* Mounted while hidden: the listing is one request, read once, and a file chosen
               there is still open on coming back. */}
@@ -534,17 +564,31 @@ function PluginOverview({
   const parts = includedParts(row, locale, openWorkbench);
   const demo = quickStart ?? null;
   const note = rowNote(row);
+  const noteDetail = rowNoteDetail(row);
   return (
     <div className="flex flex-col gap-6">
-      <div className="overflow-hidden rounded-xl border">
-        <PluginCover row={row} art={art ?? null} rendition="full" eager />
-      </div>
+      {/* Only an authored picture is a hero: the generated cover would repeat the header's tile. */}
+      {coverSource(art) !== null && (
+        <div className="overflow-hidden rounded-xl border">
+          <PluginCover row={row} art={art ?? null} rendition="full" eager />
+        </div>
+      )}
 
-      {/* What this build cannot run of a server module: the row card's note, said once here. */}
+      {/* What this build cannot run of a server module, in words; the loader's text under Details. */}
       {note !== undefined && (
         <Alert variant="warning">
           <TriangleAlertIcon />
-          <AlertDescription>{note}</AlertDescription>
+          <AlertTitle className="font-normal">{note}</AlertTitle>
+          {noteDetail !== undefined && (
+            <AlertDescription>
+              <Fold>
+                <FoldTrigger size="xs">{S.plugins.reasonDetails}</FoldTrigger>
+                <FoldContent keepMounted>
+                  <p className="pt-1 font-mono text-xs break-all select-text">{noteDetail}</p>
+                </FoldContent>
+              </Fold>
+            </AlertDescription>
+          )}
         </Alert>
       )}
 
@@ -747,31 +791,25 @@ function includedParts(
   return parts;
 }
 
-/** A link out of the app as an icon button: a new tab that keeps no handle on this one. */
+/** A link out of the app with its name: a new tab that keeps no handle on this one. */
 function FactLink({ href, label, icon: Icon }: { href: string; label: string; icon: LucideIcon }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={label}
-            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-          />
-        }
-      >
-        <Icon />
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={href}
+      className="inline-flex items-center gap-1.5 text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
+    >
+      <Icon aria-hidden />
+      {label}
+    </a>
   );
 }
 
 /**
  * The package's details: what it says of itself — only what it carries. The package name copies;
- * the homepage and repository are icon links opening in a new tab that keeps no handle on this one.
+ * the homepage and repository are named links opening in a new tab that keeps no handle on this one.
  */
 function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead }) {
   const version = rowVersion(row);
@@ -840,7 +878,7 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
     facts.push({
       label: S.plugins.fact.links,
       value: (
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
           {homepage !== undefined && (
             <FactLink href={homepage} label={S.plugins.detailHomepage} icon={GlobeIcon} />
           )}
@@ -852,7 +890,8 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
     });
   }
   return (
-    <DescriptionList variant="outline">
+    // The machine sheet's recipe: the kit default list (default variant and size).
+    <DescriptionList>
       {facts.map((fact) => (
         <DescriptionListItem key={fact.label}>
           <DescriptionListTerm>{fact.label}</DescriptionListTerm>
@@ -1253,13 +1292,7 @@ function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: str
 
   const treePane = (
     <div className="h-full min-h-0 overflow-y-auto p-1">
-      {error !== null ? (
-        <Empty className="h-full">
-          <EmptyDescription>
-            {failureWords(error)}
-          </EmptyDescription>
-        </Empty>
-      ) : files === null ? (
+      {files === null ? (
         <div className="flex flex-col gap-1.5 p-2" aria-busy>
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-5 w-full" />
@@ -1304,11 +1337,16 @@ function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: str
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {shown === null ? (
-          files === null && error === null ? (
+          files === null ? (
             <Skeleton className="m-4 h-24" />
           ) : (
             <Empty className="h-full">
-              <EmptyDescription>{error?.text ?? S.common.none}</EmptyDescription>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <FileXIcon />
+                </EmptyMedia>
+                <EmptyDescription>{S.plugins.filePreviewUnavailable}</EmptyDescription>
+              </EmptyHeader>
             </Empty>
           )
         ) : isMarkdown ? (
@@ -1319,6 +1357,25 @@ function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: str
       </div>
     </div>
   );
+
+  // A listing that failed, or came back empty, is one message across the tab: no tree pane
+  // beside a preview of nothing.
+  if (error !== null || (files !== null && groups.length === 0)) {
+    return (
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FolderOpenIcon />
+          </EmptyMedia>
+          {error !== null ? (
+            <EmptyDescription>{failureWords(error)}</EmptyDescription>
+          ) : (
+            <EmptyTitle>{S.plugins.detailFilesEmpty}</EmptyTitle>
+          )}
+        </EmptyHeader>
+      </Empty>
+    );
+  }
 
   return isMobile ? (
     <div className="flex h-full flex-col">

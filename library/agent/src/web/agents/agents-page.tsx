@@ -461,6 +461,13 @@ export function AgentsPage() {
     () => splitByEmployment(listedAgents, (row) => row.agent),
     [listedAgents],
   );
+  /**
+   * How many Agents a run of rows holds: a machine's copy of an Agent is a row of that Agent, not
+   * another Agent, so a count says how many distinct Agents there are (one that lives only on a
+   * machine counts once too).
+   */
+  const agentsIn = (rows: ReadonlyArray<{ agent: AgentSummary }>): number =>
+    new Set(rows.map((row) => row.agent.agentId)).size;
   /** The same Agents by who made them, for the grouping by author: employees go with their author. */
   const authorGroups = useMemo(
     () => groupByAuthor(listedAgents, (row) => row.agent),
@@ -1102,7 +1109,7 @@ export function AgentsPage() {
             <FoldSection
               key={author}
               title={S.agent.authorGroups[author]}
-              meta={S.agent.agentCount(items.length)}
+              meta={S.agent.agentCount(agentsIn(items))}
               open={searching || !folded.has(author)}
               onOpenChange={() => toggleFold(author)}
             >
@@ -1125,7 +1132,7 @@ export function AgentsPage() {
                 <SectionTitle>
                   {S.agent.employeesSection}
                   <span className="font-normal text-muted-foreground tabular-nums">
-                    {sections.employees.length}
+                    {agentsIn(sections.employees)}
                   </span>
                   <InfoPopover subject={S.agent.employeesSection}>
                     {S.agent.employeesSectionInfo}

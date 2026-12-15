@@ -371,8 +371,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    const count =
-      '[data-plugin="notes-kit"] :is([data-slot="entity-card-actions"], [data-slot="item-actions"]) > button:first-child';
+    // The count is the card's state badge (its action reads Manage install).
+    const count = '[data-plugin="notes-kit"] [data-testid="plugin-state"]';
     await waitFor(
       () =>
         document.querySelector(count)?.textContent?.trim() === en.plugins.marketAgentInstalls(1),
