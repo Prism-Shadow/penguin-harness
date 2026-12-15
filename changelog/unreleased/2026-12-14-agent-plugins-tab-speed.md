@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `core`, `web`, `library/agent`, `library/http`, `library/workbench`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#2245](https://github.com/Prism-Shadow/penguin-harness/pull/2245)
 
 [中文版](2026-12-14-agent-plugins-tab-speed.zh.md)
 
