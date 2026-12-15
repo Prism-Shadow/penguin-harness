@@ -7,7 +7,7 @@ Server storage identity and hierarchical virtual filesystem (VFS) scope addressi
 ## Boundary
 
 - {@link ServerIdentityModule} reads the physical server identity under {@link DataRoot}.
-- {@link ScopeSchema} contributes tables to the shared database through {@link DbModule.migrations}.
+- {@link ScopeSchema} contributes tables to the shared database through {@link DbModule.schemas}.
 - {@link ScopeNodes} addresses the namespace.
 
 Unlinking a scope does not delete a Project, Agent, or Session. Each domain owns its deletion policy.
