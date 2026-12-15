@@ -100,3 +100,5 @@ export type {
  * packages that speak the model plumbing name it from this package.
  */
 export type { UniEvent } from "@prismshadow/mmsp";
+
+export type { CredentialsUpdatedEvent, ToolBindingsChangedEvent } from "./ports.js";

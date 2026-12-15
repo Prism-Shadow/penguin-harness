@@ -74,7 +74,7 @@ import type {
   AmspRecord,
   TextPayload,
 } from "@prismshadow/penguin-core";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
+import type { SessionServerEvent } from "@prismshadow/penguin-library-session";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -1513,7 +1513,7 @@ describe("session-manager", () => {
         },
       ],
     };
-    const published: ServerEvent[] = [];
+    const published: SessionServerEvent[] = [];
     const manager = new SessionManager({
       sessions,
       channels,
