@@ -558,7 +558,7 @@ describe("tool-metrics — verified file and search result counts", () => {
     expect(
       parseToolMetricResult({
         name: "exec_command",
-        argumentsText: '{"cmd":"find src -name \\"*.ts\\""}',
+        argumentsText: '{"cmd":"find src -type f -name \\"*.ts\\""}',
         rawOutput: "[no output]",
         status: "completed",
         imageCount: 0,
@@ -619,13 +619,49 @@ describe("tool-metrics — verified file and search result counts", () => {
       "git grep -p needle",
       "fd -h",
       "fd -Hl src/",
+      "fd src/",
+      "fd -ehtml src/",
+      "fd -t d src/",
+      "fd -t l src/",
+      "fd -t f -t d src/",
+      "fd --type=dir src/",
       "find --help",
+      "find .",
+      'find src -name "*.ts"',
+      "find . -type d",
+      "find . -type l",
+      "find . -type f,d",
+      "find . ! -type f",
+      "find . -not -type f",
+      "find . -type f -o -type d",
+      "find . -print -type f",
       "git ls-files -oz",
     ]) {
       expect(classifyToolCategory("exec_command", JSON.stringify({ cmd })), cmd).toBe("command");
     }
 
-    // Valid flags and quotes stay classified cleanly (POSIX double-quote backslash, grep -El, fd -ehtml, LC_ALL=C).
+    // Withhold file counts when find/fd can return directories or non-file entries.
+    for (const cmd of [
+      "find . -type d",
+      "find .",
+      "fd src/",
+      "fd -t d src/",
+      "fd -t f -t d src/",
+    ]) {
+      expect(
+        parseToolMetricResult({
+          name: "exec_command",
+          argumentsText: JSON.stringify({ cmd }),
+          rawOutput: "src\nsrc/transcript\n",
+          status: "completed",
+          imageCount: 0,
+          command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 19 },
+        }),
+        cmd,
+      ).toBeUndefined();
+    }
+
+    // Valid flags and quotes stay classified cleanly (POSIX double-quote backslash, grep -El, file-only find/fd, LC_ALL=C).
     expect(classifyToolCategory("exec_command", '{"cmd":"LC_ALL=C rg \\"\\\\-l\\" src/"}')).toBe(
       "search",
     );
@@ -652,11 +688,31 @@ describe("tool-metrics — verified file and search result counts", () => {
     expect(
       parseToolMetricResult({
         name: "exec_command",
-        argumentsText: '{"cmd":"fd -ehtml src/"}',
+        argumentsText: '{"cmd":"find src -type f ! -name \\"*.test.ts\\""}',
+        rawOutput: "src/a.ts\nsrc/b.ts\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 18 },
+      }),
+    ).toEqual({ kind: "search", unit: "files", count: 2 });
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"fd -t f -ehtml src/"}',
         rawOutput: "\x1b[34msrc/a.html\x1b[0m\r\n",
         status: "completed",
         imageCount: 0,
         command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 21 },
+      }),
+    ).toEqual({ kind: "search", unit: "files", count: 1 });
+    expect(
+      parseToolMetricResult({
+        name: "exec_command",
+        argumentsText: '{"cmd":"fd --type=file src/"}',
+        rawOutput: "src/a.ts\n",
+        status: "completed",
+        imageCount: 0,
+        command: { exitCode: 0, signal: null, background: false, rawOutputBytes: 9 },
       }),
     ).toEqual({ kind: "search", unit: "files", count: 1 });
 

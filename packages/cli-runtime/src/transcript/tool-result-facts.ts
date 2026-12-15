@@ -222,6 +222,12 @@ const FIND_DISQUALIFYING = new Set([
   "-fprint0",
   "-fprintf",
   "-quit",
+  "-o",
+  "-or",
+  ",",
+  "(",
+  ")",
+  "-D",
   "--help",
   "--version",
 ]);
@@ -528,32 +534,59 @@ function classifySearchCommand(cmd: string): SearchCommandSpec | null {
   }
 
   if (bin === "find") {
-    for (const arg of rest) {
+    let hasTypeFile = false;
+    let sawPrint = false;
+    for (let i = 0; i < rest.length; i += 1) {
+      const arg = rest[i]!;
       if (FIND_DISQUALIFYING.has(arg)) return null;
+      if (arg === "-print") {
+        if (!hasTypeFile || sawPrint) return null;
+        sawPrint = true;
+        continue;
+      }
+      if (arg === "-type") {
+        const prev = i > 0 ? rest[i - 1] : undefined;
+        if (prev === "!" || prev === "-not" || rest[i + 1] !== "f") return null;
+        hasTypeFile = true;
+        i += 1;
+      }
     }
-    return { family: "files", mode: "files" };
+    return hasTypeFile ? { family: "files", mode: "files" } : null;
   }
 
   if (bin === "fd" || bin === "fdfind") {
+    let hasTypeFile = false;
     for (let i = 0; i < rest.length; i += 1) {
       const arg = rest[i]!;
       if (arg === "--") break;
       if (!arg.startsWith("-") || arg === "-") continue;
       if (arg.startsWith("--")) {
-        const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+        const eq = arg.indexOf("=");
+        const flag = eq === -1 ? arg : arg.slice(0, eq);
         if (FD_DISQUALIFYING.has(flag)) return null;
+        if (flag === "--type") {
+          const val = eq === -1 ? rest[i + 1] : arg.slice(eq + 1);
+          if (val !== "f" && val !== "file") return null;
+          hasTypeFile = true;
+          if (eq === -1) i += 1;
+        }
         continue;
       }
       for (let j = 1; j < arg.length; j += 1) {
         const ch = arg[j]!;
         if (FD_DISQUALIFYING_SHORT.has(ch)) return null;
         if (FD_VALUE_SHORT.has(ch)) {
+          if (ch === "t") {
+            const val = j === arg.length - 1 ? rest[i + 1] : arg.slice(j + 1);
+            if (val !== "f" && val !== "file") return null;
+            hasTypeFile = true;
+          }
           if (j === arg.length - 1) i += 1;
           break;
         }
       }
     }
-    return { family: "files", mode: "files" };
+    return hasTypeFile ? { family: "files", mode: "files" } : null;
   }
 
   if (bin === "git" && rest[0] === "ls-files") {
