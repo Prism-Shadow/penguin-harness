@@ -27,8 +27,8 @@ import {
   saveProjectConfig,
   scheduleDir,
 } from "@prismshadow/penguin-core";
-import { openDatabase, runMigrationPacks } from "@prismshadow/penguin-library-db";
-import { SCOPE_MIGRATION_PACK, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -72,7 +72,7 @@ describe("scheduler", () => {
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
     db = openDatabase(":memory:");
-    runMigrationPacks(db, [SCOPE_MIGRATION_PACK]);
+    db.exec(SCOPE_SCHEMA_SQL);
     const scopeNodes = wire(ScopeNodesRepo, { db });
     scopeNodes.setup();
     const users = wire(UsersRepo, { db: db });
