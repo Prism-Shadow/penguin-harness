@@ -262,6 +262,8 @@ jobs:
             grep -Fq "export const BUILD_COMMIT: string | null = \"$SOURCE_SHA\"" packages/core/src/index.ts
           fi
 
+      # The root `build` script of the checkout: on current tags the whole workspace through
+      # scripts/ci-build.mjs (dependency cycles in order), then the CLI link and the dev plugins.
       - name: Build (tsup + vite)
         run: pnpm build
 
@@ -749,15 +751,17 @@ jobs:
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: GITHUB_SHA="$(git rev-parse HEAD)" bash scripts/release-npm.sh stamp "$TAG"
 
-      # `pnpm -r build` rather than a list of the packages that get published: it builds the whole
-      # workspace in dependency order, so a package added later cannot fall out of a list nobody
-      # remembers to update. That is what broke 0.2.12 -- `packages/hmr` arrived, `penguin-server`
-      # took a dependency on it, and the list still named four packages, each with a bare
-      # `--filter` that builds the package alone and not what it needs. web is built here for the
-      # same reason it always was: it is copied into the server package below.
+      # The whole workspace (`*`, the packages `pnpm -r build` builds) rather than a list of the
+      # packages that get published: it builds every package in dependency order, so a package
+      # added later cannot fall out of a list nobody remembers to update. That is what broke 0.2.12
+      # -- `packages/hmr` arrived, `penguin-server` took a dependency on it, and the list still
+      # named four packages, each with a bare `--filter` that builds the package alone and not what
+      # it needs. web is built here for the same reason it always was: it is copied into the server
+      # package below. scripts/ci-build.mjs builds each dependency cycle only after the cycles it
+      # imports, which pnpm's own order does not guarantee; a tag from before it builds as it did.
       - name: Build and test
         run: |
-          pnpm -r build
+          if [ -f scripts/ci-build.mjs ]; then node scripts/ci-build.mjs '*'; else pnpm -r build; fi
           # The harness image the npm channel carries (carried-image.ts): the same store
           # the tarball packs into lib/dist/, packed from these stamped sources into the
           # server package's dist/ (its files allowlist ships it). An npm install serving a
