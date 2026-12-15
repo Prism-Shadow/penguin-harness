@@ -367,6 +367,8 @@ export const en: GalleryStrings = {
       "Each app is its own full-colour icon, as on a phone's home screen: one crafted object in two or three tones, lit from above and lifted off its tile by a soft shadow. About half sit on a saturated tile with a white object, half on the white tile with a vivid one, in fixed colours that do not change with the theme; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
     appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
     appIconDefault: "Default app icon",
+    appIconColor: "A third party's colour icon",
+    appIconMono: "A third party's monochrome mark",
     appIconSheet: "App icon sheet",
     appIconSheetAside: (n) => `${n} icons at 128 / 64 / 32 / 20 / 16 / 14 px`,
     appIconGrey: "Greyscale at 20 px",

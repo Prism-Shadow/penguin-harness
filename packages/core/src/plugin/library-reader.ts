@@ -40,7 +40,7 @@ import { libraryContributions } from "./contributions.js";
 import { dirStamp } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
-import { readPluginIcon } from "./icon.js";
+import { readPluginColorIcon, readPluginIcon } from "./icon.js";
 import type { IconImage } from "./icon.js";
 import { ICON_FILE_NAMES } from "./icon-format.js";
 import { libraryRoots, warnOnce } from "./library-host.js";
@@ -143,6 +143,8 @@ export interface LibraryPlugin {
   compatible?: PenguinCompatibility;
   /** The plugin's icon (see readPluginIcon) — every built-in plugin ships one. It is the icon of everything the plugin ships: stamped onto each skill and written beside an installed hook package. */
   icon?: IconImage;
+  /** The card's full-colour icon (see readPluginColorIcon): the market's cover and tiles draw it; nothing an install writes carries it. */
+  colorIcon?: IconImage;
   skills: LibrarySkill[];
   workbenches?: LibraryWorkbench[];
   hooks?: LibraryHooks;
@@ -439,6 +441,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   const workbenches = readWorkbenches(dir, contributions.workbenches, warnings, skipped);
   const { icon, warnings: iconWarnings } = readPluginIcon(dir, card.icon);
   warnings.push(...iconWarnings);
+  const { icon: colorIcon, warnings: colorIconWarnings } = readPluginColorIcon(dir, card.colorIcon);
+  warnings.push(...colorIconWarnings);
   let hooks: LibraryHooks | undefined;
   const declaredHooks = contributions.hooks;
   if (declaredHooks !== undefined) {
@@ -524,6 +528,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(manifest.license !== undefined ? { license: manifest.license } : {}),
     ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
     ...(icon !== undefined ? { icon } : {}),
+    ...(colorIcon !== undefined ? { colorIcon } : {}),
     skills: skills.map((skill) =>
       stampSkill(skill, {
         ...(shortDescription !== undefined ? { shortDescription } : {}),

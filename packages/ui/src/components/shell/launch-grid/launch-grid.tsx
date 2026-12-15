@@ -33,8 +33,13 @@ export type LaunchTileLayout = "tile" | "row";
  * Both layouts take the hover fill and the focus ring on the button itself, so the theme's radius
  * paints every state. A tile's name keeps nearly the whole column, so a dock's narrowest column
  * still holds a long one-word name unbroken, and a row stays short enough for a phone's bottom
- * band to show every choice. A press is held for a menu on touch (the App Center's), so neither a
- * text selection nor the picture's own long-press sheet (save, share) may answer the hold instead.
+ * band to show every choice. A tile's two lines break a Chinese name only at a space or a
+ * punctuation mark (`keep-all`), never between two characters of a word — a name of two words
+ * around a spaced dot breaks after the dot, not one character into the second word — and a run
+ * too long for a line still breaks inside it (`break-words`); Latin wraps at its spaces either
+ * way. A press is held for a menu on touch (the
+ * App Center's), so neither a text selection nor the picture's own long-press sheet (save, share)
+ * may answer the hold instead.
  */
 const LAYOUT: Record<LaunchTileLayout, string> = {
   tile: "flex-col items-center gap-2 px-1 py-2 text-center",
@@ -44,7 +49,7 @@ const BUTTON =
   // deslop-ignore-next-line 17: the WebKit property names the long-press sheet, not an aside.
   "flex w-full select-none rounded-lg transition-colors duration-150 [-webkit-touch-callout:none] hover:bg-fg/5 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none";
 const NAME: Record<LaunchTileLayout, string> = {
-  tile: "line-clamp-2 w-full break-words text-sm leading-snug text-fg",
+  tile: "line-clamp-2 w-full break-keep break-words text-sm leading-snug text-fg",
   row: "min-w-0 flex-1 truncate text-sm text-fg",
 };
 

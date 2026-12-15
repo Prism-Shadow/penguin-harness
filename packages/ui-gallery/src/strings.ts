@@ -409,6 +409,8 @@ export const zh = {
       "每个应用一枚自己的全彩图标，像手机桌面一样：一个精心绘制的物体，两三个色调，光从上方来，一道柔和阴影把它托离底板。约一半用饱和底配白色物体，一半用白底配鲜艳物体，颜色固定、不随主题变化；侧边栏把同一幅画放进小圆，其他界面画它的线条字形。没有自带图标的应用一律用默认应用图标，从不用首字母",
     appIconForm: { tile: "应用中心", favicon: "侧边栏", bare: "其他界面" },
     appIconDefault: "默认应用图标",
+    appIconColor: "第三方的全彩图标",
+    appIconMono: "第三方的单色图标",
     appIconSheet: "应用图标总表",
     appIconSheetAside: (n: number) => `${n} 个图标，128 / 64 / 32 / 20 / 16 / 14 px`,
     appIconGrey: "灰度 20 px",

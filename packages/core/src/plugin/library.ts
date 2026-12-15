@@ -55,6 +55,14 @@ export interface PluginCard {
   category?: string;
   /** Path of an image inside the package (SVG, PNG, JPEG, WebP, GIF or AVIF, at most 256 KB); absent → `icon.<ext>` at the package root when there is one. */
   icon?: string;
+  /**
+   * Path of a full-colour square icon inside the package, in the formats and size `icon` takes but
+   * never a monochrome SVG: what the market's cover and tiles draw filling the tile. `icon` stays
+   * the one-colour mark for the bare surfaces, for what an install copies beside Skills and hook
+   * packages, and for older hosts, which ignore this key. Absent → no colour icon (no file name is
+   * looked up for it).
+   */
+  colorIcon?: string;
   /** Whether default_agent gets the plugin at creation; absent = true for a shipped plugin, always false for one an operator installed. */
   preinstall?: boolean;
   /** Whether a new preinstalled server module is also listed in existing Projects at upgrade. */

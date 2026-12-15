@@ -302,6 +302,15 @@ export abstract class Workbenches {
     workbenchId: string,
   ): Promise<Opaque<"IconImage", IconImage> | null>;
   /**
+   * The colour icon a workbench's App Center declaration names, read and checked again; null when
+   * the workbench is unknown, its declaration or colour icon does not hold up, or it names none.
+   */
+  abstract appCenterColorIcon(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<Opaque<"IconImage", IconImage> | null>;
+  /**
    * The rows of one Agent's sidebar list: the App Center's reading with the sidebar's filter, a
    * shortcut for every workbench that runs, has a tab and carries no `.hidden-from-sidebar`
    * marker, by title. Nothing is loaded or compiled; the Agent's folder is watched from then on.

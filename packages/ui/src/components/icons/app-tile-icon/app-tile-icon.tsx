@@ -16,10 +16,13 @@
  * soft shadow on the tile, below it the object stays flat.
  *
  * An app with no artwork — one we do not ship — wears the default app icon (`DEFAULT_APP_ART`),
- * never a letter; when it brings a monochrome SVG of its own, that image is its mark, in white on
- * a saturated tile its key picks (`markTileOf`: its id, else the image's address), with the
- * default app's line glyph standing in should it fail.
+ * never a letter. When it brings a full-colour icon (`colorImage`), that picture fills the tile
+ * under the tile's own shadow (`ColorIconPicture`), on the white tile; when it brings a monochrome
+ * SVG instead (or its colour icon fails to load), that image is its mark, in white on a saturated
+ * tile its key picks (`markTileOf`: its id, else the image's address), with the default app's line
+ * glyph standing in should it fail.
  */
+import { useState } from "react";
 import { APP_ICON_PX, AppIconShape } from "../app-icon-shape/app-icon-shape";
 import { AppArtSvg } from "./app-art-svg";
 import { appTileMaterial } from "./app-tile-material";
@@ -27,6 +30,7 @@ import { DEFAULT_APP_ART } from "./default-app-icon";
 import { AppGlyphIcon } from "./app-glyph-icon";
 import { markTileOf } from "./mark-tile";
 import { ImageIcon, type ImageIconSource } from "../image-icon/image-icon";
+import { ColorIconPicture, type ColorIconSource } from "./color-icon-picture";
 import type { AppArt } from "./app-art";
 
 /** Below this edge (px) the tile drops its spread shadow for the tight one. */
@@ -50,6 +54,8 @@ export interface AppTileIconProps {
   appId?: string | undefined;
   /** An app without artwork: its own image, drawn only when it is a monochrome SVG (`tint`). */
   image?: ImageIconSource | null | undefined;
+  /** An app without artwork: its full-colour icon, filling the tile; before `image`. */
+  colorImage?: ColorIconSource | null | undefined;
   /** Edge of the tile, in px. */
   size?: number;
   className?: string;
@@ -59,10 +65,32 @@ export function AppTileIcon({
   art,
   appId,
   image,
+  colorImage,
   size = APP_ICON_PX,
   className = "",
 }: AppTileIconProps) {
+  // The address that failed, not a flag: a new colour icon (a new revision) gets its own try.
+  const [failed, setFailed] = useState<string | null>(null);
   const drawn = art ?? DEFAULT_APP_ART;
+  const shadow =
+    size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)";
+  const color =
+    art === undefined && colorImage != null && failed !== colorImage.url ? colorImage : null;
+  if (color !== null) {
+    return (
+      <AppIconShape
+        aria-hidden
+        data-app-tile=""
+        data-app-hue="white"
+        data-app-id={appId}
+        size={size}
+        style={{ ...appTileMaterial("white"), position: "relative", overflow: "hidden", boxShadow: shadow }}
+        className={className}
+      >
+        <ColorIconPicture icon={color} shadow={shadow} onError={() => setFailed(color.url)} />
+      </AppIconShape>
+    );
+  }
   const ownImage = art === undefined && image?.tint === true ? image : null;
   const tile = ownImage ? markTileOf(appId ?? ownImage.url) : drawn.tile;
   const artwork = (
@@ -80,12 +108,7 @@ export function AppTileIcon({
       data-app-hue={tile}
       data-app-id={appId}
       size={size}
-      style={{
-        ...appTileMaterial(tile),
-        overflow: "hidden",
-        boxShadow:
-          size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)",
-      }}
+      style={{ ...appTileMaterial(tile), overflow: "hidden", boxShadow: shadow }}
       className={`flex items-center justify-center ${className}`}
     >
       {ownImage ? (

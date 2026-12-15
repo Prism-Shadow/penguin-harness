@@ -92,6 +92,7 @@ import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
 import {
   pluginTags,
+  rowColorIcon,
   rowDetails,
   rowDescription,
   rowHasDescription,
@@ -363,6 +364,7 @@ export function PluginDetailSections({
         lead={
           <SkillTile
             icon={marketIcon(row, art ?? null)}
+            colorIcon={rowColorIcon(row)}
             name={row.name}
             fallback={ICONS.puzzle}
             size={44}
