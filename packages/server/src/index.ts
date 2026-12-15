@@ -140,7 +140,7 @@ class PenguinServer {
   /** The root lock instance claimed by this process; null until claimServerLock succeeds. */
   private ownedLock: ServerLock | null = null;
 
-  /** The `::1` companion listener, when one was opened — see openIpv6Loopback(). */
+  /** The `::1` companion listener, when one was opened — see openIpv6LoopbackIfNeeded(). */
   private ipv6Loopback: ReturnType<typeof serve> | null = null;
 
   private shuttingDown = false;
@@ -508,10 +508,17 @@ class PenguinServer {
     });
   }
 
-  /** Everything derived from the actual bound port, run once the listener is up. */
+  /** Publish the bound port only after this process owns the data root. */
   private async onListening(port: number): Promise<void> {
-    // Atomically claim the root lock before advertising or letting migrateDataRoot() proceed,
-    // so concurrent starters racing past ensureSoleInstance() cannot both own the same root.
+    this.ownedLock = await this.claimDataRoot(port);
+    this.reportListening(port);
+    this.config.port = port; // With PORT=0, preview URLs need the port the OS chose.
+    this.openIpv6LoopbackIfNeeded(port);
+    this.resolveBound(port);
+  }
+
+  private async claimDataRoot(port: number): Promise<ServerLock> {
+    // Two starters can both pass ensureSoleInstance(). Only the winner may proceed.
     const candidate: ServerLock = {
       pid: process.pid,
       port,
@@ -522,7 +529,10 @@ class PenguinServer {
       await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
       this.exitAlreadyRunning(owner);
     }
-    this.ownedLock = candidate;
+    return candidate;
+  }
+
+  private reportListening(port: number): void {
     console.log(`penguin-server started: http://${this.appHost()}:${port}`);
     console.log(`Data root: ${this.config.root}`);
     console.log(`SQLite: ${this.config.dbPath}`);
@@ -536,16 +546,6 @@ class PenguinServer {
           `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
       );
     }
-    // PORT=0 asked for an ephemeral port: record the real one so everything derived from
-    // the server's own port is correct — Workspace preview URLs above all, which are built
-    // from the bind port on purpose (see resolvePreviewTarget) and would otherwise point at
-    // port 0 and fail to load. deps.config is this same object, so both route call sites
-    // (me.ts, sessions.ts) observe the update.
-    this.config.port = port;
-    if (this.config.host === "127.0.0.1" || this.config.host === "localhost") {
-      this.openIpv6Loopback(port);
-    }
-    this.resolveBound(port);
   }
 
   /**
@@ -594,7 +594,8 @@ class PenguinServer {
    * PORT=0 both listeners resolving 0 independently would land on two different ports and
    * every preview URL (same port, counterpart host) would refuse connections.
    */
-  private openIpv6Loopback(port: number): void {
+  private openIpv6LoopbackIfNeeded(port: number): void {
+    if (this.config.host !== "127.0.0.1" && this.config.host !== "localhost") return;
     const loopback = serve({
       fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
       hostname: "::1",
