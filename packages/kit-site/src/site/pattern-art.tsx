@@ -211,7 +211,8 @@ export function Rows({ n = 4 }: { n?: number }) {
   )
 }
 
-export const floating = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
+// A popup drawn still: the flyout fill in dark, as the live one (DESIGN.md §Elevation, DK).
+export const floating = "bg-popover dark:bg-(--flyout) text-popover-foreground ring-foreground/10 shadow-md ring-1"
 // A dialog: the popover surface, its ring, a transparent border and shadow-64 (DESIGN.md §Elevation).
 export const dialogSurface =
   "bg-popover text-popover-foreground ring-foreground/10 shadow-64 border border-transparent ring-1"

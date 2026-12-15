@@ -61,7 +61,8 @@ export default function AppShellDockDemo() {
     () => typeof window === "undefined" || window.matchMedia("(min-width: 38rem)").matches
   )
   return (
-    <SidebarProvider>
+    // Collapsed to its rail, so the chat keeps a readable column beside the dock in the 768 frame.
+    <SidebarProvider defaultOpen={false}>
       <AppShell>
         <AppShellBody>
           <Sidebar collapsible="icon">

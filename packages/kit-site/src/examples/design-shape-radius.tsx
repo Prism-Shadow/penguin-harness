@@ -38,7 +38,7 @@ export function DesignShapeRadius() {
             full
           </span>
         </span>
-        <div className="bg-popover relative w-full rounded-lg p-1 shadow-md ring-1 ring-foreground/10">
+        <div className="bg-popover dark:bg-(--flyout) relative w-full rounded-lg p-1 shadow-md ring-1 ring-foreground/10">
           <Callout className="top-[3px] left-[calc(100%-3px)]" reach="w-[calc(1.5rem+3px)]">
             radius-lg
           </Callout>

@@ -1738,7 +1738,7 @@ function PlanTip({ className }: { className?: string }) {
     // Offset under the Plan mode chip and capped to what is left of the card, so its right edge
     // never passes the card's padding.
     <div className={cn(floating, "relative ml-8 flex w-60 max-w-[calc(100%-2rem)] flex-col gap-2 rounded-lg p-3 text-xs", className)}>
-      <span aria-hidden="true" className="bg-popover ring-foreground/10 absolute -top-1 left-10 size-2 rotate-45 [clip-path:polygon(0_0,100%_0,0_100%)] ring-1" />
+      <span aria-hidden="true" className="bg-popover dark:bg-(--flyout) ring-foreground/10 absolute -top-1 left-10 size-2 rotate-45 [clip-path:polygon(0_0,100%_0,0_100%)] ring-1" />
       <span className="text-pretty">
         {t("In plan mode the agent proposes a plan before it edits files.", "在计划模式下，Agent 会先提出计划，再修改文件。")}
       </span>

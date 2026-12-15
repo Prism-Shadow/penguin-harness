@@ -120,8 +120,8 @@ const mono = "font-mono"
 const dialogSurface =
   "bg-popover text-popover-foreground ring-foreground/10 shadow-64 border border-transparent ring-1"
 const scrim = "bg-black/40 dark:bg-black/65 absolute inset-0"
-// A popup drawn still: the popover surface, its ring and shadow (pattern-art.tsx `floating`).
-const floatingCard = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
+// A popup drawn still: the flyout fill in dark, as the live one, its ring and shadow (pattern-art.tsx `floating`).
+const floatingCard = "bg-popover dark:bg-(--flyout) text-popover-foreground ring-foreground/10 shadow-md ring-1"
 
 /** A short placeholder line, as in pattern-art.tsx. */
 function Line({ className }: { className?: string }) {

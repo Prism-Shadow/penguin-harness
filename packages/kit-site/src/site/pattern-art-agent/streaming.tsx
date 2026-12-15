@@ -60,7 +60,13 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
   const t = useT()
   return (
     <Pane className="h-72 overflow-hidden text-sm">
-      <div className={cn("flex h-full flex-col gap-4 p-3", at === "end" ? "justify-end" : "justify-start")}>
+      {/* At the end the overflow runs off the top: it fades out over 6 units instead of being sliced. */}
+      <div
+        className={cn(
+          "flex h-full flex-col gap-4 p-3",
+          at === "end" ? "justify-end [mask-image:linear-gradient(to_bottom,transparent,black_--spacing(6))]" : "justify-start",
+        )}
+      >
         <UserSays>{t(`Why does the session drop after ${ttl} minutes?`, `为什么会话 ${ttl} 分钟后就断了？`)}</UserSays>
         <AgentSays>
           <p>
