@@ -152,7 +152,6 @@ function RunningLog() {
     <ToolRow
       state="input-available"
       verb={["Running", "正在运行"]}
-      verbOnPhone={false}
       target={tokenRefresh.testCommand}
       ms={14_000}
       open

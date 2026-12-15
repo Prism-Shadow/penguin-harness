@@ -49,10 +49,11 @@ function ChangedFiles({ actions = true }: { actions?: boolean }) {
     <Changes>
       <ChangesHeader>
         <FileDiffIcon />
-        {/* Below sm the header shortens to the count, so the noun isn't cut next to the actions. */}
+        {/* In a frame under 24rem the header shortens to the count, so the noun isn't cut next to
+            the actions. By the frame's width (`art` container), not the window's. */}
         <ChangesTitle>
-          <span className="sm:hidden">{t("3 files", "3 个文件")}</span>
-          <span className="max-sm:hidden">{t("3 files changed", "改动了 3 个文件")}</span>
+          <span className="@sm/art:hidden">{t("3 files", "3 个文件")}</span>
+          <span className="@max-sm/art:hidden">{t("3 files changed", "改动了 3 个文件")}</span>
         </ChangesTitle>
         {actions ? (
           <ChangesAction className="gap-1">
@@ -195,7 +196,7 @@ export function ReviewHero() {
         <Pin n={3} className="top-1/2 -left-8 -translate-y-1/2" />
       </div>
       <div className="relative">
-        <div className="ms-auto w-full sm:w-80">
+        <div className="ms-auto w-full @sm/art:w-80">
           <RewindMenu />
         </div>
         <Pin n={4} className="bottom-2 -left-8" />

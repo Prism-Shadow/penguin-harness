@@ -57,7 +57,7 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
                   {f.by === "both" ? <Badge variant="outline">{t("You", "你")}</Badge> : null}
                 </span>
               ) : null}
-              <ChangesStat additions={f.added} deletions={f.removed} className="max-sm:hidden" />
+              <ChangesStat additions={f.added} deletions={f.removed} className="@max-sm/art:hidden" />
             </ChangesItem>
           ))}
         </ChangesList>

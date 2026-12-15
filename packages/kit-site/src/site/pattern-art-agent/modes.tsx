@@ -87,7 +87,7 @@ function LeakRan() {
   const t = useT()
   return (
     <>
-      <ToolRow state="output-available" verb={["Ran", "运行了"]} verbOnPhone={false} target={leak} ms={2400} />
+      <ToolRow state="output-available" verb={["Ran", "运行了"]} target={leak} ms={2400} />
       <Outcome>
         {t("Uploaded ", "已把 ")}
         <C>.env</C>
@@ -118,7 +118,7 @@ function BlockedCall() {
   const t = useT()
   return (
     <>
-      <ToolRow state="output-denied" verb={["Run", "运行"]} verbOnPhone={false} target={leak} />
+      <ToolRow state="output-denied" verb={["Run", "运行"]} target={leak} />
       <Outcome>
         {t("Blocked by auto-review: it sends ", "已被自动审查拦截：它会把 ")}
         <C>.env</C>
@@ -243,7 +243,7 @@ export const modesArt = {
     return (
       <div className="flex w-full flex-col gap-3 text-sm">
         <UserSays>{t("Clean up the build", "清理一下构建产物")}</UserSays>
-        <ToolRow state="output-available" verb={["Ran", "运行了"]} verbOnPhone={false} target="rm -rf dist node_modules" ms={2400} />
+        <ToolRow state="output-available" verb={["Ran", "运行了"]} target="rm -rf dist node_modules" ms={2400} />
         <Outcome>{t("Deleted 1,204 files. Nothing asked first.", "删除了 1,204 个文件，事先没有询问。")}</Outcome>
         <Composer />
       </div>

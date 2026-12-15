@@ -1,6 +1,5 @@
 import * as React from "react"
 import {
-  BotIcon,
   BrainIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -8,7 +7,6 @@ import {
   CircleDashedIcon,
   CircleSlashIcon,
   CopyIcon,
-  DatabaseIcon,
   FileDiffIcon,
   FilePenIcon,
   FileTextIcon,
@@ -16,13 +14,11 @@ import {
   OctagonXIcon,
   PencilIcon,
   RefreshCcwIcon,
-  SearchIcon,
-  TestTubeIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
-  WrenchIcon,
 } from "lucide-react"
 import {
+  AgentAvatar,
   Alert,
   AlertDescription,
   AlertTitle,
@@ -170,23 +166,56 @@ function Switcher<T extends string>({
   )
 }
 
-/** The hint beside the meter. It gives way before the model's name does: below `sm` it is dropped. */
+/** The hint beside the meter. It gives way before the model's name does: in a frame under 24rem
+ *  (the phone's, and the two-column frames at 768–1440, which are narrower still) it is dropped. */
 function CompactsAt() {
   const t = useT()
-  return <span className="text-muted-foreground text-xs whitespace-nowrap max-sm:hidden">{t("Compacts at 95%", "达到 95% 时压缩")}</span>
+  return <span className="text-muted-foreground text-xs whitespace-nowrap @max-sm/art:hidden">{t("Compacts at 95%", "达到 95% 时压缩")}</span>
 }
+
+/** The model's name in the composer's tools: whole in every frame (the tools box never gets
+ *  narrower than it), as the app's model pill is. */
+function ModelName() {
+  return <span className="text-muted-foreground shrink-0 px-1 text-xs whitespace-nowrap">Claude Opus 5.5</span>
+}
+
+/**
+ * The compaction line's figures follow the frame, not the window: the kit's trigger drops the
+ * `tokens` unit below the `sm` viewport only, and a two-column frame at 768–1440 is narrower than
+ * the phone's. In a frame under 24rem the art shows the short figures, so the title stays whole.
+ * (Kit follow-up: CompactionTrigger should decide this by its own width.)
+ */
+const figuresByFrame =
+  "@max-sm/art:[&_[data-slot=compaction-figures]>span:first-child]:hidden @max-sm/art:[&_[data-slot=compaction-figures]>span:last-child]:inline"
 
 /** The kit composer (the shared picture of PromptInput), with the model in its tools and the
  *  context meter before the send button. */
-function ComposerStrip({ used, children }: { used: number; children?: React.ReactNode }) {
+function ComposerStrip({
+  used,
+  share = false,
+  children,
+}: {
+  used: number
+  /** Print the share beside the ring at every tone. The kit's composer shows a calm (default-tone)
+   *  ring alone below 45rem; the picture is a desktop composer drawn small, where it shows "12%". */
+  share?: boolean
+  children?: React.ReactNode
+}) {
   return (
     <Composer
-      tools={<span className="text-muted-foreground shrink-0 px-1 text-xs whitespace-nowrap">Claude Opus 5.5</span>}
+      tools={<ModelName />}
+      toolsClassName="min-w-fit"
       end={
         <span className="flex items-center gap-2">
           {children}
           <Context usedTokens={used} maxTokens={200_000}>
-            <ContextTrigger tabIndex={-1} />
+            {share ? (
+              <ContextTrigger tabIndex={-1} className="w-auto! px-3!">
+                <span className="tabular-nums">{`${Math.round((used / 200_000) * 100)}%`}</span>
+              </ContextTrigger>
+            ) : (
+              <ContextTrigger tabIndex={-1} />
+            )}
           </Context>
         </span>
       }
@@ -257,18 +286,18 @@ function ContextHero() {
           ) : id === "compacting" ? (
             <Trace>
               <Compaction status="running" before={190_400}>
-                <CompactionTrigger />
+                <CompactionTrigger className={figuresByFrame} />
               </Compaction>
             </Trace>
           ) : (
             <Trace>
               <Compaction before={190_400} after={23_900} defaultOpen>
-                <CompactionTrigger />
+                <CompactionTrigger className={figuresByFrame} />
                 <CompactionGroups />
               </Compaction>
             </Trace>
           )}
-          <ComposerStrip used={id === "filling" ? 171_000 : id === "compacting" ? 190_400 : 23_900}>
+          <ComposerStrip used={id === "filling" ? 171_000 : id === "compacting" ? 190_400 : 23_900} share={id === "compacted"}>
             {id === "filling" ? (
               <CompactsAt />
             ) : null}
@@ -297,7 +326,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
           <AlertTitle>{t("Context limit reached", "已达到上下文上限")}</AlertTitle>
           <AlertDescription>{t("Start a new session to continue.", "请新建会话后继续。")}</AlertDescription>
         </Alert>
-        <Composer tools={<span className="text-muted-foreground shrink-0 px-1 text-xs whitespace-nowrap">Claude Opus 5.5</span>} />
+        <Composer tools={<ModelName />} toolsClassName="min-w-fit" />
       </div>
     )
   },
@@ -305,7 +334,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
     return (
       <Trace className="w-full">
         <Compaction before={190_400} after={23_900} defaultOpen>
-          <CompactionTrigger />
+          <CompactionTrigger className={figuresByFrame} />
           <CompactionGroups />
         </Compaction>
       </Trace>
@@ -326,7 +355,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
     return (
       <Trace className="w-full">
         <Compaction before={190_400} after={23_900} defaultOpen>
-          <CompactionTrigger />
+          <CompactionTrigger className={figuresByFrame} />
           <CompactionContent>
             <CompactionGroup kind="pinned">
               <CompactionItem value={1_200}>
@@ -344,7 +373,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
     return (
       <Trace className="w-full">
         <Compaction before={190_400} after={23_900} defaultOpen>
-          <CompactionTrigger />
+          <CompactionTrigger className={figuresByFrame} />
           <CompactionContent>
             <CompactionGroup kind="summarized">
               <CompactionItem value={1_200}>
@@ -390,20 +419,17 @@ function AgentTree({
     <SubagentTree
       defaultExpanded={["lead"]}
       defaultValue="lead"
-      // On a phone the row keeps what the picture is about (the name, the cost, the status and its
-      // word): the tag and the avatar go, and the status column takes the width of its longest word.
-      className={cn(
-        "w-full",
-        statuses && "sm:[&_[data-slot=subagent-tree-status]]:min-w-22 max-sm:[&_[data-slot=subagent-tree-status]]:w-20",
-        "max-sm:[&_[data-slot=subagent-chip-avatar]]:hidden max-sm:[&_[data-slot=subagent-chip-tag]]:hidden",
-      )}
+      // The kit sizes the status column to its widest word and drops the tag before it cuts a
+      // name. In a frame under 24rem the avatar goes too, so the row keeps what the picture is
+      // about: the name, the cost, the status and its word.
+      className="w-full @max-sm/art:[&_[data-slot=subagent-chip-avatar]]:hidden"
       tabIndex={-1}
     >
       <SubagentTreeItem value="lead" status={st(lead)}>
         <SubagentTreeRow className="relative" statusLabel={lead === "waiting" ? t("1 waiting", "1 个待审批") : undefined}>
           {pins ? <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
           <SubagentChipAvatar>
-            <BotIcon />
+            <AgentAvatar id="agent_lead" size="sm" />
           </SubagentChipAvatar>
           <SubagentChipName>{t("Lead", "主 Agent")}</SubagentChipName>
           {cost("$0.20")}
@@ -412,7 +438,7 @@ function AgentTree({
           <SubagentTreeItem value="researcher" status={researcherStatus}>
             <SubagentTreeRow>
               <SubagentChipAvatar>
-                <SearchIcon />
+                <AgentAvatar id="agent_researcher" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>{t("Researcher", "研究员")}</SubagentChipName>
               <SubagentChipTag>a3f9</SubagentChipTag>
@@ -423,7 +449,7 @@ function AgentTree({
             <SubagentTreeRow className="relative">
               {pins ? <Pin n={2} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
               <SubagentChipAvatar>
-                <WrenchIcon />
+                <AgentAvatar id="agent_fixer" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
               <SubagentChipTag>7c21</SubagentChipTag>
@@ -441,7 +467,7 @@ function AgentTree({
             <SubagentTreeRow className="relative">
               {pins ? <Pin n={3} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
               <SubagentChipAvatar>
-                <TestTubeIcon />
+                <AgentAvatar id="agent_tests" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>{t("Test runner", "测试运行者")}</SubagentChipName>
               <SubagentChipTag>e04b</SubagentChipTag>
@@ -451,6 +477,44 @@ function AgentTree({
         </TreeGroup>
       </SubagentTreeItem>
     </SubagentTree>
+  )
+}
+
+/**
+ * The card of the cost pictures: the tree and its total. The kit measures the tree's status column
+ * into `--subagent-status-width` on the tree; the card copies it, so the total under the tree can
+ * end where the costs it sums end (the status column and the row's 8px gap to its end).
+ */
+function CostCard({ children }: { children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const card = ref.current
+    const tree = card?.querySelector<HTMLElement>("[data-slot=subagent-tree]")
+    if (!card || !tree) return
+    const copy = () => card.style.setProperty("--subagent-status-width", tree.style.getPropertyValue("--subagent-status-width"))
+    copy()
+    const observer = new MutationObserver(copy)
+    observer.observe(tree, { attributes: true, attributeFilter: ["style"] })
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <div
+      ref={ref}
+      className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1 [&_[data-slot=subagent-chip-tag]]:hidden"
+    >
+      {children}
+    </div>
+  )
+}
+
+/** The sum, in the cost column: its end inset is the status column plus the row's gap to it. */
+function CostTotal() {
+  const t = useT()
+  return (
+    <span className="text-muted-foreground mt-1 flex justify-between border-t ps-2 pe-[calc(var(--subagent-status-width,--spacing(18))+--spacing(3.5))] pt-2 text-xs">
+      <span>{t("Total", "合计")}</span>
+      <span className="tabular-nums">$1.64</span>
+    </span>
   )
 }
 
@@ -468,7 +532,7 @@ function AskingTree({ stoppedTests = false }: { stoppedTests?: boolean }) {
       <SubagentTreeItem value="fixer" status="waiting">
         <SubagentTreeRow>
           <SubagentChipAvatar>
-            <WrenchIcon />
+            <AgentAvatar id="agent_fixer" size="sm" />
           </SubagentChipAvatar>
           <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
         </SubagentTreeRow>
@@ -476,7 +540,7 @@ function AskingTree({ stoppedTests = false }: { stoppedTests?: boolean }) {
           <SubagentTreeItem value="migrator" status="waiting">
             <SubagentTreeRow>
               <SubagentChipAvatar>
-                <DatabaseIcon />
+                <AgentAvatar id="agent_migrator" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>{t("Migrator", "迁移者")}</SubagentChipName>
             </SubagentTreeRow>
@@ -486,7 +550,7 @@ function AskingTree({ stoppedTests = false }: { stoppedTests?: boolean }) {
       <SubagentTreeItem value="tests" status={stoppedTests ? "stopped" : "running"}>
         <SubagentTreeRow>
           <SubagentChipAvatar>
-            <TestTubeIcon />
+            <AgentAvatar id="agent_tests" size="sm" />
           </SubagentChipAvatar>
           <SubagentChipName>{t("Test runner", "测试运行者")}</SubagentChipName>
         </SubagentTreeRow>
@@ -506,8 +570,8 @@ function SubagentApproval({ named = true, pin = false }: { named?: boolean; pin?
           <span className="inline-flex flex-wrap items-center gap-x-1.5">
             {t("Allow", "允许")}
             <span className="inline-flex items-center gap-1">
-              <SubagentChipAvatar className="bg-muted">
-                <DatabaseIcon />
+              <SubagentChipAvatar>
+                <AgentAvatar id="agent_migrator" size="sm" />
               </SubagentChipAvatar>
               <span className="font-medium">{t("Migrator", "迁移者")}</span>
             </span>
@@ -565,29 +629,21 @@ const subagentArt: Record<string, () => React.ReactNode> = {
     </div>
   ),
   "subagent-cost-per-row": function SubagentCostPerRow() {
-    const t = useT()
     return (
-      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1 [&_[data-slot=subagent-chip-tag]]:hidden">
+      <CostCard>
         <AgentTree fixerStatus="running" />
-        <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
-          <span>{t("Total", "合计")}</span>
-          <span className="tabular-nums">$1.64</span>
-        </span>
-      </div>
+        <CostTotal />
+      </CostCard>
     )
   },
   "subagent-cost-total": function SubagentCostTotal() {
-    const t = useT()
     // The decision a bare total leads to: the person guessed, stopped the Researcher, and the
     // Fixer, the agent actually spending, kept running.
     return (
-      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1 [&_[data-slot=subagent-chip-tag]]:hidden">
+      <CostCard>
         <AgentTree costs={false} researcherStatus="stopped" fixerStatus="running" />
-        <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
-          <span>{t("Total", "合计")}</span>
-          <span className="tabular-nums">$1.64</span>
-        </span>
-      </div>
+        <CostTotal />
+      </CostCard>
     )
   },
 
@@ -988,18 +1044,18 @@ function Check({ icon, children }: { icon: React.ReactNode; children: React.Reac
   )
 }
 
+/** The two checks it ran, as the tool calls they were: the name, the command, and the result in
+ *  the row's figure column, so both results end on one edge and no row wraps. */
 function Verified() {
   const t = useT()
   return (
     <>
-      <Check icon={<CircleCheckIcon className="text-success" />}>
-        {t("Ran", "运行了")} <code className={mono}>{tokenRefresh.testCommand}</code>
-        {t(`: ${tokenRefresh.tests} passed`, `：${tokenRefresh.tests} 个通过`)}
-      </Check>
-      <Check icon={<CircleCheckIcon className="text-success" />}>
-        {t("Ran", "运行了")} <code className={mono}>tsc --noEmit</code>
-        {t(": no errors", "：没有错误")}
-      </Check>
+      <ToolRow
+        verb={["Ran", "运行了"]}
+        target={tokenRefresh.testCommand}
+        note={t(`${tokenRefresh.tests} passed`, `${tokenRefresh.tests} 个通过`)}
+      />
+      <ToolRow verb={["Ran", "运行了"]} target="tsc --noEmit" note={t("no errors", "没有错误")} />
     </>
   )
 }

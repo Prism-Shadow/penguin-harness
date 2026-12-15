@@ -40,7 +40,7 @@ function CostMeter({ value }: { value: number }) {
 function Streaming({ value }: { value: number }) {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full min-w-0 flex-col gap-3 text-sm">
       <AgentSays>
         <p>
           {t(
@@ -72,7 +72,7 @@ function Edits() {
 function AtLimit() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full min-w-0 flex-col gap-3 text-sm">
       <Edits />
       <Alert>
         <CirclePauseIcon className="text-warning" />
@@ -84,7 +84,8 @@ function AtLimit() {
           )}
         </AlertDescription>
       </Alert>
-      <div className="flex flex-wrap justify-end gap-2">
+      {/* One row at the end; in a frame under 20rem the two stack full width, the primary first. */}
+      <div className="flex flex-wrap justify-end gap-2 @max-xs/art:flex-col-reverse @max-xs/art:items-stretch">
         <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
           {t("End here", "到此为止")}
         </Button>

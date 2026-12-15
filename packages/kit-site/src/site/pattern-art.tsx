@@ -148,24 +148,49 @@ function MiniWindow({ children, className }: { children?: React.ReactNode; class
 
 /** The sessions behind a banner, a toast or a dialog: the kit's Item list, with real copy.
  *  `skip` leaves one out (the row a toast just archived). */
-function SessionItems({ n = 3, skip }: { n?: number; skip?: number }) {
+function SessionItems({ n = 3, skip, cover }: { n?: number; skip?: number; cover?: React.ReactNode }) {
   const d = useDemo()
   // demo-data's finished sessions, newest first; a toast archives the first.
   const rows = (["releaseNotes", "auditImporter", "dependencyAudit", "bumpBaseUi"] as const)
     .map((id) => ({ title: d.title(id), meta: d.meta(id) }))
     .slice(0, n)
     .filter((_, i) => i !== skip)
+  const item = (r: (typeof rows)[number]) => (
+    <Item size="sm" className="py-2">
+      <ItemContent>
+        <ItemTitle className="text-xs">{r.title}</ItemTitle>
+        <ItemDescription className="text-xs">{r.meta}</ItemDescription>
+      </ItemContent>
+    </Item>
+  )
+  if (cover) {
+    // A dialog drawn over the list: it starts on the rule under the first row and spans the rows
+    // after it, so none of its edges runs through a line of text.
+    const [first, ...rest] = rows
+    return (
+      <ItemGroup>
+        {item(first)}
+        <ItemSeparator />
+        <div className="grid">
+          <div className="col-start-1 row-start-1 flex flex-col">
+            {rest.map((r, i) => (
+              <React.Fragment key={r.title}>
+                {i ? <ItemSeparator /> : null}
+                {item(r)}
+              </React.Fragment>
+            ))}
+          </div>
+          {cover}
+        </div>
+      </ItemGroup>
+    )
+  }
   return (
     <ItemGroup>
       {rows.map((r, i) => (
         <React.Fragment key={r.title}>
           {i ? <ItemSeparator /> : null}
-          <Item size="sm" className="py-2">
-            <ItemContent>
-              <ItemTitle className="text-xs">{r.title}</ItemTitle>
-              <ItemDescription className="text-xs">{r.meta}</ItemDescription>
-            </ItemContent>
-          </Item>
+          {item(r)}
         </React.Fragment>
       ))}
     </ItemGroup>
@@ -289,7 +314,7 @@ function surfaceWire(id: (typeof surfaces)[number]["id"]) {
 function SessionPage() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full min-w-0 flex-col gap-3 text-sm">
       <Message align="end">
         <MessageContent>
           <Bubble variant="muted" align="end">
@@ -667,13 +692,12 @@ const ownArt: Record<string, () => React.ReactNode> = {
   },
   "notify-toast-undo": function NotifyToastUndo() {
     const t = useT()
-    const d = useDemo()
     return (
       <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
         <div className="pb-14">
           <SessionItems skip={0} />
         </div>
-        <StaticToast className="absolute right-2 bottom-2 left-8" title={t(`Archived “${d.title("releaseNotes")}”`, `已归档「${d.title("releaseNotes")}」`)} action={t("Undo", "撤销")} />
+        <StaticToast className="absolute right-2 bottom-2 left-8" title={t("Archived “Release notes”", "已归档「发布说明」")} action={t("Undo", "撤销")} />
       </div>
     )
   },
@@ -682,18 +706,24 @@ const ownArt: Record<string, () => React.ReactNode> = {
     return (
       <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
         <div className="pb-6">
-          <SessionItems n={4} skip={0} />
+          <SessionItems
+            n={4}
+            skip={0}
+            cover={
+              // Over the scrim (a later sibling), from the first row's rule to the list's end.
+              <div className={cn(dialogSurface, "relative z-10 col-start-1 row-start-1 mx-2 flex flex-col gap-2 rounded-xl p-3")}>
+                <span className="text-sm font-medium">{t("Success!", "成功！")}</span>
+                <span className="text-muted-foreground">{t("The session was archived successfully.", "会话已成功归档。")}</span>
+                <span className="mt-auto flex justify-end">
+                  <Button size="xs" tabIndex={-1}>
+                    {t("OK", "确定")}
+                  </Button>
+                </span>
+              </div>
+            }
+          />
         </div>
         <span className={scrim} />
-        <div className={cn(dialogSurface, "absolute inset-x-6 top-5 flex flex-col gap-2 rounded-xl p-3")}>
-          <span className="text-sm font-medium">{t("Success!", "成功！")}</span>
-          <span className="text-muted-foreground">{t("The session was archived successfully.", "会话已成功归档。")}</span>
-          <span className="flex justify-end">
-            <Button size="xs" tabIndex={-1}>
-              {t("OK", "确定")}
-            </Button>
-          </span>
-        </div>
       </div>
     )
   },
@@ -721,7 +751,7 @@ export function StaticToast({
     <div className={cn(floating, "flex flex-col overflow-hidden rounded-2xl text-sm shadow-lg", className)}>
       <div className="flex items-center gap-2.5 px-3 py-2.5">
         {icon ? <span className="shrink-0 [&_svg]:size-4">{icon}</span> : null}
-        <span className="min-w-0 flex-1 font-medium">{title}</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
         {action ? (
           <Button size="xs" variant="outline" tabIndex={-1}>
             {action}
@@ -740,7 +770,6 @@ export function StaticToast({
 /** Everything a page can show at once, numbered as in the list under it. */
 function NotificationsHero() {
   const t = useT()
-  const d = useDemo()
   return (
     <div className="relative ml-8 w-[calc(100%-2rem)] max-w-xl text-sm sm:ml-0 sm:w-full">
       <div className="bg-card ring-foreground/10 rounded-xl ring-1">
@@ -779,7 +808,7 @@ function NotificationsHero() {
       </div>
       <div className="mt-4 flex items-center justify-end gap-2">
         <Pin n={4} className="static -ml-8 sm:ml-0" />
-        <StaticToast className="min-w-0 flex-1 sm:w-80 sm:flex-none" title={t(`Archived “${d.title("releaseNotes")}”`, `已归档「${d.title("releaseNotes")}」`)} action={t("Undo", "撤销")} />
+        <StaticToast className="min-w-0 flex-1 @sm/art:w-80 @sm/art:flex-none" title={t("Archived “Release notes”", "已归档「发布说明」")} action={t("Undo", "撤销")} />
       </div>
     </div>
   )
@@ -828,7 +857,7 @@ function ApprovalHero() {
       <div className="grid w-full max-w-md grid-cols-[minmax(0,1fr)] pl-8 sm:pl-0">
         {stage("waiting", (
           <>
-            <ToolRow state="approval-requested" verb={["Run", "运行"]} verbOnPhone={false} target={command} />
+            <ToolRow state="approval-requested" verb={["Run", "运行"]} target={command} />
             <Confirmation state="approval-requested">
               <ConfirmationTitle>{t("Allow the agent to run this command?", "允许 Agent 运行这条命令吗？")}</ConfirmationTitle>
               <ConfirmationRequest className="relative">
@@ -913,11 +942,16 @@ function ApprovalHero() {
               </PermissionRule>
             </PermissionRuleList>
             <p className="text-sm">{t("I’ll force-push the fix to main.", "我把这个修复强制推送到 main。")}</p>
-            <ToolRow state="output-denied" verb={["Run", "运行"]} verbOnPhone={false} target="git push --force origin main" />
+            <ToolRow state="output-denied" verb={["Run", "运行"]} target="git push --force origin main" />
             <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
               <span>
-                {t("Blocked by", "已被")} <code className="font-mono">Bash(git push --force *)</code>
-                {t(". You weren’t asked.", " 拦截，没有询问你。")}
+                {t("Blocked by", "已被")}{" "}
+                {/* The chip and the period after it wrap as one: a line never starts with a lone '.'. */}
+                <span className="whitespace-nowrap">
+                  <code className="font-mono">Bash(git push --force *)</code>
+                  {t(".", "")}
+                </span>
+                {t(" You weren’t asked.", " 拦截，没有询问你。")}
               </span>
             </p>
             <p className="text-sm">{t("The push was blocked, so I’ll push to a new branch instead.", "推送被拦截了，我改为推送到一个新分支。")}</p>
@@ -943,8 +977,11 @@ function SavedRules() {
         <PermissionRule key={r.pattern} effect={r.effect}>
           <PermissionRuleEffect />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            {/* A rule is read whole (a cut one loses its `--force`): on a phone it takes a second line. */}
-            <PermissionRulePattern className="max-sm:overflow-visible max-sm:whitespace-normal max-sm:wrap-anywhere">{r.pattern}</PermissionRulePattern>
+            {/* A rule is read whole (a cut one loses its `--force`): in a narrow frame it takes a second
+                line, broken only at a space or after '(' / ':', never inside a token. */}
+            <PermissionRulePattern title={r.pattern} className="@max-sm/art:overflow-visible @max-sm/art:whitespace-normal @max-sm/art:break-normal">
+              <RuleBreaks pattern={r.pattern} />
+            </PermissionRulePattern>
             <PermissionRuleMeta>{r.meta}</PermissionRuleMeta>
           </div>
           <PermissionRuleActions>
@@ -956,6 +993,21 @@ function SavedRules() {
       ))}
     </PermissionRuleList>
   )
+}
+
+/** A rule pattern whose only break points are its spaces and the ends of `(` and `:`. */
+function RuleBreaks({ pattern }: { pattern: string }) {
+  return pattern.split(" ").map((word, i) => (
+    <React.Fragment key={i}>
+      {i ? " " : null}
+      {word.split(/(?<=[(:])/).map((part, j) => (
+        <React.Fragment key={j}>
+          {j ? <wbr /> : null}
+          <span className="whitespace-nowrap">{part}</span>
+        </React.Fragment>
+      ))}
+    </React.Fragment>
+  ))
 }
 
 /* -------------------------------------------------------------------------------------------- */

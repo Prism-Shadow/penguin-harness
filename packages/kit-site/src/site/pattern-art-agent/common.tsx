@@ -166,6 +166,7 @@ export function Composer({
   text,
   placeholder,
   tools,
+  toolsClassName,
   end,
   status = "ready",
   className,
@@ -174,6 +175,8 @@ export function Composer({
   placeholder?: string
   /** Controls at the start of the toolbar. */
   tools?: React.ReactNode
+  /** Classes for the toolbar's tools box (e.g. `min-w-fit`, so a name in it is never clipped). */
+  toolsClassName?: string
   /** Anything before the send button at the end of the toolbar (a cost, a context ring). */
   end?: React.ReactNode
   status?: PromptInputStatus
@@ -193,7 +196,7 @@ export function Composer({
         />
       </PromptInputBody>
       <PromptInputFooter>
-        <PromptInputTools>{tools}</PromptInputTools>
+        <PromptInputTools className={toolsClassName}>{tools}</PromptInputTools>
         {end}
         <PromptInputSubmit status={status} tabIndex={-1} />
       </PromptInputFooter>

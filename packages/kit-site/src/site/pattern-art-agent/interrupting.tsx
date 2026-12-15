@@ -110,7 +110,6 @@ function SlowCall() {
     <ToolRow
       state="input-available"
       verb={["Running", "正在运行"]}
-      verbOnPhone={false}
       target={e2eRun.command}
       ms={252_000}
       action={
@@ -158,8 +157,7 @@ function ReconnectScene() {
           <Edited file={refreshTest} />
           <ToolRow
             verb={["Ran", "运行了"]}
-            verbOnPhone={false}
-            target={tokenRefresh.testCommand}
+                  target={tokenRefresh.testCommand}
             note={t(`${tokenRefresh.tests} passed`, `${tokenRefresh.tests} 个通过`)}
             ms={3200}
           />

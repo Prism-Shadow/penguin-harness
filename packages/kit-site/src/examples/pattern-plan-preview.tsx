@@ -49,21 +49,30 @@ export function PatternPlanPreview() {
         </div>
       </PlanContent>
       <PlanFooter>Nothing changes until you approve.</PlanFooter>
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
-        <Button size="sm" variant="ghost" className="me-auto rounded-full px-3">
-          <PencilIcon data-icon="inline-start" />
-          Edit
-          <Kbd aria-hidden="true">⌃G</Kbd>
-        </Button>
-        <Button size="sm" variant="outline" className="rounded-full px-3">
-          Keep planning
-        </Button>
-        <Button size="sm" variant="outline" className="rounded-full px-3">
-          Approve, ask before edits
-        </Button>
-        <Button size="sm" className="rounded-full px-3">
-          Approve, allow edits
-        </Button>
+      {/* One layout by the room it has: wide, Edit and Keep planning at the start and the two
+          approvals together at the end; narrow, the approvals stack full width (primary first)
+          over Edit and Keep planning. The ghost Edit is pulled out by its padding, onto the edge. */}
+      <div className="@container/plan-actions mt-3">
+        <div className="flex flex-col gap-2 @min-[35rem]/plan-actions:flex-row-reverse @min-[35rem]/plan-actions:items-center">
+          <div className="flex flex-col-reverse gap-2 @min-[35rem]/plan-actions:flex-row">
+            <Button size="sm" variant="outline" className="rounded-full px-3">
+              Approve, ask before edits
+            </Button>
+            <Button size="sm" className="rounded-full px-3">
+              Approve, allow edits
+            </Button>
+          </div>
+          <div className="flex items-center gap-2 @min-[35rem]/plan-actions:me-auto">
+            <Button size="sm" variant="ghost" className="-ms-3.25 rounded-full px-3">
+              <PencilIcon data-icon="inline-start" />
+              Edit
+              <Kbd aria-hidden="true">⌃G</Kbd>
+            </Button>
+            <Button size="sm" variant="outline" className="rounded-full px-3">
+              Keep planning
+            </Button>
+          </div>
+        </div>
       </div>
     </Plan>
   )

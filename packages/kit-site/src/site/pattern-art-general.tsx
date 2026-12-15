@@ -182,10 +182,17 @@ function Panel({
   )
 }
 
-/** A row of a session list. */
-function Row({ children, end, className }: { children?: React.ReactNode; end?: React.ReactNode; className?: string }) {
+/** A row of a session list. `wrap`: when the row cannot hold the title and the end slot side by
+ *  side, the end slot goes under the title as a second line, so neither is cut. */
+function Row({ children, end, wrap, className }: { children?: React.ReactNode; end?: React.ReactNode; wrap?: boolean; className?: string }) {
   return (
-    <div className={cn("flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0", className)}>
+    <div
+      className={cn(
+        "flex min-h-9 items-center justify-between border-b px-3 py-2 last:border-b-0",
+        wrap ? "flex-wrap gap-x-3 gap-y-0.5" : "gap-3",
+        className
+      )}
+    >
       <span className="min-w-0 truncate">{children}</span>
       {/* The end slot keeps its width: a status word is never cut, the title truncates instead. */}
       {end ? <span className="flex shrink-0 items-center whitespace-nowrap">{end}</span> : null}
@@ -221,7 +228,18 @@ function StaticTooltip({ children, className }: { children?: React.ReactNode; cl
   )
 }
 
-function ModalOver({ children, over, className }: { children?: React.ReactNode; over: React.ReactNode; className?: string }) {
+/** A dialog over a scene. Over a session list (`onRow`) the dialog's top edge sits on the rule
+ *  under the first row (the panel's 2.5rem header plus one 2.25rem row), never through a row's
+ *  text, and the scene grows when the dialog runs past the list. */
+function ModalOver({ children, over, className, onRow }: { children?: React.ReactNode; over: React.ReactNode; className?: string; onRow?: boolean }) {
+  if (onRow)
+    return (
+      <div className={cn("relative grid w-full grid-cols-[minmax(0,1fr)]", className)}>
+        <div className="col-start-1 row-start-1 flex">{children}</div>
+        <span className={cn(scrim, "rounded-xl")} />
+        <div className="relative col-start-1 row-start-1 flex items-start justify-center px-4 pt-19 pb-4">{over}</div>
+      </div>
+    )
   return (
     <div className={cn("relative w-full", className)}>
       {children}
@@ -1105,6 +1123,7 @@ function DeleteSessionScene({ vague }: { vague?: boolean }) {
   const h = sessions[finished[0]].history!
   return (
     <ModalOver
+      onRow
       over={
         vague ? (
           <AlertCard title={t("Are you sure?", "确定吗？")}>
@@ -1146,6 +1165,7 @@ function TypeToConfirm({ small }: { small?: boolean }) {
   const count = sessionList.filter((s) => s.project === projects[2]).length
   return (
     <ModalOver
+      onRow
       over={
         <AlertCard
           title={small ? t("Delete the draft?", "删除这份草稿？") : t(`Delete the project “${name}”?`, `删除项目「${name}」？`)}
@@ -1198,6 +1218,7 @@ const destructiveArt: Record<string, () => React.ReactNode> = {
     const d = useDemo()
     return (
       <ModalOver
+        onRow
         over={
           <AlertCard title={t(`Archive “${d.title(finished[0])}”?`, `归档「${d.title(finished[0])}」？`)} body={t("You can find it under Archived.", "可以在「已归档」中找到它。")}>
             <span className="flex flex-wrap justify-end gap-1.5">
@@ -1264,7 +1285,8 @@ function StatusHero() {
           <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" />
         </div>
         {runs.map((r, i) => (
-          <div key={r.name} className="relative flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0">
+          // As Row with `wrap`: the status goes under the title when the row can't hold both.
+          <div key={r.name} className="relative flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b px-3 py-2 last:border-b-0">
             <span className="min-w-0 truncate">{r.name}</span>
             <Status status={r.status} className="shrink-0">
               {r.word}
@@ -1284,7 +1306,7 @@ const statusArt: Record<string, () => React.ReactNode> = {
     return (
       <Panel title={t("Sessions", "会话")}>
         {dots.map((m) => (
-          <Row key={m.name} end={<Status status={m.status} className="shrink-0">{m.word}</Status>}>
+          <Row key={m.name} wrap end={<Status status={m.status} className="shrink-0">{m.word}</Status>}>
             {m.name}
           </Row>
         ))}
@@ -1311,7 +1333,7 @@ const statusArt: Record<string, () => React.ReactNode> = {
     return (
       <Panel title={t("Sessions", "会话")}>
         {runs.map((r) => (
-          <Row key={r.name} end={<Status status={r.status} className="shrink-0">{r.word}</Status>}>
+          <Row key={r.name} wrap end={<Status status={r.status} className="shrink-0">{r.word}</Status>}>
             {r.name}
           </Row>
         ))}
@@ -1324,7 +1346,7 @@ const statusArt: Record<string, () => React.ReactNode> = {
     return (
       <Panel title={t("Sessions", "会话")}>
         {runs.map((r) => (
-          <Row key={r.name} end={<Badge variant={toneBadge[r.status]}>{r.word}</Badge>}>
+          <Row key={r.name} wrap end={<Badge variant={toneBadge[r.status]}>{r.word}</Badge>}>
             <span className={cn("font-medium", toneText[r.status])}>{r.name}</span>
           </Row>
         ))}
@@ -1407,6 +1429,11 @@ function Results({ hidden }: { hidden?: "why" | "bare" }) {
   const machine = (id: SessionId) => machineName(machines[sessions[id].machine], d.lang)
   const summary = sessions.bumpVite.summary![d.lang]
   const at = summary.toLowerCase().indexOf(q.toLowerCase())
+  // The excerpt is windowed around the match, so the mark is on the line however narrow the row:
+  // at most 6 CJK or 12 Latin characters before it, starting after a space when one falls inside.
+  const reach = at - (d.lang === "zh" ? 6 : 12)
+  const space = summary.indexOf(" ", reach)
+  const from = reach <= 0 ? 0 : space >= 0 && space < at ? space + 1 : reach
   return (
     <div>
       {matchIds.map((id) => (
@@ -1420,8 +1447,9 @@ function Results({ hidden }: { hidden?: "why" | "bare" }) {
             <span className="truncate">{d.title("bumpVite")}</span>
             {hidden === "why" ? (
               <span className="text-muted-foreground truncate text-xs">
-                {t("summary: …", "摘要：…")}
-                <Marked text={summary.slice(Math.max(0, at - 14), at + q.length + 16)} query={q} />…
+                {t("summary: ", "摘要：")}
+                {from > 0 ? "…" : null}
+                <Marked text={summary.slice(from)} query={q} />
               </span>
             ) : null}
           </span>
@@ -1570,7 +1598,7 @@ function KeyboardHero() {
   const t = useT()
   return (
     <PinFrame className="max-w-lg">
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-6 @sm/art:flex-row @sm/art:items-start @sm/art:justify-between">
         <Pinned n={1} at="top">
           <StaticMenu
             items={[
@@ -1882,7 +1910,7 @@ function LogWell({ widen }: { widen?: boolean }) {
 }
 
 /** Two of the files the same session changed, under its title and summary. */
-const heroPaths = changed.slice(0, 2).map((f) => f.path)
+const heroFiles = changed.slice(0, 2)
 
 function LongHero() {
   const d = useDemo()
@@ -1908,11 +1936,15 @@ function LongHero() {
           <Pin n={2} className="top-0 -left-12" />
         </div>
         <div className="relative flex flex-col">
-          {heroPaths.map((p) => (
-            <span key={p} className="flex min-h-6 max-w-64 items-center">
+          {/* As the file list: the path takes the row's width up to the counts, and is cut only by it. */}
+          {heroFiles.map(({ path: p, added, removed }) => (
+            <span key={p} className="flex min-h-6 items-center gap-2">
               <Truncate position="middle" className="font-mono text-[11px]" lang="en">
                 {p}
               </Truncate>
+              <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums">
+                <span className="text-success">+{added}</span> <span className="text-destructive">−{removed}</span>
+              </span>
             </span>
           ))}
           <Pin n={3} className="top-0.5 -left-12" />
@@ -2103,9 +2135,13 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
           {p}
         </span>
       ))}
-      <span className="bg-code mt-auto flex h-8 flex-col gap-1 overflow-hidden rounded-[3px] p-1.5">
-        <span className="bg-muted-foreground/30 block h-1 w-[130%] rounded-full" />
-        <span className="bg-muted-foreground/30 block h-1 w-3/5 rounded-full" />
+      {/* The hero's well at thumb scale: a hairline edge, since the dark code fill is the card's. */}
+      <span className="bg-code border-border mt-auto flex h-8 rounded-[3px] border p-1.5">
+        {/* The bars are clipped inside the well's padding, on both sides. */}
+        <span className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
+          <span className="bg-muted-foreground/30 block h-1 w-[130%] shrink-0 rounded-full" />
+          <span className="bg-muted-foreground/30 block h-1 w-3/5 shrink-0 rounded-full" />
+        </span>
       </span>
     </ThumbCard>
   ),

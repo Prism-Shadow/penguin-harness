@@ -66,35 +66,44 @@ function Mark({ mark }: { mark?: Step["mark"] }) {
   )
 }
 
+/**
+ * The decision row, one deliberate layout by the room it has (its own container, not the window):
+ * wide, [Edit][Keep planning] at the start and the two approvals together at the end, on one line;
+ * narrow, the approvals stack full width (the primary first) with Edit and Keep planning in one row
+ * under them. The ghost Edit is pulled out by its padding, so its pencil sits on the content's
+ * edge. No row ever holds a lone right-aligned button.
+ */
 function Approve({ plain = false, pins = false }: { plain?: boolean; pins?: boolean }) {
   const t = useT()
   return (
-    <div className="relative flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="ghost" tabIndex={-1} className="rounded-full px-3">
-          <PencilIcon data-icon="inline-start" />
-          {t("Edit", "编辑")}
-          <Kbd aria-hidden="true">⌃G</Kbd>
-        </Button>
-        <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
-          {t("Keep planning", "继续规划")}
-        </Button>
-      </div>
-      <div className="flex flex-wrap justify-end gap-2">
-        {plain ? (
-          <Button size="sm" tabIndex={-1} className="rounded-full px-3">
-            {t("OK", "确定")}
-          </Button>
-        ) : (
-          <>
-            <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
-              {t("Approve, ask before edits", "批准，编辑前询问")}
-            </Button>
+    <div className="@container/plan-actions relative">
+      <div className="flex flex-col gap-2 @min-[35rem]/plan-actions:flex-row-reverse @min-[35rem]/plan-actions:items-center">
+        <div className="flex flex-col-reverse gap-2 @min-[35rem]/plan-actions:flex-row">
+          {plain ? (
             <Button size="sm" tabIndex={-1} className="rounded-full px-3">
-              {t("Approve, allow edits", "批准，放行编辑")}
+              {t("OK", "确定")}
             </Button>
-          </>
-        )}
+          ) : (
+            <>
+              <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
+                {t("Approve, ask before edits", "批准，编辑前询问")}
+              </Button>
+              <Button size="sm" tabIndex={-1} className="rounded-full px-3">
+                {t("Approve, allow edits", "批准，放行编辑")}
+              </Button>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-2 @min-[35rem]/plan-actions:me-auto">
+          <Button size="sm" variant="ghost" tabIndex={-1} className="-ms-3.25 rounded-full px-3">
+            <PencilIcon data-icon="inline-start" />
+            {t("Edit", "编辑")}
+            <Kbd aria-hidden="true">⌃G</Kbd>
+          </Button>
+          <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
+            {t("Keep planning", "继续规划")}
+          </Button>
+        </div>
       </div>
       {pins ? <Pin n={4} className="top-1.5 -left-8" /> : null}
     </div>
@@ -104,7 +113,9 @@ function Approve({ plain = false, pins = false }: { plain?: boolean; pins?: bool
 function ProposedPlan({ pins = false }: { pins?: boolean }) {
   const t = useT()
   return (
-    <div className="flex w-full flex-col gap-3 text-sm">
+    // The pins' gutter is this state's own (on a phone the pins sit inside the hero): the states
+    // without pins keep equal insets and the width it would take.
+    <div className={cn("flex w-full flex-col gap-3 text-sm", pins && "pl-8 sm:pl-0")}>
       <div className="relative">
         <Plan className="w-full" defaultOpen>
           <PlanHeader>
@@ -206,7 +217,7 @@ export function PlanHero() {
   return (
     <StateStage<Id>
       label={t("State", "状态")}
-      width="max-w-md pl-8 sm:pl-0"
+      width="max-w-xl"
       states={[
         { id: "proposed", label: t("Proposed", "待批准") },
         { id: "revised", label: t("Revised", "修订后") },

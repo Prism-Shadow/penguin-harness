@@ -36,7 +36,9 @@ export function Hero({ name }: { name: string }) {
   return (
     <figure
       lang={htmlLang(lang)}
-      className="kit-pattern-hero bg-muted/40 my-6 flex min-h-64 w-full items-center justify-center overflow-hidden rounded-2xl border px-4 py-8 sm:px-10 sm:py-10"
+      // A container (`art`): the picture adapts to the box it is drawn in, not to the window, so
+      // the art uses `@max-sm/art:` / `@sm/art:` variants (a Do/Don't frame is one too).
+      className="kit-pattern-hero @container/art bg-muted/40 my-6 flex min-h-64 w-full items-center justify-center overflow-hidden rounded-2xl border px-4 py-8 sm:px-10 sm:py-10"
       data-hero={name}
     >
       <HeroArt name={name} />
@@ -83,6 +85,7 @@ function Example({
   kind,
   example,
   art,
+  align = "center",
   children,
 }: {
   kind: "do" | "dont"
@@ -90,6 +93,9 @@ function Example({
   example?: string
   /** A picture from src/site/pattern-art.tsx. */
   art?: string
+  /** Where a picture shorter than its frame sits: centred (space above == space below), or at the
+   *  top, for a pair that compares two lists row by row so their rows line up across the pair. */
+  align?: "center" | "start"
   children?: React.ReactNode
 }) {
   const { lang } = usePrefs()
@@ -105,7 +111,12 @@ function Example({
         lang={htmlLang(lang)}
         // A picture, not a control: nothing in it takes the focus or a click.
         inert
-        className="bg-muted/40 flex min-w-0 items-start justify-center rounded-xl border p-4 sm:min-h-48 sm:p-5"
+        // A container (`art`, as the hero): a two-column frame at 768–1440 is narrower than the
+        // phone's one-column frame, so the art follows this box's width, never the window's.
+        className={cn(
+          "@container/art bg-muted/40 flex min-w-0 justify-center rounded-xl border p-4 sm:min-h-32 sm:p-5",
+          align === "start" ? "items-start" : "items-center"
+        )}
       >
         {art && hasArt(art) ? <ExampleArt name={art} /> : example ? <ExampleView name={example} /> : null}
       </div>

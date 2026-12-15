@@ -1,5 +1,5 @@
 import { CircleCheckIcon, CircleXIcon, Loader2Icon } from "lucide-react"
-import { Button, Tool, ToolAction, ToolHeader, ToolTarget, ToolTitle, Trace } from "@prismshadow/penguin-kit"
+import { Button, cn, Tool, ToolAction, ToolHeader, ToolTarget, ToolTitle, Trace } from "@prismshadow/penguin-kit"
 
 import { e2eRun, tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
@@ -18,7 +18,6 @@ function Slow() {
     <ToolRow
       state="input-available"
       verb={["Running", "正在运行"]}
-      verbOnPhone={false}
       target={e2eRun.command}
       ms={252_000}
       action={
@@ -102,14 +101,23 @@ export const toolCallsArt = {
   ),
 }
 
+/** The index card: the page's row anatomy at thumbnail scale. A status icon, the name (a short
+ *  bar), the target (a longer, lighter bar) and the figure (a stub) ending the row in one column. */
 export function ToolCallsThumb() {
-  const rows = [CircleCheckIcon, CircleCheckIcon, CircleXIcon, Loader2Icon]
+  const rows = [
+    { Icon: CircleCheckIcon, name: "w-[22%]", target: "w-[46%]" },
+    { Icon: CircleCheckIcon, name: "w-[18%]", target: "w-[52%]" },
+    { Icon: CircleXIcon, name: "w-[16%]", target: "w-[40%]" },
+    { Icon: Loader2Icon, name: "w-[24%]", target: "w-[36%]" },
+  ]
   return (
     <ThumbCard>
-      {rows.map((Icon, i) => (
+      {rows.map(({ Icon, name, target }, i) => (
         <span key={i} className="flex items-center gap-1.5">
-          <Icon aria-hidden="true" className={i === 2 ? "text-destructive size-3" : "text-muted-foreground size-3"} />
-          <Line className={i % 2 ? "w-1/2" : "w-3/4"} />
+          <Icon aria-hidden="true" className={i === 2 ? "text-destructive size-3 shrink-0" : "text-muted-foreground size-3 shrink-0"} />
+          <span aria-hidden="true" className={cn("bg-muted-foreground/40 dark:bg-muted-foreground/60 block h-1.5 shrink-0 rounded-full", name)} />
+          <Line className={target} />
+          <Line className={cn("ms-auto w-[10%] shrink-0", i === 2 && "bg-destructive/40 dark:bg-destructive/50")} />
         </span>
       ))}
     </ThumbCard>

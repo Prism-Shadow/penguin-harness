@@ -19,7 +19,7 @@ export function DesignWritingUseful() {
           </CardHeader>
         </Card>
       </div>
-      <Item variant="outline" size="sm" className="flex-col items-start sm:flex-row sm:items-center">
+      <Item variant="outline" size="sm" className="flex-col items-start @sm/art:flex-row @sm/art:items-center">
         <ItemContent>
           <ItemTitle>Nightly dependency audit</ItemTitle>
           <ItemDescription>Done · 02:00</ItemDescription>

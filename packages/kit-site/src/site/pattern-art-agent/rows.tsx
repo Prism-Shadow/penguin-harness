@@ -36,9 +36,9 @@ export function Took({ ms }: { ms: number }) {
 
 /**
  * One tool call. The meta is decided once for every picture: the call's own figure when it has
- * one (`note`: `+2 −1`, "1 failed"), otherwise how long it took (`ms`). `verbOnPhone={false}`
- * hides the name below `sm` on a row whose command would otherwise be cut (the name stays for a
- * screen reader).
+ * one (`note`: `+2 −1`, "1 failed"), otherwise how long it took (`ms`). Every row keeps its name
+ * at every width, so the rows of a list share one anatomy; a command too long for a phone is cut
+ * at its end by the kit's TraceTarget.
  */
 export function ToolRow({
   state = "output-available",
@@ -47,7 +47,6 @@ export function ToolRow({
   code = true,
   note,
   ms,
-  verbOnPhone = true,
   open,
   action,
   children,
@@ -58,9 +57,8 @@ export function ToolRow({
   code?: boolean
   note?: React.ReactNode
   ms?: number
-  verbOnPhone?: boolean
   open?: boolean
-  /** A `ToolAction` beside the line. */
+  /** A `ToolAction`: the kit draws it on its own line under the row. */
   action?: React.ReactNode
   /** The call's body: a `ToolOutput`, a log. */
   children?: React.ReactNode
@@ -69,7 +67,7 @@ export function ToolRow({
   return (
     <Tool state={state} defaultOpen={open}>
       <ToolHeader>
-        <ToolTitle className={verbOnPhone ? undefined : "max-sm:sr-only"}>{t(...verb)}</ToolTitle>
+        <ToolTitle>{t(...verb)}</ToolTitle>
         {target ? <ToolTarget code={code}>{target}</ToolTarget> : null}
         {note != null || ms != null ? (
           <ToolMeta>{note ?? <Took ms={ms!} />}</ToolMeta>
@@ -134,7 +132,6 @@ export function FailedRunRow({
     <ToolRow
       state="output-error"
       verb={["Ran", "运行了"]}
-      verbOnPhone={false}
       target={command}
       note={summary ? t("1 failed", "1 个失败") : t("Failed", "失败")}
       open={open}
