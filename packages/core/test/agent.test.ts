@@ -106,11 +106,13 @@ const scriptedProvider = vi.hoisted(() => {
     client._streamingResponseInternal = async function* (options: { messages: unknown[] }) {
       state.requests.push(JSON.parse(JSON.stringify(options.messages)) as unknown);
       const text = state.replies?.shift() ?? "(a request the script did not expect)";
+      // MMSP's usage buckets, each a modality split; text only here.
+      const textBucket = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
       const usage = (prompt: number | null, response: number | null) => ({
-        cached_tokens: prompt === null ? null : 0,
-        prompt_tokens: prompt,
+        cached_tokens: prompt === null ? null : textBucket(0),
+        prompt_tokens: prompt === null ? null : textBucket(prompt),
         thoughts_tokens: null,
-        response_tokens: response,
+        response_tokens: response === null ? null : textBucket(response),
       });
       yield {
         role: "assistant",
