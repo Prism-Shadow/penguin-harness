@@ -238,10 +238,8 @@ import {
 } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
 import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
-import { readRestoreWaiting } from "./restore/waiting.js";
-import { startSchedulers } from "./restore/start-parts.js";
-import { RestoreRoutes } from "./restore/routes.js";
-import { RestoredPlugins } from "./restore/plugins.js";
+import { isStartHeld } from "@prismshadow/penguin-library-setting/start-holds";
+import { startSchedulers, StartHoldsService } from "./mechanisms/start-holds.js";
 import {
   Admin,
   Auth,
@@ -298,9 +296,8 @@ export class Startup {
     // path: a pass can fire a missed slot, and a fire can reach the network (a model's
     // credential refresh) before it is queued — the port is announced and local pages are
     // served without waiting on it. Each pass still runs, here, as the platform comes up —
-    // unless a restore holds schedules off (restore/waiting.ts): the old computer may still run
-    // them. Enabling them from the restore report starts both (restore/routes.ts).
-    if (readRestoreWaiting(this.settings)?.schedules !== true) {
+    // unless a start hold holds schedules (mechanisms/start-holds.ts): releasing it starts both.
+    if (!isStartHeld(this.settings, "schedules")) {
       startSchedulers(this.scheduler, this.orgScheduler, this.errors);
     }
     // Startup adoption sweep: fold Trace-only Sessions into the index. Fire-and-forget —
@@ -619,8 +616,6 @@ export class CompanyModule {}
     NpmPluginPackages,
     InstalledPluginRoutes,
     AdminPluginRoutes,
-    RestoreRoutes,
-    RestoredPlugins,
     PluginCliCommandsProvider,
     PluginMarketRoutes,
     SemanticIdModule,
@@ -722,6 +717,7 @@ export class PluginModulesModule {}
     ModelToolsModule,
     ThemesModule,
     AgentApiModule,
+    StartHoldsService,
     Startup,
   ],
 })

@@ -695,11 +695,7 @@ export function defaultsOf(schema: PluginConfiguration): Record<string, unknown>
   return out;
 }
 
-/**
- * A stored document as it may leave the server: every secret masked, everything else as is. The
- * backup takes the same `secret` fields out of a copy of the data root
- * (plugins/backup/src/archive/secret-locations.ts).
- */
+/** A stored document as it may leave the server: every secret masked, everything else as is. */
 export function maskValues(
   schema: PluginConfiguration,
   values: Record<string, unknown>,

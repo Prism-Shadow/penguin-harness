@@ -62,6 +62,8 @@ import type {
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import { isStartHeld } from "@prismshadow/penguin-library-setting/start-holds";
 
 // The display status of a registered task lives in the session library (schedules restack);
 // this re-export keeps the server's own import paths stable.
@@ -183,6 +185,8 @@ export class Scheduler implements Scheduling {
   @Use() private readonly clock!: Clock;
   /** Who a scheduled run acts for: the schedule's creator. Absent where a test wires the scheduler by hand. */
   @Use() private readonly drivers?: SessionDrivers;
+  /** Where a start hold is read (`start-holds`). Absent where a test wires the scheduler by hand. */
+  @Use() private readonly settings?: Settings;
   private now(): number {
     return this.clock.now().getTime();
   }
@@ -240,8 +244,14 @@ export class Scheduler implements Scheduling {
     }
   }
 
-  /** Immediate-effect entry after a route write: reconcile just one Agent (bypassing the mtime gate) and drain its queue. */
+  /**
+   * Immediate-effect entry after a route write: reconcile just one Agent (bypassing the mtime gate)
+   * and drain its queue. Nothing while a start hold holds schedules: the scheduler was not started,
+   * and this entry must not fire what the hold keeps down. Releasing the hold starts the scheduler,
+   * whose first pass reconciles every Agent.
+   */
   async reconcileAgent(projectId: string, agentId: string): Promise<void> {
+    if (this.settings !== undefined && isStartHeld(this.settings, "schedules")) return;
     const project = this.projects.findById(projectId);
     if (!project) return;
     await this.reconcileOneAgent(projectId, agentId, { force: true });

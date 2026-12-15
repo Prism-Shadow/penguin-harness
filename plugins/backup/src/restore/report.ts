@@ -11,7 +11,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { BackupPlugin } from "../backup/format.js";
+import type { BackupPlugin } from "../format/format.js";
 import type { UnrestoredLink } from "./steps/paths.js";
 import type { RestoredConflict } from "./steps/unpack.js";
 

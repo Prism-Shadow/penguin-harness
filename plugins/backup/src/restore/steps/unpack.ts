@@ -20,9 +20,9 @@ import {
   MANIFEST_ENTRY,
   SECRETS_ENTRY,
   type BackupLink,
-} from "../../backup/format.js";
-import { ChecksumTracker, forEachBackupEntry, readBody } from "../../backup/read.js";
-import type { BackupReadProgress } from "../../backup/read.js";
+} from "../../format/format.js";
+import { ChecksumTracker, forEachBackupEntry, readBody } from "../../format/read.js";
+import type { BackupReadProgress } from "../../format/read.js";
 import { RestoreError } from "../error.js";
 import { entrySegments, ignoresCase, NamePlacer } from "../names.js";
 

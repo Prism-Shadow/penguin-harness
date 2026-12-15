@@ -1,11 +1,12 @@
 /**
- * Restoring a data root from a backup (state/data-root-restore/, PRFC-0049), from backup files
+ * Restoring a data root from a backup (src/restore/, PRFC-0049), from backup files
  * built by hand and with a stand-in for web.db's half (the store) — never a real root:
  *
  * - A backup made on Windows under another user name restores here with every path it recorded
  *   under the old data root and the user's home folder given its place on this computer; Traces
- *   are left byte for byte, the database's paths go through the same mapping, and where the
- *   backup came from is recorded for the paths Traces still hold.
+ *   are left byte for byte, the database's paths go through the same mapping, and the moves are
+ *   appended to the data root's relocation record, through which the paths Traces still hold are
+ *   found.
  * - A data root that holds conversations is replaced and kept beside it, whole; an empty one is
  *   simply filled.
  * - A backup a newer build made — a newer format, or a database migration this build does not
@@ -23,15 +24,15 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { sealSecretsWithPassphrase } from "../src/state/backup/index.js";
+import { isRelocated, readRelocations, relocatedPath } from "@prismshadow/penguin-core/data-root";
+import { sealSecretsWithPassphrase } from "../src/format/index.js";
 import {
   previewRestore,
   restoreDataRoot,
   RestoreError,
   type RestoreDatabaseWork,
   type RestoreStore,
-} from "../src/state/data-root-restore/index.js";
-import { readRestoredFrom, restoredPath, wasRestoredFrom } from "../src/index.js";
+} from "../src/restore/index.js";
 import { manifestFor, writeArchive } from "./helpers/backup-archive.js";
 
 let base: string;
@@ -138,9 +139,9 @@ describe("restoring a backup made on another system", () => {
     expect(mapPath("D:\\elsewhere")).toBeNull();
 
     // A path a Trace recorded there is found at its new place.
-    expect((await readRestoredFrom(root)).map((r) => r.from)).toEqual(["win32"]);
-    expect(wasRestoredFrom(root, winRoot)).toBe(true);
-    expect(await restoredPath(root, "C:\\Users\\alice\\code\\site")).toBe(
+    expect(readRelocations(root).map((r) => r.from)).toEqual(["win32"]);
+    expect(isRelocated(root, winRoot)).toBe(true);
+    expect(relocatedPath(root, "C:\\Users\\alice\\code\\site")).toBe(
       path.join(home, "code", "site"),
     );
 
@@ -208,8 +209,8 @@ describe("a restore into the same place", () => {
       home,
       map: { [oldSite]: site },
     });
-    expect(wasRestoredFrom(root, root)).toBe(false);
-    expect(await restoredPath(root, path.join(oldSite, "index.html"))).toBe(
+    expect(isRelocated(root, root)).toBe(false);
+    expect(relocatedPath(root, path.join(oldSite, "index.html"))).toBe(
       path.join(site, "index.html"),
     );
   });

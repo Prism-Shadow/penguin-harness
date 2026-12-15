@@ -145,6 +145,10 @@
       "types": "./dist/setting.d.ts",
       "import": "./dist/setting.js"
     },
+    "./start-holds": {
+      "types": "./dist/start-holds.d.ts",
+      "import": "./dist/start-holds.js"
+    },
     "./start-page": {
       "types": "./dist/start-page.d.ts",
       "import": "./dist/start-page.js"

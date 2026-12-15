@@ -45,13 +45,9 @@
       "types": "./dist/state/model-connection.d.ts",
       "import": "./dist/state/model-connection.js"
     },
-    "./backup": {
-      "types": "./dist/state/backup/index.d.ts",
-      "import": "./dist/state/backup/index.js"
-    },
-    "./restore": {
-      "types": "./dist/state/data-root-restore/index.d.ts",
-      "import": "./dist/state/data-root-restore/index.js"
+    "./data-root": {
+      "types": "./dist/state/data-root.d.ts",
+      "import": "./dist/state/data-root.js"
     },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
@@ -84,7 +80,6 @@
     "detect-libc": "^2.1.2",
     "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
-    "tar": "^8.1.6",
     "yaml": "^2.5.0"
   },
   "devDependencies": {

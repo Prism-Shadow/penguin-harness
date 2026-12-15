@@ -1,34 +1,26 @@
 /**
- * web.db's half of a restore (core's data-root-restore, PRFC-0049): the store the restore hands
- * the staged database to, before the data root is replaced and before any server opens it.
+ * web.db's half of a restore (PRFC-0049): the store the restore hands the staged database to,
+ * before the data root is replaced and before any server opens it.
  *
  * One transaction, over the copy the backup carried, opened without migrating (the next server
  * start migrates an older copy, as it does after an upgrade):
  *
- * - every stored path moves through the restore's map — the registry of path columns the layout
- *   migration rewrites (`@prismshadow/penguin-library-db/recorded-paths`);
+ * - every stored path moves through the restore's map (web-db-paths.ts);
  * - the secrets the backup took out of the database go back, when the person gave the passphrase;
  * - every sign-in session and browser extension pairing is cleared: they belong to the browsers
  *   of the old computer (everyone signs in once more, with the same name and password);
  * - the ssh session a machine row names is forgotten: it was a process of the old computer;
- * - schedules and messaging bots are marked as waiting (`restore:waiting`): the old computer may
- *   still run them, and two copies would run each task twice and fight over one bot account. The
- *   scheduler and the messaging connections stay off while the mark is there; the person enables
- *   them from the restore report, which clears it.
+ * - schedules and messaging bots are held at the next start (the host's start holds,
+ *   `start-holds`): the old computer may still run them, and two copies would run each task twice
+ *   and fight over one bot account. The person releases them from the restore report.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { openExistingDatabase } from "@prismshadow/penguin-library-db";
 import { MIGRATIONS } from "@prismshadow/penguin-library-db/migrations";
-import { rewriteWebDbPathsWith } from "@prismshadow/penguin-library-db/recorded-paths";
-import type {
-  RestoreDatabaseResult,
-  RestoreDatabaseWork,
-  RestoreStore,
-} from "@prismshadow/penguin-core/restore";
-import type { DbSecretRecord } from "@prismshadow/penguin-core/backup";
-import { RESTORE_WAITING_KEY } from "./waiting.js";
-
-export { RESTORE_WAITING_KEY };
+import { START_HOLDS_KEY, startHoldsValue } from "@prismshadow/penguin-library-setting/start-holds";
+import type { DbSecretRecord } from "../format/secrets.js";
+import type { RestoreDatabaseResult, RestoreDatabaseWork, RestoreStore } from "./steps/paths.js";
+import { rewriteWebDbPathsWith } from "./web-db-paths.js";
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -91,8 +83,8 @@ function finish(db: DatabaseSync, work: RestoreDatabaseWork): RestoreDatabaseRes
       "INSERT INTO server_settings (key, value) VALUES (?, ?) " +
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     ).run(
-      RESTORE_WAITING_KEY,
-      JSON.stringify({ since: work.restoredAt, schedules: true, messaging: true }),
+      START_HOLDS_KEY,
+      startHoldsValue({ since: work.restoredAt, parts: ["schedules", "messaging"] }),
     );
   }
   return { machines };

@@ -8,6 +8,7 @@
  *   penguin backup [--out <folder or file>] [--secrets] [--passphrase-file <file>]
  *                  [--include-workspace <path>]… [--include-logs] [--root <data root>]
  *   penguin backup verify <file>
+ *   penguin backup restore <file> …   (restore.ts)
  *
  * The passphrase of `--secrets` comes from `--passphrase-file`, PENGUIN_BACKUP_PASSPHRASE, or a
  * prompt that does not echo (asked twice); never from an argument, which other users of the
@@ -18,8 +19,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
-import { VERSION } from "@prismshadow/penguin-core";
-import { BackupFormatError, verifyBackup } from "@prismshadow/penguin-core/backup";
+import { APP_VERSION } from "../app-version.js";
+import { BackupFormatError, verifyBackup } from "../format/index.js";
 import { promptPassword } from "@prismshadow/penguin-library-auth/cli";
 import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
@@ -34,6 +35,7 @@ import {
   type BackupProgress,
 } from "../archive/index.js";
 import { formatSize } from "./format-size.js";
+import { registerRestoreCommand } from "./restore.js";
 import type { BackupMessages } from "./backup.messages.js";
 
 interface BackupOpts {
@@ -156,7 +158,7 @@ async function runBackup(opts: BackupOpts, t: BackupMessages): Promise<void> {
       includeWorkspaces: include,
       includeLogs: opts.includeLogs === true,
       pluginSecretFields,
-      appVersion: VERSION,
+      appVersion: APP_VERSION,
       installId: readInstallId(root),
       signal: controller.signal,
       onProgress,
@@ -197,7 +199,10 @@ function report(err: unknown, t: BackupMessages): void {
   process.exitCode = 1;
 }
 
-/** Fills in `penguin backup` and `penguin backup verify`, on the node the host located. */
+/**
+ * Fills in `penguin backup`, `penguin backup verify` and `penguin backup restore` (restore.ts), on
+ * the node the host located.
+ */
 export function registerBackupCommand(backup: Command, t: BackupMessages): void {
   backup
     .description(t.backup.desc)
@@ -230,4 +235,5 @@ export function registerBackupCommand(backup: Command, t: BackupMessages): void 
         report(err, t);
       }
     });
+  registerRestoreCommand(backup.command("restore").description(t.backupRestore.desc), t);
 }

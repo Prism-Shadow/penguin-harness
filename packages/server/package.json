@@ -42,10 +42,6 @@
       "types": "./dist/reset-admin-password.d.ts",
       "import": "./dist/reset-admin-password.js"
     },
-    "./restore": {
-      "types": "./dist/restore.d.ts",
-      "import": "./dist/restore.js"
-    },
     "./hmr/manifest": {
       "types": "./dist/hmr/manifest.d.ts",
       "import": "./dist/hmr/manifest.js"

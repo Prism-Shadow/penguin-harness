@@ -1,9 +1,9 @@
 /**
- * `penguin restore <file>` — restores a backup of a whole data root (PRFC-0049), replacing the data
- * root of this computer; what was there is moved aside, whole, and kept.
+ * `penguin backup restore <file>` — restores a backup of a whole data root (PRFC-0049), replacing
+ * the data root of this computer; what was there is moved aside, whole, and kept.
  *
- *   penguin restore <file> [--root <data root>] [--map <old>=<new>]…
- *                   [--passphrase-file <file> | --no-secrets] [--dry-run] [--yes]
+ *   penguin backup restore <file> [--root <data root>] [--map <old>=<new>]…
+ *                          [--passphrase-file <file> | --no-secrets] [--dry-run] [--yes]
  *
  * It reads the backup's summary first and prints it with the path mapping: each Workspace outside
  * the data root that the backup names, and where it goes here (suggested by home folder, changed
@@ -13,31 +13,29 @@
  * a command-line argument, which other users of the computer could read. `--no-secrets` restores
  * without them.
  *
- * Refused while a server runs on the data root: quit PenguinHarness or stop the server first.
- * The restore itself is `@prismshadow/penguin-server/restore` (core's data-root-restore and
- * web.db's half). Docs: /docs/cli § "penguin restore".
+ * Refused while a server runs on the data root: quit PenguinHarness or stop the server first. It
+ * needs no server and no plugin loader, so it works on a fresh data root and when the backup
+ * module is turned off: the CLI compiles this command in. The restore itself is ../restore/ with
+ * web.db's half (web-db-store.ts). Docs: /docs/cli § "penguin backup restore".
  */
 import fs from "node:fs";
+import { createInterface } from "node:readline";
+import type { Command } from "commander";
+import { PromptInputEndedError, promptPassword } from "@prismshadow/penguin-library-auth/cli";
+import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
+import { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
+import { APP_VERSION } from "../app-version.js";
 import {
-  previewBackupRestore,
-  restoreBackup,
+  previewRestore,
+  restoreDataRoot,
   RestoreError,
   type RestorePlan,
   type RestoreProgress,
   type RestoreReport,
-} from "@prismshadow/penguin-server/restore";
-import {
-  PromptInputEndedError,
-  promptPassword,
-  resolveRootOption,
-  terminalInput,
-} from "@prismshadow/penguin-server/cli";
-import { createInterface } from "node:readline";
-import { VERSION } from "@prismshadow/penguin-core";
-import type { Command } from "commander";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
-import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
-import type { CliMessages } from "../messages/index.js";
+} from "../restore/index.js";
+import { webDbRestoreStore } from "../restore/web-db-store.js";
+import type { BackupMessages } from "./backup.messages.js";
+import { formatSize } from "./format-size.js";
 
 interface RestoreOpts {
   root?: string;
@@ -48,24 +46,12 @@ interface RestoreOpts {
   yes?: boolean;
 }
 
-/** The size of a file, as a person reads it. */
-function formatSize(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let n = bytes;
-  let u = 0;
-  while (n >= 1024 && u < units.length - 1) {
-    n /= 1024;
-    u += 1;
-  }
-  return `${u === 0 ? n : n.toFixed(1)} ${units[u]}`;
-}
-
 /** `--map` values as old path → new path (null: left out). */
-function parseMap(values: readonly string[], t: CliMessages): Record<string, string | null> {
+function parseMap(values: readonly string[], t: BackupMessages): Record<string, string | null> {
   const map: Record<string, string | null> = {};
   for (const value of values) {
     const at = value.indexOf("=");
-    if (at <= 0) throw new RestoreUsageError(t.restore.badMap(value));
+    if (at <= 0) throw new RestoreUsageError(t.backupRestore.badMap(value));
     const to = value.slice(at + 1).trim();
     map[value.slice(0, at)] = to === "" ? null : to;
   }
@@ -91,10 +77,10 @@ function confirmYes(prompt: string): Promise<boolean> {
   });
 }
 
-function printPlan(plan: RestorePlan, root: string, size: number, t: CliMessages): void {
+function printPlan(plan: RestorePlan, root: string, size: number, t: BackupMessages): void {
   const m = plan.manifest;
   const out: string[] = [
-    t.restore.summary({
+    t.backupRestore.summary({
       createdAt: new Date(m.createdAt).toLocaleString(),
       os: m.source.os,
       version: m.app.version,
@@ -105,44 +91,49 @@ function printPlan(plan: RestorePlan, root: string, size: number, t: CliMessages
       secrets: m.contents.secrets === "encrypted",
     }),
   ];
-  if (plan.versionDiffers) out.push(t.restore.versionDiffers(m.app.version, VERSION));
+  if (plan.versionDiffers) out.push(t.backupRestore.versionDiffers(m.app.version, APP_VERSION));
   if (plan.workspaces.length > 0) {
-    out.push(t.restore.workspacesHead);
+    out.push(t.backupRestore.workspacesHead);
     for (const w of plan.workspaces)
-      out.push(t.restore.workspaceLine(w.from, w.suggested, w.packed));
+      out.push(t.backupRestore.workspaceLine(w.from, w.suggested, w.packed));
   }
-  if (plan.existing === "in_use") out.push(t.restore.replaceInUse(root, plan.aside ?? ""));
-  else if (plan.existing === "fresh") out.push(t.restore.replaceFresh(root, plan.aside ?? ""));
-  else out.push(t.restore.intoEmpty(root));
+  if (plan.existing === "in_use") out.push(t.backupRestore.replaceInUse(root, plan.aside ?? ""));
+  else if (plan.existing === "fresh")
+    out.push(t.backupRestore.replaceFresh(root, plan.aside ?? ""));
+  else out.push(t.backupRestore.intoEmpty(root));
   process.stdout.write(`${out.join("\n")}\n`);
 }
 
-function printReport(report: RestoreReport, root: string, t: CliMessages): void {
-  const out = [t.restore.done(root)];
+function printReport(report: RestoreReport, root: string, t: BackupMessages): void {
+  const out = [t.backupRestore.done(root)];
   out.push(
-    t.restore.restoredCounts(report.counts.projects, report.counts.agents, report.counts.sessions),
+    t.backupRestore.restoredCounts(
+      report.counts.projects,
+      report.counts.agents,
+      report.counts.sessions,
+    ),
   );
-  if (report.aside !== null) out.push(t.restore.keptAside(report.aside));
+  if (report.aside !== null) out.push(t.backupRestore.keptAside(report.aside));
   const todo: string[] = [];
   if (report.secrets === "skipped" && report.missingSecrets.length > 0) {
-    todo.push(t.restore.secretsSkipped(report.missingSecrets));
+    todo.push(t.backupRestore.secretsSkipped(report.missingSecrets));
   }
-  if (report.machines.length > 0) todo.push(t.restore.machines(report.machines));
+  if (report.machines.length > 0) todo.push(t.backupRestore.machines(report.machines));
   const missing = report.workspaces.filter((w) => !w.found).map((w) => w.from);
-  if (missing.length > 0) todo.push(t.restore.workspacesMissing(missing));
+  if (missing.length > 0) todo.push(t.backupRestore.workspacesMissing(missing));
   for (const e of report.external)
-    if (e.keptInside) todo.push(t.restore.externalKept(e.from, e.to));
+    if (e.keptInside) todo.push(t.backupRestore.externalKept(e.from, e.to));
   if (report.conflicts.length > 0) {
-    todo.push(t.restore.conflicts(report.conflicts.length, "restored-conflicts"));
+    todo.push(t.backupRestore.conflicts(report.conflicts.length, "restored-conflicts"));
   }
-  if (report.links.length > 0) todo.push(t.restore.links(report.links.length));
-  if (report.plugins.reinstall) todo.push(t.restore.pluginsReinstall);
+  if (report.links.length > 0) todo.push(t.backupRestore.links(report.links.length));
+  if (report.plugins.reinstall) todo.push(t.backupRestore.pluginsReinstall);
   if (report.runningSessions.length > 0) {
-    todo.push(t.restore.runningSessions(report.runningSessions.length));
+    todo.push(t.backupRestore.runningSessions(report.runningSessions.length));
   }
-  if (report.paused) todo.push(t.restore.paused);
-  todo.push(t.restore.signInAgain);
-  out.push(t.restore.todoHead, ...todo);
+  if (report.paused) todo.push(t.backupRestore.paused);
+  todo.push(t.backupRestore.signInAgain);
+  out.push(t.backupRestore.todoHead, ...todo);
   process.stdout.write(`${out.join("\n")}\n`);
 }
 
@@ -155,25 +146,26 @@ function givenPassphrase(opts: RestoreOpts): string | undefined {
   return env !== undefined && env !== "" ? env : undefined;
 }
 
-async function run(file: string, opts: RestoreOpts, t: CliMessages): Promise<void> {
+async function run(file: string, opts: RestoreOpts, t: BackupMessages): Promise<void> {
   const root = resolveRootOption(opts.root);
   const map = parseMap(opts.map, t);
-  const plan = await previewBackupRestore({ archive: file, root });
+  const store = webDbRestoreStore();
+  const plan = await previewRestore({ archive: file, root, store, appVersion: APP_VERSION });
   // The mapping printed is the one the restore applies: the suggestion unless --map says otherwise.
   plan.workspaces = plan.workspaces.map((w) =>
     w.from in map ? { ...w, suggested: map[w.from] ?? null } : w,
   );
   printPlan(plan, root, fs.statSync(file).size, t);
   if (opts.dryRun === true) {
-    process.stdout.write(`${t.restore.dryRunDone}\n`);
+    process.stdout.write(`${t.backupRestore.dryRunDone}\n`);
     return;
   }
   if (plan.existing === "in_use" && opts.yes !== true) {
     if (process.stdin.isTTY !== true) {
-      throw new RestoreUsageError(t.restore.needsYes);
+      throw new RestoreUsageError(t.backupRestore.needsYes);
     }
-    if (!(await confirmYes(t.restore.confirm))) {
-      process.stdout.write(`${t.restore.cancelled}\n`);
+    if (!(await confirmYes(t.backupRestore.confirm))) {
+      process.stdout.write(`${t.backupRestore.cancelled}\n`);
       return;
     }
   }
@@ -186,7 +178,7 @@ async function run(file: string, opts: RestoreOpts, t: CliMessages): Promise<voi
       p.bytesRead !== undefined && p.totalBytes !== undefined && p.totalBytes > 0
         ? Math.floor((p.bytesRead / p.totalBytes) * 100)
         : null;
-    const line = t.restore.progress(t.restore.steps[p.step], percent);
+    const line = t.backupRestore.progress(t.backupRestore.steps[p.step], percent);
     if (line === lastLine) return;
     lastLine = line;
     if (process.stderr.isTTY) process.stderr.write(`\r\x1b[2K${line}`);
@@ -195,11 +187,11 @@ async function run(file: string, opts: RestoreOpts, t: CliMessages): Promise<voi
     if (interactive && passphrase === undefined) {
       const input = terminalInput();
       try {
-        passphrase = await promptPassword(t.restore.passphrasePrompt, input.stream);
+        passphrase = await promptPassword(t.backupRestore.passphrasePrompt, input.stream);
       } catch (err) {
         if (err instanceof PromptInputEndedError) {
           process.stderr.write("\n");
-          throw new RestoreUsageError(t.restore.passphraseNeeded);
+          throw new RestoreUsageError(t.backupRestore.passphraseNeeded);
         }
         throw err;
       } finally {
@@ -207,9 +199,11 @@ async function run(file: string, opts: RestoreOpts, t: CliMessages): Promise<voi
       }
     }
     try {
-      const report = await restoreBackup({
+      const report = await restoreDataRoot({
         archive: file,
         root,
+        store,
+        appVersion: APP_VERSION,
         map,
         ...(passphrase !== undefined ? { passphrase } : {}),
         skipSecrets: hasSecrets && !opts.secrets,
@@ -226,7 +220,7 @@ async function run(file: string, opts: RestoreOpts, t: CliMessages): Promise<voi
         err instanceof RestoreError &&
         err.code === "wrong_passphrase"
       ) {
-        process.stderr.write(`${t.restore.wrongPassphraseRetry}\n`);
+        process.stderr.write(`${t.backupRestore.wrongPassphraseRetry}\n`);
         passphrase = undefined;
         continue;
       }
@@ -235,16 +229,16 @@ async function run(file: string, opts: RestoreOpts, t: CliMessages): Promise<voi
   }
 }
 
-/** Fills in `penguin restore`, on the node the host located by its key. */
-export function registerRestoreCommand(restore: Command, t: CliMessages): void {
+/** Fills in `penguin backup restore`, on the node `penguin backup` makes for it. */
+export function registerRestoreCommand(restore: Command, t: BackupMessages): void {
   restore
-    .argument("<file>", t.restore.file)
-    .option("--root <dir>", t.common.root)
-    .option("--map <old=new>", t.restore.map, (v: string, all: string[]) => [...all, v], [])
-    .option("--passphrase-file <file>", t.restore.passphraseFile)
-    .option("--no-secrets", t.restore.noSecrets)
-    .option("--dry-run", t.restore.dryRun)
-    .option("--yes", t.restore.yes)
+    .argument("<file>", t.backupRestore.file)
+    .option("--root <dir>", t.backupRestore.root)
+    .option("--map <old=new>", t.backupRestore.map, (v: string, all: string[]) => [...all, v], [])
+    .option("--passphrase-file <file>", t.backupRestore.passphraseFile)
+    .option("--no-secrets", t.backupRestore.noSecrets)
+    .option("--dry-run", t.backupRestore.dryRun)
+    .option("--yes", t.backupRestore.yes)
     .action(async (file: string, opts: RestoreOpts) => {
       try {
         await run(file, opts, t);
@@ -256,37 +250,8 @@ export function registerRestoreCommand(restore: Command, t: CliMessages): void {
               ? "usage"
               : "restore_failed";
         const message = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`${t.restore.error(code, message)}\n`);
+        process.stderr.write(`${t.backupRestore.error(code, message)}\n`);
         process.exitCode = 1;
       }
     });
-}
-
-/** The node the host located for a key, typed with this package's commander. */
-const node = (command: CliCommandProgram): Command => command as Command;
-
-/** `penguin restore`. */
-@Component({
-  contributes: {
-    "CliCommandsModule.commands": [
-      {
-        id: "cli.restore",
-        key: "restore",
-        summary: {
-          en: "Restore a backup of a whole data root, replacing this one (the server must be stopped; what is here now is kept aside)",
-          zh: "从整个数据根目录的备份恢复，替换本机的数据（须先停止服务；现有数据挪到旁边保留）",
-        },
-      },
-    ],
-  },
-})
-export class RestoreCommand {
-  @Bind("cli.restore") command!: CliCommandCode<CliMessages>;
-  setup() {
-    this.command = {
-      register: (command, ctx) => {
-        registerRestoreCommand(node(command), ctx.messages);
-      },
-    };
-  }
 }

@@ -9,8 +9,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
-import { openSecrets, BackupSecretsError } from "../../backup/secrets.js";
-import type { DbSecretRecord, SecretRecord } from "../../backup/secrets.js";
+import { openSecrets, BackupSecretsError } from "../../format/secrets.js";
+import type { DbSecretRecord, SecretRecord } from "../../format/secrets.js";
 import { RestoreError } from "../error.js";
 import { entrySegments } from "../names.js";
 

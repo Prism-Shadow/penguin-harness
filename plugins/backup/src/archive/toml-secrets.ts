@@ -5,7 +5,7 @@
  * parsed document (the restore sets each value back at its key the same way).
  */
 import { parse, stringify } from "smol-toml";
-import type { SecretRecord } from "@prismshadow/penguin-core/backup";
+import type { SecretRecord } from "../format/index.js";
 import { PROJECT_CONFIG_SECRET_KEY } from "./secret-locations.js";
 
 type TomlRecord = Extract<SecretRecord, { kind: "toml" }>;

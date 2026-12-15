@@ -1,6 +1,6 @@
 /**
- * `penguin backup` then `penguin restore` through the CLI as a person runs them, on data roots
- * built on disk (never a real one):
+ * `penguin backup` then `penguin backup restore` as a person runs them, on data roots built on
+ * disk (never a real one), through the commands the CLI module registers:
  *
  * - `--dry-run` prints the summary and where the backup would go, and writes nothing.
  * - A data root that holds conversations is replaced only with `--yes` when there is no terminal
@@ -16,7 +16,21 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cli } from "../src/index.js";
+import { Command } from "commander";
+import { registerBackupCommand } from "../src/cli/backup.js";
+import { backupEn, type BackupMessages } from "../src/cli/backup.messages.js";
+import { restoreEn } from "../src/cli/restore.messages.js";
+
+/** A stand-in for the CLI host's bundle: only what the backup commands read of it. */
+const messages: BackupMessages = {
+  language: "en",
+  common: { json: "json", server: "server" },
+  client: new Proxy({} as BackupMessages["client"], {
+    get: (_target, key) => () => `client: ${String(key)}`,
+  }),
+  ...backupEn,
+  ...restoreEn,
+};
 
 let base: string;
 let source: string;
@@ -25,7 +39,6 @@ let backups: string;
 let stdout: string[];
 let stderr: string[];
 let spies: Array<{ mockRestore(): void }>;
-let priorLang: string | undefined;
 let priorTTY: boolean | undefined;
 
 function seed(root: string, trace: string): void {
@@ -53,32 +66,29 @@ beforeEach(() => {
       return true;
     }),
   ];
-  priorLang = process.env.PENGUIN_LANG;
-  process.env.PENGUIN_LANG = "en";
   priorTTY = process.stdin.isTTY;
   Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
 });
 
 afterEach(() => {
   for (const spy of spies) spy.mockRestore();
-  if (priorLang === undefined) delete process.env.PENGUIN_LANG;
-  else process.env.PENGUIN_LANG = priorLang;
   Object.defineProperty(process.stdin, "isTTY", { value: priorTTY, configurable: true });
   process.exitCode = undefined;
   fs.rmSync(base, { recursive: true, force: true });
 });
 
-/** `penguin <argv>`: the exit code, and what it printed. */
+/**
+ * `penguin <argv>` over the backup commands, on a program set up as the CLI host sets up its own
+ * (options positional, so `restore`'s `--root` is its own): the exit code, and what it printed.
+ */
 async function run(argv: string[]): Promise<{ code: number; out: string; err: string }> {
   stdout.length = 0;
   stderr.length = 0;
   process.exitCode = undefined;
-  const code = await cli(argv);
-  return {
-    code: code !== 0 ? code : Number(process.exitCode ?? 0),
-    out: stdout.join(""),
-    err: stderr.join(""),
-  };
+  const program = new Command().exitOverride().enablePositionalOptions();
+  registerBackupCommand(program.command("backup"), messages);
+  await program.parseAsync(["node", "penguin", ...argv]);
+  return { code: Number(process.exitCode ?? 0), out: stdout.join(""), err: stderr.join("") };
 }
 
 async function makeBackup(): Promise<string> {
@@ -88,10 +98,10 @@ async function makeBackup(): Promise<string> {
   return path.join(backups, file!);
 }
 
-describe("penguin restore", () => {
+describe("penguin backup restore", () => {
   it("--dry-run prints the plan and writes nothing", async () => {
     const file = await makeBackup();
-    const dry = await run(["restore", file, "--root", target, "--dry-run"]);
+    const dry = await run(["backup", "restore", file, "--root", target, "--dry-run"]);
     expect(dry.code).toBe(0);
     expect(dry.out).toContain(`The backup will be restored into ${target}.`);
     expect(dry.out).toContain("Dry run: nothing was written.");
@@ -101,7 +111,7 @@ describe("penguin restore", () => {
   it("asks for --yes before replacing conversations when there is no terminal, changing nothing", async () => {
     const file = await makeBackup();
     seed(target, "mine.jsonl");
-    const refused = await run(["restore", file, "--root", target]);
+    const refused = await run(["backup", "restore", file, "--root", target]);
     expect(refused.code).toBe(1);
     expect(refused.err).toMatch(/^error: usage: /);
     expect(
@@ -112,7 +122,7 @@ describe("penguin restore", () => {
   it("with --yes puts the backup in place and keeps the old data root beside it", async () => {
     const file = await makeBackup();
     seed(target, "mine.jsonl");
-    const done = await run(["restore", file, "--root", target, "--yes"]);
+    const done = await run(["backup", "restore", file, "--root", target, "--yes"]);
     expect(done.err).toBe("");
     expect(done.code).toBe(0);
     expect(done.out).toContain(`Restored into ${target}.`);
@@ -134,7 +144,7 @@ describe("penguin restore", () => {
     );
     fs.writeFileSync(path.join(target, "server.lock"), JSON.stringify({ pid: process.pid, port }));
     try {
-      const refused = await run(["restore", file, "--root", target, "--yes"]);
+      const refused = await run(["backup", "restore", file, "--root", target, "--yes"]);
       expect(refused.code).toBe(1);
       expect(refused.err).toMatch(/^error: server_holds_root: /);
     } finally {
@@ -161,7 +171,7 @@ describe("penguin restore", () => {
     const realStdin = Object.getOwnPropertyDescriptor(process, "stdin")!;
     Object.defineProperty(process, "stdin", { value: empty, configurable: true });
     try {
-      const refused = await run(["restore", file, "--root", target, "--yes"]);
+      const refused = await run(["backup", "restore", file, "--root", target, "--yes"]);
       expect(refused.code).toBe(1);
       expect(refused.err).toMatch(/^error: usage: .*--passphrase-file/m);
       expect(fs.existsSync(target)).toBe(false);

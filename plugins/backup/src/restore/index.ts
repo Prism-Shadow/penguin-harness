@@ -1,10 +1,10 @@
 /**
  * Restoring a data root from a backup (PRFC-0049): the whole data root is REPLACED by the one in
  * the backup, and what was there is moved aside, whole, beside it (`<root>.before-restore-<time>`)
- * — never merged, never deleted. A platform step, not a plugin's: it runs before any server,
- * route, runtime or plugin loader, while no server holds the data root, and works when every
- * plugin is broken. The CLI's `penguin restore` and the desktop app run it through the server's
- * zero-side-effect `@prismshadow/penguin-server/restore`, which supplies web.db's half (the store).
+ * — never merged, never deleted. It runs while no server holds the data root, before any server,
+ * route, runtime or plugin loader opens it: the plugin's CLI half (`penguin backup restore`, which
+ * the CLI compiles in) runs it offline, with web.db's half as the store (web-db-store.ts). It
+ * reaches core only through `@prismshadow/penguin-core/data-root`.
  *
  * One module per step:
  *
@@ -16,8 +16,9 @@
  *   report.ts            12    `restore-report.json`
  *   steps/replace.ts     9     the data root moved aside, the staged one moved in: two renames
  *
- * Steps 10 and 11 are the server's next start: its database and layout migrations bring an older
- * backup up to date, and it reinstalls the plugins when the system or architecture changed.
+ * Steps 10 and 11 happen at the server's next start: its database and layout migrations bring an
+ * older backup up to date, and the plugins are reinstalled when the system or architecture
+ * changed.
  *
  * The journal (journal.ts) lets a restore of the same backup that was cut short go on where it
  * stopped. Until the replacing step nothing of the data root is touched, so every refusal and
@@ -25,11 +26,11 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { BackupManifest } from "../backup/format.js";
-import { readBackupManifest, type BackupReadProgress } from "../backup/read.js";
-import { BackupFormatError } from "../backup/format.js";
-import type { DbSecretRecord } from "../backup/secrets.js";
-import type { FlavoredMove } from "../root-paths/path-flavor.js";
+import type { FlavoredMove } from "@prismshadow/penguin-core/data-root";
+import type { BackupManifest } from "../format/format.js";
+import { readBackupManifest, type BackupReadProgress } from "../format/read.js";
+import { BackupFormatError } from "../format/format.js";
+import type { DbSecretRecord } from "../format/secrets.js";
 import { RestoreError } from "./error.js";
 import {
   readRestoreJournal,
@@ -65,13 +66,6 @@ export type {
   UnrestoredLink,
 } from "./steps/paths.js";
 export type { RestoredConflict } from "./steps/unpack.js";
-export {
-  RESTORED_FROM_FILE,
-  readRestoredFrom,
-  restoredPath,
-  wasRestoredFrom,
-  type RestoredFrom,
-} from "./restored-from.js";
 export { stagingDir } from "./journal.js";
 
 /** A restore's progress: which step, and for the unpacking how far through the file. */
@@ -122,7 +116,7 @@ async function manifestOf(archive: string): Promise<BackupManifest> {
 
 /**
  * What a restore of `archive` into `root` would do, without writing anything: the summary the
- * person confirms (`penguin restore --dry-run`, the desktop app's restore dialog). Refuses as the
+ * person confirms (`penguin backup restore --dry-run`). Refuses as the
  * restore itself would — a live server, a backup this build cannot read.
  */
 export async function previewRestore(

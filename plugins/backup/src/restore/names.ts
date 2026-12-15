@@ -10,7 +10,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { BackupFormatError } from "../backup/format.js";
+import { BackupFormatError } from "../format/format.js";
 
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 const WINDOWS_FORBIDDEN = /[<>:"|?*\\]/;

@@ -1,8 +1,7 @@
 /**
- * The absolute paths web.db stores, rewritten when the layout migration moves a folder of the
- * data root (core's state/layout-migration/, PRFC-0034): by prefix only, so a path under the old
- * folder gets the same place under the new one and a user's path outside the data root is left
- * exactly as it was. All of it in one transaction:
+ * The absolute paths web.db stores, rewritten through a restore's path map (PRFC-0049): a path
+ * under a moved place gets the same place under the new one, in the target system's spelling,
+ * and a path under no move is left exactly as it was. Inside the store's transaction:
  *
  *   sessions.workspace         a Session's Workspace (temporary ones live inside the Project)
  *   sessions.sandbox           the Session's sandbox snapshot: its `maskPaths`
@@ -13,19 +12,15 @@
  *   server_settings            the sandbox settings (`plugin-config:sandbox`): their `maskPaths`
  *   user_drafts.value_json     a draft's `workspace`
  *
- * A table or column an older schema lacks is skipped: the platform may run this over a web.db
- * its runtime opened before the table existed.
+ * A table or column an older schema lacks is skipped: a backup may carry a web.db older than this
+ * build, which the next server start migrates.
  *
- * This is web.db's half of the registry of recorded absolute paths (core's `state/root-paths/`
- * holds the files' half), here beside the schema so every reader shares it: the layout migration
- * (packages/server's `layout/`), the restore from a backup (PRFC-0049, packages/server's
- * `restore/`), which rewrites the same columns from another computer's spelling through
- * {@link rewriteWebDbPathsWith}, and the backup plugin, which lists the Workspaces they name. A
- * new column that records an absolute path is added here once. It is not removed with the layout
- * migration at 1.0.
+ * The same table lives in the server's layout migration (packages/server `layout/web-db-paths.ts`)
+ * until that migration is removed at 1.0: a new web.db column that records an absolute path is
+ * added to both. The writer reads the Workspaces it names from here too
+ * ({@link recordedWebDbWorkspaces}).
  */
 import type { DatabaseSync } from "node:sqlite";
-import { movedPath, type PathMove } from "@prismshadow/penguin-core";
 
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
@@ -100,10 +95,7 @@ function movedWorkspace(map: MapPath) {
   };
 }
 
-/**
- * Rewrites every path web.db stores through `map`, inside the caller's transaction: the restore
- * runs it with the rest of its database work.
- */
+/** Rewrites every path web.db stores through `map`, inside the caller's transaction. */
 export function rewriteWebDbPathsWith(db: DatabaseSync, map: MapPath): void {
   rewriteColumn(db, "sessions", "workspace", map);
   rewriteColumn(db, "agent_api", "workspace", map);
@@ -151,17 +143,4 @@ export function recordedWebDbWorkspaces(db: DatabaseSync): string[] {
     }
   }
   return [...seen];
-}
-
-/** Rewrites every path web.db stores under a move's `from`, in one transaction. */
-export function rewriteWebDbPaths(db: DatabaseSync, moves: readonly PathMove[]): void {
-  if (moves.length === 0) return;
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    rewriteWebDbPathsWith(db, (p) => movedPath(p, moves));
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
 }
