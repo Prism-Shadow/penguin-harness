@@ -87,7 +87,7 @@ import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost, pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import {
-  REQUIRED_PLATFORM_PLUGINS,
+  FULL_HOST_PLATFORM_PLUGINS,
   applyModuleReplacements,
   loadPlatformPlugins,
 } from "../plugin/platform-plugins.js";
@@ -516,7 +516,7 @@ async function createInner(
   const platformPlugins =
     caps === null
       ? null
-      : await loadPlatformPlugins(ctx.resources, REQUIRED_PLATFORM_PLUGINS, caps.hmr.assetsDir());
+      : await loadPlatformPlugins(ctx.resources, FULL_HOST_PLATFORM_PLUGINS, caps.hmr.assetsDir());
 
   // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
   // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed

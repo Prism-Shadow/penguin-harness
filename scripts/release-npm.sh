@@ -34,19 +34,42 @@ case "$cmd" in
         echo "warning: $MSG (continuing: not a tag push)" >&2
       fi
     fi
-    grep -q 'export const VERSION = "' packages/core/src/index.ts
-    sed -i "s/export const VERSION = \"[^\"]*\"/export const VERSION = \"$V\"/" packages/core/src/index.ts
+    CORE_VERSION_FILE=""
+    for candidate in packages/core/src/internal/version.ts packages/core/src/index.ts; do
+      if [ -f "$candidate" ] && grep -q 'export const VERSION = "' "$candidate"; then
+        if [ -n "$CORE_VERSION_FILE" ]; then
+          echo "Core VERSION constant defined in multiple files." >&2
+          exit 1
+        fi
+        CORE_VERSION_FILE="$candidate"
+      fi
+    done
+    if [ -z "$CORE_VERSION_FILE" ]; then
+      echo "Core VERSION constant not found." >&2
+      exit 1
+    fi
+    for candidate in packages/core/src/internal/version.ts packages/core/src/index.ts; do
+      if [ "$candidate" != "$CORE_VERSION_FILE" ] && [ -f "$candidate" ] && (
+        grep -q 'export const BUILD_DATE: string | null = ' "$candidate" ||
+        grep -q 'export const BUILD_COMMIT: string | null = ' "$candidate"
+      ); then
+        echo "Core build metadata constants are split across files." >&2
+        exit 1
+      fi
+    done
+    grep -q 'export const VERSION = "' "$CORE_VERSION_FILE"
+    sed -i "s/export const VERSION = \"[^\"]*\"/export const VERSION = \"$V\"/" "$CORE_VERSION_FILE"
     D="$(date -u +%Y-%m-%d)"
     # BRE: the unescaped | in these patterns is literal (grep/sed default to POSIX BRE, where | is not alternation).
-    grep -q 'export const BUILD_DATE: string | null = ' packages/core/src/index.ts
-    sed -i "s/export const BUILD_DATE: string | null = [^;]*/export const BUILD_DATE: string | null = \"$D\"/" packages/core/src/index.ts
+    grep -q 'export const BUILD_DATE: string | null = ' "$CORE_VERSION_FILE"
+    sed -i "s/export const BUILD_DATE: string | null = [^;]*/export const BUILD_DATE: string | null = \"$D\"/" "$CORE_VERSION_FILE"
     # The commit is what separates two builds of the same version, which BUILD_DATE cannot.
     # GITHUB_SHA is the checked-out sha and needs no git; outside Actions there is none to stamp.
     if [ -z "${GITHUB_SHA:-}" ]; then
       echo "GITHUB_SHA is unset; leaving the commit unstamped."
     else
-      sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"/" packages/core/src/index.ts
-      grep -Fq "export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"" packages/core/src/index.ts
+      sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"/" "$CORE_VERSION_FILE"
+      grep -Fq "export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"" "$CORE_VERSION_FILE"
     fi
     # The plugins that carry their own version (scripts/lib/own-version-plugins.mjs) keep the one
     # their package.json was committed with; every other plugin takes the tag's.

@@ -101,7 +101,6 @@ import { installRoutes } from "@prismshadow/penguin-library-setting/install-rout
 import { ChannelHub } from "@prismshadow/penguin-library-http/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
-  createCoreSessionLoader,
   SessionLoader,
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";

@@ -14,7 +14,7 @@ import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { agentVaultPath } from "./paths.js";
-import { assertValidId } from "./agent-state.js";
+import { assertValidId } from "./ids.js";
 
 /** Vault key-name constraint: matches shell environment variable names (starts with a letter or underscore, followed by letters/digits/underscores only). */
 const VAULT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;

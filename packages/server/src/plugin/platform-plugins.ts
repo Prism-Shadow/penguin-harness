@@ -39,6 +39,9 @@ import { serverPackageDir } from "./library-host.js";
 /** Settings plugin package providing `SettingsModule` (`ServerSettingsRepo` + `UiPrefsRepo`). */
 export const SETTING_PLATFORM_PLUGIN = "@prismshadow/penguin-plugin-setting";
 
+/** L2 SDK Agent acquisition plugin package providing `SdkAgentModule` (`SdkAgentAcquisition`). */
+export const SDK_AGENT_PLATFORM_PLUGIN = "@prismshadow/penguin-plugin-sdk-agent";
+
 /** Subdirectory under a published server's `dist/` holding required platform plugin packages. */
 export const PLATFORM_PLUGIN_PAYLOAD_DIR = "platform-plugins";
 
@@ -46,10 +49,18 @@ export const PLATFORM_PLUGIN_PAYLOAD_DIR = "platform-plugins";
 export const PLATFORM_PLUGIN_PAYLOAD_MANIFEST = "manifest.json";
 
 /**
- * Required platform code plugins selected by both standalone L1 and full host compositions.
- * Additional domain packages join this list using the same `library/<domain>/plugin/` mechanism.
+ * Required platform code plugins selected by standalone L1.
+ * Standalone L1 stays independent of L2 SDK Agent acquisition.
  */
 export const REQUIRED_PLATFORM_PLUGINS: readonly string[] = [SETTING_PLATFORM_PLUGIN];
+
+/**
+ * Required platform code plugins selected by the full host composition in one boot graph.
+ */
+export const FULL_HOST_PLATFORM_PLUGINS: readonly string[] = [
+  SETTING_PLATFORM_PLUGIN,
+  SDK_AGENT_PLATFORM_PLUGIN,
+];
 
 /** Resource id caching previously loaded platform plugin entries for unchanged-file reuse across swaps. */
 export const PLATFORM_PLUGINS_RESOURCE_ID = "penguin.platform-plugins";

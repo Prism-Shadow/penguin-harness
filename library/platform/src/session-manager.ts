@@ -69,7 +69,6 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  createAgent,
   findLatestTraceFile,
   getModel,
   isHookContinue,
@@ -84,6 +83,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type {
+  Agent,
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -160,7 +160,12 @@ import {
 import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
   SessionService,
+  SdkAgentAcquisition,
+  bindSdkAgentOpener,
+  isAgentNotFoundError,
   type ArchivedRow,
+  type SdkAgentBindings,
+  type SdkAgentOpener,
   type SessionListOrder,
   type SessionListPaging,
   type SessionService as SessionServiceImpl,
@@ -321,30 +326,32 @@ export interface SessionLoader {
  * `opts.pathPrepend` the directories every command of a resumed Session finds at the front
  * of its PATH (the harness's own CLI shim — see CreateAgentOptions.pathPrepend).
  */
+export interface CoreSessionLoaderOptions extends SdkAgentBindings {}
+
 export function createCoreSessionLoader(
   root: string,
   sources?: SessionOrigins,
-  opts: {
-    proxyEnv?: () => ProxyEnvPolicy | null;
-    controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
-    pathPrepend?: () => string[];
-    confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
-    assembly?: AgentAssembly;
-  } = {},
+  _opts: CoreSessionLoaderOptions = {},
+  openAgent?: SdkAgentOpener,
 ): SessionLoader {
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
+      if (openAgent === undefined) {
+        throw new Error(
+          "createCoreSessionLoader requires an SdkAgentOpener bound to SdkAgentAcquisition",
+        );
+      }
       const { switchTo } = loadOpts;
-      const agent = await createAgent({
-        root,
-        projectId: row.projectId,
-        agentId: row.agentId,
-        ...(opts.proxyEnv ? { proxyEnv: opts.proxyEnv } : {}),
-        ...(opts.controlEnv ? { controlEnv: opts.controlEnv } : {}),
-        ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend } : {}),
-        ...(opts.confineSpawn ? { confineSpawn: opts.confineSpawn } : {}),
-        ...(opts.assembly ? { assembly: opts.assembly } : {}),
-      });
+      let agent: Agent;
+      try {
+        agent = await openAgent(row.projectId, row.agentId);
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+        if (isAgentNotFoundError(err)) {
+          throw new HttpError(404, "agent_not_found", err.message);
+        }
+        throw toUnrecoverableError(err);
+      }
       const located = await findLatestTraceFile(
         tracesDir(root, row.projectId, row.agentId),
         row.sessionId,
@@ -3076,7 +3083,9 @@ export class SessionManager {
     try {
       session = await this.deps.loader.load(row);
     } catch (err) {
-      if (switchTo === undefined || !(err instanceof HttpError)) throw err;
+      if (switchTo === undefined || !(err instanceof HttpError) || err.code === "agent_not_found") {
+        throw err;
+      }
       session = await this.deps.loader.load(row, { switchTo });
       refusal = err;
     }
@@ -4549,6 +4558,7 @@ export class SessionsModule {
   @Use() private readonly channels!: Channels;
   @Use() private readonly authState!: AuthState;
   @Use() private readonly clock!: Clock;
+  @Use() private readonly sdkAgents!: SdkAgentAcquisition;
   @Use() private readonly sessionLoaders!: SessionLoaders;
   @Use() private readonly titleGenerators!: TitleGenerators;
   @Use() private readonly log!: Log;
@@ -4674,6 +4684,16 @@ export class SessionsModule {
       log,
       notifyProjectUsers,
     });
+    // Single host L2 SDK Agent acquisition boundary shared by new Session creation
+    // (`SessionService`) and cold restore (`CoreSessionLoaders` / `createCoreSessionLoader`).
+    const agentBindings: SdkAgentBindings = {
+      proxyEnv: env.proxyEnv,
+      controlEnv: env.controlEnv,
+      pathPrepend: env.pathPrepend,
+      confineSpawn: env.confineSpawn,
+      assembly,
+    };
+    const openAgent = bindSdkAgentOpener(this.sdkAgents, config.root, agentBindings);
     const manager = new SessionManager({
       state: this.state as AgentStateStore,
       sessions: sessionsRepo,
@@ -4691,13 +4711,7 @@ export class SessionsModule {
       },
       channels,
       root: config.root,
-      loader: this.sessionLoaders.create(config.root, sources, {
-        proxyEnv: env.proxyEnv,
-        controlEnv: env.controlEnv,
-        pathPrepend: env.pathPrepend,
-        confineSpawn: env.confineSpawn,
-        assembly,
-      }),
+      loader: this.sessionLoaders.create(config.root, sources, agentBindings, openAgent),
       sources,
       recorder,
       errors,
@@ -4715,15 +4729,13 @@ export class SessionsModule {
     });
     const sessionService = new SessionService({
       root: config.root,
-      createAgent,
+      openAgent,
       sessions: sessionsRepo,
       manager,
       projectConfig,
       sources,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
-      proxyEnv: env.proxyEnv,
-      controlEnv: env.controlEnv,
       notifyProjectUsers,
       messagingChannel: (sessionId) => enabledMessagingChannel(this.messagingRepo, sessionId),
       // Company mode: which organization owns a Session, so development mode's list can hide
@@ -4733,9 +4745,6 @@ export class SessionsModule {
       // wrong organization.
       orgIdOfSession: (sessionId) => orgCache.ownerOfSession(sessionId)?.orgId,
       orgIdsOfProject: (projectId) => orgCache.orgIdsOfProject(projectId),
-      pathPrepend: env.pathPrepend,
-      confineSpawn: env.confineSpawn,
-      assembly,
       sandboxDefaults: () => sandbox.currentSettings(),
       sandboxDimensions: () => [...new Set(sandbox.backends().flatMap((b) => b.dimensions))],
       sandboxUnavailable: () => sandbox.failures(),
@@ -4782,16 +4791,24 @@ export abstract class SessionLoaders {
     root: string,
     sources: Opaque<"SessionOrigins", SessionOrigins>,
     env: Opaque<"SessionLoaderEnv", Parameters<typeof createCoreSessionLoader>[2]>,
+    openAgent?: Opaque<"SdkAgentOpener", SdkAgentOpener>,
   ): Opaque<"SessionLoader", SessionLoader>;
 }
 @Component()
 export class CoreSessionLoaders implements SessionLoaders {
+  @Use() private readonly sdkAgents!: SdkAgentAcquisition;
   create(
     root: string,
     sources: SessionOrigins,
     env: Parameters<typeof createCoreSessionLoader>[2],
+    openAgent?: SdkAgentOpener,
   ): SessionLoader {
-    return createCoreSessionLoader(root, sources, env);
+    return createCoreSessionLoader(
+      root,
+      sources,
+      env,
+      openAgent ?? bindSdkAgentOpener(this.sdkAgents, root, env),
+    );
   }
 }
 

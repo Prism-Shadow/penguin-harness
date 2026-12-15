@@ -32,7 +32,6 @@ import type {
   ProxyEnvPolicy,
   SpawnConfiner,
   ThinkingLevelName,
-  createAgent,
 } from "@prismshadow/penguin-core";
 import type { SandboxDimension, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import {
@@ -68,6 +67,18 @@ export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
+import {
+  AgentNotFoundError,
+  SdkAgentAcquisition,
+  bindSdkAgentOpener,
+  isAgentNotFoundError,
+  type SdkAgentBindings,
+  type SdkAgentOpenTarget,
+  type SdkAgentOpener,
+} from "./sdk-agent.js";
+
+export { AgentNotFoundError, SdkAgentAcquisition, bindSdkAgentOpener, isAgentNotFoundError };
+export type { SdkAgentBindings, SdkAgentOpenTarget, SdkAgentOpener };
 
 /** A stored policy's network level as the composer names it. */
 function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
@@ -225,11 +236,11 @@ export interface SessionServiceDeps {
   root: string;
   sessions: SessionIndex;
   /**
-   * The host's Agent factory, injected by the assembly: the host's core instance owns the
-   * plugin library a hot-pushed platform configures — a library-bundled core would initialize
-   * a default Agent without one from its own unconfigured defaults.
+   * Shared L2 SDK Agent acquisition entry (bound to the injected `SdkAgentAcquisition` plugin
+   * capability): opens an existing Agent from its L3-resolved folder and returns a fresh SDK
+   * `Agent` bound with the host's callbacks/environment/assembly.
    */
-  createAgent: typeof createAgent;
+  openAgent: SdkAgentOpener;
   manager: SessionRuntimes;
   projectConfig: SessionDefaultModel;
   /** In-process origin registry derived from session_meta (the DB stores no source column). */
@@ -303,7 +314,11 @@ export interface SessionServiceDeps {
 }
 
 export class SessionService {
-  constructor(private readonly deps: SessionServiceDeps) {}
+  private readonly openAgent: SdkAgentOpener;
+
+  constructor(private readonly deps: SessionServiceDeps) {
+    this.openAgent = deps.openAgent;
+  }
 
   /** The policy a new Session starts with: the server's Sandbox settings. */
   defaultSandbox(): SandboxSettings {
@@ -867,18 +882,18 @@ export class SessionService {
       provider = def.provider;
     }
     // The runtime adopted below is built on the config as of this look, so a later edit is
-    // told apart from it (see noticeModelConfigEdit).
+    // told apart from it (see noticeModelConfigEdit). Opening the Agent never initializes a
+    // missing Agent as a side effect.
     await this.deps.manager.noticeModelConfigEdit(args.projectId);
-    const agent = await this.deps.createAgent({
-      root: this.deps.root,
-      projectId: args.projectId,
-      agentId: args.agentId,
-      ...(this.deps.proxyEnv ? { proxyEnv: this.deps.proxyEnv } : {}),
-      ...(this.deps.controlEnv ? { controlEnv: this.deps.controlEnv } : {}),
-      ...(this.deps.pathPrepend ? { pathPrepend: this.deps.pathPrepend } : {}),
-      ...(this.deps.confineSpawn ? { confineSpawn: this.deps.confineSpawn } : {}),
-      ...(this.deps.assembly ? { assembly: this.deps.assembly } : {}),
-    });
+    let agent;
+    try {
+      agent = await this.openAgent(args.projectId, args.agentId);
+    } catch (err) {
+      if (isAgentNotFoundError(err)) {
+        throw new HttpError(404, "agent_not_found", err.message);
+      }
+      throw err;
+    }
     let session;
     try {
       session = await agent.createSession({

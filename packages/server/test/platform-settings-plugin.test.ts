@@ -24,7 +24,10 @@ import { projectDir } from "@prismshadow/penguin-core";
 import { discoverBuiltinPlugins } from "@prismshadow/penguin-library-plugin/loader";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { startL1 } from "../src/l1/index.js";
-import { SETTING_PLATFORM_PLUGIN } from "../src/plugin/platform-plugins.js";
+import {
+  FULL_HOST_PLATFORM_PLUGINS,
+  SETTING_PLATFORM_PLUGIN,
+} from "../src/plugin/platform-plugins.js";
 import { compilePushBundle, pushBundleOptions } from "../../../scripts/push-bundle.mjs";
 import {
   buildPlatformPlugin,
@@ -444,12 +447,37 @@ describe("settings platform plugin extraction", () => {
 
   it("supports staged detection, fail-fast removal, and staged in-place replacement in both standalone L1 and full host", async () => {
     const workDir = trackDir(fs.mkdtempSync(path.join(os.tmpdir(), "penguin-set-stage-")));
+    const allPackages = platformPluginPackages(REPO_ROOT);
+    const settingPkg = allPackages.find((p) => p.name === SETTING_PLATFORM_PLUGIN)!;
+
+    // 0. Standalone L1 requires only Settings (independent of full-host-only platform plugins).
+    const l1OnlyPrefix = path.join(workDir, "prefix-l1-only");
+    await fsp.mkdir(l1OnlyPrefix, { recursive: true });
+    const l1StagedMap = await stagePlatformPlugins(l1OnlyPrefix, [settingPkg]);
+    await fsp.writeFile(
+      path.join(l1OnlyPrefix, "package.json"),
+      JSON.stringify({ private: true, dependencies: {}, platformPlugins: l1StagedMap }) + "\n",
+      "utf8",
+    );
+    const l1OnlyRoot = trackDir(await makeTempRoot());
+    l1Handle = await startL1(l1Config(l1OnlyRoot), {
+      platformPluginsPrefix: { dir: l1OnlyPrefix, isolated: true },
+    });
+    expect(
+      (await l1Handle.control.current()).api
+        .business()
+        .api<Settings>("SettingsModule", "Settings")
+        .getAttachmentMaxMb(),
+    ).toBeGreaterThan(0);
+    await l1Handle.close();
+    l1Handle = null;
+
+    // Shared isolated prefix staging all required full-host platform packages.
     const isolatedPrefix = path.join(workDir, "prefix");
     await fsp.mkdir(isolatedPrefix, { recursive: true });
-    const settingPkg = platformPluginPackages(REPO_ROOT).find(
-      (p) => p.name === SETTING_PLATFORM_PLUGIN,
-    )!;
-    const stagedMap = await stagePlatformPlugins(isolatedPrefix, [settingPkg]);
+    const fullHostPkgs = allPackages.filter((p) => FULL_HOST_PLATFORM_PLUGINS.includes(p.name));
+    expect(fullHostPkgs.map((p) => p.name).sort()).toEqual([...FULL_HOST_PLATFORM_PLUGINS].sort());
+    const stagedMap = await stagePlatformPlugins(isolatedPrefix, fullHostPkgs);
     await fsp.writeFile(
       path.join(isolatedPrefix, "package.json"),
       JSON.stringify({ private: true, dependencies: {}, platformPlugins: stagedMap }) + "\n",

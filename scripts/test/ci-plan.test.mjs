@@ -1337,6 +1337,16 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.e2e, false);
   });
 
+  it("the core version leaf and index barrel both run the installer jobs", () => {
+    const leaf = changed("packages/core/src/internal/version.ts");
+    assert.equal(leaf.full, false);
+    assert.equal(leaf.installer, true, "the installer stamp tests cover core's version leaf");
+    git("reset", "--hard", "--quiet", base);
+    const barrel = changed("packages/core/src/index.ts");
+    assert.equal(barrel.full, false);
+    assert.equal(barrel.installer, true, "the legacy core barrel stays an installer input");
+  });
+
   it("editing the live provider test file itself runs the live e2e without installer jobs", () => {
     const plan = changed("packages/core/test/llm.e2e.test.ts", { event: "pull_request" });
     assert.equal(plan.full, false);

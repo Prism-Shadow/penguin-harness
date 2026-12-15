@@ -1,0 +1,7 @@
+{
+  "extends": "../../../packages/server/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  },
+  "include": ["src/index.ts", "../src/sdk-agent.ts"]
+}
