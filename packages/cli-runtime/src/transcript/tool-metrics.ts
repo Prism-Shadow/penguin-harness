@@ -18,8 +18,10 @@ import type {
   ToolOutputCommandMeta,
   ToolStatus,
 } from "@prismshadow/penguin-core";
+import { approximateTokens } from "@prismshadow/penguin-core/context-limits";
 
 import { callKey, normalizeOrigin } from "./shared.js";
+import { IMAGE_PLACEHOLDER } from "./tool-output.js";
 import {
   classifyToolCategory,
   isSubagentBackgroundOutput,
@@ -168,6 +170,13 @@ export interface ToolCallMetrics {
   readonly rateBytesPerSec: number | null;
   /** Cumulative UTF-8 bytes received on the client stream for this tool call (post-server-truncation). */
   readonly receivedOutputBytes: number;
+  /**
+   * Approximate token count of the tool's actual text output (`approximateTokens`: `ceil(ascii / 4) + wide`),
+   * excluding images, tool arguments, and metadata. Incrementally accumulated while streaming nonempty partial
+   * chunks, replaced once on settle from pre-clipping `rawOutput`, and omitted when empty, placeholder-only,
+   * aborted, denied, or forbidden.
+   */
+  readonly estimatedOutputTokens?: number;
   /** True when the tool is currently awaiting human approval. */
   readonly approvalPending: boolean;
   readonly decision?: ApprovalDecision;
@@ -267,6 +276,13 @@ interface TrackedToolState {
   backgroundOutputAgeMs: number | null;
   /** Total UTF-8 bytes received via `partial_tool_call_output` chunks. */
   receivedOutputBytes: number;
+  /** Incremental streaming ASCII/wide code-point counters matching `approximateTokens` in O(chunk). */
+  streamedAsciiChars: number;
+  streamedWideChars: number;
+  streamedPendingHighSurrogate: boolean;
+  streamedHasNonWhitespace: boolean;
+  /** Settled token estimate computed once from pre-clipping `rawOutput`, or `undefined` when omitted. */
+  settledEstimatedOutputTokens: number | undefined;
   /** 1-second monotonic sliding window of live UTF-8 bytes. */
   readonly rateWindow: SlidingByteRateWindow;
 
@@ -340,6 +356,11 @@ export class ToolMetricsTracker {
         lastOutputMonoMs: null,
         backgroundOutputAgeMs: null,
         receivedOutputBytes: 0,
+        streamedAsciiChars: 0,
+        streamedWideChars: 0,
+        streamedPendingHighSurrogate: false,
+        streamedHasNonWhitespace: false,
+        settledEstimatedOutputTokens: undefined,
         rateWindow: new SlidingByteRateWindow(),
         approvalPending: entry.approvalPending,
         decision: entry.decision,
@@ -378,6 +399,8 @@ export class ToolMetricsTracker {
     }
     if (decision === "deny" || decision === "forbidden") {
       state.rateWindow.clear();
+      clearStreamedTokenCounters(state);
+      state.settledEstimatedOutputTokens = undefined;
     }
   }
 
@@ -450,6 +473,9 @@ export class ToolMetricsTracker {
       if (bytes > 0) {
         state.hasOutput = true;
         state.receivedOutputBytes += bytes;
+        if (state.decision !== "deny" && state.decision !== "forbidden") {
+          accumulateStreamedTokens(state, outputChunk);
+        }
         if (!rateSuppressed) {
           state.fromReplay = false;
           state.hasLiveOutput = true;
@@ -516,7 +542,11 @@ export class ToolMetricsTracker {
     }
 
     // Compute runtime execution duration (post-approval execution span, never including arg streaming / approval wait).
-    const deniedOrForbidden = state.decision === "deny" || state.decision === "forbidden";
+    const deniedOrForbidden =
+      state.decision === "deny" ||
+      state.decision === "forbidden" ||
+      entry.decision === "deny" ||
+      entry.decision === "forbidden";
     let durationMs: number | null = null;
     if (!deniedOrForbidden) {
       const endServerMs = args.atServerMs;
@@ -558,6 +588,16 @@ export class ToolMetricsTracker {
       state.hasOutput = true;
     }
 
+    // Replace any incremental streaming counters with one settled estimate on pre-clipping rawOutput.
+    clearStreamedTokenCounters(state);
+    state.settledEstimatedOutputTokens = deniedOrForbidden
+      ? undefined
+      : estimateSettledOutputTokens({
+          rawOutput: args.rawOutput,
+          status: args.status,
+          ...(command !== undefined ? { command } : {}),
+        });
+
     return true;
   }
 
@@ -587,6 +627,8 @@ export class ToolMetricsTracker {
         state.outputStatus = entry.outputStatus ?? "aborted";
         // Incomplete cut-off results have no observed terminal `tool_call_output`: never fake elapsed time.
         state.settledDurationMs = null;
+        clearStreamedTokenCounters(state);
+        state.settledEstimatedOutputTokens = undefined;
         delete entry.executionDurationMs;
       }
     }
@@ -769,6 +811,17 @@ export class ToolMetricsTracker {
       subagent,
     });
 
+    // 5. Estimated text output tokens (omitted on denied/forbidden/aborted/empty/placeholder-only).
+    let estimatedOutputTokens: number | undefined;
+    if (phase !== "denied" && phase !== "forbidden" && phase !== "aborted") {
+      if (settled) {
+        estimatedOutputTokens = state.settledEstimatedOutputTokens;
+      } else if (state.streamedHasNonWhitespace) {
+        const streamingTokens = Math.ceil(state.streamedAsciiChars / 4) + state.streamedWideChars;
+        if (streamingTokens > 0) estimatedOutputTokens = streamingTokens;
+      }
+    }
+
     return {
       key: state.key,
       toolCallId: entry.toolCallId,
@@ -785,6 +838,7 @@ export class ToolMetricsTracker {
       lastOutputAgeMs,
       rateBytesPerSec,
       receivedOutputBytes: state.receivedOutputBytes,
+      ...(estimatedOutputTokens !== undefined ? { estimatedOutputTokens } : {}),
       approvalPending,
       ...(decision !== undefined ? { decision } : {}),
       ...(command !== undefined ? { command } : {}),
@@ -846,4 +900,109 @@ function resolvePhase(ctx: {
   }
 
   return "running";
+}
+
+const TOOL_EMPTY_NOTE = "[no output]";
+const EXIT_CODE_TRAILER_RE = /^\[exit code: (?:-?\d+|unknown)\]$/;
+const SIGNAL_TRAILER_RE = /^\[terminated by signal [A-Z0-9_+-]+\]$/;
+
+function clearStreamedTokenCounters(state: TrackedToolState): void {
+  state.streamedAsciiChars = 0;
+  state.streamedWideChars = 0;
+  state.streamedPendingHighSurrogate = false;
+  state.streamedHasNonWhitespace = false;
+}
+
+/**
+ * Updates incremental ASCII/wide code-point counters in O(chunk.length) to match
+ * `@prismshadow/penguin-core/context-limits`'s `approximateTokens` (`ceil(ascii / 4) + wide`),
+ * including surrogate pairs split across consecutive streaming chunks.
+ */
+function accumulateStreamedTokens(state: TrackedToolState, chunk: string): void {
+  const len = chunk.length;
+  if (len === 0) return;
+
+  if (!state.streamedHasNonWhitespace && chunk.trim().length > 0) {
+    state.streamedHasNonWhitespace = true;
+  }
+
+  let i = 0;
+  if (state.streamedPendingHighSurrogate) {
+    state.streamedPendingHighSurrogate = false;
+    const first = chunk.charCodeAt(0);
+    if (first >= 0xdc00 && first <= 0xdfff) {
+      i = 1;
+    }
+  }
+
+  let ascii = 0;
+  let wide = 0;
+  for (; i < len; i += 1) {
+    const code = chunk.charCodeAt(i);
+    if (code < 0x80) {
+      ascii += 1;
+    } else {
+      wide += 1;
+      if (code >= 0xd800 && code <= 0xdbff) {
+        if (i + 1 < len) {
+          const next = chunk.charCodeAt(i + 1);
+          if (next >= 0xdc00 && next <= 0xdfff) {
+            i += 1;
+          }
+        } else {
+          state.streamedPendingHighSurrogate = true;
+        }
+      }
+    }
+  }
+
+  state.streamedAsciiChars += ascii;
+  state.streamedWideChars += wide;
+}
+
+function isImagePlaceholderOnly(trimmed: string): boolean {
+  if (trimmed === IMAGE_PLACEHOLDER) return true;
+  if (!trimmed.includes("\n")) return false;
+  for (const line of trimmed.split("\n")) {
+    const t = line.trim();
+    if (t.length > 0 && t !== IMAGE_PLACEHOLDER) return false;
+  }
+  return true;
+}
+
+function isEngineEmptyCommandTrailer(trimmed: string, command: ToolCommandOutcome): boolean {
+  if (command.rawOutputBytes !== 0) return false;
+  if (typeof command.exitCode === "number") {
+    if (command.exitCode !== 0 && trimmed === `[exit code: ${command.exitCode}]`) return true;
+  } else if (EXIT_CODE_TRAILER_RE.test(trimmed)) {
+    return true;
+  }
+  if (typeof command.signal === "string") {
+    if (trimmed === `[terminated by signal ${command.signal}]`) return true;
+  } else if (command.signal === undefined && SIGNAL_TRAILER_RE.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+function estimateSettledOutputTokens(args: {
+  readonly rawOutput: string;
+  readonly status: ToolStatus;
+  readonly command?: ToolCommandOutcome;
+}): number | undefined {
+  if (args.status === "aborted") return undefined;
+  const trimmed = args.rawOutput.trim();
+  if (trimmed.length === 0) return undefined;
+
+  const command = args.command;
+  const hasConfirmedCommandOutput =
+    command?.rawOutputBytes !== undefined && command.rawOutputBytes > 0;
+  if (!hasConfirmedCommandOutput) {
+    if (trimmed === TOOL_EMPTY_NOTE) return undefined;
+    if (isImagePlaceholderOnly(trimmed)) return undefined;
+    if (command !== undefined && isEngineEmptyCommandTrailer(trimmed, command)) return undefined;
+  }
+
+  const tokens = approximateTokens(args.rawOutput);
+  return tokens > 0 ? tokens : undefined;
 }
