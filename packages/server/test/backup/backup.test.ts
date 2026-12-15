@@ -15,6 +15,9 @@
  *   `desktop_shell_only`); the window shows the backup's file, and refuses a folder name that is
  *   not one a restore moved aside.
  * - Given a malformed request, the answer is a 400.
+ * - Given an install that holds no conversation, the status offers the desktop app's first-run
+ *   notice; once an admin dismisses it, the server keeps that for every admin (the Agent's token
+ *   cannot), and an install that holds a conversation is no longer fresh.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -194,5 +197,33 @@ describe("Backup & move", () => {
         })
       ).status,
     ).toBe(400);
+  });
+
+  it("offers the first-run notice on a fresh install until an admin dismisses it, for every admin", async () => {
+    const first = await admin();
+    const before = await json<BackupStatus>(first.get("/api/admin/backup"));
+    expect(before).toMatchObject({ fresh: true, firstRunDismissed: false });
+
+    const agentShell = tokenClient(t.app, t.deps.authService.localApiToken()!);
+    expect(await code(agentShell.post("/api/admin/backup/first-run/dismiss", {}), 403)).toBe(
+      "human_required",
+    );
+    expect((await json<BackupStatus>(first.get("/api/admin/backup"))).firstRunDismissed).toBe(
+      false,
+    );
+
+    const dismissed = await json<BackupStatus>(
+      first.post("/api/admin/backup/first-run/dismiss", {}),
+    );
+    expect(dismissed.firstRunDismissed).toBe(true);
+    const second = await admin();
+    expect((await json<BackupStatus>(second.get("/api/admin/backup"))).firstRunDismissed).toBe(
+      true,
+    );
+
+    const traces = path.join(t.root, "projects", "default_project", "agents", "a1", "traces");
+    await fs.mkdir(traces, { recursive: true });
+    await fs.writeFile(path.join(traces, "a-conversation.jsonl"), "{}\n");
+    expect((await json<BackupStatus>(first.get("/api/admin/backup"))).fresh).toBe(false);
   });
 });

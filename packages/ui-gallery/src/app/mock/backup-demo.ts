@@ -1,18 +1,18 @@
 /**
- * Backup & move's demo (`/api/admin/backup*`, and the host's `/api/admin/restore*`): what a backup
- * of the demo's data root would hold, a backup that runs for a few seconds, and the state a restore
- * left — a report with schedules and bots still held off, and two data roots moved aside — built
- * once per demo store, on first use, and kept beside it.
+ * Backup & move's demo (`/api/admin/backup*`, the backup plugin's routes): what a backup of the
+ * demo's data root would hold, a backup that runs for a few seconds, the first-run notice's
+ * dismissal, and the state a restore left — a report with schedules and bots still held at boot,
+ * and two data roots moved aside — built once per demo store, on first use, and kept beside it.
  *
  * The demo is not the desktop shell: a file manager cannot show anything, and there is no backup
  * file to download. A backup's progress is read from the clock (the page reads the status when it
  * opens; the demo sends no events), and it ends written into the folder asked for.
  */
 import type {
+  AdminRestoreResponse,
   BackupJob,
   BackupMeasureResponse,
   BackupStatus,
-  RestoreState,
 } from "@penguinharness/backup/types";
 import type { DemoStore } from "./store";
 
@@ -26,7 +26,8 @@ const RUN_MS = 6000;
 interface BackupDemo {
   folder: string;
   job: BackupJob | null;
-  restore: RestoreState;
+  firstRunDismissed: boolean;
+  restore: AdminRestoreResponse;
 }
 
 const demos = new WeakMap<DemoStore, BackupDemo>();
@@ -38,6 +39,7 @@ function build(store: DemoStore): BackupDemo {
   return {
     folder: "/home/demo/Documents",
     job: null,
+    firstRunDismissed: false,
     restore: {
       report: {
         restoredAt: iso(now - 2 * 3_600_000),
@@ -68,7 +70,7 @@ function build(store: DemoStore): BackupDemo {
         paused: true,
         runningSessions: [],
       },
-      waiting: { since: iso(now - 2 * 3_600_000), schedules: true, messaging: true },
+      held: { since: iso(now - 2 * 3_600_000), parts: ["schedules", "messaging"] },
       aside: [
         {
           name: "data.before-restore-20261214-083012",
@@ -132,7 +134,18 @@ function stamp(d: Date): string {
 
 export function backupStatus(store: DemoStore): BackupStatus {
   const demo = demoOf(store);
-  return { job: advance(demo), folder: demo.folder };
+  // The demo's data root holds conversations: the first-run notice is not offered.
+  return {
+    job: advance(demo),
+    folder: demo.folder,
+    fresh: false,
+    firstRunDismissed: demo.firstRunDismissed,
+  };
+}
+
+export function dismissFirstRun(store: DemoStore): BackupStatus {
+  demoOf(store).firstRunDismissed = true;
+  return backupStatus(store);
 }
 
 export function backupMeasure(store: DemoStore): BackupMeasureResponse {
@@ -200,31 +213,24 @@ export function cancelBackup(store: DemoStore): BackupJob | null {
   return demo.job;
 }
 
-export function restoreState(store: DemoStore): RestoreState {
+export function restoreState(store: DemoStore): AdminRestoreResponse {
   return demoOf(store).restore;
 }
 
 export function enableRestored(
   store: DemoStore,
   body: { schedules?: unknown; messaging?: unknown },
-): RestoreState {
+): AdminRestoreResponse {
   const demo = demoOf(store);
-  const waiting = demo.restore.waiting;
-  if (waiting === null) return demo.restore;
+  const held = demo.restore.held;
+  if (held === null) return demo.restore;
   const both = body.schedules !== true && body.messaging !== true;
-  const next = {
-    ...waiting,
-    schedules: waiting.schedules && !(both || body.schedules === true),
-    messaging: waiting.messaging && !(both || body.messaging === true),
-  };
-  demo.restore = {
-    ...demo.restore,
-    waiting: next.schedules || next.messaging ? next : null,
-  };
+  const parts = held.parts.filter((part) => !(both || body[part] === true));
+  demo.restore = { ...demo.restore, held: parts.length > 0 ? { ...held, parts } : null };
   return demo.restore;
 }
 
-export function dismissRestoreReport(store: DemoStore): RestoreState {
+export function dismissRestoreReport(store: DemoStore): AdminRestoreResponse {
   const demo = demoOf(store);
   if (demo.restore.report !== null) {
     demo.restore = {
@@ -236,7 +242,7 @@ export function dismissRestoreReport(store: DemoStore): RestoreState {
 }
 
 /** Forgets a data root moved aside; false when there is none by that name. */
-export function deleteRestoreAside(store: DemoStore, name: string): RestoreState | null {
+export function deleteRestoreAside(store: DemoStore, name: string): AdminRestoreResponse | null {
   const demo = demoOf(store);
   if (!demo.restore.aside.some((a) => a.name === name)) return null;
   demo.restore = { ...demo.restore, aside: demo.restore.aside.filter((a) => a.name !== name) };

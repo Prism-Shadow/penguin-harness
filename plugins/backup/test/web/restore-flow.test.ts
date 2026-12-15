@@ -10,7 +10,7 @@
  *   current one under way (or failed), and the rest to come.
  */
 import { describe, expect, it } from "vitest";
-import type { RestorePlanView } from "../../src/web/restore-bridge";
+import type { RestorePlanView } from "../../src/types";
 import {
   initialAnswers,
   passphraseDone,

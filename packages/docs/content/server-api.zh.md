@@ -151,6 +151,20 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 
 用户列表的每一行都会带上账号昵称（如果设置过）。列表中刻意不放头像：列表不分页，每个账号再附一个 data URL 会让响应体膨胀到淹没其他内容。
 
+## 备份（仅管理员）
+
+设置 › 备份与迁移中对整个数据根的备份，由预装的 `backup` 插件的服务端模块提供（没有任何 Project 运行该模块的服务器返回 `404`）。写操作与下载都需要本人登录：本地 API 令牌得到 `403` `human_required`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/backup` | 进行中或上一次的备份（`job`）、对话框建议的文件夹、数据根是否还没有任何对话（`fresh`），以及桌面应用的首次启动提示是否已关闭（`firstRunDismissed`） |
+| GET | `/api/admin/backup/measure` | 现在测得的备份内容：各部分大小、数量、数据根之外的 Workspace 及其大小、各类密钥数 |
+| POST | `/api/admin/backup` | 开始备份：`{folder, passphrase?, includeWorkspaces, includeLogs}`。同一时间只有一个：`409` `backup_running` |
+| DELETE | `/api/admin/backup/current` | 取消进行中的备份；没有时为 `404` `no_backup_running` |
+| POST | `/api/admin/backup/reveal` | 在文件管理器中显示上一次备份的文件（`{target: "backup"}`）或恢复挪开保留的数据根（`{target: "aside", name}`）；仅限桌面应用自身的窗口 |
+| GET | `/api/admin/backup/download` | 下载上一次完成的备份文件 |
+| POST | `/api/admin/backup/first-run/dismiss` | 不再向任何管理员显示首次启动提示，记录在服务端设置中。返回状态 |
+
 ## 恢复之后（仅管理员）
 
 服务端对上一次从备份恢复（`penguin backup restore`）所知的一切，供设置 › 备份与迁移使用。这些接口由预装的 `backup` 插件的服务端模块提供，没有任何 Project 运行该模块的服务器对它们返回 `404`。每个接口都返回 `{report, held, aside}`：恢复报告（`restore-report.json`，数据根从未恢复过时为 null）、服务器启动时仍暂停的部分（`{since, parts}`，`parts` 取自 `schedules` 与 `messaging`；没有时为 null），以及恢复挪到本数据根旁边保留的数据根（`[{name, path, bytes, modifiedAt}]`；`bytes` 在后台测量完成前为 null，之后再读即有）。所有写操作都需要本人登录：本地 API 令牌得到 `403` `human_required`。

@@ -779,6 +779,7 @@ penguin backup restore <文件> [--root <数据根>] [--map <旧路径>=<新路�
 - 由更新版本的 PenguinHarness 生成的备份会被拒绝（`format_too_new`、`database_too_new`），先升级。旧版本的备份照常恢复，服务端启动时升级到当前格式。
 - 密钥的口令来自 `--passphrase-file`、`PENGUIN_BACKUP_PASSPHRASE` 或终端询问；`--no-secrets` 不恢复密钥。路径按本机改写，Windows 与 macOS、Linux 之间也一样。
 - 结束时打印恢复报告（也保存为数据根下的 `restore-report.json`）：恢复了什么，以及需要处理的事项——需重新填写的密钥、需重新配置的机器、未找到的 Workspace。定时任务与消息机器人保持暂停，直到你启用；所有人需要重新登录一次。
+- 桌面应用的「从备份恢复…」为它的窗口运行的就是这条命令，作为 shell 步骤（声明自己可由桌面窗口运行的命令）：应用先停止自己的服务端，对它自己的打开对话框选中的文件运行命令，再重新启动服务端。
 
 ## 审批模式（--approve）
 

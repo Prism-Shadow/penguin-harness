@@ -19,6 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
+import type { CliShellStep } from "@prismshadow/penguin-core/cli";
 import { APP_VERSION } from "../app-version.js";
 import { BackupFormatError, verifyBackup } from "../format/index.js";
 import { promptPassword } from "@prismshadow/penguin-library-auth/cli";
@@ -201,9 +202,14 @@ function report(err: unknown, t: BackupMessages): void {
 
 /**
  * Fills in `penguin backup`, `penguin backup verify` and `penguin backup restore` (restore.ts), on
- * the node the host located.
+ * the node the host located; `step` when the CLI runs it as the desktop shell's step, where only
+ * `restore` is left runnable.
  */
-export function registerBackupCommand(backup: Command, t: BackupMessages): void {
+export function registerBackupCommand(
+  backup: Command,
+  t: BackupMessages,
+  step?: CliShellStep,
+): void {
   backup
     .description(t.backup.desc)
     .option("--out <path>", t.backup.out)
@@ -235,5 +241,5 @@ export function registerBackupCommand(backup: Command, t: BackupMessages): void 
         report(err, t);
       }
     });
-  registerRestoreCommand(backup.command("restore").description(t.backupRestore.desc), t);
+  registerRestoreCommand(backup.command("restore").description(t.backupRestore.desc), t, step);
 }

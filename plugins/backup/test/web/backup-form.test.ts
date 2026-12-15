@@ -23,6 +23,8 @@ import {
 const MEASURE: BackupMeasureResponse = {
   job: null,
   folder: "/home/ana/Documents",
+  fresh: false,
+  firstRunDismissed: false,
   parts: {
     traces: 600,
     agentState: 100,

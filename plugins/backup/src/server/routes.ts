@@ -2,7 +2,9 @@
  * Settings › Server › Backup & move's routes (`/api/admin/backup`), an admin's alone (403
  * `admin_required` for anyone else). The backup plugin's server module (./module.ts) mounts them.
  *
- *   GET    /           the page's state: the backup under way or the last one, the proposed folder
+ *   GET    /           the page's state: the backup under way or the last one, the proposed folder,
+ *                      and whether the desktop app's first-run notice is offered (the install holds
+ *                      no conversation, and no admin dismissed it)
  *   GET    /measure    what a backup would hold, measured now: sizes by part, counts, the
  *                      Workspaces outside the data root with their sizes, the secrets by kind
  *   POST   /           start a backup (one at a time: 409 `backup_running`)
@@ -10,6 +12,7 @@
  *   POST   /reveal     show the last backup's file, or a data root a restore moved aside, in the
  *                      file manager (the desktop app's own window only)
  *   GET    /download   the last backup's file, for a browser on another computer
+ *   POST   /first-run/dismiss   no admin is offered the first-run notice again
  *
  * A backup is the whole data root — every Project's conversations and files — so every write, and
  * the download, needs a person's sign-in: the local API token every Agent's shell holds is refused
@@ -30,6 +33,8 @@ import type {
   BackupStartRequest,
   BackupStatus,
 } from "../types.js";
+import { isAsideName } from "./aside-folders.js";
+import { dismissFirstRun, firstRunDismissed, type FirstRunSettings } from "./first-run.js";
 import { BackupBusyError, type BackupJobs } from "./jobs.js";
 import type { BackupMeasurer } from "./measure.js";
 
@@ -41,6 +46,11 @@ export interface BackupRouteDeps {
   folder: () => Promise<string>;
   /** The data root (a restore moves the one it replaces beside it). */
   root: () => string;
+  /** Whether the data root holds no conversation yet. */
+  fresh: () => Promise<boolean>;
+  /** The server's settings, which keep the first-run notice's dismissal. */
+  settings: FirstRunSettings;
+  now: () => Date;
   fileReveal: FileReveal;
 }
 
@@ -77,12 +87,9 @@ function parseStart(body: Record<string, unknown>): BackupStartRequest {
   };
 }
 
-/** The folders a restore moved aside are named `<root-name>.before-restore-<yyyymmdd-hhmmss>`. */
-export function asideFolder(root: string, name: string): string | null {
-  const base = path.basename(path.resolve(root));
-  if (!name.startsWith(`${base}.before-restore-`)) return null;
-  if (!/^\d{8}-\d{6}$/.test(name.slice(base.length + ".before-restore-".length))) return null;
-  return path.join(path.dirname(path.resolve(root)), name);
+/** The folder a restore moved aside by its name, beside the data root; null for any other name. */
+function asideFolder(root: string, name: string): string | null {
+  return isAsideName(root, name) ? path.join(path.dirname(path.resolve(root)), name) : null;
 }
 
 export function backupRoutes(deps: BackupRouteDeps): Hono<AppEnv> {
@@ -105,6 +112,8 @@ export function backupRoutes(deps: BackupRouteDeps): Hono<AppEnv> {
   const status = async (): Promise<BackupStatus> => ({
     job: deps.jobs.current(),
     folder: await deps.folder(),
+    fresh: await deps.fresh(),
+    firstRunDismissed: firstRunDismissed(deps.settings),
   });
 
   app.get("/", async (c) => c.json(await status()));
@@ -169,6 +178,12 @@ export function backupRoutes(deps: BackupRouteDeps): Hono<AppEnv> {
       );
     }
     return c.body(null, 204);
+  });
+
+  app.post("/first-run/dismiss", async (c) => {
+    requireHuman(c);
+    dismissFirstRun(deps.settings, deps.now());
+    return c.json(await status());
   });
 
   app.get("/download", async (c) => {

@@ -779,6 +779,7 @@ penguin backup restore <file> [--root <data root>] [--map <old path>=<new path>]
 - A backup made by a newer PenguinHarness is refused (`format_too_new`, `database_too_new`): update first. An older one is restored and brought up to date when the server starts.
 - The secrets' passphrase comes from `--passphrase-file`, `PENGUIN_BACKUP_PASSPHRASE`, or a prompt; `--no-secrets` restores without them. Paths are rewritten for this computer, including between Windows and macOS or Linux.
 - At the end it prints the report, also saved as `restore-report.json` in the data root: what came back, and what to do — secrets to type in again, machines to set up again, Workspaces not found. Scheduled tasks and messaging bots stay paused until you turn them on, and everyone signs in again.
+- The desktop app's «Restore from a backup…» runs this same command for its window, as a shell step: a command that declares itself runnable for a desktop window. The app stops its own server, runs the command on the file its own open dialog returned, then starts the server again.
 
 ## Approval modes (--approve)
 

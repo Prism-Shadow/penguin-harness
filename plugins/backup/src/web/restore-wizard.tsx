@@ -1,6 +1,6 @@
 /**
- * Restore from a backup, in the desktop app: the steps the shell's restore bridge runs
- * (restore-bridge.ts), drawn as one dialog.
+ * Restore from a backup, in the desktop app: the steps of `penguin backup restore`, which the
+ * desktop shell runs for the page (restore-bridge.ts), drawn as one dialog.
  *
  * 1. Choose the file, in the system's open dialog. A file the app cannot restore says why there —
  *    one made by a newer version offers «Check for updates».
@@ -38,12 +38,12 @@ import {
 import { formatDateTime, toneInk } from "@prismshadow/penguin-web-plugin";
 import * as api from "./api";
 import { formatSize, formatSystem } from "./backup-format";
+import type { RestorePlanView } from "../types";
 import {
   isTooNew,
   type RestoreBridge,
   type RestoreChoice,
   type RestoreFailure,
-  type RestorePlanView,
   type RestoreRunState,
 } from "./restore-bridge";
 import {
@@ -364,11 +364,20 @@ function RestoreConfirm({ plan }: { plan: RestorePlanView }) {
   );
 }
 
-export function RestoreRun({ run, line }: { run: RestoreRunState; line: RunLine | null }) {
+/** The run's step list; `done` marks every step done (the run ended well). */
+export function RestoreRun({
+  run,
+  line,
+  done = run.phase === "done",
+}: {
+  run: RestoreRunState;
+  line: RunLine | null;
+  done?: boolean;
+}) {
   const t = S.backup.wizard;
   const failed = run.phase === "failed";
-  const states = runLineStates(run.phase === "done" ? null : line, failed);
-  if (run.phase === "done") for (const l of RUN_LINES) states[l] = "done";
+  const states = runLineStates(done ? null : line, failed);
+  if (done) for (const l of RUN_LINES) states[l] = "done";
   return (
     <div className="space-y-4">
       <StepLine

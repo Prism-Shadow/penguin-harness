@@ -6,7 +6,8 @@
  *
  * `penguin backup restore` is a subcommand of the same command: compiled in, it needs no server
  * and no plugin loader, so it restores a fresh data root and works when the backup module is
- * turned off.
+ * turned off. It is the command's one shell step (`shellStep`): the desktop app runs it for the
+ * page's restore steps, and nothing else of `penguin backup`.
  */
 import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type {
@@ -35,6 +36,7 @@ const node = (command: CliCommandProgram): Command => command as Command;
           en: "Back up this whole data root into one file, and restore one here or on another computer",
           zh: "把整个数据根目录备份成一个文件，或在本机、另一台电脑上从备份恢复",
         } satisfies CliCommandSummary,
+        shellStep: ["restore"],
       },
     ],
   },
@@ -44,7 +46,7 @@ export class BackupCommand {
   setup() {
     this.command = {
       register: (command, ctx) => {
-        registerBackupCommand(node(command), ctx.messages);
+        registerBackupCommand(node(command), ctx.messages, ctx.shellStep);
       },
     };
   }

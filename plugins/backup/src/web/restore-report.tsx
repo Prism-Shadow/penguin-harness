@@ -1,9 +1,9 @@
 /**
- * The restore's side of Settings › Server › Backup & move, read from the host's
- * `/api/admin/restore*`:
+ * The restore's side of Settings › Server › Backup & move, read from `/api/admin/backup/restore*`:
  *
- * - The last restore (until dismissed): one line saying when and from which file; then, while
- *   schedules or messaging bots wait, why they wait, with «Enable all» and an «Enable» per kind;
+ * - The last restore (until dismissed): one line saying when and from which file; then, while the
+ *   server holds schedules or messaging bots at boot, why they wait, with «Enable all» and an
+ *   «Enable» per kind;
  *   then what is left to do — secrets to type in again, machines to set up again, Workspaces not
  *   found, files kept under another name, links not made again, plugins to reinstall, websites to
  *   sign in to, conversations whose last turn may be incomplete. Each is one row; a row with
@@ -22,12 +22,12 @@ import {
   SettingsGroup,
 } from "@prismshadow/penguin-ui";
 import { formatDateTime } from "@prismshadow/penguin-web-plugin";
-import type { RestoreAside, RestoreReportView, RestoreState } from "../types";
+import type { AdminRestoreResponse, RestoreAsideDto, RestoreReportDto } from "../types";
 import { baseName, formatSize } from "./backup-format";
 import { S } from "./strings";
 
 /** The lines of what a restore left to do, in the order the page lists them. */
-export function reportTodo(report: RestoreReportView): string[] {
+export function reportTodo(report: RestoreReportDto): string[] {
   const t = S.backup.restore;
   const join = (list: readonly string[]) => list.join(S.backup.listJoin);
   const lines: string[] = [];
@@ -58,18 +58,17 @@ export function RestoreReportGroup({
   onEnable,
   onDismiss,
 }: {
-  state: RestoreState;
+  state: AdminRestoreResponse;
   busy: boolean;
   onEnable: (body: { schedules?: boolean; messaging?: boolean }) => void;
   onDismiss: () => void;
 }) {
   const t = S.backup.restore;
   const report = state.report;
-  const waiting = state.waiting;
+  const held = state.held;
   const shown = report !== null && report.dismissedAt === undefined;
-  if (!shown && waiting === null) return null;
-  const kinds =
-    waiting === null ? [] : (["schedules", "messaging"] as const).filter((k) => waiting[k]);
+  const kinds = (["schedules", "messaging"] as const).filter((k) => held?.parts.includes(k));
+  if (!shown && kinds.length === 0) return null;
   return (
     <SettingsGroup title={t.report}>
       {shown && (
@@ -81,14 +80,14 @@ export function RestoreReportGroup({
             report.counts.sessions,
           )}
         >
-          {waiting === null && (
+          {kinds.length === 0 && (
             <Button size="sm" variant="ghost" disabled={busy} onClick={onDismiss}>
               {t.dismiss}
             </Button>
           )}
         </SettingRow>
       )}
-      {waiting !== null && kinds.length > 0 && (
+      {kinds.length > 0 && (
         <div className="space-y-2 py-2">
           <div className="flex min-w-0 items-center gap-3">
             <span className="min-w-0 flex-1 text-sm font-medium">
@@ -142,14 +141,14 @@ export function RestoreAsideGroup({
   onReveal,
   onDelete,
 }: {
-  aside: readonly RestoreAside[];
+  aside: readonly RestoreAsideDto[];
   reveal: boolean;
   busy: boolean;
   onReveal: (name: string) => void;
   onDelete: (name: string) => Promise<boolean>;
 }) {
   const t = S.backup.restore;
-  const [deleting, setDeleting] = useState<RestoreAside | null>(null);
+  const [deleting, setDeleting] = useState<RestoreAsideDto | null>(null);
   if (aside.length === 0) return null;
   return (
     <>

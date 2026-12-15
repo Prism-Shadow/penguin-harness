@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Restore from a backup in the desktop app (plugins/backup/src/web/restore-wizard.tsx), against a
- * fake of the shell's restore bridge.
+ * fake of the restore steps' bridge (restore-bridge.ts, over the shell's shell-step bridge).
  *
  * - Given a chosen backup with secrets and a Workspace from another path, the steps go summary →
  *   passphrase → paths → confirmation; Next waits on the passphrase page until a passphrase is
@@ -17,10 +17,10 @@ import "@prismshadow/penguin-web/test/plugin-host";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement as h } from "react";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
+import type { RestorePlanView } from "../../src/types";
 import type {
   RestoreBridge,
   RestoreChoice,
-  RestorePlanView,
   RestoreRunState,
   RestoreStartRequest,
 } from "../../src/web/restore-bridge";
@@ -66,7 +66,6 @@ function fakeBridge(choice: RestoreChoice): FakeBridge {
   const bridge: FakeBridge = {
     starts: [],
     resets: 0,
-    firstRun: async () => false,
     chooseBackup: async () => choice,
     chooseFolder: async () => null,
     start: (req) => {
@@ -105,7 +104,7 @@ afterEach(unmountAll);
 describe("restoring from a backup in the desktop app", () => {
   it("walks the summary, passphrase, paths and confirmation, then follows the run", async () => {
     stubFetch();
-    const bridge = fakeBridge({ ok: true, file: "/home/ana/b.tar.gz", plan: PLAN });
+    const bridge = fakeBridge({ ok: true, file: "b.tar.gz", plan: PLAN });
     await open(bridge);
     await waitFor(() => text().includes(S.backup.wizard.secretsCarried));
     await click(button(S.backup.next));
@@ -129,7 +128,7 @@ describe("restoring from a backup in the desktop app", () => {
     stubFetch();
     const bridge = fakeBridge({
       ok: true,
-      file: "/home/ana/b.tar.gz",
+      file: "b.tar.gz",
       plan: { ...PLAN, workspaces: [] },
     });
     await open(bridge);
@@ -151,7 +150,7 @@ describe("restoring from a backup in the desktop app", () => {
     stubFetch();
     const bridge = fakeBridge({
       ok: false,
-      file: "/home/ana/new.tar.gz",
+      file: "new.tar.gz",
       error: { code: "format_too_new", message: "Made by 9.0.0." },
     });
     await open(bridge);
@@ -162,7 +161,7 @@ describe("restoring from a backup in the desktop app", () => {
 
   it("forgets the chosen file when cancelled before the confirmation", async () => {
     stubFetch();
-    const bridge = fakeBridge({ ok: true, file: "/home/ana/b.tar.gz", plan: PLAN });
+    const bridge = fakeBridge({ ok: true, file: "b.tar.gz", plan: PLAN });
     const closed = await open(bridge);
     await waitFor(() => hasButton(S.backup.next));
     await click(button(S.backup.cancel));

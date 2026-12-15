@@ -67,6 +67,10 @@ export interface BackupStatus {
   job: BackupJob | null;
   /** Where the dialog proposes to save: the last folder used, else the person's Documents or home. */
   folder: string;
+  /** The data root holds no conversation yet: a restore would replace nothing in use. */
+  fresh: boolean;
+  /** An admin dismissed the desktop app's first-run notice (kept on the server, for every window). */
+  firstRunDismissed: boolean;
 }
 
 /** One Workspace outside the data root that the install's data names. */
@@ -188,3 +192,56 @@ export interface AdminRestoreEnableRequest {
   schedules?: boolean;
   messaging?: boolean;
 }
+
+// ------------------------------------------------------------------ restore as a shell step
+
+/**
+ * `penguin backup restore` run as the desktop shell's step for the page (src/cli/restore-step.ts):
+ * its JSON lines. A dry run's result is `{plan}`, a restore's `{report}`; while a restore works,
+ * each event is where it stands.
+ */
+
+/** One Workspace outside the data root the backup's data names. */
+export interface RestoreWorkspaceView {
+  /** Its path on the computer the backup was made on. */
+  from: string;
+  /** The place suggested on this computer (or the one `--map` gave); null when none. */
+  suggested: string | null;
+  /** The backup carries its files. */
+  packed: boolean;
+}
+
+/** What the page shows before anything is written: the backup's summary and the plan. */
+export interface RestorePlanView {
+  createdAt: string;
+  source: { os: string; arch: string; root: string; home: string };
+  /** The app version that made the backup, and this one. */
+  version: string;
+  appVersion: string;
+  versionDiffers: boolean;
+  counts: { projects: number; agents: number; sessions: number };
+  /** The backup file's size. */
+  bytes: number;
+  /** The backup carries its secrets, encrypted. */
+  secrets: boolean;
+  /** What the data root holds now. */
+  existing: "none" | "fresh" | "in_use";
+  /** Where the current data root is moved, when it holds anything. */
+  aside: string | null;
+  /** This computer's data root. */
+  root: string;
+  workspaces: RestoreWorkspaceView[];
+}
+
+/** The step a restore is on. */
+export type RestoreStepName = "unpack" | "secrets" | "paths" | "external" | "report" | "replace";
+
+/** A restore's event: the step it is on, and the bytes read of the backup while it unpacks. */
+export interface RestoreStepEvent {
+  step: RestoreStepName;
+  bytesRead?: number;
+  totalBytes?: number;
+}
+
+/** A shell step's result: a dry run's plan, or a restore's report. */
+export type RestoreStepResult = { plan: RestorePlanView } | { report: RestoreReportDto };

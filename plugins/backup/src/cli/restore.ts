@@ -17,10 +17,17 @@
  * needs no server and no plugin loader, so it works on a fresh data root and when the backup
  * module is turned off: the CLI compiles this command in. The restore itself is ../restore/ with
  * web.db's half (web-db-store.ts). Docs: /docs/cli § "penguin backup restore".
+ *
+ * It is also the desktop app's restore: the command declares itself a shell step (./index.ts), so
+ * the desktop shell runs it for the page's restore steps — a dry run while its own server still
+ * runs (the preview passes over that server), then the restore with the server stopped. Run so,
+ * it writes JSON lines rather than the person's text, and reads the passphrase from what the
+ * shell pipes in (restore-step.ts).
  */
 import fs from "node:fs";
 import { createInterface } from "node:readline";
 import type { Command } from "commander";
+import type { CliShellStep } from "@prismshadow/penguin-core/cli";
 import { PromptInputEndedError, promptPassword } from "@prismshadow/penguin-library-auth/cli";
 import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
@@ -36,6 +43,7 @@ import {
 import { webDbRestoreStore } from "../restore/web-db-store.js";
 import type { BackupMessages } from "./backup.messages.js";
 import { formatSize } from "./format-size.js";
+import { RestoreStepWriter, pipedPassphrase, planView } from "./restore-step.js";
 
 interface RestoreOpts {
   root?: string;
@@ -146,6 +154,52 @@ function givenPassphrase(opts: RestoreOpts): string | undefined {
   return env !== undefined && env !== "" ? env : undefined;
 }
 
+/** The run as the desktop shell's step: JSON lines out, the passphrase piped in. */
+async function runStep(
+  file: string,
+  opts: RestoreOpts,
+  t: BackupMessages,
+  step: CliShellStep,
+  out: RestoreStepWriter,
+): Promise<void> {
+  const root = resolveRootOption(opts.root);
+  const map = parseMap(opts.map, t);
+  const store = webDbRestoreStore();
+  const plan = await previewRestore({
+    archive: file,
+    root,
+    store,
+    appVersion: APP_VERSION,
+    // The shell's own server, which it stops before the restore itself.
+    ...(step.serverPid !== null ? { stopping: step.serverPid } : {}),
+  });
+  plan.workspaces = plan.workspaces.map((w) =>
+    w.from in map ? { ...w, suggested: map[w.from] ?? null } : w,
+  );
+  if (opts.dryRun === true) {
+    out.plan(planView(plan, { bytes: fs.statSync(file).size, root, appVersion: APP_VERSION }));
+    return;
+  }
+  // The page asked before it ran this; a data root in use is replaced only with --yes all the same.
+  if (plan.existing === "in_use" && opts.yes !== true) {
+    throw new RestoreUsageError(t.backupRestore.needsYes);
+  }
+  const hasSecrets = plan.manifest.contents.secrets === "encrypted";
+  const passphrase =
+    hasSecrets && opts.secrets ? ((await pipedPassphrase()) ?? givenPassphrase(opts)) : undefined;
+  const report = await restoreDataRoot({
+    archive: file,
+    root,
+    store,
+    appVersion: APP_VERSION,
+    map,
+    ...(passphrase !== undefined ? { passphrase } : {}),
+    skipSecrets: hasSecrets && !opts.secrets,
+    onProgress: out.progress,
+  });
+  out.report(report);
+}
+
 async function run(file: string, opts: RestoreOpts, t: BackupMessages): Promise<void> {
   const root = resolveRootOption(opts.root);
   const map = parseMap(opts.map, t);
@@ -229,8 +283,15 @@ async function run(file: string, opts: RestoreOpts, t: BackupMessages): Promise<
   }
 }
 
-/** Fills in `penguin backup restore`, on the node `penguin backup` makes for it. */
-export function registerRestoreCommand(restore: Command, t: BackupMessages): void {
+/**
+ * Fills in `penguin backup restore`, on the node `penguin backup` makes for it; `step` when the
+ * CLI runs it as the desktop shell's step.
+ */
+export function registerRestoreCommand(
+  restore: Command,
+  t: BackupMessages,
+  step?: CliShellStep,
+): void {
   restore
     .argument("<file>", t.backupRestore.file)
     .option("--root <dir>", t.backupRestore.root)
@@ -240,8 +301,10 @@ export function registerRestoreCommand(restore: Command, t: BackupMessages): voi
     .option("--dry-run", t.backupRestore.dryRun)
     .option("--yes", t.backupRestore.yes)
     .action(async (file: string, opts: RestoreOpts) => {
+      const out = step !== undefined ? new RestoreStepWriter() : null;
       try {
-        await run(file, opts, t);
+        if (step !== undefined && out !== null) await runStep(file, opts, t, step, out);
+        else await run(file, opts, t);
       } catch (err) {
         const code =
           err instanceof RestoreError
@@ -250,7 +313,8 @@ export function registerRestoreCommand(restore: Command, t: BackupMessages): voi
               ? "usage"
               : "restore_failed";
         const message = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`${t.backupRestore.error(code, message)}\n`);
+        if (out !== null) out.error(code, message);
+        else process.stderr.write(`${t.backupRestore.error(code, message)}\n`);
         process.exitCode = 1;
       }
     });

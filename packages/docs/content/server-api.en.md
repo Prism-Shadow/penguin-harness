@@ -151,6 +151,20 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
 
 Each row of the user list carries the account's nickname when it has one. Avatars are deliberately left out: the list is not paged, and one data URL per account would dwarf the rest of the response.
 
+## Backup (admin only)
+
+Settings › Backup & move's backup of the whole data root, contributed by the preinstalled `backup` plugin's server module (a server where no Project runs that module answers `404`). The writes and the download take a person's sign-in: the local API token gets `403` `human_required`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/admin/backup` | The backup under way or the last one (`job`), the folder the dialog proposes, whether the data root holds no conversation yet (`fresh`) and whether the desktop app's first-run notice was dismissed (`firstRunDismissed`) |
+| GET | `/api/admin/backup/measure` | What a backup would hold, measured now: sizes by part, counts, the Workspaces outside the data root with their sizes, the secrets by kind |
+| POST | `/api/admin/backup` | Starts a backup: `{folder, passphrase?, includeWorkspaces, includeLogs}`. One at a time: `409` `backup_running` |
+| DELETE | `/api/admin/backup/current` | Cancels the backup under way; `404` `no_backup_running` when none is |
+| POST | `/api/admin/backup/reveal` | Shows the last backup's file (`{target: "backup"}`) or a data root a restore moved aside (`{target: "aside", name}`) in the file manager; the desktop app's own window only |
+| GET | `/api/admin/backup/download` | The last finished backup's file |
+| POST | `/api/admin/backup/first-run/dismiss` | No admin is offered the first-run notice again; kept in the server's settings. Answers the status |
+
 ## After a Restore (admin only)
 
 What the server knows of the last restore from a backup (`penguin backup restore`), for Settings › Backup & move. The preinstalled `backup` plugin's server module contributes these routes, so a server where no Project runs that module answers them `404`. Every route answers `{report, held, aside}`: the restore report (`restore-report.json`, null when the data root was never restored), what the server still holds at boot (`{since, parts}`, `parts` among `schedules` and `messaging`; null when nothing is), and the data roots a restore moved aside beside this one (`[{name, path, bytes, modifiedAt}]`; `bytes` is null until measured in the background, so a later read has it). Every write takes a person's sign-in: the local API token gets `403` `human_required`.

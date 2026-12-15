@@ -52,6 +52,7 @@ import type {
 } from "@prismshadow/penguin-server/plugin";
 import type { BackupJobEvent } from "../types.js";
 import { AsideSizes } from "./aside-folders.js";
+import { holdsNoConversation } from "./first-run.js";
 import { proposedFolder, rememberFolder } from "./folders.js";
 import { BackupJobs } from "./jobs.js";
 import { BackupMeasurer } from "./measure.js";
@@ -145,6 +146,9 @@ export class BackupModule {
       measurer,
       folder: () => proposedFolder(settings),
       root: () => root,
+      fresh: () => holdsNoConversation(root),
+      settings,
+      now: () => this.clock.now(),
       fileReveal: this.fileReveal,
     });
     app.route(

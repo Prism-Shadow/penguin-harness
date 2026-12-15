@@ -1,28 +1,27 @@
 /**
  * Settings › Server › Backup & move's state: the backup under way or the last one (with the
- * folder the dialog proposes), and the restore's side the host keeps — the last restore's report,
- * the schedules and bots waiting to be enabled, the data roots moved aside.
+ * folder the dialog proposes), and the restore's side — the last restore's report, what the server
+ * still holds at boot until it is enabled, the data roots moved aside.
  *
  * - The page reads both when it opens, and whether this is the desktop app's window, which alone may
  *   show a file in the file manager. A backup's every change arrives as a `backup_job` event on
  *   the user channel, so progress moves without polling, on every admin's page at once; an event
  *   for an older backup than the one on screen is dropped.
- * - The restore's side is the host's: a server without it (an older host) answers 404, and the
- *   page then simply has no restore report to show.
+ * - A failed read of the restore's side leaves the page without a restore report to show.
  * - Each write answers the restore's new state, which replaces the old one.
  *
  * A vanilla store with its async actions, so its behaviour runs in Node against the fetch fake.
  */
 import { createStore } from "zustand/vanilla";
-import { ApiError, apiErrorText } from "@prismshadow/penguin-web-plugin";
+import { apiErrorText } from "@prismshadow/penguin-web-plugin";
 import type {
+  AdminRestoreEnableRequest,
+  AdminRestoreResponse,
   BackupJob,
   BackupJobEvent,
   BackupRevealRequest,
   BackupStartRequest,
   BackupStatus,
-  RestoreEnableRequest,
-  RestoreState,
 } from "../types";
 import * as api from "./api";
 
@@ -31,8 +30,8 @@ export interface BackupPageState {
   loadError: string | null;
   /** This window may show a file in the file manager: the desktop app's own. */
   canReveal: boolean;
-  /** Null until read, and when the host has no restore routes. */
-  restore: RestoreState | null;
+  /** Null until read, and when it could not be read. */
+  restore: AdminRestoreResponse | null;
   /** A restore write under way: its buttons wait. */
   restoreBusy: boolean;
 }
@@ -47,7 +46,7 @@ export interface BackupPageActions {
   start: (body: BackupStartRequest) => Promise<BackupJob>;
   cancel: () => Promise<void>;
   reveal: (body: BackupRevealRequest) => Promise<void>;
-  enable: (body: RestoreEnableRequest) => Promise<void>;
+  enable: (body: AdminRestoreEnableRequest) => Promise<void>;
   dismissReport: () => Promise<void>;
   deleteAside: (name: string) => Promise<boolean>;
 }
@@ -70,7 +69,7 @@ export function createBackupPageStore(
 ) {
   return createStore<BackupPageState & BackupPageActions>((set, get) => {
     const fail = (err: unknown) => onError(apiErrorText(err), err);
-    const restoreWrite = async (write: () => Promise<RestoreState>) => {
+    const restoreWrite = async (write: () => Promise<AdminRestoreResponse>) => {
       set({ restoreBusy: true });
       try {
         set({ restore: await write() });
@@ -118,7 +117,7 @@ export function createBackupPageStore(
         try {
           set({ restore: await api.getRestoreState() });
         } catch (err) {
-          if (!(err instanceof ApiError && err.status === 404)) fail(err);
+          fail(err);
         }
       },
 
