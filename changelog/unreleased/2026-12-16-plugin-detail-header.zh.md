@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** feature
 - **Scope:** `web`, `ui`, `plugin`
+- **PR:** [#2280](https://github.com/Prism-Shadow/penguin-harness/pull/2280)
 
 [English](2026-12-16-plugin-detail-header.md)
 
