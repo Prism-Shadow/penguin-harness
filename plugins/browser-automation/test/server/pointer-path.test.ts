@@ -123,7 +123,7 @@ describe("the press and the wheel", () => {
     expect(steps.reduce((sum, s) => sum + s.deltaY, 0)).toBe(1000);
     expect(steps.every((s) => s.deltaX === 0 && s.deltaY > 0)).toBe(true);
     expect(steps[0]!.delayMs).toBe(0);
-    expect(steps.slice(1).every((s) => s.delayMs >= 16 && s.delayMs < 40)).toBe(true);
+    expect(steps.slice(1).every((s) => s.delayMs >= 12 && s.delayMs < 28)).toBe(true);
     const up = wheelSteps(-50, -5000, rng);
     expect(up.length).toBe(12);
     expect(up.reduce((sum, s) => sum + s.deltaY, 0)).toBe(-5000);

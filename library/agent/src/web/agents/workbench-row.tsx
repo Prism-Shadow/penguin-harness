@@ -5,7 +5,7 @@
  *
  * - The mark is the app's tile (lib/app-marks.ts): the artwork of a workbench we ship; else the
  *   workbench's own App Center icon when its manifest names a monochrome one that reads clean
- *   (drawn in the default tile's ink), else its plugin's, else the default app icon.
+ *   (drawn in white on a saturated tile), else its plugin's, else the default app icon.
  * - The Enable label toggles its switch. "More" offers reload, version history, export and removal.
  */
 import type { ReactNode } from "react";

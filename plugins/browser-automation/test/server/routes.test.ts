@@ -3,6 +3,8 @@
  * an injected importer): availability and its 503 reasons, the admin gate, opening a tab
  * through a window's claim, the shape of what each agent action answers, and the homepage.
  *
+ * When a script opens one popup, the action reports the single tab claimed by the window.
+ *
  * Session isolation: lists, status and active targets stay within the caller's Session;
  * explicit foreign targets are refused; a new Session navigates its own fresh tab. Popups
  * inherit the opener's Session and Project storage after an action has finished. Sessions in
@@ -12,11 +14,14 @@
  * module.test.ts covers the same routes assembled in the real platform tree.
  */
 import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  BrowserLinks,
   BuiltinBrowserExecResult,
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
@@ -34,7 +39,18 @@ import { ImportSourceNotFoundError } from "../../src/server/import/index.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser, MAX_TABS, browserUrl, homepageUrl } from "../../src/server/service.js";
 import type { Importer } from "../../src/server/service.js";
-import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
+import {
+  FakeShell,
+  clickable,
+  evaluated,
+  expressionOf,
+  isFieldRead,
+  isFocus,
+  isLocate,
+  page,
+  tab,
+} from "./fake-shell.js";
+import type { StartPageSite } from "../../src/start-sites.js";
 import type { CdpHandler } from "./fake-shell.js";
 
 const FAST = {
@@ -85,6 +101,10 @@ function mount(
     log?: (line: string) => void;
     /** This server runs as another one's machine (PENGUIN_MACHINE=1). */
     machine?: boolean;
+    /** The start page's sites, for its icons. */
+    startSites?: StartPageSite[];
+    /** Where the users' link clicks open (ui_prefs.browserLinks), kept in memory. */
+    linkPrefs?: Map<string, BrowserLinks>;
   } = {},
 ): Harness {
   const shell = opts.shell === undefined ? new FakeShell() : opts.shell;
@@ -111,6 +131,15 @@ function mount(
     ...(opts.importer ? { importer: opts.importer } : {}),
     ...(opts.now ? { now: opts.now } : {}),
     ...(opts.machine ? { machine: true } : {}),
+    ...(opts.startSites ? { startSites: opts.startSites } : {}),
+    ...(opts.linkPrefs
+      ? {
+          linkPrefs: {
+            get: (userId: string) => opts.linkPrefs?.get(userId) ?? null,
+            set: (userId: string, links: BrowserLinks) => void opts.linkPrefs?.set(userId, links),
+          },
+        }
+      : {}),
   });
   browsers.push(browser);
   const app = new Hono<AppEnv>();
@@ -161,67 +190,6 @@ function openEvent(events: BuiltinBrowserServerEvent[]) {
   const open = events.find((e) => e.type === "builtin_browser_open");
   if (open?.type !== "builtin_browser_open") throw new Error("no open event");
   return open;
-}
-
-/**
- * A page for the fake shell: answers readyState, the monitor's begin and end, the wait for the
- * page to go quiet, and hands the exec script (and anything else) to `rest`.
- */
-function page(
-  rest: CdpHandler,
-  monitor: { transients?: string[]; changed?: number; topChange?: string; lost?: boolean } = {},
-): CdpHandler {
-  return (tabId, method, params) => {
-    const expression = expressionOf(params);
-    if (method === "Runtime.evaluate") {
-      if (expression.includes("return document.readyState;")) return evaluated("complete");
-      if (expression.includes("return { quiet: true")) return evaluated({ quiet: true });
-      if (expression.includes("startStrMonitor(450);")) return evaluated(true);
-      if (expression.includes("findChangedElements(snap,")) {
-        return evaluated(
-          monitor.lost
-            ? { lost: true }
-            : {
-                transients: monitor.transients ?? [],
-                changed: monitor.changed ?? 0,
-                ...(monitor.topChange ? { topChange: monitor.topChange } : {}),
-              },
-        );
-      }
-    }
-    return rest(tabId, method, params);
-  };
-}
-
-/** The page scripts a click runs before pressing (page-scripts/actionability.ts). */
-const isLocate = (expression: string) => expression.includes("__penguinScrollPlan(m.el");
-const isHitCheck = (expression: string) => expression.includes("return { moved: true }");
-/** The page scripts typing runs: focusing the field, and reading it back. */
-const isFocus = (expression: string) => expression.includes("const before = __penguinFieldValue");
-const isFieldRead = (expression: string) =>
-  expression.includes("return { value: __penguinFieldValue(field)");
-
-/**
- * The page's answers to a click's checks: the element is actionable around (x, y) and still under
- * the pointer before the press. Undefined for any other command.
- */
-function clickable(
-  params: Record<string, unknown> | undefined,
-  at: { x: number; y: number; tag: string; text: string },
-): unknown {
-  const expression = expressionOf(params);
-  if (isLocate(expression)) {
-    return evaluated({
-      ok: true,
-      point: { x: at.x, y: at.y },
-      box: { x: at.x - 40, y: at.y - 12, width: 80, height: 24 },
-      viewport: { width: 1280, height: 800 },
-      tag: at.tag,
-      text: at.text,
-    });
-  }
-  if (isHitCheck(expression)) return evaluated({ ok: true, tag: at.tag, text: at.text });
-  return undefined;
 }
 
 /** Create an owned page through the same open/claim exchange as a real window. */
@@ -284,6 +252,8 @@ describe("availability", () => {
       backends: [{ backend: "builtin", available: true }],
       tabs: [tab(4), tab(7)],
       activeTabId: 7,
+      // No agent's turn holds the browser.
+      leases: [],
     });
   });
 
@@ -825,18 +795,17 @@ describe("agent actions", () => {
     const h = mount();
     await openOwned(h, 2, "s4");
     h.events.length = 0;
-    h.shell.cdp = page(() => {
+    const script = "window.open('https://popup.test/')";
+    h.shell.cdp = page((_tabId, method, params) => {
+      if (method !== "Runtime.evaluate" || !expressionOf(params).includes(script)) return {};
       // The page calls window.open: the shell denies it and asks for a tab instead.
       h.shell.event({ kind: "open-request", url: "https://popup.test/", openerTabId: 2 });
       return evaluated({ ok: true });
     });
-    const exec = h.call("POST", "/tabs/2/exec", {
-      script: "window.open('https://popup.test/')",
-      sessionId: "s4",
-    });
+    const announced = h.nextOpen();
+    const exec = h.call("POST", "/tabs/2/exec", { script, sessionId: "s4" });
     // The window creates the popup's tab and claims it.
-    await until(() => h.events.some((e) => e.type === "builtin_browser_open"), "the open event");
-    const open = openEvent(h.events);
+    const open = await announced;
     expect(open).toMatchObject({
       url: "https://popup.test/",
       openerTabId: 2,
@@ -846,6 +815,7 @@ describe("agent actions", () => {
     h.shell.show(tab(30, { url: "https://popup.test/" }));
     await h.call("POST", "/tabs/claim", { requestId: open.requestId, tabId: 30 });
     const result = await json<BuiltinBrowserExecResult>(await exec);
+    expect(h.events.filter((e) => e.type === "builtin_browser_open")).toHaveLength(1);
     expect(result.newTabs).toEqual([{ id: 30, url: "https://popup.test/" }]);
     expect(result.diff).toBeUndefined();
     expect(result.suggestion).toMatch(/New tabs opened/);
@@ -882,11 +852,125 @@ describe("agent actions", () => {
     expect(moves.at(-1)).toMatchObject({ x: 120, y: 48 });
     expect(mouse.at(-2)).toMatchObject({ x: 120, y: 48, button: "left", clickCount: 1 });
     // The window hears the gestures, to draw the agent's cursor.
-    for (const event of h.events) if (event.type === "builtin_browser_pointer") pointer.push(event);
+    for (const event of h.events) {
+      if (event.type === "builtin_browser_activity" && event.pointer !== undefined)
+        pointer.push(event);
+    }
     expect(pointer).toEqual([
-      expect.objectContaining({ tabId: 2, kind: "move" }),
-      expect.objectContaining({ tabId: 2, kind: "click", points: [{ x: 120, y: 48, at: 0 }] }),
+      expect.objectContaining({
+        tabId: 2,
+        busy: true,
+        action: "click",
+        pointer: expect.objectContaining({ kind: "move" }),
+      }),
+      expect.objectContaining({
+        tabId: 2,
+        busy: true,
+        action: "click",
+        pointer: { kind: "click", points: [{ x: 120, y: 48, at: 0 }] },
+      }),
     ]);
+  });
+
+  /** The pointer gestures the window heard, in order. */
+  const gestures = (h: ReturnType<typeof mount>) =>
+    h.events.flatMap((event) =>
+      event.type === "builtin_browser_activity" && event.pointer !== undefined
+        ? [event.pointer]
+        : [],
+    );
+  /** A gesture's points come in their order, each after the one before, ending at `end`. */
+  const glides = (
+    points: { x: number; y: number; at: number }[],
+    end: { x: number; y: number },
+  ) => {
+    expect(points.length).toBeGreaterThanOrEqual(8);
+    for (let i = 1; i < points.length; i++)
+      expect(points[i]!.at).toBeGreaterThan(points[i - 1]!.at);
+    expect(points.at(-1)).toMatchObject(end);
+  };
+
+  it("tells the window the whole path a click's pointer takes, not only where it lands", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    h.shell.cdp = page((_t, method, params) =>
+      method === "Input.dispatchMouseEvent"
+        ? {}
+        : (clickable(params, { x: 420, y: 300, tag: "a", text: "Orders" }) ?? {}),
+    );
+    await json<BuiltinBrowserExecResult>(
+      await h.call("POST", "/tabs/2/click", { selector: "a", index: 0 }),
+    );
+    const [move] = gestures(h);
+    expect(move?.kind).toBe("move");
+    glides(move!.points, { x: 420, y: 300 });
+  });
+
+  it("moves the pointer onto a field before typing into it, and the window sees it glide there", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const order: string[] = [];
+    let last: { x: number; y: number } | undefined;
+    h.shell.cdp = page((_t, method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression)) return evaluated({ ok: true, before: "", secret: false });
+      if (isFieldRead(expression)) return evaluated({ value: "cable", secret: false });
+      if (method === "Input.dispatchMouseEvent") {
+        if (order.at(-1) !== "move") order.push("move");
+        last = { x: Number(params?.x), y: Number(params?.y) };
+        return {};
+      }
+      if (method === "Input.dispatchKeyEvent") {
+        if (order.at(-1) !== "keys") order.push("keys");
+        return {};
+      }
+      return clickable(params, { x: 200, y: 120, tag: "input", text: "" }) ?? evaluated(true);
+    });
+    const res = await h.call("POST", "/tabs/2/type", { text: "cable", selector: "#search" });
+    expect((await json<BuiltinBrowserExecResult>(res)).status).toBe("success");
+    expect(order).toEqual(["move", "keys"]);
+    expect(last).toEqual({ x: 200, y: 120 });
+    const [move] = gestures(h);
+    expect(move?.kind).toBe("move");
+    glides(move!.points, { x: 200, y: 120 });
+  });
+
+  it("types into a field the pointer cannot reach all the same, without moving it", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const mouse: unknown[] = [];
+    h.shell.cdp = page((_t, method, params) => {
+      const expression = expressionOf(params);
+      if (isFocus(expression)) return evaluated({ ok: true, before: "", secret: false });
+      if (isFieldRead(expression)) return evaluated({ value: "cable", secret: false });
+      if (isLocate(expression))
+        return evaluated({ error: "target_covered", element: "label.cover" });
+      if (method === "Input.dispatchMouseEvent") mouse.push(params);
+      return evaluated(true);
+    });
+    const res = await h.call("POST", "/tabs/2/type", { text: "cable", selector: "#search" });
+    expect((await json<BuiltinBrowserExecResult>(res)).status).toBe("success");
+    expect(mouse).toEqual([]);
+  });
+
+  it("draws mouse input the agent sends itself over raw CDP, gliding to each new point", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    h.shell.cdp = page(() => ({}));
+    const mouse = (type: string, x: number, y: number) =>
+      h.call("POST", "/tabs/2/cdp", {
+        method: "Input.dispatchMouseEvent",
+        params: { type, x, y, button: type === "mouseMoved" ? "none" : "left" },
+      });
+    await mouse("mouseMoved", 100, 100);
+    await mouse("mouseMoved", 600, 380);
+    await mouse("mousePressed", 600, 380);
+    await mouse("mouseReleased", 600, 380);
+    const told = gestures(h);
+    expect(told.map((g) => g.kind)).toEqual(["move", "move", "click"]);
+    glides(told[1]!.points, { x: 600, y: 380 });
+    expect(told[1]!.points[0]).toMatchObject({ x: 100, y: 100, at: 0 });
+    expect(told[2]!.points).toEqual([{ x: 600, y: 380, at: 0 }]);
   });
 
   it("presses nothing when something covers the element, and names what does", async () => {
@@ -1875,5 +1959,186 @@ describe("a Session on a machine", () => {
   it("is still for admins only", async () => {
     const h = mount({ shell: null, machine: true, admin: false });
     expect((await h.call("GET", "/status")).status).toBe(403);
+  });
+});
+
+describe("a start page site's icon", () => {
+  const PNG = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from("site"),
+  ]);
+  let server: http.Server | null = null;
+  afterEach(async () => {
+    await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)));
+    server = null;
+  });
+
+  /** A start page site on loopback, giving `favicon` (or nothing) as its /favicon.ico. */
+  async function startSite(favicon: Buffer | null): Promise<StartPageSite> {
+    server = http.createServer((req, res) => {
+      if (req.url === "/favicon.ico" && favicon !== null) {
+        res.writeHead(200, { "content-type": "image/png" }).end(favicon);
+      } else if (req.url === "/") {
+        res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>s</title>");
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    return { id: "fixture", url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/` };
+  }
+
+  it("answers the image itself, kept by the page a day and never run as a page", async () => {
+    const h = mount({ shell: null, startSites: [await startSite(PNG)] });
+    const res = await h.call("GET", "/site-icons/fixture");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("private, max-age=86400");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(PNG);
+  });
+
+  it("answers 404 no_icon when the site gives no icon", async () => {
+    const h = mount({ shell: null, startSites: [await startSite(null)] });
+    const res = await h.call("GET", "/site-icons/fixture");
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).error.code).toBe("no_icon");
+  });
+
+  it("asks no site that is not on the start page", async () => {
+    const site = await startSite(PNG);
+    let asked = 0;
+    server!.on("request", () => (asked += 1));
+    const h = mount({ shell: null, startSites: [site] });
+    const res = await h.call("GET", "/site-icons/elsewhere");
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).error.code).toBe("not_found");
+    expect(asked).toBe(0);
+  });
+
+  it("is for admins only", async () => {
+    const h = mount({ shell: null, admin: false, startSites: [await startSite(PNG)] });
+    expect((await h.call("GET", "/site-icons/fixture")).status).toBe(403);
+  });
+});
+
+/** The routes over an existing browser, called with an agent's token (`sessionVia: "token"`). */
+function asAgent(browser: BuiltinBrowser) {
+  const app = new Hono<AppEnv>();
+  app.onError((err, c) => handleError(err, c));
+  app.use("*", async (c, next) => {
+    c.set("user", { userId: "admin", isAdmin: true } as UserRow);
+    c.set("sessionVia", "token");
+    await next();
+  });
+  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
+  return (method: string, url: string, body?: unknown) =>
+    app.request(`/api/builtin-browser${url}`, {
+      method,
+      headers: body !== undefined ? { "content-type": "application/json" } : {},
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+}
+
+describe("links the user opens from a conversation", () => {
+  /** The user's click on a link: a new tab of Session `s` asked for as their page, then claimed. */
+  async function openUserPage(h: Harness, id: number): Promise<BuiltinBrowserTab> {
+    const announced = h.nextOpen();
+    const response = h.call("POST", "/tabs", {
+      url: "about:blank",
+      sessionId: "s",
+      activate: true,
+      userPage: true,
+    });
+    const event = await announced;
+    h.shell.show(tab(id));
+    await h.call("POST", "/tabs/claim", { requestId: event.requestId, tabId: id });
+    return (await json<{ tab: BuiltinBrowserTab }>(await response)).tab;
+  }
+
+  it("opens the user's page on screen, while the agent's commands keep to the agent's own tab", async () => {
+    const h = mount({ human: true });
+    await openOwned(h, 11, "s");
+    expect(await openUserPage(h, 12)).toMatchObject({ id: 12, userPage: true });
+    // The window brings the new page to the front, as it does for every tab it opens.
+    await h.call("POST", "/tabs/12/activate", {});
+    const listed = await json<{ tabs: BuiltinBrowserTab[]; activeTabId: number | null }>(
+      await h.call("GET", "/tabs?sessionId=s"),
+    );
+    expect(listed.tabs.map((t) => [t.id, t.userPage ?? false])).toEqual([
+      [11, false],
+      [12, true],
+    ]);
+    expect(listed.activeTabId).toBe(11);
+  });
+
+  it("gives an agent whose Session holds only the user's page a fresh tab of its own", async () => {
+    const h = mount({ human: true });
+    await openUserPage(h, 12);
+    const announced = h.nextOpen();
+    const navigation = h.call("POST", "/tabs/active/navigate", {
+      sessionId: "s",
+      url: "about:blank",
+    });
+    const opening = await announced;
+    h.shell.show(tab(13));
+    await h.call("POST", "/tabs/claim", { requestId: opening.requestId, tabId: 13 });
+    expect((await json<{ tab: BuiltinBrowserTab }>(await navigation)).tab.id).toBe(13);
+  });
+
+  it("makes the page the agent's once an agent switches to it by its id", async () => {
+    const h = mount({ human: true });
+    await openOwned(h, 11, "s");
+    await openUserPage(h, 12);
+    // The same browser, called with the agent's token: a switch by id takes the page up.
+    expect((await asAgent(h.browser)("POST", "/tabs/12/activate", { sessionId: "s" })).ok).toBe(
+      true,
+    );
+    const listed = await json<{ tabs: BuiltinBrowserTab[]; activeTabId: number | null }>(
+      await h.call("GET", "/tabs?sessionId=s"),
+    );
+    expect(listed.activeTabId).toBe(12);
+    expect(listed.tabs.find((t) => t.id === 12)?.userPage).toBeUndefined();
+  });
+
+  it("never lets an agent's own new tab pass for the user's page", async () => {
+    const h = mount();
+    const announced = h.nextOpen();
+    const response = h.call("POST", "/tabs", {
+      url: "about:blank",
+      sessionId: "s",
+      userPage: true,
+    });
+    const event = await announced;
+    h.shell.show(tab(12));
+    await h.call("POST", "/tabs/claim", { requestId: event.requestId, tabId: 12 });
+    expect((await json<{ tab: BuiltinBrowserTab }>(await response)).tab.userPage).toBeUndefined();
+  });
+});
+
+describe("where link clicks open", () => {
+  it("is the built-in browser until the user chooses, and the status says which", async () => {
+    const prefs = new Map<string, BrowserLinks>();
+    const h = mount({ human: true, linkPrefs: prefs });
+    expect((await json<BuiltinBrowserStatus>(await h.call("GET", "/status"))).links).toBe(
+      "builtin",
+    );
+    const put = await h.call("PUT", "/links", { links: "system" });
+    expect(await json(put)).toEqual({ links: "system" });
+    expect(prefs.get("admin")).toBe("system");
+    expect((await json<BuiltinBrowserStatus>(await h.call("GET", "/status"))).links).toBe("system");
+  });
+
+  it("takes builtin or system from the person, and nothing from an agent's token", async () => {
+    const prefs = new Map<string, BrowserLinks>();
+    const h = mount({ human: true, linkPrefs: prefs });
+    expect((await h.call("PUT", "/links", { links: "chrome" })).status).toBe(400);
+    expect((await h.call("PUT", "/links", {})).status).toBe(400);
+    const agent = mount({ linkPrefs: prefs });
+    const refused = await agent.call("PUT", "/links", { links: "system" });
+    expect(refused.status).toBe(403);
+    expect((await errorOf(refused)).error.code).toBe("human_required");
+    expect(prefs.size).toBe(0);
   });
 });

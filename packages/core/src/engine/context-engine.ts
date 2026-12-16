@@ -1014,7 +1014,10 @@ export class ContextEngine {
   ): Promise<void> {
     // The level is resolved once per request, so the value on `request_begin` is the value
     // the LLM is handed.
-    const level = this.thinkingLevel ?? this.llm.defaultThinkingLevel;
+    const level =
+      this.llm.withholdsThinking === true
+        ? undefined
+        : (this.thinkingLevel ?? this.llm.defaultThinkingLevel);
     await this.publish(calls.out, requestBegin(level));
 
     let raw: LLMOutcome;

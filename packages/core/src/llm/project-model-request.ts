@@ -12,13 +12,18 @@
  * How it ended is reported once, through `onEnd`, with the usage the provider reported: the stop
  * event's, or — for a response MMSP rejects after it was paid for (EmptyResponseError,
  * IncompleteStreamError, either directly or inside a remote MMSP server's error envelope) — the
- * usage the error carries. The host records it; core only reports it.
+ * usage the error carries. It comes twice: one number per bucket (`usage`, the shape plugins have
+ * always read) and MMSP's split by modality beside it (`usageByModality`). The host records it;
+ * core only reports it.
  */
 import {
   EmptyResponseError,
+  emptyModalityCounts,
   IncompleteStreamError,
+  sumModalityCounts,
   UpstreamError,
   type AutoLLMClient,
+  type ModalityCounts,
   type UniConfig,
   type UniEvent,
   type UniMessage,
@@ -26,10 +31,11 @@ import {
 } from "@prismshadow/mmsp";
 import { userAgent } from "../index.js";
 import { getModel, formatModelRef } from "../state/project-config.js";
-import type { ModelRef, ProjectConfig } from "../state/project-config.js";
+import type { ModelEntry, ModelRef, ProjectConfig } from "../state/project-config.js";
 import { providerConnectionShape, resolveEntryCredential } from "../state/model-connection.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
+import { withholdsThinking } from "./thinking-registry.js";
 
 /** What a request outside a chat turn needs to reach a Project model. */
 export interface ProjectModelClientOptions {
@@ -50,15 +56,7 @@ export interface ProjectModelClientOptions {
  * configured model, and a ModelCredentialError when MMSP refuses a keyless base URL.
  */
 export function projectModelClient(opts: ProjectModelClientOptions): AutoLLMClient {
-  const entry = getModel(opts.config, opts.model);
-  if (entry === undefined) {
-    throw new Error(`Model is not in the Project config: ${formatModelRef(opts.model)}.`);
-  }
-  const credential = resolveEntryCredential(
-    entry,
-    providerConnectionShape(opts.config.providers?.[entry.provider]),
-    opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {},
-  );
+  const { entry, credential } = projectModelConnection(opts);
   return newAutoLLMClient(
     {
       model: entry.model_id,
@@ -70,6 +68,44 @@ export function projectModelClient(opts: ProjectModelClientOptions): AutoLLMClie
     },
     entry.model_id,
   );
+}
+
+/** The configured entry a request names, and the connection chat would reach it with. */
+function projectModelConnection(opts: ProjectModelClientOptions): {
+  entry: ModelEntry;
+  credential: { apiKey?: string; baseUrl?: string; clientType?: string };
+} {
+  const entry = getModel(opts.config, opts.model);
+  if (entry === undefined) {
+    throw new Error(`Model is not in the Project config: ${formatModelRef(opts.model)}.`);
+  }
+  const credential = resolveEntryCredential(
+    entry,
+    providerConnectionShape(opts.config.providers?.[entry.provider]),
+    opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {},
+  );
+  return { entry, credential };
+}
+
+/**
+ * A request's config as it may go out to this row: without a thinking level on a row not opted
+ * in to its client's thinking parameter (withholdsThinking), as chat sends none there either.
+ */
+function gatedConfig(opts: ProjectModelClientOptions, config: UniConfig): UniConfig {
+  if (config.thinking_level === undefined) return config;
+  const { entry, credential } = projectModelConnection(opts);
+  if (
+    !withholdsThinking(
+      entry.model_id,
+      entry.thinking_levels,
+      credential.clientType,
+      credential.baseUrl,
+    )
+  ) {
+    return config;
+  }
+  const { thinking_level: _withheld, ...rest } = config;
+  return rest;
 }
 
 /** The longest wait between two upstream events, as a chat request's (`model.timeoutMs`'s default). */
@@ -110,22 +146,62 @@ export interface ProjectModelRequest {
   idleTimeoutMs?: number;
 }
 
+/**
+ * MMSP's usage with each bucket one number: the bucket's Tokens, text, image, video and audio
+ * together. A billed tool call is not a Token and is left out (it is in `usageByModality`); a
+ * bucket the provider did not report is null.
+ */
+export interface ProjectModelUsage {
+  cached_tokens: number | null;
+  prompt_tokens: number | null;
+  thoughts_tokens: number | null;
+  response_tokens: number | null;
+}
+
 /** How one request ended, reported once. */
 export interface ProjectModelRequestEnd {
   /** `aborted`: the caller's signal, or the caller stopped reading; `failed`: anything else that ended it early. */
   status: "completed" | "failed" | "aborted";
-  /** What the provider reported — also for a failed request it was paid for; null when nothing was. */
-  usage: UsageMetadata | null;
+  /** What the provider reported, one number per bucket — also for a failed request it was paid for; null when nothing was. */
+  usage: ProjectModelUsage | null;
+  /** The same usage split by modality, as MMSP reports it (each bucket text / image / video / audio Tokens and billed tool calls); null exactly when `usage` is. */
+  usageByModality: UsageMetadata | null;
 }
 
-/** A value shaped as MMSP's usage, counts non-negative integers or null; null otherwise. */
+/** A usage split by modality, one number per bucket (its Tokens; null stays null). */
+function numericUsage(usage: UsageMetadata): ProjectModelUsage {
+  const n = (b: ModalityCounts | null): number | null => (b === null ? null : sumModalityCounts(b));
+  return {
+    cached_tokens: n(usage.cached_tokens),
+    prompt_tokens: n(usage.prompt_tokens),
+    thoughts_tokens: n(usage.thoughts_tokens),
+    response_tokens: n(usage.response_tokens),
+  };
+}
+
+/**
+ * A value shaped as MMSP's usage, each bucket a modality split of non-negative integers or null;
+ * null otherwise. A remote MMSP server's older bare counts never reach here: MMSP's `mmsp` client
+ * reads them as text itself, in its events and in its error envelopes alike (MMSP 0.6.1).
+ */
 function usageOf(value: unknown): UsageMetadata | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Partial<Record<keyof UsageMetadata, unknown>>;
-  // null for an absent count, undefined for one that is not a count at all.
-  const field = (n: unknown): number | null | undefined => {
-    if (n === undefined || n === null) return null;
-    return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  const count = (n: unknown): number | undefined =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  // null for an absent bucket, undefined for one that is not a bucket at all.
+  const field = (b: unknown): ModalityCounts | null | undefined => {
+    if (b === undefined || b === null) return null;
+    if (typeof b !== "object") return undefined;
+    const o = b as Record<string, unknown>;
+    const out = emptyModalityCounts();
+    for (const m of ["text", "image", "video", "audio", "tool"] as const) {
+      if (o[m] === undefined) continue;
+      const n = count(o[m]);
+      if (n === undefined) return undefined;
+      out[m] = n;
+    }
+    return out;
   };
   const usage = {
     cached_tokens: field(v.cached_tokens),
@@ -175,10 +251,10 @@ export async function* streamProjectModel(
   try {
     if (opts.signal?.aborted) return;
     const client = projectModelClient(opts);
-    const config: UniConfig = {
+    const config: UniConfig = gatedConfig(opts, {
       ...opts.uniConfig,
       ...(opts.sessionId !== undefined ? { session_id: opts.sessionId } : {}),
-    };
+    });
     const upstream = client
       .streamingResponse({ messages: opts.messages, config, signal: ac.signal })
       [Symbol.asyncIterator]();
@@ -223,6 +299,10 @@ export async function* streamProjectModel(
   } finally {
     opts.signal?.removeEventListener("abort", onAbort);
     ac.abort();
-    await onEnd({ status, usage });
+    await onEnd({
+      status,
+      usage: usage === null ? null : numericUsage(usage),
+      usageByModality: usage,
+    });
   }
 }

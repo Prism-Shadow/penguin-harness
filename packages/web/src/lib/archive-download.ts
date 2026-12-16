@@ -1,37 +1,15 @@
 /**
- * "Export as zip" for Skill, hook package, workbench and theme-pack rows: fetch the archive, then
- * save it through a temporary object-URL anchor. The codebase's other downloads are bare
- * `<a href download>` anchors (snapshot export, trace download), but a bare anchor would save the
- * error JSON as a file when the request fails — fetching first lets a failure surface as a toast
- * instead. The JSON-only api client can't carry binary, hence the raw fetch (errors re-wrapped as
- * ApiError so apiErrorText localizes by code as usual). The server's Content-Disposition is the
+ * "Export as zip" for Skill, hook package, workbench, plugin, theme-pack, Agent and memory-group
+ * rows: the archive goes through the app's one downloader (lib/downloads/), so it is listed in
+ * the download panel with its progress, and a refusal shows there with the server's reason and a
+ * Retry instead of being saved as a file of error JSON. The server's Content-Disposition is the
  * authority on the filename (it appends -v<version> when the installed copy declares one);
- * `<fallbackName>.zip` covers a missing or unparseable header.
+ * `<fallbackName>.zip` is what the save dialog suggests and what covers a missing header.
+ *
+ * Resolves once the download is listed: the transfer and its outcome are the panel's from there.
  */
-import { ApiError } from "../api/client";
-import { S } from "./strings";
+import { startDownload } from "./downloads";
 
-export async function downloadArchive(url: string, fallbackName: string): Promise<void> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as {
-      error?: { code?: string; message?: string };
-    } | null;
-    throw new ApiError(
-      res.status,
-      body?.error?.code ?? "unknown",
-      body?.error?.message ?? S.common.unknownError,
-    );
-  }
-  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(
-    res.headers.get("content-disposition") ?? "",
-  )?.[1];
-  const objectUrl = URL.createObjectURL(await res.blob());
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = encoded ? decodeURIComponent(encoded) : `${fallbackName}.zip`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(objectUrl);
+export function downloadArchive(url: string, fallbackName: string): Promise<void> {
+  return startDownload({ url, name: `${fallbackName}.zip` });
 }

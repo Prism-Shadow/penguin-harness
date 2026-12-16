@@ -178,6 +178,27 @@ function pruneEmptyDirs(rootDir: string, relFile: string): void {
   }
 }
 
+/** Raised inside a sync whose owner was disposed while it ran; `syncHomeDocs` turns it into a
+ * "disposed" result, so it never reaches a caller. */
+class SyncDisposed extends Error {}
+
+function disposedResult(outDir: string): DocsSyncResult {
+  return { updated: false, skippedReason: "disposed", outDir, fileCount: 0, activePlugins: [] };
+}
+
+/**
+ * Resolves once no sync of `<root>/docs` is running or queued in this process. A sync whose owner
+ * is disposed stops before its next file, but the write already in flight still lands, so whoever
+ * deletes or measures the data root after a dispose awaits this first.
+ */
+export async function docsSyncSettled(root: string): Promise<void> {
+  const key = path.resolve(path.join(root, "docs"));
+  const chains = getSyncChains();
+  for (let chain = chains.get(key); chain !== undefined; chain = chains.get(key)) {
+    await chain;
+  }
+}
+
 /**
  * Synchronizes `<root>/docs` (`$PENGUIN_HOME/docs`) from the base `docs-bundle/` + the currently
  * active plugins' contributed `docs/` directories.
@@ -199,7 +220,12 @@ export function syncHomeDocs(options: {
   isDisposed?: () => boolean;
 }): Promise<DocsSyncResult> {
   const outDir = path.join(options.root, "docs");
-  return serializeByDir(outDir, () => syncHomeDocsUnlocked(options, outDir));
+  return serializeByDir(outDir, () =>
+    syncHomeDocsUnlocked(options, outDir).catch((err: unknown) => {
+      if (err instanceof SyncDisposed) return disposedResult(outDir);
+      throw err;
+    }),
+  );
 }
 
 async function syncHomeDocsUnlocked(
@@ -216,15 +242,13 @@ async function syncHomeDocsUnlocked(
   },
   outDir: string,
 ): Promise<DocsSyncResult> {
-  if (options.isDisposed?.()) {
-    return {
-      updated: false,
-      skippedReason: "disposed",
-      outDir,
-      fileCount: 0,
-      activePlugins: [],
-    };
-  }
+  if (options.isDisposed?.()) return disposedResult(outDir);
+  // Checked before every file from here on: a disposed owner's sync stops at the next one
+  // instead of writing the rest of the tree under a root its owner may be removing. The marker
+  // is left as it was (or degraded, below), so the next sync redoes the whole tree.
+  const continueUnlessDisposed = () => {
+    if (options.isDisposed?.()) throw new SyncDisposed();
+  };
   const bundleDir =
     options.bundleDir ?? resolveDocsBundleDir(options.assetsDir, options.serverPkgDir);
   if (!bundleDir) {
@@ -295,6 +319,7 @@ async function syncHomeDocsUnlocked(
     };
   }
 
+  continueUnlessDisposed();
   await fsp.mkdir(outDir, { recursive: true });
   const guidesNav = JSON.parse(
     fs.readFileSync(path.join(bundleDir, "guides", "nav.json"), "utf8"),
@@ -304,6 +329,7 @@ async function syncHomeDocsUnlocked(
   ) as MdBaseIndex;
 
   const sameBundle = Boolean(prev && !prev.degraded && prev.bundleHash === meta.hash);
+  continueUnlessDisposed();
   if (prev && !prev.degraded) {
     await writeSafe(
       outDir,
@@ -318,10 +344,12 @@ async function syncHomeDocsUnlocked(
       nextFiles.add(rel);
       return;
     }
+    continueUnlessDisposed();
     await writeSafe(outDir, rel, fs.readFileSync(srcPath));
     nextFiles.add(rel);
   };
   const writeDynamic = async (rel: string, content: string) => {
+    continueUnlessDisposed();
     await writeSafe(outDir, rel, content);
     nextFiles.add(rel);
   };
@@ -413,6 +441,7 @@ async function syncHomeDocsUnlocked(
   // 4. Prune stale managed files without touching unmanaged sibling files
   for (const oldRel of prev?.files ?? []) {
     if (nextFiles.has(oldRel) || !isSafeRel(oldRel) || !isManagedPath(oldRel)) continue;
+    continueUnlessDisposed();
     const full = path.join(outDir, ...oldRel.split("/"));
     if (isRegularFileSync(full)) {
       try {
@@ -433,6 +462,7 @@ async function syncHomeDocsUnlocked(
     files: [...nextFiles].sort(),
     ...(degraded ? { degraded: true } : {}),
   };
+  continueUnlessDisposed();
   await writeSafe(outDir, MANAGED_MARKER, `${JSON.stringify(marker, null, 2)}\n`);
 
   return {

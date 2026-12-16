@@ -9,7 +9,7 @@ Plugins by category (`PLUGIN_CATEGORIES` in `packages/core/src/plugin/categories
 | Category | Plugins |
 | --- | --- |
 | Agent Self-Evolution | `rsi-workbench`, `default-rsi-toolkit`, `opro-rsi-toolkit`, `ape-rsi-toolkit`, `ace-rsi-toolkit`, `awm-rsi-toolkit`, `skilladam-rsi-toolkit`, `skillopt-rsi-toolkit`, `openskill-rsi-toolkit`, `trace-rsi-toolkit`, `rrsi-rsi-toolkit` |
-| Office Productivity | `a2ui`, `data-analysis`, `use-firecrawl`, `browser-automation`, `storage`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools` |
+| Office Productivity | `a2ui`, `data-analysis`, `use-firecrawl`, `browser-automation`, `storage`, `backup`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools` |
 | Software Development | `software-development` |
 | AI App Development | `agent-development`, `model-development`, `skill-porting` |
 
@@ -34,6 +34,8 @@ A package can also carry a **web half**, UI the Web App compiles in at build tim
 `browser-automation` is the agent browser itself, preinstalled: its server module (`src/server/`, the `.` entry, listed in every Project), its web half and its CLI half (`src/cli/`, the `./cli` entry the CLI compiles in), and the Skill that drives it through `penguin browser` — the desktop app's built-in browser, or the user's own Chrome through the PenguinHarness Browser extension: GenericAgent's scan → act → check loop over simplified HTML, trusted clicks and typing, and the user's own sign-ins, with Amazon orders as the worked example.
 
 `storage` is Settings › Storage, preinstalled the same way: its server module (`src/server/`, listed in every Project) measures the data root by category, per Project and Agent, and cleans what can be regenerated after a review; its web half is the Settings page, its CLI half `penguin storage`, and its Skill has an agent read that command to tell the user what takes space — the removal stays the user's. It reaches the host through generic interfaces of the plugin face: the data root's layout (`DataLayout`), the session runtime's in-use answers (`SessionActivity`), the deleting folders an Agent deletion also uses (`DeletingFolders`) and the access rule (`Access`).
+
+`backup` is Settings › Server › Backup & move, preinstalled the same way: its server module (`src/server/`, listed in every Project) streams a part's backup — each Project's config with its keys taken out, the plugin list, each Agent's package without its vault values, the conversations' Trace files — or all four in one `.tar.gz`, and answers a restore's plan and its per-item writes; its web half is the Settings page and its CLI half `penguin backup`, which replay a backup file item by item through the same driver (`src/restore-driver.ts`). It reaches the host through generic interfaces of the plugin face: the Projects and their config store, the Agent lifecycle, config and snapshot import (`Snapshots`), the workbenches, and the Trace index and import (`Traces`).
 
 `trace-lookup` teaches an Agent to read its own Trace files: where a Session's files are, and how to search one for the lines a detail sits on and read only those, for when a `[context_summary]` or `[model_switch_from]` block names the Trace of the context it continues from.
 

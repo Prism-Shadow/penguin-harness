@@ -29,6 +29,9 @@ import type { TabPointers } from "./pointer.js";
 import { describeTarget, pageTargetError, targetError } from "./target.js";
 import type { BrowserTarget } from "./target.js";
 
+/** How long typing waits to reach its field with the pointer before it types without moving. */
+const APPROACH_WAIT_MS = 600;
+
 export interface ActionabilityTiming {
   /** The longest an action waits for its target to become actionable. */
   actionTimeoutMs: number;
@@ -49,6 +52,12 @@ export interface Located {
 
 /** How many times a scroll is tried before the browser is asked to scroll the element itself. */
 const WHEEL_ROUNDS = 2;
+/**
+ * The farthest the wheel goes, in viewports: a person wheels a screen or three, not to the far
+ * end of a long page, and the browser applies a huge wheel delta only in part, so a farther
+ * element is scrolled to by the browser at once rather than after rounds that cannot reach it.
+ */
+const WHEEL_REACH_VIEWPORTS = 3;
 /** How many times the pointer follows a target that moved under it before giving up. */
 const FOLLOW_ROUNDS = 2;
 
@@ -69,16 +78,27 @@ export class Actionability {
    * Waits until `target` can be clicked and answers where, scrolling it into view on the way;
    * throws the 422 that says why it cannot (see the module doc).
    */
-  async locate(tabId: number, target: BrowserTarget): Promise<Located> {
+  async locate(
+    tabId: number,
+    target: BrowserTarget,
+    waitMs = this.deps.timing.actionTimeoutMs,
+  ): Promise<Located> {
     const { u, v } = landingFractions(this.deps.rng);
-    const deadline = this.deps.now() + this.deps.timing.actionTimeoutMs;
+    const deadline = this.deps.now() + waitMs;
     let wheelRounds = 0;
     let lastScrollBox: Box | null = null;
     for (;;) {
       const left = Math.max(0, deadline - this.deps.now());
+      const from = this.deps.pointers.known(tabId);
       const answer = await this.run(
         tabId,
-        locateScript(target, { u, v, timeoutMs: left, idleMs: this.deps.timing.idleMs }),
+        locateScript(target, {
+          u,
+          v,
+          timeoutMs: left,
+          idleMs: this.deps.timing.idleMs,
+          ...(from !== undefined ? { from } : {}),
+        }),
         left,
       );
       if (answer.ok === true) return answer as unknown as Located;
@@ -97,14 +117,19 @@ export class Actionability {
         lastScrollBox !== null &&
         Math.abs(lastScrollBox.x - box.x) < 1 &&
         Math.abs(lastScrollBox.y - box.y) < 1;
-      if (plan !== null && wheelRounds < WHEEL_ROUNDS && !stuck) {
+      const viewport = answer.viewport as { width: number; height: number };
+      const reachable =
+        plan !== null &&
+        Math.abs(plan.dy) <= WHEEL_REACH_VIEWPORTS * viewport.height &&
+        Math.abs(plan.dx) <= WHEEL_REACH_VIEWPORTS * viewport.width;
+      if (plan !== null && reachable && wheelRounds < WHEEL_ROUNDS && !stuck) {
         wheelRounds += 1;
         lastScrollBox = box;
-        const viewport = answer.viewport as { width: number; height: number };
         await this.deps.pointers.moveTo(tabId, { x: plan.x, y: plan.y }, 200, viewport);
         await this.deps.pointers.wheel(tabId, plan.dx, plan.dy);
       } else {
-        // No wheel reaches it, or wheeling moved nothing: the browser scrolls it itself.
+        // No wheel reaches it, it is too far to wheel to, or wheeling moved nothing: the browser
+        // scrolls it itself.
         lastScrollBox = null;
         wheelRounds = WHEEL_ROUNDS;
         const scrolled = await this.run(tabId, scrollIntoViewScript(target), 0);
@@ -172,8 +197,8 @@ export class Actionability {
 
   /**
    * Before typing: waits, as for a click, for the target to be attached, visible and enabled,
-   * then focuses it and selects what it holds so the text replaces it. Answers what the field
-   * held and whether it is a password field.
+   * then focuses it and selects what it holds so the text replaces it, and moves the pointer onto
+   * it. Answers what the field held and whether it is a password field.
    */
   async focus(tabId: number, target: BrowserTarget): Promise<{ before: string; secret: boolean }> {
     const wait = this.deps.timing.actionTimeoutMs;
@@ -186,10 +211,28 @@ export class Actionability {
       if (answer.error !== undefined) throw this.failure(target, answer);
       throw new HttpError(422, "script_error", "The page gave no answer.");
     }
+    await this.approach(tabId, target);
     return {
       before: typeof answer.before === "string" ? answer.before : "",
       secret: answer.secret === true,
     };
+  }
+
+  /**
+   * Moves the pointer onto a field it just focused, as a hand goes to a field before typing, so
+   * the window's cursor shows where the text goes. A field the pointer cannot reach within a short
+   * wait (covered by a styled label, scrolled away again) is typed into all the same: only a
+   * refusal of the input itself (the user took control) or a lost tab stops the typing.
+   */
+  private async approach(tabId: number, target: BrowserTarget): Promise<void> {
+    let at: Located;
+    try {
+      at = await this.locate(tabId, target, APPROACH_WAIT_MS);
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 422) return;
+      throw err;
+    }
+    await this.deps.pointers.moveTo(tabId, at.point, at.box.width, at.viewport);
   }
 
   private seconds(): number {

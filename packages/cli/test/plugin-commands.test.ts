@@ -4,6 +4,9 @@
  * - `install` asks the Project's server to install the specifier, with the local API token,
  *   and says what landed — a plugin of Skills goes to the library, server modules are loaded.
  * - The server's refusal reaches the caller as it said it, with a failing exit code.
+ * - Ctrl-C during an install asks the server to cancel the run the install named: once the
+ *   server has rolled it back the CLI says it was cancelled and exits 130; an install already
+ *   past its commit point is said to be finishing, and its answer is waited for.
  * - `remove` drops the plugin; `list` shows the server modules the Project lists, with their
  *   state, and the packages of Skills or hooks installed on the server.
  * - A local package directory is read with the plugin library's reader, zipped under one
@@ -19,6 +22,8 @@
  *   directory would: zipped under one directory and posted to the zip route.
  * - A tarball with a path that climbs out of the package, or without package.json at its top, is
  *   reported, nothing is posted, and nothing lands beside the scratch directory.
+ * - A tarball of a few MB whose large text files come before small ones installs whole; one that
+ *   unpacks past the server's 50 MB is refused with the reason, a failing exit code and no post.
  * - `link` takes any kind of plugin, a package of workbenches alone included, and names the way
  *   onto an agent; a built package that carries nothing is refused before anything is sent.
  * - `build` writes the package's ifaces.json with the harness's own generator — the package needs
@@ -26,6 +31,7 @@
  *   beside a bundled CLI before core's bin.
  * - `list` shows a linked package of content once, as a link in the plugin library.
  */
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -132,6 +138,72 @@ describe("penguin plugin install", () => {
     });
     expect(await cli(["plugin", "install", "@acme/notes"])).not.toBe(0);
     expect(stderr.join("")).toContain("Only an admin can perform this operation.");
+  });
+});
+
+describe("penguin plugin install, interrupted with Ctrl-C", () => {
+  /** Holds the install's answer open until the test hands one over. */
+  const heldInstall = () => {
+    let answer!: (a: { status?: number; body: unknown }) => void;
+    server.plugins.install = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    return (a: { status?: number; body: unknown }) => answer(a);
+  };
+
+  /** Starts the install and answers the SIGINT handler it registered. */
+  const startInstall = async () => {
+    const before = new Set(process.listeners("SIGINT"));
+    const command = cli(["plugin", "install", "@acme/notes"]);
+    await vi.waitFor(() => expect(server.requests.some((r) => r.method === "POST")).toBe(true));
+    const onSigint = process.listeners("SIGINT").find((l) => !before.has(l))!;
+    return { command, interrupt: () => onSigint("SIGINT") };
+  };
+
+  it("cancels the run on the server, says so once it is rolled back, and exits 130", async () => {
+    const answer = heldInstall();
+    const cancelled: string[] = [];
+    server.plugins.cancelRun = (run) => {
+      cancelled.push(run);
+      // The server stops the install and rolls it back: the install's own answer says so.
+      answer({
+        status: 409,
+        body: {
+          error: {
+            code: "install_cancelled",
+            message: "The install was cancelled; the plugin library is as it was before it.",
+          },
+        },
+      });
+      return { status: 202, body: { state: "cancelling" } };
+    };
+    const { command, interrupt } = await startInstall();
+    interrupt();
+    expect(await command).toBe(130);
+    const post = server.requests.find((r) => r.method === "POST")!;
+    const run = (post.body as { run: string }).run;
+    expect(run).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(cancelled).toEqual([run]);
+    expect(stderr.join("")).toContain(t.plugin.cancelling());
+    expect(stderr.join("")).toContain(t.plugin.cancelled());
+    expect(out()).not.toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+
+  it("says an install past its commit point is finishing, and reports it once it lands", async () => {
+    const answer = heldInstall();
+    server.plugins.cancelRun = () => ({
+      status: 409,
+      body: { error: { code: "install_committing", message: "It is finishing." } },
+    });
+    const { command, interrupt } = await startInstall();
+    interrupt();
+    await vi.waitFor(() => expect(stderr.join("")).toContain(t.plugin.finishing()));
+    answer({
+      body: { installed: { name: "@acme/notes", version: "1.0.0", library: true, modules: false } },
+    });
+    expect(await command).toBe(0);
+    expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
   });
 });
 
@@ -378,6 +450,53 @@ describe("penguin plugin install <file.tgz>", () => {
     const bare = await packed({ "package/README.md": "# Notes\n" }, "bare.tar.gz");
     expect(await cli(["plugin", "install", bare])).not.toBe(0);
     expect(stderr.join("")).toContain(t.plugin.tarballNoManifest(bare));
+    expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+
+  it("installs a tarball of a few MB whose large text files come before small ones, as its directory would", async () => {
+    // A workbench carrying base64 previews, as npm packs it: a dozen files of ~220 KB of base64
+    // (random, so gzip shrinks them by a quarter only), then small files.
+    const previews = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [
+        `package/skills/notes/previews/style-${i}.b64`,
+        randomBytes(165 * 1024).toString("base64"),
+      ]),
+    );
+    const file = await packed({
+      ...NOTES,
+      ...previews,
+      "package/skills/notes/index.html": "<!doctype html><title>Notes</title>\n",
+    });
+    expect((await fs.stat(file)).size).toBeGreaterThan(1.5 * 1024 * 1024);
+
+    expect(await cli(["plugin", "install", file, "--project-id", "proj-1"])).toBe(0);
+    const post = server.requests.find((r) => r.method === "POST");
+    expect(post?.path).toBe("/api/projects/proj-1/plugins/installed/archive");
+    const zip = unzipSync(new Uint8Array(Buffer.from(String(post?.body?.dataBase64), "base64")));
+    expect(Object.keys(zip).sort()).toEqual(
+      [
+        "notes/ifaces.json",
+        "notes/package.json",
+        "notes/skills/notes/SKILL.md",
+        "notes/skills/notes/index.html",
+        ...Object.keys(previews).map((rel) => rel.replace(/^package\//, "notes/")),
+      ].sort(),
+    );
+    for (const [rel, text] of Object.entries(previews)) {
+      expect(strFromU8(zip[rel.replace(/^package\//, "notes/")]!)).toBe(text);
+    }
+    expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+
+  it("refuses a tarball that unpacks past the server's 50 MB with the reason, fails, and posts nothing", async () => {
+    const file = await packed({
+      ...NOTES,
+      "package/assets/blank.txt": "\0".repeat(51 * 1024 * 1024),
+    });
+
+    expect(await cli(["plugin", "install", file])).not.toBe(0);
+    expect(stderr.join("")).toContain(`${file} cannot be unpacked, so nothing was sent`);
+    expect(stderr.join("")).toContain("unpacks to more than 50 MB");
     expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
   });
 });

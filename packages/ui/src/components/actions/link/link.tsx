@@ -23,6 +23,15 @@ const VARIANT: Record<LinkVariant, string> = {
   standalone: "inline-flex items-center gap-1 underline-offset-2 hover:underline",
 };
 
+/** The link's ink: the theme's link colour, and its hover. */
+const INK = "text-link transition-colors duration-150 hover:text-link-hover";
+
+/**
+ * An inline link's look, for an anchor drawn without this component (`LinkedText`, whose
+ * behaviour comes from the link resolver rather than from `external`).
+ */
+export const INLINE_LINK_CLASS = `${INK} ${VARIANT.inline}`;
+
 export interface LinkProps extends Omit<
   AnchorHTMLAttributes<HTMLAnchorElement>,
   "href" | "target" | "rel"
@@ -46,7 +55,7 @@ export function Link({
     <a
       href={href}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className={`text-link transition-colors duration-150 hover:text-link-hover ${VARIANT[variant]} ${className}`}
+      className={`${INK} ${VARIANT[variant]} ${className}`}
       {...rest}
     >
       {children}

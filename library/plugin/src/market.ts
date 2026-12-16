@@ -180,7 +180,7 @@ export function parseMarketDocument(data: unknown, source: string): MarketDocume
       // today). It is ignored without a word — not checked, not kept, not answered: a cover is
       // drawn by the page, or is a screenshot `coverShot` names. Remove this note once the
       // community document no longer carries `cover`, at the latest by 1.0
-      // (changelog/unreleased/2026-12-08-backward-compatibility.md).
+      // (changelog/0.2.22/2026-12-08-backward-compatibility.md).
       if (raw.icon !== undefined) entry.icon = picture(raw.icon, `${at}.icon`);
       if (raw.screenshots !== undefined) {
         if (!Array.isArray(raw.screenshots))

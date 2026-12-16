@@ -320,6 +320,48 @@ describe("status and tabs", () => {
     expect(await cli(["browser", "tabs", "--json"])).toBe(0);
     expect(JSON.parse(out())).toEqual({ tabs: [ORDERS, GOOGLE], activeTabId: 15 });
   });
+
+  it("marks a page the user opened from the conversation, in the table and the status line", async () => {
+    const docs = { ...GOOGLE, id: 16, title: "Docs", userPage: true as const };
+    routes["GET /tabs"] = () => ({ body: { tabs: [ORDERS, docs], activeTabId: 12 } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n").slice(1, 3)).toEqual([
+      `*12        Your Orders  ${ORDERS.url}`,
+      `16 [user]  Docs         ${GOOGLE.url}`,
+    ]);
+    routes["GET /status"] = () => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        backends: [{ backend: "builtin", available: true }],
+        tabs: [ORDERS, docs],
+        activeTabId: 12,
+      },
+    });
+    stdout.length = 0;
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out()).toBe(
+      "status: available · backend: builtin\ntabs: *12 Your Orders | 16 [user] Docs\n",
+    );
+  });
+
+  it("tabs cuts a zh title to the same 60 columns as an English one", async () => {
+    const zh = { ...ORDERS, id: 21, title: "我的订单".repeat(10) };
+    const en = { ...GOOGLE, id: 22, title: "y".repeat(70) };
+    routes["GET /tabs"] = () => ({ body: { tabs: [zh, en], activeTabId: null } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    const [, zhRow, enRow] = out().split("\n");
+    // 29 zh characters (58 columns) and the ellipsis, padded to the 60-column title.
+    expect(zhRow).toBe(`21  ${"我的订单".repeat(7)}我…   ${ORDERS.url}`);
+    expect(enRow).toBe(`22  ${"y".repeat(59)}…  ${GOOGLE.url}`);
+
+    // A title of exactly 60 columns fits whole, with no ellipsis.
+    const exact = { ...ORDERS, id: 23, title: "我的订单".repeat(7) + "我的" };
+    routes["GET /tabs"] = () => ({ body: { tabs: [exact], activeTabId: null } });
+    stdout.length = 0;
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`23  ${exact.title}  ${ORDERS.url}`);
+  });
 });
 
 describe("open, switch, close", () => {
@@ -1118,6 +1160,34 @@ describe("errors", () => {
     });
     expect(await cli(["browser", "scan"])).toBe(1);
     expect(err()).toBe(`error: browser_unavailable: ${paused}\n`);
+  });
+
+  it("status inside a session says who operates its pages; a command while the user holds them says to wait", async () => {
+    process.env.PENGUIN_SESSION_ID = SESSION;
+    const leased = (control: "agent" | "user") => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        tabs: [ORDERS],
+        activeTabId: 12,
+        leases: [{ sessionId: SESSION, tabIds: [12], control, allowWhileDriving: false }],
+      },
+    });
+    routes["GET /status"] = () => leased("agent");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("agent")}`);
+
+    stdout.length = 0;
+    routes["GET /status"] = () => leased("user");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("user")}`);
+
+    routes["POST /tabs/active/scan"] = () => ({
+      status: 409,
+      body: { error: { code: "user_in_control", message: "The user took control." } },
+    });
+    expect(await cli(["browser", "scan"])).toBe(1);
+    expect(err()).toBe(`error: user_in_control: ${t.browser.userInControl()}\n`);
   });
 
   it("import or history asked of the user's Chrome says to sign in there instead", async () => {

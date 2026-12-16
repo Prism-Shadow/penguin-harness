@@ -34,6 +34,7 @@ import type {
   DesktopUpdaterStatusMessage,
   HostCommand,
   HostCommandMessage,
+  HostCommandNotice,
   HostCommandsMessage,
 } from "@prismshadow/penguin-library-setting/types";
 
@@ -134,10 +135,20 @@ const HOST_COMMAND_WORDS: Record<HostCommand, { label: string; labelZh: string }
   "open-devtools": { label: "Open DevTools", labelZh: "打开开发者工具" },
 };
 
-export function hostCommandsMessage(commands: HostCommand[]): HostCommandsMessage {
+/**
+ * The frame, with any command's suggestion attached: `notices` names the commands the page
+ * should suggest now (the `penguin` install waiting for permission), in the shell's words.
+ */
+export function hostCommandsMessage(
+  commands: HostCommand[],
+  notices: Partial<Record<HostCommand, HostCommandNotice | null>> = {},
+): HostCommandsMessage {
   return {
     type: "host-commands",
-    commands: commands.map((command) => ({ command, ...HOST_COMMAND_WORDS[command] })),
+    commands: commands.map((command) => {
+      const notice = notices[command];
+      return { command, ...HOST_COMMAND_WORDS[command], ...(notice ? { notice } : {}) };
+    }),
   };
 }
 

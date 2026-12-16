@@ -28,6 +28,7 @@ import {
   ProductParts,
   ProductPrompt,
   ProductSection,
+  pluginArtOf,
   useShowcaseLayout,
   ShowcaseCarousel,
   ShowcaseGrid,
@@ -130,7 +131,7 @@ export function ShowcaseBoard() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {SAMPLE_PLUGINS.map((plugin) => (
             <Specimen key={plugin.name} caption={plugin.name}>
-              <Cover icon={plugIcon(plugin.svg)} />
+              <Cover art={pluginArtOf(plugin.name)} icon={plugIcon(plugin.svg)} />
             </Specimen>
           ))}
         </div>
@@ -174,7 +175,7 @@ export function ShowcaseBoard() {
         </div>
         <ShowcaseGrid layout={layout}>
           <CoverCard
-            cover={<Cover icon={plugIcon(ICONS_BY_PLUGIN.goal)} />}
+            cover={<Cover art={pluginArtOf("goal")} icon={plugIcon(ICONS_BY_PLUGIN.goal)} />}
             title={t.shortTitle}
             description={t.shortDescription}
           />
@@ -189,7 +190,12 @@ export function ShowcaseBoard() {
             // A card that is a container of its own (its controls show their words when it is
             // wide): the grid's phone rule still reads the grid, which names its container.
             className="@container"
-            cover={<Cover icon={plugIcon(ICONS_BY_PLUGIN.support)} />}
+            cover={
+              <Cover
+                art={pluginArtOf("penguin-support")}
+                icon={plugIcon(ICONS_BY_PLUGIN.support)}
+              />
+            }
             title={t.fullTitle}
             titleHint={PACKAGE}
             description={t.fullDescription}

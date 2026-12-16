@@ -24,6 +24,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 
 import type { SessionStatus } from "@prismshadow/penguin-library-session";
 import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import type {
@@ -298,6 +299,8 @@ export interface MessagesPageResult {
   prior: WindowPriorStats;
   /** The units (Tasks) the window holds: the scanner's boundaries from its start on. */
   units: number;
+  /** When the window starts partway into a Task (a step cut): when that Task began (ISO). */
+  taskStartedAt?: string;
   /**
    * The model of the context the window starts in: the `session_meta` heading the shard its
    * first unit lies in. One shard is one model context, and a window that starts partway into
@@ -369,9 +372,11 @@ export interface MessagesLiveTail {
  * message-bearing units — one unit = one Task in the Web reducer's sense, opened by a
  * main-session user prompt — cut so that no pairing (tool_call/output), compaction span
  * or steering group ever splits across windows. Besides the unit count, a window stops
- * before the unit that would take its serialized messages past 4 MiB, but always holds at
- * least one unit; such a window carries `before` like any other, with fewer units than
- * asked for.
+ * before the unit that would take its serialized messages (the subagent records it expands
+ * included) past 4 MiB; such a window carries `before` like any other, with fewer units than
+ * asked for. A newest unit that alone passes the budget is split at a step — a
+ * `request_begin` that carries the previous request's tool outputs — so a call and its output
+ * still never part: the window then starts partway into that Task (`taskStartedAt`).
  */
 export interface MessagesPageInfo {
   /**
@@ -396,10 +401,21 @@ export interface MessagesPageInfo {
    */
   units: number;
   /**
+   * Present when the window starts partway into a Task — one Task alone passed the byte
+   * budget and was split at a step: when that Task began (ISO 8601). The client opens the Task
+   * at the window's start from this moment, so its elapsed time is the whole Task's; `units`
+   * then counts only the Tasks that begin inside the window, and the window before this one
+   * ends partway into the same Task.
+   */
+  taskStartedAt?: string;
+  /**
    * Cumulative stats accrued before this window, seeded into the client's stats
    * tracker so header chips and per-turn cumulative rows equal a full load:
    * finished-Task elapsed, subagent token totals, and the last main-session
-   * session/context token readings.
+   * session/context token readings. A window that starts partway into a Task counts that
+   * Task's model-API and tool time before the cut in `apiMs` / `toolMs` (its elapsed time is
+   * timed from `taskStartedAt`). `subagentTokens` also holds the subagents the window names
+   * by a pointer it left unexpanded (their records did not fit the page).
    */
   prior: {
     subagentTokens: number;
@@ -991,15 +1007,17 @@ export abstract class Traces {
     agentId: string,
     sessionId: string,
   ): Promise<Array<{ sessionId: string; agentId: string | null; spawnedAt: string }>>;
+  /** The files the OS refused to remove come back; the rest, and the index rows, are gone. */
   abstract deleteSessionTraces(
     projectId: string,
     agentId: string,
     sessionId: string,
-  ): Promise<void>;
+  ): Promise<SkippedPath[]>;
   abstract readMessages(
     projectId: string,
     agentId: string,
     sessionId: string,
+    opts?: { capped?: boolean },
   ): Promise<HistoryMessage[]>;
   abstract readMessagesPage(
     projectId: string,

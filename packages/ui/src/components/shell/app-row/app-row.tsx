@@ -13,7 +13,8 @@
  *
  * It behaves like a browser tab: the close button is always there, at the row's end, and the
  * "more" button before it shows only while the row is hovered or holds the focus, or while its
- * menu is open — its box is kept the whole time, so the name never shifts when it appears. The
+ * menu is open — its box is kept the whole time, so the name never shifts when it appears. While
+ * the app sounds, or is muted, its speaker (`audio`, `AudioToggle`) stands between the two. The
  * menu holds the caller's actions, at the pointer on a right-click, from the keyboard with
  * Shift+F10, on touch with a press-and-hold, and from the "more" button (`useRowContextMenu`, the
  * conversation rows' pattern); a hold's replayed click does not also open the app.
@@ -32,6 +33,7 @@ import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { Menu, MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 import { useRowContextMenu } from "../../overlays/portal-panel/use-row-context-menu";
 import { ROW_ACTION_GLYPH, RowHoverActions, type RowActionItem } from "../session-row/session-row";
+import { AudioToggle, type AudioToggleProps } from "../audio-toggle/audio-toggle";
 
 /** The icon's edge on a row, in px: a conversation row's Agent avatar rung, so the two align. */
 export const APP_ROW_ICON_PX = ICON_SIZE.rowLead;
@@ -60,6 +62,8 @@ export interface AppRowProps {
   running?: boolean;
   /** Where its build stands, as the tile marks it. */
   build?: "ready" | "building" | "failed";
+  /** Its speaker, while it sounds or is muted; none while it is silent and not muted. */
+  audio?: Omit<AudioToggleProps, "size" | "coarse">;
   /** The row's menu. */
   menuActions: readonly RowActionItem[];
   /** The "more" button's name and hint. */
@@ -82,6 +86,7 @@ export function AppRow({
   active = false,
   running = false,
   build = "ready",
+  audio,
   menuActions,
   moreLabel,
   closeLabel,
@@ -167,6 +172,7 @@ export function AppRow({
           onTouchStart={(event) => event.stopPropagation()}
         >
           <RowHoverActions actions={[]} moreLabel={moreLabel} onMore={ctx.openAt} />
+          {audio !== undefined && <AudioToggle {...audio} size="row" />}
           <button
             type="button"
             data-tooltip={closeLabel}

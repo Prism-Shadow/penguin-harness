@@ -105,6 +105,8 @@ export interface BrowserText {
       memory: string;
       backend: string;
       size: string;
+      /** status: who operates the Session's pages during its turn. */
+      control: string;
     };
     /** `label: value`, in the language's punctuation. */
     line(label: string, value: string): string;
@@ -112,6 +114,11 @@ export interface BrowserText {
     tabHead(id: number, title: string, url: string, loading: boolean): string;
     /** The value of `tabs:` when none is open. */
     noTabs(): string;
+    /**
+     * After a tab's id: the user opened it from a link in the conversation. Commands without a
+     * tab id never act on it; leave it alone unless the user asks.
+     */
+    userPage(): string;
     available(): string;
     unavailable(reason: string): string;
     /**
@@ -129,6 +136,13 @@ export interface BrowserText {
     unavailableHint(reason: string | undefined): string;
     /** `not_supported`: what only the built-in browser has (import, history), asked of the user's Chrome. */
     notSupported(): string;
+    /**
+     * The value of `control:` on the status line while the Session's turn holds the browser: the
+     * agent drives it, or the user took control (with what to do then).
+     */
+    controlValue(control: "agent" | "user"): string;
+    /** `user_in_control`: the user took control of the browser; say what is needed and wait. */
+    userInControl(): string;
     /**
      * The value of `memory:`: what the browser's pages hold together and how many tabs, then this
      * computer's free and total memory when the server reports them.
@@ -317,11 +331,13 @@ export const browserEn: BrowserText = {
       memory: "memory",
       backend: "backend",
       size: "size",
+      control: "control",
     },
     line: (label, value) => `${label}: ${value}`,
     tabHead: (id, title, url, loading) =>
       `tab ${id} · ${title || "(untitled)"} · ${url}${loading ? " · loading" : ""}`,
     noTabs: () => "none",
+    userPage: () => "[user]",
     available: () => "available",
     unavailable: (reason) => `unavailable (${reason})`,
     backendValue: (backend, extension) =>
@@ -351,6 +367,12 @@ export const browserEn: BrowserText = {
     },
     notSupported: () =>
       "This belongs to the built-in browser; this user's agents drive their own Chrome, which keeps its own sign-ins and history. Ask the user to sign in in the Penguin tab in Chrome instead.",
+    controlValue: (control) =>
+      control === "agent"
+        ? "agent (you)"
+        : "user: the user took control of the browser. Say what you need them to do there and wait; do not retry browser commands until they hand control back",
+    userInControl: () =>
+      "The user took control of the browser. Say in the conversation what you need them to do there, then wait: do not retry; check penguin browser status now and then, or end your reply asking them to hand control back to you.",
     memoryLine: (total, tabs, system) =>
       `${total} across ${tabs} ${tabs === 1 ? "tab" : "tabs"}` +
       (system !== undefined ? ` · this computer: ${system.free} free of ${system.total}` : ""),
@@ -573,11 +595,13 @@ export const browserZh: BrowserText = {
       memory: "内存",
       backend: "后端",
       size: "尺寸",
+      control: "操作权",
     },
     line: (label, value) => `${label}：${value}`,
     tabHead: (id, title, url, loading) =>
       `标签页 ${id} · ${title || "（无标题）"} · ${url}${loading ? " · 加载中" : ""}`,
     noTabs: () => "无",
+    userPage: () => "[用户]",
     available: () => "可用",
     unavailable: (reason) => `不可用（${reason}）`,
     backendValue: (backend, extension) =>
@@ -605,6 +629,12 @@ export const browserZh: BrowserText = {
     },
     notSupported: () =>
       "这项功能只属于内置浏览器；该用户的 Agent 驱动的是用户自己的 Chrome，它自己保存登录状态和历史记录。需要登录时，请用户在 Chrome 的 Penguin 标签页中自行登录。",
+    controlValue: (control) =>
+      control === "agent"
+        ? "Agent（你）"
+        : "用户：用户接管了浏览器。请说明需要用户在那里做什么，然后等待；在用户交还操作权之前，不要重试浏览器命令",
+    userInControl: () =>
+      "用户接管了浏览器。请在对话中说明需要用户在那里做什么，然后等待：不要重试；可隔一段时间查看 penguin browser status，或以请用户交还操作权的话结束本条回复。",
     memoryLine: (total, tabs, system) =>
       `${total}（${tabs} 个标签页）` +
       (system !== undefined ? ` · 本机可用 ${system.free}，共 ${system.total}` : ""),

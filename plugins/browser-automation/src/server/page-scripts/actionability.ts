@@ -115,8 +115,9 @@ function __penguinScrollerAt(x, y, wantY, wantX) {
   return null;
 }
 // Where a wheel would bring the element to the middle of its nearest scrolling container: a point
-// over that container (one the wheel really reaches) and the deltas, clamped to how far it scrolls.
-function __penguinScrollPlan(el, box) {
+// over that container (one the wheel really reaches; where the pointer already is, \`from\`, when
+// it is one) and the deltas, clamped to how far it scrolls.
+function __penguinScrollPlan(el, box, from) {
   const cy = box.y + box.height / 2, cx = box.x + box.width / 2;
   for (let n = __penguinParentOf(el); n; n = __penguinParentOf(n)) {
     if (n.nodeType !== 1) continue;
@@ -138,8 +139,9 @@ function __penguinScrollPlan(el, box) {
     if (Math.abs(dy) < 1 && Math.abs(dx) < 1) continue;
     const seen = __penguinVisibleRect(n, area);
     if (seen.width < 4 || seen.height < 4) continue;
-    for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.25], [0.5, 0.75], [0.25, 0.5], [0.75, 0.5]]) {
-      const x = Math.round(seen.x + seen.width * fx), y = Math.round(seen.y + seen.height * fy);
+    const points = [[0.5, 0.5], [0.5, 0.25], [0.5, 0.75], [0.25, 0.5], [0.75, 0.5]].map(([fx, fy]) => ({ x: Math.round(seen.x + seen.width * fx), y: Math.round(seen.y + seen.height * fy) }));
+    if (from && from.x >= seen.x && from.x < seen.x + seen.width && from.y >= seen.y && from.y < seen.y + seen.height) points.unshift(from);
+    for (const { x, y } of points) {
       if (__penguinScrollerAt(x, y, dy !== 0, dx !== 0) === scroller) return { x, y, dx: Math.round(dx), dy: Math.round(dy) };
     }
     return null;
@@ -203,6 +205,8 @@ export interface LocateOptions {
   timeoutMs: number;
   /** How long the page must be idle before a failing check is the answer. */
   idleMs: number;
+  /** Where the pointer is, when known: a wheel goes from there when it reaches the right scroller. */
+  from?: { x: number; y: number };
 }
 
 /**
@@ -229,7 +233,7 @@ try {
       watch.deep();
       failure = m.failure;
     } else if (!__penguinInView(m.box, m.vis)) {
-      return { scroll: __penguinScrollPlan(m.el, m.box), box: m.box, viewport };
+      return { scroll: __penguinScrollPlan(m.el, m.box, opts.from), box: m.box, viewport };
     } else {
       await __penguinFrames();
       const again = __penguinMeasure(target);
