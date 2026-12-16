@@ -102,6 +102,25 @@ describe("Notice", () => {
     expect(html).not.toContain('data-slot="actions"');
   });
 
+  it("floats a card on the overlay surface, keeping its own surface over a wallpaper", () => {
+    const html = renderStatic(
+      createElement(Notice, {
+        tone: "attention",
+        variant: "floating",
+        singleLine: true,
+        className: "w-full",
+        action: { label: "Hand back", onClick: noop },
+        dismiss: { onClick: noop, ariaLabel: "Hide" },
+        children: "You have control",
+      }),
+    );
+    // The tint may be translucent: an opaque box under it, which takes the caller's layout.
+    expect(html).toMatch(/^<div class="[^"]*\bbg-overlay\b[^"]*\bw-full\b[^"]*"><div /);
+    expect(html).toContain("data-floating");
+    expect(html).not.toContain("data-wallpaper-surface");
+    expect(html.indexOf(">Hand back</button>")).toBeLessThan(html.indexOf('aria-label="Hide"'));
+  });
+
   it("closes with a cross", () => {
     const html = renderStatic(
       createElement(Notice, {
