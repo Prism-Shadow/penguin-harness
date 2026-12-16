@@ -143,9 +143,17 @@ import type { InstallFailure } from "./plugin-install-flow";
 import type { RunLogLine } from "./install-run";
 import type { ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
-import { rowBuiltin, rowColorIcon, rowIcon, rowLinked, rowTitle } from "./plugin-marks";
+import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
-import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
+import {
+  ALL_TAB,
+  artOf,
+  isSelected,
+  marketIcons,
+  rowPackage,
+  sortRows,
+  tabRows,
+} from "./plugin-market";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -1999,17 +2007,12 @@ export function PluginsPage() {
           }
           icon={
             <SkillTile
-              icon={
-                pendingServerUninstall.row !== null
-                  ? rowIcon(pendingServerUninstall.row)
-                  : undefined
+              {...(pendingServerUninstall.row &&
+                marketIcons(pendingServerUninstall.row, artOf(market, pendingServerUninstall.row)))}
+              name={
+                (pendingServerUninstall.row && rowPackage(pendingServerUninstall.row)) ??
+                pendingServerUninstall.name
               }
-              colorIcon={
-                pendingServerUninstall.row !== null
-                  ? rowColorIcon(pendingServerUninstall.row)
-                  : undefined
-              }
-              name={pendingServerUninstall.name}
               fallback={ICONS.puzzle}
               size={44}
               glyph={24}

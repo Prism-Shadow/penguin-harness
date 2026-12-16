@@ -38,7 +38,7 @@ import { APP_TILE_ART_FRACTION } from "../icons/app-tile-icon/app-tile-icon";
 import { DEFAULT_APP_ART } from "../icons/app-tile-icon/default-app-icon";
 import { AppGlyphIcon } from "../icons/app-tile-icon/app-glyph-icon";
 import { markTileHue, markTileOf, type MarkTile } from "../icons/app-tile-icon/mark-tile";
-import type { ColorIconSource } from "../icons/app-tile-icon/color-icon-picture";
+import { ColorIconPicture, type ColorIconSource } from "../icons/app-tile-icon/color-icon-picture";
 
 export interface CoverProps {
   /** Our artwork for the subject (`pluginArtOf`): drawn in preference to any image. */
@@ -135,12 +135,9 @@ export function Cover({ art, icon, colorIcon, shot, className = "" }: CoverProps
         {picture !== null ? (
           // A picture icon is already a finished mark: it fills the tile, as an app icon does.
           <span className="showcase-art-tile" data-part="tile" data-kind="picture">
-            <img
-              className="showcase-art-picture"
-              src={picture.url}
-              alt=""
-              draggable={false}
-              decoding="async"
+            <ColorIconPicture
+              key={picture.url}
+              icon={picture}
               onError={() => failPicture(picture.url)}
             />
           </span>

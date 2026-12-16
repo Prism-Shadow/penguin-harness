@@ -18,7 +18,10 @@
  * - The HTTP registry fetches its index URL and runs the document through the same validator;
  *   an HTTP error, non-JSON and a malformed document fail it; a failed connection is tried
  *   again, an answer is not. No network: fetch is the suite's fetch fake.
- * - A remote entry never carries an icon (this server would serve it as its own image): the HTTP
+ * - Only the official nightly source can load its matching Pages preview across origins.
+ * - Given a pinned colour icon, listing never fetches it. The image request verifies its
+ *   bytes independently. A stalled image leaves subsequent reads available and shares its fetch. Bad pins and monochrome images leave the listing usable.
+ * - A remote entry never carries an unpinned icon (this server would serve it as its own image): the HTTP
  *   registry drops it and keeps the rest of the row, and so does the route for a document a
  *   previous App fetched and parked.
  * - A published index may be slow or down without emptying the page: the cache and the
@@ -32,6 +35,7 @@
  *   name the deployment does not list and needs the name.
  */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -158,6 +162,31 @@ describe("httpPluginRegistry", () => {
     const entries = await httpPluginRegistry(url, registry.fetch).index();
     expect(registry.calls.map((call) => call.url)).toEqual([url]);
     expect(entries).toEqual([VALID_ENTRY]);
+  });
+
+  it("accepts the official Pages preview only for the nightly entry that owns it", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5" fill="red"/></svg>';
+    const colorIcon =
+      "https://prism-shadow.github.io/penguin-harness-plugins/assets/@example/penguin-plugin-demo/1.0.0/color-icon.svg";
+    const entry = {
+      ...VALID_ENTRY,
+      colorIcon,
+      colorIconIntegrity: "sha512-" + createHash("sha512").update(svg).digest("base64"),
+    };
+    const remote = fakeFetch((call) =>
+      call.url === colorIcon ? new Response(svg) : jsonResponse([entry]),
+    );
+    const nightly = httpPluginRegistry(NIGHTLY_INDEX_URL, remote.fetch);
+    const other = httpPluginRegistry(url, remote.fetch);
+    await nightly.index();
+    await other.index();
+    expect(await other.icon!(entry.name, undefined, "colorIcon")).toBeNull();
+    expect(
+      await nightly.icon!(entry.name, [{ ...entry, version: "1.0.1" }], "colorIcon"),
+    ).toBeNull();
+    expect(remote.calls.map((c) => c.url)).toEqual([NIGHTLY_INDEX_URL, url]);
+    expect((await nightly.icon!(entry.name, undefined, "colorIcon"))?.format).toBe("svg");
+    expect(remote.calls.at(-1)?.url).toBe(colorIcon);
   });
 
   it("drops a remote entry's icon, an SVG this server would serve as its own, and keeps the rest of the row", async () => {
@@ -1144,6 +1173,58 @@ describe("the route's own merge", () => {
     /** One read of the listing: no timer moves, so an answer that waited on a source never comes. */
     const read = async (routes: ReturnType<typeof pluginRegistryRoutes>) =>
       (await (await routes.request("/")).json()) as PluginIndexResponse;
+
+    it("lists before any colour icon is requested and only serves verified colour images", async () => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5" fill="red"/></svg>';
+      const mono = svg.replace("red", "currentColor");
+      const entry = (id: string, bytes: string) => ({
+        ...VALID_ENTRY,
+        name: "@example/" + id,
+        colorIcon: "/" + id + ".svg",
+        colorIconIntegrity: "sha512-" + createHash("sha512").update(bytes).digest("base64"),
+      });
+      let answer!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+      const remote = fakeFetch((call) => {
+        if (call.url === url)
+          return jsonResponse([
+            entry("photo", svg),
+            entry("mono", mono),
+            entry("bad", "other"),
+            { ...entry("missing", svg), colorIconIntegrity: undefined },
+          ]);
+        if (call.url.endsWith("/photo.svg")) return pending;
+        return new Response(call.url.endsWith("/mono.svg") ? mono : svg);
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.advanceTimersByTimeAsync(0);
+      const listing = await read(routes);
+      expect(remote.calls.map((c) => c.url)).toEqual([url]);
+      const row = (id: string) => listing.plugins.find((p) => p.name === "@example/" + id)!;
+      expect(row("missing").colorIcon).toBeUndefined();
+      const preview = (id: string) =>
+        routes.request(row(id).colorIcon!.url.replace("/api/plugins/registry", ""));
+      expect(row("photo").colorIcon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/color-icon\?name=.*&rev=/),
+        tint: false,
+      });
+      const first = preview("photo");
+      const second = preview("photo");
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await read(routes)).plugins).toEqual(listing.plugins);
+      expect(remote.calls.map((c) => c.url)).toEqual([url, "https://registry.example/photo.svg"]);
+      answer(new Response(svg));
+      const response = await first;
+      expect(await (await second).text()).toBe(svg);
+      expect(response.headers.get("cache-control")).toContain("immutable");
+      expect(response.headers.get("content-security-policy")).toContain("sandbox");
+      expect(await response.text()).toBe(svg);
+      expect((await preview("mono")).status).toBe(404);
+      expect((await preview("bad")).status).toBe(404);
+    });
 
     it("lists the builtin entries at once, names it pending, and lists its entries on a read after it answers", async () => {
       let answer!: (res: Response) => void;

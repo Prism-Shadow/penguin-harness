@@ -92,7 +92,6 @@ import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
 import {
   pluginTags,
-  rowColorIcon,
   rowDetails,
   rowDescription,
   rowHasDescription,
@@ -102,7 +101,7 @@ import {
   rowTitle,
   rowVersion,
 } from "./plugin-marks";
-import { marketIcon, rowPackage } from "./plugin-market";
+import { marketIcons, rowPackage } from "./plugin-market";
 
 /** One collapsible group of installable files. */
 interface FileGroup {
@@ -363,9 +362,8 @@ export function PluginDetailSections({
         cover={<PluginCover row={row} art={art ?? null} rendition="full" eager />}
         lead={
           <SkillTile
-            icon={marketIcon(row, art ?? null)}
-            colorIcon={rowColorIcon(row)}
-            name={row.name}
+            {...marketIcons(row, art)}
+            name={packageName ?? row.name}
             fallback={ICONS.puzzle}
             size={44}
             glyph={24}

@@ -709,6 +709,7 @@ export function librarySkill(
 export function readPackageCard(dir: string): {
   card: NonNullable<LibraryContributions["card"]>;
   icon?: IconImage;
+  colorIcon?: IconImage;
 } {
   let table: ReturnType<typeof readPluginTable>;
   try {
@@ -718,5 +719,10 @@ export function readPackageCard(dir: string): {
   }
   const card = (table === null ? undefined : libraryContributions(table, []).card) ?? {};
   const { icon } = readPluginIcon(dir, card.icon);
-  return { card, ...(icon !== undefined ? { icon } : {}) };
+  const { icon: colorIcon } = readPluginColorIcon(dir, card.colorIcon);
+  return {
+    card,
+    ...(icon !== undefined ? { icon } : {}),
+    ...(colorIcon !== undefined ? { colorIcon } : {}),
+  };
 }

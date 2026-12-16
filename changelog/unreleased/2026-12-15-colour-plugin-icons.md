@@ -7,6 +7,8 @@
 
 [中文版](2026-12-15-colour-plugin-icons.zh.md)
 
+The market can show the registry’s full-colour icon before installation. Results, covers, details and the install guide share the same icon selection. A placeholder keeps the page usable while the server fetches and verifies the image against its SHA-512 digest. Previewing the icon requires no package download.
+
 A workbench's App Center declaration takes an optional `colorIcon` beside `icon` (`"colorIcon": "ui/icon.svg"`), and a plugin's card takes one beside its own `icon`. It is a file the package ships, held to the same rules as `icon`: an SVG, PNG, JPEG, WebP, GIF or AVIF of at most 256 KB, recognised by its bytes, an SVG passing the same deny-list. A monochrome SVG is refused there, since it is a mark and belongs in `icon`. `icon` keeps its meaning: the monochrome mark.
 
 The App Center tile and the sidebar's round mark draw the colour icon filling the shape edge to edge, rounded by the shape and under the same shadow as every other tile, the top highlight included. The folder previews, the Agent's workbench rows, and the plugin market's tiles, detail and install and uninstall dialogs draw it the same way; a market card's cover draws it on the untinted field. Docks, the floating launcher, the `+` menu and the start page keep drawing the mark as a bare glyph, and the Skills and hook packages a plugin installs keep wearing the mark. Our own artwork still wins over both. When the colour icon fails to load, the mark on its coloured tile takes its place, else the default app icon.

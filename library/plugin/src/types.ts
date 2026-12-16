@@ -226,6 +226,8 @@ export interface PluginIndexEntry {
    * instead, and only the one embedded in this server is believed (plugin/registry.ts).
    */
   icon?: IconRef;
+  /** A local card image or an on-demand, verified image from the listing's registry. */
+  colorIcon?: IconRef;
   authors: string[];
   /** SPDX license identifier. */
   license: string;

@@ -61,72 +61,69 @@ export interface AppTileIconProps {
   className?: string;
 }
 
-export function AppTileIcon({
+export function AppTileIcon({ size = APP_ICON_PX, ...props }: AppTileIconProps) {
+  return <AppIconFace {...props} size={size} disc={false} />;
+}
+
+/** The tile and sidebar use one image lifecycle. Only their mask and optical size differ. */
+export function AppIconFace({
   art,
   appId,
   image,
   colorImage,
-  size = APP_ICON_PX,
-  className = "",
-}: AppTileIconProps) {
-  // The address that failed, not a flag: a new colour icon (a new revision) gets its own try.
+  size,
+  className,
+  disc,
+}: AppTileIconProps & {
+  size: number;
+  disc: boolean;
+}) {
   const [failed, setFailed] = useState<string | null>(null);
+  const small = disc || size < SMALL_TILE_PX;
+  const shadow = small ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)";
+  const color = !art && colorImage && colorImage.url !== failed ? colorImage : null;
+  const mark = !art && !color && image?.tint ? image : null;
   const drawn = art ?? DEFAULT_APP_ART;
-  const shadow =
-    size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)";
-  const color =
-    art === undefined && colorImage != null && failed !== colorImage.url ? colorImage : null;
-  if (color !== null) {
-    return (
-      <AppIconShape
-        aria-hidden
-        data-app-tile=""
-        data-app-hue="white"
-        data-app-id={appId}
-        size={size}
-        style={{
-          ...appTileMaterial("white"),
-          position: "relative",
-          overflow: "hidden",
-          boxShadow: shadow,
-        }}
-        className={className}
-      >
-        <ColorIconPicture icon={color} shadow={shadow} onError={() => setFailed(color.url)} />
-      </AppIconShape>
-    );
-  }
-  const ownImage = art === undefined && image?.tint === true ? image : null;
-  const tile = ownImage ? markTileOf(appId ?? ownImage.url) : drawn.tile;
-  const artwork = (
-    <AppArtSvg
-      art={drawn}
-      size={size}
-      fraction={APP_TILE_ART_FRACTION}
-      lift={size >= SMALL_TILE_PX}
+  const tile = color ? "white" : mark ? markTileOf(appId ?? mark.url) : drawn.tile;
+  const fraction = disc ? APP_FAVICON_ART_FRACTION : APP_TILE_ART_FRACTION;
+  const edge = Math.round(size * fraction);
+  const content = color ? (
+    <ColorIconPicture
+      key={color.url}
+      icon={color}
+      shadow={shadow}
+      onError={() => setFailed(color.url)}
     />
+  ) : mark ? (
+    <ImageIcon icon={mark} size={edge} fallback={<AppGlyphIcon size={edge} />} />
+  ) : (
+    <AppArtSvg art={drawn} size={size} fraction={fraction} compact={disc} lift={!small} />
   );
-  return (
-    <AppIconShape
-      aria-hidden
-      data-app-tile=""
-      data-app-hue={tile}
-      data-app-id={appId}
-      size={size}
-      style={{ ...appTileMaterial(tile), overflow: "hidden", boxShadow: shadow }}
-      className={`flex items-center justify-center ${className}`}
+  const shared = {
+    "aria-hidden": true,
+    "data-app-id": appId,
+    "data-app-hue": tile,
+    className: `flex shrink-0 items-center justify-center ${className ?? ""}`,
+    style: {
+      ...appTileMaterial(tile),
+      position: "relative" as const,
+      overflow: "hidden",
+      boxShadow: shadow,
+    },
+  };
+  return disc ? (
+    <span
+      {...shared}
+      data-app-favicon=""
+      style={{ ...shared.style, width: size, height: size, borderRadius: "50%" }}
     >
-      {ownImage ? (
-        // A line icon's box carries its own margin (2 of 24 units, as the grid's 4 of 48), so the
-        // image takes the artwork's whole box and lands at the drawings' optical size.
-        <ImageIcon
-          icon={ownImage}
-          size={appTileArtPx(size)}
-          fallback={<AppGlyphIcon size={appTileArtPx(size)} />}
-        />
-      ) : (
-        artwork
-      )}
+      {content}
+    </span>
+  ) : (
+    <AppIconShape {...shared} data-app-tile="" size={size}>
+      {content}
     </AppIconShape>
   );
 }
+
+export const APP_FAVICON_ART_FRACTION = 0.84;

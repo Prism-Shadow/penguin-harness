@@ -12,7 +12,9 @@
  * this package. The holder positions it (`position: relative`) and keeps what it does when the
  * picture fails to load (`onError`).
  */
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import { AppArtSvg } from "./app-art-svg";
+import { DEFAULT_APP_ART } from "./default-app-icon";
 
 /** Where a colour icon is: an image the server serves, drawn as itself. */
 export interface ColorIconSource {
@@ -33,25 +35,33 @@ export function ColorIconPicture({
 }: {
   icon: ColorIconSource;
   /** The shadow the holding shape casts: its inset part is drawn again over the picture. */
-  shadow: string;
+  shadow?: string;
   onError: () => void;
 }) {
+  // The caller keys this component by URL. Never start a second image for the placeholder.
+  const [ready, setReady] = useState(false);
   return (
     <>
+      {!ready && <AppArtSvg size="fill" art={DEFAULT_APP_ART} compact fraction={0.8} />}
       <img
         src={icon.url}
         alt=""
         aria-hidden
         draggable={false}
         decoding="async"
+        loading="lazy"
+        fetchPriority="low"
+        onLoad={() => setReady(true)}
         data-app-color-icon=""
         onError={onError}
-        style={{ ...COVER, display: "block", objectFit: "cover" }}
+        style={{ ...COVER, opacity: ready ? 1 : 0, display: "block", objectFit: "cover" }}
       />
-      <span
-        aria-hidden
-        style={{ ...COVER, borderRadius: "inherit", boxShadow: shadow, pointerEvents: "none" }}
-      />
+      {shadow && (
+        <span
+          aria-hidden
+          style={{ ...COVER, borderRadius: "inherit", boxShadow: shadow, pointerEvents: "none" }}
+        />
+      )}
     </>
   );
 }

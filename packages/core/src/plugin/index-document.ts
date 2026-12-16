@@ -44,6 +44,9 @@ export interface IndexDocumentEntry {
   icon?: string;
   /** `sha512-<base64>` of the extracted `icon.svg` served at `icon`. */
   iconIntegrity?: string;
+  /** A separately published square app icon, paired with the SHA-512 of the image. */
+  colorIcon?: string;
+  colorIconIntegrity?: string;
   /** URL of the extracted `README.md` served by the index. */
   readme?: string;
   /** `sha512-<base64>` of the extracted `README.md` served at `readme`. */
@@ -162,6 +165,17 @@ function asIndexEntry(value: object, parsedCompat?: PenguinCompatibility): Index
     const { localInstall: _localOnly, ...entry } = out;
     out = entry;
   }
+  // An optional preview cannot take a package (or the whole index) out of the market.
+  if (
+    ("colorIcon" in out || "colorIconIntegrity" in out) &&
+    (typeof out.colorIcon !== "string" ||
+      !out.colorIcon.trim() ||
+      /[<>\s]/.test(out.colorIcon) ||
+      !isValidSha512Integrity(out.colorIconIntegrity))
+  ) {
+    const { colorIcon: _url, colorIconIntegrity: _pin, ...entry } = out;
+    out = entry;
+  }
   if ("compatible" in out) {
     if (parsedCompat !== undefined) {
       out = { ...out, compatible: parsedCompat };
@@ -216,8 +230,8 @@ export function parsePluginIndex(
 
 /** An index entry with no `icon`: what a remote source's entry becomes (see parsePluginIndex). */
 export function withoutIcon(entry: IndexDocumentEntry): IndexDocumentEntry {
-  if (!("icon" in entry)) return entry;
-  const { icon: _dropped, ...rest } = entry;
+  if (!("icon" in entry) && !("colorIcon" in entry)) return entry;
+  const { icon: _dropped, colorIcon: _url, colorIconIntegrity: _pin, ...rest } = entry;
   return rest;
 }
 

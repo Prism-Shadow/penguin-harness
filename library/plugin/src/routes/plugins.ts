@@ -8,6 +8,7 @@
  *   GET    /api/plugins/:plugin/icon                      # a library plugin's icon, as an image (http/icon-response.ts)
  *   GET    /api/plugins/:plugin/color-icon                # a library plugin's full-colour icon (its card's colorIcon), as an image
  *   GET    /api/plugins/registry                          # the merged plugin index: the builtin entries, the published ones, and the server modules an admin installed from a link or a zip
+ *   GET    /api/plugins/registry/color-icon?name=…        # a verified app preview, requested separately
  *   GET    /api/plugins/registry/icon?name=…              # one listed entry's icon, as an image
  *   GET    /api/plugins/registry/readme?name=…            # one listed entry's long-form readme
  *   GET    /api/plugins/registry/archive?name=…           # one listed package on this server, as a zip
@@ -559,29 +560,43 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
    * below; an index row's own (raw SVG from the embedded index, or a remote URL pinned by
    * `iconIntegrity` and verified on demand by `/icon`) is never exposed as a raw third-party URL.
    */
+  function pinnedRev(pin: string) {
+    return createHash("sha256").update(pin).digest("hex").slice(0, 12);
+  }
+  function registryImage(name: string, path: string, local?: IconImage, pin?: string) {
+    const route = `/api/plugins/registry/${path}?name=${encodeURIComponent(name)}`;
+    if (local) return iconRef(route, local);
+    if (!pin) return undefined;
+    const rev = pinnedRev(pin);
+    return { url: `${route}&rev=${rev}`, tint: false };
+  }
   const described = async (
     entry: IndexDocumentEntry,
     here: readonly PluginBase[],
-  ): Promise<{ entry: PluginIndexEntry; icon?: IconImage }> => {
-    const { icon: rowIcon, ...row } = entry;
-    const { icon: ownIcon, ...display } = await localPluginDisplay(entry.name, here, entry);
-    const hasPinnedRemoteIcon = rowIcon !== undefined && entry.iconIntegrity !== undefined;
-    const icon =
-      ownIcon ??
-      (!hasPinnedRemoteIcon && rowIcon !== undefined ? indexRowIcon(rowIcon) : undefined);
-    const route = `/api/plugins/registry/icon?name=${encodeURIComponent(entry.name)}`;
-    const iconLink =
-      icon !== undefined
-        ? iconRef(route, icon)
-        : hasPinnedRemoteIcon
-          ? {
-              url: `${route}&rev=${createHash("sha256").update(entry.iconIntegrity!).digest("hex").slice(0, 12)}`,
-              tint: false,
-            }
-          : undefined;
+  ): Promise<{ entry: PluginIndexEntry; icon?: IconImage; colorIcon?: IconImage }> => {
+    const { icon: rowIcon, colorIcon: rowColor, colorIconIntegrity, ...row } = entry;
+    const {
+      icon: ownIcon,
+      colorIcon,
+      ...display
+    } = await localPluginDisplay(entry.name, here, entry);
+    const icon = ownIcon ?? (rowIcon && !entry.iconIntegrity ? indexRowIcon(rowIcon) : undefined);
+    const mark = registryImage(entry.name, "icon", icon, rowIcon ? entry.iconIntegrity : undefined);
+    const color = registryImage(
+      entry.name,
+      "color-icon",
+      colorIcon,
+      rowColor ? colorIconIntegrity : undefined,
+    );
     return {
-      entry: { ...row, ...display, ...(iconLink !== undefined ? { icon: iconLink } : {}) },
-      ...(icon !== undefined ? { icon } : {}),
+      entry: {
+        ...row,
+        ...display,
+        ...(mark && { icon: mark }),
+        ...(color && { colorIcon: color }),
+      },
+      ...(icon && { icon }),
+      ...(colorIcon && { colorIcon }),
     };
   };
 
@@ -637,44 +652,43 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   });
   // A listed entry's icon, by the listing's rule: only entries this deployment lists, by a
   // package name, served from local files, embedded SVG, or the winning registry's verified pin.
-  app.get("/icon", async (c) => {
-    const name = c.req.query("name");
-    if (name === undefined || name === "") {
-      return c.json(errorBody("bad_request", "name is required"), 400);
-    }
-    const requestedRev = c.req.query("rev");
-    const { entries, owners } = await listing();
-    const entry = PACKAGE_NAME.test(name) ? entries.find((e) => e.name === name) : undefined;
-    let icon = entry === undefined ? undefined : (await described(entry, bases())).icon;
-    let expectedRev = icon !== undefined ? iconRev(icon) : undefined;
-    if (icon === undefined && entry !== undefined) {
-      const owner = owners.get(name);
-      const verified =
-        owner?.icon !== undefined ? await owner.icon(name, [entry]).catch(() => null) : null;
-      if (verified !== null) {
-        icon = verified;
-        expectedRev =
-          entry.iconIntegrity !== undefined
-            ? createHash("sha256").update(entry.iconIntegrity).digest("hex").slice(0, 12)
-            : iconRev(verified);
+  for (const kind of ["icon", "colorIcon"] as const) {
+    app.get(kind === "icon" ? "/icon" : "/color-icon", async (c) => {
+      const name = c.req.query("name");
+      if (name === undefined || name === "") {
+        return c.json(errorBody("bad_request", "name is required"), 400);
       }
-    }
-    if (icon === undefined) return c.json(errorBody("not_found", "no such plugin icon"), 404);
-    const revMatches =
-      requestedRev !== undefined &&
-      (requestedRev === expectedRev || requestedRev === iconRev(icon));
-    if (!revMatches) {
-      return new Response(new Uint8Array(icon.bytes), {
-        status: 200,
-        headers: {
-          ...ICON_HEADERS,
-          "Content-Type": ICON_CONTENT_TYPES[icon.format],
-          "Cache-Control": "private, no-cache",
-        },
-      });
-    }
-    return iconResponse(icon);
-  });
+      const requestedRev = c.req.query("rev");
+      const { entries, owners } = await listing();
+      const entry = PACKAGE_NAME.test(name) ? entries.find((e) => e.name === name) : undefined;
+      if (!entry) return c.json(errorBody("not_found", "no such plugin icon"), 404);
+      const local = (await described(entry, bases()))[kind];
+      const pin = kind === "icon" ? entry.iconIntegrity : entry.colorIconIntegrity;
+      const icon =
+        local ??
+        (entry[kind] && pin
+          ? await owners
+              .get(name)
+              ?.icon?.(name, [entry], kind)
+              .catch(() => null)
+          : null);
+      if (!icon) return c.json(errorBody("not_found", "no such plugin icon"), 404);
+      const revMatches =
+        requestedRev === iconRev(icon) ||
+        (!local && pin !== undefined && requestedRev === pinnedRev(pin));
+      if (!revMatches) {
+        return new Response(new Uint8Array(icon.bytes), {
+          status: 200,
+          headers: {
+            ...ICON_HEADERS,
+            "Content-Type": ICON_CONTENT_TYPES[icon.format],
+            "Cache-Control": "private, no-cache",
+          },
+        });
+      }
+      return iconResponse(icon);
+    });
+  }
   app.get("/readme", async (c) => {
     const name = c.req.query("name");
     if (name === undefined || name === "") {

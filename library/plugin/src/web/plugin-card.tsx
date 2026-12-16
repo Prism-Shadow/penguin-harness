@@ -97,6 +97,7 @@ import {
   DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";
+import { marketIcons, rowPackage } from "./plugin-market";
 import { MarketPluginCard } from "./plugin-market-card";
 import { marketAction } from "./market-action";
 import {
@@ -126,9 +127,7 @@ import {
   PluginTag,
   PluginUsedByMark,
   pluginTags,
-  rowColorIcon,
   rowDetails,
-  rowIcon,
   rowNote,
   rowShortDescription,
   rowTitle,
@@ -1085,9 +1084,8 @@ export function PluginCard(props: PluginCardProps) {
           title={title}
           icon={
             <SkillTile
-              icon={rowIcon(row)}
-              colorIcon={rowColorIcon(row)}
-              name={row.name}
+              {...marketIcons(row, props.art)}
+              name={rowPackage(row) ?? row.name}
               fallback={ICONS.puzzle}
               size={GUIDE_ICON_PX}
               glyph={32}
@@ -1205,9 +1203,8 @@ export function PluginCard(props: PluginCardProps) {
           title={title}
           icon={
             <SkillTile
-              icon={rowIcon(row)}
-              colorIcon={rowColorIcon(row)}
-              name={row.name}
+              {...marketIcons(row, props.art)}
+              name={rowPackage(row) ?? row.name}
               fallback={ICONS.puzzle}
               size={FLOW_ICON_PX}
               glyph={24}
@@ -1407,9 +1404,8 @@ export function PluginCard(props: PluginCardProps) {
           data-plugin={row.name}
           icon={
             <SkillTile
-              icon={rowIcon(row)}
-              colorIcon={rowColorIcon(row)}
-              name={row.name}
+              {...marketIcons(row, props.art)}
+              name={rowPackage(row) ?? row.name}
               fallback={ICONS.puzzle}
               size={STORE_ROW_ICON_PX}
               glyph={24}
@@ -1460,9 +1456,8 @@ export function PluginCard(props: PluginCardProps) {
       data-plugin={row.name}
       lead={
         <SkillTile
-          icon={rowIcon(row)}
-          colorIcon={rowColorIcon(row)}
-          name={row.name}
+          {...marketIcons(row, props.art)}
+          name={rowPackage(row) ?? row.name}
           fallback={ICONS.puzzle}
           size={36}
           glyph={20}

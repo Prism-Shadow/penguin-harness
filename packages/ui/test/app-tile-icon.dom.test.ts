@@ -21,6 +21,7 @@
  *   home-screen size, tight at a row's) cast outside and its inset part drawn again over the
  *   picture; if it fails to load, the mark on its saturated tile, else the default app icon,
  *   stands in. Our artwork wins over both.
+ * - While a revision loads, a placeholder holds its place. Late responses cannot replace a newer image.
  * - The registry draws our apps by app id and our plugins by package name, scoped or short; a
  *   name it does not know, or another scope's, has no artwork. No drawing has a hairline.
  */
@@ -242,9 +243,27 @@ describe("an app's full-colour icon", () => {
     const over = picture.nextElementSibling as HTMLElement;
     expect(over.style.boxShadow).toBe("var(--ui-app-tile-shadow)");
     expect(over.style.borderRadius).toBe("inherit");
-    // Its mark is not drawn while the colour icon is.
+    // The pending request costs no mark fetch. The placeholder disappears on success.
+    expect(picture.loading || picture.getAttribute("loading")).toBe("lazy");
+    expect(el.querySelector("[data-app-art]")).not.toBeNull();
+    await act(async () => {
+      picture.dispatchEvent(new Event("load"));
+    });
     expect(el.querySelector("img[hidden]")).toBeNull();
     expect(el.querySelector("[data-app-art]")).toBeNull();
+  });
+
+  it("ignores a late failure from a superseded revision", async () => {
+    const { container, rerender } = await mount(h(AppTileIcon, { colorImage }));
+    const old = pictureOf(container)!;
+    const next = { url: colorImage.url + "?rev=2" };
+    await rerender(h(AppTileIcon, { colorImage: next }));
+    await act(async () => {
+      pictureOf(container)!.dispatchEvent(new Event("load"));
+      old.dispatchEvent(new Event("error"));
+    });
+    expect(pictureOf(container)?.getAttribute("src")).toBe(next.url);
+    expect(container.querySelector("[data-app-art]")).toBeNull();
   });
 
   it("takes the tight shadow at a row's size, on the tile and in the sidebar's round mark", async () => {
