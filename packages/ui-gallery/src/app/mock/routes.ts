@@ -814,6 +814,14 @@ const memoryOf = (ctx: Ctx) => {
   return memory;
 };
 
+const memoryFiles = (ctx: Ctx, scopeKey: string): MemoryFilesResponse => ({
+  scopeKey,
+  files: memoryOf(ctx)
+    .files.filter((f) => f.scopeKey === scopeKey)
+    .map((f) => f.file),
+  orphanFiles: [],
+});
+
 router
   .get(
     "/api/projects/:projectId/agents/:agentId/memory",
@@ -827,15 +835,21 @@ router
       return memory.overview;
     },
   )
-  .get(
-    "/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files",
-    (ctx): MemoryFilesResponse => ({
-      scopeKey: ctx.params.scopeKey!,
-      files: memoryOf(ctx)
-        .files.filter((f) => f.scopeKey === ctx.params.scopeKey)
-        .map((f) => f.file),
-      orphanFiles: [],
-    }),
+  .get("/api/projects/:projectId/agents/:agentId/memory/sessions/:sessionId", (ctx) => {
+    const session = ctx.store.session(ctx.params.sessionId!);
+    if (!session || session.agentId !== ctx.params.agentId) notFound("Session");
+    const changed = ctx.query.getAll("scope");
+    return memoryOf(ctx)
+      .overview.scopes.filter(
+        (info) =>
+          info.kind === "user" ||
+          info.workspacePath === session.workspace ||
+          changed.includes(info.scopeKey),
+      )
+      .map((info) => ({ info, ...memoryFiles(ctx, info.scopeKey) }));
+  })
+  .get("/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files", (ctx) =>
+    memoryFiles(ctx, ctx.params.scopeKey!),
   )
   .get(
     "/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files/:name",

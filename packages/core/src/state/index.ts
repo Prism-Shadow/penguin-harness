@@ -30,6 +30,7 @@ export * from "./pricing-table.js";
 export * from "./agent-state.js";
 export * from "./agent-vault.js";
 export * from "./memory.js";
+export * from "./worktree-memory-merge.js";
 // A folder written into a directory of folders at once (staged, then renamed): the seeds a
 // built-in plugin ships for a system app's data.
 export { PLACE_STAGING_DIR, placeFolder } from "./place-folder.js";

@@ -1,3 +1,4 @@
+import type { SessionMemoryScope } from "@prismshadow/penguin-library-agent/types";
 import type {
   AdminPasswordResetRequest,
   AdminUserCreateRequest,
@@ -800,6 +801,21 @@ const memoryBase = (projectId: string, agentId: string) =>
 
 const memoryFilesBase = (projectId: string, agentId: string, scopeKey: string) =>
   `${memoryBase(projectId, agentId)}/scopes/${encodeURIComponent(scopeKey)}/files`;
+
+export function getSessionMemory(
+  projectId: string,
+  agentId: string,
+  sessionId: string,
+  machineId: string | null,
+  changed: Set<string>,
+) {
+  const query = new URLSearchParams();
+  for (const key of changed) query.append("scope", key);
+  return apiFetch<SessionMemoryScope[]>(
+    `${memoryBase(projectId, agentId)}/sessions/${encodeURIComponent(sessionId)}${query.size ? `?${query}` : ""}`,
+    { server: machineId },
+  );
+}
 
 export const getMemoryOverview = (projectId: string, agentId: string, machineId: string | null) =>
   apiFetch<MemoryOverviewResponse>(memoryBase(projectId, agentId), { server: machineId });
