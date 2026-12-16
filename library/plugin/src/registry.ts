@@ -11,11 +11,8 @@
  *     (builtin-index.json — the server-module plugins of the workspace: the four sandbox
  *     backends, agent-state-git and computer-use; each row carries the descriptions of the package's own card contribution and
  *     its icon, so its card renders on a server the package is not installed on);
- *   - the HTTP registry fetches an `index.json` URL and runs it through the same
- *     validator, so a remote index is trusted no further than the embedded one — and less
- *     in one respect: its entries lose their `icon`, an SVG this server would serve as its own
- *     image, which only what ships with this server may supply (the embedded index, and a
- *     package's own icon on this machine, see localPluginDisplay).
+ *   - the HTTP registry validates the published index and keeps only pinned image URLs.
+ *     The browser asks this server for each image independently of the listing.
  *
  * A deployment's list is the builtin registry plus the published index (see
  * NIGHTLY_INDEX_URL), merged in http/routes/plugins.ts.
@@ -26,6 +23,7 @@ import {
   indexChannelOf,
   isSemver,
   newestPerName,
+  NIGHTLY_INDEX_URL,
   parsePluginIndex,
   type IndexChannel,
   type IndexDocumentEntry,
@@ -70,6 +68,8 @@ export {
   type IndexDocumentEntry,
 } from "@prismshadow/penguin-core/plugin-index";
 
+type IconKind = "icon" | "colorIcon";
+
 /** One source of plugin index entries; `source` identifies it for display and errors. */
 export interface PluginRegistry {
   readonly source: string;
@@ -82,10 +82,14 @@ export interface PluginRegistry {
    */
   readme(name: string, snapshotEntries?: readonly IndexDocumentEntry[]): Promise<string | null>;
   /**
-   * Verified icon bytes for one entry (remote URL pinned by `iconIntegrity`), or null when
+   * Verified icon bytes for one entry (each URL pinned by its corresponding digest), or null when
    * this source has no verified remote icon for it.
    */
-  icon?(name: string, snapshotEntries?: readonly IndexDocumentEntry[]): Promise<IconImage | null>;
+  icon?(
+    name: string,
+    snapshotEntries?: readonly IndexDocumentEntry[],
+    kind?: IconKind,
+  ): Promise<IconImage | null>;
   /** Authorized final URL that served the latest index document (preserved across hot-swap park/seed). */
   effectiveBase?(): string | null;
   /**
@@ -161,7 +165,7 @@ export function sandboxDefaultsFor(
 export type PluginDisplay = Pick<
   PluginIndexEntry,
   "title" | "titleZh" | "descriptionZh" | "shortDescription" | "shortDescriptionZh" | "localInstall"
-> & { icon?: IconImage };
+> & { icon?: IconImage; colorIcon?: IconImage };
 
 /**
  * Picks which of a name's index entries an install takes its github channel from. The index
@@ -401,7 +405,7 @@ export async function localPluginDisplay(
 ): Promise<PluginDisplay> {
   const found = resolvePluginPackage(name, bases);
   if (found === null) return {};
-  const { card, icon } = readPackageCard(found.dir);
+  const { card, icon, colorIcon } = readPackageCard(found.dir);
   const display: PluginDisplay = {};
   if (available && !found.base.builtin && !found.base.program) {
     try {
@@ -433,6 +437,7 @@ export async function localPluginDisplay(
   if (card.shortDescriptionZh !== undefined) display.shortDescriptionZh = card.shortDescriptionZh;
   // No icon, or one that will not do: the card draws the puzzle piece.
   if (icon !== undefined) display.icon = icon;
+  if (colorIcon !== undefined) display.colorIcon = colorIcon;
   return display;
 }
 
@@ -630,6 +635,39 @@ export function httpPluginRegistry(
     if (revalidate?.entries === undefined) return undefined;
     return newestPerName(revalidate.entries).find((entry) => entry.name === name);
   };
+  const images = new Map<string, Promise<IconImage | null>>();
+  async function fetchIcon(
+    url: string,
+    pin: string,
+    kind: IconKind,
+    entry: IndexDocumentEntry,
+  ): Promise<IconImage | null> {
+    // The official nightly document is a Release asset. Its publisher serves the
+    // extracted file on Pages. Grant only this exact file to this one source.
+    const pages = "https://prism-shadow.github.io/penguin-harness-plugins/assets";
+    const official =
+      kind === "colorIcon" &&
+      addresses[0] === NIGHTLY_INDEX_URL &&
+      isSemver(entry.version) &&
+      url === `${pages}/${entry.name}/${entry.version}/color-icon.svg`;
+    const origins = official ? allowedOriginsOf([url]) : assetAllowedOrigins;
+    const candidates = resolveAssetAddresses(url, assetBases(), assetRewrite, origins);
+    if (candidates.length === 0) return null;
+    try {
+      const bytes = await fetchVerifiedAsset(candidates, pin, {
+        label: kind,
+        fetchImpl,
+        allowedOrigins: new Set([...origins, ...allowedOriginsOf(candidates)]),
+        timeoutMs,
+        maxBytes: MAX_ICON_BYTES,
+      });
+      const checked = iconImage(bytes, remoteIconFileName(url));
+      if (!("icon" in checked) || (kind === "colorIcon" && checked.icon.tint)) return null;
+      return checked.icon;
+    } catch {
+      return null;
+    }
+  }
   // The queue itself: every read follows the one before it, and a read that fails does not
   // poison the chain — the failure is the caller's news, not the next read's state.
   let chain: Promise<unknown> = Promise.resolve();
@@ -676,43 +714,19 @@ export function httpPluginRegistry(
         return null;
       }
     },
-    // Serve a remote entry's extracted icon only when pinned by `iconIntegrity` within
-    // authorized index/mirror origins and validated by `iconImage`.
-    icon: async (name: string, snapshotEntries?: readonly IndexDocumentEntry[]) => {
-      const selected = selectWinningEntry(name, snapshotEntries);
-      if (
-        selected === undefined ||
-        selected.icon === undefined ||
-        selected.iconIntegrity === undefined ||
-        selected.icon.trim() === "" ||
-        /[<>\s]/.test(selected.icon.trim())
-      ) {
-        return null;
+    icon: (name, snapshotEntries, kind = "icon") => {
+      const entry = selectWinningEntry(name, snapshotEntries);
+      const url = entry?.[kind];
+      const pin = kind === "icon" ? entry?.iconIntegrity : entry?.colorIconIntegrity;
+      if (!entry || !url || !pin || /[<>\s]/.test(url.trim())) return Promise.resolve(null);
+      // A list row and its detail may ask for the same revision concurrently.
+      const key = JSON.stringify([name, entry.version, kind, url, pin]);
+      let pending = images.get(key);
+      if (!pending) {
+        pending = fetchIcon(url, pin, kind, entry).finally(() => images.delete(key));
+        images.set(key, pending);
       }
-      const candidateUrls = resolveAssetAddresses(
-        selected.icon,
-        assetBases(),
-        assetRewrite,
-        assetAllowedOrigins,
-      );
-      if (candidateUrls.length === 0) return null;
-      const effectiveOrigins = new Set([
-        ...assetAllowedOrigins,
-        ...allowedOriginsOf(candidateUrls),
-      ]);
-      try {
-        const bytes = await fetchVerifiedAsset(candidateUrls, selected.iconIntegrity, {
-          label: `${name}@${selected.version} icon`,
-          fetchImpl,
-          allowedOrigins: effectiveOrigins,
-          timeoutMs,
-          maxBytes: MAX_ICON_BYTES,
-        });
-        const checked = iconImage(bytes, remoteIconFileName(selected.icon));
-        return "icon" in checked ? checked.icon : null;
-      } catch {
-        return null;
-      }
+      return pending;
     },
   };
 }
@@ -848,8 +862,8 @@ export function cachedRegistry(
     readme: (name, snapshotEntries) => inner.readme(name, snapshotEntries ?? good?.entries),
     ...(inner.icon !== undefined
       ? {
-          icon: (name: string, snapshotEntries?: readonly IndexDocumentEntry[]) =>
-            inner.icon!(name, snapshotEntries ?? good?.entries),
+          icon: (name: string, snapshotEntries?: readonly IndexDocumentEntry[], kind?: IconKind) =>
+            inner.icon!(name, snapshotEntries ?? good?.entries, kind),
         }
       : {}),
   };

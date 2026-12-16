@@ -2220,9 +2220,24 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         "src/index.ts:12:7 TS2322 Type 'string' is not assignable to type 'number'.",
       ),
     );
+  // A third party's full-colour icon, as its App Center declaration names one (`colorIcon`).
+  const corpusColorIcon = {
+    url: `data:image/svg+xml,${encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+        '<rect width="64" height="64" fill="#0f766e"/>' +
+        '<rect x="14" y="12" width="26" height="34" rx="3" fill="#ccfbf1"/>' +
+        '<path d="M19 20h16M19 26h16M19 32h10" stroke="#0f766e" stroke-width="3"/>' +
+        '<circle cx="40" cy="40" r="9" fill="none" stroke="#fbbf24" stroke-width="4"/>' +
+        '<path d="M46 46l7 7" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/></svg>',
+    )}`,
+    tint: false,
+  };
   const appCenter: AppCenterResponse = {
     shortcuts: [
-      shortcut(docsAgent, "corpus-search", "Corpus search", "语料检索"),
+      {
+        ...shortcut(docsAgent, "corpus-search", "Corpus search", "语料检索"),
+        colorIcon: corpusColorIcon,
+      },
       shortcut(docsAgent, "citation-check", "Citation check", "引用核对", "building"),
       ...releaseApps,
       shortcut(generalAgent, "daily-todos", "Daily to-dos", "每日待办"),

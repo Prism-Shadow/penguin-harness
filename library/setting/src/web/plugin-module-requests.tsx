@@ -241,6 +241,7 @@ export function PluginModuleRequests({
               leading={
                 <SkillTile
                   icon={plugin?.icon}
+                  colorIcon={plugin?.colorIcon}
                   name={row.plugin}
                   fallback={ICONS.puzzle}
                   size={28}

@@ -7,6 +7,8 @@
  * - A plugin we draw wears its full-colour icon on its own tile, the field tinted with its hue,
  *   whatever image it brings.
  * - A subject's own picture icon fills the tile, on the untinted field.
+ * - A subject's full-colour icon fills the tile before its mark, on the untinted field; once it
+ *   fails to load, the mark stands. Our artwork wins over it.
  * - A subject's own monochrome SVG is its mark in white on the saturated tile its address picks,
  *   the field tinted with that tile's hue.
  * - Without an icon, or once a picture icon fails to load, the default app icon stands.
@@ -27,6 +29,7 @@ import { fire, mount, unmountAll } from "./helpers/dom";
 const LINE_ICON = { url: "https://example.test/plugins/goal/icon.svg", tint: true };
 const PICTURE_ICON = { url: "https://example.test/plugins/slides/icon.png", tint: false };
 const SHOT = "https://example.test/plugins/slides/shot-1-640.webp";
+const COLOR_ICON = { url: "https://example.test/plugins/peaks/color-icon.svg" };
 
 afterEach(unmountAll);
 
@@ -72,6 +75,26 @@ describe("a cover", () => {
     expect(hueOf(root)).toBe(markTileHue(markTileOf(LINE_ICON.url)));
     const mask = tile(root).querySelector<HTMLElement>("img[hidden]")!.parentElement!;
     expect(mask.style.maskImage || mask.getAttribute("style")).toContain(LINE_ICON.url);
+  });
+
+  it("fills the tile with a subject's full-colour icon before its mark, and wears the mark once it fails to load", async () => {
+    const { container } = await mount(
+      createElement(Cover, { icon: LINE_ICON, colorIcon: COLOR_ICON }),
+    );
+    const root = container.querySelector<HTMLElement>('[data-part="cover"]')!;
+    expect(root.dataset.kind).toBe("picture");
+    expect(images(tile(root))).toEqual([COLOR_ICON.url]);
+    expect(hueOf(root)).toBe("");
+    await fire(container.querySelector("img")!, new Event("error"));
+    const now = container.querySelector<HTMLElement>('[data-part="cover"]')!;
+    expect(tile(now).dataset.appHue).toBe(markTileOf(LINE_ICON.url));
+    const mask = tile(now).querySelector<HTMLElement>("img[hidden]")!.parentElement!;
+    expect(mask.style.maskImage || mask.getAttribute("style")).toContain(LINE_ICON.url);
+    // Our artwork wins over a colour icon too.
+    const goal = pluginArtOf("goal")!;
+    expect(drawn(await cover({ art: goal, colorIcon: COLOR_ICON }))).toEqual(
+      goal.layers.map((layer) => layer.d),
+    );
   });
 
   it("wears the default app icon without an icon, or once a picture icon fails to load", async () => {

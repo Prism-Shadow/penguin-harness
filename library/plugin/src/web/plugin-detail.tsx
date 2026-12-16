@@ -101,7 +101,7 @@ import {
   rowTitle,
   rowVersion,
 } from "./plugin-marks";
-import { marketIcon, rowPackage } from "./plugin-market";
+import { marketIcons, rowPackage } from "./plugin-market";
 
 /** One collapsible group of installable files. */
 interface FileGroup {
@@ -362,8 +362,8 @@ export function PluginDetailSections({
         cover={<PluginCover row={row} art={art ?? null} rendition="full" eager />}
         lead={
           <SkillTile
-            icon={marketIcon(row, art ?? null)}
-            name={row.name}
+            {...marketIcons(row, art)}
+            name={packageName ?? row.name}
             fallback={ICONS.puzzle}
             size={44}
             glyph={24}

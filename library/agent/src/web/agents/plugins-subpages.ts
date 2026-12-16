@@ -36,6 +36,8 @@ export interface PartSource {
   name: string;
   title: string;
   icon?: IconRef;
+  /** The plugin's full-colour icon, which a workbench row's tile draws before `icon`. */
+  colorIcon?: IconRef;
 }
 
 /** The kinds of part whose files a row opens. */

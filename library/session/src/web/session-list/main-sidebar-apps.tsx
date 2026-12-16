@@ -228,6 +228,7 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                     appId={appIdOf(row)}
                     art={appArtOfEntry(row)}
                     image={row.icon}
+                    colorImage={row.colorIcon}
                     size={APP_ROW_ICON_PX}
                   />
                 }
