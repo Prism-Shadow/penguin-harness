@@ -36,14 +36,14 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(comparison).toContain("3.48");
   });
 
-  it("shows the routing diagram and numbers the eight figures in reading order", () => {
+  it("shows the routing diagram and numbers the figures in reading order", () => {
     const flow = html.match(/<figure[^>]*data-figure="routing-flow"[^>]*>.*?<\/figure>/s)?.[0];
     expect(flow).toContain("<svg");
     expect(flow).toContain("Qwen3.5-0.8B");
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
@@ -55,11 +55,38 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     for (const count of ["1,500", "6,000", "800", "200", "300"]) expect(data).toContain(count);
     expect(figures(training!)).toEqual(["routing-flow"]);
     expect(intro! + data + training).not.toContain("17.4%");
-    expect(figures(results!)).toEqual(["test-cost", "source-savings", "run-tradeoffs"]);
-    expect(results).toContain("17.4%");
-    expect(figures(cases!)).toEqual(["validation-sweep", "answer-pairs", "routed-answers"]);
+    const [, config, checkpoints, validation, test] = results!.split(/^### 3\.\d+ /m);
+    expect(figures(config!)).toEqual(["training-config"]);
+    expect(figures(checkpoints!)).toEqual(["training-loss"]);
+    expect(checkpoints).toContain("125");
+    expect(training! + config + checkpoints).not.toContain("0.192046");
+    expect(figures(validation!)).toEqual(["round-table", "validation-choice"]);
+    expect(validation).toContain("0.192046");
+    expect(validation).not.toContain("17.4%");
+    expect(figures(test!)).toEqual(["test-cost", "source-savings"]);
+    expect(test).toContain("0.192046");
+    expect(test).toContain("17.4%");
+    expect(figures(cases!)).toEqual([
+      "run-tradeoffs",
+      "validation-sweep",
+      "answer-pairs",
+      "routed-answers",
+    ]);
     expect(cases).toContain("penguin-harness-llm-dev/pull/2");
     expect(summary).toContain("Router-Lab-Manual-");
+  });
+
+  it("selects a threshold from validation results before reporting any test costs", () => {
+    const example = html.match(/<figure[^>]*data-figure="round-table"[^>]*>.*?<\/figure>/s)?.[0];
+    for (const value of ["71.89%", "11.02%", "7.57%", "9.52%", "0.1823", "0.15", "0.20", "720"]) {
+      expect(example).toContain(value);
+    }
+    const validation = html.match(
+      /<figure[^>]*data-figure="validation-choice"[^>]*>.*?<\/figure>/s,
+    )?.[0];
+    expect(validation?.match(/<button /g)).toHaveLength(4);
+    expect(validation).toMatch(/aria-pressed="true"[^>]*>.*?0\.192046.*?6\.43<\/span><\/button>/s);
+    expect(validation).not.toContain("12.20");
   });
 
   it("shows six sources and distinct validation and test results", () => {

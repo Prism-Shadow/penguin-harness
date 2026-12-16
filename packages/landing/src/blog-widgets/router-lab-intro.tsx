@@ -152,3 +152,71 @@ export function RouterLabFlow() {
     </svg>
   );
 }
+
+// s-lora16 validation prediction and first attempts for math500:test/counting_and_probability/134.json.
+const seatingLabels = [
+  { label: 0, probability: 0.718855 },
+  { label: 0.33, probability: 0.110214 },
+  { label: 0.67, probability: 0.075735 },
+  { label: 1, probability: 0.095196 },
+];
+const seatingScore = seatingLabels.reduce((sum, row) => sum + row.label * row.probability, 0);
+
+export function RouterLabExample() {
+  const isZh = S === zh;
+  const [threshold, setThreshold] = useState(0.15);
+  const flash = seatingScore <= threshold;
+  const cost = flash ? "0.00013" : "0.013";
+  return (
+    <div className="mx-auto max-w-[600px] rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-900 tabular-nums sm:p-5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
+      <div className="mb-2 flex justify-between text-xs text-gray-600 dark:text-gray-400">
+        <span>{isZh ? "难度标签" : "Label"}</span>
+        <span>{isZh ? "预测概率" : "Probability"}</span>
+      </div>
+      {seatingLabels.map(({ label, probability }) => (
+        <div key={label} className="grid grid-cols-[4ch_1fr_8ch] items-center gap-3 py-1">
+          <span>{label.toFixed(2)}</span>
+          <div className="h-2 overflow-hidden rounded-sm bg-gray-100 dark:bg-gray-800">
+            <div
+              className="h-full bg-brand-500 dark:bg-brand-300"
+              style={{ width: `${probability * 100}%` }}
+            />
+          </div>
+          <span className="text-right">{(probability * 100).toFixed(2)}%</span>
+        </div>
+      ))}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-gray-800">
+        <span>
+          {isZh ? "难度分" : "Score"} <b>{seatingScore.toFixed(4)}</b>
+        </span>
+        <div
+          role="group"
+          aria-label={isZh ? "圆桌题的分流阈值" : "Seating question threshold"}
+          className="flex items-center gap-2"
+        >
+          {isZh ? "阈值" : "Threshold"}
+          {[0.15, 0.2].map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={value === threshold}
+              onClick={() => setThreshold(value)}
+              className="cursor-pointer rounded-md bg-gray-100 px-3 py-2 font-medium hover:bg-gray-200 focus-visible:outline-brand-500 aria-pressed:bg-brand-600 aria-pressed:text-white dark:bg-gray-800 dark:hover:bg-gray-700 dark:aria-pressed:bg-brand-300 dark:aria-pressed:text-gray-950"
+            >
+              {value.toFixed(2)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-50 p-3 text-brand-800 dark:bg-brand-950 dark:text-brand-200"
+      >
+        <b>{flash ? "hy4-flash" : "hy4"}</b>
+        <span>{isZh ? "回答 720，正确" : "720, correct"}</span>
+        <b>{isZh ? "约 " + cost + " 元" : "≈ CNY " + cost}</b>
+      </div>
+    </div>
+  );
+}

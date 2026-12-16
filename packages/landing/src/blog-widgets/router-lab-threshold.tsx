@@ -111,6 +111,69 @@ function ValidationSweep({ sample, target }: { sample: Point; target: number }) 
   );
 }
 
+// The threshold is chosen before the test split is opened. Keep this figure validation-only.
+const selected = sweep[bestThresholdIndex(defaultTarget)]!;
+const choices = sweep.filter(({ threshold }) =>
+  [0, 0.15, selected.threshold, 0.2].includes(threshold),
+);
+
+export function RouterLabValidation() {
+  const isZh = S === zh;
+  const [sample, setSample] = useState(selected);
+  const columns =
+    "grid w-full grid-cols-[1.5fr_1fr_0.8fr_1.25fr_1.15fr] items-center gap-x-1 px-2 text-right sm:px-4";
+  return (
+    <div className="mx-auto max-w-[600px] rounded-xl border border-gray-200 bg-white p-2 text-xs text-gray-900 tabular-nums sm:p-5 sm:text-sm dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
+      <div className="mb-3">
+        <ValidationSweep sample={sample} target={defaultTarget} />
+      </div>
+      <div className={columns + " pb-2 text-gray-600 dark:text-gray-400"}>
+        <span className="text-left">{isZh ? "阈值" : "Threshold"}</span>
+        <span>Flash</span>
+        <span>hy4</span>
+        <span>{isZh ? "答对" : "Correct"}</span>
+        <span>{isZh ? "费用/元" : "CNY"}</span>
+      </div>
+      {choices.map((row) => (
+        <button
+          key={row.threshold}
+          type="button"
+          aria-pressed={sample === row}
+          onClick={() => setSample(row)}
+          aria-label={
+            isZh
+              ? `阈值 ${thresholdText(row.threshold)}，Flash 回答 ${200 - row.hy4} 题，hy4 回答 ${row.hy4} 题，答对 ${row.correct} 题，费用 ${row.cost.toFixed(2)} 元`
+              : `Threshold ${thresholdText(row.threshold)}, Flash answered ${200 - row.hy4}, hy4 answered ${row.hy4}, ${row.correct} correct, CNY ${row.cost.toFixed(2)}`
+          }
+          className={
+            columns +
+            " cursor-pointer rounded-md py-2.5 hover:bg-gray-100 focus-visible:outline-brand-500 aria-pressed:bg-brand-600 aria-pressed:font-semibold aria-pressed:text-white dark:hover:bg-gray-800 dark:aria-pressed:bg-brand-300 dark:aria-pressed:text-gray-950"
+          }
+        >
+          <span className="text-left">{thresholdText(row.threshold)}</span>
+          <span>{200 - row.hy4}</span>
+          <span>{row.hy4}</span>
+          <span>{row.correct}</span>
+          <span>{row.cost.toFixed(2)}</span>
+        </button>
+      ))}
+      <div aria-live="polite" className="mx-2 mt-2 text-center text-xs sm:text-sm">
+        {sample === selected
+          ? isZh
+            ? "至少答对 170 题时，费用最低"
+            : "Lowest cost with at least 170 correct"
+          : sample.correct < defaultTarget
+            ? isZh
+              ? `还差 ${defaultTarget - sample.correct} 题达标`
+              : `${defaultTarget - sample.correct} below target`
+            : isZh
+              ? "已达标，费用高于最低方案"
+              : "Meets the target at a higher cost"}
+      </div>
+    </div>
+  );
+}
+
 function Readout({ row, total }: { row: Point; total: number }) {
   const isZh = S === zh;
   const flash = total - row.hy4;
