@@ -206,6 +206,7 @@ import type {
 import { payloadOf } from "./types";
 import { taskTree } from "./tasks-demo";
 import type { TaskTreeResponse } from "@penguinharness/task-manager/types";
+import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./backup-demo";
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
@@ -1550,6 +1551,19 @@ router
   .post("/api/me/storage/reveal", () =>
     fail(404, "not_desktop", "Only the desktop shell can show a folder."),
   );
+
+// ---------------------------------------------------------------------------------------------
+// Backup & move (Settings › Server): a restore's plan and calls against the demo's store, all
+// under the backup plugin's `/api/admin/backup` (backup-demo.ts); a backup's download needs a data
+// root, which the demo does not have
+// ---------------------------------------------------------------------------------------------
+
+router
+  .get("/api/admin/backup/:part", () => notFound("Backup file"))
+  .post("/api/admin/backup/restore/plan", ({ store, body }) => restorePlan(store, record(body)))
+  .post("/api/admin/backup/restore/projects", ({ body }) => restoredProject(record(body)))
+  .post("/api/admin/backup/restore/agent-state", ({ body }) => restoredAgent(record(body)))
+  .post("/api/admin/backup/restore/traces", ({ body }) => restoredTraces(record(body)));
 
 // ---------------------------------------------------------------------------------------------
 // Task Manager (a plugin's page, `GET /api/me/tasks`): the tree of what runs right now, as the
@@ -3329,6 +3343,10 @@ router
   )
   .post("/api/projects/:projectId/plugins/installed/archive", () =>
     readOnly("install a plugin archive"),
+  )
+  // The demo's installs answer at once, so there is never one under way to cancel.
+  .delete("/api/projects/:projectId/plugins/installed/runs/:run", () =>
+    fail(404, "install_not_found", "No install is under way in the gallery's demo."),
   )
   .delete(
     "/api/projects/:projectId/plugins/installed",

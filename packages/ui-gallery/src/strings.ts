@@ -963,6 +963,12 @@ export const zh = {
       openSaveConfirm: "保存修改…",
       saveConfirmTitle: "保存这些修改？",
       saveConfirmBody: "智能体从下一个任务开始使用新的设置。",
+      openBusyConfirm: "更新插件…",
+      busyConfirmTitle: "更新到 1.2.0",
+      busyConfirmBody:
+        "正在更新。取消会停下更新并保留 1.1.0；过了不能停下的那一步后，取消处显示「正在完成…」。",
+      busyConfirmLabel: "更新",
+      finishing: "正在完成…",
       paged: "分页对话框",
       openPaged: "打开设置",
       pagedTitle: "设置",

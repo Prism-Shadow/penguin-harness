@@ -1120,6 +1120,7 @@ export type {
   AgentSkillsResponse,
   HookArchiveInstallRequest,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   SkillArchiveInstallRequest,
 } from "@prismshadow/penguin-library-plugin/types";
 

@@ -27,6 +27,8 @@ export interface BlankAgentSource {
    * Agent exists whatever a later read says.
    */
   onCreated: (agent: AgentSummary) => Promise<void>;
+  /** The Agent was deleted again (a cancelled install's undo): the page drops it from its list. */
+  onDeleted?: (agentId: string) => Promise<void>;
 }
 
 /** The longest id the Agent id rule allows, less room for a `_9` suffix. */

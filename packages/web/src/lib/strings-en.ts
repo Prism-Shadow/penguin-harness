@@ -3447,6 +3447,22 @@ export const en: Strings = {
           `App ${app} (${agent}) did not load: ${why}`,
         retry: (step: string) => `Retrying: ${step}`,
         done: "Installed.",
+        cancelRequested: "Cancelling: stopping the current step and undoing the steps done.",
+        pastCommit:
+          "The server has started re-assembling, which cannot be stopped; finishing the install.",
+        serverRolledBack:
+          "The server stopped the download and install; its plugin library is as it was before.",
+        agentUndone: (name: string) => `Removed the plugin from ${name}.`,
+        agentUndoFailed: (name: string, why: string) =>
+          `Could not remove the plugin from ${name}: ${why}`,
+        dataKept: (path: string) => `Kept the data folder ${path}`,
+        newAgentUndone: (name: string) => `Deleted the agent "${name}" the install had created.`,
+        newAgentUndoFailed: (name: string, why: string) =>
+          `Could not delete the agent "${name}": ${why}`,
+        libraryUndone: "Removed the plugin from the plugin library.",
+        libraryUndoFailed: (why: string) =>
+          `Could not remove the plugin from the plugin library: ${why}`,
+        cancelled: "Cancelled",
       },
     },
     uninstallRun: {
@@ -3546,8 +3562,10 @@ export const en: Strings = {
         loading: "Starting…",
       },
       progressLabel: (name: string) => `Install progress of ${name}`,
-      noCancel:
-        "An install cannot be stopped once it starts. If you close this window, it carries on in the background.",
+      cancelling: "Cancelling…",
+      finishing: "Finishing…",
+      cancelledTitle: (name: string) => `Cancelled installing ${name}`,
+      cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
       doneAgents: (agents: string) => `Added to ${agents}.`,
@@ -3594,6 +3612,11 @@ export const en: Strings = {
         statusQueued: "Queued on target",
         statusLoading: "Loading",
         statusFailed: "Failed",
+        statusCancelled: "Cancelled",
+        statusFinishing: "Finishing…",
+        cancelAll: "Cancel all",
+        cancelItem: "Cancel this one",
+        withCancelled: (text: string, cancelled: number) => `${text}, ${cancelled} cancelled`,
         failedRecommendTitle: "Download failed. Configure plugin sources.",
         fold: "Fold download dock",
         expand: "Expand download dock",
@@ -3718,6 +3741,8 @@ export const en: Strings = {
     deploymentFailedToast: (name: string, reason: string) => `${name} failed to load: ${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
     packageUpdateFailed: (name: string, reason: string) => `Couldn’t update ${name}. ${reason}`,
+    packageUpdateCancelled: (name: string, version: string) =>
+      `Cancelled updating ${name}; it is still ${version}.`,
     packageUpdated: (name: string, version: string) =>
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,

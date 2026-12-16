@@ -99,6 +99,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
+import { recoverInterruptedInstalls } from "@prismshadow/penguin-library-plugin/install-transaction";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir } from "./asset-archives.js";
 import {
@@ -467,7 +468,17 @@ async function createInner(
   useLibraryHost(serverPackageDir());
   // And it lists what an admin installed on this server: the packages of Skills, hooks or MCP
   // servers in the data root's plugin prefix, beside the ones the build ships.
-  if (caps !== null) useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
+  if (caps !== null) {
+    // An install the previous process was in the middle of left the prefix half-changed: it is
+    // put back from its snapshot before anything reads the prefix (05 「中途取消」 重启后清理).
+    for (const { run, report } of await recoverInterruptedInstalls(caps.config.root)) {
+      const undone = report === null ? [] : [...report.removed, ...report.restored];
+      console.log(
+        `[plugins] an interrupted install (${run}) was rolled back${undone.length > 0 ? `: ${undone.join(", ")}` : ""}`,
+      );
+    }
+    useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
+  }
 
   // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this server's
   // own id says which of those tables are its own.
