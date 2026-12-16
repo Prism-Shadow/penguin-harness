@@ -788,7 +788,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET / POST | `/` | 列出组织 / 创建组织 |
+| GET / POST | `/` | 列出组织，各自带上 `<app_data_dir>` 所指的绝对路径（`appDataDir`）/ 创建组织 |
 | GET / PATCH / DELETE | `/:orgId` | 组织概览 / 修改组织设置 / 删除组织（仅所有者） |
 | GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费，以及组织的预算预警与暂停比例 |
 | POST | `/:orgId/employees` | 招聘员工：已有 Agent 或新建 Agent |

@@ -196,6 +196,9 @@
   padding-left: var(--code-gutter, 4ch);
   text-indent: calc(-1 * var(--code-gutter, 4ch));
 }
+.code-lines .line[data-marked] {
+  background-color: color-mix(in srgb, var(--ui-tone-attention-emphasis) 18%, transparent);
+}
 .code-lines textarea {
   padding-left: calc(var(--code-pad-x) + var(--code-gutter, 4ch));
 }

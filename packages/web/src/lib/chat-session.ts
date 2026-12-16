@@ -5,6 +5,7 @@
  * rather than an export of chat's. It carries what those bodies use and nothing more.
  */
 import { createContext, useContext } from "react";
+import type { LineRange } from "@prismshadow/penguin-ui";
 import type { SessionInfo, TaskChanges } from "@prismshadow/penguin-server/api";
 import type { ComposerReference } from "./workspace-tree";
 
@@ -17,7 +18,7 @@ export interface ChatSession {
   /** The folder the draft has picked and its machine; null for a temporary Workspace. */
   draftWorkspace: { path: string; machineId: string | null } | null;
   /** The Files panel's jump command: locate this Workspace file (a fresh object per jump). */
-  fileOpenRequest: { path: string } | null;
+  fileOpenRequest: { path: string; lines?: LineRange } | null;
   /** The Changes panel's jump command: this Task's changes, at a file of them. */
   changesRequest: { task: string; path?: string } | null;
   /** The Tasks that changed files, oldest first; null until they are read. */

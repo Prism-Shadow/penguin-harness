@@ -64,6 +64,7 @@ import {
   CloseIcon,
   CoveredPane,
   Dropdown,
+  FileTypeIcon,
   GlyphIcon,
   ICONS,
   ICON_GAP,
@@ -1700,11 +1701,15 @@ export function WorkspaceFinder({
                 : "cursor-default text-fg hover:bg-surface-muted"
           }`}
         >
-          <GlyphIcon
-            d={folder ? ICONS.folder : ICONS.file}
-            size={ICON_SIZE.rowLead}
-            className={`shrink-0 ${accent ? "" : "text-fg-subtle"}`}
-          />
+          {folder ? (
+            <GlyphIcon
+              d={ICONS.folder}
+              size={ICON_SIZE.rowLead}
+              className={`shrink-0 ${accent ? "" : "text-fg-subtle"}`}
+            />
+          ) : (
+            <FileTypeIcon path={entry.name} size={ICON_SIZE.rowLead} />
+          )}
           <span className="min-w-0 flex-1 truncate">{entry.name}</span>
           <span
             className={`hidden w-36 shrink-0 text-xs tabular-nums sm:block ${accent ? "" : "text-fg-subtle"}`}

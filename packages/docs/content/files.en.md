@@ -16,7 +16,7 @@ Open the panel from any of these places:
 
 - The top right of the chat toolbar: select **Right sidebar** or **Bottom panel**, then choose **Files**. If the dock already shows other panels, use its **Add panel** menu.
 - The **Shortcuts** launcher on the conversation's right edge.
-- A message: select a file chip to open the panel at that file. The names of Workspace files in a reply, and links to them, are shown as links with the icon of the file's type and open the same way. Whether a linked file exists is not checked first, so the panel says when it is missing.
+- A message: select a file chip to open the panel at that file. The names of Workspace files in a reply, and links to them, are shown as links with the icon of the file's type and open the same way. One with a line, such as `src/app.ts:42`, opens the source at that line. Whether a linked file exists is not checked first, so the panel says when it is missing.
 - The new-chat page: select **Files** right of the Workspace pill under the composer. The panel shows the folder picked in the pill, and picking another folder moves it there. **Add to conversation** adds to the new chat's composer.
 - The sidebar: in a Workspace group's **…** menu, select **Browse files**. When the page on screen is already in that folder, the panel opens there. Otherwise a new chat opens on that folder, with the panel.
 

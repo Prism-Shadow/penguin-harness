@@ -20,7 +20,7 @@ import fs from "node:fs/promises";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
+import { parseOrgTriggerMessage, projectDir, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
@@ -464,6 +464,7 @@ describe("organization runtime", () => {
     expect(events.some((e) => e.type === "org_run" && e.kind === "init")).toBe(true);
     const detail = await service.detail(P, ORG, "alice");
     expect(detail.employeeCount).toBe(1);
+    expect(detail.appDataDir).toBe(projectDir(root, P));
     expect(detail.ceoDeskSessionId).toBe(started[0]!.sessionId);
   });
 

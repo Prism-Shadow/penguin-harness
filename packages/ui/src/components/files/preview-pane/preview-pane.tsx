@@ -23,9 +23,12 @@
  * it would have put in the pill, in its own title row; without one, the reader draws a strip of
  * its own above the text and the pill's actions join it.
  */
+import { useEffect, useRef } from "react";
 import type { HTMLAttributes, Key, ReactNode, Ref } from "react";
 import type { Components } from "react-markdown";
 import { CodeSurface } from "../../content/code-block/code-block";
+import { showLines } from "../../content/code-block/code-place";
+import type { LineRange } from "../../content/code-block/code-place";
 import { MarkdownReader } from "../../content/markdown-reader/markdown-reader";
 import type { MarkdownReaderState } from "../../content/markdown-reader/markdown-reader";
 import { EmptyState } from "../../feedback/empty-state/empty-state";
@@ -73,12 +76,16 @@ export type PreviewView =
       truncatedNote?: string;
       docKey?: Key;
     }
-  /** Source on the code surface — the same surface the editor lays its textarea over. */
+  /**
+   * Source on the code surface — the same surface the editor lays its textarea over. `lines` are
+   * marked and scrolled to, again for each new object.
+   */
   | {
       kind: "source";
       code: string;
       language: string;
       wrap: boolean;
+      lines?: LineRange;
       truncatedNote?: string;
     }
   | { kind: "unsupported"; message: string };
@@ -113,6 +120,43 @@ const given = (node: ReactNode): boolean => node !== undefined && node !== null 
 function TruncatedNote({ note, source }: { note: string | undefined; source: boolean }) {
   if (note === undefined) return null;
   return <p className={`text-xs text-fg-subtle ${source ? "px-3 pb-2" : "mt-1"}`}>… {note}</p>;
+}
+
+/** What a reader moves a scroll box with; its scrollbar is pressed like the rest of it. */
+const MOVES = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+
+function SourceView({ view }: { view: Extract<PreviewView, { kind: "source" }> }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { lines } = view;
+  useEffect(() => {
+    const body = ref.current;
+    const box = body?.parentElement;
+    if (lines === undefined || !body || !box) return;
+    // Wrapped lines stand at estimated heights until they are drawn, so the place is taken again
+    // at every change of height, until the reader moves away from it.
+    const observer = new ResizeObserver(() => showLines(box, lines));
+    observer.observe(body);
+    const stop = () => observer.disconnect();
+    for (const type of MOVES) box.addEventListener(type, stop, { passive: true });
+    return () => {
+      stop();
+      for (const type of MOVES) box.removeEventListener(type, stop);
+    };
+  }, [lines]);
+  return (
+    <div ref={ref}>
+      <CodeSurface
+        language={view.language}
+        code={view.code}
+        highlight
+        lineNumbers
+        wrap={view.wrap}
+        marked={lines}
+        className="text-xs leading-relaxed"
+      />
+      <TruncatedNote note={view.truncatedNote} source />
+    </div>
+  );
 }
 
 /** The body's content for a view that has one. */
@@ -153,19 +197,7 @@ function viewBody(view: PreviewView): ReactNode {
     case "embed":
       return view.node;
     case "source":
-      return (
-        <>
-          <CodeSurface
-            language={view.language}
-            code={view.code}
-            highlight
-            lineNumbers
-            wrap={view.wrap}
-            className="text-xs leading-relaxed"
-          />
-          <TruncatedNote note={view.truncatedNote} source />
-        </>
-      );
+      return <SourceView view={view} />;
     case "unsupported":
       return <p className="text-sm text-fg-muted">{view.message}</p>;
     default:

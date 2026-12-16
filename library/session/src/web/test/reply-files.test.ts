@@ -104,8 +104,16 @@ describe("a file a reply names", () => {
     await waitFor(() => opener(path) !== undefined);
     expect(opener(path)!.textContent).toBe(reads);
     await click(opener(path)!);
-    expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(path);
+    const lines = reads.endsWith(":42") ? { from: 42, to: 42 } : undefined;
+    expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(path, lines);
     expect(page.querySelector("audio")).toBeNull();
+  });
+
+  it("shows its whole path on hover", async () => {
+    await show("`take.mp3` and [levels](src/mix/levels.ts#L3)");
+    await waitFor(() => opener("take.mp3") !== undefined);
+    expect(opener("take.mp3")!.dataset["tooltip"]).toBe(`${WS}/take.mp3`);
+    expect(opener("src/mix/levels.ts")!.dataset["tooltip"]).toBe(`${WS}/src/mix/levels.ts`);
   });
 
   it("stays plain when it is not there, or is the words of a web link", async () => {

@@ -212,6 +212,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                   ? projectId
                                   : null
                               }
+                              workspace={selected?.workspace ?? null}
                             >
                               <ConversationCitedFiles projectId={projectId} orgId={selected?.orgId}>
                                 <MessageStream

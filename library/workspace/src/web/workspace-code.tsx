@@ -10,21 +10,24 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { Components } from "react-markdown";
 import { FileCapsule, MdExtensionsProvider } from "@prismshadow/penguin-ui";
-import type { MdExtensions } from "@prismshadow/penguin-ui";
-import { isFilePathLike, S, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
+import type { LineRange, MdExtensions } from "@prismshadow/penguin-ui";
+import {
+  isFilePathLike,
+  S,
+  splitFileLines,
+  toWorkspaceRelative,
+  workspaceFilePath,
+} from "@prismshadow/penguin-web/internal";
 
 export interface WorkspaceCodeValue {
   workspace: string | null;
   /** The files among `paths` that are there. */
   statFiles: (paths: string[]) => Promise<ReadonlySet<string>>;
-  onOpenFile: (path: string) => void;
+  onOpenFile: (path: string, lines?: LineRange) => void;
   known: readonly string[];
 }
 
 const WorkspaceCodeContext = createContext<WorkspaceCodeValue | null>(null);
-
-/** A place in a file, after its name: `:42`, `:42:7`, `:42-50`. */
-const LINE = /:\d+(?:[:-]\d+)?$/;
 
 interface MdNode {
   type: string;
@@ -37,7 +40,7 @@ interface MdNode {
 function markFileCode(node: MdNode): void {
   for (const child of node.children ?? []) {
     if (child.type === "link" || child.type === "linkReference") continue;
-    if (child.type === "inlineCode" && isFilePathLike((child.value ?? "").replace(LINE, ""))) {
+    if (child.type === "inlineCode" && isFilePathLike(splitFileLines(child.value ?? "").path)) {
       child.data = { hProperties: { dataFile: "" } };
     } else markFileCode(child);
   }
@@ -56,10 +59,10 @@ const Code: Components["code"] = ({ node, ...props }) => {
 
 const EXTENSIONS: MdExtensions = { plugins: [() => markFileCode], components: { code: Code } };
 
-function useWorkspaceFile(text: string): string | null {
+function useWorkspaceFile(mentioned: string): string | null {
   const { workspace, statFiles, known } = useContext(WorkspaceCodeContext)!;
   const [file, setFile] = useState<string | null>(null);
-  const path = toWorkspaceRelative(text.replace(LINE, ""), workspace);
+  const path = toWorkspaceRelative(mentioned, workspace);
   useEffect(() => {
     setFile(null);
     if (path === null) return;
@@ -78,19 +81,19 @@ function useWorkspaceFile(text: string): string | null {
 }
 
 function FileCode({ text, children }: { text: string; children: ReactElement }) {
-  const { onOpenFile } = useContext(WorkspaceCodeContext)!;
-  const file = useWorkspaceFile(text);
+  const { workspace, onOpenFile } = useContext(WorkspaceCodeContext)!;
+  const { path, lines } = splitFileLines(text);
+  const file = useWorkspaceFile(path);
   if (file === null) return children;
-  const line = LINE.exec(text)?.[0] ?? "";
   return (
     <FileCapsule
       path={file}
-      hint={S.company.pathCapsule.openHint(file)}
+      hint={workspaceFilePath(workspace, file)}
       label={S.company.pathCapsule.open(file)}
-      onClick={() => onOpenFile(file)}
+      onClick={() => onOpenFile(file, lines)}
     >
       {file.slice(file.lastIndexOf("/") + 1)}
-      {line}
+      {text.slice(path.length)}
     </FileCapsule>
   );
 }

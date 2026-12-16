@@ -788,7 +788,7 @@ All paths below are under `/api/projects/:projectId/organizations`. While the se
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET / POST | `/` | Lists organizations / creates one |
+| GET / POST | `/` | Lists organizations, each with the absolute path `<app_data_dir>` stands for (`appDataDir`) / creates one |
 | GET / PATCH / DELETE | `/:orgId` | The organization's overview / changes its settings / deletes it (owner only) |
 | GET | `/:orgId/chart` | The employee tree, with each employee's live state, desk and spend for the period, and the organization's budget warning and pause ratios |
 | POST | `/:orgId/employees` | Hires an employee: an existing agent or a new one |

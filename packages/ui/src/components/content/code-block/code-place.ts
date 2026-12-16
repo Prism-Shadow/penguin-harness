@@ -8,6 +8,12 @@
  * numbered lines (a rendered Markdown file) has only its offset, which a restore falls back to.
  */
 
+/** A run of lines of a file, 1-based, both ends in it. */
+export interface LineRange {
+  from: number;
+  to: number;
+}
+
 /** Where a scroll box is. */
 export interface CodePlace {
   /** The box's own offsets. */
@@ -56,4 +62,11 @@ export function restoreCodePlace(box: HTMLElement, place: CodePlace): void {
       line.getBoundingClientRect().top - box.getBoundingClientRect().top - place.inset;
   }
   box.scrollLeft = place.left;
+}
+
+/** Puts the first of `lines` a third of the way down `box`, or the last line there is. */
+export function showLines(box: HTMLElement, lines: LineRange): void {
+  const all = box.querySelectorAll(`${CHUNKS} > .line`);
+  const line = Math.min(lines.from, all.length) - 1;
+  restoreCodePlace(box, { top: 0, left: 0, line, inset: box.clientHeight / 3 });
 }

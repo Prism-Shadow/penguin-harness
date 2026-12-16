@@ -16,13 +16,18 @@
  */
 import { useMemo, type ReactNode } from "react";
 
-import { ProseLinksProvider, type ProseLinkResolver } from "@prismshadow/penguin-ui";
+import {
+  ProseLinksProvider,
+  type LineRange,
+  type ProseLinkResolver,
+} from "@prismshadow/penguin-ui";
 
 import {
   replyLinkBehavior,
   resolveReplyLink,
   S,
   useAppRouteTest,
+  workspaceFilePath,
 } from "@prismshadow/penguin-web/internal";
 
 /** The page's origin in a browser; absent elsewhere (tests), where no host-bearing URL is claimed. */
@@ -36,7 +41,7 @@ export function WorkspaceLinksProvider({
   children,
 }: {
   workspace: string | null;
-  onOpenFile: ((path: string) => void) | undefined;
+  onOpenFile: ((path: string, lines?: LineRange) => void) | undefined;
   /** Offered a plain click on a web link; true when it opened the link (see lib/reply-link.ts). */
   onOpenWeb?: (href: string) => boolean;
   navigate: (to: string) => void;
@@ -50,13 +55,13 @@ export function WorkspaceLinksProvider({
         return {
           file: {
             path: file.path,
-            hint: S.company.pathCapsule.openHint(file.path),
+            hint: workspaceFilePath(workspace, file.path),
             label: S.company.pathCapsule.open(file.path),
-            open: () => onOpenFile!(file.path),
+            open: () => onOpenFile!(file.path, file.lines),
           },
           onClick: (event) => {
             event.preventDefault();
-            onOpenFile!(file.path);
+            onOpenFile!(file.path, file.lines);
           },
         };
       }

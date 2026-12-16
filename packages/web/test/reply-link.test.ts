@@ -45,6 +45,18 @@ describe("resolveReplyLink", () => {
     expect(resolveReplyLink("sub/dir/a.txt", WS)).toEqual({ kind: "file", path: "sub/dir/a.txt" });
   });
 
+  it("keeps the lines a file link names, after the name or as an anchor", () => {
+    const at = (from: number, to: number) => ({
+      kind: "file",
+      path: "src/a.ts",
+      lines: { from, to },
+    });
+    expect(resolveReplyLink("src/a.ts:42", WS)).toEqual(at(42, 42));
+    expect(resolveReplyLink("src/a.ts#L42", WS)).toEqual(at(42, 42));
+    expect(resolveReplyLink("src/a.ts#L42-L50", WS)).toEqual(at(42, 50));
+    expect(resolveReplyLink("src/a.ts#usage", WS)).toEqual({ kind: "file", path: "src/a.ts" });
+  });
+
   it("a leading ./ and inner . segments drop", () => {
     expect(resolveReplyLink("./pelican-bike.html", WS)).toEqual({
       kind: "file",
@@ -296,7 +308,7 @@ describe("replyLinkBehavior", () => {
     const event = click();
     behavior.onClick!(event);
     expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(openFile).toHaveBeenCalledExactlyOnceWith("pelican-bike.html");
+    expect(openFile).toHaveBeenCalledExactlyOnceWith("pelican-bike.html", undefined);
   });
 
   it("a file that may not exist still opens the panel on its path", () => {
@@ -304,7 +316,7 @@ describe("replyLinkBehavior", () => {
     const openFile = vi.fn();
     replyLinkBehavior("missing/nowhere.html", { workspace: WS, openFile, openRoute: vi.fn() })
       .onClick!(click());
-    expect(openFile).toHaveBeenCalledExactlyOnceWith("missing/nowhere.html");
+    expect(openFile).toHaveBeenCalledExactlyOnceWith("missing/nowhere.html", undefined);
   });
 
   it("an external link keeps the new tab and no click handler", () => {

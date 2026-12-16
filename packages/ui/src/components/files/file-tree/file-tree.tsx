@@ -1,6 +1,6 @@
 /**
  * The file tree: one row per entry on screen, indented by depth, a chevron and a folder glyph on
- * directories, a page glyph on files. Clicking a directory opens or closes it, clicking a file
+ * directories, the icon of its type on files. Clicking a directory opens or closes it, clicking a file
  * hands it to the caller.
  *
  * The caller brings the rows (tree-rows.ts states their shape) and nothing else about how they
@@ -32,6 +32,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
 import { Chevron } from "../../icons/chevron/chevron";
+import { FileTypeIcon } from "../../icons/file-type-icon/file-type-icon";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
 import { subtreeEnd, treeKeyStep } from "./tree-rows";
@@ -261,11 +262,15 @@ export function FileTree<Row extends FileTreeRow>({
         <span className="flex w-3.5 shrink-0 justify-center text-fg-subtle" aria-hidden>
           {row.kind === "dir" && <Chevron open={row.expanded} size={ICON_SIZE.chevronDense} />}
         </span>
-        <GlyphIcon
-          d={row.kind === "dir" ? (row.expanded ? ICONS.folderOpen : ICONS.folder) : ICONS.file}
-          size={ICON_SIZE.rowLead}
-          className="text-fg-subtle"
-        />
+        {row.kind === "dir" ? (
+          <GlyphIcon
+            d={row.expanded ? ICONS.folderOpen : ICONS.folder}
+            size={ICON_SIZE.rowLead}
+            className="text-fg-subtle"
+          />
+        ) : (
+          <FileTypeIcon path={row.name} size={ICON_SIZE.rowLead} />
+        )}
         <span className="min-w-0 flex-1 truncate">{row.name}</span>
         {rowTrailing?.(row)}
       </div>

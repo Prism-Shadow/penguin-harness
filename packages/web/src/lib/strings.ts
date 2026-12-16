@@ -6656,7 +6656,6 @@ export const zh = {
     pathCapsule: {
       hint: (path: string): string => `${path}\n点击复制完整路径`,
       copy: (path: string): string => `复制路径 ${path}`,
-      openHint: (path: string): string => `${path}\n点击预览`,
       open: (path: string): string => `预览 ${path}`,
     },
     /** The preview a cited file opens in, beside a channel or in a conversation's dock. */

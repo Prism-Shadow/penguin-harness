@@ -17,6 +17,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import type { LineRange } from "@prismshadow/penguin-ui";
 
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
@@ -134,7 +135,7 @@ export interface StreamRenderContext {
    * links to. Links keep opening a new tab if this isn't wired up. Must be stable: everything
    * that opens a file reads it through context (see WorkspaceLinksProvider).
    */
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, lines?: LineRange) => void;
   /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
   onOpenSubagent?: (sessionId: string, origin: string[]) => void;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */

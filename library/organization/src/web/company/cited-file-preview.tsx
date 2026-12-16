@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import {
   CloseButton,
   CopyButton,
+  FileTypeIcon,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
@@ -23,7 +24,7 @@ import {
   languageForFileName,
   useMarkdownReader,
 } from "@prismshadow/penguin-ui";
-import type { PreviewView } from "@prismshadow/penguin-ui";
+import type { LineRange, PreviewView } from "@prismshadow/penguin-ui";
 import {
   S,
   api,
@@ -31,12 +32,15 @@ import {
   previewKindOf,
   useReaderFind,
 } from "@prismshadow/penguin-web/internal";
+import { useAbsolutePath } from "./path-capsule";
 import { pathLabel } from "./path-capsules";
 
 /** One cited file: the path as written, and the label the writer gave it. */
 export interface CitedFile {
   path: string;
   label?: string;
+  /** The lines the writer cited. */
+  lines?: LineRange;
 }
 
 type Loaded =
@@ -63,6 +67,7 @@ export function CitedFilePreview({
   /** Drawn as the title row's close; a host with a close of its own (a dock tab) leaves it out. */
   onClose?: () => void;
 }) {
+  const absolute = useAbsolutePath();
   const name = pathLabel(file.path);
   const kind = previewKindOf(name);
   const url = api.orgCitedFileUrl(projectId, orgId, file.path);
@@ -114,29 +119,26 @@ export function CitedFilePreview({
                 }
               : kind === "unsupported" || loaded.state !== "text"
                 ? { kind: "unsupported", message: S.company.citedFile.unsupported }
-                : kind === "md"
+                : kind === "md" && file.lines === undefined
                   ? { kind: "markdown", text: loaded.content, docKey: file.path }
                   : {
                       kind: "source",
                       code: loaded.content,
                       language: languageForFileName(name),
                       wrap: true,
+                      ...(file.lines === undefined ? {} : { lines: file.lines }),
                     };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
-        <GlyphIcon
-          d={ICONS.file}
-          size={ICON_SIZE.inlineGlyph}
-          className="shrink-0 text-fg-subtle"
-        />
+        <FileTypeIcon path={file.path} size={ICON_SIZE.rowLead} />
         {reader.findShown ? (
           <ReaderFindBar reader={reader} className="flex-1" />
         ) : (
           <p
             className="min-w-0 flex-1 truncate text-sm font-medium text-fg"
-            data-tooltip={file.path}
+            data-tooltip={absolute(file.path)}
             data-tooltip-extra
           >
             {file.label ?? name}

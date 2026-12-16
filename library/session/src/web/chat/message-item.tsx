@@ -582,7 +582,13 @@ export function MessageItem({
           : undefined;
       return (
         <>
-          {changed !== undefined && <TaskChangesCard task={changed} onOpen={ctx.onOpenChanges!} />}
+          {changed !== undefined && (
+            <TaskChangesCard
+              task={changed}
+              workspace={ctx.workspace ?? null}
+              onOpen={ctx.onOpenChanges!}
+            />
+          )}
           {ctx.origin.length === 0 && item.memoryChanges !== undefined && (
             <MemoryChangesCard
               rows={item.memoryChanges}

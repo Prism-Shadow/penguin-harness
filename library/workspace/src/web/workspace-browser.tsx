@@ -111,6 +111,7 @@ import {
   useRowContextMenu,
   type CodePlace,
   type FileMenuTarget,
+  type LineRange,
   type PreviewView,
   type TreeToggle,
   type WorkspaceFileMenuLabels,
@@ -442,7 +443,7 @@ export function WorkspaceBrowser({
   /** External navigation command (from clicking a file chip in a message): opens the tree
    *  down to that path and previews it. Triggers again whenever the object reference changes,
    *  even if path is the same as last time (clicking the same file again must still re-locate it). */
-  openRequest?: { path: string } | null;
+  openRequest?: { path: string; lines?: LineRange } | null;
   /** Whether the panel is on screen — false for a covered tab and for a hidden dock, both of
    *  which keep the component mounted (at width 0) with everything it holds. The tree can go
    *  stale as the Agent writes files while it is away, so a refresh is issued right at the
@@ -549,6 +550,8 @@ export function WorkspaceBrowser({
   const [preview, setPreview] = useState<Preview | null>(null);
   /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via md-body) / source toggle. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
+  /** The lines the open file was asked for at, marked in its source view. */
+  const [marked, setMarked] = useState<{ path: string; lines: LineRange } | null>(null);
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
   const [sourceError, setSourceError] = useState<ReactNode>(null);
@@ -792,7 +795,7 @@ export function WorkspaceBrowser({
    * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
-    async (filePath: string, opts?: { refresh?: boolean }) => {
+    async (filePath: string, opts?: { refresh?: boolean; source?: boolean }) => {
       const refresh = opts?.refresh === true;
       const key = scopeKey;
       const name = baseName(filePath);
@@ -805,7 +808,7 @@ export function WorkspaceBrowser({
         if (nonce === previewSeq && scopeKeyRef.current === key) setPreview(p);
       };
       if (!refresh) {
-        setRichView("rendered");
+        setRichView(opts?.source ? "source" : "rendered");
         setSourceError(null);
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
@@ -1156,13 +1159,17 @@ export function WorkspaceBrowser({
 
   /** Selects a file in the tree and previews it; `locate` additionally loads the way down to it (an external open request). */
   const openFile = useCallback(
-    (path: string, opts?: { locate?: boolean }) => {
+    (path: string, opts?: { locate?: boolean; lines?: LineRange }) => {
       void navigateGuarded(path, () => {
+        const lines = opts?.lines;
+        // Lines are shown in the source view, so an editor holding nothing of the user's gives way.
+        if (lines !== undefined && !isDirty(editorRef.current)) setEditor(null);
+        setMarked(lines === undefined ? null : { path, lines });
         setSelectedPath(path);
         setCurrentDir(parentDir(path));
         if (opts?.locate) void locate(path);
         else setExpanded((s) => expandTo(s, path));
-        void previewPath(path);
+        void previewPath(path, { source: lines !== undefined });
       });
     },
     [navigateGuarded, locate, previewPath],
@@ -1266,11 +1273,11 @@ export function WorkspaceBrowser({
   // Replaying it against the new session would resurrect the preview the session-switch
   // reset just cleared. The parent creates a fresh object per click, so re-clicking the
   // same file still re-triggers.
-  const handledOpenRequest = useRef<{ path: string } | null>(null);
+  const handledOpenRequest = useRef<typeof openRequest>(null);
   useEffect(() => {
     if (!openRequest || handledOpenRequest.current === openRequest) return;
     handledOpenRequest.current = openRequest;
-    openFile(openRequest.path, { locate: true });
+    openFile(openRequest.path, { locate: true, lines: openRequest.lines });
   }, [openRequest, openFile]);
 
   // Unsaved changes: the browser's leave-page prompt (reload, tab close — the only text the
@@ -1434,6 +1441,7 @@ export function WorkspaceBrowser({
     }
     if (previewRef.current?.path !== current.path) return;
     editorOpening.current = at;
+    setMarked(null);
     setEditor({ path: current.path, baseline: content, draft: content, version });
   };
 
@@ -2468,6 +2476,7 @@ export function WorkspaceBrowser({
         code: p.content,
         language: languageForFileName(p.name),
         wrap: wrapLines,
+        ...(marked?.path === p.path ? { lines: marked.lines } : {}),
         truncatedNote,
       };
     }

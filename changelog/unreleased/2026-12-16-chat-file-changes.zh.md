@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-16
 - **Type:** feature
-- **Scope:** `library/workspace`, `library/session`, `server`, `web`, `ui`
+- **Scope:** `library/workspace`, `library/session`, `library/organization`, `server`, `web`, `ui`
 - **Issue:** [#1499](https://github.com/Prism-Shadow/penguin-harness/issues/1499)
 
 [English](2026-12-16-chat-file-changes.md)
@@ -22,10 +22,14 @@
 
 ## 回复里的文件名
 
-- 行内代码写的是工作区里的文件时，点击会在文件面板中打开；带行号（`src/app.ts:42`）或只写了后半段路径也可以。文件链接同样如此。
-- 文件名显示为链接，前面带有对应文件类型的图标，不再和行内代码相似。公司模式里的文件路径、改动卡片里的文件和附件也使用同一套图标。
+- 行内代码写的是工作区里的文件时，点击会在文件面板中打开；只写了后半段路径也可以。文件链接同样如此。
+- 文件名显示为链接，前面带有对应文件类型的图标，不再和行内代码相似。鼠标悬停时显示完整路径。
+- 文件名或链接带行号时（`src/app.ts:42`、`src/app.ts:42-50`、`src/app.ts#L42`），点击会打开源码并跳到对应位置，标出这些行。
+- 文件面板、文件夹选择器、改动卡片和附件使用同一套图标。
+- 公司模式里的文件路径样式和打开方式相同。员工对话里指向自己工作区之外的文件链接，现在会在预览中打开；之前点击没有反应。
 - 原先列出「回复提到的文件」的卡片已移除，现在直接点文件名即可。
 
 ## 细节
 
 - 新增接口：`GET /api/sessions/:sessionId/task-changes` 列出各个 Task 改过的文件和行数；`GET /api/sessions/:sessionId/changes` 返回具体改动，加 `?task=<id>` 只看其中一个 Task。
+- `GET /api/projects/:projectId/organizations` 为每个组织返回 `appDataDir`，即 `<app_data_dir>` 所指的绝对路径。

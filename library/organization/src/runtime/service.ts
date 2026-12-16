@@ -363,6 +363,7 @@ export class OrganizationService {
     return {
       projectId: org.projectId,
       orgId: org.orgId,
+      appDataDir: projectDir(this.deps.root, org.projectId),
       name: org.config.name,
       mission: org.config.mission,
       status: org.config.status,

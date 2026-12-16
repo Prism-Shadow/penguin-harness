@@ -15,8 +15,8 @@
  * parser already decided holds: a path inside a fenced block or a link's label stays as it is,
  * and a path the parser split — `__init__` read as emphasis — is left whole as text rather than
  * capsuled in part. A link whose destination is a data path, the `[label](…)` a writer cites a
- * file with, becomes one capsule reading its label (outside a conversation, whose links open their
- * file already). A path written with `\` is the exception to taking the parser's text: it took
+ * file with, becomes one capsule reading its label (unless it lies in the Workspace of the conversation the link stands in, whose links
+ * open their file already). A path written with `\` is the exception to taking the parser's text: it took
  * some of its separators for escapes, so its capsule takes the path from the source
  * (spellAsWritten). A capsule reaches React as `<samp>`: no Markdown syntax and no KaTeX output
  * produces one, so claiming it in the components map collides with nothing.
@@ -33,13 +33,20 @@ import {
   useCopied,
 } from "@prismshadow/penguin-ui";
 import type { MdExtensions } from "@prismshadow/penguin-ui";
-import { S, STAT_ICONS } from "@prismshadow/penguin-web/internal";
+import {
+  CompanyContext,
+  S,
+  splitFileLines,
+  STAT_ICONS,
+  toWorkspaceRelative,
+} from "@prismshadow/penguin-web/internal";
 
 import {
   codePath,
   codeSessionId,
   pathKind,
   pathLabel,
+  absolutePath,
   spellAsWritten,
   splitPaths,
   type PathScope,
@@ -63,26 +70,40 @@ export function CitedFileOpenerProvider({
   return <OpenCitedFileContext.Provider value={open}>{children}</OpenCitedFileContext.Provider>;
 }
 
+/** Spells a cited path from the file system's root, as far as the open organization says how. */
+export function useAbsolutePath(): (path: string) => string {
+  const appDataDir = useContext(CompanyContext)?.currentOrg?.appDataDir;
+  return (path) => absolutePath(path, appDataDir);
+}
+
 /** One data path as a capsule, reading `label` when the writer named it. */
-export function PathCapsule({ path, label }: { path: string; label?: string }) {
+export function PathCapsule({ path: cited, label }: { path: string; label?: string }) {
+  const { path, lines } = splitFileLines(cited);
   const { copied, flash } = useCopied();
   const open = useContext(OpenCitedFileContext);
+  const absolute = useAbsolutePath();
   const file = pathKind(path) === "file";
   const opens = open !== null && file;
   const glyph = copied ? STAT_ICONS.check : file ? undefined : ICONS.folder;
-  const hint = opens ? S.company.pathCapsule.openHint(path) : S.company.pathCapsule.hint(path);
+  const hint = opens ? absolute(path) : S.company.pathCapsule.hint(cited);
   return (
     <>
       <FileCapsule
         path={path}
         glyph={glyph}
         hint={copied ? S.common.copied : hint}
-        label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)}
+        label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(cited)}
         onClick={() =>
-          opens ? open({ path, ...(label !== undefined ? { label } : {}) }) : flash(path)
+          opens
+            ? open({
+                path,
+                ...(label !== undefined ? { label } : {}),
+                ...(lines !== undefined ? { lines } : {}),
+              })
+            : flash(cited)
         }
       >
-        {label ?? pathLabel(path)}
+        {label ?? pathLabel(cited)}
       </FileCapsule>
       <CopiedStatus copied={copied} />
     </>
@@ -157,12 +178,23 @@ function sourceOf(node: MdNode, source: string): string {
 }
 
 /**
- * What the pass works with: the Project, and whether a link into it becomes a capsule. A
- * conversation keeps its links (`links: false`): there a link to a Workspace file already opens
- * it in the Files panel, which a capsule's copy would take away.
+ * What the pass works with: the Project, and the Workspace of the conversation the text stands
+ * in. A link into that Workspace stays a link, which opens the file in the Files panel.
  */
 interface CapsuleScope extends PathScope {
-  links?: boolean;
+  workspace?: string | null;
+}
+
+/** The path a link names; its line anchor (`#L42-L50`) is spelled the way a path carries one. */
+function linkedPath(url: string, scope: CapsuleScope): string | null {
+  const path = codePath(url.replace(/#L(\d+)(?:-L?(\d+))?$/, lineSuffix), scope);
+  const inWorkspace =
+    path !== null && scope.workspace != null && toWorkspaceRelative(path, scope.workspace) !== null;
+  return inWorkspace ? null : path;
+}
+
+function lineSuffix(_anchor: string, from: string, to?: string): string {
+  return to === undefined ? `:${from}` : `:${from}-${to}`;
 }
 
 function walk(parent: MdNode, scope: CapsuleScope, source: string): void {
@@ -184,8 +216,8 @@ function walk(parent: MdNode, scope: CapsuleScope, source: string): void {
       if (path !== null) children[i] = capsuleNode(path);
       continue;
     }
-    if (scope.links !== false && node.type === "link" && typeof node.url === "string") {
-      const path = codePath(node.url, scope);
+    if (node.type === "link" && typeof node.url === "string") {
+      const path = linkedPath(node.url, scope);
       if (path !== null) {
         const label = plainText(node).trim();
         children[i] = capsuleNode(path, label === "" || label === path ? undefined : label);
@@ -270,22 +302,24 @@ export function PathMarkdown({ text, scope }: { text: string; scope: PathScope }
 
 /**
  * Draws the data paths in every Markdown body below as capsules: an organization's conversations
- * (a desk, a ticket session), whose replies cite the organization's files. Its links stay links,
- * and Session ids become links to `/chat/<sessionId>`. `projectId` null draws data paths as written.
+ * (a desk, a ticket session), whose replies cite the organization's files. A link into its own
+ * `workspace` stays a link, and Session ids become links to `/chat/<sessionId>`. `projectId` null draws data paths as written.
  */
 export function PathCapsulesProvider({
   projectId,
+  workspace,
   children,
 }: {
   projectId: string | null;
+  workspace: string | null;
   children: ReactNode;
 }) {
   const extensions = useMemo<MdExtensions>(
     () => ({
-      plugins: [[remarkPathCapsules, { projectId, links: false }]],
+      plugins: [[remarkPathCapsules, { projectId, workspace }]],
       components: PATH_COMPONENTS,
     }),
-    [projectId],
+    [projectId, workspace],
   );
   return <MdExtensionsProvider extensions={extensions}>{children}</MdExtensionsProvider>;
 }

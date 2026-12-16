@@ -160,7 +160,7 @@ describe("MessageStream links under the page table", () => {
       expect(seen.at(-1)).toBe("/chat/s-1");
 
       await click(link("file"));
-      expect(onOpenFile).toHaveBeenCalledExactlyOnceWith("out/a.html");
+      expect(onOpenFile).toHaveBeenCalledExactlyOnceWith("out/a.html", undefined);
 
       expect(link("docs").getAttribute("target")).toBe("_blank");
 

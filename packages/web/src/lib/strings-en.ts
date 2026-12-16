@@ -6373,7 +6373,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     pathCapsule: {
       hint: (path: string): string => `${path}\nClick to copy the full path`,
       copy: (path: string): string => `Copy path ${path}`,
-      openHint: (path: string): string => `${path}\nClick to preview`,
       open: (path: string): string => `Preview ${path}`,
     },
     /** The preview a cited file opens in, beside a channel or in a conversation's dock. */

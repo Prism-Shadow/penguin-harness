@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { LineRange } from "@prismshadow/penguin-ui";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   PageIdentity,
@@ -54,16 +55,19 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // page learns whether this server serves terminals at all (the terminal panel's `offered`).
   useSyncExternalStore(subscribeTerminals, terminalApiSupported);
   /** Workspace tab: locate this file in the tree (a file name or a link in a reply). */
-  const [fileOpenRequest, setFileOpenRequest] = useState<{ path: string } | null>(null);
+  const [fileOpenRequest, setFileOpenRequest] = useState<{
+    path: string;
+    lines?: LineRange;
+  } | null>(null);
   /**
-   * Brings the Workspace tab up on a Workspace-relative path. Both callers have already
+   * Brings the Workspace tab up on a Workspace-relative path, at `lines` of it. Both callers have already
    * normalized the text they hold (toWorkspaceRelative strips an absolute prefix and converts
    * Windows separators). Stable on purpose: every link rendered in the transcript reads it
    * through context, so a fresh function per render would re-render them all on every frame.
    */
-  const openWorkspaceFile = useCallback((path: string) => {
+  const openWorkspaceFile = useCallback((path: string, lines?: LineRange) => {
     openPanel("workspace");
-    setFileOpenRequest({ path });
+    setFileOpenRequest({ path, ...(lines === undefined ? {} : { lines }) });
   }, []);
   /** Changes tab: this Task's changes, at this file of it (the card under a reply). */
   const [changesRequest, setChangesRequest] = useState<{ task: string; path?: string } | null>(

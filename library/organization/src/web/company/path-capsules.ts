@@ -179,6 +179,13 @@ export function pathLabel(path: string): string {
   return name === PLACEHOLDER_ROOT ? "" : name;
 }
 
+/** The path with the placeholder root spelled out, where the server said what it stands for. */
+export function absolutePath(path: string, appDataDir: string | undefined): string {
+  return appDataDir !== undefined && path.startsWith(PLACEHOLDER_ROOT)
+    ? appDataDir + path.slice(PLACEHOLDER_ROOT.length)
+    : path;
+}
+
 /** Folder or file, by the rule in this module's comment. */
 export function pathKind(path: string): "folder" | "file" {
   if (/[/\\]$/.test(path)) return "folder";

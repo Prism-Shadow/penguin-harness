@@ -1,3 +1,5 @@
+import type { LineRange } from "@prismshadow/penguin-ui";
+
 /**
  * Whether inline code in a message body looks like a file path (used to
  * render clickable file-reference chips).
@@ -114,6 +116,25 @@ export function isFilePathLike(text: string): boolean {
   const ext = m[1]!.toLowerCase();
   if (/^\d+$/.test(ext)) return false; // version numbers like "v1.2", "3.14" don't count as file paths
   return KNOWN_EXTENSIONS.has(ext);
+}
+
+/** A place in a file, after its name: `:42`, `:42:7`, `:42-50`. */
+const LINES = /:(\d+)(?::\d+|-(\d+))?$/;
+
+/** A file and the lines of it a mention names: `src/app.ts:42`. */
+export function splitFileLines(text: string): { path: string; lines?: LineRange } {
+  const m = LINES.exec(text);
+  if (m === null) return { path: text };
+  const from = Math.max(1, Number(m[1]));
+  return { path: text.slice(0, m.index), lines: { from, to: Math.max(from, Number(m[2] ?? 0)) } };
+}
+
+/** The whole path of a Workspace file, spelled with the Workspace's own separators. */
+export function workspaceFilePath(workspace: string | null, path: string): string {
+  if (workspace === null || workspace === "") return path;
+  const windows = workspace.includes("\\");
+  const root = workspace.replace(windows ? /[\\/]+$/ : /\/+$/, "");
+  return windows ? `${root}\\${path.replaceAll("/", "\\")}` : `${root}/${path}`;
 }
 
 /**
