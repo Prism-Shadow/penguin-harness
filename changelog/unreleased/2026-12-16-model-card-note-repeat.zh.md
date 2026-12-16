@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `library/model`, `docs`
+- **PR:** [#2266](https://github.com/Prism-Shadow/penguin-harness/pull/2266)
 
 [English](2026-12-16-model-card-note-repeat.md)
 
