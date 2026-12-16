@@ -103,7 +103,10 @@ describe("the Changes panel", () => {
       { path: "c.ts", open: false },
       { path: "d.ts", open: false },
     ]);
-    expect(page.querySelector<HTMLElement>("section button")!.dataset["tooltip"]).toBe("/w/c.ts");
+    const hint = page.querySelector("section button")!.closest<HTMLElement>("[data-tooltip]")!;
+    expect(hint.dataset["tooltip"]).toBe("/w/c.ts");
+    // Without the mark a hint stays away from text that is not cut off.
+    expect(hint.dataset["tooltipExtra"]).toBeDefined();
     await click(page.querySelector("section button[aria-expanded]")!);
     expect([...page.querySelectorAll("ins")].map((el) => el.textContent)).toEqual(["second c"]);
   });

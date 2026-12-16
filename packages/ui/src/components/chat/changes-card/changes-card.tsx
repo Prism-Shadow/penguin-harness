@@ -148,6 +148,7 @@ export function ChangesCard({
         key={row.id}
         type="button"
         data-tooltip={row.tooltip}
+        data-tooltip-extra={row.tooltip !== row.path || undefined}
         onClick={row.onOpen}
         className={`group ${ROW} ${ROW_HOVER}`}
       >

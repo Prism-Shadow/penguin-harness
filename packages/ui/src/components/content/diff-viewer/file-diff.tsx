@@ -174,6 +174,8 @@ export function FileDiff({
     <section ref={ref} className="border-b border-line-muted">
       <div
         data-wallpaper-pinned
+        data-tooltip={fullPath}
+        data-tooltip-extra
         className={`sticky top-0 z-sticky flex h-9 items-center gap-3 pe-3 transition-colors duration-150 ${
           open && opens ? "bg-surface-muted" : "bg-canvas"
         } ${opens ? "hover:bg-surface-muted" : ""}`}
@@ -183,7 +185,6 @@ export function FileDiff({
           <button
             type="button"
             aria-expanded={open}
-            data-tooltip={fullPath}
             onClick={onToggle}
             className="flex h-full min-w-0 flex-1 items-center gap-2 ps-3 text-left"
           >
@@ -195,7 +196,7 @@ export function FileDiff({
             {name}
           </button>
         ) : (
-          <div data-tooltip={fullPath} className="flex min-w-0 flex-1 items-center gap-2 ps-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2 ps-3">
             <Chevron open={false} size={ICON_SIZE.chevronDense} className="invisible shrink-0" />
             {name}
           </div>

@@ -145,6 +145,9 @@ describe("the card of what a Task edited", () => {
       el.textContent?.includes("levels.ts"),
     );
     expect(row?.textContent).toContain("+12−3");
+    expect(row?.dataset["tooltip"]).toBe(`${WS}/src/mix/levels.ts`);
+    // Without the mark a hint stays away from text that is not cut off.
+    expect(row?.dataset["tooltipExtra"]).toBeDefined();
 
     await click(row!);
     expect(onOpenChanges).toHaveBeenLastCalledWith(TASK.id, "src/mix/levels.ts");
