@@ -22,7 +22,8 @@ When a turn edits files, a card under its reply now says how many, with the adde
 
 ## File names in a reply
 
-- Inline code that names a file of the Workspace opens it in the Files panel, also with a line (`src/app.ts:42`) or with a shortened path. Links to files open the same way, and both are drawn like the file paths in company mode.
+- Inline code that names a file of the Workspace opens it in the Files panel, also with a line (`src/app.ts:42`) or with a shortened path. Links to files open the same way.
+- Each name is drawn as a link with the icon of its file type in front, so it no longer looks like inline code. The file paths in company mode, the rows of the card and attached files have the same icons.
 - The card that listed the files a reply mentioned is gone; the names themselves open now.
 
 ## Details

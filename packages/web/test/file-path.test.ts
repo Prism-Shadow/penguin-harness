@@ -23,6 +23,12 @@ describe("isFilePathLike", () => {
     expect(isFilePathLike("  ./agentmind-architecture-minimal.png  ")).toBe(true);
   });
 
+  it("a file that goes by its whole name → match, in a folder too", () => {
+    expect(isFilePathLike("Dockerfile")).toBe(true);
+    expect(isFilePathLike("docker/Dockerfile")).toBe(true);
+    expect(isFilePathLike(".gitignore")).toBe(true);
+  });
+
   it("bare word (no extension) → no match", () => {
     expect(isFilePathLike("hello")).toBe(false);
   });

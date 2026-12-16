@@ -50,7 +50,6 @@ import { A2uiBlock } from "../a2ui/a2ui-block";
 import { MermaidBlock } from "../a2ui/mermaid-block";
 import { CodeBlock } from "../code-block/code-block";
 import { FileCapsule } from "../file-capsule/file-capsule";
-import { ICONS } from "../../icons/icons";
 import { MdListItem, MdParagraph } from "./block-trailer";
 import { REHYPE_PLUGINS, REMARK_PLUGINS, STREAMING_REHYPE_PLUGINS } from "./markdown-plugins";
 import { useProseLinkResolver } from "./prose-links";
@@ -158,7 +157,7 @@ function MdLink({
   const name = plainText(children);
   if (file !== undefined && name !== null) {
     return (
-      <FileCapsule glyph={ICONS.file} hint={file.hint} label={file.label} onClick={file.open}>
+      <FileCapsule path={file.path} hint={file.hint} label={file.label} onClick={file.open}>
         {name}
       </FileCapsule>
     );

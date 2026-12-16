@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { Components } from "react-markdown";
-import { FileCapsule, ICONS, MdExtensionsProvider } from "@prismshadow/penguin-ui";
+import { FileCapsule, MdExtensionsProvider } from "@prismshadow/penguin-ui";
 import type { MdExtensions } from "@prismshadow/penguin-ui";
 import { isFilePathLike, S, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
 
@@ -84,7 +84,7 @@ function FileCode({ text, children }: { text: string; children: ReactElement }) 
   const line = LINE.exec(text)?.[0] ?? "";
   return (
     <FileCapsule
-      glyph={ICONS.file}
+      path={file}
       hint={S.company.pathCapsule.openHint(file)}
       label={S.company.pathCapsule.open(file)}
       onClick={() => onOpenFile(file)}

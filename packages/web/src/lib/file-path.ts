@@ -2,7 +2,7 @@
  * Whether inline code in a message body looks like a file path (used to
  * render clickable file-reference chips).
  * Heuristic, not exhaustive: no whitespace, no URL scheme, ends with a known
- * extension. Inline code text never contains newlines (mdast-util-to-hast
+ * extension or is one of the files that go by a fixed name (`Dockerfile`). Inline code text never contains newlines (mdast-util-to-hast
  * strips them), while block code text always ends with a newline — so
  * "reject if it contains whitespace" is itself the correct test for
  * distinguishing inline code from a code block, not an extra patch.
@@ -18,6 +18,23 @@ const KNOWN_EXTENSIONS = new Set([
   "ts",
   "tsx",
   "jsx",
+  "mts",
+  "cts",
+  "vue",
+  "kt",
+  "kts",
+  "swift",
+  "cs",
+  "lua",
+  "ps1",
+  "ipynb",
+  "jsonl",
+  "mdx",
+  "rst",
+  "tsv",
+  "scss",
+  "less",
+  "env",
   "py",
   "sh",
   "bash",
@@ -65,6 +82,25 @@ const KNOWN_EXTENSIONS = new Set([
   "wav",
 ]);
 
+/** Files known by their whole name, which has no extension to go by. */
+const KNOWN_NAMES = new Set([
+  "Dockerfile",
+  "Containerfile",
+  "Makefile",
+  "Justfile",
+  "Procfile",
+  "Gemfile",
+  "Rakefile",
+  "LICENSE",
+  "NOTICE",
+  "CODEOWNERS",
+  ".gitignore",
+  ".gitattributes",
+  ".dockerignore",
+  ".editorconfig",
+  ".npmrc",
+]);
+
 const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 export function isFilePathLike(text: string): boolean {
@@ -72,6 +108,7 @@ export function isFilePathLike(text: string): boolean {
   if (s.length === 0 || s.length > 200) return false;
   if (/\s/.test(s)) return false;
   if (URL_SCHEME_RE.test(s) || s.startsWith("www.")) return false;
+  if (KNOWN_NAMES.has(s.slice(s.lastIndexOf("/") + 1))) return true;
   const m = /\.([A-Za-z0-9]{1,8})$/.exec(s);
   if (!m) return false;
   const ext = m[1]!.toLowerCase();

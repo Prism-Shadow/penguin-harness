@@ -34,7 +34,6 @@ export function TaskChangesCard({
       rows={task.files.map((file) => ({
         id: file.path,
         path: file.path,
-        glyph: ICONS.file,
         tooltip: file.path,
         counts: file,
         onOpen: () => onOpen(task.id, file.path),

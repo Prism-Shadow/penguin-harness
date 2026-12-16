@@ -14,7 +14,7 @@ export interface ProseLinkBehavior {
   rel?: "noreferrer";
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   /** The link names a file the surface opens itself: drawn as a capsule, not as a link. */
-  file?: { hint: string; label: string; open: () => void };
+  file?: { path: string; hint: string; label: string; open: () => void };
 }
 
 /** Decides what a link does from its href. */

@@ -17,6 +17,7 @@
 import { useState } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
 import { Chevron } from "../../icons/chevron/chevron";
+import { FileTypeIcon } from "../../icons/file-type-icon/file-type-icon";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { Fold } from "../../layout/fold/fold";
 import { namedHint } from "../../overlays/tooltip/tooltip";
@@ -60,8 +61,8 @@ export interface ChangesCardRow {
   id: string;
   /** The file's path, relative to where the reader knows it from. */
   path: string;
-  /** The row's leading glyph, a 24×24 line path. */
-  glyph: string;
+  /** The row's leading glyph, a 24×24 line path; without it, the icon of the file's type. */
+  glyph?: string;
   /**
    * What the leading glyph says when it says more than "a file" (a memory's scope): its tooltip
    * and its screen-reader text.
@@ -120,7 +121,9 @@ export function ChangesCard({
 
   const rowInner = (row: ChangesCardRow) => (
     <>
-      {row.glyphLabel !== undefined ? (
+      {row.glyph === undefined ? (
+        <FileTypeIcon path={row.path} size={ICON_SIZE.rowLead} />
+      ) : row.glyphLabel !== undefined ? (
         <span data-tooltip={row.glyphLabel} className="shrink-0 text-fg-subtle">
           <GlyphIcon d={row.glyph} size={ICON_SIZE.rowLead} />
           <span className="sr-only">{row.glyphLabel}</span>

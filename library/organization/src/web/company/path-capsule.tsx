@@ -69,11 +69,12 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
   const open = useContext(OpenCitedFileContext);
   const file = pathKind(path) === "file";
   const opens = open !== null && file;
-  const glyph = copied ? STAT_ICONS.check : file ? ICONS.file : ICONS.folder;
+  const glyph = copied ? STAT_ICONS.check : file ? undefined : ICONS.folder;
   const hint = opens ? S.company.pathCapsule.openHint(path) : S.company.pathCapsule.hint(path);
   return (
     <>
       <FileCapsule
+        path={path}
         glyph={glyph}
         hint={copied ? S.common.copied : hint}
         label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)}

@@ -13,7 +13,7 @@
  *   image glyph, the reason in its hint. The composer's staged strip asks for `fit="box"`
  *   instead: every tile the same 4:3 box, the picture covering it (cropped), whole in the
  *   lightbox — a strip of mixed photos and screenshots then reads as one even grid.
- * - `AttachmentFile` is a file tile at the small image height: the glyph of the file's kind, its
+ * - `AttachmentFile` is a file tile at the small image height: the icon of the file's type, its
  *   name — one line that gives way first, whole on hover — and under it the extension and, when
  *   the caller knows it, the size.
  *
@@ -37,6 +37,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
+import { FileTypeIcon } from "../../icons/file-type-icon/file-type-icon";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
 import { CloseIcon } from "../../icons/marks/marks";
@@ -287,62 +288,6 @@ export function AttachmentImage({
   );
 }
 
-/** What a file is, by its extension, as far as its glyph says. */
-type FileKind = "text" | "code" | "archive" | "image" | "other";
-
-const KIND_GLYPH: Record<FileKind, string> = {
-  text: ICONS.textLines,
-  code: ICONS.angleBrackets,
-  archive: ICONS.archive,
-  image: ICONS.image,
-  other: ICONS.file,
-};
-
-const KIND_OF_EXTENSION: Readonly<Record<string, FileKind>> = Object.fromEntries([
-  ...["txt", "md", "markdown", "log", "csv", "tsv", "rtf", "rst"].map((e) => [e, "text"]),
-  ...[
-    "js",
-    "mjs",
-    "cjs",
-    "ts",
-    "tsx",
-    "jsx",
-    "py",
-    "rs",
-    "go",
-    "java",
-    "kt",
-    "c",
-    "h",
-    "cc",
-    "cpp",
-    "hpp",
-    "cs",
-    "rb",
-    "php",
-    "swift",
-    "sh",
-    "bash",
-    "zsh",
-    "ps1",
-    "sql",
-    "json",
-    "jsonl",
-    "yaml",
-    "yml",
-    "toml",
-    "xml",
-    "html",
-    "css",
-    "scss",
-    "ipynb",
-  ].map((e) => [e, "code"]),
-  ...["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "zst"].map((e) => [e, "archive"]),
-  ...["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "heic", "avif", "tif", "tiff"].map(
-    (e) => [e, "image"],
-  ),
-]);
-
 /** A name's extension, lower-cased, or "" when it has none worth naming (`Makefile`, `.env`). */
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -374,11 +319,7 @@ export function AttachmentFile({ name, size, status, removeLabel, onRemove }: At
       className={`anim-pop flex h-14 w-56 max-w-full shrink-0 items-center gap-2 rounded-md border border-line bg-surface pl-3 ${removeLabel !== undefined ? "pr-1" : "pr-3"}`}
     >
       {status === undefined ? (
-        <GlyphIcon
-          d={KIND_GLYPH[KIND_OF_EXTENSION[ext] ?? "other"]}
-          size={ICON_SIZE.sectionMark}
-          className="shrink-0 text-fg-muted"
-        />
+        <FileTypeIcon path={name} size={ICON_SIZE.sectionMark} />
       ) : retry ? (
         <button
           type="button"

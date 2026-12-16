@@ -49,6 +49,7 @@ export function WorkspaceLinksProvider({
       if (file?.kind === "file") {
         return {
           file: {
+            path: file.path,
             hint: S.company.pathCapsule.openHint(file.path),
             label: S.company.pathCapsule.open(file.path),
             open: () => onOpenFile!(file.path),
