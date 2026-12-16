@@ -17,6 +17,8 @@
  * - The switch and the memory prompts round-trip through the Agent config without touching a
  *   file; a template missing the {{MEMORY}} placeholder is reported and fixed on request; the
  *   Agent list counts memories across scopes minus the indexes.
+ * - A worktree scope merged into its main checkout's (until 1.0) is left out of the overview
+ *   and the Agent's memory count; its files stay on disk.
  * - A non-member gets 404 on every route.
  *
  * The files a topic keeps (`<topic>/` beside `<topic>.md`, any depth):
@@ -55,6 +57,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   MEMORY_INDEX_FILENAME,
+  MERGED_SCOPE_MARKER_FILENAME,
   USER_SCOPE_KEY,
   agentDir,
   memoryDir,
@@ -441,6 +444,24 @@ describe("memory api and scope export/import", () => {
     };
     const agent = body.agents.find((a) => a.agentId === agentId);
     expect(agent?.memoryCount).toBe(2);
+  });
+
+  it("leaves a worktree scope merged into its main checkout's out of the listing and the count", async () => {
+    await fs.writeFile(path.join(wsDir, "testing-conventions.md"), TOPIC, "utf8");
+    const merged = memoryScopeDir(world.root, projectId, agentId, "linked-0a1b2c3d");
+    await fs.mkdir(merged, { recursive: true });
+    await fs.writeFile(path.join(merged, ".workspace"), "/home/dev/linked\n");
+    await fs.writeFile(path.join(merged, "testing-conventions.md"), TOPIC, "utf8");
+    await fs.writeFile(path.join(merged, MERGED_SCOPE_MARKER_FILENAME), `${WORKSPACE_KEY}\n`);
+
+    const overview = (await (await owner.get(memoryPath())).json()) as MemoryOverviewResponse;
+    expect(overview.scopes.map((s) => s.scopeKey)).toEqual([USER_SCOPE_KEY, WORKSPACE_KEY]);
+    const body = (await (await owner.get(`/api/projects/${projectId}/agents`)).json()) as {
+      agents: { agentId: string; memoryCount: number }[];
+    };
+    expect(body.agents.find((a) => a.agentId === agentId)?.memoryCount).toBe(1);
+    // Its files stay on disk.
+    expect(await fs.readFile(path.join(merged, "testing-conventions.md"), "utf8")).toBe(TOPIC);
   });
 
   // —— The files a topic keeps ——

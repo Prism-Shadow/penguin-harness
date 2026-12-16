@@ -11,4 +11,4 @@ The Memory panel in a conversation now lists the User memory, the memory of the 
 
 An import checks that `MEMORY.md` is a readable file before it writes any topic, and an index it creates leaves out the memories it skipped. Memory views drop the quotes around a quoted title and no longer repeat the frontmatter in the body, and the change card recognizes a Windows path whatever its capitalization.
 
-A directory in a linked Git worktree now shares memory with the same directory in the main checkout. Memory saved in the worktree before this change stays in its own scope. To carry it over, export that scope in Agent settings and import it into the main checkout's scope.
+A directory in a linked Git worktree now shares memory with the same directory in the main checkout. Memory a worktree saved before this change is merged into the main checkout's once; see [backward compatibility](2026-12-15-backward-compatibility.md).

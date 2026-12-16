@@ -29,6 +29,7 @@ import {
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
   ensureDataRootLayout,
+  ensureWorktreeMemoryMerged,
   formatModelRef,
   getModel,
   listInstalledSkills,
@@ -502,6 +503,8 @@ function withPromptSections(prompt: string, sections: readonly PromptSection[]):
  */
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
   await ensureDataRootLayout(opts.root ?? resolveRoot());
+  // Old per-worktree Workspace Memory joins its main checkout's (until 1.0, see the module).
+  await ensureWorktreeMemoryMerged(opts.root ?? resolveRoot());
   const state = await loadAgentState({
     ...(opts.agentId !== undefined ? { agentId: opts.agentId } : {}),
     ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),

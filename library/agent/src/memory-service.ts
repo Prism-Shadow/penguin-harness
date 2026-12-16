@@ -41,6 +41,7 @@ import {
   atomicWriteFile,
   hasMemoryPlaceholder,
   insertMemoryPlaceholder,
+  isMergedWorktreeScope,
   isTemporaryWorkspace,
   workspaceMemoryKey,
   memoryDir,
@@ -373,7 +374,12 @@ export class MemoryService implements Memory {
     } catch {
       // No memory/ directory yet (never initialized): the User scope entry below still stands.
     }
-    const workspaces = await Promise.all(entries.map((key) => this.scopeInfo(base, key)));
+    // A worktree scope merged into its main checkout's is left out; its files stay on disk.
+    const live = [];
+    for (const key of entries) {
+      if (!(await isMergedWorktreeScope(path.join(base, key)))) live.push(key);
+    }
+    const workspaces = await Promise.all(live.map((key) => this.scopeInfo(base, key)));
     workspaces.sort((a, b) => {
       if (a.updatedAt && b.updatedAt) return b.updatedAt.localeCompare(a.updatedAt);
       if (a.updatedAt) return -1;
