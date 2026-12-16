@@ -4,6 +4,7 @@
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
+import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
 
 /** Session grouping category: active (normal) vs archived. */
@@ -176,6 +177,15 @@ export interface SessionForkRequest {
 export interface SessionForkResponse {
   session: SessionInfo;
 }
+
+/**
+ * DELETE /api/sessions/:sessionId when the deletion left files on disk (200; 204 when it left
+ * nothing). The Session and its subagent children are deleted either way — gone from every list,
+ * their records removed; what is named here are the files of their scratchpads and Traces the
+ * operating system would not let the server remove (another user's folder, a file a program holds
+ * open), each with the OS's code. They stay until a person removes them.
+ */
+export type SessionDeleteResponse = SkippedPaths;
 
 export interface SessionPatchRequest {
   approvalMode?: ApprovalMode;

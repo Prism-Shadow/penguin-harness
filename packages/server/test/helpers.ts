@@ -823,3 +823,14 @@ export async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<vo
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+/**
+ * A served page as its own file says it: without the audio script the server writes into every
+ * page it serves (`@prismshadow/penguin-library-http/page-audio`). Throws when the page came
+ * without it.
+ */
+export function pageAsWritten(served: string): string {
+  const audio = /<script data-penguin-audio>[\s\S]*?<\/script>/.exec(served);
+  if (audio === null) throw new Error("the page came without the audio script");
+  return served.slice(0, audio.index) + served.slice(audio.index + audio[0].length);
+}

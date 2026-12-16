@@ -133,7 +133,7 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
   - `GET /api/me/archived-sessions` 按最近活动从新到旧分页读取一个分组。`projectId`、`workspace` 和 `limit`（1–100）必填，`before=<lastActiveAt>,<sessionId>` 与 Session 列表一样从已持有的最后一行之后继续。没有标题的行带上其 Trace 的首轮标题。
   - 两个批量路由接受 `{sessionIds: [...]}`（1–500 个 id）或 `{filter: {q?, source?, projectId?, workspace?, until?, exclude?}}`（代表过滤条件匹配的全部已归档 Session），返回 `{done, missing}`。过滤条件的 `until` 是某次分组响应的 `asOf`：此时批量操作只作用于那一刻已归档、此后没有活动的 Session，计数之后才归档、新开或运行过的 Session 不受影响。`exclude`（1–500 个 id）把这些 Session 排除在外，即**全选**之后又取消勾选的行。每个 Session 都走与 `PATCH` 或 `DELETE /api/sessions/:id` 相同的路径，每个 Session 一个事件。取消归档时 `done` 只计原本已归档的 Session；删除则删除点名的每一个 Session，无论是否已归档，运行中的先中止，但按过滤条件删除时会跳过运行中的 Session，也不计入 `done`。`missing` 列出不存在或调用者无权访问的 id；过滤形式不会产生 `missing`。
 - `/api/me/storage` 及其子路由为[设置 › 存储空间](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage) 提供数据。它们由预装的 `storage` 插件的服务端模块提供，没有任何 Project 运行该模块的服务器对它们答 `404`。它们只测量本服务器的数据根，不含已连接的机器。
-  - 数字在后台逐个单元测量——每个 Project 的文件夹一个单元，服务器自己的条目一个单元——只保存在内存中。`GET /api/me/storage` 对从未测量过的单元开始测量并立即应答：`measuring` 表示还有测量在进行，`measuredAt` 是所含单元中最早的测量时刻，在每个单元都测量过之前为 `null`。`POST /api/me/storage/refresh` 重新测量全部单元，正在进行的测量直接沿用。两者的应答都带 `reveal`，即调用者能否显示文件夹（`POST /api/me/storage/reveal`）。
+  - 数字在后台逐个单元测量——每个 Project 的文件夹一个单元，服务器自己的条目一个单元——只保存在内存中。`GET /api/me/storage` 对从未测量过的单元开始测量并立即应答：`measuring` 表示还有测量在进行，`measuredAt` 是所含单元中最早的测量时刻，在每个单元都测量过之前为 `null`。`POST /api/me/storage/refresh` 重新测量全部单元，正在进行的测量直接沿用。
   - `categories` 给出 `traces`、`agentState`、`workspaces`、`scratchpads`、`caches`、`logs`、`plugins` 与 `other` 的字节数，每个字节恰好计入其中一类。`bytes` 与 `categories` 是调用者拥有或参与的 Project 之和，`projects` 逐个列出这些 Project 及其 Agent。管理员另有 `server`：整个数据根的 `bytes` 与 `categories`、以 `otherProjects: {count, bytes}` 合计的其不能进入的 Project，以及 `entries` 中顶层每个非 Project 条目。
   - `GET /api/me/storage/cleanup` 先测量（数字不到一分钟的除外），再列出 `items`。每项带不透明的 `id`、`kind`（`scratchpad`、`workspace`、`agentCache` 或 `serverCache`）、`reason`（`orphan` 或 `idle`）、大小，以及缺省是否勾选（`selected`）。会话的草稿区在两种情况下列出：会话已不在且文件夹一天内没有改动；或会话未在使用、最近活动早于 `olderThanDays` 天（1–3650，缺省 7）。临时工作区只在没有任何 Project 的会话以它或其中的文件夹为 Workspace、且一天内没有改动时列出。Agent 的 `shared_env/<名称>/` 在它的会话都未在使用时列出，数据根的 `.cache/<名称>/` 只对管理员列出。
   - `POST /api/me/storage/cleanup` 需要本人登录：本地 API 令牌答 `403` `human_required`，与其他只能由本人进行的写操作相同。它逐条重新判定，并在同一步里把通过的文件夹移开，之后才开始的 Task 不会写进正在删除的文件夹；内容在后台删除，删完后重新测量。`skipped` 逐条写明留下的条目与原因：`in_use`、`gone`（调用者无权清理的条目也这样答）或 `failed`。成员只能清理自己可进入的 Project，管理员可以清理数据根上的一切。
@@ -231,6 +231,24 @@ PUT 按如下规则校验：
 沙盒条目另带 `backend`：`installed` 表示是否装有适用于本机操作系统的沙盒后端，`recommended` 列出本系统默认一并安装的后端包（Linux 为 `@penguinharness/sandbox-bwrap` 与 `@penguinharness/sandbox-dsh`，macOS 为 `@penguinharness/sandbox-seatbelt`，Windows 为 `@penguinharness/sandbox-wsl`）。它的第一条提示写明本机实施什么、由什么实施；提示可以带 `details`（及 `detailsZh`），折叠显示在其下方——这里是每个已安装但未启用的后端及原因。其 `enabled` 开关决定新建 Session 是否进入沙盒，`defaultPreset`（预设表的 `rowChoice`，画作行名称后的「（默认）」）指定新 Session 取哪一行的封禁模式、网络与审批方式。开关出现之前保存的设置，旧策略有任何封禁（封禁模式不是「关闭」、网络不是完全开放，或设置了屏蔽路径）即视为打开；默认预设出现之前保存的设置（带自身的 `mode` 或 `network`、或设置了屏蔽路径，且没有 `defaultPreset`），新 Session 仍按其自身的 `mode` 与 `network` 开始，直到管理员选定默认行。对这类文档，`values.defaultPreset` 是起点与之完全相同的第一行，保存时写入它；没有这样的行时（网络为 `none` 或 `local`，或模式为关闭而设了屏蔽路径），`defaultPreset` 缺省，一条提示写明实际生效的值，保存别的字段也不写入 `defaultPreset`。读取时都不改写文档。表的 `rowChoice` 可以不指向任何一行：保存不因此被拒，只有让它指向表里已不存在的行时才被拒。chat defaults 的 `sandbox.defaultApprovalMode` 是开关打开时默认预设的审批方式。
 
 PUT 时，请求省略的字段保持原值，`null` 或 `""` 清除该字段，密钥按掩码原样送回即保持存储值。被拒的字段返回 `400` `plugin_config_invalid` 并点名该字段；没有分组叫这个名字时返回 `404` `plugin_config_unknown`。声明它的模块自己经 watch 或下次读取拿到改动，无需重启。
+
+## 备份与迁移（仅管理员）
+
+即[设置 › 备份与迁移](/settings)与 [`penguin backup`](/cli#penguin-backup)。这些路由由预装的 `backup` 插件的服务端模块提供，服务器上没有任何 Project 运行该模块时一律回答 `404`。所有路由都要求管理员，并要求本人登录：本地 API 令牌会被拒绝（`403` `human_required`），下载也一样。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/backup/:part` | 某一部分的备份，以 `.tar.gz` 流式下载：`projects`、`plugins`、`agent-state`、`traces`，或 `all`（四部分放在一个文件中） |
+| POST | `/api/admin/backup/restore/plan` | 备份中的每一项在本机会怎样处理：`{projects?, plugins?, agents?, traces?}` → 相同的键，每项带 `action`（`add`、`replace` 或 `skip`），跳过时带 `reason` |
+| POST | `/api/admin/backup/restore/projects` | 写入一个 Project 的配置：`{project, config}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/agent-state` | 从 Agent 包添加一个 Agent，或替换它的 State：`{agent, dataBase64, replace}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/traces` | 导入一个 Agent 的对话，放入已归档：`{projectId, agentId, sessions}` → `{imported, skipped}` |
+
+- 备份文件是 gzip 压缩的 tar：最前面是 `backup.json`（格式、所含部分、制作它的版本与系统），中间按恢复顺序放各部分，最后是 `summary.json`；缺少它即说明文件不完整。文件中不含任何秘密：Project 配置中的 API key 全部去掉，`[plugins]` 表不带；Agent 包不含 Vault 的值；账号、登录、消息机器人、Workspace 文件夹与用量一概不含。Agent 包超出上限或无法读取的 Agent 不会被包含，并在 summary 中列出。
+- 恢复由客户端回放：读取文件、请求计划，然后按文件顺序每项发一个请求——缺少的 Project 先经 `POST /api/projects` 创建，插件经 `POST /api/projects/:projectId/plugins/installed` 安装到使用它的 Project。服务器不保留上传内容，也不保留恢复状态。
+- `restore/projects` 按宿主读取配置文件的方式读取配置，读不了时以 `400` `invalid_config` 拒绝，不写入任何内容。替换时，备份中也有的供应商与模型保留本机已填的 API key，本机自己的 `[plugins]` 表也保留；不在这台电脑上的默认 Workspace 文件夹会被去掉。`todo` 列出仍没有 key 的位置与被去掉的 Workspace。
+- `restore/agent-state` 在 id 未被占用时添加 Agent；本机已有时跳过（`present`），除非 `replace`。替换会保留该 Agent 的对话、Vault 与 Workspace，并先为它的 State 保存一个快照；系统 Agent 从不被替换。Agent 的定时任务恢复后处于关闭状态。`todo` 列出它的 Vault key 与被关闭的定时任务。
+- `restore/traces` 导入本机没有的 Session 并放入已归档，跳过已有的；所属 Agent 必须在本机（`404` `agent_not_found`）。
 
 ## 机器（仅管理员）
 
@@ -1411,7 +1429,7 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 
 Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份浏览器租约，此后每条命令续期：它覆盖该 Session 用到的所有标签页，让 `active` 始终指向该 Session 的标签页，并在这一轮结束、Session 停止或 30 秒内没有命令时结束。用户接管期间，空闲不会让它结束。带 `sessionId` 的 `status` 在 `leases` 中列出该 Session 的租约（`{sessionId, tabIds, control, allowWhileDriving}`），每次变化都由 `builtin_browser_control` 事件发出（结束时 `lease: null`）。用户接管期间，该 Session 的标签页操作以及 `open`、`activate`、`close` 返回 `409` `user_in_control`。除非 `allowWhileDriving` 打开，租约期间用户对页面的输入会被拦截。
 
-后端无法驱动时，操作返回 `503` `browser_unavailable`，错误码旁带一个 `reason`。内置后端：`not_desktop`（没有桌面 shell）、`shell_unsupported`（shell 版本过旧，无法承载浏览器）或 `no_window`（没有窗口认领新标签页）。Chrome 后端：`extension_not_paired`、`extension_disconnected` 或 `extension_disabled`。不带 `reason` 时，错误信息会说明原因，例如用户暂停了扩展。在 `chrome` 上，用户收回的标签页返回 `409` `tab_released`；超出标签页范围的原始 CDP 返回 `403` `cdp_refused`。两种后端都拒绝 `Input.setIgnoreInputEvents`，因为服务器会在 Agent 输入前后自行设置它。在 `chrome` 上拒绝的有 `Target`、`Browser`、`Storage`、`Fetch`、`Extensions`、`Tethering` 和 `Security` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
+后端无法驱动时，操作返回 `503` `browser_unavailable`，错误码旁带一个 `reason`。内置后端：`not_desktop`（没有桌面 shell）、`shell_unsupported`（shell 版本过旧，无法承载浏览器）或 `no_window`（没有窗口认领新标签页）。Chrome 后端：`extension_not_paired`、`extension_disconnected` 或 `extension_disabled`。不带 `reason` 时，错误信息会说明原因，例如用户暂停了扩展。在 `chrome` 上，用户收回的标签页返回 `409` `tab_released`；超出标签页范围的原始 CDP 返回 `403` `cdp_refused`。两种后端都拒绝 `Input.setIgnoreInputEvents`，因为服务器会在 Agent 输入前后自行设置它。在 `chrome` 上拒绝的有 `Target`、`Browser`、`Storage`、`Fetch`、`Extensions`、`Tethering` 和 `Security` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，`Network.loadNetworkResource`、`DOM.setFileInputFiles`、带文件的 `Input.dispatchDragEvent`，以及 `Page.setDownloadBehavior`。用户 Chrome 的 `Network` 与 `Audits` 事件不会传到服务端。
 
 ### 扩展的配对与 WebSocket
 

@@ -27,6 +27,7 @@ import type {
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
 import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -49,6 +50,7 @@ import type {
   SessionBatchResult,
   SessionContextResponse,
   SessionCreateResponse,
+  SessionDeleteResponse,
   SessionForkResponse,
   SessionProcessesResponse,
   SessionResponse,
@@ -142,6 +144,8 @@ export interface SessionsRouteDeps {
   drafts: Pick<UserDraftsStore, "deleteBySession">;
   /** The composer's staged uploads, which a task or steer input names by `uploadId` (routes/uploads.ts). */
   uploads: UploadStaging;
+  /** Where a deletion that left files on disk is recorded. */
+  errors: ErrorSink;
 }
 import {
   assertAttachmentBudget,
@@ -194,7 +198,10 @@ import { PreviewTokens } from "./preview.js";
 import type { ModelOAuth } from "@prismshadow/penguin-library-model";
 import type { PlatformAuth } from "../../services/platform-auth-service.js";
 import type { ModelScopeAuth } from "../../services/modelscope-auth-service.js";
-import type { ErrorLog, UsageQueries } from "@prismshadow/penguin-library-observability";
+import type { ErrorLog, Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
+import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
@@ -527,9 +534,11 @@ export function sessionDeletionDeps(
     | "messaging"
     | "sessionSources"
     | "drafts"
+    | "errors"
   >,
 ): SessionDeletionDeps {
   return {
+    errors: deps.errors,
     root: deps.config.root,
     manager: deps.manager,
     traces: deps.traceService,
@@ -1038,10 +1047,10 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // resolving SessionInfo), remove that committed row along with the cloned files so
       // the index cannot retain a Session whose Trace was rolled back.
       deps.sessionsRepo.deleteById(fork.sessionId);
+      // Whatever of the copy the OS will not remove stays: the fork's own failure is the answer.
       await deps.traceService.deleteSessionTraces(row.projectId, row.agentId, fork.sessionId);
-      await fs.rm(
+      await removeTree(
         path.join(scratchpadDir(deps.config.root, row.projectId, row.agentId), fork.sessionId),
-        { recursive: true, force: true },
       );
       throw err;
     }
@@ -1049,17 +1058,19 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.delete("/:sessionId", async (c) => {
     const row = resolveSession(c);
-    // The shared deletion path (services/session-deletion.ts): running work aborted first, new
-    // Tasks refused with 409 meanwhile, then the files, the row and the bindings — and the
-    // subagent children with their parent. Each deleted Session is announced to the Project's
-    // users, so every list and every open page drops it.
-    await deleteSessionTree(sessionDeletionDeps(deps), row, (sessionId) =>
+    // The shared deletion path (library/session's session-deletion.ts): running work aborted
+    // first, new Tasks refused with 409 meanwhile, then the files, the row and the bindings —
+    // and the subagent children with their parent. Each deleted Session is announced to the
+    // Project's users, so every list and every open page drops it. Files the OS would not let
+    // go are named in a 200; a deletion that left nothing answers 204.
+    const skipped = await deleteSessionTree(sessionDeletionDeps(deps), row, (sessionId) =>
       deps.projectEvents.notifyProjectUsers(row.projectId, {
         type: "session_deleted",
         sessionId,
         projectId: row.projectId,
       }),
     );
+    if (skipped.length > 0) return c.json(skippedPaths(skipped) satisfies SessionDeleteResponse);
     return c.body(null, 204);
   });
 
@@ -1072,10 +1083,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.get("/:sessionId/scratchpad/:fileName", async (c) => {
     const row = resolveSession(c);
     const fileName = c.req.param("fileName") ?? "";
-    const filePath = resolveScratchpadFile(
-      path.join(scratchpadDir(deps.config.root, row.projectId, row.agentId), row.sessionId),
-      fileName,
+    const dir = path.join(
+      scratchpadDir(deps.config.root, row.projectId, row.agentId),
+      row.sessionId,
     );
+    // The Agent writes this directory, so a name may be a link it planted: only a regular file
+    // reached through no link is served (containedFile), the same 404 otherwise.
+    const filePath = resolveScratchpadFile(dir, fileName) && (await containedFile(dir, fileName));
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
     let bytes: Buffer;
     try {
@@ -1985,6 +1999,7 @@ export class SessionApiRoutes {
   @Use() private readonly sessionsRepo!: SessionIndex;
   @Use() private readonly sources!: SessionOrigins;
   @Use() private readonly errorsRepo!: ErrorLog;
+  @Use() private readonly errors!: Errors;
   @Use() private readonly usage!: UsageQueries;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
@@ -2045,6 +2060,7 @@ export class SessionApiRoutes {
       drivers: this.drivers,
       drafts: this.drafts,
       uploads,
+      errors: this.errors,
     };
     const modelOAuthDeps = {
       config: this.config,

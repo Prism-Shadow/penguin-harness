@@ -30,9 +30,6 @@ import {
   type ServerMeasure,
 } from "./measure.js";
 
-/** The figures as the service answers them; the route adds what the request decides (`reveal`). */
-export type StorageFigures = Omit<StorageUsage, "reveal">;
-
 /** Who asks. */
 export interface StorageCaller {
   userId: string;
@@ -185,7 +182,7 @@ export class StorageUsageService {
   async usage(
     caller: StorageCaller,
     opts: { refresh?: boolean; wait?: boolean } = {},
-  ): Promise<StorageFigures> {
+  ): Promise<StorageUsage> {
     const scope = await this.scope(caller);
     const runs = this.start(scope.projectIds, scope.server, opts.refresh === true);
     if (opts.wait && runs.length > 0) {
@@ -282,7 +279,7 @@ export class StorageUsageService {
   private view(
     caller: StorageCaller,
     scope: { mine: ProjectSummary[]; projectIds: string[]; server: boolean },
-  ): StorageFigures {
+  ): StorageUsage {
     const units: Unit<unknown>[] = scope.projectIds.map((id) => this.projectUnit(id));
     if (scope.server) units.push(this.serverUnit);
     const measuring = units.some((u) => u.running !== null);
@@ -319,7 +316,7 @@ export class StorageUsageService {
     });
     projects.sort((a, b) => b.bytes - a.bytes || (a.projectId < b.projectId ? -1 : 1));
 
-    const answer: StorageFigures = {
+    const answer: StorageUsage = {
       measuredAt: measuredAt === null ? null : new Date(measuredAt).toISOString(),
       measuring,
       ...(error !== null ? { error } : {}),

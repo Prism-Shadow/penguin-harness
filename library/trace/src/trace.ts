@@ -24,6 +24,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 
 import type { SessionStatus } from "@prismshadow/penguin-library-session";
 import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import type {
@@ -1006,11 +1007,12 @@ export abstract class Traces {
     agentId: string,
     sessionId: string,
   ): Promise<Array<{ sessionId: string; agentId: string | null; spawnedAt: string }>>;
+  /** The files the OS refused to remove come back; the rest, and the index rows, are gone. */
   abstract deleteSessionTraces(
     projectId: string,
     agentId: string,
     sessionId: string,
-  ): Promise<void>;
+  ): Promise<SkippedPath[]>;
   abstract readMessages(
     projectId: string,
     agentId: string,

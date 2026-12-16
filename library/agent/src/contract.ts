@@ -19,6 +19,7 @@ import type {
   MemoryImportResponse,
   MemoryOverviewResponse,
   MemoryScopeInfo,
+  SessionMemoryScope,
   VaultResponse,
   VaultUpdateRequest,
 } from "./types.js";
@@ -82,6 +83,12 @@ export abstract class Memory {
     agentId: string,
   ): Promise<MemoryOverviewResponse>;
   abstract listScopes(projectId: string, agentId: string): Promise<MemoryScopeInfo[]>;
+  abstract listSessionFiles(
+    projectId: string,
+    agentId: string,
+    workspace: string,
+    changed: string[],
+  ): Promise<SessionMemoryScope[]>;
   abstract listFiles(
     projectId: string,
     agentId: string,

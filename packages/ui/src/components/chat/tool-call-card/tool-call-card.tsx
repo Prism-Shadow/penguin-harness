@@ -22,7 +22,7 @@
  *
  * The output streams through `StreamText` in its plain format, so it arrives the way a reply
  * does (the theme's pace, veil and caret) and grows with the transcript while it streams; it
- * takes the output block's height cap back once settled. A note of the caller's (`bodyNote`: the
+ * takes the output block's height cap back once settled, its web addresses then links. A note of the caller's (`bodyNote`: the
  * whole of a folded output still being fetched) closes the body; it is mounted only while the row
  * is open, as the rest of the body is.
  *
