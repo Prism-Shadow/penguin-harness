@@ -157,6 +157,8 @@ export interface UiPrefs {
   launcherHidden?: boolean | null;
   /** Mid-run send mode: steer or queue as a follow-up. */
   steerMode?: string | null;
+  /** Whether the composer sends picked images at original quality rather than normalized. */
+  uploadOriginalImages?: boolean | null;
   /** The plugin market's view: the list (the default) or the cover cards. */
   pluginsLayout?: string | null;
   /** The custom background's display settings; the image itself is GET|PUT /api/me/background-image. */

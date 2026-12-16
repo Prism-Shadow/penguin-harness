@@ -4783,6 +4783,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerModeInterrupt: "Interrupt",
     steerModeInterruptHint:
       "Interrupt this run: stop it and send the message right after the turn it cut",
+    uploadOriginal: "Upload original images",
+    uploadOriginalHint:
+      "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
     interruptPlaceholder: "Interrupt and send — the message follows the turn it cuts",
     interruptPlaceholderShort: "Interrupt and send…",
     interruptSend: "Interrupt and send",

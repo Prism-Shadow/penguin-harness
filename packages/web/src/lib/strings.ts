@@ -4990,6 +4990,10 @@ export const zh = {
     steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
     steerModeInterrupt: "打断",
     steerModeInterruptHint: "打断本轮：停止运行，消息接在被打断的那一轮之后立即发送",
+    /** "Upload original images" switch in the "+" menu's settings rows, and its always-visible hint. */
+    uploadOriginal: "上传原图",
+    uploadOriginalHint:
+      "照片保持原尺寸和画质，更耗流量；超过 3.75MB 或 8000 像素时仍会压缩，以便模型接收。",
     interruptPlaceholder: "打断本轮并发送，消息接在被打断的那一轮之后",
     interruptPlaceholderShort: "打断并发送…",
     interruptSend: "打断并发送",
