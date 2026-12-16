@@ -1,9 +1,8 @@
 /**
  * Update-badge gate unit tests: what raises a notification dot, and what an anchor over
  * several trails says. The rule every case here defends is that a dot must end in a control
- * the user can actually reach — so the software gate reads the update flow (which offers
- * nothing where the session can update nothing), and a download still in flight is not a
- * badge.
+ * the user can actually reach — so the software gate reads the update flow (a flow that offers
+ * nothing raises nothing), and a download still in flight is not a badge.
  *
  * The Agent-kernel gate used to live here as `anyKernelOutdated`. It moved to `todo-badges.ts`
  * (and is covered there, as `kernelUpdateTodo`) when its page grew a notice with a way down: a
@@ -30,8 +29,15 @@ describe("softwareUpdate", () => {
     });
   });
 
+  it("does not count a release this session may not fetch (a member on a server)", () => {
+    // No update button appears for it, so a dot on the phone's menu button would lead nowhere.
+    expect(
+      softwareUpdate({ kind: "available", version: "0.3.0", releaseUrl: null, canInstall: false }),
+    ).toBeNull();
+  });
+
   it("does not badge a download still in flight", () => {
-    // The row shows its progress; there is nothing for the user to do until it lands, and a
+    // The update button shows its progress; there is nothing for the user to do until it lands, and a
     // badge the user cannot clear by acting on it is noise.
     expect(
       softwareUpdate({ kind: "downloading", version: "0.3.0", percent: 40, phase: null }),

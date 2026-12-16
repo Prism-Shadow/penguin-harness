@@ -24,6 +24,13 @@ export async function listAgents(client: ServerClient, projectId: string): Promi
   return res.agents;
 }
 
+/**
+ * The agent's conversations, most recently active first — the order `session ls` prints and
+ * the first row of which is what `chat --resume`, `session log`, `session input` and
+ * `session rename` take when no session is named. A `subagent` or `company` Session is left
+ * out: it is in no list of the person's (its parent's Agent panel and company mode open it),
+ * so it is neither listed nor taken as the latest. Archived Sessions stay in, for `-a`.
+ */
 export async function listAgentSessions(
   client: ServerClient,
   projectId: string,
@@ -31,8 +38,22 @@ export async function listAgentSessions(
 ): Promise<SessionInfo[]> {
   const res = await client.request<SessionsResponse>(
     "GET",
-    `/api/projects/${enc(projectId)}/agents/${enc(agentId)}/sessions`,
+    `/api/projects/${enc(projectId)}/agents/${enc(agentId)}/sessions?order=activity`,
     undefined,
   );
-  return res.sessions;
+  return res.sessions.filter((s) => s.source !== "subagent" && s.source !== "company");
+}
+
+/**
+ * The server's activity order (`order=activity`): `lastActiveAt` descending, ties broken by
+ * `sessionId` descending, both compared by code point — what merging several agents' listings
+ * into one needs to keep the order each of them came in.
+ */
+export function compareSessionActivity(
+  a: Pick<SessionInfo, "lastActiveAt" | "sessionId">,
+  b: Pick<SessionInfo, "lastActiveAt" | "sessionId">,
+): number {
+  if (a.lastActiveAt !== b.lastActiveAt) return a.lastActiveAt > b.lastActiveAt ? -1 : 1;
+  if (a.sessionId !== b.sessionId) return a.sessionId > b.sessionId ? -1 : 1;
+  return 0;
 }

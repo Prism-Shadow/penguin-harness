@@ -46,6 +46,14 @@ const backoffMs = (fails: number): number =>
 const REISSUE_MS = 1_000;
 /** The server's heartbeat cadence (socket/serve.ts); a socket silent for two beats is dead and is closed to reconnect. */
 const HEARTBEAT_MS = 20_000;
+/** After the page comes back, how long the frames it held are given to arrive before the socket's silence is judged. */
+const RESUME_SETTLE_MS = 1_000;
+/**
+ * A live socket hears a beat every HEARTBEAT_MS: one silent past a beat and a half is not trusted
+ * with what is asked of it now (a page back from the background, a call about to go out). The
+ * watchdog's two beats still decide for a socket nothing is asked of.
+ */
+const STALE_MS = HEARTBEAT_MS * 1.5;
 /**
  * A handshake still not open after this is closed and tried again: the browser reports
  * nothing about a handshake that neither completes nor fails, and every call waits behind it.
@@ -205,6 +213,15 @@ export class ApiSocket {
   #closingOnPurpose = false;
   /** Fires when the server has said nothing for two beats. */
   #watchdog: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * Ends the current socket's life here without waiting for its close event (set by #open).
+   * A socket closed because it went silent is usually half-open, and the browser's closing
+   * handshake on it can take a minute to give up — a minute in which the socket still reads as
+   * open, calls are "sent" into it and lost, and nothing reconnects.
+   */
+  #abandon: (() => void) | null = null;
+  /** The resume check booked after the page came back (see #onResume). */
+  #resumeCheck: ReturnType<typeof setTimeout> | null = null;
   /** Fires when a handshake has neither opened nor failed in time. */
   #handshakeDeadline: ReturnType<typeof setTimeout> | null = null;
   /** When the server's last frame arrived on the open socket (performance.now()). */
@@ -227,6 +244,38 @@ export class ApiSocket {
     available = true,
   ) {
     if (!available) this.#state = "unavailable";
+    if (typeof window !== "undefined" && typeof document !== "undefined") {
+      const onResume = () => this.#onResume();
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") onResume();
+      });
+      window.addEventListener("pageshow", onResume);
+      window.addEventListener("online", onResume);
+      document.addEventListener("resume", onResume);
+    }
+  }
+
+  /**
+   * The page is back — from behind the camera app, a locked screen, a network change. A phone
+   * cuts or strands a backgrounded page's connections without telling it, and its timers were
+   * throttled or frozen meanwhile, so the watchdog's two beats may not have run. A beat comes
+   * every HEARTBEAT_MS on a live socket, so once the frames the page held while it was away have
+   * been handled (RESUME_SETTLE_MS), a socket whose last frame is older than a beat and a half
+   * is dead: it is closed and abandoned now, and the reconnect brings every stream back from its
+   * last event id — the reply to a message sent the moment the page returns included.
+   */
+  #onResume(): void {
+    if (this.#resumeCheck !== null || this.#state !== "open") return;
+    this.#resumeCheck = setTimeout(() => {
+      this.#resumeCheck = null;
+      if (this.#state !== "open") return;
+      const silentMs = performance.now() - this.#lastFrameAt;
+      if (silentMs <= STALE_MS) return;
+      console.warn(
+        `[api-socket] back after ${Math.round(silentMs)} ms without a frame: closing the stale socket to reconnect`,
+      );
+      this.#closeOnPurpose(undefined, true);
+    }, RESUME_SETTLE_MS);
   }
 
   isOpen(): boolean {
@@ -293,13 +342,19 @@ export class ApiSocket {
     this.#refuseQueued("identity_changed");
   }
 
-  #closeOnPurpose(reason?: "identity_changed"): void {
+  /**
+   * Closes the socket this client no longer wants. `abandon`: a socket closed because it went
+   * silent — it is done with here and now (see #abandon) rather than when the browser finishes
+   * a close handshake the other end may never answer.
+   */
+  #closeOnPurpose(reason?: "identity_changed", abandon = false): void {
     if (this.#ws === null) return;
     // Do not wait for the close event: an old call's deadline could trigger HTTP fallback.
     if (reason !== undefined) this.#refuseCalls(reason);
     if (this.#closingOnPurpose) return;
     this.#closingOnPurpose = true;
     this.#ws.close();
+    if (abandon) this.#abandon?.();
   }
 
   /**
@@ -392,7 +447,7 @@ export class ApiSocket {
       console.warn(
         `[api-socket] no frame for ${2 * HEARTBEAT_MS} ms: closing the silent socket to reconnect`,
       );
-      this.#closeOnPurpose();
+      this.#closeOnPurpose(undefined, true);
     }, 2 * HEARTBEAT_MS);
   }
 
@@ -421,8 +476,18 @@ export class ApiSocket {
         generation: this.#generation,
       };
       if (this.#state === "open" && this.#ws !== null && !this.#closingOnPurpose) {
-        this.#send(entry);
-        return;
+        const silentMs = performance.now() - this.#lastFrameAt;
+        if (silentMs <= STALE_MS) {
+          this.#send(entry);
+          return;
+        }
+        // A call put on a socket that has missed a beat may go into a dead link (a phone whose
+        // network changed, a link that went half-open) and be lost there with the reply it would
+        // have started: the socket is replaced first, and the call rides the next one.
+        console.warn(
+          `[api-socket] ${Math.round(silentMs)} ms without a frame: replacing the socket before ${method} ${path}`,
+        );
+        this.#closeOnPurpose(undefined, true);
       }
       if (this.#hostUpgradeRequired) {
         reject(new Error("host_upgrade_required"));
@@ -499,7 +564,7 @@ export class ApiSocket {
       this.#calls.delete(id);
       console.warn(`[api-socket] ${method} ${path}: could not be sent; refusing it`);
       entry.reject(new Error("socket_closed"));
-      this.#closeOnPurpose();
+      this.#closeOnPurpose(undefined, true);
     }
   }
 
@@ -647,8 +712,9 @@ export class ApiSocket {
       this.#armWatchdog();
       this.#frame(e.data);
     };
-    ws.onclose = (event?: CloseEvent) => {
+    const onClosed = (event?: CloseEvent) => {
       if (this.#ws !== ws) return;
+      this.#abandon = null;
       this.#handshakeDeadline = this.#clearTimer(this.#handshakeDeadline);
       // The browser's one word on a refused handshake: 1006 with no reason is a handshake the
       // server answered with a status (401, 404, 503…), which the WebSocket API never shows.
@@ -685,6 +751,10 @@ export class ApiSocket {
         upgradeRequired ? "host_upgrade_required" : revoked ? "session_revoked" : undefined,
       );
     };
+    ws.onclose = onClosed;
+    // Run by a purposeful close that will not wait: the close event that comes later (if ever)
+    // then finds another socket, or none, and changes nothing.
+    this.#abandon = () => onClosed();
     ws.onerror = () => {
       // onclose follows; nothing to do here that it will not do.
     };

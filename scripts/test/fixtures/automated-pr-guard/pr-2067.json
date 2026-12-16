@@ -1,0 +1,334 @@
+{
+  "_source": "Real data of https://github.com/Prism-Shadow/penguin-harness/pull/2067 as of 2026-12-10 (state reset to open: the fixture is the PR as it was opened). Fan-out: GET /search/issues for the 7 days before it, unfiltered.",
+  "pr": {
+    "author_association": "NONE",
+    "base": {
+      "repo": {
+        "full_name": "Prism-Shadow/penguin-harness"
+      }
+    },
+    "body": "Thanks for documenting the same-tick sequence in #1955.\n\n## What changes\n\nA late `penguin:location` report no longer pulls the viewer back into the Workbench after they navigate away. The address handler checks the router’s live state before replacing the URL. It still remembers the frame’s last location when the Workbench is reopened, and it still accepts consecutive location reports from the same frame.\n\nThis is limited to Workbench URL synchronization; the iframe message protocol is unchanged.\n\n## Verification\n\n- Mounted Workbench suite: **10 passed, 1 failed on upstream → 11 passed with the patch**. The failing case observed `/apps` after navigating to `/chat/1`.\n- Focused tests with the production hook and a real React Router: same-tick navigation, an in-flight loader, and consecutive frame reports.\n\nFixes #1955.\n\nCodex handled execution.",
+    "created_at": "2026-12-07T09:57:52Z",
+    "labels": [],
+    "number": 2067,
+    "state": "open",
+    "user": {
+      "login": "ningsiyuan1024"
+    }
+  },
+  "issues": [
+    {
+      "created_at": "2026-11-29T05:00:14Z",
+      "number": 1955,
+      "user": {
+        "login": "hiyouga"
+      }
+    }
+  ],
+  "comments": [],
+  "fanout": {
+    "items": [
+      {
+        "repository_url": "https://api.github.com/repos/Prism-Shadow/penguin-harness"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/fabro-sh/fabro"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/stacklok/toolhive"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/stacklok/toolhive"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/stacklok/toolhive"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Get-Concord-AI/concord-mcp"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Get-Concord-AI/concord-mcp"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/netease-youdao/LobsterAI"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/genspark-ai/genoffice"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/apache/iceberg"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/harbor-framework/harbor"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/trycua/cua"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/EvolvingLMMs-Lab/lmms-eval"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/stanford-crfm/helm"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/pmorissette/ffn"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/skfolio/skfolio"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/EleutherAI/lm-evaluation-harness"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/optuna/optuna"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/pmorissette/bt"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/TauricResearch/TradingAgents"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/beir-cellar/beir"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/OpenHands/software-agent-sdk"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/beir-cellar/beir"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Nixtla/neuralforecast"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Nixtla/neuralforecast"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/microsoft/SkillOpt"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/gepa-ai/gepa"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/microsoft/SkillOpt"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/ningsiyuan1024/agents"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/gepa-ai/gepa"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/AI4Finance-Foundation/FinRL"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/dbos-inc/dbos-transact-py"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/TIGER-AI-Lab/ClawBench"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/BerriAI/litellm"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/gepa-ai/gepa"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/openai/frontier-evals"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/allenai/OLMo"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/anomalyco/opencode"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/openai/simple-evals"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/microsoft/SkillOpt"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/allenai/Olmo-core"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/open-compass/VLMEvalKit"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/PrefectHQ/prefect"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Yuliang-Liu/MultimodalOCR"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld-G"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Yuliang-Liu/MultimodalOCR"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/likaixin2000/ScreenSpot-Pro-GUI-Grounding"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/allenai/olmocr"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/allenai/olmocr"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/aegra/aegra"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Unstructured-IO/unstructured"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/Unstructured-IO/unstructured"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/microsoft/UFO"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/confident-ai/deepeval"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/RUCKBReasoning/SpreadsheetBench"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/RUCKBReasoning/SpreadsheetBench"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/microsoft/SkillOpt"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/huggingface/transformers"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/xlang-ai/OSWorld"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/apache/datafusion-comet"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/apache/datafusion-comet"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/apache/flink-connector-jdbc"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/apache/flink-connector-jdbc"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/stacklok/toolhive"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/aakash1552005/rerunner"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/aakash1552005/rerunner"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/ClickHouse/loom"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/ClickHouse/ClickHouse"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/ClickHouse/ClickHouse"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/microsoft/semantic-kernel"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/microsoft/semantic-kernel"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/anomalyco/opencode"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/OpenHands/software-agent-sdk"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/cloudwego/eino-ext"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/cloudwego/eino-ext"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/OpenHands/OpenHands-CLI"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/OpenHands/OpenHands-CLI"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/OpenHands/OpenHands-CLI"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/anomalyco/opencode"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/cloudwego/eino"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/OpenHands/software-agent-sdk"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/OpenHands/software-agent-sdk"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/allenai/Olmo-core"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/sgl-project/sglang"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/allenai/open-instruct"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/allenai/open-instruct"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/imsoumya18/vllm"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/deepspeedai/DeepSpeed"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/NousResearch/hermes-agent"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/cursor/plugins"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/canblmz1/prefix-safe-json"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/alexzhang13/rlm"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/camadkins/promptcite"
+      },
+      {
+        "repository_url": "https://api.github.com/repos/camadkins/promptcite"
+      }
+    ],
+    "total_count": 102
+  }
+}

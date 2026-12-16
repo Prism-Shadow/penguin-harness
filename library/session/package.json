@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-session",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The sessions domain: the SessionIndex, SessionDrivers, SessionOrigins and Schedules mechanisms, the ApprovalMode vocabulary, the SessionInfo view, the session index/deletion/archive-page services and the listing rule. A library package - the server imports it; nothing here imports the server. The domain's web half (the chat, session-list and dock pages) lives under src/web/, compiled by the Web App's build.",
   "license": "Apache-2.0",
   "author": {
@@ -194,6 +194,7 @@
     "./web/chat/child-session-history": "./src/web/chat/child-session-history.ts",
     "./web/chat/compaction-banner": "./src/web/chat/compaction-banner.tsx",
     "./web/chat/compaction-handover": "./src/web/chat/compaction-handover.tsx",
+    "./web/chat/composer-focus-rule": "./src/web/chat/composer-focus-rule.ts",
     "./web/chat/composer-notice": "./src/web/chat/composer-notice.ts",
     "./web/chat/composer-send": "./src/web/chat/composer-send.ts",
     "./web/chat/context-parts": "./src/web/chat/context-parts.ts",
@@ -315,7 +316,7 @@
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "commander": "^13.0.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
@@ -325,7 +326,7 @@
     "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",

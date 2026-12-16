@@ -2,9 +2,10 @@
  * Thinking-level control (pure logic, shared by chat's `/thinking`, the `--thinking`
  * startup flag on run/chat, and unit tests).
  *
- * The selectable levels are core's DEFAULT_CHAT_THINKING_LEVELS (low/medium/high/xhigh/max),
- * mirroring the web pickers: "none" stays a valid stored config value but is never offered
- * for selection (many models cannot disable thinking).
+ * The accepted levels are core's DEFAULT_CHAT_THINKING_LEVELS, all six ("none" included). A
+ * model distinguishes only some of them: bare `/thinking` lists the conversation's model's own
+ * levels where the server reports them, and a level the model does not list is accepted as it
+ * is (the request carries it unchanged) with a line naming the level it applies as there.
  *
  * Semantics (aligned with the web active-session picker; the thinking level is the
  * SOFT-limited runtime parameter):
@@ -56,6 +57,29 @@ export function resolveThinkingLevel(
   process.exit(1);
 }
 
+/** A model row's thinking levels as GET models reports them (`ModelInfo.thinking`, a structural subset). */
+export interface ModelThinkingFacts {
+  levels: readonly string[];
+  appliesAs: Readonly<Partial<Record<string, string>>>;
+}
+
+/** The levels `/thinking` offers on a model: its own where it has two or more, else undefined (every level). */
+export function thinkingChoices(
+  thinking: ModelThinkingFacts | undefined,
+): readonly string[] | undefined {
+  return thinking !== undefined && thinking.levels.length >= 2 ? thinking.levels : undefined;
+}
+
+/** The level `level` applies as on a model that does not list it; undefined where it lists it, or says nothing. */
+export function appliedOnModel(
+  thinking: ModelThinkingFacts | undefined,
+  level: string,
+): string | undefined {
+  if (thinking === undefined || thinking.levels.includes(level)) return undefined;
+  const applied = thinking.appliesAs[level];
+  return applied !== undefined && applied !== level ? applied : undefined;
+}
+
 /** The slices of Agent the fallback chain reads (structurally satisfied by core's Agent; keeps test doubles small). */
 export interface ThinkingConfigSource {
   state: { systemConfig: { model?: { thinking_level?: ThinkingLevelName } } };
@@ -67,14 +91,17 @@ export interface ThinkingConfigSource {
  * core resolves at Session creation (core/src/agent.ts `configuredThinkingLevel`, the single
  * rule; the web draft picker mirrors it too in the model-picker feature's thinking-level.ts — keep the
  * sites in sync): the Agent's explicit `model.thinking_level` > the Project's
- * `default_chat.thinking_level` > the built-in "medium". Used only for DISPLAY (`/thinking`
- * with no argument); runs without an override simply omit the parameter so core's own
- * fallback stays authoritative.
+ * `default_chat.thinking_level` > the model's own default, which core reads from MMSP (left to
+ * it: undefined here). Every Agent is written with a level, so the last rung answers only for a
+ * config edited by hand. Used only for DISPLAY (`/thinking` with no argument); runs without an
+ * override simply omit the parameter so core's own resolution, which pins the level on the
+ * Session it creates, stays authoritative.
  */
-export function configuredThinkingLevel(agent: ThinkingConfigSource): ThinkingLevelName {
+export function configuredThinkingLevel(
+  agent: ThinkingConfigSource,
+): ThinkingLevelName | undefined {
   return (
     agent.state.systemConfig.model?.thinking_level ??
-    agent.projectConfig.default_chat?.thinking_level ??
-    "medium"
+    agent.projectConfig.default_chat?.thinking_level
   );
 }

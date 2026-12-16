@@ -62,6 +62,8 @@ import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
+import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
@@ -97,6 +99,7 @@ import { machineHistory } from "@prismshadow/penguin-library-machine/history-rou
 import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
+import { docsSyncSettled } from "../src/services/docs-sync.js";
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -118,8 +121,13 @@ export async function makeTempRoot(): Promise<string> {
  * own just-closed files (SQLite, trace writers) are still being released — Node's rm retries
  * these codes with a delay. A plain rm was the top cause of ci-windows cascades (cleanup throws →
  * hook timeout → "database is not open" in later files).
+ *
+ * The root's $PENGUIN_HOME/docs sync is awaited first: a booted App starts one whenever a docs
+ * bundle is built, and a disposed one still lands the write it has in flight, which an rm already
+ * walking the tree reports as ENOTEMPTY.
  */
 export async function removeTempRoot(root: string): Promise<void> {
+  await docsSyncSettled(root);
   await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   tempRoots.delete(root);
 }
@@ -627,26 +635,30 @@ function disposeApp(deps: TestDeps, configRoot: string): void {
   deps.db.close();
 }
 
-/** The desktop-mode fixture token (see createDesktopApp). */
-export const TEST_DESKTOP_TOKEN = "test-desktop-token";
-
-/** A test app running in desktop mode (desktop.test.ts, desktop-update.test.ts). */
-export function createDesktopApp(options: TestAppOptions = {}): Promise<TestApp> {
-  return createTestApp({
-    ...options,
-    config: { desktopToken: TEST_DESKTOP_TOKEN, ...options.config },
+/**
+ * A `sessionVia: "desktop"` cookie: a session minted into the data root the way the desktop
+ * shell mints one (packages/desktop desktop-session.ts), which any server accepts — there is
+ * no desktop mode. `now` matches a test app built with its own clock.
+ */
+export function desktopLoginCookie(t: TestApp, now: Date = new Date()): string {
+  const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
+    userId: "admin",
+    via: "desktop",
+    now,
+    ttlMs: 30 * DAY_MS,
   });
+  return `penguin_session=${token}`;
 }
 
-/** Redeems the shell's one-shot token for a `sessionVia: "desktop"` cookie. */
-export async function desktopLoginCookie(app: Hono<AppEnv>): Promise<string> {
-  const res = await app.request(`/api/auth/claim?token=${TEST_DESKTOP_TOKEN}`);
-  if (res.status !== 302) {
-    throw new Error(`Desktop login failed: ${res.status} ${await res.text()}`);
-  }
-  const setCookie = res.headers.get("set-cookie");
-  if (!setCookie) throw new Error("Desktop login response is missing set-cookie");
-  return setCookie.split(";")[0]!;
+/**
+ * Links a (fake) desktop shell to the test app, as the desktop app does over
+ * `GET /api/desktop/link`: the returned socket records what the server sends the shell and
+ * emits what the shell sends. Linking another replaces it, as on a real server.
+ */
+export function linkDesktopShell(t: TestApp): FakeLinkSocket {
+  const socket = new FakeLinkSocket();
+  t.boot.desktopLink.attach(socket);
+  return socket;
 }
 
 /** Logs in and returns the session cookie (`penguin_session=...`). */
@@ -731,13 +743,21 @@ function clientWith(app: Hono<AppEnv>, credential: Record<string, string>) {
     put: call("PUT"),
     patch: call("PATCH"),
     delete: call("DELETE"),
-    /** POSTs `bytes` as the raw body, as a file upload is sent. */
-    upload: (apiPath: string, bytes: Uint8Array) =>
+    /**
+     * POSTs `bytes` as the raw body, as a file upload is sent. A stream body states its
+     * `length` as a browser's upload does (`content-length`), so it reaches the route unbuffered.
+     */
+    upload: (apiPath: string, bytes: Uint8Array | ReadableStream<Uint8Array>, length?: number) =>
       app.request(apiPath, {
         method: "POST",
-        headers: { ...credential, "content-type": "application/octet-stream" },
+        headers: {
+          ...credential,
+          "content-type": "application/octet-stream",
+          ...(length !== undefined ? { "content-length": String(length) } : {}),
+        },
         body: bytes,
-      }),
+        ...(bytes instanceof ReadableStream ? { duplex: "half" } : {}),
+      } as RequestInit),
   };
 }
 
@@ -802,4 +822,15 @@ export async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<vo
     if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
     await new Promise((r) => setTimeout(r, 5));
   }
+}
+
+/**
+ * A served page as its own file says it: without the audio script the server writes into every
+ * page it serves (`@prismshadow/penguin-library-http/page-audio`). Throws when the page came
+ * without it.
+ */
+export function pageAsWritten(served: string): string {
+  const audio = /<script data-penguin-audio>[\s\S]*?<\/script>/.exec(served);
+  if (audio === null) throw new Error("the page came without the audio script");
+  return served.slice(0, audio.index) + served.slice(audio.index + audio[0].length);
 }

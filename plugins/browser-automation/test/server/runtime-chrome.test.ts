@@ -13,8 +13,11 @@
  *   when it comes back, it is not available again until the list is replaced by what Chrome
  *   reports — never offered with the list it had before.
  * - Raw CDP that reaches the user's cookies, stores, the browser, other targets, the disk or the
- *   downloads is refused (403 `cdp_refused`) and never sent to Chrome, and so is a navigation
- *   to anything but a web page (400); a page-level method goes through.
+ *   downloads is refused (403 `cdp_refused`) and never sent to Chrome — a drag that drops files
+ *   on the page among them — and so is a navigation to anything but a web page (400); a
+ *   page-level method, and a drag without files, goes through.
+ * - No network or audit event from the user's Chrome reaches the server's listeners, even one
+ *   the extension relays: their headers carry the user's cookies.
  * - What the extension refuses with reaches the agent as the route's own answer: a tab gone 404,
  *   taken back 409, the extension paused 503, a refused command 403, a bad address 400, and
  *   Chrome's own CDP error 422.
@@ -46,7 +49,8 @@ import { evaluated, expressionOf } from "./fake-shell.js";
 import type { CdpHandler } from "./fake-shell.js";
 
 const FAST = {
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   openClaimMs: 300,
@@ -279,7 +283,9 @@ describe("raw CDP on the user's Chrome", () => {
     "Network.getCookies",
     "Network.setCookie",
     "Network.clearBrowserCookies",
+    "Network.clearBrowserCache",
     "Network.setRequestInterception",
+    "Network.loadNetworkResource",
     "Storage.getCookies",
     "Fetch.enable",
     "Browser.close",
@@ -296,6 +302,46 @@ describe("raw CDP on the user's Chrome", () => {
     expect(res.status).toBe(403);
     expect((await errorOf(res)).error.code).toBe("cdp_refused");
     expect(chrome.commands.some((c) => c.op === "cdp" && c.method === method)).toBe(false);
+  });
+
+  it("refuses a drag that drops files from the user's disk, and passes one without", async () => {
+    const h = mount();
+    const chrome = await h.connect();
+    const { tab } = await json<{ tab: BuiltinBrowserTab }>(await h.call("POST", "/tabs", {}));
+    const drop = (data: Record<string, unknown>) =>
+      h.call("POST", `/tabs/${tab.id}/cdp`, {
+        method: "Input.dispatchDragEvent",
+        params: { type: "drop", x: 1, y: 1, data: { items: [], dragOperationsMask: 1, ...data } },
+      });
+    const drags = () =>
+      chrome.commands.filter((c) => c.op === "cdp" && c.method === "Input.dispatchDragEvent");
+    const refused = await drop({ files: ["/etc/passwd"] });
+    expect(refused.status).toBe(403);
+    expect((await errorOf(refused)).error.code).toBe("cdp_refused");
+    expect(drags()).toEqual([]);
+
+    expect((await drop({})).status).toBe(200);
+    expect(drags()).toHaveLength(1);
+  });
+
+  it("hears no network or audit event from the user's Chrome, even one the extension relays", async () => {
+    const h = mount();
+    const chrome = await h.connect();
+    const { tab } = await json<{ tab: BuiltinBrowserTab }>(await h.call("POST", "/tabs", {}));
+    const heard: string[] = [];
+    h.browser.relayRuntime({ userId: "alice", isAdmin: false }).link.onEvent((event) => {
+      if (event.kind === "cdp-event") heard.push(event.method);
+    });
+    for (const [method, params] of [
+      ["Network.requestWillBeSentExtraInfo", { headers: { Cookie: "sid=secret" } }],
+      ["Network.responseReceivedExtraInfo", { headers: { "Set-Cookie": "sid=secret" } }],
+      ["Audits.issueAdded", { issue: { code: "CookieIssue" } }],
+      ["Page.javascriptDialogOpening", { message: "Sure?", type: "confirm" }],
+    ] as const) {
+      chrome.event({ kind: "cdp-event", tabId: tab.id, method, params });
+    }
+    await until(() => heard.length > 0, "the page event");
+    expect(heard).toEqual(["Page.javascriptDialogOpening"]);
   });
 
   it("refuses a navigation to anything but a web page or about:blank", async () => {

@@ -145,40 +145,33 @@ export async function packHmrState(
   const entries = referenced?.entries ?? [];
   const unpackedPrefix =
     referenced?.assetsDir !== undefined ? `${referenced.assetsDir}/.unpacked` : null;
-  const chunks: Buffer[] = [];
   // Emit the exact harness.json bytes read above (never re-open the live file) and omit only
   // the top-level runtime `.unpacked/` cache directly under assets.dir.
-  const stream = new tar.Pack({
-    gzip: true,
-    cwd: hmrDir,
-    portable: true,
-    filter: (entryPath) => {
-      if (entryPath.endsWith(".tmp")) return false;
-      if (unpackedPrefix !== null) {
-        const normalized = entryPath.replaceAll("\\", "/").replace(/^\.\//, "");
-        if (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`)) {
-          return false;
+  const archive = tar.create(
+    {
+      gzip: true,
+      cwd: hmrDir,
+      portable: true,
+      filter: (entryPath) => {
+        if (entryPath.endsWith(".tmp")) return false;
+        if (unpackedPrefix !== null) {
+          const normalized = entryPath.replaceAll("\\", "/").replace(/^\.\//, "");
+          if (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`)) {
+            return false;
+          }
         }
-      }
-      return true;
+        return true;
+      },
     },
-  });
-  for (const item of entries.length > 0 ? entries : ["store"]) stream.add(item);
-  const harnessBuf = Buffer.from(harnessText, "utf8");
-  const harnessEntry = new tar.ReadEntry(
-    new tar.Header({
-      path: stageName,
-      type: "File",
-      size: harnessBuf.byteLength,
-      mode: 0o644,
-      mtime: new Date(),
-    }),
+    [
+      ...(entries.length > 0 ? entries : ["store"]),
+      new tar.WriteEntry(
+        { path: stageName, type: "File", mode: 0o644, mtime: new Date() },
+        Buffer.from(harnessText, "utf8"),
+      ),
+    ],
   );
-  harnessEntry.end(harnessBuf);
-  stream.add(harnessEntry);
-  stream.end();
-  for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
-  return Buffer.concat(chunks);
+  return Buffer.from(await new Response(archive).arrayBuffer());
 }
 
 /** The uplink a transfer's deadline is sized for: a slow home line, 256 kbit/s. */
@@ -190,8 +183,43 @@ const SLOW_UPLINK_BYTES_PER_SECOND = 32 * 1024;
  * wire (4/3), which is how the session carries stdin (transport/ssh-session.ts).
  */
 export function transferTimeoutMs(payload: Buffer): number {
-  const seconds = (payload.byteLength * 4) / 3 / SLOW_UPLINK_BYTES_PER_SECOND;
-  return Math.max(10 * 60_000, Math.ceil(seconds * 1000));
+  return Math.max(10 * 60_000, transferBudgetMs(payload.byteLength));
+}
+
+/** How long `bytes` take to cross the session over a slow uplink, base64 on the wire (4/3). */
+export function transferBudgetMs(bytes: number): number {
+  return Math.ceil(((bytes * 4) / 3 / SLOW_UPLINK_BYTES_PER_SECOND) * 1000);
+}
+
+/**
+ * How many bytes the hmr state an install replicates (packHmrState) holds before compression:
+ * the files its harness.json references, which bounds what crosses the link from above. Zero
+ * when there is no state to read — nothing pushed, or a manifest the pack would refuse anyway.
+ * Read off the event loop: a store can be thousands of files.
+ */
+export async function hmrStateBytes(hmrDir: string): Promise<number> {
+  let referenced: { entries: string[]; assetsDir?: string } | null;
+  try {
+    const harnessText = await fs.promises.readFile(path.join(hmrDir, "harness.json"), "utf8");
+    referenced = referencedStoreEntries(hmrDir, harnessText);
+  } catch {
+    return 0;
+  }
+  if (referenced === null) return 0;
+  const skipped = referenced.assetsDir === undefined ? null : `${referenced.assetsDir}/.unpacked`;
+  const sizeOf = async (rel: string): Promise<number> => {
+    if (rel === skipped || rel.endsWith(".tmp")) return 0;
+    const stat = await fs.promises.lstat(path.join(hmrDir, rel)).catch(() => null);
+    if (stat === null) return 0;
+    if (!stat.isDirectory()) return stat.isFile() ? stat.size : 0;
+    const names = await fs.promises.readdir(path.join(hmrDir, rel));
+    let total = 0;
+    for (const name of names) total += await sizeOf(`${rel}/${name}`);
+    return total;
+  };
+  let total = 0;
+  for (const entry of referenced.entries) total += await sizeOf(entry);
+  return total;
 }
 
 /**
@@ -230,10 +258,13 @@ export function installerFailure(output: string): string {
     return said === "" ? "the installer stopped without a message." : said;
   }
   const errors = lines.filter(isError);
-  // The installer's own "… checksum OK." lines come just before the program runs; a line
-  // that says something went well is not the error it points at.
+  // The installer's own "… checksum OK." and "Installing ..." lines come just before the
+  // program runs; a line that says something went well, or names the step it is starting, is
+  // not the error it points at.
   const above = errors.some((line) => /\bthe error above\b/i.test(line))
-    ? lines.slice(Math.max(0, first - ABOVE_LINES), first).filter((line) => !/\bOK\.?$/.test(line))
+    ? lines
+        .slice(Math.max(0, first - ABOVE_LINES), first)
+        .filter((line) => !/\bOK\.?$/.test(line) && !/ \.\.\.$/.test(line))
     : [];
   return [...above, ...errors].join("\n");
 }

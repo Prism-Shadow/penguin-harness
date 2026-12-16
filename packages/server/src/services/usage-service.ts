@@ -8,6 +8,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "../hmr/capabilities.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
 import type {
   ErrorLog,
   UsageQueries,
@@ -36,6 +37,7 @@ export class UsageServiceProvider {
   @Use() private readonly errors!: ErrorLog;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly clock!: Clock;
+  @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   @Provide() usageQueries!: UsageQueries;
   @Provide() service!: UsageService;
 
@@ -46,6 +48,7 @@ export class UsageServiceProvider {
       errors: this.errors,
       projectConfig: this.projectConfig,
       clock: this.clock,
+      offPeakSchedules: this.offPeakSchedules,
     });
     this.usageQueries = this.service;
   }

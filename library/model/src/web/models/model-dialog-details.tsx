@@ -3,7 +3,8 @@
  * rules for what it holds — kept apart from the page so they are checked without a DOM.
  *
  * Both dialogs fold the fields a model rarely changes after it is set up: the context window and
- * the max output length, the three prices, vision with its Detect, and fast mode. The add dialog
+ * the max output length, the three prices, vision with its Detect, fast mode, and the thinking
+ * levels the pickers list. The add dialog
  * shows by default only what names the model — its id, display name and group — and also folds
  * the connection overrides (API key, base URL with its protocol and Detect) and the connectivity
  * test: a new model follows its group's connection, so those are overrides. The settings dialog
@@ -31,7 +32,9 @@ export type ModelDialogSlot =
   | "limits"
   | "pricing"
   /** Vision with its Detect, and fast mode. */
-  | "capabilities";
+  | "capabilities"
+  /** The thinking levels the pickers list (the row's override). */
+  | "thinking";
 
 /** The blocks in the order the dialog shows them, wherever each is placed. */
 export const MODEL_DIALOG_SLOTS: readonly ModelDialogSlot[] = [
@@ -41,6 +44,7 @@ export const MODEL_DIALOG_SLOTS: readonly ModelDialogSlot[] = [
   "limits",
   "pricing",
   "capabilities",
+  "thinking",
 ];
 
 /** A field the dialog validates, in the order the dialog shows them. */
@@ -72,8 +76,8 @@ const FIELD_SLOT: Readonly<Record<ModelDialogField, ModelDialogSlot | null>> = {
 export function foldedSlots(isNew: boolean): ReadonlySet<ModelDialogSlot> {
   return new Set<ModelDialogSlot>(
     isNew
-      ? ["actions", "apiKey", "baseUrl", "limits", "pricing", "capabilities"]
-      : ["limits", "pricing", "capabilities"],
+      ? ["actions", "apiKey", "baseUrl", "limits", "pricing", "capabilities", "thinking"]
+      : ["limits", "pricing", "capabilities", "thinking"],
   );
 }
 

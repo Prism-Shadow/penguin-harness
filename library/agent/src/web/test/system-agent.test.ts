@@ -296,12 +296,12 @@ describe("the plugin market's install guide", () => {
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
     await waitFor(() => hasButton(`${en.plugins.installModel.installAgent} charts`));
     await click(button(`${en.plugins.installModel.installAgent} charts`));
-    // The install guide's location step lists the Agents it can go to.
-    await click(topDialog().querySelector<HTMLElement>("[data-guide-next]")!);
+    // The install guide's location lists the Agents it can go to (then a new one).
+    await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
     const rows = () =>
-      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(
-        (input) => input.getAttribute("aria-label") ?? "",
-      );
+      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+        .map((input) => input.getAttribute("aria-label") ?? "")
+        .filter((name) => name !== en.plugins.blankAgent);
     const onMachine = (name: string) => name.endsWith(en.chat.machineTag("gpu-box"));
     await waitFor(() => rows().some(onMachine));
     expect(rows()).toHaveLength(2);

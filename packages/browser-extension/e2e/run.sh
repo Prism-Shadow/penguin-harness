@@ -8,10 +8,14 @@
 # The real run starts this checkout's server (packages/server/dist, serving packages/web/dist)
 # on a throwaway data root and drives the extension with this checkout's CLI
 # (packages/cli/dist); it builds any of the three that is missing (SKIP_BUILD=1 never builds).
-# The stub run needs neither.
+# Every /api/builtin-browser route belongs to the preinstalled browser-automation plugin, whose
+# server module loads from the builtin prefix beside the server's entry, as an installed
+# server's does; the run stages that prefix (scripts/stage-dev-plugins.mjs) and, when a plugin
+# it stages is not built, builds the plugins first. The stub run needs none of this.
 #
-# Needs xvfb-run, xwd (for the pictures) and Playwright's Chromium (pnpm exec playwright install
-# chromium). Node >= 24: the stub server imports src/wire.ts through type stripping.
+# Needs xvfb-run, xwd (for the pictures), xdotool (the stub run accepts Chrome's permission
+# prompt with it) and Playwright's Chromium (pnpm exec playwright install chromium). Node >= 24:
+# the stub server imports src/wire.ts through type stripping.
 set -euo pipefail
 
 MODE=real
@@ -30,6 +34,16 @@ if [ "$MODE" = "real" ] && [ "${SKIP_BUILD:-0}" != "1" ]; then
   [ -f "$ROOT/packages/cli/dist/penguin.js" ] || (cd "$ROOT" && pnpm --filter @prismshadow/penguin-cli build)
   [ -f "$ROOT/packages/web/dist/index.html" ] ||
     (cd "$ROOT" && pnpm --filter @prismshadow/penguin-ui --filter @prismshadow/penguin-web build)
+fi
+
+if [ "$MODE" = "real" ]; then
+  # The throwaway root's Projects list the preinstalled plugins when they are created; their
+  # server modules come from this prefix. Staging refuses a plugin that is not built.
+  if ! node "$ROOT/scripts/stage-dev-plugins.mjs"; then
+    [ "${SKIP_BUILD:-0}" != "1" ] || exit 1
+    (cd "$ROOT" && pnpm --filter "@penguinharness/*" --filter "!@penguinharness/sandbox-*" build)
+    node "$ROOT/scripts/stage-dev-plugins.mjs"
+  fi
 fi
 
 node scripts/build.mjs

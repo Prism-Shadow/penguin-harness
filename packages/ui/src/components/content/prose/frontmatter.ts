@@ -5,5 +5,8 @@
 
 /** The body without its frontmatter block: callers render the metadata fields themselves, so rendering the raw YAML too would only repeat them. */
 export function bodyWithoutFrontmatter(content: string): string {
-  return content.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+  return content.replace(
+    /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n((?:[^\n]*\n)*?)---[ \t]*(?:\r?\n|$)/,
+    "",
+  );
 }

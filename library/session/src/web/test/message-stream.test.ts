@@ -33,6 +33,9 @@
  *   line takes the row; its own words are history-loading's).
  * - Given a Retry pressed while no load can start (the stream is rebuilding after a reconnect, so
  *   the failure stays as it was), Retry must not stay disabled: the next press asks again.
+ * - Given the page holds as much history as it loads by itself (`held`), the top offers Load
+ *   earlier, a press asks for the previous window, and scrolling to the top asks for nothing;
+ *   while not held, scrolling to the top asks by itself and no Load earlier shows.
  *
  * What a prompt carried is drawn as one message, the way the composer showed it:
  * - Given a prompt's text and the image items right behind it, the images sit above the text in
@@ -49,7 +52,7 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement, type ComponentProps, type MouseEvent } from "react";
+import { act, createElement, type ComponentProps, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -505,6 +508,42 @@ describe("MessageStream older history", () => {
     expect(onLoad).toHaveBeenCalledTimes(2);
     await unmountAll();
   });
+
+  const scrolledToTop = async (held: boolean) => {
+    const onLoad = vi.fn();
+    await mount(
+      createElement(RouterStream, {
+        items: [reply],
+        version: 1,
+        ctx,
+        onAddExcerpt: () => {},
+        findRegion: "main",
+        older: { hasMore: true, loading: false, error: null, prependedCount: 1, onLoad, held },
+      }),
+    );
+    const region = document.querySelector<HTMLElement>('[data-find-region="main"]')!;
+    region.scrollTop = 0;
+    await act(async () => {
+      region.dispatchEvent(new Event("scroll"));
+    });
+    return onLoad;
+  };
+
+  it("held: the top offers Load earlier, its press asks for the previous window, and scrolling up asks nothing", async () => {
+    expect(pressNames(top({ held: true }))).toEqual([S.chat.loadEarlier]);
+    const onLoad = await scrolledToTop(true);
+    expect(onLoad).not.toHaveBeenCalled();
+    await click(button(S.chat.loadEarlier));
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    await unmountAll();
+  });
+
+  it("not held: scrolling to the top asks by itself, and there is no Load earlier", async () => {
+    expect(pressNames(top({ held: false }))).toEqual([]);
+    const onLoad = await scrolledToTop(false);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    await unmountAll();
+  });
 });
 
 describe("MessageStream prompts with attachments", () => {
@@ -544,6 +583,13 @@ describe("MessageStream prompts with attachments", () => {
     expect(anchorCount(html)).toBe(1);
     expect(imageCount(html)).toBe(2);
     expect(html.indexOf("BBBB")).toBeLessThan(html.indexOf("Why is this red?"));
+  });
+
+  it("a prompt's Markdown is shown as typed, not rendered", () => {
+    const text = "# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt";
+    const html = stream([{ kind: "user_text", id: 1, text }]);
+    expect(html).toContain("# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt");
+    expect(html).not.toMatch(/<(h1|strong|code|em|li)\b/);
   });
 
   it("a prompt with only images is one message", () => {

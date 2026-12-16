@@ -46,8 +46,8 @@ const MARKS: readonly { key: string; mark: ReactElement }[] = [
 
 /**
  * The App Center's home screen as the registry draws it: the system apps, the browser and the
- * terminal among them, and the workbenches our plugins ship — most on a light neutral tile, the
- * machine room on graphite, three on a saturated tile.
+ * terminal among them, and the workbenches our plugins ship — about half on a saturated tile with
+ * a white object, half on the white tile with a vivid one.
  */
 const APP_GRID = [
   "models",

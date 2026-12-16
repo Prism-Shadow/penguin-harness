@@ -8,7 +8,7 @@
  * its top level.
  *
  * What stops the migration stops the start: the error's message is the sentence a person reads
- * (the desktop app's start dialog, a machine's start failure).
+ * (the desktop app's start window, a machine's start failure).
  *
  * Compatibility owner: core's `state/layout-migration/` owner, removed with the migration at 1.0.
  */
@@ -16,6 +16,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  ensureWorktreeMemoryMerged,
   migrateDataRootLayout,
   relocateProjectWorkspacePaths,
   windowsDataMoves,
@@ -64,4 +65,7 @@ export async function migrateDataRoot(
     }
   }
   await migrateDataRootLayout(root, { store: webDbPathStore(db), log });
+  // Old per-worktree Workspace Memory joins its main checkout's, after the folders are in place
+  // (core's state/worktree-memory-merge.ts, until 1.0). Never stops the start.
+  await ensureWorktreeMemoryMerged(root, log);
 }
