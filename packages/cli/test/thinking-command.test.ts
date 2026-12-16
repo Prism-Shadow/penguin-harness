@@ -7,7 +7,9 @@ import {
 import type { ThinkingConfigSource } from "../src/thinking-command.js";
 
 describe("parseThinkingLevel", () => {
-  it("accepts every selectable tier (trimmed, case-insensitive)", () => {
+  it("accepts every level, none included (trimmed, case-insensitive)", () => {
+    // A model that can turn thinking off lists "none"; one that cannot applies it as its lowest.
+    expect(parseThinkingLevel("None")).toBe("none");
     expect(parseThinkingLevel("low")).toBe("low");
     expect(parseThinkingLevel("medium")).toBe("medium");
     expect(parseThinkingLevel("  HIGH ")).toBe("high");
@@ -17,8 +19,7 @@ describe("parseThinkingLevel", () => {
     expect(parseThinkingLevel("MAX")).toBe("max");
   });
 
-  it('rejects "none" (a valid stored value but never selectable, mirroring the web picker) and garbage', () => {
-    expect(parseThinkingLevel("none")).toBeNull();
+  it("rejects anything that is not a level", () => {
     expect(parseThinkingLevel("")).toBeNull();
     expect(parseThinkingLevel("x-high")).toBeNull();
   });
@@ -36,7 +37,6 @@ describe("parseThinkingCommand", () => {
   });
 
   it("reports the offending value for anything else", () => {
-    expect(parseThinkingCommand("/thinking none")).toEqual({ ok: false, value: "none" });
     expect(parseThinkingCommand("/thinking turbo")).toEqual({ ok: false, value: "turbo" });
     // Trailing extra tokens are part of the offending value, not silently dropped.
     expect(parseThinkingCommand("/thinking high now")).toEqual({ ok: false, value: "high now" });
@@ -56,9 +56,9 @@ describe("configuredThinkingLevel (display mirror of core's resolution chain)", 
     expect(configuredThinkingLevel(source("high", "low"))).toBe("high");
   });
 
-  it("falls back to the Project default, then the built-in medium", () => {
+  it("falls back to the Project default; with neither there is no built-in level (the model's own is core's)", () => {
     expect(configuredThinkingLevel(source(undefined, "xhigh"))).toBe("xhigh");
-    expect(configuredThinkingLevel(source(undefined, undefined))).toBe("medium");
+    expect(configuredThinkingLevel(source(undefined, undefined))).toBeUndefined();
   });
 
   it('a stored legacy "none" still displays as-is (never rewritten)', () => {

@@ -168,10 +168,10 @@ export interface ChatDefaultsDto {
   approvalMode?: ApprovalMode;
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
-   * (resolution chain: Agent explicit > this project default > built-in "medium"). Never
-   * "none" — only the selectable tiers.
+   * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
+   * six levels, "none" included: the picker offers the default model's levels.
    */
-  thinkingLevel?: Exclude<ThinkingLevelName, "none">;
+  thinkingLevel?: ThinkingLevelName;
   /**
    * Read-only, GET only: the sandbox policy a new Session starts with — the server's Sandbox
    * settings. Not part of the Project's block; PUT ignores it.

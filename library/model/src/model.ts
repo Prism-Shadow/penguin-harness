@@ -4,18 +4,20 @@
  * the pricing/balance types. Declared apart from what implements them — the server's
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { UsageRates } from "@prismshadow/penguin-core/usage-cost";
 import type { OffPeakDiscount } from "./model-catalog/catalog.js";
 
 // ---------------------------------------------------------------------------
 // Pricing (per-model list price and its promotion fractions)
 // ---------------------------------------------------------------------------
 
-export interface PricingRates {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * A row's prices as the cost formula reads them: text prices in USD per million Tokens, the
+ * optional per-modality overrides and the per-call tool price (core's `UsageRates`).
+ */
+export type PricingRates = UsageRates;
 
 /** Peak/off-peak pricing. */
 export interface TieredRates {
@@ -29,20 +31,21 @@ export interface TieredRates {
   schedule?: OffPeakDiscount;
 }
 
-/** From packages/server (services/platform-auth-types.ts): the pricing unit row. */
-export interface PlatformCatalogPricing {
+/**
+ * From packages/server (services/platform-auth-types.ts): a platform model's whole price table —
+ * the three text prices and, where the platform states them, its `image` / `video` / `audio`
+ * prices and the per-call `tool` price, the same shape as a row's ModelPricingDto. A Project
+ * stores it as it comes (pricingTableOf).
+ */
+export interface PlatformCatalogPricing extends UsageRates {
   unit: "usd_per_mtok";
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
 }
 
-/** One model's stored price (from .project_config.toml's `[models.<id>]`). */
-export interface ModelPricingDto {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * One model's stored price (from .project_config.toml's `[models.pricing]`): the three text
+ * prices, and its `image` / `video` / `audio` / `tool` tables where the row has them.
+ */
+export type ModelPricingDto = UsageRates;
 
 // ---------------------------------------------------------------------------
 // The platform catalog (platform-auth-types.ts's normalized shapes)
@@ -138,6 +141,17 @@ export interface ModelInfo {
    * unset = off. Models without a fast tier reject requests carrying it.
    */
   fastMode?: boolean;
+  /**
+   * The row's own `thinking_levels` override as stored: the levels its pickers offer, a subset of
+   * `thinking.derived`. Absent = no override (the pickers offer the derived levels).
+   */
+  thinkingLevels?: ThinkingLevelName[];
+  /**
+   * What the row's thinking-level pickers offer, from MMSP for the row's effective client and
+   * endpoint. Absent from a server that predates per-model levels, and where MMSP routes nothing:
+   * the pickers then offer the generic ladder.
+   */
+  thinking?: ModelThinkingDto;
   pricing?: ModelPricingDto;
   /** Running promotion for this row — a fraction in (0, 1) off `pricing`, which is the list price — read from web.db. Absent when the row has none. */
   discount?: number;
@@ -169,6 +183,22 @@ export interface ModelInfo {
   /** The connection the row is actually used with, and where each value comes from. */
   effective: ModelEffectiveConnection;
   isDefault: boolean;
+}
+
+/** A row's thinking levels, as the pickers use them. */
+export interface ModelThinkingDto {
+  /** MMSP's levels for the row: distinct effective levels low to high. Empty = no thinking parameter is sent. On a `withheld` row, the levels its client could send — what the model editor offers to opt in with. */
+  derived: ThinkingLevelName[];
+  /** The levels the pickers list: the override kept to `derived`, else `derived`; empty on a `withheld` row. Fewer than two (and no `optIn`) = no picker. */
+  levels: ThinkingLevelName[];
+  /** For each generic level, the listed level a request at it applies as (a stored level outside `levels` displays as this). */
+  appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
+  /** The model's own default level, one of `levels`; absent where MMSP names none or the override leaves it out. */
+  defaultLevel?: ThinkingLevelName;
+  /** The row's client sends a level only once opted in (Chat Completions): by MMSP's registry row for its endpoint ("registry"), or by the row's own `thinking_levels` override ("override" — the model editor's chips then start unticked, none ticked = not sent). */
+  optIn?: "registry" | "override";
+  /** An `optIn` row not opted in: no level is sent, whatever is stored; the pickers hide. */
+  withheld?: true;
 }
 
 /** Read-only credential display: masked key and creation time; plaintext is never sent. */
@@ -253,6 +283,11 @@ export interface ModelUpdateEntry {
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
   fastMode?: boolean;
+  /**
+   * The pickers' thinking levels for this row: kept to the levels derived for the row's
+   * connection, at least two; omitted, or every derived level, clears the override.
+   */
+  thinkingLevels?: ThinkingLevelName[];
   pricing?: ModelPricingDto;
   /**
    * Promotion to store for this row, a fraction in (0, 1) off `pricing`; `null` clears it. Omitted

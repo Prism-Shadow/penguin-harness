@@ -147,7 +147,7 @@ TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推�
 
 点击模型卡片，打开**模型配置**。修改字段，点击**确认**，再确认保存。在同一个弹窗里，你还可以**测试连通性**、**设为默认模型**（对话模型）或**使用模型**（其他模型），以及**删除模型**。
 
-API key、base URL 与协议始终可见；上下文窗口、**最大输出长度**、价格、**支持视觉**和**快速模式**收在**详细配置**里，每次打开弹窗都默认折叠。模型交给分组的 API key 或 base URL，占位文字为「留空继承分组设置」，不附带分组的具体值。API key 无从兜底时，即模型自己没有 key、分组密钥借不到、服务端也没有设置对应的环境变量，占位文字为「请填写 API key」；客户端不带 key 也能调用的模型（vLLM、自建的 MMSP 服务器）则为「留空则不使用 API key」。
+API key、base URL 与协议始终可见；上下文窗口、**最大输出长度**、价格、**支持视觉**、**快速模式**和**思考等级**收在**详细配置**里，每次打开弹窗都默认折叠。模型交给分组的 API key 或 base URL，占位文字为「留空继承分组设置」，不附带分组的具体值。API key 无从兜底时，即模型自己没有 key、分组密钥借不到、服务端也没有设置对应的环境变量，占位文字为「请填写 API key」；客户端不带 key 也能调用的模型（vLLM、自建的 MMSP 服务器）则为「留空则不使用 API key」。
 
 修改**模型 ID** 或**分组**会重命名这条记录；凭证以及默认模型、视觉代理的角色都会跟着迁移。**删除模型**会删除模型的配置和 API key。
 
@@ -384,16 +384,28 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 
 思考等级决定模型在回答前思考多少。共有六级：`none | low | medium | high | xhigh | max`。每个 Agent 都有默认等级，即 `system_config.yaml` 里的 `model.thinking_level`（参见 [Agent 配置](/configuration#agent-配置)）。新建 Agent 的默认等级是 `medium`。
 
-等级选择器只提供 `low` 及以上。很多模型无法关闭思考，但已保存的 `none` 依然有效，也依然会显示。每个等级都标注它实际发送的值，标签上写的就是请求里发的内容。
+每个选择器只列出所用模型真正区分得开的等级。这些等级由 MMSP 按模型所走客户端实际发送的内容推导：向上游发送相同内容的几档只列一档，只有 `none` 真正关闭思考时才列出它，因此它总是显示为**关闭**。在不能关闭思考的模型上，已存的 `none` 显示为该模型实际运行的最低一档。自定义模型同样按模型 id 和协议推导。只能关闭或开启思考的模型显示为**关闭** / **开启**；等级不足两档的模型不显示选择器。Penguin Go 的模型列出它所转接的模型的等级。Agent 设置页不绑定模型，仍提供 `low` 到 `max`。
+
+已保存的等级不在该模型的列表中时，显示为它在该模型上实际生效的那一档，例如 DeepSeek V4 上的 `medium` 显示为 `high`。请求仍发送已保存的等级，已保存的值也不会被改写。
+
+每个等级都标注它实际发送的值，标签上写的就是请求里发的内容。
 
 - `max` 是最深的档位。各客户端会把它映射到供应商支持的最深推理档位，没有这个档位时静默回退，所以选它不会失败。在 Gemini 和 MiniMax M3 上，它的档位和 `xhigh` 相同。
 - 对 MiniMax M3，`none` 直接映射为 `reasoning.effort = "none"`。
-- GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra 与 GPT-6.2 Sol 不接受 `none` 档位：`none` 映射为 `low`，`low` 到 `max` 保持原值。
+- GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol 与 GPT-6.3 Astra 不接受 `none` 档位：`none` 映射为 `low`，`low` 到 `max` 保持原值。
 - MiniMax M3.1 Flash 和 M4 始终推理：`none` 映射为 `low`，`low` 到 `max` 保持原值。
 - GLM-5.3 和 GLM-5.4 始终推理，只接受 `low`、`high` 和 `max`：`none` 映射为 `low`，`medium` 映射为 `high`，`xhigh` 映射为 `max`。
 - 在 Google 官方客户端上，Gemini 4 Argon 的 `none` 映射为 `low`，`xhigh` 和 `max` 映射为 `high`。`low`、`medium` 和 `high` 保持原值；省略档位时保留 Google 默认的 `medium`。
 - 在 Google 官方客户端上，Gemini 4 Neon 的 `none` 映射为 `low`，`max` 映射为 `xhigh`。`low`、`medium`、`high` 和 `xhigh` 保持原值。
 - DeepSeek V4 接受 `low`、`high` 和 `max`，`medium` 和 `xhigh` 会在它那边归并为 `high`。要 DeepSeek 最深的推理，请选 `max`。
+
+### 收窄模型的等级
+
+在模型的设置弹窗里，**详细配置**中的**思考等级**列出为已保存的模型推导出的等级。取消选中某些等级，它们就不再出现在该模型的任何选择器里；至少保留两档。全部选中时不保存任何内容。这项设置只收窄选择器，不改变请求，保存为模型条目上的 `thinking_levels`。**恢复默认**会清除它。修改模型 id、分组、协议或 base URL 后需先保存：等级随保存后的连接而定。
+
+### Chat Completions 模型
+
+许多 Chat Completions 接口不接受思考参数（`reasoning_effort`），因此走 Chat Completions 协议的模型只有开启后才发送它。预置的模型行以 MMSP 核验过其端点接受该参数为准。自行添加的模型初始不发送思考参数、也不显示选择器：在它的设置弹窗里，**思考等级**初始一档不勾，勾选至少两档即开启。开启之前，无论 Agent、对话还是 Project 默认值存了什么等级，该模型都不发送。
 
 ### 在新对话中
 
@@ -586,7 +598,7 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 - `gemini-nano-banana-2.1` (Google, Penguin Go) / `google/gemini-nano-banana-2.1` (OpenRouter)
 - `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-1`
 - `claude-opus-5` / `claude-opus-4-8` / `claude-sonnet-5`
-- `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
+- `gpt-6.3-astra` / `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
 - `glm-5.4` / `glm-5.3` / `glm-5.3-flash`
 - `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3`（高速版仅 Moonshot 提供）
 - `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`，以及 OpenRouter 上的 `qwen/qwen4-35b-a3b`
@@ -601,6 +613,8 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图像输入，输入与输出共享 1,048,576 Token 的上下文窗口。Google 和 Penguin Go 使用 `gemini-4-argon`，OpenRouter 使用 `google/gemini-4-argon`。MMSP 的同步流最多支持 65,536 个输出 Token，包含思考；Google 的更长后台生成不在此接口范围内。
 
 Google 分组以 `gemini-4-neon`、OpenRouter 分组以 `google/gemini-4-neon` 预置了 Gemini 4 Neon，支持图像输入，上下文窗口为 1,048,576 Token。两者记录的牌价均为每百万 Token 输入 3 美元、输出 15 美元、缓存命中 0.15 美元，没有促销。
+
+OpenAI 分组以 `gpt-6.3-astra`、OpenRouter 分组以 `openai/gpt-6.3-astra` 预置了 GPT-6.3 Astra，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价，与 GPT-6.2 Astra 相同：每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元。两个条目还为音频输入定价：每百万 Token 8 美元，缓存命中 0.40 美元。聊天输入框目前不会把音频发给模型：附加的音频与其他附件一样保存为文件，由 Agent 用工具打开。
 
 OpenAI 分组以 `gpt-6.2-astra` 与 `gpt-6.2-sol`、OpenRouter 分组以 `openai/gpt-6.2-astra` 与 `openai/gpt-6.2-sol` 预置了 GPT-6.2 Astra 与 GPT-6.2 Sol，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价：Astra 每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元；Sol 分别为 2、10、0.10 与 2.50 美元。输入超过 272K Token 时 OpenAI 按更高档位计费，目录不记录该档位。
 
@@ -623,6 +637,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
 ### 价格与促销
 
 - **三类价格。** 每个模型都记录 `cache_read`、`cache_write` 和 `output` 三项价格，单位是每百万 Token 多少美元。成本中心按这些价格结算用量。
+- **按模态定价。** 这三项是文本的价格。条目还可以按档给图像、视频、音频 Token 定价，并按次给计费的工具调用（联网搜索、抓取）定价，例如图像模型的输出、语音模型的音频。没有单独定价的模态按文本价计费；没有定价的工具调用不计费。卡片显示文本价；某项文本价为 0 而某个模态有价格时，改为显示该模态的价格并加短标签（「图」「视」「音」，或「/次」），悬停列出全部模态价格。模型弹窗在**按模态定价**下编辑它们，条目已有这类价格时自动展开。折扣对其中每一项按同样比例扣减。
 - **没有价格的条目。** 价格字段可以整体缺席，含义是「没人查过这家的价格」，而不是免费：这类条目在**模型库**页面不显示价格徽标，成本中心把它的用量报为未计价。目录里目前只有 ModelScope 的预置条目是这样——魔搭的 api-inference 是计费的，但它的模型页面是客户端渲染的，读不到费率。写成三个 0 反而更糟：那会被当作免费档，给一个计费网关打上「Free」徽标。
 - **仅记录基础档。** 供应商的价格随输入规模上调时，目录只记录基础档。MiniMax M3 记录的是 MiniMax 标准按量付费档在 512K 输入 Token 及以下的价格；超过后每项费率翻倍，priority 档为 1.5 倍，所以长上下文和 priority 用量的成本估算会偏低。OpenAI（272K 以上）、Gemini 3.1 Pro（200K 以上）和 Claude Haiku 5.5（100K 以上，每项费率为 5 倍）遵循同样的约定。
 - **DeepSeek 空闲时段。** 直连 DeepSeek 的条目记录官方高峰价格，并声明 DeepSeek 的空闲时段规则：工作日北京时间 9:00–12:00 和 14:00–18:00 以外的时段，三项价格全部减半。**模型库**页面在这些时段显示 `省 50%` 标签，成本中心也按这个费率计费。

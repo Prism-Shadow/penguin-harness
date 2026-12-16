@@ -81,9 +81,14 @@ export function getChatModel(current = null) {
   return askChatModel("get", current);
 }
 
-/** This Agent's effective thinking level and the localized choices offered in chat. */
-export function getChatThinkingOptions() {
-  return askChatModel("thinking", null);
+/**
+ * This Agent's effective thinking level and the localized choices offered in chat. Given a model
+ * ({ provider, modelId }), the choices are that model's levels — none when it has fewer than two
+ * to choose between — and the level is the one it applies as there; without one, the generic
+ * ladder.
+ */
+export function getChatThinkingOptions(model = null) {
+  return askChatModel("thinking", model);
 }
 
 /** Opens this Project's native Models page. The provider configuration stays in the host. */

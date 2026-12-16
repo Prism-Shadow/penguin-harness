@@ -1,7 +1,7 @@
 /**
  * What a message carries besides its text — the images and files attached to it — drawn the same
- * way wherever they show: staged in the composer, in the message once it is sent, and inside a
- * steer's chip. Every word arrives as a prop.
+ * way wherever they show: staged in the composer, and in the message once it is sent (a steer
+ * included). Every word arrives as a prop.
  *
  * - `AttachmentList` is the row they sit in: one wrapping row with even gaps, in the caller's
  *   order (images, then files), kept to the start or the end of its box.
