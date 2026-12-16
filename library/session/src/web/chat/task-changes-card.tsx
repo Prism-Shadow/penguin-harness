@@ -6,7 +6,7 @@ import { ChangesCard, ICONS } from "@prismshadow/penguin-ui";
 import type { TaskChanges } from "@prismshadow/penguin-server/api";
 import { S, workspaceFilePath } from "@prismshadow/penguin-web/internal";
 
-/** The Task a reply at `atMs` belongs to. */
+/** The Task that was running at `atMs`. */
 export function taskAt(
   tasks: readonly TaskChanges[] | undefined,
   atMs: number | undefined,

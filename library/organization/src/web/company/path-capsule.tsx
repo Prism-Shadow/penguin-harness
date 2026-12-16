@@ -92,7 +92,7 @@ export function PathCapsule({ path: cited, label }: { path: string; label?: stri
         path={path}
         glyph={glyph}
         hint={copied ? S.common.copied : hint}
-        label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(cited)}
+        label={opens ? S.company.pathCapsule.open(cited) : S.company.pathCapsule.copy(cited)}
         onClick={() =>
           opens
             ? open({

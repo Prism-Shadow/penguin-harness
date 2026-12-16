@@ -124,6 +124,8 @@ function RenameLabel({ from, to }: { from: string; to: string }) {
 
 export interface FileDiffProps {
   path: string;
+  /** The whole path, shown on hover. */
+  fullPath?: string | undefined;
   /** What a renamed file was called. */
   previousPath?: string | undefined;
   /** What happened to the file, marked before its path. One that is all new or gone
@@ -145,6 +147,7 @@ export interface FileDiffProps {
 
 export function FileDiff({
   path,
+  fullPath,
   previousPath,
   kind,
   kindLabel,
@@ -180,6 +183,7 @@ export function FileDiff({
           <button
             type="button"
             aria-expanded={open}
+            data-tooltip={fullPath}
             onClick={onToggle}
             className="flex h-full min-w-0 flex-1 items-center gap-2 ps-3 text-left"
           >
@@ -191,7 +195,7 @@ export function FileDiff({
             {name}
           </button>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-2 ps-3">
+          <div data-tooltip={fullPath} className="flex min-w-0 flex-1 items-center gap-2 ps-3">
             <Chevron open={false} size={ICON_SIZE.chevronDense} className="invisible shrink-0" />
             {name}
           </div>

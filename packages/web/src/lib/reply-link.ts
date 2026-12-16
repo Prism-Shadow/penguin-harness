@@ -102,9 +102,6 @@ function stripQueryHash(href: string): string {
   return cut === -1 ? href : href.slice(0, cut);
 }
 
-/** The lines a file link names the way GitHub does: `#L42`, `#L42-L50`. */
-const LINE_ANCHOR = /#L(\d+)(?:-L?(\d+))?$/;
-
 /** The Workspace file an href names once decoded and stripped of its query and hash, or `none`. */
 function workspaceFile(href: string, workspace: string | null): ReplyLink {
   const decoded = decode(stripQueryHash(href));
@@ -112,9 +109,7 @@ function workspaceFile(href: string, workspace: string | null): ReplyLink {
   const named = splitFileLines(decoded);
   const path = toWorkspaceRelative(named.path, workspace);
   if (path === null) return NONE;
-  const anchor = LINE_ANCHOR.exec(href);
-  const lines =
-    anchor === null ? named.lines : splitFileLines(`:${anchor[1]}-${anchor[2] ?? anchor[1]}`).lines;
+  const lines = splitFileLines(href).lines ?? named.lines;
   return { kind: "file", path, ...(lines === undefined ? {} : { lines }) };
 }
 

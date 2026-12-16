@@ -434,12 +434,12 @@ describe("a cited file that opens", () => {
     expect(render(text)).toContain(`data-tooltip="${attr(text)}"`);
   });
 
-  it("opens with a line after its name too", () => {
-    const html = render(`\`${LAB}/workspace/run.py:42\``);
+  it.each([":42", "#L42"])("opens with a line after its name too: %s", (line) => {
+    const html = render(`\`${LAB}/workspace/run.py${line}\``);
     expect(html).toContain(
-      `aria-label="${attr(S.company.pathCapsule.open(`${LAB}/workspace/run.py`))}"`,
+      `aria-label="${attr(S.company.pathCapsule.open(`${LAB}/workspace/run.py${line}`))}"`,
     );
-    expect(html).toContain(">run.py:42</span></button>");
+    expect(html).toContain(`>run.py${line}</span></button>`);
   });
 });
 

@@ -7,7 +7,8 @@
  * - A shortened path opens the one edited file it ends.
  * - Inline code naming a file that is not there stays plain, and so does code inside a web link.
  * - Once a Task that edited files ends, a card under its reply lists them with their line counts;
- *   a row opens the Changes panel at that file, the header's action at the Task.
+ *   a row opens the Changes panel at that file, the header's action at the Task. One that was
+ *   stopped before it replied has the card too.
  * - A reply of a Task that edited nothing has no card.
  */
 import { createElement } from "react";
@@ -74,7 +75,7 @@ async function show(reply: string, endedAt = ENDED): Promise<HTMLElement> {
   };
   const items = [
     { kind: "assistant_text", id: 1, text: reply, streaming: false },
-    { kind: "task_stats", id: 2, stats: null, assistantText: reply, atMs: endedAt },
+    { kind: "task_stats", id: 2, stats: null, assistantText: reply, endedAtMs: endedAt },
   ] as ChatItem[];
   const stream = createElement(MessageStream, { items, version: 1, ctx, onAddExcerpt: () => {} });
   const routed = createElement(MemoryRouter, { initialEntries: ["/"] }, stream);
@@ -99,13 +100,20 @@ describe("a file a reply names", () => {
     ["inline code", "Saved as `take.mp3`.", "take.mp3", "take.mp3"],
     ["an absolute path", `Saved as \`${WS}/take.mp3\`.`, "take.mp3", "take.mp3"],
     ["a line of it", "See `src/mix/levels.ts:42`.", "src/mix/levels.ts", "levels.ts:42"],
+    [
+      "a line the way GitHub writes it",
+      "See `src/mix/levels.ts#L42`.",
+      "src/mix/levels.ts",
+      "levels.ts#L42",
+    ],
     ["a shortened path", "See `mix/levels.ts`.", "src/mix/levels.ts", "levels.ts"],
   ])("opens from %s", async (_how, reply, path, reads) => {
     const page = await show(reply);
-    await waitFor(() => opener(path) !== undefined);
-    expect(opener(path)!.textContent).toBe(reads);
-    await click(opener(path)!);
-    const lines = reads.endsWith(":42") ? { from: 42, to: 42 } : undefined;
+    const lines = /42$/.test(reads) ? { from: 42, to: 42 } : undefined;
+    const name = lines === undefined ? path : path + reads.slice(reads.search(/[:#]/));
+    await waitFor(() => opener(name) !== undefined);
+    expect(opener(name)!.textContent).toBe(reads);
+    await click(opener(name)!);
     expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(path, lines);
     expect(page.querySelector("audio")).toBeNull();
   });
@@ -114,7 +122,7 @@ describe("a file a reply names", () => {
     await show("`take.mp3` and [levels](src/mix/levels.ts#L3)");
     await waitFor(() => opener("take.mp3") !== undefined);
     expect(opener("take.mp3")!.dataset["tooltip"]).toBe(`${WS}/take.mp3`);
-    expect(opener("src/mix/levels.ts")!.dataset["tooltip"]).toBe(`${WS}/src/mix/levels.ts`);
+    expect(opener("src/mix/levels.ts:3")!.dataset["tooltip"]).toBe(`${WS}/src/mix/levels.ts`);
   });
 
   it("stays plain when it is not there, or is the words of a web link", async () => {
@@ -142,6 +150,11 @@ describe("the card of what a Task edited", () => {
     expect(onOpenChanges).toHaveBeenLastCalledWith(TASK.id, "src/mix/levels.ts");
     await click(button(S.changes.view));
     expect(onOpenChanges).toHaveBeenLastCalledWith(TASK.id);
+  });
+
+  it("is there for a Task that was stopped before it replied", async () => {
+    const page = await show("");
+    expect(page.textContent).toContain(S.changes.changed(2));
   });
 
   it("is not under the reply of another Task", async () => {

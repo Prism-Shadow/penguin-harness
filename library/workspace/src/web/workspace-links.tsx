@@ -52,11 +52,13 @@ export function WorkspaceLinksProvider({
     () => (href) => {
       const file = onOpenFile && resolveReplyLink(href, workspace, pageOrigin, isRoute);
       if (file?.kind === "file") {
+        const { from, to } = file.lines ?? {};
+        const place = from === undefined ? "" : to === from ? `:${from}` : `:${from}-${to}`;
         return {
           file: {
             path: file.path,
             hint: workspaceFilePath(workspace, file.path),
-            label: S.company.pathCapsule.open(file.path),
+            label: S.company.pathCapsule.open(file.path + place),
             open: () => onOpenFile!(file.path, file.lines),
           },
           onClick: (event) => {

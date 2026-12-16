@@ -12,6 +12,7 @@ When a turn edits files, a card under its reply now says how many, with the adde
 ## The card and the panel
 
 - The panel shows the latest turn, another turn, or the whole Session. Each file unfolds into its diff in place, as one column or side by side.
+- A turn that was stopped halfway has its card too, for the files it had already edited.
 - A line edited several times shows as its final change, and an edit that was undone is not listed. Edits by subagents count.
 - The changes are read from the records of `edit_file` and `write_file` in the Trace, so earlier Sessions have them too and the Workspace does not have to be a git repository. Files that a command changed are not listed.
 - In a git repository the panel also offers **Uncommitted changes**: what `git diff HEAD` shows, plus new files, so files that a command changed are there too.

@@ -118,15 +118,16 @@ export function isFilePathLike(text: string): boolean {
   return KNOWN_EXTENSIONS.has(ext);
 }
 
-/** A place in a file, after its name: `:42`, `:42:7`, `:42-50`. */
-const LINES = /:(\d+)(?::\d+|-(\d+))?$/;
+/** A place in a file, after its name: `:42`, `:42:7`, `:42-50`, or GitHub's `#L42`, `#L42-L50`. */
+const LINES = /(?::(\d+)(?::\d+|-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/;
 
 /** A file and the lines of it a mention names: `src/app.ts:42`. */
 export function splitFileLines(text: string): { path: string; lines?: LineRange } {
   const m = LINES.exec(text);
   if (m === null) return { path: text };
-  const from = Math.max(1, Number(m[1]));
-  return { path: text.slice(0, m.index), lines: { from, to: Math.max(from, Number(m[2] ?? 0)) } };
+  const from = Math.max(1, Number(m[1] ?? m[3]));
+  const to = Math.max(from, Number(m[2] ?? m[4] ?? 0));
+  return { path: text.slice(0, m.index), lines: { from, to } };
 }
 
 /** The whole path of a Workspace file, spelled with the Workspace's own separators. */

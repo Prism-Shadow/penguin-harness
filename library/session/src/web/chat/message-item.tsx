@@ -578,7 +578,7 @@ export function MessageItem({
     case "task_stats": {
       const changed =
         ctx.origin.length === 0 && ctx.onOpenChanges
-          ? taskAt(ctx.taskChanges, item.atMs)
+          ? taskAt(ctx.taskChanges, item.endedAtMs)
           : undefined;
       return (
         <>

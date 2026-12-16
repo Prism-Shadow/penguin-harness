@@ -85,15 +85,16 @@ function FileCode({ text, children }: { text: string; children: ReactElement }) 
   const { path, lines } = splitFileLines(text);
   const file = useWorkspaceFile(path);
   if (file === null) return children;
+  const place = text.slice(path.length);
   return (
     <FileCapsule
       path={file}
       hint={workspaceFilePath(workspace, file)}
-      label={S.company.pathCapsule.open(file)}
+      label={S.company.pathCapsule.open(file + place)}
       onClick={() => onOpenFile(file, lines)}
     >
       {file.slice(file.lastIndexOf("/") + 1)}
-      {text.slice(path.length)}
+      {place}
     </FileCapsule>
   );
 }
