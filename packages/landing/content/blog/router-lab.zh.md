@@ -6,13 +6,13 @@ author: "Zhihao Liu (Prism Shadow AI)"
 excerpt: "让 Agent 用 LoRA 微调 Qwen3.5-0.8B，按题选择 hy4 或 hy4-flash。从六个公开题库到两轮自主调整，看看 Agent 如何选择训练方案，以及换一批题后能省多少钱。"
 ---
 
-本文介绍如何用 PenguinHarness 开展 AutoResearch。我们让 Agent 微调一个路由器，为每道题选择答题模型。hy4-flash（简称 Flash）直接作答，费用低。hy4 先推理再作答，在复杂题上往往更准确。**只看题面，能判断哪些题值得多花钱让 hy4 回答吗？**
+本文以 [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) 实验为例，介绍如何使用 PenguinHarness 完成模型微调任务。在自主微调实验中，我们用 DeepSeek V4.1 Flash 驱动 Agent，由它分析训练结果、调整参数并选择最终模型。
 
-在 [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) 中，我们给 Agent 的任务可以概括为下面这段话。
+这次要微调的模型是 Qwen3.5-0.8B。它作为路由器，只需根据题面选择答题模型。简单题交给费用较低的 hy4-flash（下文简称 Flash）直接作答，复杂题交给 hy4 先推理再作答。我们希望分流后的准确率接近全用 hy4 的水平，同时降低答题费用。
 
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="初始任务（按实验需求整理）">请从 Hugging Face 选择合适的公开数据集，用 LoRA 微调 Qwen3.5-0.8B，根据题目在 hy4（默认思考模式）和 hy4-flash（关闭思考）之间自动分流。尽量保持全用 hy4 时的准确率，降低答题费用。请自行设计实验，比较训练方案，最后给出评估报告。</figure>
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="给 Agent 的任务（根据实验需求整理）">请用 LoRA 微调 Qwen3.5-0.8B，让它根据题目难度在 hy4-flash（关闭思考）和 hy4（默认思考模式）之间分流。请从 Hugging Face 上选择合适的公开数据集，完成数据标注和划分，自行设计训练方案。根据验证结果调整参数，在准确率接近全用 hy4 的前提下，尽量降低答题费用。最后用独立测试集比较分流前后的准确率和费用，给出评估报告。</figure>
 
-每轮训练后，Agent 还要根据验证结果决定下一轮调什么参数。几版模型的准确率相同时，它又该保留哪一版？
+下文先介绍 Router Lab 如何构建数据集，再以一组公开配置说明微调和评估过程。最后，结合 Agent 在已有数据集上自主完成的两轮实验，分析它如何决定下一轮改什么、最终保留哪一版模型。
 
 ## 1. 数据集构建
 

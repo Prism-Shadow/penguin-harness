@@ -6,13 +6,13 @@ author: "Zhihao Liu (Prism Shadow AI)"
 excerpt: "We asked an agent to fine-tune Qwen3.5-0.8B with LoRA to choose between hy4 and hy4-flash. Follow the data from six question banks through training, two rounds of agent-led experiments and a test on unseen questions."
 ---
 
-We used PenguinHarness for an AutoResearch experiment. An agent fine-tuned a router to choose between a low-cost direct answer from hy4-flash (Flash) and a more expensive reasoning model, hy4. **Can the router tell from the question alone when hy4 is worth the extra cost?**
+This article uses [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) to show how to fine-tune a model with PenguinHarness. In the autonomous experiment, DeepSeek V4.1 Flash powered the agent that analyzed training results, adjusted parameters and selected the final model.
 
-Here is the [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) brief in condensed form.
+We wanted to fine-tune Qwen3.5-0.8B into a router that could choose an answering model from the question alone. It would send simpler questions to hy4-flash (Flash) for an inexpensive direct answer and harder ones to hy4 for more reasoning. Our goal was to lower the cost of answering questions while staying close to the accuracy of using hy4 throughout.
 
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Research brief (reconstructed)">Find suitable public datasets on Hugging Face. Use LoRA to fine-tune Qwen3.5-0.8B to route questions between hy4 with its default thinking mode and hy4-flash with thinking off. Reduce the cost of answering questions while keeping accuracy close to that of using hy4 for every question. Design the experiments, compare training configurations and report the results.</figure>
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Task for the agent (reconstructed from the experiment goals)">Use LoRA to fine-tune Qwen3.5-0.8B to route questions by difficulty between hy4-flash with thinking off and hy4 in its default thinking mode. Choose suitable public datasets on Hugging Face, label and split the data, then design a training plan. Use validation results to tune the parameters, aiming to cut answer costs while maintaining accuracy. Finally, compare accuracy and cost with and without routing on a held-out test set and report your findings.</figure>
 
-What should the agent change after the first run? If two models tie on accuracy, which one should it keep?
+We’ll cover how Router Lab built the dataset, then use a published configuration to explain training and evaluation. Finally, we’ll look at two rounds the agent ran on the existing dataset to see how it decided what to change and which model to keep.
 
 ## 1. Building the dataset
 
