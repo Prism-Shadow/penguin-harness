@@ -50,7 +50,8 @@ import {
   fetchVerifiedAsset,
   resolveAssetAddresses,
 } from "./asset-verify.js";
-import { indexMirrorRules } from "./mirror-settings.js";
+import { firstDocument } from "./mirror-fetch.js";
+import { indexMirrorRules, PAGES_INDEX_URL } from "./mirror-settings.js";
 import { resolvePluginPackage } from "./loader.js";
 import type { PluginBase } from "./loader.js";
 
@@ -376,6 +377,14 @@ export function rewriteRuleRisk(rule: PluginProxyRule): string | null {
  * collapse — the first rule to produce an address owns it.
  */
 export function pluginProxyMirrors(url: string, rules: readonly PluginProxyRule[]): string[] {
+  // A public fallback must never receive credentials or signed URL parameters.
+  if (rules.length === 0 || /[?#]/.test(url)) return [];
+  try {
+    const parsed = new URL(url);
+    if (parsed.username || parsed.password) return [];
+  } catch {
+    return [];
+  }
   const mirrors: string[] = [];
   for (const rule of rules) {
     if (rule.kind !== "rewrite") continue;
@@ -459,22 +468,8 @@ export interface HttpRegistryOptions {
 const backoff = (attempt: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
 
-/**
- * A registry behind an `index.json` source: one canonical URL plus its CDN mirrors, tried
- * one at a time in try order — the first address that serves the document carries the
- * read, a failed one hands the read to the next, and a source exhausted on is reported with
- * every address's failure, in order. The start of the order is where the last read succeeded (see
- * `sticky` below), so a deployment whose canonical address is dead does not pay its window
- * on every read; apart from that start the order is the configured one, every address is
- * tried once per read, and nothing is measured: no probe, no speed test — the walk only
- * remembers where it succeeded last. Within one address a connection that fails is tried
- * again before the read moves on:
- * the document sits behind a CDN redirect, and the first hop out through a corporate proxy
- * is exactly the kind of thing that fails once and works a second later. What a server
- * answered (a 404, a 503) is not retried — that is a fact about the source, not about the
- * wire — and it moves the read to the next address the same way a connection failure does:
- * an address that has nothing to serve is as dead as one that cannot be reached.
- */
+/** Prefer the last valid address. With mirrors, give each a turn before spending
+ * time on retries. A single address retains its connection retry policy. */
 export function httpPluginRegistry(
   indexUrl: string | readonly string[],
   options: HttpRegistryOptions | typeof fetch = {},
@@ -482,22 +477,22 @@ export function httpPluginRegistry(
   const opts: HttpRegistryOptions =
     typeof options === "function" ? { fetchImpl: options } : options;
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const attempts = opts.attempts ?? 3;
   const timeoutMs = opts.timeoutMs ?? 15_000;
   const delay = opts.delay ?? backoff;
-  const addresses = Array.isArray(indexUrl) ? [...indexUrl] : [indexUrl];
+  const addresses = typeof indexUrl === "string" ? [indexUrl] : [...new Set(indexUrl)];
+  const attempts = opts.attempts ?? (addresses.length > 1 ? 1 : 3);
   // What the last 200 answered, so the next read can revalidate instead of re-downloading:
   // the etag goes back as If-None-Match, and the body's hash catches a CDN (GitHub Pages
   // among them) whose etag churns while the document does not.
   let revalidate: { etag: string | null; hash: string; entries: IndexDocumentEntry[] } | null =
     null;
-  // The address that served the document last, tried first next time. Memory, not a speed
-  // test: the walk still tries one address at a time in a fixed order, only its start
-  // moves — the configured order among the rest is untouched. A source whose first address
-  // is dead would otherwise pay its window on every read forever; starting where the last
-  // read succeeded returns the common case to one address, and a sticky address that has
-  // died hands the walk back to the configured order inside the same read.
-  const assetAllowedOrigins = allowedOriginsOf(addresses);
+  // The project Pages document is an index fallback only. It must not authorize
+  // unrelated files on the Pages domain (see the per-entry icon check below).
+  const assetAllowedOrigins = allowedOriginsOf(
+    addresses[0] === NIGHTLY_INDEX_URL
+      ? addresses.filter((url) => url !== PAGES_INDEX_URL)
+      : addresses,
+  );
   let sticky: string | null = null;
   let effectiveBase: string | null = null;
   const rememberEffectiveBase = (resUrl: string | undefined, fallback: string) => {
@@ -529,9 +524,10 @@ export function httpPluginRegistry(
   // One address, its connection-level retries. A connection failure (refused, reset,
   // timeout) is tried again before the read moves on; what the fetch itself answered is
   // returned as is — the caller decides whether an answer is worth another address.
-  const requestAddress = async (address: string): Promise<Response> => {
+  const requestAddress = async (address: string, signal: AbortSignal): Promise<Response> => {
     let lastError: unknown;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      signal.throwIfAborted();
       try {
         return await fetchImpl(address, {
           headers: {
@@ -540,9 +536,10 @@ export function httpPluginRegistry(
               ? { "if-none-match": revalidate.etag }
               : {}),
           },
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
         });
       } catch (err) {
+        signal.throwIfAborted();
         lastError = err;
         if (attempt < attempts) await delay(attempt);
       }
@@ -557,68 +554,43 @@ export function httpPluginRegistry(
   // completion could rewind the etag a newer read had just advanced, and the next read would
   // revalidate against a header the server had already retired.
   const readOnce = async (): Promise<IndexDocumentEntry[]> => {
-    // The addresses in try order (the sticky start first, see `ordered`), one at a time:
-    // the first one whose answer turns into a document carries the read. A connection
-    // failure or a non-ok answer moves on to the next address; an answer that stops
-    // halfway (a body that never arrives, a document that will not parse) does the same —
-    // the address has not served the document, whatever its headers said. No address is
-    // fetched twice or fetched again after another has won. All of them failed: the read
-    // reports every address's failure in the order tried, each naming the address it belongs
-    // to — the canonical address refusing the document and a mirror timing out are two
-    // different things to fix, and the last one alone would hide the first.
-    const failures: string[] = [];
-    for (const address of ordered()) {
-      let res: Response;
-      try {
-        res = await requestAddress(address);
-        if (!res.ok && !(res.status === 304 && revalidate !== null)) {
-          await res.body?.cancel().catch(() => undefined);
-          const reason = res.statusText.trim();
-          throw new Error(
-            `plugin index from ${address} answered HTTP ${res.status}${reason !== "" ? ` ${reason}` : ""}`,
-          );
-        }
-        // Unchanged since the last read: the document in hand stands, nothing re-parsed.
-        // The null check also narrows the write below for the type checker.
-        if (res.status === 304 && revalidate !== null) {
-          const fresh = res.headers.get("etag");
-          if (fresh !== null) revalidate = { ...revalidate, etag: fresh };
-          // The address served the read (a revalidation is still a served document).
-          sticky = address;
-          rememberEffectiveBase(res.url, address);
-          return revalidate.entries;
-        }
-        const text = await res.text();
-        const hash = createHash("sha256").update(text).digest("hex");
-        // The etag moved but the document did not — a Pages quirk this hash is here to
-        // catch. The new etag is kept so the next revalidation speaks the header the
-        // server last sent.
-        if (revalidate !== null && hash === revalidate.hash) {
-          revalidate = { ...revalidate, etag: res.headers.get("etag") };
-          sticky = address;
-          rememberEffectiveBase(res.url, address);
-          return revalidate.entries;
-        }
-        let data: unknown;
-        try {
-          data = JSON.parse(text);
-        } catch (err) {
-          throw new Error(
-            `plugin index from ${address} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-          );
-        }
-        const entries = parsePluginIndex(data, address).map(sanitizeRemoteEntryIcon);
-        revalidate = { etag: res.headers.get("etag"), hash, entries };
-        // Content verified by the same parser as before — a mirror wins nothing by
-        // serving bytes the validator refuses. Only now is the address remembered.
-        sticky = address;
-        rememberEffectiveBase(res.url, address);
-        return entries;
-      } catch (err) {
-        failures.push(err instanceof Error ? err.message : String(err));
+    const winner = await firstDocument(ordered(), async (address, signal) => {
+      const res = await requestAddress(address, signal);
+      const etag = res.headers.get("etag");
+      if (res.status === 304 && revalidate !== null) {
+        return {
+          address,
+          url: res.url,
+          snapshot: { ...revalidate, etag: etag ?? revalidate.etag },
+        };
       }
-    }
-    throw new Error(failures.join("; "));
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        const reason = res.statusText.trim();
+        throw new Error(
+          `plugin index from ${address} answered HTTP ${res.status}${reason !== "" ? ` ${reason}` : ""}`,
+        );
+      }
+      const text = await res.text();
+      const hash = createHash("sha256").update(text).digest("hex");
+      if (revalidate !== null && hash === revalidate.hash) {
+        return { address, url: res.url, snapshot: { ...revalidate, etag } };
+      }
+      let data: unknown;
+      try {
+        data = JSON.parse(text);
+      } catch (err) {
+        throw new Error(
+          `plugin index from ${address} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      const entries = parsePluginIndex(data, address).map(sanitizeRemoteEntryIcon);
+      return { address, url: res.url, snapshot: { etag, hash, entries } };
+    });
+    sticky = winner.address;
+    revalidate = winner.snapshot;
+    rememberEffectiveBase(winner.url, winner.address);
+    return winner.snapshot.entries;
   };
   const assetRewrite =
     opts.mirrors !== undefined && opts.mirrors.length > 0
@@ -731,13 +703,6 @@ export function httpPluginRegistry(
   };
 }
 
-/**
- * The mirrors the two fetches try after the source's own URL come from a user's setting
- * (Settings → Plugins → Plugin mirrors, plugin/mirror-settings.ts) — which third-party
- * services to lean on is a service choice a user makes, applied through that group's
- * watch, not a constant here.
- */
-
 /** Wall-clock reader, injectable so a cache's TTL is deterministic in tests. */
 export type Clock = () => number;
 
@@ -776,7 +741,7 @@ export interface IndexSnapshot {
   entries: IndexDocumentEntry[];
   /** The URL the document was fetched from; a successor only seeds the same URL's registry. */
   url?: string;
-  /** Serialized mirror rules active when this snapshot was fetched. */
+  /** Serialized mirror addresses for this source at fetch time. */
   mirrorsKey?: string;
   /** Authorized redirected base URL that served this snapshot (for relative asset resolution). */
   effectiveBase?: string;
@@ -805,7 +770,7 @@ export function cachedRegistry(
      * connection into a listing with a source missing.
      */
     seed?: IndexSnapshot | null;
-    /** Serialized mirror rules bound to this registry (stamped on fetch so park reflects fetch-time policy). */
+    /** Serialized mirror addresses for this source, stamped on fetch. */
     mirrorsKey?: string;
   } = {},
 ): CachedRegistry {

@@ -195,7 +195,7 @@ export async function installNamedOrChanneled(
   root: string,
   source: PluginSource,
   io: {
-    install: (root: string, spec: string) => Promise<InstalledPackage>;
+    install: (root: string, spec: string, registry?: string) => Promise<InstalledPackage>;
     channelOf?: (
       name: string,
       version?: string,
@@ -211,14 +211,15 @@ export async function installNamedOrChanneled(
     installTarball?: (root: string, file: string, name: string) => Promise<InstalledPackage>;
     onStage?: (stage: InstallStage) => void;
     /** Asks the registry about a name before it installs; absent = no pre-check. */
-    check?: (root: string, spec: string) => Promise<void>;
+    check?: (root: string, spec: string) => Promise<string | void>;
   },
 ): Promise<InstalledPackage> {
   try {
+    let registry: string | undefined;
     if (source.kind === "name" && io.check !== undefined) {
       io.onStage?.({ stage: "checking" });
       try {
-        await io.check(root, source.spec);
+        registry = (await io.check(root, source.spec)) ?? undefined;
       } catch (err) {
         // Not published, not reached or no npm at all: the install could only say the same, and
         // about a registry that does not answer only after its own long window. Any other answer
@@ -228,7 +229,7 @@ export async function installNamedOrChanneled(
       }
     }
     io.onStage?.({ stage: "installing", source: source.kind === "name" ? "registry" : "link" });
-    return await io.install(root, source.spec);
+    return await io.install(root, source.spec, registry);
   } catch (err) {
     if (!(err instanceof PluginInstallError) || source.kind !== "name") throw err;
     const archive =
@@ -667,7 +668,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       () =>
         installNamedOrChanneled(deps.root, source, {
           check: (root, spec) => deps.packages.check(root, spec),
-          install: (root, spec) => deps.packages.install(root, spec),
+          install: (root, spec, registry) => deps.packages.install(root, spec, registry),
           channelOf: deps.channelOf,
           installChannel: (root, channel, opts) =>
             deps.installChannel !== undefined
