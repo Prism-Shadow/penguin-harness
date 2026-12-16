@@ -16,10 +16,25 @@
  * skipped and nothing lands.
  * - Given a config the host cannot read, the Project restore is 400 `invalid_config` and nothing
  *   is written.
+ *
+ * Install A is seeded once and each part's backup downloaded from it once, before the first case:
+ * every case restores into an install B of its own, and only the case that changes A first
+ * downloads what it changed. An Agent State backup carries every Agent's package — each default
+ * Agent with its preinstalled Skills, about a megabyte zipped — so downloading it per case was most
+ * of a case's time.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import { agentVaultPath, snapshotsDir, tracesDir } from "@prismshadow/penguin-core";
 import { createTestApp } from "../helpers.js";
 import type { TestApp } from "../helpers.js";
@@ -45,29 +60,52 @@ import {
 
 type Row = Record<string, unknown>;
 
+const SCOPES = ["all", "projects", "agent-state", "traces"] as const;
+
 describe("Backup & move: restoring", () => {
   let a: TestApp;
   let b: TestApp;
   let fromA: Client;
   let toB: Client;
+  /** Each part's backup of A as seeded, downloaded once. */
+  const backups = new Map<BackupScope, string>();
+  /** Backups a case downloads after changing A. */
   const files: string[] = [];
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     a = await createTestApp({ plugins: backupPlugin() });
-    b = await createTestApp({ plugins: backupPlugin() });
     fromA = await admin(a);
-    toB = await admin(b);
     await seedInstall(a, fromA);
+    for (const scope of SCOPES) backups.set(scope, await download(fromA, scope));
+  });
+  afterAll(async () => {
+    await a?.cleanup();
+    for (const f of backups.values())
+      await fs.rm(path.dirname(f), { recursive: true, force: true });
+    backups.clear();
+  });
+  beforeEach(async () => {
+    b = await createTestApp({ plugins: backupPlugin() });
+    toB = await admin(b);
   });
   afterEach(async () => {
-    await a.cleanup();
     await b.cleanup();
     for (const f of files.splice(0)) await fs.rm(path.dirname(f), { recursive: true, force: true });
   });
 
-  async function restore(scope: BackupScope, opts: { replace?: boolean; into?: Client } = {}) {
+  /** A's backup of `scope`: the one taken before the first case, or, `fresh`, A's as it is now. */
+  async function backupOf(scope: BackupScope, fresh: boolean): Promise<string> {
+    if (!fresh) return backups.get(scope)!;
     const file = await download(fromA, scope);
     files.push(file);
+    return file;
+  }
+
+  async function restore(
+    scope: BackupScope,
+    opts: { replace?: boolean; into?: Client; fresh?: boolean } = {},
+  ) {
+    const file = await backupOf(scope, opts.fresh ?? false);
     const api = routesOf(opts.into ?? toB);
     const scanned = await scanBackup(opener(file), scope);
     const plan = await planRestore(api, scanned);
@@ -146,6 +184,8 @@ describe("Backup & move: restoring", () => {
       default_chat: { workspace: "/no/such/folder/on/this/computer" },
     });
     const backedUp = await a.deps.projectConfigService.readRaw(PROJECT);
+    // A is every case's: it goes back to its seeded config however this case ends.
+    onTestFinished(() => a.deps.projectConfigService.writeRaw(PROJECT, backedUp));
     await a.deps.projectConfigService.writeRaw(PROJECT, {
       ...backedUp,
       default_chat: { workspace: "/no/such/folder/on/this/computer" },
@@ -160,13 +200,13 @@ describe("Backup & move: restoring", () => {
       ],
     });
 
-    const kept = await restore("projects");
+    const kept = await restore("projects", { fresh: true });
     expect(kept.result.replaced.projects).toBe(0);
     expect(
       ((await b.deps.projectConfigService.readRaw(PROJECT)).models as Row[]).map((m) => m.model_id),
     ).not.toContain("m2");
 
-    const replaced = await restore("projects", { replace: true });
+    const replaced = await restore("projects", { replace: true, fresh: true });
     // alpha and the default Project, both here.
     expect(replaced.result.replaced.projects).toBe(2);
     const after = await b.deps.projectConfigService.readRaw(PROJECT);
