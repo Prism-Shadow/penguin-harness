@@ -250,11 +250,10 @@ import {
   modalityInputsOf,
   modalityPricesOf,
   ModalityPricesEditor,
-  modalityPricesNote,
   type ModalityPriceInputs,
   type ModalityPrices,
 } from "./model-modality-prices";
-import { cardPrice, cardPriceLine } from "./card-price";
+import { cardPriceLine, cardPriceNote } from "./card-price";
 import { CONNECT_PARAM } from "./connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
@@ -2983,13 +2982,11 @@ export function ModelCard({
     discount,
   });
 
-  // Text prices, a slot showing a modality's price where its text price is 0 (card-price.ts).
-  const show = (usd: string): string => cardPrice(Number(usd || "0"), currency);
+  // Text prices, a slot showing a modality's price where its text price is 0, and the hover note
+  // listing the modality prices where it adds to the line (card-price.ts).
   const priceLine = cardPriceLine(shownPrice, currency);
   const modalityNote =
-    row.modalityPrices !== undefined
-      ? modalityPricesNote(pickModalityPrices(shownPrice), show)
-      : undefined;
+    row.modalityPrices !== undefined ? cardPriceNote(shownPrice, currency) : undefined;
   const meta: ReactNode[] = [
     row.contextWindow ? humanizeTokens(Number(row.contextWindow)) : null,
     // Three prices (cache read / cache write / output); units are explained in the config dialog, not repeated on the card.
