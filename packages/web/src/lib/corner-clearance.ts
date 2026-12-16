@@ -71,9 +71,13 @@ export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
     if (element === null) return;
     surfaces.add(element);
     // Its size moves its top (a composer grows as it is typed in, a notice comes and goes) and
-    // its width moves its right edge (a dock opening beside it).
+    // its width moves its right edge (a dock opening beside it). It also moves without changing
+    // size — a bottom dock opening under the conversation pushes the composer up — and then a
+    // box around it changes size, so its ancestors are watched too.
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(notify);
-    observer?.observe(element);
+    for (let box: HTMLElement | null = element; box !== null; box = box.parentElement) {
+      observer?.observe(box);
+    }
     notify();
     return () => {
       observer?.disconnect();
