@@ -10,7 +10,7 @@
  * BACKWARD COMPATIBILITY. Remove once the Penguin Go platform ships modality prices, and by 1.0 at
  * the latest: delete this file and its use in ProjectConfigService's platformPricingTable, and the
  * test that a text-only platform model keeps the local tables (server platform-auth.test.ts); see
- * changelog/unreleased/2026-12-09-backward-compatibility.md §4.
+ * changelog/0.2.23/2026-12-09-backward-compatibility.md §4.
  */
 import { PRICED_MODALITIES } from "@prismshadow/penguin-core";
 import type { PlatformCatalogPricing } from "@prismshadow/penguin-library-model";
