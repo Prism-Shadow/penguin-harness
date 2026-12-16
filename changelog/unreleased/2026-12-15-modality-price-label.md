@@ -3,7 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** fix
 - **Scope:** `library/model`, `web`, `docs`, `ui-gallery`
-- **PR:** PR_URL
+- **PR:** [#2264](https://github.com/Prism-Shadow/penguin-harness/pull/2264)
 
 [中文版](2026-12-15-modality-price-label.zh.md)
 
