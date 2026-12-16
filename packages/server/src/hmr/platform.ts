@@ -73,6 +73,7 @@ import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import ifaceTable from "../ifaces.json" with { type: "json" };
+import appPluginsManifest from "../app-plugins/package.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
 import {
   PENGUIN_FAMILY,
@@ -134,11 +135,11 @@ import type { Auth } from "@prismshadow/penguin-library-auth";
  */
 export type ServerHmrHost = HmrHost<PlatformApi>;
 
-/** Ordinary plugin packages assembled by this application root. */
-export const APP_PLUGINS: readonly string[] = ["@prismshadow/penguin-plugin-setting"];
-
 /** Directory holding shipped app-root plugins (`package.json` + `<pkg>/`, no nested `node_modules`). */
 export const APP_PLUGINS_DIR = "app-plugins";
+
+/** Required app-root plugin package names derived from `src/app-plugins/package.json`. */
+const REQUIRED_APP_PLUGINS: readonly string[] = Object.keys(appPluginsManifest.dependencies ?? {});
 
 /** Resource holding the host installation's `app-plugins/` directory, pinned by `app.ts` at boot. */
 export const APP_PLUGINS_DIR_RESOURCE_ID = "platform.appPluginsDir";
@@ -546,10 +547,13 @@ async function createInner(
     });
   }
 
-  // App-root plugins load once via `loadPluginSpecifiers` from the single selected trusted root:
+  // Required app-root plugins load through the ordinary plugin loader from one trusted root:
   // pushed generation if it shipped `app-plugins/`, else the installed directory pinned by `app.ts`.
   const appHost = new PluginHost();
   if (caps !== null) {
+    if (REQUIRED_APP_PLUGINS.length === 0) {
+      throw new Error("App plugin manifest declares no required plugins");
+    }
     const assetsDir = caps.hmr.assetsDir();
     const pushedDir =
       assetsDir !== null
@@ -563,7 +567,7 @@ async function createInner(
       selectedDir !== undefined
         ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
         : [];
-    const loadedApp = await loadPluginSpecifiers(APP_PLUGINS, appBases, {
+    const loadedApp = await loadPluginSpecifiers(REQUIRED_APP_PLUGINS, appBases, {
       assetsDir,
       strict: true,
     });

@@ -17,31 +17,55 @@ import { fileURLToPath } from "node:url";
 /** Directory holding shipped app-root plugins (`package.json` + `<pkg>/`, no nested `node_modules`). */
 export const APP_PLUGINS_DIR = "app-plugins";
 
-/** Every `library/<domain>/plugin` package with a code entry and zero runtime dependencies. */
+/** Single authoritative manifest declaring required app-root plugins for staging and runtime. */
+export const APP_PLUGINS_MANIFEST = path.join(
+  "packages",
+  "server",
+  "src",
+  "app-plugins",
+  "package.json",
+);
+
+/** Required app-root plugin package names declared in `APP_PLUGINS_MANIFEST`. */
+export function declaredAppPluginNames(root) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, APP_PLUGINS_MANIFEST), "utf8"));
+  return Object.keys(pkg.dependencies ?? {});
+}
+
+/** Required `library/<domain>/plugin` packages selected by `APP_PLUGINS_MANIFEST`, in declaration order. */
 export function libraryPluginPackages(root) {
   const libDir = path.join(root, "library");
-  if (!fs.existsSync(libDir)) return [];
-  const out = [];
-  for (const entry of fs.readdirSync(libDir).sort()) {
-    const dir = path.join(libDir, entry, "plugin");
-    const manifestFile = path.join(dir, "package.json");
-    if (!fs.existsSync(manifestFile)) continue;
-    const pkg = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
-    if (pkg.main === undefined && pkg.exports === undefined) continue;
-    const deps = Object.keys(pkg.dependencies ?? {});
-    if (deps.length > 0) {
-      throw new Error(
-        `${pkg.name} declares runtime dependencies ${deps.join(", ")}: a shipped library plugin must bundle its runtime code`,
-      );
+  const manifestPath = path.join(root, APP_PLUGINS_MANIFEST);
+  if (!fs.existsSync(manifestPath)) return [];
+  const byName = new Map();
+  if (fs.existsSync(libDir)) {
+    for (const entry of fs.readdirSync(libDir).sort()) {
+      const dir = path.join(libDir, entry, "plugin");
+      const manifestFile = path.join(dir, "package.json");
+      if (!fs.existsSync(manifestFile)) continue;
+      const pkg = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+      if (pkg.main === undefined && pkg.exports === undefined) continue;
+      const deps = Object.keys(pkg.dependencies ?? {});
+      if (deps.length > 0) {
+        throw new Error(
+          `${pkg.name} declares runtime dependencies ${deps.join(", ")}: a shipped library plugin must bundle its runtime code`,
+        );
+      }
+      byName.set(pkg.name, {
+        name: pkg.name,
+        version: pkg.version,
+        dir,
+        files: Array.isArray(pkg.files) ? pkg.files : [],
+      });
     }
-    out.push({
-      name: pkg.name,
-      version: pkg.version,
-      dir,
-      files: Array.isArray(pkg.files) ? pkg.files : [],
-    });
   }
-  return out;
+  return declaredAppPluginNames(root).map((name) => {
+    const found = byName.get(name);
+    if (found === undefined) {
+      throw new Error(`Declared app plugin '${name}' was not found under library/*/plugin`);
+    }
+    return found;
+  });
 }
 
 /** Compiles a `library/<domain>/plugin` package: `penguin-kit` (`ifaces.json`) + `tsup` (ESM). */

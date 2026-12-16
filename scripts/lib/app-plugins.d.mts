@@ -7,7 +7,9 @@ export interface LibraryPluginPackage {
 }
 
 export declare const APP_PLUGINS_DIR: string;
+export declare const APP_PLUGINS_MANIFEST: string;
 
+export declare function declaredAppPluginNames(root: string): string[];
 export declare function libraryPluginPackages(root: string): LibraryPluginPackage[];
 export declare function buildLibraryPlugin(
   pluginDir: string,

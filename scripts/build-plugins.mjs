@@ -64,6 +64,7 @@ import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notic
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
 import {
   APP_PLUGINS_DIR,
+  APP_PLUGINS_MANIFEST,
   buildLibraryPlugin,
   libraryPluginPackages,
   stageAppPlugins,
@@ -258,6 +259,12 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0`);
   h.update(process.env.PENGUIN_RELEASE_TAG || "").update("\0");
   h.update(lockCacheInput(lock, closure)).update("\0");
+  const appManifestFile = path.join(root, APP_PLUGINS_MANIFEST);
+  if (fs.existsSync(appManifestFile)) {
+    h.update("app-plugins\0")
+      .update(await fsp.readFile(appManifestFile))
+      .update("\0");
+  }
   for (const plugin of [...plugins, ...appPlugins, ...offline]) {
     h.update(plugin.name).update("\0");
     await sourceHash(plugin.dir, h);
