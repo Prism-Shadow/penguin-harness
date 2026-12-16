@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** process
 - **Scope:** `web`, `ci`
+- **PR:** [#2282](https://github.com/Prism-Shadow/penguin-harness/pull/2282)
 - **Issue:** [#2145](https://github.com/Prism-Shadow/penguin-harness/issues/2145)
 
 [中文版](2026-12-16-nightly-browser-tests.zh.md)
