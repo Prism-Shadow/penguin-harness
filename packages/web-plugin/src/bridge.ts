@@ -74,6 +74,33 @@ export interface FailureContext {
   mask?: ReportMask;
 }
 
+/** What a surface asks the app's downloader for. */
+export interface DownloadRequest {
+  /** The URL as the app built it: relative, on this server. */
+  url: string;
+  /** The file's name as far as the caller knows it; the server's `Content-Disposition` wins. */
+  name: string;
+}
+
+/** Where a download stands, as the app's download list has it. */
+export type DownloadState = "waiting" | "running" | "done" | "failed" | "cancelled" | "interrupted";
+
+/**
+ * One download in the app's list, as the surface that started it shows it in place: the same row
+ * the download panel draws, never a second record of it.
+ */
+export interface DownloadView {
+  readonly name: string;
+  readonly state: DownloadState;
+  readonly received: number;
+  /** The whole size; null while the server has not said. */
+  readonly total: number | null;
+  /** Why it stopped short, in the language on screen; null unless it failed. */
+  readonly failure: string | null;
+  /** The landed file can be shown in the system's file manager (the desktop app's only). */
+  readonly revealable: boolean;
+}
+
 /** What the Web App hands over. */
 export interface WebHost {
   ApiError: ApiErrorClass;
@@ -107,6 +134,18 @@ export interface WebHost {
   useFormatMoney(): (usd: number) => string;
   /** Calls `listener` with every event on this server's user channel (`/api/events`) until the returned function is called. */
   subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void;
+  /**
+   * Downloads one file through the app's one downloader, listed in its download panel. Call it
+   * from the click itself (the save dialog needs the gesture). Resolves to the download's id once
+   * it is listed, or to null when the save dialog was dismissed and nothing is downloaded.
+   */
+  startDownload(request: DownloadRequest): Promise<string | null>;
+  /** A hook: that download, re-rendering the caller as it moves; null for no id or once it is removed. */
+  useDownload(id: string | null): DownloadView | null;
+  /** The download panel's Retry for that download. */
+  retryDownload(id: string): Promise<void>;
+  /** The download panel's Show in folder for that download (the desktop app's only). */
+  revealDownload(id: string): void;
   toneInk: Readonly<Record<Tone, string>>;
   toneSurface: Readonly<Record<Tone, string>>;
   toneDot: Readonly<Record<Tone, string>>;
@@ -226,4 +265,20 @@ export function useFormatMoney(): (usd: number) => string {
 
 export function subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void {
   return need("subscribeUserEvents")(listener);
+}
+
+export function startDownload(request: DownloadRequest): Promise<string | null> {
+  return need("startDownload")(request);
+}
+
+export function useDownload(id: string | null): DownloadView | null {
+  return need("useDownload")(id);
+}
+
+export function retryDownload(id: string): Promise<void> {
+  return need("retryDownload")(id);
+}
+
+export function revealDownload(id: string): void {
+  need("revealDownload")(id);
 }

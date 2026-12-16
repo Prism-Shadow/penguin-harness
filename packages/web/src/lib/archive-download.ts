@@ -6,10 +6,11 @@
  * authority on the filename (it appends -v<version> when the installed copy declares one);
  * `<fallbackName>.zip` is what the save dialog suggests and what covers a missing header.
  *
- * Resolves once the download is listed: the transfer and its outcome are the panel's from there.
+ * Resolves once the download is listed (to its id; null when the save dialog was dismissed): the
+ * transfer and its outcome are the panel's from there.
  */
 import { startDownload } from "./downloads";
 
-export function downloadArchive(url: string, fallbackName: string): Promise<void> {
+export function downloadArchive(url: string, fallbackName: string): Promise<string | null> {
   return startDownload({ url, name: `${fallbackName}.zip` });
 }
