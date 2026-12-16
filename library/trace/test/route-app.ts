@@ -141,6 +141,8 @@ export interface TraceApp {
   agents: StubAgentConfig;
   /** The TraceService's index internals, as the scenarios assert on them. */
   traceIndex: ReturnType<typeof makeTraceHarness>["traceIndex"];
+  /** The TraceService behind every route (a scenario sets its byte caps small). */
+  service: ReturnType<typeof makeTraceHarness>["service"];
   removeRoot: () => Promise<void>;
 }
 
@@ -200,6 +202,7 @@ export async function makeTraceApp(opts: {
     access,
     agents,
     traceIndex,
+    service,
     removeRoot: async () => {
       close();
       await removeTempRoot(root);

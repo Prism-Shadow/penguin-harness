@@ -238,6 +238,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                     onLoad: offline === null ? stream.loadOlder : NO_LOAD,
                                     transfer: stream.transfer,
                                     beyondTail: stream.older.beyondTail,
+                                    held: stream.older.held,
                                   }}
                                   // Tick-rail minimap over the stream's left gutter (zero layout
                                   // width; hides itself when the gutter is too narrow or the

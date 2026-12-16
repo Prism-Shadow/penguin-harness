@@ -267,8 +267,8 @@
  * triggers on the shared control look (`controlBase`), a checkbox's box and a radio's disc in
  * their native form and as the drawing a pressable option holds (`CheckboxBox`, `RadioDisc`, so a
  * pack that draws one draws every form of it), a switch's track, the start page's Agent and
- * Workspace pickers, and the person's own message bubble (and a steer, the person's words sent
- * while a turn runs). The host writes the class and nothing else; a field that failed validation
+ * Workspace pickers, and the person's own message bubble (a steer, the person's words sent while
+ * a turn runs, is the same bubble). The host writes the class and nothing else; a field that failed validation
  * already says so in `aria-invalid`. A tag or a count is not a host: a pill on a row is the row's
  * chrome. The base, Primer and Console leave it alone; Doodle draws each such edge as a pen line.
  * A `Button` also names its variant (`data-variant`, 2026-11-17), which tells a filled button from

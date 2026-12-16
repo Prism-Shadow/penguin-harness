@@ -127,8 +127,9 @@ export interface UserTextItem {
 
 /**
  * Mid-run steering: a `[user_steering]`-wrapped user text delivered between turns
- * (see core `Session.steer`). Rendered as a compact user-styled chip **inside** the running
- * Task's flow — it never starts a new Task (`text` is the inner message, marker stripped).
+ * (see core `Session.steer`). Rendered as the person's ordinary message bubble where it was
+ * delivered, **inside** the running Task's flow — it never starts a new Task (`text` is the
+ * inner message, marker stripped).
  */
 export interface UserSteeringItem {
   kind: "user_steering";
@@ -139,17 +140,23 @@ export interface UserSteeringItem {
    * messages right behind the text, and they are folded in here rather than rendered as
    * standalone bubbles — they are part of the same message and must not start a Task.
    * (Without vision the images arrive as `[attached image: …]` lines inside `text` instead,
-   * which the chip restores at render time like any user message.)
+   * which the bubble restores at render time like any user message.)
    */
   images?: string[];
   /** Message timestamp (milliseconds): shown on footer hover. */
   atMs?: number;
+  /**
+   * Set by the live stream when this delivery took the place of the same message's row in the
+   * queued tray: the row leaves in the same update, so the bubble is drawn at once, without an
+   * entrance, and the message is never on screen twice or not at all.
+   */
+  replacesPending?: true;
 }
 
 /**
  * A background completion notice steered into the running Task (`delivery: steering` on its
  * `[background_task_done]` block — see core's Session notice queue): rendered as the
- * completion banner **inside** the running Task's flow, like a steering chip it never starts
+ * completion banner **inside** the running Task's flow; like a steering message it never starts
  * a new Task — so the turn's stats row still arrives exactly once, at task end. An unstamped
  * notice (an idle-launched notice task's own input) stays an ordinary `user_text` item and
  * keeps its independent turn. `text` is the raw message text (block included): the renderer
@@ -279,6 +286,12 @@ export interface ToolCallItem extends WorkStep {
   /** run_subagent: the bound sub-session stream (nested model). */
   subagent?: StreamModel;
   subagentSessionId?: string;
+  /**
+   * run_subagent: the child a history page named only by its `subagent` pointer — its records
+   * did not fit the page, so none of them are here. The card shows the child's chip all the
+   * same, and the subagents panel reads the child's own history when it is opened.
+   */
+  subagentPointer?: string;
   /** Tool execution start (the message time when the tool_call closed; same convention as Trace analysis). */
   callStartedAtMs?: number;
   /** Approval-granted moment (the approval_decision message time): execution timing starts from here, deducting the approval wait. */
@@ -692,9 +705,9 @@ export interface StreamModel {
   pendingText: AssistantTextItem | null;
   pendingThinking: ThinkingItem | null;
   /**
-   * The steering chip still collecting its images: core delivers a steering message's images
+   * The steering message still collecting its images: core delivers a steering message's images
    * as user image messages immediately behind its text, so an image arriving while this is
-   * set belongs to that chip. Any other message closes the window (see pushMessage) — an
+   * set belongs to that message. Any other message closes the window (see pushMessage) — an
    * images-only Prompt sent after a steering message is a genuine new Task.
    */
   openSteering: UserSteeringItem | null;
@@ -811,7 +824,7 @@ export interface StreamModel {
    * A wrap-up compaction closed the round before its banner was created (see
    * `compaction_begin`), yet the Task can still continue: steering queued while
    * that compaction ran is delivered right after it and keeps the loop going.
-   * The steering chip reopens a Task for that continuation, so its reply gets a
+   * The steering message reopens a Task for that continuation, so its reply gets a
    * ledger of its own instead of no footer at all.
    */
   reopenTaskAtSteering: boolean;
@@ -904,7 +917,7 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
   }
   // A steering message's images arrive as user image messages directly behind its text, with
   // nothing interleaved (core delivers the batch in one go) — so anything else on this session
-  // closes the collection window opened by the chip (see openSteering). Subagent messages
+  // closes the collection window opened by the steering text (see openSteering). Subagent messages
   // returned above never reach here, so they leave the window alone.
   // The server answers the same "what is one Task" question over the Trace — see
   // `steeringImages` in server/src/services/trace-service.ts; the two need to stay in step.
@@ -1074,7 +1087,7 @@ function startsRetryRun(model: StreamModel, msg: AmspRecord): boolean {
   );
 }
 
-/** Whether the message is a complete user image — the only kind that can join an open steering chip. */
+/** Whether the message is a complete user image — the only kind that can join an open steering message. */
 function isCompleteUserImage(msg: AmspRecord): boolean {
   return msg.type === "model_msg" && (msg.payload as { type?: string }).type === "image_url";
 }
@@ -1129,10 +1142,16 @@ export function seedHistoryWindow(
   target: StreamModel,
   page: MessagesPageInfo,
   sessionId: string,
+  nowMs: number = Date.now(),
 ): void {
   seedPriorStats(target.stats, page.prior);
   if (page.contextModel !== undefined) target.contextModel = { sessionId, ...page.contextModel };
   if (page.agentState !== undefined) target.agentState = page.agentState;
+  // A window that starts partway into a Task (the server split one too large for a page): the
+  // Task is open from its own start, so its elapsed time is the whole Task's.
+  if (page.taskStartedAt !== undefined && !target.taskOpen) {
+    startTask(target, page.taskStartedAt, nowMs);
+  }
 }
 
 /**
@@ -1582,8 +1601,8 @@ function handleComplete(
         }
         // Mid-run steering (`[user_steering]`-wrapped user text, delivered between turns):
         // stays inside the running Task — it must NOT start a new Task (same exclusion idea
-        // as [context_summary]) — but unlike the summary it IS rendered, as a compact
-        // user-styled steering chip in-flow.
+        // as [context_summary]) — but unlike the summary it IS rendered, as the person's
+        // message bubble in-flow.
         const steering = parseUserSteeringText(p.text);
         if (steering !== null) {
           // Unless a wrap-up compaction already settled the round it belongs to: this
@@ -1623,7 +1642,7 @@ function handleComplete(
         if (notice !== null && (notice.done.delivery === "steering" || model.turnToolOutputs)) {
           // A wrap-up compaction may have settled the round early; an injected notice is
           // exactly what keeps the Task going past it, so it opens the continuation's own
-          // round rather than joining a closed one (same rule as the steering chip above).
+          // round rather than joining a closed one (same rule as the steering message above).
           if (model.reopenTaskAtSteering && !model.taskOpen) startTask(model, timestamp, nowMs);
           touchTask(model, timestamp);
           const noticeMs = tsOf(timestamp);
@@ -1697,7 +1716,7 @@ function handleComplete(
       return;
     }
     case "image_url": {
-      // An image belonging to the steering message just rendered: it joins that chip and
+      // An image belonging to the steering message just rendered: it joins that message and
       // leaves the running Task alone — unlike a Prompt's image, it starts nothing.
       if (model.openSteering) {
         touchTask(model, timestamp);
@@ -1821,6 +1840,7 @@ function handleComplete(
       card.outputComplete = true;
       // A result written before tool results carried a status reads as completed.
       card.outputStatus = p.status ?? "completed";
+      if (card.subagentPointer !== undefined) confirmSubagentPointer(model, card);
       settleToolDuration(card, tsOf(timestamp), model.stats);
       // This turn owes the model its results, so a compaction triggering now is mid-Task
       // and the round is not over (see turnToolOutputs).
@@ -2035,6 +2055,11 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
     }
     case "token_usage":
       trackMainUsage(model.stats, p);
+      return;
+    case "subagent":
+      // Only a pointer the history page left unexpanded reaches here (an expanded one is
+      // replaced by the child's records).
+      bindSubagentPointer(model, p.session_id);
       return;
     case "mcp_connect_begin": {
       model.items.push({
@@ -2597,12 +2622,23 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
  * run_subagent tool card that hasn't been bound to an origin yet; append a standalone SubagentItem if none is found.
  */
 function bindSubagent(model: StreamModel, sessionId: string, sub: StreamModel): void {
+  // A card its pointer already named the child on is the child's own.
+  const named = model.items.find(
+    (item): item is ToolCallItem =>
+      item.kind === "tool_call" && !item.subagent && item.subagentPointer === sessionId,
+  );
+  if (named !== undefined) {
+    named.subagent = sub;
+    named.subagentSessionId = sessionId;
+    return;
+  }
   for (let i = model.items.length - 1; i >= 0; i--) {
     const item = model.items[i]!;
     if (
       item.kind === "tool_call" &&
       item.name === "run_subagent" &&
       !item.subagent &&
+      item.subagentPointer === undefined &&
       !item.outputComplete &&
       item.decision === "allow"
     ) {
@@ -2612,6 +2648,50 @@ function bindSubagent(model: StreamModel, sessionId: string, sub: StreamModel): 
     }
   }
   model.items.push({ kind: "subagent", id: nextId(model), sessionId, model: sub });
+}
+
+/**
+ * A child named by a pointer without its records: bound to a card by the same position rule as
+ * a child whose records arrive (bindSubagent) — the latest allowed, unfinished run_subagent card
+ * holding no child — and moved by `confirmSubagentPointer` once a card's output names its
+ * Session. A child whose records are here keeps its own binding; with no card open, the
+ * pointer names nothing on screen.
+ */
+function bindSubagentPointer(model: StreamModel, sessionId: string): void {
+  if (model.subagents.has(sessionId)) return;
+  for (let i = model.items.length - 1; i >= 0; i--) {
+    const item = model.items[i]!;
+    if (
+      item.kind === "tool_call" &&
+      item.name === "run_subagent" &&
+      !item.subagent &&
+      item.subagentPointer === undefined &&
+      !item.outputComplete &&
+      item.decision === "allow"
+    ) {
+      item.subagentPointer = sessionId;
+      return;
+    }
+  }
+}
+
+/** The Session a run_subagent output names (`… Session ID: <id>]`), or null. */
+const SUBAGENT_OUTPUT_SESSION_RE = /Session ID: (session-[0-9A-Za-z-]+)\]/;
+
+/**
+ * A pointer-bound card's output names the child it spawned: when that is another pointer's
+ * child (calls running side by side bind by position), the two cards trade children.
+ */
+function confirmSubagentPointer(model: StreamModel, card: ToolCallItem): void {
+  const named = SUBAGENT_OUTPUT_SESSION_RE.exec(card.output)?.[1];
+  if (named === undefined || named === card.subagentPointer) return;
+  const other = model.items.find(
+    (item): item is ToolCallItem =>
+      item.kind === "tool_call" && !item.subagent && item.subagentPointer === named,
+  );
+  if (other === undefined) return;
+  other.subagentPointer = card.subagentPointer;
+  card.subagentPointer = named;
 }
 
 /**
@@ -2700,6 +2780,8 @@ function spawningCard(
     if (holder !== undefined && holder !== sessionId && !model.unconfirmedSubagents.has(holder)) {
       continue;
     }
+    // A card a pointer named another child on is that child's.
+    if (item.subagentPointer !== undefined && item.subagentPointer !== sessionId) continue;
     const args = callArguments(item.argumentsText);
     if (args === null || args.prompt !== prompt) continue;
     const expected = ["agent_id", "model_id", "provider"].map((field, i) =>

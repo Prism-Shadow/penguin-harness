@@ -321,6 +321,30 @@ describe("status and tabs", () => {
     expect(JSON.parse(out())).toEqual({ tabs: [ORDERS, GOOGLE], activeTabId: 15 });
   });
 
+  it("marks a page the user opened from the conversation, in the table and the status line", async () => {
+    const docs = { ...GOOGLE, id: 16, title: "Docs", userPage: true as const };
+    routes["GET /tabs"] = () => ({ body: { tabs: [ORDERS, docs], activeTabId: 12 } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n").slice(1, 3)).toEqual([
+      `*12        Your Orders  ${ORDERS.url}`,
+      `16 [user]  Docs         ${GOOGLE.url}`,
+    ]);
+    routes["GET /status"] = () => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        backends: [{ backend: "builtin", available: true }],
+        tabs: [ORDERS, docs],
+        activeTabId: 12,
+      },
+    });
+    stdout.length = 0;
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out()).toBe(
+      "status: available · backend: builtin\ntabs: *12 Your Orders | 16 [user] Docs\n",
+    );
+  });
+
   it("tabs cuts a zh title to the same 60 columns as an English one", async () => {
     const zh = { ...ORDERS, id: 21, title: "我的订单".repeat(10) };
     const en = { ...GOOGLE, id: 22, title: "y".repeat(70) };
@@ -645,6 +669,58 @@ describe("click, type, screenshot, cdp", () => {
       sessionId: SESSION,
     });
     expect(out()).toBe("status: success   tab: 12\ndiff: 1 element changed\n");
+  });
+
+  it("type says what the field holds when the page changed the text, never a password", async () => {
+    routes["POST /tabs/active/type"] = () => ({
+      body: execResult({ typed: { match: "changed", value: "(555) 010-2030" } }),
+    });
+    expect(await cli(["browser", "type", "5550102030", "--selector", "#phone"])).toBe(0);
+    expect(out()).toBe(
+      'status: success   tab: 12\nfield: holds "(555) 010-2030", not exactly what was typed (the page changed it)\n',
+    );
+    routes["POST /tabs/active/type"] = () => ({ body: execResult({ typed: { match: "exact" } }) });
+    stdout.length = 0;
+    await cli(["browser", "type", "hello", "--selector", "#q"]);
+    expect(out()).toBe("status: success   tab: 12\n");
+  });
+
+  it("wait sends an element, a text or a disappearance, and prints what appeared", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "success",
+        tabId: 12,
+        waitedMs: 1240,
+        matched: { tag: "div", text: "Results" },
+      },
+    });
+    expect(await cli(["browser", "wait", ".results", "--index", "1", "--timeout", "30s"])).toBe(0);
+    expect(lastBody()).toEqual({ selector: ".results", index: 1, timeoutMs: 30_000 });
+    expect(out()).toBe('status: success   tab: 12\nwaited: div "Results" after 1.2s\n');
+    await cli(["browser", "wait", "--text", "Order placed"]);
+    expect(lastBody()).toEqual({ text: "Order placed" });
+    await cli(["browser", "wait", "--gone", ".spinner"]);
+    expect(lastBody()).toEqual({ selector: ".spinner", gone: true });
+  });
+
+  it("wait that runs out prints the error and exits 1; it needs exactly one thing to wait for", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "failed",
+        tabId: 12,
+        waitedMs: 10_000,
+        error: ".results did not appear within 10s.",
+      },
+    });
+    expect(await cli(["browser", "wait", ".results"])).toBe(1);
+    expect(out()).toBe("status: failed   tab: 12\nerror: .results did not appear within 10s.\n");
+    expect(await cli(["browser", "wait"])).toBe(1);
+    expect(await cli(["browser", "wait", "#a", "--text", "b"])).toBe(1);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      "",
+    ]);
   });
 
   it("screenshot writes the PNG and prints its path, size and weight", async () => {
@@ -1046,6 +1122,34 @@ describe("errors", () => {
     });
     expect(await cli(["browser", "scan"])).toBe(1);
     expect(err()).toBe(`error: browser_unavailable: ${paused}\n`);
+  });
+
+  it("status inside a session says who operates its pages; a command while the user holds them says to wait", async () => {
+    process.env.PENGUIN_SESSION_ID = SESSION;
+    const leased = (control: "agent" | "user") => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        tabs: [ORDERS],
+        activeTabId: 12,
+        leases: [{ sessionId: SESSION, tabIds: [12], control, allowWhileDriving: false }],
+      },
+    });
+    routes["GET /status"] = () => leased("agent");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("agent")}`);
+
+    stdout.length = 0;
+    routes["GET /status"] = () => leased("user");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("user")}`);
+
+    routes["POST /tabs/active/scan"] = () => ({
+      status: 409,
+      body: { error: { code: "user_in_control", message: "The user took control." } },
+    });
+    expect(await cli(["browser", "scan"])).toBe(1);
+    expect(err()).toBe(`error: user_in_control: ${t.browser.userInControl()}\n`);
   });
 
   it("import or history asked of the user's Chrome says to sign in there instead", async () => {

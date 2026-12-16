@@ -43,13 +43,21 @@ export {
   ModelPickerModal,
   SELECTABLE_THINKING_LEVELS,
   ThinkingLevelSelect,
+  appliedLevel,
   compactionTally,
   effectiveThinkingLevel,
   heldThinkingSwitch,
+  isOnOffLadder,
+  modelDefaultLevel,
   modelLabel,
   needsThinkingSwitchConfirm,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
   sessionThinkingLevel,
   thinkingLevelLabel,
+  thinkingLevelName,
+  thinkingOnOffNames,
   trailingCompaction,
 } from "@prismshadow/penguin-library-model/web";
 export {
@@ -60,6 +68,7 @@ export {
 } from "./lib/model-grouping";
 export type {
   StagedThinkingSwitch,
+  ThinkingRow,
   ThinkingSwitchItem,
 } from "@prismshadow/penguin-library-model/web";
 export { groupShape } from "@prismshadow/penguin-library-model/web/models/connection";

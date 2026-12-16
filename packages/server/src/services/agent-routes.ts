@@ -104,7 +104,11 @@ export class AgentRoutes {
   setup() {
     const access = this.access;
     const agentConfigService = this.agentConfig;
-    this.memoryRoutes = memoryRoutes({ memoryService: this.memory, access });
+    this.memoryRoutes = memoryRoutes({
+      memoryService: this.memory,
+      sessions: this.sessions,
+      access,
+    });
     this.skillsRoutes = agentSkillsRoutes({
       agentConfigService,
       config: this.config,

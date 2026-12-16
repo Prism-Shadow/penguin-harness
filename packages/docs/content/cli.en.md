@@ -54,7 +54,7 @@ penguin run -m <message> [options]
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
 | `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
-| `--thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
+| `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
 | `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
@@ -112,8 +112,8 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | `/goal[:<budget>] <objective>` | Runs goal mode on the objective. The optional budget is a token budget, such as `/goal:500k`. Ctrl-C aborts the whole goal. See [Goal mode](/goal-mode). |
 | `/compact` | Compacts the current context now. |
 | `/clear` | Starts a fresh blank Session in place, on the same Workspace and model; your next message creates it. The old Session stays on the server and can be resumed with `--resume`. |
-| `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. |
-| `/thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
+| `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. It lists the levels the conversation's model tells apart, and names the level a level the model does not list applies as. |
+| `/thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
 | `/switch-model` | Shows this Session's current model. |
 | `/switch-model <provider> <model_id>` | Switches this Session's model in place. The context is summarized on the current model first, even when the agent's compaction mode is `discard`, and the conversation continues on the new model. When the current model is unavailable or the compaction fails, the new model gets the path of the conversation's Trace file instead of a summary, and a line names that file; a compaction you interrupt keeps the current model. A Session that has not run yet switches without compacting, and before the first message the Session is created on the target. The target must be in the Project's model config (`penguin config model list`); the two arguments are whitespace-separated, and a model id may contain `/`. |
 | `/verbose` | Switches between collapsed and full tool output. |
@@ -596,6 +596,7 @@ penguin browser scan [--text] [--max-chars <n>]          # the page as simplifie
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
 penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
 penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser wait <selector> [--index <n>] | --text <text> | --gone <selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # the tab's page size
@@ -612,6 +613,8 @@ penguin browser history [<query>] [-n <count>]
 - The labels and messages follow the CLI's language. The examples here are the English output; with `PENGUIN_LANG=zh` they are in Chinese.
 
 `status` prints `status: available` with the backend, then the tab list. The backend is `builtin`, or `chrome` followed by the user's Chrome and the extension's version:
+
+During an agent's turn, once it has used the browser, `status` also prints who operates its pages: `control: agent (you)`, or `control: user: …` once the user took control, with what to do.
 
 ```text
 status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)
@@ -673,19 +676,26 @@ note: No visible change on the page.
 - `--save <file>` writes the whole value to the file, a string as-is and anything else as indented JSON, and prints only its first 170 characters and `[saved to <absolute path>]`.
 - `transients:` lists text that appeared during the call and may be gone again, such as a toast. `new tabs:` lists tabs the page opened.
 - `--no-monitor` skips the change tracking, so no `diff:` or `transients:`; it is faster for scripts that only read.
+- The change is measured once the page has gone quiet: loaded, 250 ms without a DOM change and no navigation under way, waiting at most 3 seconds. A page that reacts at once is measured at once; content that is still loading after that is waited for with `wait`.
 - A dialog the page opens during the call is answered, so the page does not block: an alert is accepted, and a confirm, a prompt or a leave-page dialog is dismissed unless `--accept-dialogs` is given (a prompt then gets its default text). Each prints a line after the status, `dialog: confirm "Delete this item?" → dismissed (rerun with --accept-dialogs to accept)`. `click` and `type` do the same. Outside these calls the browser shows dialogs to the user as usual.
 - `--timeout` bounds the script: `30s`, `2m` or bare seconds, 15 seconds by default.
 - A script that throws prints `status: failed` and an `error:` line, and the command exits 1.
 
 ### click and type
 
-- `click <selector>` scrolls the `--index`-th match into view (counting from 0) and clicks its center with trusted mouse events: a move, a press and a release. `click --at <x>,<y>` clicks a point of the viewport, in CSS pixels. Either prints `clicked: <tag> "<text>" at <x>,<y>` after the status line, then the same lines as `exec`.
-- `type <text>` inserts the text into the focused element, or into `--selector` after focusing it, and fires `input` and `change`. `--submit` presses Enter afterwards.
+- A selector reaches into open shadow roots and same-origin iframes; `--index` picks the match, counting from 0.
+- `click <selector>` makes sure the match can be clicked before pressing: it scrolls it into view with mouse-wheel steps (or with `scrollIntoView` when it is more than three screens away or the wheel does not get there), waits until it is visible, enabled and has stopped moving, and checks that the element under the point is the match or inside it. The pointer then moves there along a curved path, pauses, and presses and releases, all trusted mouse events. The check is repeated in the pause before the press; an element that moved is followed once. When it cannot press, nothing is sent and the command fails with a code that says why (see [Errors](#errors)); a click is never sent twice. `click --at <x>,<y>` presses whatever is at a point of the viewport, in CSS pixels, without those checks. Either prints `clicked: <tag> "<text>" at <x>,<y>`, naming the element the press landed on, after the status line, then the same lines as `exec`.
+- `type <text>` types into the focused element, or into `--selector` after focusing it and selecting its content. Text of up to 64 characters that a US keyboard can type goes key by key, with trusted key events 35–110 ms apart; longer text, and text in other scripts or with emoji, is inserted at once, followed by `input` and `change` events. The field is then read back: when it holds something other than the text (the page reformatted or cut it), a `field: holds "…", not exactly what was typed` line follows (without the value for a password field), and when it holds what it held before, the result is `status: failed` and `--submit` presses nothing. `--submit` presses Enter afterwards.
+
+### wait
+
+- `wait <selector>` waits until the match (`--index`) is visible, `wait --text <text>` until the text shows on the page, and `wait --gone <selector>` until no visible element matches. The page checks on every DOM change, and a navigation meanwhile is waited out. `--timeout` takes `30s`, `2m` or bare seconds, 10 seconds by default and at most 2 minutes.
+- It prints `waited: <tag> "<text>" after <n>s`. Running out of time prints `status: failed` and an `error:` line such as `.results did not appear within 10s.`, and exits 1.
 
 ### screenshot and cdp
 
 - `screenshot` writes a PNG to `-o`, by default `screenshot-<time>.png` in the working directory, and prints `screenshot: <path> (<width>x<height>, <size> KB)`. `--full-page` captures the whole page instead of the viewport. With `--json` it prints the response, `{mime, data}` with the image in base64, and writes a file only when `-o` is given.
-- `cdp` sends one Chrome DevTools Protocol command to the tab and prints its result as compact JSON, cut at 8,000 characters (the whole result with `--json`). It reaches what page JavaScript cannot: a file input's files (`DOM.setFileInputFiles`), a cross-origin frame (`Page.createIsolatedWorld`), a closed shadow root. It stays within the tab: the `Target` domain is refused (`cdp_refused`), and `Page.navigate` goes only to a web page or `about:blank` (`invalid_url`). In the user's Chrome more is refused, since the browser's cookies and stores are the user's own: the `Browser`, `Storage`, `Fetch`, `Security`, `Extensions` and `Tethering` domains, the `Network` methods that read or change cookies, clear the cache or intercept requests, `DOM.setFileInputFiles` and `Page.setDownloadBehavior`.
+- `cdp` sends one Chrome DevTools Protocol command to the tab and prints its result as compact JSON, cut at 8,000 characters (the whole result with `--json`). It reaches what page JavaScript cannot: a file input's files (`DOM.setFileInputFiles`), a cross-origin frame (`Page.createIsolatedWorld`), a closed shadow root. It stays within the tab: the `Target` domain is refused (`cdp_refused`), and so is `Input.setIgnoreInputEvents`, which the server sets around the agent's input; and `Page.navigate` goes only to a web page or `about:blank` (`invalid_url`). In the user's Chrome more is refused, since the browser's cookies and stores are the user's own: the `Browser`, `Storage`, `Fetch`, `Security`, `Extensions` and `Tethering` domains, the `Network` methods that read or change cookies, clear the cache, intercept requests or fetch a resource with the user's credentials (`Network.loadNetworkResource`), `DOM.setFileInputFiles`, a drag that drops files (`Input.dispatchDragEvent` with `data.files`) and `Page.setDownloadBehavior`.
 
 ### resize
 
@@ -714,6 +724,8 @@ An error is one line on stderr, `error: <code>: <message>`, and the command exit
 - `browser_unavailable`: the browser cannot be driven. With a reason, the message is the one the `note:` of `status` gives. Without one, it is the server's, such as the user having paused the extension in Chrome.
 - `no_tab` (no tab is open), `no_such_tab`, `tab_crashed` (the tab's page crashed: close it and open the page in a new tab), `too_many_tabs` (the browser holds 20 tabs).
 - `tab_released`: the user took the tab back in their Chrome. Do not retry it; open a new tab.
+- `target_covered`: another element is on top of the one to click, and the message names it (`div.cookie-banner "We use cookies"`); nothing was pressed. `target_missing` (nothing matches the selector), `target_hidden`, `target_disabled`, `target_unstable` (it kept moving), `target_not_editable` (`type` into something that takes no text) and `invalid_selector` say why `click`, `type` or `wait` did nothing.
+- `user_in_control`: the user took control of the browser during the agent's turn. Do not retry: say what the user should do there, and wait until they hand control back.
 - `keyboard_focus_failed`: the built-in browser could not give the tab keyboard focus in the app window, so nothing was typed. `type` reports it as a failed result with this message; a raw `cdp` keyboard command answers with the code. Retry once.
 - `cdp_refused`: a raw command outside what the backend allows (see [screenshot and cdp](#screenshot-and-cdp)).
 - `not_supported`: import or history asked of the user's Chrome; the message says to have the user sign in in the Penguin tab in Chrome instead.
@@ -735,6 +747,21 @@ penguin storage clean [--older-than <days>] [--all] [--yes]  # review what can b
 - `clean` is a dry run unless `--yes`. It prints the review the page shows and marks with `x` what a removal would take: what the page ticks to begin with (scratchpads of deleted chats, orphaned temporary workspaces, server caches), or with `--all` every item, the scratchpads of idle chats and the agents' tool environments included. `--older-than` is the idle age, 1–3650 days, 7 by default.
 - With `--yes` each item is checked again as it is removed, as on the page, and the last line says how many went, how much space they freed, and how many were skipped because they were in use or gone. A removal takes a person's sign-in: the local API token an agent's shell holds is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first, or clean up on the page.
 - `--json` prints the response as one line of JSON (with `clean`'s dry run, the review plus `chosen`, the ids `--yes` would remove), and `--server` works as everywhere. When no Project on the server runs the plugin's module, both fail with `storage_unavailable`.
+
+## penguin backup
+
+[Settings › Backup & move](/settings) in the shell, a thin client over the server's `/api/admin/backup` routes: an admin's, and a person's. The preinstalled `backup` plugin carries the command with the page.
+
+```bash
+penguin backup projects|plugins|agent-state|traces|all [--out <folder or file>]  # download one part's backup, or all four in one file
+penguin backup restore <part>|all <file> [--replace] [--yes]                     # print what a restore would do; --yes restores
+```
+
+- A backup is saved under the server's name for it (`PenguinHarness-<part>-<date>-<time>.tar.gz`) in the current folder, or in `--out`'s folder, or as `--out`'s file, readable by you alone. The command reads it back once saved: it prints the counts, and the Agents left out because their package exceeds the caps or cannot be read. A file that does not read back whole is removed, with `backup_incomplete`.
+- No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds conversations: keep it as private as they are.
+- `restore` reads the whole file first, and refuses one that is not a backup, is damaged or cut short, was made by a newer format, or lacks the part. It prints who made the backup and when, one line per part, and the skipped items by name with why, then stops: it is a dry run unless `--yes`. `restore all` restores every part the file holds; a part's name restores that part of any file that holds it.
+- What is already here is kept unless `--replace`: a Project's models and settings are then replaced, keeping the API keys entered here, and an Agent's State is replaced after a snapshot. Restored conversations go to Archived chats, scheduled tasks arrive switched off, and the last lines say what is left to do: keys to enter, vault values, tasks to turn on. Ctrl-C stops after the item under way; what was restored stays, and running the restore again skips it. A failure or a stop exits 1.
+- Both take a person's sign-in: the local API token is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first. `--server` works as everywhere; a server that runs no backup module fails with `backup_unavailable`.
 
 ## Approval modes (--approve)
 

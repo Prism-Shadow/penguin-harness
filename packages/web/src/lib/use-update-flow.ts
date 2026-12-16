@@ -1,7 +1,7 @@
 /**
  * The live update flow: the store behind the App info dialog (whether it is open, and its
- * update section), the account-menu row and the version-line badge, and the actions they
- * call. `update-flow.ts` holds the pure state machine; this file feeds it from the shared
+ * update section), the update button beside the account and the update dialog it opens, and the
+ * actions they call. `update-flow.ts` holds the pure state machine; this file feeds it from the shared
  * caches (`use-version-info.ts` for the server release, `use-desktop-update.ts` for the
  * shell's snapshot) and runs the requests. Opening the dialog runs no check of its own: the
  * update section shows what is already known — the check the app layout runs on load, or the
@@ -38,6 +38,8 @@ import {
 import {
   getDesktopUpdateStatus,
   isClientCheckPending,
+  isDesktopLinked,
+  isDesktopUpdatePolling,
   onClientCheckSettle,
   refreshDesktopUpdate,
   requestClientCheck,
@@ -66,6 +68,13 @@ interface FlowState extends FlowLocal {
   isAdmin: boolean;
   /** The App info dialog is open: outcomes render in its update section instead of toasting. */
   modalOpen: boolean;
+  /** Where the App info dialog scrolls to as it opens: the release notes, or its top. */
+  appInfoSection: AppInfoSection;
+  /**
+   * The small update dialog behind the update button is open. It shows only the states the
+   * button does, so an outcome outside them (a failure) still toasts and closes it.
+   */
+  updateDialogOpen: boolean;
   /** The server's self-update job as last polled (release mode). */
   job: UpdateJobStatus | null;
   /** Snapshot at a client install click; identity also fences late HTTP failures. */
@@ -73,9 +82,11 @@ interface FlowState extends FlowLocal {
 }
 
 const store = createStore<FlowState>(() => ({
-  mode: "none",
+  mode: "release",
   isAdmin: false,
   modalOpen: false,
+  appInfoSection: "top",
+  updateDialogOpen: false,
   checking: false,
   downloadRequested: false,
   restart: "none",
@@ -86,17 +97,14 @@ const store = createStore<FlowState>(() => ({
 /** The flow for the current caches and local state — the one computation every surface renders. */
 function currentFlow(): UpdateFlow {
   const s = store.getState();
-  // Nothing this session can act on (a browser signed into a desktop-mode server, and the
-  // beat before the owner has read the session): the flow stays `unknown`, so the row
-  // announces nothing, the badge stays down and the dialog has no update section to show it
-  // in. It must not fall through to the release flow — the avatar's dot reads this without a
-  // mode gate of its own, and a dot leading to a row with nothing to act on is exactly the
-  // dead end update-badges.ts forbids.
-  if (s.mode === "none") return { kind: "unknown" };
   // The armed client check is the shell store's own flag: it spins the flow until the
   // shell's `checking` frame lands, exactly as `checking` does for the release lookup.
   if (s.mode === "client") {
-    return clientFlow(getDesktopUpdateStatus(), { ...s, checking: isClientCheckPending() });
+    return clientFlow(
+      getDesktopUpdateStatus(),
+      { ...s, checking: isClientCheckPending() },
+      isDesktopLinked(),
+    );
   }
   const { version, update } = getVersionInfo();
   return releaseFlow({ version, update, job: s.job, isAdmin: s.isAdmin }, s);
@@ -107,12 +115,38 @@ function quiet(): boolean {
   return store.getState().modalOpen;
 }
 
-/** Opens the App info dialog. No check starts: the update section shows what is already known. */
-export function openAppInfo(): void {
-  store.setState({ modalOpen: true });
+/** Where the App info dialog opens: its top, or scrolled to the release notes. */
+export type AppInfoSection = "top" | "notes";
+
+/**
+ * Opens the App info dialog — at its top, or at the release notes (the post-update notice's
+ * "See what's new"). No check starts: the update section shows what is already known.
+ */
+export function openAppInfo(section: AppInfoSection = "top"): void {
+  store.setState({ modalOpen: true, appInfoSection: section });
 }
 
-/** Closing never cancels anything: a download in flight keeps going and reports through the row. */
+/** Opens the update dialog behind the update button. */
+export function openUpdateDialog(): void {
+  store.setState({ updateDialogOpen: true });
+}
+
+/** Closing never cancels anything, as with the App info dialog. */
+export function closeUpdateDialog(): void {
+  store.setState({ updateDialogOpen: false });
+}
+
+/** Closing never cancels anything: a download in flight keeps going and reports through the update button. */
+/** The not-connected line's Retry: asks the server again whether a desktop app has linked. */
+export function retryDesktopLink(): void {
+  refreshDesktopUpdate();
+}
+
+/** Whether that ask is on the wire. */
+export function desktopLinkRetrying(): boolean {
+  return isDesktopUpdatePolling();
+}
+
 export function closeAppInfo(): void {
   store.setState({ modalOpen: false });
 }
@@ -210,16 +244,17 @@ export async function installUpdate(): Promise<void> {
   }
 }
 
-/** Passive read of the flow, for the row, the badge and the dialog's rendering. */
+/** Passive read of the flow, for the update button, the dialogs and the App info row. */
 export function useUpdateFlow(): {
   mode: UpdateMode;
   flow: UpdateFlow;
   modalOpen: boolean;
+  appInfoSection: AppInfoSection;
+  updateDialogOpen: boolean;
   isAdmin: boolean;
   /**
    * The running version, for the dialog's identity block and the row's chip: the shell's own in
-   * its window, the server's otherwise — including a session that can update nothing, which
-   * still reads its version.
+   * its window, the server's otherwise.
    */
   currentVersion: string | null;
 } {
@@ -230,6 +265,8 @@ export function useUpdateFlow(): {
     mode: state.mode,
     flow: currentFlow(),
     modalOpen: state.modalOpen,
+    appInfoSection: state.appInfoSection,
+    updateDialogOpen: state.updateDialogOpen,
     isAdmin: state.isAdmin,
     currentVersion:
       state.mode === "client"
@@ -244,8 +281,8 @@ export function useUpdateFlow(): {
  * outcomes that land while the dialog is closed. Mounted once, by the App info dialog.
  */
 export function useUpdateFlowOwner(): void {
-  const { user, desktopMode, sessionVia } = useAuth();
-  const mode = updateModeFor({ desktopMode, sessionVia });
+  const { user, sessionVia } = useAuth();
+  const mode = updateModeFor({ sessionVia });
   const isAdmin = user?.isAdmin === true;
   useEffect(() => {
     store.setState({ mode, isAdmin });
@@ -268,13 +305,13 @@ export function useUpdateFlowOwner(): void {
       .catch(() => undefined);
   }, [mode, isAdmin]);
 
-  // The shell's snapshot: polled while the dialog is open, and on its own while a check or
+  // The shell's snapshot: polled while either dialog is open, and on its own while a check or
   // download moves (use-desktop-update's own rule), so a download that outlives the dialog
-  // still reports through the row. One passive refresh on load raises a badge for a release
-  // offered or downloaded before this page opened.
+  // still reports through the update button. One passive refresh on load shows the button for
+  // a release offered or downloaded before this page opened.
   const { status } = useDesktopUpdate(
     mode === "client",
-    state.modalOpen || state.clientInstallRequest !== null,
+    state.modalOpen || state.updateDialogOpen || state.clientInstallRequest !== null,
   );
   useEffect(() => {
     if (mode === "client") refreshDesktopUpdate();
@@ -351,19 +388,8 @@ export function useUpdateFlowOwner(): void {
     }
   }, [mode, state.downloadRequested, status]);
 
-  // A client download that lands while the dialog is closed is announced; open, the dialog
-  // shows the restart step itself.
-  const lastClientState = useRef<string | null>(null);
-  useEffect(() => {
-    if (mode !== "client") return;
-    const now = status?.state ?? null;
-    if (now === "downloaded" && lastClientState.current === "downloading" && !quiet()) {
-      toastSuccess(S.update.readyToast(status?.version ?? null));
-    }
-    lastClientState.current = now;
-  }, [mode, status]);
-
-  // The running self-update job (release mode): polled until it ends, then announced when
+  // The running self-update job (release mode): polled until it ends. A finished install is not
+  // toasted — the update button turns to its restart step — but a failure or a refusal is, when
   // the dialog is closed.
   const running = mode === "release" && state.job?.state === "running";
   useEffect(() => {
@@ -377,10 +403,9 @@ export function useUpdateFlowOwner(): void {
           const wasRunning = store.getState().job?.state === "running";
           store.setState({ job, downloadRequested: false });
           if (!wasRunning || job.state !== "done" || job.result === undefined || quiet()) return;
-          if (job.result.status === "updated") toastSuccess(S.update.readyToast(job.targetVersion));
-          else if (job.result.status === "failed")
+          if (job.result.status === "failed")
             updateFailed(S.update.failedToast, "server update", job.result.output);
-          else toastInfo(S.update.unsupportedToast);
+          else if (job.result.status === "unsupported") toastInfo(S.update.unsupportedToast);
         })
         .catch(() => {
           // Transient: the next tick asks again (the job keeps running on the server).

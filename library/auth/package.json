@@ -48,10 +48,6 @@
       "types": "./dist/me-routes.d.ts",
       "import": "./dist/me-routes.js"
     },
-    "./ports": {
-      "types": "./dist/ports.d.ts",
-      "import": "./dist/ports.js"
-    },
     "./auth": {
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"

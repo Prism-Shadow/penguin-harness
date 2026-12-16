@@ -34,6 +34,7 @@ import type {
   BrowserBackendResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
+  BrowserUserInputResponse,
   BuiltinBrowserHistoryResponse,
   BuiltinBrowserImportSourcesResponse,
   BuiltinBrowserSettings,
@@ -98,6 +99,7 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   UserInfo,
   VersionHistoryResponse,
@@ -204,6 +206,7 @@ import type {
 import { payloadOf } from "./types";
 import { taskTree } from "./tasks-demo";
 import type { TaskTreeResponse } from "@penguinharness/task-manager/types";
+import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./backup-demo";
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
@@ -811,6 +814,14 @@ const memoryOf = (ctx: Ctx) => {
   return memory;
 };
 
+const memoryFiles = (ctx: Ctx, scopeKey: string): MemoryFilesResponse => ({
+  scopeKey,
+  files: memoryOf(ctx)
+    .files.filter((f) => f.scopeKey === scopeKey)
+    .map((f) => f.file),
+  orphanFiles: [],
+});
+
 router
   .get(
     "/api/projects/:projectId/agents/:agentId/memory",
@@ -824,15 +835,21 @@ router
       return memory.overview;
     },
   )
-  .get(
-    "/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files",
-    (ctx): MemoryFilesResponse => ({
-      scopeKey: ctx.params.scopeKey!,
-      files: memoryOf(ctx)
-        .files.filter((f) => f.scopeKey === ctx.params.scopeKey)
-        .map((f) => f.file),
-      orphanFiles: [],
-    }),
+  .get("/api/projects/:projectId/agents/:agentId/memory/sessions/:sessionId", (ctx) => {
+    const session = ctx.store.session(ctx.params.sessionId!);
+    if (!session || session.agentId !== ctx.params.agentId) notFound("Session");
+    const changed = ctx.query.getAll("scope");
+    return memoryOf(ctx)
+      .overview.scopes.filter(
+        (info) =>
+          info.kind === "user" ||
+          info.workspacePath === session.workspace ||
+          changed.includes(info.scopeKey),
+      )
+      .map((info) => ({ info, ...memoryFiles(ctx, info.scopeKey) }));
+  })
+  .get("/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files", (ctx) =>
+    memoryFiles(ctx, ctx.params.scopeKey!),
   )
   .get(
     "/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files/:name",
@@ -1536,6 +1553,19 @@ router
   );
 
 // ---------------------------------------------------------------------------------------------
+// Backup & move (Settings › Server): a restore's plan and calls against the demo's store, all
+// under the backup plugin's `/api/admin/backup` (backup-demo.ts); a backup's download needs a data
+// root, which the demo does not have
+// ---------------------------------------------------------------------------------------------
+
+router
+  .get("/api/admin/backup/:part", () => notFound("Backup file"))
+  .post("/api/admin/backup/restore/plan", ({ store, body }) => restorePlan(store, record(body)))
+  .post("/api/admin/backup/restore/projects", ({ body }) => restoredProject(record(body)))
+  .post("/api/admin/backup/restore/agent-state", ({ body }) => restoredAgent(record(body)))
+  .post("/api/admin/backup/restore/traces", ({ body }) => restoredTraces(record(body)));
+
+// ---------------------------------------------------------------------------------------------
 // Task Manager (a plugin's page, `GET /api/me/tasks`): the tree of what runs right now, as the
 // demo's demonstration of it (tasks-demo.ts) — the demo store records no page sources
 // ---------------------------------------------------------------------------------------------
@@ -2128,6 +2158,33 @@ router
     }
     return { totals: [...totals.values()] };
   })
+  .get(
+    "/api/projects/:projectId/usage/sessions/:sessionId",
+    ({ store, params }): UsageSessionResponse => {
+      const sessionId = params.sessionId ?? "";
+      const days = store.f.usage.filter((day) => day.sessionId === sessionId);
+      if (days.length === 0) return { usage: null };
+      const usage: NonNullable<UsageSessionResponse["usage"]> = {
+        key: sessionId,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 0,
+        total: 0,
+        requests: 0,
+        cost: 0,
+        hasUncosted: false,
+      };
+      for (const d of days) {
+        usage.cacheRead += d.cacheRead;
+        usage.cacheWrite += d.cacheWrite;
+        usage.output += d.output;
+        usage.total += d.cacheRead + d.cacheWrite + d.output;
+        usage.requests += d.requests;
+        usage.cost = (usage.cost ?? 0) + costOf(d);
+      }
+      return { usage };
+    },
+  )
   .get("/api/projects/:projectId/usage", ({ store, query }): UsageResponse => {
     const groupBy = (query.get("groupBy") ?? "date") as UsageGroupBy;
     const granularity = (query.get("granularity") ?? "day") as UsageGranularity;
@@ -3004,6 +3061,13 @@ router
     choices: ["chrome"],
   }))
   .put("/api/builtin-browser/backend", () => readOnly("switch the agent browser"))
+  .get("/api/builtin-browser/user-input", (): BrowserUserInputResponse => ({
+    allowWhileDriving: false,
+  }))
+  .put("/api/builtin-browser/user-input", () =>
+    readOnly("change whether you may use the browser while an agent drives"),
+  )
+  .put("/api/builtin-browser/links", () => readOnly("choose where links open"))
   .post("/api/builtin-browser/extension/pairings", (): BrowserExtensionPairingResponse => ({
     code: DEMO_PAIRING_CODE.slice(0, 43),
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -3024,6 +3088,7 @@ router
   .post("/api/builtin-browser/tabs/claim", browserUnavailable)
   .post("/api/builtin-browser/tabs/on-screen", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/activate", browserUnavailable)
+  .post("/api/builtin-browser/tabs/:tab/control", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/viewport", browserUnavailable)
   .delete("/api/builtin-browser/tabs/:tab", browserUnavailable)
   .get("/api/builtin-browser/import/sources", (): BuiltinBrowserImportSourcesResponse => ({
@@ -3278,6 +3343,10 @@ router
   )
   .post("/api/projects/:projectId/plugins/installed/archive", () =>
     readOnly("install a plugin archive"),
+  )
+  // The demo's installs answer at once, so there is never one under way to cancel.
+  .delete("/api/projects/:projectId/plugins/installed/runs/:run", () =>
+    fail(404, "install_not_found", "No install is under way in the gallery's demo."),
   )
   .delete(
     "/api/projects/:projectId/plugins/installed",

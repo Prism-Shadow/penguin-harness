@@ -54,7 +54,7 @@ penguin run -m <message> [options]
 | `--model-id <id>` | 要使用的模型的上游 id。需要配合 `--provider`。 | Project 的默认模型 |
 | `--provider <group>` | 模型所属的供应商分组。与 `--model-id` 搭配时必填。 | — |
 | `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | `allow-all` |
-| `--thinking <level>` | 在 Task 开始前固定 Session 的思考等级（`low` / `medium` / `high` / `xhigh` / `max`）。从 Session 的下一次 LLM 请求起生效。 | Session 已固定的等级，否则用 Agent 配置 |
+| `--thinking <level>` | 在 Task 开始前固定 Session 的思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）。从 Session 的下一次 LLM 请求起生效。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--session <sessionId>` | 复用已有的 Session（完整 id 或唯一片段），而不是新建。不能与 `--workspace` 或模型对同时使用。 | — |
 | `--title <title>` | 为 Session 命名（手动重命名；自动生成的标题不会覆盖它）。配合 `--session` 时重命名被复用的 Session。标题规则同 [penguin session rename](#penguin-session-rename)。 | — |
 | `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。 | — |
@@ -112,8 +112,8 @@ penguin chat [options]
 | `/goal[:<budget>] <objective>` | 对给出的目标运行目标模式。可选的预算是 Token 预算，例如 `/goal:500k`。Ctrl-C 会中止整个目标。见[目标模式](/goal-mode)。 |
 | `/compact` | 立即压缩当前上下文。 |
 | `/clear` | 原地开启一个全新的空白 Session，仍用同一个 Workspace 和模型，由你的下一条消息创建。旧 Session 保留在服务器上，之后可用 `--resume` 恢复。 |
-| `/thinking` | 显示这个 Session 的思考等级：`--thinking` 或 `/thinking` 固定的等级，否则是 Agent 配置的等级。 |
-| `/thinking <level>` | 固定 Session 的思考等级（`low` / `medium` / `high` / `xhigh` / `max`）；在第一条消息之前输入时，Session 创建时即固定为该等级。等级不会写回 Agent 配置。 |
+| `/thinking` | 显示这个 Session 的思考等级：`--thinking` 或 `/thinking` 固定的等级，否则是 Agent 配置的等级。同时列出当前模型区分得开的等级；该等级不在模型的列表中时，注明它实际按哪一档生效。 |
+| `/thinking <level>` | 固定 Session 的思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）；在第一条消息之前输入时，Session 创建时即固定为该等级。等级不会写回 Agent 配置。 |
 | `/switch-model` | 显示这个 Session 当前的模型。 |
 | `/switch-model <provider> <model_id>` | 在这个 Session 内切换模型。先用当前模型总结压缩上下文（Agent 的压缩方式为 `discard` 时也不例外），然后用新模型继续对话。当前模型不可用或压缩失败时，新模型拿到的是对话 Trace 文件的路径而不是摘要，并打印一行写明这个文件；你中断压缩则保持当前模型。还没运行过的 Session 不压缩，直接切换；第一条消息之前切换，则 Session 直接以目标模型创建。目标必须已在 Project 的模型配置中（`penguin config model list`）；两个参数以空白分隔，model_id 可以包含 `/`。 |
 | `/verbose` | 在折叠和完整工具输出之间切换。 |
@@ -596,6 +596,7 @@ penguin browser scan [--text] [--max-chars <n>]          # the page as simplifie
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
 penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
 penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser wait <selector> [--index <n>] | --text <text> | --gone <selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # 标签页的页面尺寸
@@ -612,6 +613,8 @@ penguin browser history [<query>] [-n <count>]
 - 输出的标签与提示跟随 CLI 的语言。本节示例是英文输出；`PENGUIN_LANG=zh` 时改用中文，例如 `状态：success   标签页：12`。
 
 `status` 打印 `status: available` 及后端，然后是标签页列表。后端为 `builtin`，或者 `chrome` 加上用户的 Chrome 与扩展版本：
+
+在 Agent 的一轮中，它用过浏览器之后，`status` 还会打印谁在操作它的页面：`control: agent (you)`，或用户接管后的 `control: user: …`，并说明该怎么做。
 
 ```text
 status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)
@@ -673,19 +676,26 @@ note: No visible change on the page.
 - `--save <file>` 把完整返回值写入文件（字符串原样写入，其他值写成缩进的 JSON），终端只打印前 170 个字符和 `[saved to <absolute path>]`。
 - `transients:` 列出调用期间出现、之后可能又消失的文字，例如一条弹出提示。`new tabs:` 列出页面新打开的标签页。
 - `--no-monitor` 跳过变化追踪，因此没有 `diff:` 和 `transients:`；对只读取的脚本来说更快。
+- 变化在页面静下来之后测量：页面已加载完毕、连续 250 ms 没有 DOM 变化且没有正在进行的跳转，最多等 3 秒。立即响应的页面立即测量；此后仍在加载的内容用 `wait` 等待。
 - 调用期间页面弹出的对话框会被自动应答，页面不会因此卡住：提示框（alert）一律接受；确认框、输入框和离开页面对话框默认拒绝，加 `--accept-dialogs` 才接受（输入框填入它的默认文本）。每个对话框在状态行之后打印一行，例如 `dialog: confirm "Delete this item?" → dismissed (rerun with --accept-dialogs to accept)`。`click` 和 `type` 同样如此。这些调用之外，浏览器照常把对话框显示给用户。
 - `--timeout` 限定脚本的运行时间：`30s`、`2m` 或纯数字秒数，默认 15 秒。
 - 脚本抛出异常时打印 `status: failed` 和一行 `error:`，命令以退出码 1 结束。
 
 ### click 和 type
 
-- `click <selector>` 把第 `--index` 个匹配（从 0 开始计数）滚动到视野内，再用可信的鼠标事件点击它的中心：依次是移动、按下和松开。`click --at <x>,<y>` 点击视口中的一个坐标（CSS 像素）。两者都会在状态行之后打印 `clicked: <tag> "<text>" at <x>,<y>`，其余各行与 `exec` 相同。
-- `type <text>` 把文字插入当前聚焦的元素，或先聚焦 `--selector` 指定的元素再插入，并触发 `input` 和 `change` 事件。`--submit` 在输入后按下回车。
+- 选择器可以深入开放的 shadow root 和同源 iframe；`--index` 选择第几个匹配，从 0 开始计数。
+- `click <selector>` 在按下之前先确认匹配元素可以点击：用鼠标滚轮分步把它滚动到视野内（元素在三屏之外或滚轮够不到时改用 `scrollIntoView`），等它可见、可用且不再移动，并检查该点下的元素就是它或在它之内。随后指针沿一条弧线移过去，稍作停顿，再按下、松开，全部是可信的鼠标事件。按下前的停顿里会再检查一次；元素若已移动，会跟过去一次。无法按下时不发送任何输入，命令以说明原因的错误码失败（见[错误](#错误)）；一次点击绝不会重复发送。`click --at <x>,<y>` 直接按下视口中某一坐标（CSS 像素）处的元素，不做上述检查。两者都会在状态行之后打印 `clicked: <tag> "<text>" at <x>,<y>`，指明实际按到的元素，其余各行与 `exec` 相同。
+- `type <text>` 向当前聚焦的元素输入文字，或先聚焦 `--selector` 指定的元素并选中其内容再输入。不超过 64 个字符、且都能在美式键盘上打出的文字逐键输入，可信的按键事件间隔 35–110 ms；更长的文字以及其他文字系统、含 emoji 的文字一次插入，随后触发 `input` 和 `change` 事件。输入后会读回该字段：字段内容与所输入文字不同（页面重新格式化或截断了它）时，追加一行 `field: holds "…", not exactly what was typed`（密码字段不显示其值）；字段内容与输入前相同时，结果为 `status: failed`，`--submit` 也不会按下。`--submit` 在输入后按下回车。
+
+### wait
+
+- `wait <selector>` 等到匹配元素（`--index`）可见，`wait --text <text>` 等到页面上出现这段文字，`wait --gone <selector>` 等到不再有可见的匹配元素。页面在每次 DOM 变化时检查，其间发生的跳转会等它完成。`--timeout` 接受 `30s`、`2m` 或纯数字秒数，默认 10 秒，最长 2 分钟。
+- 成功时打印 `waited: <tag> "<text>" after <n>s`。超时则打印 `status: failed` 和一行 `error:`，例如 `.results did not appear within 10s.`，命令以退出码 1 结束。
 
 ### screenshot 和 cdp
 
 - `screenshot` 把 PNG 写入 `-o` 指定的文件（默认是工作目录下的 `screenshot-<time>.png`），并打印 `screenshot: <path> (<width>x<height>, <size> KB)`。`--full-page` 截取整个页面而不只是视口。加 `--json` 时打印响应本身，即 `{mime, data}`，图片以 base64 编码；此时只有给了 `-o` 才写文件。
-- `cdp` 向标签页发送一条 Chrome DevTools Protocol 命令，并把结果打印为紧凑 JSON，超过 8,000 个字符时截断（加 `--json` 打印完整结果）。页面 JavaScript 够不到的地方都靠它：文件输入框的文件（`DOM.setFileInputFiles`）、跨域 iframe（`Page.createIsolatedWorld`）、封闭的 shadow root。它只作用于当前标签页：`Target` 域的命令一律拒绝（`cdp_refused`），`Page.navigate` 只能前往网页或 `about:blank`（`invalid_url`）。在用户自己的 Chrome 里拒绝的更多，因为那里的 Cookie 和存储都是用户本人的：`Browser`、`Storage`、`Fetch`、`Security`、`Extensions` 和 `Tethering` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
+- `cdp` 向标签页发送一条 Chrome DevTools Protocol 命令，并把结果打印为紧凑 JSON，超过 8,000 个字符时截断（加 `--json` 打印完整结果）。页面 JavaScript 够不到的地方都靠它：文件输入框的文件（`DOM.setFileInputFiles`）、跨域 iframe（`Page.createIsolatedWorld`）、封闭的 shadow root。它只作用于当前标签页：`Target` 域的命令一律拒绝（`cdp_refused`），`Input.setIgnoreInputEvents` 也一样，因为服务器会在 Agent 输入前后自行设置它；`Page.navigate` 只能前往网页或 `about:blank`（`invalid_url`）。在用户自己的 Chrome 里拒绝的更多，因为那里的 Cookie 和存储都是用户本人的：`Browser`、`Storage`、`Fetch`、`Security`、`Extensions` 和 `Tethering` 域，读写 Cookie、清除缓存、拦截请求或以用户凭据获取资源（`Network.loadNetworkResource`）的 `Network` 方法、`DOM.setFileInputFiles`、拖放文件的操作（带 `data.files` 的 `Input.dispatchDragEvent`），以及 `Page.setDownloadBehavior`。
 
 ### resize
 
@@ -714,6 +724,8 @@ note: No visible change on the page.
 - `browser_unavailable`：浏览器无法驱动。带原因时，错误信息与 `status` 的 `note:` 相同；不带原因时是服务器自己的说明，例如用户在 Chrome 里暂停了扩展。
 - `no_tab`（没有打开的标签页）、`no_such_tab`、`tab_crashed`（该标签页的页面已崩溃：关闭它，在新标签页中重新打开页面）、`too_many_tabs`（浏览器已有 20 个标签页）。
 - `tab_released`：用户在自己的 Chrome 里收回了这个标签页。不要重试，改为新开一个标签页。
+- `target_covered`：要点击的元素上方压着另一个元素，错误信息会指出它（如 `div.cookie-banner "We use cookies"`）；没有按下任何东西。`target_missing`（没有元素匹配选择器）、`target_hidden`、`target_disabled`、`target_unstable`（元素一直在移动）、`target_not_editable`（向不接受文字的元素 `type`）和 `invalid_selector` 说明 `click`、`type` 或 `wait` 为何什么也没做。
+- `user_in_control`：用户在 Agent 这一轮中接管了浏览器。不要重试：说明需要用户在那里做什么，然后等到用户交还操作权。
 - `keyboard_focus_failed`：内置浏览器无法让该标签页在应用窗口里取得键盘焦点，因此一个字也没有输入。`type` 以失败结果报告并附上这条信息，原始 `cdp` 键盘命令则直接返回该错误码。可重试一次。
 - `cdp_refused`：原始命令超出了该后端允许的范围（见 [screenshot 和 cdp](#screenshot-和-cdp)）。
 - `not_supported`：对用户自己的 Chrome 调用了导入或历史记录；错误信息会提示改为请用户在 Chrome 的 Penguin 标签页中登录。
@@ -735,6 +747,21 @@ penguin storage clean [--older-than <天数>] [--all] [--yes]  # 审阅现在可
 - 不加 `--yes` 时 `clean` 只列出不删除。它打印页面显示的审阅结果，用 `x` 标出删除会带走的项：页面缺省勾选的项（已删除对话的草稿区、孤立的临时工作区、服务端缓存），加 `--all` 则是全部，含闲置对话的草稿区与 Agent 的工具环境。`--older-than` 是闲置天数，1–3650，缺省 7。
 - 加 `--yes` 时，每一项在删除时都重新判定，与页面相同；最后一行写明删除了几项、释放了多少空间、几项因正在使用或已不在而跳过。删除需要本人登录：Agent 的 shell 持有的本地 API 令牌会被拒绝（`human_required`），所以先用 [`penguin auth login`](#penguin-auth-login) 登录，或在页面上清理。
 - `--json` 把应答打印成一行 JSON（`clean` 只列出时是审阅结果加上 `chosen`，即 `--yes` 会删除的 id），`--server` 与其他命令相同。服务器上没有任何 Project 运行该插件的模块时，两者都以 `storage_unavailable` 失败。
+
+## penguin backup
+
+shell 里的[设置 › 备份与迁移](/settings)，是服务器 `/api/admin/backup` 路由之上的瘦客户端：需要管理员，且需要本人登录。这条命令与页面一起由预装的 `backup` 插件提供。
+
+```bash
+penguin backup projects|plugins|agent-state|traces|all [--out <文件夹或文件>]  # 下载某一部分的备份，或把四部分放进一个文件
+penguin backup restore <部分>|all <文件> [--replace] [--yes]                   # 打印恢复会做什么；--yes 恢复
+```
+
+- 备份以服务器给的文件名（`PenguinHarness-<部分>-<日期>-<时间>.tar.gz`）保存在当前文件夹，或 `--out` 指定的文件夹，或保存为 `--out` 指定的文件，只有你自己可读。保存后命令会把它读一遍：打印各项数量，以及因超出 Agent 包上限或无法读取而未包含的 Agent。读不完整的文件会被删除，并报 `backup_incomplete`。
+- 任何备份都不含账号与登录、API key 与 Vault 的值、消息机器人、Workspace 文件夹和用量记录。备份文件里有对话内容，请像对待对话本身一样妥善保管。
+- `restore` 先读完整个文件，拒绝不是备份、已损坏或不完整、由更新的格式制作、或不含该部分的文件。它打印备份由谁、何时制作，每部分一行，以及被跳过的项（按名称并附原因），然后停下：不加 `--yes` 时只列出不恢复。`restore all` 恢复文件中的所有部分；写部分名则从任何含有该部分的文件中只恢复这一部分。
+- 本机已有的内容默认保留，除非加 `--replace`：此时 Project 的模型与设置被替换，本机已填的 API key 保留；Agent 的 State 先保存快照再替换。恢复的对话放在「已归档对话」中，定时任务恢复后处于关闭状态，最后几行写明还需要做什么：要填的 key、Vault 的值、要打开的任务。Ctrl-C 在当前一项完成后停止；已恢复的内容保留，再次恢复会跳过它们。有失败或被停止时退出码为 1。
+- 两者都需要本人登录：本地 API 令牌会被拒绝（`human_required`），所以先用 [`penguin auth login`](#penguin-auth-login) 登录。`--server` 与其他命令相同；服务器没有运行备份模块时以 `backup_unavailable` 失败。
 
 ## 审批模式（--approve）
 

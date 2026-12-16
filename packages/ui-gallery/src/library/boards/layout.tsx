@@ -3,8 +3,10 @@
  * back and the actions), the card padded and flush, the ruled section, the collapsible section
  * open and folded, the entity header, the navigation list at both densities, an app window's
  * title bar with all three controls, with close alone and with the app's pages to switch between,
- * the sidebar's app list in each of its rows' states, and the dock's start page as tiles at a
- * dock's width and as rows across a bottom band — all from the package.
+ * the sidebar's app list in each of its rows' states (one sounding, one muted), a dock's tab
+ * strip with an app's speaker, the dock's start page as tiles at a dock's width and as rows across
+ * a bottom band, and the update button beside the account in each of its states — all from the
+ * package.
  */
 import { useState } from "react";
 import {
@@ -23,6 +25,7 @@ import {
   CopyButton,
   Count,
   DockPicker,
+  DockTabs,
   EntityHeader,
   GlyphIcon,
   GroupHeader,
@@ -39,13 +42,16 @@ import {
   ProviderLogo,
   Rail,
   RailItem,
+  RailUpdateButton,
   RuledSection,
   Segmented,
   SidebarAccountButton,
   SidebarFrame,
   SidebarNavArea,
   SidebarSwitcherButton,
+  SidebarUpdateButton,
   Text,
+  UserAvatar,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
@@ -92,6 +98,27 @@ export function LayoutBoard() {
   const [windowPage, setWindowPage] = useState("0");
   const [appsOpen, setAppsOpen] = useState(true);
   const [frontApp, setFrontApp] = useState<string | null>("notes");
+  /** The apps muted on the board: "board" starts muted while silent, "notes" sounds until muted. */
+  const [mutedApps, setMutedApps] = useState<ReadonlySet<string>>(() => new Set(["board"]));
+  const [dockTab, setDockTab] = useState("notes");
+  /** A speaker while the app sounds, the crossed one while it is muted; none while it is silent. */
+  const audioOf = (key: string, sounding: boolean) => {
+    const muted = mutedApps.has(key);
+    if (!muted && !sounding) return {};
+    return {
+      audio: {
+        state: muted ? ("muted" as const) : ("playing" as const),
+        label: muted ? t.appsUnmute : t.appsMute,
+        onToggle: () =>
+          setMutedApps((now) => {
+            const next = new Set(now);
+            if (muted) next.delete(key);
+            else next.add(key);
+            return next;
+          }),
+      },
+    };
+  };
   return (
     <div className="gf-board">
       <BoardGroup title={t.page} aside={t.pageHint}>
@@ -303,6 +330,7 @@ export function LayoutBoard() {
                       art: appArtOf("use-bento-slides/slides"),
                       build: "ready",
                       running: true,
+                      sounding: true,
                     },
                     {
                       key: "build",
@@ -337,6 +365,7 @@ export function LayoutBoard() {
                       active={frontApp === app.key}
                       running={app.running}
                       build={app.build}
+                      {...audioOf(app.key, "sounding" in app && app.sounding)}
                       menuActions={[
                         {
                           id: "fullscreen",
@@ -361,6 +390,22 @@ export function LayoutBoard() {
               </ul>
             )}
           </div>
+        </div>
+        <span className="lib-caption">{t.appsDockTabs}</span>
+        <div className="lib-box p-2" style={{ width: "22rem", maxWidth: "100%" }}>
+          <DockTabs
+            aria-label={t.appsDockTabs}
+            tabs={(["notes", "board"] as const).map((key) => ({
+              key,
+              label: t.appsRows[key],
+              glyph: <GlyphIcon d={ICONS.appWindow} size={ICON_SIZE.inlineGlyph} />,
+              closeLabel: t.appsClose,
+              ...audioOf(key, key === "notes"),
+            }))}
+            active={dockTab}
+            onSelect={setDockTab}
+            onClose={() => {}}
+          />
         </div>
       </BoardGroup>
       <BoardGroup title={t.launch} aside={t.launchHint}>
@@ -494,6 +539,48 @@ export function LayoutBoard() {
           </AppShell>
         </div>
       </BoardGroup>
+      <BoardGroup title={t.updateButton} aside={t.updateButtonHint}>
+        <div className="flex flex-wrap items-end gap-6">
+          <div className="flex w-64 flex-col gap-2 rounded-md bg-surface-muted p-2">
+            {UPDATE_STATES.map((state) => (
+              <SidebarAccountButton
+                key={state}
+                avatar={<UserAvatar />}
+                name={t.entityName}
+                expanded={false}
+                onClick={() => {}}
+                aside={
+                  <SidebarUpdateButton
+                    text={t.updateStates[state].text}
+                    sentence={t.updateStates[state].sentence}
+                    busy={state === "downloading" || state === "restarting"}
+                    busyLabel={t.updateBusy}
+                    onClick={() => {}}
+                  />
+                }
+              />
+            ))}
+          </div>
+          <div className="flex flex-col items-center gap-1 rounded-md bg-surface-muted p-2">
+            <RailUpdateButton
+              sentence={t.updateStates.ready.sentence}
+              busy={false}
+              busyLabel={t.updateBusy}
+              onClick={() => {}}
+            />
+            <RailUpdateButton
+              sentence={t.updateStates.downloading.sentence}
+              busy
+              busyLabel={t.updateBusy}
+              onClick={() => {}}
+            />
+            <UserAvatar />
+          </div>
+        </div>
+      </BoardGroup>
     </div>
   );
 }
+
+/** The update button's four states, in the order the update moves through them. */
+const UPDATE_STATES = ["available", "downloading", "ready", "restarting"] as const;

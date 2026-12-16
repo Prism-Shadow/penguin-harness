@@ -296,7 +296,8 @@ export function SidebarSwitcherButton({
 
 /**
  * The account row's trigger at the column's foot: the avatar, the account's name and an optional
- * role after it. The menu it opens is the caller's.
+ * role after it. The menu it opens is the caller's. `aside` is a control of its own beside the
+ * trigger (the update button): a sibling, never nested in it, and the name truncates first.
  */
 export function SidebarAccountButton({
   avatar,
@@ -307,6 +308,7 @@ export function SidebarAccountButton({
   onClick,
   label,
   hint,
+  aside,
 }: {
   avatar: ReactNode;
   name: ReactNode;
@@ -321,8 +323,10 @@ export function SidebarAccountButton({
   label?: string;
   /** A hint on hover and focus (what the avatar's badge means). */
   hint?: string;
+  /** A control at the row's right, outside the trigger. */
+  aside?: ReactNode;
 }) {
-  return (
+  const trigger = (
     <button
       type="button"
       onClick={onClick}
@@ -330,12 +334,19 @@ export function SidebarAccountButton({
       aria-expanded={expanded}
       {...(hint !== undefined ? { "data-tooltip": hint } : {})}
       {...(label !== undefined ? { "aria-label": label } : {})}
-      className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left transition-colors duration-150 hover:bg-fg/7"
+      className={`flex h-9 items-center gap-2 rounded-md px-2 text-left transition-colors duration-150 hover:bg-fg/7 ${aside === undefined ? "w-full" : "min-w-0 flex-1"}`}
     >
       {avatar}
       <span className="min-w-0 flex-1 truncate font-sans text-sm font-medium">{name}</span>
       {trailing}
       {role !== undefined && <span className="text-xs text-fg-subtle">{role}</span>}
     </button>
+  );
+  if (aside === undefined) return trigger;
+  return (
+    <div className="flex w-full items-center gap-1">
+      {trigger}
+      {aside}
+    </div>
   );
 }

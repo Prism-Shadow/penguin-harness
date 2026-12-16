@@ -556,7 +556,7 @@ export const en: GalleryStrings = {
       loading: {
         title: "Loading",
         description:
-          "The spinner, the waiting state, the progress bar, the staged bar and the transfer row.",
+          "The spinner, the waiting state, the progress bar, the staged bar, the transfer row and the download panel.",
       },
       streaming: {
         title: "Streaming",
@@ -613,6 +613,11 @@ export const en: GalleryStrings = {
         description:
           "A plugin settings page's parts: the version element in every state (installed, preparing, failed, not installed, not supported here), the checklist's four row states with a row's own action and folded details, and the status strip with its summary pill and primary action.",
       },
+      driving: {
+        title: "Agent driving",
+        description:
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar above the page with Take control and Hand back to Agent.",
+      },
       retry: {
         title: "Retry",
         description:
@@ -626,7 +631,7 @@ export const en: GalleryStrings = {
       attachments: {
         title: "Attachments",
         description:
-          "Images and files attached in a conversation: staged in the composer, in the message once sent, in a steer's chip, at phone width, with long names and when an image fails to load.",
+          "Images and files attached in a conversation: staged in the composer, in the message once sent, a queued steer, at phone width, with long names and when an image fails to load.",
       },
       showcase: {
         title: "Showcase",
@@ -961,6 +966,12 @@ export const en: GalleryStrings = {
       openSaveConfirm: "Save changes…",
       saveConfirmTitle: "Save these changes?",
       saveConfirmBody: "The agent uses the new settings from its next task.",
+      openBusyConfirm: "Update a plugin…",
+      busyConfirmTitle: "Update to 1.2.0",
+      busyConfirmBody:
+        "Updating. Cancel stops the update and keeps 1.1.0; past the point where it can stop, Cancel reads Finishing….",
+      busyConfirmLabel: "Update",
+      finishing: "Finishing…",
       paged: "Paged dialog",
       openPaged: "Open settings",
       pagedTitle: "Settings",
@@ -1149,6 +1160,24 @@ export const en: GalleryStrings = {
       transferFill: "Syncing earlier history",
       transferOlder: "Loading earlier messages…",
       transferBodyLabel: "Loading the full text",
+      downloads: "Download panel",
+      downloadsHint:
+        "One row each for a running, a waiting, a finished and a failed download; docked on the right in a wide window, at the bottom in a narrow one",
+      downloadsTitle: "Downloads",
+      downloadsCounts: "1 active, 1 waiting",
+      downloadsList: "Downloads",
+      downloadsClose: "Close the downloads panel",
+      downloadsClear: "Clear finished",
+      downloadsRunning: "1.2 MB/s, 8 s left",
+      downloadsWaiting: "Waiting",
+      downloadsFailed: "Error 413: The file is over the size limit",
+      downloadsCancel: "Cancel",
+      downloadsRetry: "Retry",
+      downloadsOpen: "Open",
+      downloadsShow: "Show in folder",
+      downloadsRemove: "Remove from list",
+      downloadsSide: "Docked on the right",
+      downloadsBottom: "Docked at the bottom (narrow windows)",
       transferTrying: (n: number) => `The machine is not answering, asking again (attempt ${n})`,
       transferRetryIn: (s: number, n: number) =>
         `The machine is not answering, asking again in ${s} s (attempt ${n})`,
@@ -1549,6 +1578,12 @@ export const en: GalleryStrings = {
       newFolder: "New folder",
       editor: "Editor",
       editorLabel: (name: string) => `Editing ${name}`,
+      media: "Video and audio",
+      mediaHint:
+        "The browser's own player, fetching from the file's URL as it plays; an encoding the browser cannot decode says to download instead",
+      mediaAudio: "Audio",
+      mediaUnplayable: "A video the browser cannot decode",
+      unplayable: "The browser can't play this file; download instead",
       drop: "Drop feedback",
       dropAttach: "Drop files to attach",
       dropAttachHint: "Images and files are added to the message draft",
@@ -1663,6 +1698,23 @@ export const en: GalleryStrings = {
       patch: "From a patch",
       diffLabel: "Changes to src/config.ts",
       patchLabel: "Changes to src/limits.ts",
+      composer: "Markdown in the composer",
+      composerHint:
+        "The highlight is display only: markers stay visible and no style changes a glyph's width; what is sent, saved as a draft or recalled is the text as typed. The draft can be edited.",
+      composerDraft: [
+        "# Release notes",
+        "Some **bold**, *emphasis*, ***both*** and `inline code`, with a [link](https://example.test/docs).",
+        "> A quoted line with **bold** inside",
+        "- [ ] a task",
+        "- [x] done, see https://example.test/a_(b).",
+        "1. first",
+        "---",
+        "```ts",
+        "const x = 2 * 3; // *not* emphasis",
+        "```",
+        "Plain: C:\\temp\\*.txt, 2*3*4, snake_case, ~5 min",
+      ].join("\n"),
+      composerSent: "The bubble once sent: the text as typed",
       a2ui: "A2UI blocks",
       a2uiHint:
         "Components a model writes into its reply: weather, clock, countdown, metrics and system-resource widgets, a chart drawn from data, then a choice, a form, steps, a callout and a Mermaid diagram. The widgets are snapshots the model supplies; only the clock and the countdown move. A pick or a submit here shows, as a toast, the text the app would put in the composer.",
@@ -2048,6 +2100,16 @@ export const en: GalleryStrings = {
       shellFold: "Collapse sidebar",
       shellUnfold: "Expand sidebar",
       shellBody: "The page sits here, and gives way as the sidebar widens.",
+      updateButton: "Update button beside the account",
+      updateButtonHint:
+        "The software update's one prompt: shown only while there is something to do or something moving, in plain text, with the full sentence and the version as its accessible name and no tooltip (the dialog names the version); the name truncates first. On the folded rail it is the icon button above the avatar, whose tooltip carries that sentence. A click opens the update dialog.",
+      updateBusy: "In progress",
+      updateStates: {
+        available: { text: "New version", sentence: "New version v0.3.1 available" },
+        downloading: { text: "Downloading 42%", sentence: "Downloading v0.3.1 42%" },
+        ready: { text: "Restart to update", sentence: "Restart to update to v0.3.1" },
+        restarting: { text: "Restarting…", sentence: "Restarting…" },
+      },
       nav: "Navigation list",
       navHint:
         "The current row takes the solid fill and is the current page; a glyph is decoration beside a label that already says it. A dialog's rail scrolls sideways on a phone.",
@@ -2077,7 +2139,7 @@ export const en: GalleryStrings = {
       windowPageNames: ["Today", "This week", "Archive"],
       apps: "Sidebar app list",
       appsHint:
-        "An agent's apps in the sidebar: the app's icon and name, with the App Center tile's marks — a turning ring while it builds (it does not open then), a warning mark when its load failed (it still opens). The row is selected while its window is in front; the caller gives its menu.",
+        "An agent's apps in the sidebar: the app's icon and name, with the App Center tile's marks — a turning ring while it builds (it does not open then), a warning mark when its load failed (it still opens). The row is selected while its window is in front; the caller gives its menu. While the app sounds a speaker stands before the ×, and a click mutes it; a muted app shows a crossed speaker, silent or not, until a click unmutes it. An app's tab in a dock does the same.",
       appsGroup: "Apps",
       appsManage: "Manage apps",
       appsMore: "More actions",
@@ -2093,6 +2155,9 @@ export const en: GalleryStrings = {
       appsFullScreen: "Full screen",
       appsReload: "Reload",
       appsClose: "Close",
+      appsMute: "Mute app",
+      appsUnmute: "Unmute app",
+      appsDockTabs: "An app's tab in a dock",
       launch: "Launch tiles",
       launchHint:
         "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. On the start page every tile is the theme glyph on the neutral tile, as in the \"+\" menu; an app's own icon appears only in the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",
@@ -2385,6 +2450,31 @@ export const en: GalleryStrings = {
       },
       checkState: { ok: "OK", action: "Needs action", unknown: "Unknown", na: "Not applicable" },
     },
+    driving: {
+      cursor: "Agent cursor",
+      cursorHint:
+        "A dark arrow shaped like the system pointer, with a label saying who, then what it is doing; fixed colours, so it reads on any web page. A click opens a ring from the tip; near the right edge the label moves to the arrow's left.",
+      resting: "Just started, no action yet",
+      acting: "At work",
+      pressed: "The moment of a click",
+      flipped: "Near the right edge",
+      shield: "While an agent drives",
+      shieldHint:
+        "A bar above the page the whole time, one line of one height: what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again.",
+      watching: "The agent at work",
+      userHolds: "The user has control",
+      shared: "The user may act too: nothing to take",
+      name: "Agent",
+      click: "clicking",
+      type: "typing",
+      busy: "Agent is clicking",
+      takeControl: "Take control",
+      userHoldsText: "Agent is waiting for you",
+      handBack: "Hand back to Agent",
+      pageTitle: "Checkout",
+      pageLine: "3 items, total $38.00",
+      pageAction: "Place order",
+    },
     machines: {
       pills: "Status pills",
       pillsHint:
@@ -2500,7 +2590,7 @@ export const en: GalleryStrings = {
         "$ tail -f build.log\n[12:04:11] building packages/ui …\n[12:04:19] building packages/web …",
       inChat: "In a conversation",
       inChatHint:
-        'A model request being retried is a line of text in the conversation, the shape of "[Aborted]": a bracketed label, the attempt and the countdown, the cause in short with the HTTP status in parentheses, then bracketed text actions on the same line. Retry now and Stop retrying while it waits, Details on every state. A ladder that ran out, or was stopped during a wait, reads "[Failed]" and offers Retry as the last line; an error no retry can fix reads "[Error]". The provider\'s own words are in the details, not on the line. Earlier messages that failed to load get the same kind of line at the top.',
+        'A model request being retried is a line of text in the conversation, the shape of "[Aborted]": a bracketed label, the attempt and the countdown, the cause in short with the HTTP status in parentheses, then bracketed text actions on the same line. Retry now and Stop retrying while it waits, Details on every state. A ladder that ran out, or was stopped during a wait, reads "[Failed]" and offers Retry as the last line; an error no retry can fix reads "[Error]". A turn the user stopped reads "[Aborted]" and, as the last line, offers Retry and Edit — Edit puts the message that opened the turn back in the composer. The provider\'s own words are in the details, not on the line. Earlier messages that failed to load get the same kind of line at the top.',
       report: "Failure details",
       reportHint:
         "What Details opens: the report as it would be sent (English, mono, read-only), key-shaped strings taken out; Copy copies it as Markdown, and File an issue on GitHub opens the bug form prefilled.",
@@ -2528,6 +2618,7 @@ export const en: GalleryStrings = {
       retryNow: "Retry now",
       stop: "Stop retrying",
       retry: "Retry",
+      edit: "Edit",
       refused: (alias: string) =>
         `${alias} refused the connection: no ssh server listens at that address and port.`,
       hostKey:
@@ -2596,12 +2687,13 @@ export const en: GalleryStrings = {
     attachments: {
       composer: "Composer",
       composerHint:
-        "Staged images and files share one row at the top of the composer: images at one height and their own ratio, files with their kind's glyph, name and size; the remove button always shows.",
+        "Staged images and files share one row at the top of the composer: images in one tile size, cropped to fill it (opened whole), files with their kind's glyph, name and size; the remove button always shows.",
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",
-      steer: "Steer",
-      steerHint: "A steer's images and files inside its chip, at the composer's size.",
+      steer: "Queued steering",
+      steerHint:
+        "A steer not yet delivered waits in the tray on the composer's top edge: one row each, “Queued”, its text cut to one line, the attachment count (the tiles show once it is delivered) and its actions in view. Delivered, the row leaves and the message appears in the conversation as an ordinary bubble.",
       narrow: "Phone width",
       narrowHint:
         "At phone width the tiles wrap, a long file name truncates first, and the remove button stays in view.",
@@ -2611,6 +2703,13 @@ export const en: GalleryStrings = {
       failed: "Failed to load",
       failedHint:
         "An image that cannot load keeps a square tile with the image glyph, and says why on hover.",
+      states: "Processing and uploading",
+      statesHint:
+        "A staged tile spins while it is processed, fills a ring as it uploads, and shows an alert mark when it fails, with the reason on hover; a retryable failure retries on click.",
+      processing: "Processing",
+      uploading: "Uploading 40%",
+      uploadFailed: "Upload failed; click to retry",
+      unreadable: "This image can't be read",
       reset: "Restore every attachment",
       imageAlt: "Image uploaded by user",
       removeImage: "Remove image",
@@ -2618,7 +2717,11 @@ export const en: GalleryStrings = {
       unavailable: "This image could not be loaded",
       prompt: "Here are the screenshots and the logs from yesterday's build. Why did it fail?",
       steerText: "Also look at these two",
-      steerLabel: "Steer",
+      steerStatus: "Queued",
+      steerCounts: "2 images · 2 files",
+      steerLong:
+        "When you are done, give me a summary in three lines or fewer, and paste the failing lines with ten lines of context on each side, explaining each one.",
+      steerInterrupt: "Interrupt",
       time: "14:05",
       copy: "Copy message",
       placeholder: "Type a message…",

@@ -1,23 +1,22 @@
 /**
  * The App Center's tiles, a phone home screen's: the icon, and the name under it in at most two
- * lines. The whole title and the Agent that owns the app are the tile's hint; nothing else is
- * written on it.
+ * lines. The whole title and the Agent that owns the app are the tile's accessible name; nothing
+ * else is written on it, and no hover hint repeats the title.
  *
  * - An app tile opens the app. While the app builds, its icon is dimmed under a turning ring and
  *   it does not open (its menu's open rows are disabled too); it turns live by itself when the
  *   build ends. An app whose last load failed is the dimmed tile with a warning mark: it still
- *   opens, and its menu shows the error. A system app's tile is always ready; its hint says it is
- *   a system app instead of naming an Agent.
+ *   opens, and its menu shows the error. A system app's tile is always ready; its accessible name
+ *   says it is a system app instead of naming an Agent.
  * - A system app with something waiting on its page (a plugin update, new presets, unexpected
  *   errors) wears the update dot on its icon's corner, and its hint and accessible name add that
  *   trail's sentence: the App Center's nav entry carries the same dot, and the page clears it
  *   (lib/system-app-notes.ts). A folder holding such an app wears the dot too, with the
  *   sentences of the apps inside, so the trail never ends at a closed folder.
  * - An app that is running behind the grid (its window minimized) keeps its running state in its
- *   accessible name and hint; a click brings its
- *   window back, even while it builds. A folder holding one has the same bar, and says how many.
- *   A system app runs like any app when it opens in a window (a server module's iframe page);
- *   one that opens as its own page never runs.
+ *   accessible name; a click brings its window back, even while it builds. A folder holding one
+ *   has the same bar, and says how many. A system app runs like any app when it opens in a
+ *   window (a server module's iframe page); one that opens as its own page never runs.
  * - A folder tile shows the first four of its apps' icons in a 2×2 square and opens the folder.
  * - What a drag would do is marked here: a line in the gap beside the tile, or an outline around
  *   the icon it would go into. Neither moves anything. The tile's `data-drop` names the mark it

@@ -2,7 +2,8 @@
  * A file cited in an organization's messages, read-only: a title row (the label or name, the full
  * path on hover, copy the path, download, and close where the host has no close of its own) over
  * the Files panel's preview pane. Markdown reads in the reader, its outline and find in the title
- * row as the Files panel has them, text as highlighted source, an image and a PDF from their URL.
+ * row as the Files panel has them, text as highlighted source, an image and a PDF from their URL,
+ * a video or an audio file in the browser's player streaming from it.
  *
  * The file comes from the organization's cited-file route, which serves only the organization's
  * handbook and workspaces; its refusal and a missing file each read as their own sentence rather
@@ -103,16 +104,24 @@ export function CitedFilePreview({
           ? { kind: "image", src: url, alt: name }
           : kind === "pdf"
             ? { kind: "pdf", src: url, title: name }
-            : kind === "unsupported" || loaded.state !== "text"
-              ? { kind: "unsupported", message: S.company.citedFile.unsupported }
-              : kind === "md"
-                ? { kind: "markdown", text: loaded.content, docKey: file.path }
-                : {
-                    kind: "source",
-                    code: loaded.content,
-                    language: languageForFileName(name),
-                    wrap: true,
-                  };
+            : kind === "video" || kind === "audio"
+              ? {
+                  kind: "media",
+                  media: kind,
+                  src: url,
+                  title: name,
+                  unplayable: S.files.previewUnplayable,
+                }
+              : kind === "unsupported" || loaded.state !== "text"
+                ? { kind: "unsupported", message: S.company.citedFile.unsupported }
+                : kind === "md"
+                  ? { kind: "markdown", text: loaded.content, docKey: file.path }
+                  : {
+                      kind: "source",
+                      code: loaded.content,
+                      language: languageForFileName(name),
+                      wrap: true,
+                    };
 
   return (
     <div className="flex h-full min-h-0 flex-col">

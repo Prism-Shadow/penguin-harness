@@ -53,6 +53,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { mainWorktreePath } from "./git-worktree.js";
 import { agentsDir, memoryScopeDir } from "./paths.js";
 
 /** Per-scope index file name, also excluded from a scope's topic listing. */
@@ -135,10 +136,11 @@ function safeKeyBase(dirName: string): string {
  * path's sha256>`. The hyphen before the hash is what makes `USER_SCOPE_KEY` safe to reserve —
  * every generated key carries one, so a hyphen-free name is unreachable from here.
  *
- * Identity is the directory itself and has nothing to do with Git: two symlinks pointing at
- * one directory resolve to the same real path and therefore the same key, while moving or
- * renaming a directory makes it a new Workspace (its old Memory stays on disk under the old
- * key). Prefer `workspaceMemoryKey`, which canonicalizes first.
+ * Identity is the directory itself: two symlinks pointing at one directory resolve to the same
+ * real path and therefore the same key, and a directory inside a linked Git worktree resolves
+ * to its counterpart in the main checkout (see `mainWorktreePath`), while moving or renaming a
+ * directory makes it a new Workspace (its old Memory stays on disk under the old key). The
+ * caller has already done that resolution; prefer `workspaceMemoryKey`, which does it first.
  */
 export function workspaceMemoryKeyForRealPath(realPath: string): string {
   const hash = createHash("sha256").update(realPath).digest("hex").slice(0, KEY_HASH_LENGTH);
@@ -146,13 +148,14 @@ export function workspaceMemoryKeyForRealPath(realPath: string): string {
 }
 
 /**
- * The workspace key for a Workspace directory: resolves symlinks and `..` first so every
- * route to one directory produces one key. A path that cannot be canonicalized (already
- * deleted, or not readable) falls back to `path.resolve`, which still yields a stable key
- * rather than failing Session creation.
+ * The workspace key for a Workspace directory: resolves symlinks, `..`, and Git worktree
+ * pointers first so every route to one directory — or any linked worktree of the same Git
+ * repository — produces one key. A path that cannot be canonicalized (already deleted, or not
+ * readable) falls back to `path.resolve`, which still yields a stable key rather than failing
+ * Session creation.
  */
 export async function workspaceMemoryKey(workspaceDir: string): Promise<string> {
-  return workspaceMemoryKeyForRealPath(await realPathOrResolve(workspaceDir));
+  return (await workspaceMemoryIdentity(workspaceDir)).workspaceKey;
 }
 
 async function realPathOrResolve(dir: string): Promise<string> {
@@ -161,6 +164,11 @@ async function realPathOrResolve(dir: string): Promise<string> {
   } catch {
     return path.resolve(dir);
   }
+}
+
+async function workspaceMemoryIdentity(dir: string) {
+  const workspacePath = await mainWorktreePath(await realPathOrResolve(dir));
+  return { workspacePath, workspaceKey: workspaceMemoryKeyForRealPath(workspacePath) };
 }
 
 /**
@@ -305,16 +313,18 @@ export async function resolveSessionMemory(args: {
     if (await isTemporaryWorkspace(args.root, args.projectId, args.workspaceDir)) {
       return { userDir, userIndex };
     }
-    const workspacePath = await realPathOrResolve(args.workspaceDir);
-    const key = workspaceMemoryKeyForRealPath(workspacePath);
+    const identity = await workspaceMemoryIdentity(args.workspaceDir);
     const dir = await ensureWorkspaceMemoryDir({
       root: args.root,
       projectId: args.projectId,
       agentId: args.agentId,
-      workspaceKey: key,
-      workspacePath,
+      ...identity,
     });
-    return { userDir, userIndex, workspace: { key, dir, index: await readScopeIndex(dir) } };
+    return {
+      userDir,
+      userIndex,
+      workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
+    };
   } catch {
     return null;
   }
@@ -322,24 +332,33 @@ export async function resolveSessionMemory(args: {
 
 /**
  * Parses a Memory topic file's frontmatter, in the same line-oriented way as Skill
- * frontmatter (values are plain scalars, not full YAML). Returns `null` when the file has no
- * frontmatter block at all; individual missing fields are simply left out, and unknown fields
- * (including the retired `type:` earlier files may carry) are ignored, so a hand-edited file
- * never fails to list. `fallbackName` (normally the file name) stands in for a missing `name`.
+ * frontmatter (values are plain scalars, not full YAML; one pair of matching surrounding quotes
+ * is stripped). Returns `null` when the file has no frontmatter block at all; individual missing
+ * fields are simply left out, and unknown fields (including the retired `type:` earlier files
+ * may carry) are ignored, so a hand-edited file never fails to list. `fallbackName` (normally
+ * the file name) stands in for a missing `name`. A UTF-8 BOM and blank lines may precede the
+ * block, and the closing `---` may carry trailing whitespace or end the file.
  */
 export function parseMemoryFrontmatter(
   content: string,
   fallbackName: string,
 ): MemoryTopicMetadata | null {
-  // Strip a possible UTF-8 BOM (editors add one when a file is edited by hand); CRLF is handled by \r?\n.
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content.replace(/^﻿/, ""));
+  const match = /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n((?:[^\n]*\n)*?)---[ \t]*(?:\r?\n|$)/.exec(
+    content,
+  );
   if (!match) return null;
   const fields: Record<string, string> = {};
   for (const line of match[1]!.split(/\r?\n/)) {
     const idx = line.indexOf(":");
     if (idx <= 0) continue;
     const key = line.slice(0, idx).trim();
-    if (key) fields[key] = line.slice(idx + 1).trim();
+    if (key) {
+      fields[key] = line
+        .slice(idx + 1)
+        .trim()
+        .replace(/^(['"])([\s\S]*)\1$/, "$2")
+        .trim();
+    }
   }
   const updatedAt = fields["updated_at"];
   return {

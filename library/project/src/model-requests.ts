@@ -132,8 +132,11 @@ export class ProjectModelRequestsService implements ProjectModelRequests {
    */
   private async record(ctx: UsageContext, end: ProjectModelRequestEnd): Promise<void> {
     try {
-      if (end.usage !== null || end.status === "completed") {
-        const request = end.usage !== null ? usageToTokenCounts(end.usage) : emptyTokenCounts();
+      if (end.usageByModality !== null || end.status === "completed") {
+        const request =
+          end.usageByModality !== null
+            ? usageToTokenCounts(end.usageByModality)
+            : emptyTokenCounts();
         await this.usage.record(ctx, tokenUsage(emptyTokenCounts(), request), "standalone");
       } else {
         await this.usage.record(ctx, requestEnd(stopReasonOf(end)), "standalone");

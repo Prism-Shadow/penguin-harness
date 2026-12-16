@@ -2,11 +2,13 @@
  * Workbench pages written in TSX, checked and emitted by the server that serves them.
  *
  * - A valid page loads: the `.js` it compiled to is served where the HTML asks for it, and the
- *   HTML comes with the page runtime's stylesheet and import map, relative to its folder.
+ *   HTML comes with the audio script first (the app's speaker and mute), then the page
+ *   runtime's stylesheet and import map, relative to its folder.
  * - A page whose props no longer fit the runtime's types fails the load by file, line and
  *   column, and the pages that were serving keep serving — even on a reload of their own
  *   revision.
- * - A workbench without TSX is untouched: its HTML comes back byte for byte.
+ * - A workbench without TSX is untouched: its HTML comes back as written but for the audio
+ *   script first in its head, and its other files byte for byte.
  * - An import of a package the runtime does not provide, or of code outside `ui/`, is refused
  *   by name.
  * - Without a runtime, a TSX workbench fails saying where it looked, and a plain one loads.
@@ -19,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
-import { apiClient, createTestApp, makeTempRoot, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "owner-ui";
@@ -93,6 +95,12 @@ const runtimeTags = (up: string) =>
   `"react-dom":"${up}sdk/ui/react-dom.js",` +
   `"react-dom/client":"${up}sdk/ui/react-dom-client.js"}}</script>`;
 
+/** The page as served, once it is seen to open its head with the audio script: without it. */
+function pastAudio(served: string): string {
+  expect(served.indexOf("<script data-penguin-audio>")).toBe(served.indexOf("<head>") + 6);
+  return pageAsWritten(served);
+}
+
 async function writeWorkbench(root: string, id: string, files: Record<string, string>) {
   const dir = path.join(agentStateDir(root, PROJECT, AGENT), "workbenches", id);
   const all = {
@@ -158,9 +166,13 @@ describe("TSX pages", { timeout: 30_000 }, () => {
 
     const index = await owner.get(`${BASE}/board/ui/index.html`);
     expect(index.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(await index.text()).toBe(HTML.replace("<head>", `<head>${runtimeTags("../")}`));
+    expect(pastAudio(await index.text())).toBe(
+      HTML.replace("<head>", `<head>${runtimeTags("../")}`),
+    );
     const nested = await owner.get(`${BASE}/board/ui/more/page.html`);
-    expect(await nested.text()).toBe(HTML.replace("<head>", `<head>${runtimeTags("../../")}`));
+    expect(pastAudio(await nested.text())).toBe(
+      HTML.replace("<head>", `<head>${runtimeTags("../../")}`),
+    );
 
     // The runtime's types beside the handler's, which a new workbench still got first.
     await fs.access(path.join(dir, ".harness", "plugin.d.ts"));
@@ -199,7 +211,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     }
   });
 
-  it("serves a workbench without TSX exactly as written", async () => {
+  it("serves a workbench without TSX as written, but for the audio script first", async () => {
     const plain = await writeWorkbench(t.root, "plain", {
       "ui/index.html": HTML,
       "ui/app.js": 'document.body.append("plain");\n',
@@ -207,8 +219,12 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     const info = await reload(owner, "plain");
     expect(info.error).toBeNull();
     const index = await owner.get(`${BASE}/plain/ui/index.html`);
-    expect(Buffer.from(await index.arrayBuffer())).toEqual(
-      await fs.readFile(path.join(plain, "ui", "index.html")),
+    expect(pastAudio(await index.text())).toBe(
+      await fs.readFile(path.join(plain, "ui", "index.html"), "utf8"),
+    );
+    const app = await owner.get(`${BASE}/plain/ui/app.js`);
+    expect(Buffer.from(await app.arrayBuffer())).toEqual(
+      await fs.readFile(path.join(plain, "ui", "app.js")),
     );
     await expect(fs.access(path.join(plain, ".harness", "ui"))).rejects.toThrow();
     await expect(fs.access(path.join(plain, ".build", info.revision, "ui"))).rejects.toThrow();

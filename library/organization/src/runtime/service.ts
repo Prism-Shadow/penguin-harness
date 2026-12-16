@@ -75,6 +75,7 @@ import {
 } from "../files.js";
 import { isTicketId, ticketCreatedDate, TICKET_SLUG_PATTERN } from "../ticket-id.js";
 import { renderHandbook } from "../handbook.js";
+import { HandbookPathRefused } from "../store.js";
 import {
   DEFAULT_CHANNEL_ID,
   ORG_TICKET_COLUMNS,
@@ -1215,7 +1216,7 @@ export class OrganizationService {
 
   async writeHandbook(projectId: string, orgId: string, content: string): Promise<void> {
     const org = await this.requireOrg(projectId, orgId);
-    await this.deps.store.writeHandbook(org.dir, content);
+    await this.deps.store.writeHandbook(org.dir, content).catch(handbookRefusal);
   }
 
   /** The handbook directory is the company's knowledge base; the index is listed first. */
@@ -1271,7 +1272,7 @@ export class OrganizationService {
   ): Promise<OrgHandbookFileResponse> {
     requireHandbookPath(rel);
     const org = await this.requireOrg(projectId, orgId);
-    await this.deps.store.writeHandbookFile(org.dir, rel, content);
+    await this.deps.store.writeHandbookFile(org.dir, rel, content).catch(handbookRefusal);
     return { path: rel, content };
   }
 
@@ -1287,7 +1288,7 @@ export class OrganizationService {
     const org = await this.requireOrg(projectId, orgId);
     if ((await this.deps.store.readHandbookFile(org.dir, rel)) === null)
       throw new HttpError(404, "handbook_file_not_found", `${rel} is not in the handbook.`);
-    await this.deps.store.deleteHandbookFile(org.dir, rel);
+    await this.deps.store.deleteHandbookFile(org.dir, rel).catch(handbookRefusal);
   }
 
   // ---------------------------------------------------------------------------
@@ -2698,6 +2699,17 @@ export class OrganizationService {
 // ---------------------------------------------------------------------------
 // Texts
 // ---------------------------------------------------------------------------
+
+/** A write or delete the store refused for a link on the way: the same 400 an invalid path gets. */
+function handbookRefusal(err: unknown): never {
+  if (err instanceof HandbookPathRefused)
+    throw new HttpError(
+      400,
+      "invalid_path",
+      `${err.rel} is not a handbook path: a link on the way leads out of the handbook.`,
+    );
+  throw err;
+}
 
 function requireHandbookPath(rel: string): void {
   if (!isHandbookFilePath(rel))

@@ -64,7 +64,8 @@ function mount(
     sleep: async () => {},
     timing: {
       helloTimeoutMs: 50,
-      settleMs: 0,
+      quietMs: 0,
+      inputPace: 0,
       reloadWaitMs: 200,
       loadWaitMs: 300,
       openClaimMs: 300,

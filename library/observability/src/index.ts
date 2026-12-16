@@ -40,6 +40,7 @@ export type {
   UsageModelSeries,
   UsageModelTotals,
   UsageModelTotal,
+  UsageSessionResponse,
   UsageAgentSeries,
   UsageResponse,
   UsageGranularity,
