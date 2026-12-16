@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `web`, `library/plugin`
+- **PR:** [#2281](https://github.com/Prism-Shadow/penguin-harness/pull/2281)
 
 [中文版](2026-12-16-market-open-destination.zh.md)
 
