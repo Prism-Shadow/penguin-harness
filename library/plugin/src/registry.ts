@@ -515,7 +515,10 @@ export function httpPluginRegistry(
     if (sticky === null || !addresses.includes(sticky)) return addresses;
     return [sticky, ...addresses.filter((address) => address !== sticky)];
   };
-  const assetBases = (): readonly string[] => {
+  const assetBases = (asset: string): readonly string[] => {
+    // Resolving a relative reference against a mirror would copy its query
+    // before pluginProxyMirrors can reject it, even if that mirror won the index.
+    if (addresses.length > 1 && /[?#]/.test(asset)) return addresses.slice(0, 1);
     const base = ordered();
     return effectiveBase !== null && !base.includes(effectiveBase)
       ? [effectiveBase, ...base]
@@ -623,7 +626,7 @@ export function httpPluginRegistry(
       isSemver(entry.version) &&
       url === `${pages}/${entry.name}/${entry.version}/color-icon.svg`;
     const origins = official ? allowedOriginsOf([url]) : assetAllowedOrigins;
-    const candidates = resolveAssetAddresses(url, assetBases(), assetRewrite, origins);
+    const candidates = resolveAssetAddresses(url, assetBases(url), assetRewrite, origins);
     if (candidates.length === 0) return null;
     try {
       const bytes = await fetchVerifiedAsset(candidates, pin, {
@@ -665,7 +668,7 @@ export function httpPluginRegistry(
       }
       const candidateUrls = resolveAssetAddresses(
         selected.readme,
-        assetBases(),
+        assetBases(selected.readme),
         assetRewrite,
         assetAllowedOrigins,
       );

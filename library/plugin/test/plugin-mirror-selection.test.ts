@@ -1,6 +1,7 @@
 /**
  * - Given the published nightly index, prefer the project copy before the public proxy.
- *   URLs with delegated access must stay on their original host.
+ *   URLs with delegated access must stay on their original host, including relative assets
+ *   when the current index came from a mirror.
  * - Given a working origin, a read never contacts a mirror. An unreachable origin gives
  *   the mirror a turn without waiting for the origin's own retries.
  * - Given a slow index, a valid mirror can win before the origin times out. A late origin
@@ -9,6 +10,7 @@
  * - Given an official npm registry outage, only a successful preflight selects a mirror
  *   for that install. Private registries, authentication and missing versions stay on npm.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -62,6 +64,38 @@ it("does not copy URL credentials or query parameters to a public mirror", () =>
   const rules = mirrorRulesOf(["github-proxy", "npm-registry"]);
   expect(pluginProxyMirrors(source + "?token=secret", rules)).toEqual([]);
   expect(pluginProxyMirrors("https://user:pass@registry.npmjs.org/pkg", rules)).toEqual([]);
+});
+
+it("keeps relative asset queries on the publisher even when a mirror served the index", async () => {
+  const rules = mirrorRulesOf(["github-proxy"]);
+  const [proxy] = pluginProxyMirrors(source, rules);
+  const pin = "sha512-" + createHash("sha512").update("example").digest("base64");
+  const entry = {
+    name: "@example/plugin",
+    version: "1.0.0",
+    description: "Example",
+    authors: ["Example"],
+    license: "MIT",
+    readme: "docs/readme.md?revision=demo",
+    readmeIntegrity: pin,
+    icon: "assets/icon.svg?revision=demo",
+    iconIntegrity: pin,
+  };
+  const fake = fakeFetch(({ url }) => {
+    if (url === source) throw fetchFailed("ECONNRESET");
+    return url === proxy ? jsonResponse([entry]) : new Response(null, { status: 404 });
+  });
+  const registry = httpPluginRegistry([source, proxy!], { fetchImpl: fake.fetch, mirrors: rules });
+  await registry.index();
+  expect(registry.effectiveBase?.()).toBe(proxy);
+  expect(await registry.readme(entry.name)).toBeNull();
+  expect(await registry.icon!(entry.name)).toBeNull();
+  expect(fake.calls.map((call) => call.url)).toEqual([
+    source,
+    proxy,
+    new URL(entry.readme, source).href,
+    new URL(entry.icon, source).href,
+  ]);
 });
 
 it("does not contact a mirror for a prompt response", async () => {
