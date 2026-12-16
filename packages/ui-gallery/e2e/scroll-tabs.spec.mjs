@@ -51,3 +51,22 @@ for (const lang of ["en", "zh"]) {
     await expect.poll(() => inView(tabs.first())).toBe(true);
   });
 }
+
+test("one oversized label cannot block the tabs that follow it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/lib.html?topic=tabs&theme=modern&mode=light&lang=en&size=xl");
+  const example = page.getByTestId("scroll-tabs");
+  await example.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  const tabs = example.getByRole("tab");
+  const long = tabs.nth(1);
+  const label = "Software Development";
+  await long.locator("span").evaluate((el, text) => (el.textContent = text), label);
+  const forward = example.getByRole("button", { name: "Show more tabs" });
+  await forward.click();
+  await expect.poll(() => inView(long)).toBe(true);
+  await long.hover();
+  await expect(page.getByTestId("tooltip")).toHaveText(label);
+  await forward.click();
+  await expect.poll(() => inView(tabs.nth(2))).toBe(true);
+});

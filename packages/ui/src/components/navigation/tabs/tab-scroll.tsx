@@ -36,8 +36,8 @@ export function TabScroll({
   const tabs = () => Array.from(rail.current!.querySelectorAll<HTMLElement>('[role="tab"]'));
   const endOf = (tab: HTMLElement) => tab.offsetLeft + tab.offsetWidth;
 
-  // Leave the fragments of cut-off labels behind the clip. If even one whole tab won't fit,
-  // keep the space between the controls available to pan an unusually wide label.
+  // Leave the fragments of cut-off labels behind the clip. During a swipe between two
+  // wide tabs there may be no whole one yet. Keep the space between the controls visible.
   const measure = () => {
     const strip = rail.current!;
     const { left, right } = bounds();
@@ -111,7 +111,7 @@ export function TabScroll({
       </button>
       <div
         ref={rail}
-        className="relative overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="@container relative overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ clipPath: `inset(0 ${edges.right}px 0 ${edges.left}px)` }}
         onScroll={measure}
         onFocus={(event) => reveal(event.target)}

@@ -63,7 +63,15 @@ export function Tabs<K extends string>({
                 : "border-transparent text-fg-muted hover:border-line-emphasis hover:text-fg"
             }`}
           >
-            {item.label}
+            {/* Reserve both w-7 controls, both px-3 insets and one gap for rounding.
+                A label wider than the remaining space gets the shared truncation hint. */}
+            {scrollLabels ? (
+              <span className="block max-w-[calc(100cqw-21*var(--ui-space-unit))] truncate">
+                {item.label}
+              </span>
+            ) : (
+              item.label
+            )}
             {/* Inside the button's own padding, not hanging off its corner: the bar clips
                 vertically (overflow-y-hidden above), so an overhanging dot would be cut. */}
             {badge !== null && <UpdateDot size="inline" position="right-1 top-1" />}
