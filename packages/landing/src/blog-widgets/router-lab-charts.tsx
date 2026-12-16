@@ -98,20 +98,160 @@ export function RouterLabTestCost() {
 
 // router-lab/results/sweep.json, joined to results/metrics/<run>.test.json by run name.
 const trials = [
-  { id: "s-lora16", correct: 212, cost: 12.2, auc: 0.688 },
-  { id: "base-1", correct: 216, cost: 11.8, auc: 0.683 },
-  { id: "b1-l64-lr5e5-e5", correct: 212, cost: 11.67, auc: 0.741 },
-  { id: "b1-l64-lr5e5", correct: 215, cost: 13.25, auc: 0.736 },
-  { id: "b1-l64-lr5e5-bal", correct: 210, cost: 9.46, auc: 0.736 },
-  { id: "b1-l64-lr5e5-e2", correct: 214, cost: 11.43, auc: 0.708 },
-  { id: "b1-lora64", correct: 210, cost: 12.4, auc: 0.703 },
-  { id: "t-bin1", correct: 209, cost: 11.47, auc: 0.698 },
-  { id: "b1-l64-lr5e5-e5-bal", correct: 211, cost: 11.8, auc: 0.697 },
-  { id: "bal-1", correct: 213, cost: 11.85, auc: 0.677 },
-  { id: "t-count", correct: 214, cost: 12.97, auc: 0.655 },
-  { id: "b1-lora16", correct: 217, cost: 14.16, auc: 0.653 },
-  { id: "b1-l64-lr2e4", correct: 214, cost: 13.7, auc: 0.632 },
-  { id: "t-bin2", correct: 218, cost: 14.24, auc: 0.599 },
+  {
+    id: "s-lora16",
+    correct: 212,
+    cost: 12.2,
+    auc: 0.688,
+    method: "LoRA r16",
+    target: "strings",
+    rate: "1e-4",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "base-1",
+    correct: 216,
+    cost: 11.8,
+    auc: 0.683,
+    method: "full",
+    target: "strings",
+    rate: "1e-5",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "b1-l64-lr5e5-e5",
+    correct: 212,
+    cost: 11.67,
+    auc: 0.741,
+    method: "LoRA r64",
+    target: "binary>=1",
+    rate: "5e-5",
+    epochs: 5,
+    balanced: false,
+  },
+  {
+    id: "b1-l64-lr5e5",
+    correct: 215,
+    cost: 13.25,
+    auc: 0.736,
+    method: "LoRA r64",
+    target: "binary>=1",
+    rate: "5e-5",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "b1-l64-lr5e5-bal",
+    correct: 210,
+    cost: 9.46,
+    auc: 0.736,
+    method: "LoRA r64",
+    target: "binary>=1",
+    rate: "5e-5",
+    epochs: 3,
+    balanced: true,
+  },
+  {
+    id: "b1-l64-lr5e5-e2",
+    correct: 214,
+    cost: 11.43,
+    auc: 0.708,
+    method: "LoRA r64",
+    target: "binary>=1",
+    rate: "5e-5",
+    epochs: 2,
+    balanced: false,
+  },
+  {
+    id: "b1-lora64",
+    correct: 210,
+    cost: 12.4,
+    auc: 0.703,
+    method: "LoRA r64",
+    target: "binary>=1",
+    rate: "1e-4",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "t-bin1",
+    correct: 209,
+    cost: 11.47,
+    auc: 0.698,
+    method: "full",
+    target: "binary>=1",
+    rate: "1e-5",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "b1-l64-lr5e5-e5-bal",
+    correct: 211,
+    cost: 11.8,
+    auc: 0.697,
+    method: "LoRA r64",
+    target: "binary>=1",
+    rate: "5e-5",
+    epochs: 5,
+    balanced: true,
+  },
+  {
+    id: "bal-1",
+    correct: 213,
+    cost: 11.85,
+    auc: 0.677,
+    method: "full",
+    target: "strings",
+    rate: "1e-5",
+    epochs: 3,
+    balanced: true,
+  },
+  {
+    id: "t-count",
+    correct: 214,
+    cost: 12.97,
+    auc: 0.655,
+    method: "full",
+    target: "count",
+    rate: "1e-5",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "b1-lora16",
+    correct: 217,
+    cost: 14.16,
+    auc: 0.653,
+    method: "LoRA r16",
+    target: "binary>=1",
+    rate: "1e-4",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "b1-l64-lr2e4",
+    correct: 214,
+    cost: 13.7,
+    auc: 0.632,
+    method: "LoRA r64",
+    target: "binary>=1",
+    rate: "2e-4",
+    epochs: 3,
+    balanced: false,
+  },
+  {
+    id: "t-bin2",
+    correct: 218,
+    cost: 14.24,
+    auc: 0.599,
+    method: "full",
+    target: "binary>=2",
+    rate: "1e-5",
+    epochs: 3,
+    balanced: false,
+  },
 ] as const;
 
 const x = (cost: number) => 34 + (cost - 9) * 52;
@@ -120,6 +260,14 @@ const y = (count: number) => 203 - (count - 208) * 17;
 export function RouterLabTradeoffs() {
   const isZh = S === zh;
   const [trial, setTrial] = useState<(typeof trials)[number]>(trials[0]);
+  const target = {
+    strings: isZh ? "答错的比例（四档）" : "the fraction of wrong answers (four labels)",
+    count: isZh ? "答错的次数" : "the number of mistakes",
+    "binary>=1": isZh ? "是否至少错 1 次" : "whether Flash misses at least once",
+    "binary>=2": isZh ? "是否至少错 2 次" : "whether Flash misses at least twice",
+  }[trial.target];
+  const method =
+    trial.method === "full" ? (isZh ? "全参数微调" : "Full fine-tuning") : trial.method;
   return (
     <div className={card}>
       <label className="flex items-center justify-between gap-2 font-medium">
@@ -134,6 +282,11 @@ export function RouterLabTradeoffs() {
           ))}
         </select>
       </label>
+      <div className="mt-2 text-xs leading-relaxed text-gray-600 sm:text-sm dark:text-gray-400">
+        {isZh
+          ? `${method}，学习率 ${trial.rate}，训练 ${trial.epochs} 轮${trial.balanced ? "，过采样" : ""}。预测 Flash ${target}。`
+          : `${method}, learning rate ${trial.rate}, ${trial.epochs} epochs${trial.balanced ? " with oversampling" : ""}. Predicts ${target}.`}
+      </div>
       <div
         className="my-4 flex justify-between text-xs text-gray-600 sm:text-sm dark:text-gray-400"
         aria-live="polite"

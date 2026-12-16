@@ -4,6 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import { describe, expect, it } from "vitest";
+import sweep from "../src/blog-widgets/router-lab-sweep.json";
+import replay from "../src/blog-widgets/router-lab-test.json";
+import { bestThresholdIndex } from "../src/blog-widgets/router-lab-threshold";
 import { blogAssetUrl } from "../src/lib/community-assets";
 import { MD_COMPONENTS, REHYPE_PLUGINS, REMARK_PLUGINS } from "../src/pages/blog-post";
 
@@ -33,31 +36,41 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(comparison).toContain("3.48");
   });
 
-  it("shows the routing diagram and numbers the seven figures in reading order", () => {
+  it("shows the routing diagram and numbers the eight figures in reading order", () => {
     const flow = html.match(/<figure[^>]*data-figure="routing-flow"[^>]*>.*?<\/figure>/s)?.[0];
     expect(flow).toContain("<svg");
     expect(flow).toContain("Qwen3.5-0.8B");
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
-  it("presents the test comparison before the breakdown and validation sweep", () => {
-    const [methods, walkthrough, results = ""] = body.split(/^## [34]\. /m);
-    expect(methods).toContain('data-figure="routing-flow"');
-    expect(methods).not.toContain("17.4%");
-    expect(walkthrough).toContain("s-lora16.yaml");
-    expect(walkthrough).toContain("04_evaluate.sh");
-    const sections = results.split(/^### 4\.\d+ /m).slice(1);
-    expect(sections[0]).toContain('data-figure="test-cost"');
-    expect(sections[0]).toContain("17.4%");
-    expect(sections[1]).toContain('data-figure="answer-pairs"');
-    expect(sections[1]).toContain('data-figure="routed-answers"');
-    expect(sections[2]).toContain('data-figure="source-savings"');
-    expect(sections[3]).toContain('data-figure="validation-sweep"');
-    expect(sections[4]).toContain('data-figure="run-tradeoffs"');
-    expect(results).not.toMatch(/^## /m);
+  it("follows the research brief through data, training, results and analysis", () => {
+    const [intro, data, training, results, cases, summary] = body.split(/^## \d+\. /m);
+    const figures = (section: string) =>
+      [...section.matchAll(/data-figure="([^"]+)"/g)].map((match) => match[1]);
+    expect(intro).toContain("AutoResearch");
+    expect(figures(data!)).toEqual(["dataset"]);
+    expect(figures(training!)).toEqual(["routing-flow"]);
+    expect(intro! + data + training).not.toContain("17.4%");
+    expect(figures(results!)).toEqual(["test-cost", "source-savings", "run-tradeoffs"]);
+    expect(results).toContain("17.4%");
+    expect(figures(cases!)).toEqual(["validation-sweep", "answer-pairs", "routed-answers"]);
+    expect(cases).toContain("penguin-harness-llm-dev/pull/2");
+    expect(summary).toContain("Router-Lab-Manual-");
+  });
+
+  it("shows six sources and distinct validation and test results", () => {
+    const chart = html.match(/<figure[^>]*data-figure="dataset"[^>]*>.*?<\/figure>/s)?.[0];
+    expect(chart?.match(/aria-pressed=/g)).toHaveLength(6);
+    expect(chart).toContain("1,500");
+    expect(chart).toContain("AIME 2025");
+    const widget = html.match(
+      /<figure[^>]*data-figure="validation-sweep"[^>]*>.*?<\/figure>/s,
+    )?.[0];
+    expect(widget?.match(/type="range"/g)).toHaveLength(2);
+    for (const value of ["0.192046", "6.43", "12.20"]) expect(widget).toContain(value);
   });
 
   it("shows the training runs, test costs and savings by source", () => {
@@ -65,6 +78,8 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(trials?.match(/<option\b/g)).toHaveLength(14);
     expect(trials).toContain("s-lora16");
     expect(trials).toContain("212/300");
+    expect(trials).toContain("LoRA r16");
+    expect(trials).toContain("1e-4");
     const costs = html.match(/<figure[^>]*data-figure="test-cost"[^>]*>.*?<\/figure>/s)?.[0];
     for (const amount of ["14.76", "12.20", "0.04"]) expect(costs).toContain(amount);
     const sources = html.match(/<figure[^>]*data-figure="source-savings"[^>]*>.*?<\/figure>/s)?.[0];
@@ -75,7 +90,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
 
   it("reserves the space for each localized workbench screenshot before it loads", () => {
     const images = html.match(/<img\b[^>]*>/g) ?? [];
-    expect(images).toHaveLength(14);
+    expect(images).toHaveLength(4);
     for (const tag of images) {
       expect(tag).toContain(blogAssetUrl("router-lab-"));
       expect(tag).toContain("-" + lang + '.webp"');
@@ -86,15 +101,45 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("renders separate copy buttons for training and evaluation", () => {
+  it("offers the research brief as one copyable prompt", () => {
     const prompts =
       html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
-    expect(prompts).toHaveLength(2);
-    for (const prompt of prompts) {
-      expect(prompt).toContain("<button");
-      expect(prompt).toContain("router-lora-1");
+    expect(prompts).toHaveLength(1);
+    for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
+      expect(prompts[0]).toContain(detail);
     }
-    expect(prompts[0]).toContain("router_train.json");
-    expect(prompts[1]).toContain("300");
   });
+});
+
+describe("Router Lab threshold selection", () => {
+  it("aligns the test readout with every validation threshold", () => {
+    expect(sweep).toHaveLength(219);
+    expect(replay.map((row) => row.threshold)).toEqual(sweep.map((row) => row.threshold));
+    for (const [i, row] of replay.entries()) {
+      expect(row.hy4).toBeLessThanOrEqual(replay[i - 1]?.hy4 ?? 300);
+      expect(row.correct).toBeLessThanOrEqual(300);
+      expect(row.cost).toBeGreaterThan(0);
+    }
+  });
+
+  it("minimizes validation cost subject to the selected accuracy floor", () => {
+    for (let floor = 144; floor <= 173; floor++) {
+      const eligible = sweep.filter((row) => row.correct >= floor);
+      const chosen = sweep[bestThresholdIndex(floor)]!;
+      expect(chosen.correct).toBeGreaterThanOrEqual(floor);
+      expect(chosen.cost).toEqual(Math.min(...eligible.map((row) => row.cost)));
+    }
+  });
+
+  it.each([
+    [173, 0.184456, 217, 12.568422],
+    [170, 0.192046, 212, 12.196948],
+    [166, 0.212763, 212, 10.910263],
+    [144, 0.515833, 182, 0.042753],
+  ] as const)(
+    "replays the validation choice for a target of %i without optimizing on test",
+    (target, threshold, correct, cost) => {
+      expect(replay[bestThresholdIndex(target)]).toMatchObject({ threshold, correct, cost });
+    },
+  );
 });
