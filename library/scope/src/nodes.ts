@@ -19,5 +19,7 @@ export abstract class ScopeNodes {
   /** Deleted targets for this exact former parent and entry name, in target ID order. */
   abstract tombstonedIds(parentId: number, name: string): number[];
   abstract ensure(path: readonly string[]): ScopeInode;
+  /** Ensure a direct root entry that unlink cannot remove. */
+  abstract ensureFixedRoot(name: string): ScopeInode;
   abstract unlink(parentId: number, name: string, at?: string): ScopeInode | null;
 }

@@ -174,12 +174,27 @@ export class ScopeNodesRepo implements ScopeNodes {
     });
   }
 
+  ensureFixedRoot(name: string): ScopeInode {
+    return withSavepoint(this.db, () => {
+      const entry = this.ensure([name]);
+      this.db.prepare("INSERT OR IGNORE INTO scope_fixed_roots (name) VALUES (?)").run(name);
+      return entry;
+    });
+  }
+
   unlink(parentId: number, name: string, at = new Date().toISOString()): ScopeInode | null {
     assertValidName(name);
     return withSavepoint(this.db, () => {
       if (this.path(parentId) === null) return null;
       const targetId = this.lookupEdge(parentId, name);
-      if (targetId === undefined || targetId === this.root().id) return null;
+      const rootId = this.root().id;
+      if (targetId === undefined || targetId === rootId) return null;
+      if (
+        parentId === rootId &&
+        this.db.prepare("SELECT 1 FROM scope_fixed_roots WHERE name = ?").get(name)
+      ) {
+        return null;
+      }
       this.db
         .prepare("DELETE FROM scope_dentries WHERE parent_id = ? AND name = ?")
         .run(parentId, name);

@@ -39,9 +39,9 @@ export class ProjectsRepo implements Projects {
    * Removal owner: L1 and Scope.
    */
   setup(): void {
+    const projectsId = this.scopeNodes.ensureFixedRoot(PROJECTS).id;
     // A detached /projects ends legacy backfill, even if the directory was later recreated.
     if (this.scopeNodes.tombstonedIds(this.scopeNodes.root().id, PROJECTS).length) return;
-    const projectsId = this.scopeNodes.ensure([PROJECTS]).id;
     for (const row of this.listAll()) {
       if (
         this.scopeNodes.walk([PROJECTS, row.projectId]) === null &&

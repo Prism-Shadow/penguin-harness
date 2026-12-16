@@ -367,6 +367,8 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
   try {
     let nodes = boot.tree.api<ScopeNodes>("RuntimeModule", "ScopeNodes");
     const projectsId = nodes.walk(["projects"])!.id;
+    expect(nodes.unlink(nodes.root().id, "projects")).toBeNull();
+    expect(nodes.walk(["projects"])?.id).toBe(projectsId);
     let identity = boot.tree.api<ServerIdentity>("RuntimeModule", "ServerIdentity");
     const serverId = identity.serverId;
     expect(fs.readFileSync(serverIdPath(root), "utf8").trim()).toBe(serverId);

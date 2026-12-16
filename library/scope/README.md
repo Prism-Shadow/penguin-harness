@@ -14,6 +14,9 @@ be empty, be `.` or `..`, or contain slash or NUL. Domains choose their own path
 - {@link ScopeSchema} contributes tables to the shared database through {@link DbModule.schemas}.
 - {@link ScopeNodes} addresses the namespace.
 
+Domains can call `ensureFixedRoot(name)` to keep a direct root entry across restarts.
+`unlink` returns `null` for that entry without changing it. Descendants remain removable.
+
 Unlinking a scope does not delete domain data. Each domain owns its deletion policy.
 
 ## Invariants
