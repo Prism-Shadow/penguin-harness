@@ -226,6 +226,8 @@ export interface PluginIndexEntry {
    * instead, and only the one embedded in this server is believed (plugin/registry.ts).
    */
   icon?: IconRef;
+  /** A local card image or an on-demand, verified image from the listing's registry. */
+  colorIcon?: IconRef;
   authors: string[];
   /** SPDX license identifier. */
   license: string;
@@ -369,7 +371,8 @@ export interface PluginConfigField {
   descriptionZh?: string;
   /**
    * The shape a value must take ("one absolute path per line"): shown under the field at all
-   * times, since it is read while typing.
+   * times, since it is read while typing. A boolean has no value to type, so its hint is
+   * explanation and joins the description behind the "?".
    */
   hint?: string;
   hintZh?: string;
@@ -732,6 +735,12 @@ export interface PluginItem {
   hookVersion?: string;
   /** The plugin's icon (`icon.<ext>` at the package root, or the card's `icon` — every built-in plugin ships one; one that will not do is never sent), served at `GET /api/plugins/:plugin/icon`, the icon of everything it ships; the frontend draws the puzzle-piece plugin glyph without it. */
   icon?: IconRef;
+  /**
+   * The card's full-colour icon (`colorIcon`; never a monochrome SVG, so `tint` is false), served
+   * at `GET /api/plugins/:plugin/color-icon`: what the market's cover and tiles draw filling the
+   * tile, before `icon`. Absent when the card names none, or one that will not do.
+   */
+  colorIcon?: IconRef;
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`); absent = pre-select its first skill. */
   quickStart?: QuickStartItem;
   /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`); absent = no auto-open. */
@@ -1206,6 +1215,16 @@ export interface PluginArchiveImportRequest {
   dataBase64: string;
   /** Replace another installed version of the package (the 409 `plugin_exists` question). */
   overwrite?: boolean;
+  /**
+   * The install's run id, minted by the caller so it can cancel it
+   * (`DELETE …/plugins/installed/runs/:run`, 05 「中途取消」); the server mints one otherwise.
+   */
+  run?: string;
+}
+
+/** DELETE /api/projects/:p/plugins/installed/runs/:run: the install stops and is rolled back. */
+export interface PluginInstallCancelResponse {
+  state: "cancelling";
 }
 
 /** GET /api/projects/:p/agents/:a/mcp-servers: the Agent's MCP servers in config order; DELETE …/mcp-servers/:name removes one (204, 404 `unknown_mcp_server`). */

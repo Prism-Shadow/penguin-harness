@@ -173,6 +173,7 @@ import type {
   ProviderConnectionResponse,
   ProviderConnectionUpdate,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   CredentialInfo,
 } from "@prismshadow/penguin-library-model";
 import type {
@@ -491,6 +492,11 @@ export interface UiPrefs {
    */
   noticesDismissed?: Record<string, string>;
   /**
+   * The version this account last ran, which the Web App's one-time "updated to" notice compares
+   * the running version against. Absent = no record (nothing is announced; the version is recorded).
+   */
+  lastSeenVersion?: string;
+  /**
    * The draft screen's user-defined shortcuts, in display order. Replaced whole on every write
    * (the merge is shallow, so the array is one field like any other) and bounded on write by
    * services/draft-shortcuts.ts — count, title length and prompt length — because this is the one
@@ -507,6 +513,12 @@ export interface UiPrefs {
   lastOrgKey?: string;
   /** The one group balance shown beside the user name (pinned on the models page); null when unpinned. */
   pinnedBalance?: PinnedBalance | null;
+  /**
+   * The apps the user muted, by Project id: each an app key as the sidebar's app rows name it
+   * (`<agentId>/<workbenchId>`, a machine's prefixed `<machineId>:`, a system app's
+   * `system_agent/<page key>`). Replaced whole on every write; an unmuted app leaves the list.
+   */
+  mutedApps?: Record<string, string[]>;
   /**
    * The browser this user's agents drive. Written only through PUT /api/builtin-browser/backend
    * (PUT /api/me/prefs refuses it): absent means built-in for an admin on the desktop, chrome
@@ -557,6 +569,8 @@ export interface UiPrefs {
   launcherHidden?: boolean | null;
   /** Mid-run send mode: steer or queue as a follow-up. */
   steerMode?: string | null;
+  /** Whether the composer sends picked images at original quality rather than normalized. */
+  uploadOriginalImages?: boolean | null;
   /** The plugin market's view: the list (the default) or the cover cards. */
   pluginsLayout?: string | null;
   /** The custom background's display settings; the image itself is GET|PUT /api/me/background-image. */
@@ -827,6 +841,7 @@ export type {
   ProviderConnectionResponse,
   ProviderConnectionUpdate,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   CredentialInfo,
 };
 
@@ -1079,6 +1094,7 @@ export type {
   SessionContextResponse,
   SessionCreateRequest,
   SessionCreateResponse,
+  SessionDeleteResponse,
   SessionForkRequest,
   SessionForkResponse,
   SessionPatchRequest,
@@ -1106,6 +1122,7 @@ export type {
   AgentSkillsResponse,
   HookArchiveInstallRequest,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   SkillArchiveInstallRequest,
 } from "@prismshadow/penguin-library-plugin/types";
 
@@ -1118,6 +1135,7 @@ export type {
 export type {
   ProjectCreateRequest,
   ProjectCreateResponse,
+  ProjectDeleteResponse,
   ProjectUpdateRequest,
   ProjectUpdateResponse,
   ProjectsResponse,
@@ -1139,6 +1157,9 @@ export type {
 } from "@prismshadow/penguin-library-session/archived-sessions-service";
 
 export type { SessionResponse } from "@prismshadow/penguin-library-session/session";
+
+export type { SkippedCode, SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+export type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 
 export type { InstallResponse } from "@prismshadow/penguin-library-setting/install-routes";
 

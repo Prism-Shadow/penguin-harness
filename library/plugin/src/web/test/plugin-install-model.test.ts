@@ -10,12 +10,19 @@
  * - Given a plugin not on the server whose offline archive carries Agent content, an admin's
  *   Install opens the guide with no bar and no explanation, its location the one Agent there is,
  *   and its Install hands the server install to the page; while it runs the guide shows its step
- *   line, and says the install carries on if the guide is closed; a failure marks the step it
- *   stopped at with the reason, Retry and the next steps (Plugin Sources, a zip import).
+ *   line, and offers to carry on in the background; a failure marks the step it stopped at with
+ *   the reason, Retry and the next steps (Plugin Sources, a zip import).
  * - Given a market package nobody has read, with a workbench: one Install runs the server's part,
  *   waits for the library to read it, adds it to the chosen Agent and loads its app, and ends on
  *   Open — no second Install. A step that fails in the middle says why, and Retry picks the run
  *   up there without running the server's part again. The run's log is folded until asked.
+ * - Cancelling an install (06 「安装导引」): during the server's download the server is asked to
+ *   cancel and, once it has rolled back, the guide says the install was cancelled, the step it
+ *   stopped at marked, the log ending 「Cancelled」; going back and installing again runs a fresh
+ *   install to its end. During the app's build the app in flight finishes, then what the run did
+ *   is undone newest first — the plugin off the Agent (its data kept), the package out of the
+ *   library — each said in the log. Past the server's commit point Cancel is the plain words
+ *   「Finishing…」 and the install ends well; a server that never says it can cancel offers none.
  * - Members can request an Agent package or an unread release, from the card or its detail.
  *   A request never runs the server install or opens the Agent step.
  * - A prepared plugin installs on one Agent, the current one to start with; another is chosen
@@ -32,6 +39,7 @@ import type { AgentSummary, PluginIndexEntry, PluginItem } from "@prismshadow/pe
 import {
   PluginCard,
   type PluginCardProps,
+  type QuietWrite,
 } from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { LocaleProvider, setActiveStrings, en } from "@prismshadow/penguin-web/internal";
@@ -197,7 +205,6 @@ describe("the guide of a plugin not on the server", () => {
     await click(installControl(words.stepShort.checking)!);
     expect(page()).toBe("installing");
     expect(runSteps()).toEqual(["fetch:current", "modules:pending"]);
-    expect(dialog()!.textContent).toContain(words.noCancel);
     expect(buttonWithText(words.background, dialog()!)).toBeDefined();
     await running.unmount();
 
@@ -442,6 +449,230 @@ describe("the install as one run", () => {
     expect(log).toContain("into this server's plugin library");
     expect(log).toContain(en.plugins.run.log.agentDone("helper"));
     expect(log).toContain(en.plugins.run.log.done);
+  });
+});
+
+describe("cancelling an install", () => {
+  const { offline: _offline, ...published } = ENTRY;
+  const flashRow: PluginRow = {
+    ...marketRow,
+    module: { ...marketRow.module!, entry: { ...published, keywords: ["workbench"] } },
+  };
+  const FLASH: PluginItem = {
+    ...LIBRARY,
+    modules: false,
+    workbenches: [{ name: "flashcards", version: "2026.12.01.1" }],
+  };
+  const flashInstalled: PluginRow = { ...installedRow, library: FLASH };
+  const cancelButton = () => buttonWithText(en.common.cancel, dialog()!);
+  const logText = async () => {
+    const fold = dialog()!.querySelector("[data-log-fold]")!;
+    if (fold.getAttribute("data-log-fold") === "closed") {
+      await click(buttonWithText(en.plugins.run.showLog, dialog()!)!);
+    }
+    return fold.querySelector('[role="log"]')!.textContent!;
+  };
+
+  it("cancels during the download: the server rolls back, the guide says so, and a second install lands", async () => {
+    const server = deferredInstall();
+    let rolledBack: () => void = () => undefined;
+    const onInstallServer = vi.fn(
+      () =>
+        new Promise<
+          | { ok: true; response: null }
+          | { ok: false; failure: NonNullable<PluginCardProps["failure"]>; cancelled: true }
+        >((resolve) => {
+          rolledBack = () =>
+            resolve({
+              ok: false,
+              cancelled: true,
+              failure: {
+                failure: { text: "cancelled", report: null },
+                stage: null,
+                progress: null,
+              },
+            });
+        }),
+    );
+    const onCancelServer = vi.fn(async () => {
+      rolledBack();
+      return "cancelling" as const;
+    });
+    // The server's log: a line from before the cancel, and the one its rollback writes.
+    const asked = "Asking the npm registry about the package.";
+    const stopped = "Cancelled: stopped the install and every process it had started.";
+    const serverLog = [
+      { at: Date.now() - 60_000, text: asked },
+      { at: Date.now() + 60_000, text: stopped },
+    ];
+    const p = props({
+      onInstallServer,
+      onCancelServer,
+      serverRun: { cancellable: true },
+      serverLog,
+    });
+    const page = await show(p);
+    await click(installControl(en.skills.install)!);
+    await install();
+    expect(runSteps()).toEqual(["fetch:current", "modules:pending", "agent:helper:pending"]);
+    await click(cancelButton()!);
+    await vi.waitFor(() =>
+      expect(dialog()!.textContent).toContain(words.cancelledTitle("computer-use")),
+    );
+    expect(onCancelServer).toHaveBeenCalledOnce();
+    expect(runSteps()).toEqual(["fetch:stopped", "modules:pending", "agent:helper:pending"]);
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
+    const log = await logText();
+    expect(log).toContain(en.plugins.run.log.serverRolledBack);
+    expect(log.trim().endsWith(en.plugins.run.log.cancelled)).toBe(true);
+    // The log reads in the order things happened: the cancel among the server's lines.
+    const asking = log.indexOf(asked);
+    const cancelAsked = log.indexOf(en.plugins.run.log.cancelRequested);
+    expect(asking).toBeGreaterThanOrEqual(0);
+    expect(cancelAsked).toBeGreaterThan(asking);
+    expect(log.indexOf(stopped)).toBeGreaterThan(cancelAsked);
+    expect(cancelButton()).toBeUndefined();
+
+    // Back, and Install again: a fresh install runs to its end.
+    await click(buttonWithText(guide.back, dialog()!)!);
+    await page.rerender(
+      h(LocaleProvider, null, h(PluginCard, { ...p, onInstallServer: server.fn, serverRun: null })),
+    );
+    await install();
+    server.settle(true);
+    await page.rerender(
+      h(
+        LocaleProvider,
+        null,
+        h(PluginCard, {
+          ...p,
+          onInstallServer: server.fn,
+          serverRun: null,
+          row: installedRow,
+          status: "installed",
+          usage: { usedBy: [], behind: [] },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(server.fn).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).toHaveBeenCalledWith("helper", LIBRARY, true, quiet);
+  });
+
+  it("cancels during the app's build: the app in flight finishes, then the Agent and the library are undone", async () => {
+    let releaseApp: () => void = () => undefined;
+    let appAsked = false;
+    stubFetch(async (request) => {
+      if (!request.path.endsWith("/reload")) {
+        appAsked = true;
+        await new Promise<void>((resolve) => (releaseApp = resolve));
+      }
+      return json({ workbenches: [{ id: "flashcards", error: null }], enabled: true });
+    });
+    const server = deferredInstall();
+    const onToggleInstall = vi.fn(
+      async (_key: string, _plugin: PluginItem, on: boolean, report?: QuietWrite) => {
+        if (!on) {
+          report?.onRemoved?.({
+            kind: "removed",
+            failed: [],
+            keptData: [{ workbench: "flashcards", path: "/data/helper/flashcards" }],
+          });
+        }
+        return true;
+      },
+    );
+    const onRemoveFromLibrary = vi.fn(async () => null);
+    const p = props({
+      row: flashRow,
+      onInstallServer: server.fn,
+      onToggleInstall,
+      onRemoveFromLibrary,
+      serverRun: { cancellable: true },
+    });
+    const page = await show(p);
+    await click(installControl(en.skills.install)!);
+    await install();
+    server.settle(true);
+    // The server's part is over: the page no longer has a run of it.
+    const after = { ...p, row: flashInstalled, status: "installed" as const, serverRun: null };
+    await page.rerender(h(LocaleProvider, null, h(PluginCard, after)));
+    await vi.waitFor(() => expect(appAsked).toBe(true));
+    expect(runSteps()).toEqual(["fetch:done", "agent:helper:done", "apps:current"]);
+
+    await click(cancelButton()!);
+    expect(dialog()!.textContent).toContain(words.cancelling);
+    // Nothing is undone while the app's load is in flight.
+    expect(onToggleInstall).toHaveBeenCalledTimes(1);
+    releaseApp();
+    await vi.waitFor(() =>
+      expect(dialog()!.textContent).toContain(words.cancelledTitle("computer-use")),
+    );
+    expect(runSteps()).toEqual(["fetch:pending", "agent:helper:pending", "apps:stopped"]);
+    expect(onToggleInstall).toHaveBeenLastCalledWith(
+      "helper",
+      FLASH,
+      false,
+      expect.objectContaining({ quiet: true, deleteData: false }),
+    );
+    expect(onRemoveFromLibrary).toHaveBeenCalledOnce();
+    const log = await logText();
+    const said = [
+      en.plugins.run.log.cancelRequested,
+      en.plugins.run.log.agentUndone("helper"),
+      en.plugins.run.log.dataKept("/data/helper/flashcards"),
+      en.plugins.run.log.libraryUndone,
+      en.plugins.run.log.cancelled,
+    ].map((line) => log.indexOf(line));
+    expect(said.every((at) => at >= 0)).toBe(true);
+    expect([...said].sort((a, b) => a - b)).toEqual(said);
+  });
+
+  it("turns Cancel into Finishing… past the server's commit point, and the install ends well", async () => {
+    const server = deferredInstall();
+    const onCancelServer = vi.fn(async () => "cancelling" as const);
+    const p = props({
+      onInstallServer: server.fn,
+      onCancelServer,
+      serverRun: { cancellable: true },
+    });
+    const page = await show(p);
+    await click(installControl(en.skills.install)!);
+    await install();
+    expect(cancelButton()).toBeDefined();
+    // The server starts re-assembling for the plugin's module: it can no longer stop.
+    await page.rerender(
+      h(LocaleProvider, null, h(PluginCard, { ...p, serverRun: { cancellable: false } })),
+    );
+    expect(cancelButton()).toBeUndefined();
+    expect(dialog()!.querySelector("[data-guide-cancel]")!.textContent).toBe(words.finishing);
+    server.settle(true);
+    // The page forgets the server's run once its part is over; the run still finishes.
+    await page.rerender(
+      h(
+        LocaleProvider,
+        null,
+        h(PluginCard, {
+          ...p,
+          serverRun: null,
+          row: installedRow,
+          status: "installed",
+          usage: { usedBy: [], behind: [] },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(onCancelServer).not.toHaveBeenCalled();
+  });
+
+  it("offers no Cancel while a server that never says it can cancel runs its part", async () => {
+    const server = deferredInstall();
+    await show(props({ onInstallServer: server.fn, serverRun: null }));
+    await click(installControl(en.skills.install)!);
+    await install();
+    expect(runSteps()[0]).toBe("fetch:current");
+    expect(cancelButton()).toBeUndefined();
+    expect(buttonWithText(words.background, dialog()!)).toBeDefined();
   });
 });
 

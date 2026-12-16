@@ -188,9 +188,15 @@ describe("a plugin's server and Agent installs", () => {
       npm.registry.says404 = true;
       await carryOffline();
       const all = parseSSE(await (await postStream(NOTES)).text());
-      // The log's lines ride between the steps; the steps themselves come in order.
-      const events = all.filter((e) => e.event !== "log");
+      // The log's lines and the run's cancellability ride between the steps; the steps themselves
+      // come in order, and the run can be cancelled until its commit point.
+      const events = all.filter((e) => e.event !== "log" && e.event !== "run");
       expect(events.map((e) => e.event)).toEqual(["npm", "stage", "stage", "result"]);
+      expect(
+        all
+          .filter((e) => e.event === "run")
+          .map((e) => (JSON.parse(e.data) as { cancellable: boolean }).cancellable),
+      ).toEqual([true, false]);
       expect(events.slice(1, 3).map((e) => JSON.parse(e.data))).toEqual([
         { stage: "checking" },
         { stage: "installing", source: "offline" },

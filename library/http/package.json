@@ -43,6 +43,10 @@
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
     },
+    "./declaration-files": {
+      "types": "./dist/declaration-files.d.ts",
+      "import": "./dist/declaration-files.js"
+    },
     "./errors": {
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js"
@@ -96,6 +100,10 @@
       "import": "./dist/observability-ports.js"
     },
     "./package.json": "./package.json",
+    "./page-audio": {
+      "types": "./dist/page-audio.d.ts",
+      "import": "./dist/page-audio.js"
+    },
     "./page-csp": {
       "types": "./dist/page-csp.d.ts",
       "import": "./dist/page-csp.js"
@@ -108,6 +116,10 @@
       "types": "./dist/public-origin.d.ts",
       "import": "./dist/public-origin.js"
     },
+    "./remove-tree": {
+      "types": "./dist/remove-tree.d.ts",
+      "import": "./dist/remove-tree.js"
+    },
     "./settle": {
       "types": "./dist/settle.d.ts",
       "import": "./dist/settle.js"
@@ -115,6 +127,10 @@
     "./skill-import-limits": {
       "types": "./dist/skill-import-limits.d.ts",
       "import": "./dist/skill-import-limits.js"
+    },
+    "./skipped-paths": {
+      "types": "./dist/skipped-paths.d.ts",
+      "import": "./dist/skipped-paths.js"
     },
     "./socket-compression": {
       "types": "./dist/socket-compression.d.ts",

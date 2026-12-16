@@ -2,15 +2,17 @@
  * The page an agent drives, in a real engine: what only a pointer shows.
  *
  * The component library's Agent driving board (`lib.html?topic=driving`) puts the shield over a
- * sample page under the bar that stays above it the whole time an agent drives.
+ * sample page, and the operation bar floating at the page's top over the shield.
  *
  * - Given the pointer nowhere near the page, the bar and its Take control are on screen anyway.
  * - Given the pointer over the page, it is "not allowed" there.
  * - Given a press on the page, the page's own button under the shield is not pressed, and the bar
  *   comes in again.
  * - Given the bar's three states side by side (Take control, Hand back to Agent, no button) at a
- *   wide and a narrow window, each is one line and all three are the same height, so the page
- *   under the bar never moves when the user takes control or hands back.
+ *   wide and a narrow window, each is one line and all three are the same height and width, so
+ *   its buttons stay put when the user takes control or hands back.
+ * - The bar floats: it lies over the page's top rather than above it, and the page keeps its box.
+ * - Given its × pressed, the bar is gone, and a press on the page brings it in again.
  */
 import { test, expect } from "@playwright/test";
 
@@ -53,8 +55,31 @@ test("keeps a press off the page and brings the bar in again", async ({ page }) 
   expect(await button.evaluate((el) => el === document.activeElement)).toBe(false);
 });
 
+test("floats over the page's top instead of pushing the page down", async ({ page }) => {
+  const shield = shieldOf(page);
+  await shield.scrollIntoViewIfNeeded();
+  const pageBox = await shield.boundingBox();
+  const barBox = await barOf(page).boundingBox();
+  expect(barBox.y).toBeGreaterThan(pageBox.y);
+  expect(barBox.y + barBox.height).toBeLessThan(pageBox.y + pageBox.height);
+  // Centred over the page.
+  expect(Math.abs(barBox.x + barBox.width / 2 - (pageBox.x + pageBox.width / 2))).toBeLessThan(2);
+});
+
+test("hides with its × until a press on the page brings it in again", async ({ page }) => {
+  await barOf(page).scrollIntoViewIfNeeded();
+  await barOf(page).getByRole("button", { name: "Hide this bar" }).click();
+  await expect(barOf(page)).toHaveCount(0);
+  const box = await boxOf(shieldOf(page));
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8);
+  await expect(barOf(page)).toBeVisible();
+  await expect(barOf(page).getByRole("button", { name: "Take control" })).toBeVisible();
+});
+
 for (const width of [1440, 1024]) {
-  test(`keeps the bar one line of one height in every state at ${width} px`, async ({ page }) => {
+  test(`keeps the bar one line of one height and width in every state at ${width} px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
     const bars = ["driving-sample-bar", "driving-sample-bar-user", "driving-sample-bar-shared"];
     const measured = [];
@@ -67,6 +92,7 @@ for (const width of [1440, 1024]) {
           const lineHeight = parseFloat(getComputedStyle(body).lineHeight);
           return {
             height: el.getBoundingClientRect().height,
+            width: el.getBoundingClientRect().width,
             bodyLines: body.getBoundingClientRect().height / lineHeight,
           };
         }),
@@ -75,6 +101,7 @@ for (const width of [1440, 1024]) {
     for (const [i, m] of measured.entries()) {
       expect(m.bodyLines, bars[i]).toBeLessThan(1.5);
       expect(m.height, bars[i]).toBeCloseTo(measured[0].height, 0);
+      expect(m.width, bars[i]).toBeCloseTo(measured[0].width, 0);
     }
   });
 }

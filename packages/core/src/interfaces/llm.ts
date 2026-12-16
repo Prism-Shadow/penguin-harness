@@ -73,6 +73,11 @@ export interface GenerativeModelConfig {
   /** Construction-time default thinking level; a per-request `GenerativeModelParameters.thinkingLevel` overrides it for that request. */
   thinkingLevel?: ThinkingLevelName;
   /**
+   * Send no thinking level at all, whatever the default or a request names: the row is on an
+   * opt-in client and not opted in (llm/thinking-registry.ts withholdsThinking).
+   */
+  withholdThinking?: boolean;
+  /**
    * Idle budget (ms) for an LLM Request: the longest wait for the NEXT upstream event, not a
    * cap on the request's total duration — the timer runs only while awaiting upstream, resets
    * on every event, and excludes consumer-side time (yielding, approvals, Trace writes). It
@@ -97,6 +102,14 @@ export interface GenerativeModelConfig {
    * one. See llm/tool-call-ids.ts.
    */
   toolCallIds?: ToolCallIdAllocator;
+  /**
+   * The Session's scratchpad directory: where a `penguin-file:<name>` image reference — what a
+   * Session records for an input image — names its file. Such an image is read and encoded
+   * when the request is assembled, the same bytes for the same file every time; a file that is
+   * gone is sent as one line saying so. Unset (a request outside any Session): every such
+   * reference reads as gone.
+   */
+  scratchpadDir?: string;
 }
 
 export interface GenerativeModelParameters {
@@ -206,4 +219,9 @@ export interface LLMInterface {
    * then sends and records a level only when the Session pins one.
    */
   readonly defaultThinkingLevel?: ThinkingLevelName;
+  /**
+   * True when this object sends no thinking level whatever it is handed (a row not opted in to
+   * its client's thinking parameter): the engine then records none on `request_begin` either.
+   */
+  readonly withholdsThinking?: boolean;
 }

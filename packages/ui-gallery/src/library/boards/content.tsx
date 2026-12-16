@@ -30,6 +30,7 @@ import {
   DiffViewer,
   Heading,
   InlineCode,
+  LinkedText,
   MarkdownReader,
   MessageBubble,
   MessageRow,
@@ -114,7 +115,8 @@ const READER_FILE = "handbook/release-process.md";
 
 /**
  * The composer holding a Markdown draft, highlighted as it is typed, and the bubble that draft
- * makes once sent: plain text, exactly as typed. The draft resets when the language changes.
+ * makes once sent: plain text, exactly as typed, its web addresses links as in the app. The draft
+ * resets when the language changes.
  */
 function ComposerMarkdown({ draft, sentLabel }: { draft: string; sentLabel: string }) {
   const [text, setText] = useState(draft);
@@ -128,7 +130,9 @@ function ComposerMarkdown({ draft, sentLabel }: { draft: string; sentLabel: stri
       <ComposerCard textarea={{ value: text, onChange: (e) => setText(e.target.value) }} />
       <span className="lib-caption">{sentLabel}</span>
       <MessageRow>
-        <MessageBubble variant="user">{text}</MessageBubble>
+        <MessageBubble variant="user">
+          <LinkedText text={text} />
+        </MessageBubble>
       </MessageRow>
     </div>
   );

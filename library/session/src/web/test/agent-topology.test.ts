@@ -770,7 +770,7 @@ describe("identity helpers", () => {
     expect(latestTaskStart(m.items)).toBe(1);
   });
 
-  it("taskStartCount counts Task-starting user items (text and image); steering chips never count", () => {
+  it("taskStartCount counts Task-starting user items (text and image); steering messages never count", () => {
     const m = createStreamModel();
     expect(taskStartCount(m.items)).toBe(0);
     pushMessage(m, userText("t1"));
@@ -778,8 +778,8 @@ describe("identity helpers", () => {
     // Mid-run steering renders as a user_steering item — inside the running Task, not a new one.
     pushMessage(m, userText("[user_steering]\nnudge\n[/user_steering]"));
     expect(taskStartCount(m.items)).toBe(1);
-    // An image sent WITH that steering message follows it directly and joins its chip, so it
-    // starts nothing either; the assistant reply then closes the chip's collection window.
+    // An image sent WITH that steering message follows it directly and joins it, so it
+    // starts nothing either; the assistant reply then closes the message's collection window.
     pushMessage(m, imageUrlMessage("data:image/png;base64,steered"));
     expect(taskStartCount(m.items)).toBe(1);
     pushMessage(m, assistantText("r2"));

@@ -25,6 +25,7 @@
     "./web/model-picker/model-picker-modal": "./src/web/model-picker/model-picker-modal.tsx",
     "./web/model-picker/thinking-level": "./src/web/model-picker/thinking-level.ts",
     "./web/models/balance": "./src/web/models/balance.ts",
+    "./web/models/card-price": "./src/web/models/card-price.ts",
     "./web/models/connection": "./src/web/models/connection.ts",
     "./web/models/default-models": "./src/web/models/default-models.tsx",
     "./web/models/default-models-layer": "./src/web/models/default-models-layer.tsx",
@@ -107,6 +108,10 @@
       "types": "./dist/model-modalities.d.ts",
       "import": "./dist/model-modalities.js"
     },
+    "./model-thinking-levels": {
+      "types": "./dist/model-thinking-levels.d.ts",
+      "import": "./dist/model-thinking-levels.js"
+    },
     "./tool-model-test": {
       "types": "./dist/tool-model-test.d.ts",
       "import": "./dist/tool-model-test.js"
@@ -158,7 +163,7 @@
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.13",
+    "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-ui": "workspace:*",
     "hono": "4.13.24",
     "react": "^19.1.0",

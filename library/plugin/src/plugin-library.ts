@@ -79,6 +79,10 @@ const segment = encodeURIComponent;
 /** Where a library plugin's icon is served (any signed-in user, like the listing). */
 export const libraryIconRoute = (plugin: string): string => `/api/plugins/${segment(plugin)}/icon`;
 
+/** Where a library plugin's full-colour icon is served (any signed-in user, like the listing). */
+export const libraryColorIconRoute = (plugin: string): string =>
+  `/api/plugins/${segment(plugin)}/color-icon`;
+
 /** Where an installed Skill's icon is served (Project members). */
 export const agentSkillIconRoute = (projectId: string, agentId: string, name: string): string =>
   `/api/projects/${segment(projectId)}/agents/${segment(agentId)}/skills/${segment(name)}/icon`;
@@ -238,6 +242,9 @@ export function toPluginItem(plugin: LibraryPlugin): PluginItem {
     ...(plugin.hooks !== undefined ? { hookVersion: plugin.hooks.manifest.version } : {}),
     ...(plugin.icon !== undefined
       ? { icon: iconRef(libraryIconRoute(plugin.name), plugin.icon) }
+      : {}),
+    ...(plugin.colorIcon !== undefined
+      ? { colorIcon: iconRef(libraryColorIconRoute(plugin.name), plugin.colorIcon) }
       : {}),
     ...(plugin.quickStart !== undefined ? { quickStart: plugin.quickStart } : {}),
     ...(plugin.onboarding !== undefined ? { onboarding: plugin.onboarding } : {}),

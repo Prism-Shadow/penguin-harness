@@ -10,20 +10,20 @@ import type { ReleaseNote } from "./release-notes";
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: "0.2.23",
-    date: "2026-12-15",
+    date: "2026-12-16",
     zh: [
-      "Agent 使用浏览器时，页面上会画出它的鼠标，上方的横条写明它在做什么。你可以随时「接管」，用完再「交还给 Agent」。",
-      "下载改为边下边存，断线后可以续传，所有下载的进度都显示在同一个下载面板里。",
-      "视频和音频可以直接在「文件浏览」面板里播放；输入框会在你输入时高亮 Markdown，发出去的仍是你输入的原文。",
-      "桌面应用改为服务端的普通客户端：更新前会先停止它安装目录下的所有进程，首次启动不再要求管理员密码。",
-      "任务管理器默认不再采集 CPU 与内存；需要时由管理员在任务管理器页面点「开启采集」。",
+      "Agent 操作浏览器时，你可以在页面顶部的悬浮卡片上点「接管」，用完再点「交还给 Agent」。",
+      "下载面板悬浮在窗口右下角，下载中断后可以续传。「文件浏览」可以直接播放视频和音频。",
+      "插件市场可以在安装前显示应用图标。插件下载默认启用镜像，可在「设置 › 插件 › 插件源」中清空并保存。",
+      "在「设置 › 服务器 › 备份与迁移」里，可以分别备份和恢复模型与设置、插件列表、Agent 和对话。",
+      "桌面应用首次启动不再要求管理员密码。任务管理器默认关闭 CPU 和内存采集，管理员可在页面上开启。",
     ],
     en: [
-      "When an agent uses the browser, its mouse is drawn on the page and a bar above it says what the agent is doing. Take control at any time, and Hand back to Agent when you are done.",
-      "Downloads stream to disk, resume after a dropped connection, and all show their progress in one download panel.",
-      "Video and audio play right in the Files panel, and the composer highlights Markdown as you type while sending exactly what you typed.",
-      "The desktop app is now an ordinary client of its server: updating it first stops every process of its installation, and the first launch asks for no administrator password.",
-      "The Task Manager no longer collects CPU and memory by default; an administrator turns it on with Turn on on the Task Manager page.",
+      "Select Take control on the floating card in the browser, then Hand back to Agent when you are done.",
+      "Downloads appear in the bottom-right corner and can resume after an interruption. Play audio and video directly in Files.",
+      "The plugin market shows app icons before installation. To turn off the new download mirrors, clear the lists in Settings › Plugins › Plugin Sources and save.",
+      "Back up and restore models and settings, the plugin list, Agents and conversations separately in Settings › Server › Backup & move.",
+      "The desktop app starts without asking for an administrator password. Administrators can turn on CPU and memory collection in Task Manager.",
     ],
   },
   {

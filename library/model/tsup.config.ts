@@ -21,6 +21,7 @@ export default defineConfig({
     "src/model-balance.ts",
     "src/tool-binding-key.ts",
     "src/model-modalities.ts",
+    "src/model-thinking-levels.ts",
     "src/tool-model-bindings.ts",
     "src/models-routes.ts",
     "src/model-oauth-routes.ts",

@@ -26,6 +26,7 @@
  */
 import {
   billedPrice,
+  cardPriceSlot,
   type ModelRowLike,
   type PricingBucketsLike,
   type ProviderGroup,
@@ -51,7 +52,9 @@ export function blendedPrice(
   const billed = billedPrice(row, now);
   return billed === undefined
     ? undefined
-    : billed.cacheRead * 0.85 + billed.cacheWrite * 0.1 + billed.output * 0.05;
+    : cardPriceSlot(billed, "cacheRead").usd * 0.85 +
+        cardPriceSlot(billed, "cacheWrite").usd * 0.1 +
+        cardPriceSlot(billed, "output").usd * 0.05;
 }
 
 /** What a row is called on its card: its display name, or its model id when it has none. */

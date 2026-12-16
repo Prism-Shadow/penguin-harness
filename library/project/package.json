@@ -99,6 +99,14 @@
       "types": "./dist/project-config-migrations.d.ts",
       "import": "./dist/project-config-migrations.js"
     },
+    "./seeded-price-migration": {
+      "types": "./dist/seeded-price-migration.d.ts",
+      "import": "./dist/seeded-price-migration.js"
+    },
+    "./image-input-migration": {
+      "types": "./dist/image-input-migration.d.ts",
+      "import": "./dist/image-input-migration.js"
+    },
     "./max-output-tokens-migration": {
       "types": "./dist/max-output-tokens-migration.d.ts",
       "import": "./dist/max-output-tokens-migration.js"

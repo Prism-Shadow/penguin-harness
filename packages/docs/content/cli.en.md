@@ -54,7 +54,7 @@ penguin run -m <message> [options]
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
 | `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
-| `--thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
+| `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
 | `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
@@ -112,8 +112,8 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | `/goal[:<budget>] <objective>` | Runs goal mode on the objective. The optional budget is a token budget, such as `/goal:500k`. Ctrl-C aborts the whole goal. See [Goal mode](/goal-mode). |
 | `/compact` | Compacts the current context now. |
 | `/clear` | Starts a fresh blank Session in place, on the same Workspace and model; your next message creates it. The old Session stays on the server and can be resumed with `--resume`. |
-| `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. |
-| `/thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
+| `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. It lists the levels the conversation's model tells apart, and names the level a level the model does not list applies as. |
+| `/thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
 | `/switch-model` | Shows this Session's current model. |
 | `/switch-model <provider> <model_id>` | Switches this Session's model in place. The context is summarized on the current model first, even when the agent's compaction mode is `discard`, and the conversation continues on the new model. When the current model is unavailable or the compaction fails, the new model gets the path of the conversation's Trace file instead of a summary, and a line names that file; a compaction you interrupt keeps the current model. A Session that has not run yet switches without compacting, and before the first message the Session is created on the target. The target must be in the Project's model config (`penguin config model list`); the two arguments are whitespace-separated, and a model id may contain `/`. |
 | `/verbose` | Switches between collapsed and full tool output. |
@@ -185,7 +185,7 @@ penguin session log [session_id] [options]
 | `--timeout <duration>` | Stops following after this long (soft yield, exit 0). Only meaningful with `-f`. | — |
 | `--project-id <id>` | Scope of the fragment search. | `PENGUIN_PROJECT_ID`, else `default_project` |
 | `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
-| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. | — |
+| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. A followed message carries its images as links to the server (`/api/sessions/<id>/stream-image/<sha256>`, see [Server API](/server-api#wire-format)), not as `data:` URLs. | — |
 
 ```bash
 penguin session log                    # the agent's most recent session
@@ -592,11 +592,11 @@ penguin browser tabs                                     # id (* = active), titl
 penguin browser open <url> [--new-tab]                   # in the active tab (a new one when none is open), or a new tab
 penguin browser switch <tab-id>
 penguin browser close [<tab-id>]                         # default: the active tab
-penguin browser scan [--text] [--max-chars <n>]          # the page as simplified HTML, or text
+penguin browser scan [--text] [--full | --within <@ref|selector>] [--max-chars <n>]   # the viewport as simplified HTML, or text
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
-penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
-penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
-penguin browser wait <selector> [--index <n>] | --text <text> | --gone <selector> [--timeout <s>]
+penguin browser click <@ref|selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
+penguin browser type [<@ref>] <text> [--selector <css|@ref>] [--submit] [--accept-dialogs]
+penguin browser wait <@ref|selector> [--index <n>] | --text <text> | --gone <@ref|selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # the tab's page size
@@ -653,9 +653,14 @@ tab 12 · Your Orders · https://www.amazon.com/your-orders/orders
 tabs: *12 Your Orders | 15 Google
 ---
 <simplified HTML, or text with --text>
+… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full
 ```
 
-The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A long list is cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec`. The body stops at `--max-chars`, 35,000 characters by default; `--text` gets a third of it, as GenericAgent's `web_scan` does.
+The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A closed menu or dialog is kept as one element marked `hidden`, its text naming its first items.
+
+- **Element refs.** Every interactive element (links, buttons, fields, controls) and every landmark (navigation, forms, dialogs, menus, frames) is marked with a short ref, `<button>[@12]Search</button>` or `[@13]<input …>`; with `--text` a field's ref leads its marker, `[@13] [INPUT #q …]`. `click`, `type`, `wait` and `scan --within` take a ref wherever they take a selector. A ref keeps naming its element across scans for as long as the element is on the page, however the page re-renders around it, and is never given to another element. Once the element is gone, or the page has navigated, the ref fails with `ref_stale`: scan again.
+- **Scope.** By default `scan` reads the viewport: what lies wholly above or below it is left out, and a last line counts the interactive elements there. `--full` reads the whole page; a long list is then cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec` (the viewport's lists are cut only when the viewport is over its budget). `--within <@ref|selector>` reads one element and everything in it.
+- **Budget.** The body stops at `--max-chars`: 12,000 characters by default for the viewport, 35,000 with `--full` or `--within`; `--text` gets a third of it, as GenericAgent's `web_scan` does.
 
 ### exec
 
@@ -747,6 +752,21 @@ penguin storage clean [--older-than <days>] [--all] [--yes]  # review what can b
 - `clean` is a dry run unless `--yes`. It prints the review the page shows and marks with `x` what a removal would take: what the page ticks to begin with (scratchpads of deleted chats, orphaned temporary workspaces, server caches), or with `--all` every item, the scratchpads of idle chats and the agents' tool environments included. `--older-than` is the idle age, 1–3650 days, 7 by default.
 - With `--yes` each item is checked again as it is removed, as on the page, and the last line says how many went, how much space they freed, and how many were skipped because they were in use or gone. A removal takes a person's sign-in: the local API token an agent's shell holds is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first, or clean up on the page.
 - `--json` prints the response as one line of JSON (with `clean`'s dry run, the review plus `chosen`, the ids `--yes` would remove), and `--server` works as everywhere. When no Project on the server runs the plugin's module, both fail with `storage_unavailable`.
+
+## penguin backup
+
+[Settings › Backup & move](/settings) in the shell, a thin client over the server's `/api/admin/backup` routes: an admin's, and a person's. The preinstalled `backup` plugin carries the command with the page.
+
+```bash
+penguin backup projects|plugins|agent-state|traces|all [--out <folder or file>]  # download one part's backup, or all four in one file
+penguin backup restore <part>|all <file> [--replace] [--yes]                     # print what a restore would do; --yes restores
+```
+
+- A backup is saved under the server's name for it (`PenguinHarness-<part>-<date>-<time>.tar.gz`) in the current folder, or in `--out`'s folder, or as `--out`'s file, readable by you alone. The command reads it back once saved: it prints the counts, and the Agents left out because their package exceeds the caps or cannot be read. A file that does not read back whole is removed, with `backup_incomplete`.
+- No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds conversations: keep it as private as they are.
+- `restore` reads the whole file first, and refuses one that is not a backup, is damaged or cut short, was made by a newer format, or lacks the part. It prints who made the backup and when, one line per part, and the skipped items by name with why, then stops: it is a dry run unless `--yes`. `restore all` restores every part the file holds; a part's name restores that part of any file that holds it.
+- What is already here is kept unless `--replace`: a Project's models and settings are then replaced, keeping the API keys entered here, and an Agent's State is replaced after a snapshot. Restored conversations go to Archived chats, scheduled tasks arrive switched off, and the last lines say what is left to do: keys to enter, vault values, tasks to turn on. Ctrl-C stops after the item under way; what was restored stays, and running the restore again skips it. A failure or a stop exits 1.
+- Both take a person's sign-in: the local API token is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first. `--server` works as everywhere; a server that runs no backup module fails with `backup_unavailable`.
 
 ## Approval modes (--approve)
 

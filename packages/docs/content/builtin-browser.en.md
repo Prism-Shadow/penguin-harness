@@ -61,6 +61,8 @@ While a homepage is set, a **Home** button beside **Reload** goes to it. To remo
 
 In the desktop app, clicking a web link in a conversation opens it in a new tab of the built-in browser and brings the Browser panel up in that conversation's dock; the conversation stays where it is, and one click on it takes you back. To open links in the system browser instead, set **Open links in** to **System browser** on the browser-automation plugin's settings page (it appears only in the desktop app, while agents use the built-in browser). A Ctrl- or ⌘-click, a middle click, or any click while agents use your Chrome always opens the link in the system browser; in a browser window, links keep opening in a new tab.
 
+This covers the links in replies and the web addresses in a tool's output, in notice lines such as **[Aborted]**, and in the messages you send: a tool's output gets its links once it has finished arriving.
+
 A tab opened this way is your page: an agent's command that names no tab never acts on it, and `penguin browser tabs` marks it `[user]`.
 
 Right-click a web link in a conversation, or press Shift+F10 or the Menu key while the link has focus, to open its menu:
@@ -230,7 +232,7 @@ return [...document.querySelectorAll('.order-card')].length;
 EOF
 ```
 
-- `scan` prints the page as simplified HTML, or as text with `--text`: hidden, floating and covered elements are dropped, and long lists are cut to three items with a hint naming the selector of the rest.
+- `scan` prints what is in the viewport as simplified HTML, or as text with `--text`, each interactive element marked with a ref such as `[@12]` that `click`, `type` and `wait` take; `--full` reads the whole page, where long lists are cut to three items with a hint naming the selector of the rest, and `--within` one element. Hidden, floating and covered elements are dropped; a closed menu stays as one line marked `hidden`.
 - `exec` runs JavaScript in the page and reports its return value, how many elements changed, messages that appeared and vanished, and tabs that opened.
 - `click` and `type` send real mouse and keyboard input, which pages cannot tell from a person's.
 - `screenshot`, `cdp` (a raw Chrome DevTools Protocol command) and `history` cover the rest.
@@ -274,7 +276,7 @@ Every tab is a whole web page with memory of its own: a busy shopping or news si
 | Import, clear data, history | The built-in browser only (`not_supported` in your Chrome) |
 | Pairing code | Works once, for 10 minutes; five wrong tries end it |
 | Load warning | Over 1.5 GB of memory in the tabs, under 10% of this computer's memory free, or over 12 tabs |
-| `scan` body | 35,000 characters by default (`--max-chars`); a third of that with `--text` |
+| `scan` body | 12,000 characters by default for the viewport, 35,000 with `--full` or `--within` (`--max-chars`); a third of that with `--text` |
 | `exec` return value shown | 8,000 characters; `--save` writes all of it to a file |
 | `exec` script time | 15 seconds by default (`--timeout`) |
 | Page load wait | 15 seconds for `open` |

@@ -16,8 +16,9 @@
  * - `open-tab` must name a Project that uses the machine; the page is the Session's, in that
  *   Project's partition;
  * - raw CDP goes through the user's-Chrome refusal list whatever the backend (the machine sees no
- *   cookie or store of the person's), and a navigation only to a web page; CDP events of the
- *   network and of the refused domains are not relayed;
+ *   cookie or store of the person's) and the methods that leave a trace the page can see, and a
+ *   navigation only to a web page; CDP events of the network and of the refused domains are not
+ *   relayed;
  * - cookie, data and throttle commands are not relayed (`unknown_op`);
  * - the input switch (`Input.setIgnoreInputEvents`) is never relayed: blocking the person's input
  *   is this server's (input-gate.ts), and the machine's agent input goes through that gate here;
@@ -42,6 +43,7 @@ import type {
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
 import { isHttpError } from "@prismshadow/penguin-server/plugin";
+import { telltaleCdpMethod } from "./backend-runtime.js";
 import { heardOutsideOwnStore, refusedOutsideOwnStore } from "./cdp-policy.js";
 import { reservedCdpMethod } from "./input-gate.js";
 import type { BrowserBackendRuntime } from "./backend-runtime.js";
@@ -416,9 +418,12 @@ class MachineChannel {
       }
       case "cdp": {
         this.page(command.tabId);
+        // A machine's own server refuses the telltale methods too; one built before it did is held
+        // to them here.
         if (
           refusedOutsideOwnStore(command.method, command.params) ||
-          reservedCdpMethod(command.method)
+          reservedCdpMethod(command.method) ||
+          telltaleCdpMethod(command.method)
         ) {
           throw new BrowserLinkError("refused", "cdp_refused");
         }

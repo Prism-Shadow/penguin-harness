@@ -11,11 +11,7 @@
  * - Files in a folder no topic keeps are listed apart, not dropped.
  */
 import { describe, expect, it } from "vitest";
-import type {
-  MemoryFileInfo,
-  MemoryFolderFile,
-  MemoryScopeInfo,
-} from "@prismshadow/penguin-library-agent/types";
+import type { MemoryFileInfo, MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
 import { type MemoryChangeRow, memoryRowKey } from "@prismshadow/penguin-web/internal";
 import {
   buildMemoryList,
@@ -41,12 +37,6 @@ describe("memoryNavForRequest / memoryNavBack", () => {
   });
 });
 
-function scopeInfo(
-  overrides: Partial<MemoryScopeInfo> & Pick<MemoryScopeInfo, "scopeKey" | "kind">,
-): MemoryScopeInfo {
-  return { fileCount: 0, hasIndex: true, ...overrides };
-}
-
 function kept(filePath: string): MemoryFolderFile {
   return { path: filePath, size: 1, modifiedAt: "2026-08-21T00:00:00.000Z" };
 }
@@ -57,12 +47,12 @@ function fileInfo(name: string, title = name, files: MemoryFolderFile[] = []): M
 
 const LISTING: ScopeFiles[] = [
   {
-    info: scopeInfo({ scopeKey: "user", kind: "user" }),
+    info: { scopeKey: "user", kind: "user" },
     files: [fileInfo("prefs.md", "Prefs")],
     orphanFiles: [],
   },
   {
-    info: scopeInfo({ scopeKey: "ws-1", kind: "workspace", workspacePath: "/w/app" }),
+    info: { scopeKey: "ws-1", kind: "workspace", workspacePath: "/w/app" },
     files: [fileInfo("conventions.md")],
     orphanFiles: [],
   },
@@ -71,7 +61,7 @@ const LISTING: ScopeFiles[] = [
 /** A user scope whose csv-tools memory keeps three files, beside a folder no memory keeps. */
 const WITH_FILES: ScopeFiles[] = [
   {
-    info: scopeInfo({ scopeKey: "user", kind: "user" }),
+    info: { scopeKey: "user", kind: "user" },
     files: [
       fileInfo("csv-tools.md", "CSV tools", [
         kept("csv-tools/dedupe.py"),

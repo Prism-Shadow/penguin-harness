@@ -58,8 +58,9 @@
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
  * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
- * row (available in draft state too, persisted in localStorage); sending is disabled with a
- * reason shown while compacting.
+ * rows (available in draft state too, a preference of the account); sending is disabled with a
+ * reason shown while compacting. The same rows hold "Upload original images", which decides how
+ * the images picked next are sent (upload-original.ts).
  * The toolbar is a single left/right row: settings controls left (scrolling horizontally when
  * the card is too narrow), status + model + the action button right (never shrinking), so a
  * phone viewport never pushes the action button off-screen.
@@ -119,6 +120,7 @@ import {
   ICONS,
   ICON_SIZE,
   MenuSelect,
+  MenuToggleRow,
   Notice,
   MenuTitle,
   PickerList,
@@ -150,6 +152,7 @@ import {
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
+  useKeepCornerClear,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -202,6 +205,7 @@ import {
 
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
+import { useComposerAutoFocus } from "./composer-autofocus";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
@@ -209,6 +213,8 @@ import { ContextGauge } from "./context-gauge";
 import { ReferenceChip } from "./reference-chip";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
+import { imageQualityOf, useUploadOriginal } from "./upload-original";
+import { QueuedSteering } from "./queued-steering";
 
 /**
  * Agent candidate panel for the `/agent` switch picker, on the shared PickerList (search, scroll
@@ -319,6 +325,25 @@ function SteerModeRow({
 }
 
 /**
+ * "Upload original images", the "+" menu's second settings row: the image glyph, the name with
+ * its "?" and a switch, in the shared menu toggle row. What turning it on changes sits behind the
+ * "?" (a tap opens it on a touch screen); a tap on the name flips the switch. A click commits at
+ * once and keeps the menu open (a setting, not an action); it is settable before and during a
+ * run and applies to the images picked after it.
+ */
+function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <MenuToggleRow
+      glyph={ICONS.image}
+      label={S.chat.uploadOriginal}
+      info={S.chat.uploadOriginalInfo}
+      checked={on}
+      onChange={onChange}
+    />
+  );
+}
+
+/**
  * Multi-select skills dropdown (bottom toolbar, after approval mode): the book icon in the +
  * button's square, the selected count on its corner (none at 0); the menu body is the
  * shared SkillPickList (search box + toggle rows), without its bulk row — picking skills to send
@@ -386,7 +411,7 @@ interface PlusMenuItem {
 /**
  * The composer's "+" extension menu: a general-purpose entry point for input add-ons (goal
  * mode today; future modes, plugins, apps, files slot in as further items) plus input
- * settings (`footer`, currently the mid-run send mode row). Data-driven — the caller passes
+ * settings (`footer`: the mid-run send mode and "Upload original images" rows). Data-driven — the caller passes
  * the item list and footer; the menu itself knows nothing about the entries. The button is
  * never disabled: settings must stay reachable during a run, so unavailable *items* gray out
  * individually instead.
@@ -435,8 +460,9 @@ interface SlashCommand {
  * The upload caps are not compiled in here: they are admin-settable and arrive on `/api/me` (see
  * state/auth uploadLimits), so the tray's intake check and the server's cannot drift apart and the
  * toast can name the number actually in force. The attachments themselves live in an
- * AttachmentTray (lib/attachment-tray): each image is normalized off the main thread and every
- * attachment uploads on its own before the message that names it.
+ * AttachmentTray (lib/attachment-tray): each image is prepared off the main thread — normalized,
+ * or at original quality with "Upload original images" on — and every attachment uploads on its
+ * own before the message that names it.
  */
 
 /** The toast for a batch the tray did not take all of. */
@@ -493,8 +519,8 @@ function trayStatus(
   }
 }
 
-/** One-line summary of a queued steering message: its text, then image/file counts for what the text cannot show. */
-function steeringSummary(p: { text: string; images: number; files: number }): string {
+/** One-line summary of a queued follow-up: its text, then image/file counts for what the text cannot show. */
+function queuedSummary(p: { text: string; images: number; files: number }): string {
   const parts: string[] = [];
   const line = p.text.replace(/\s+/g, " ").trim();
   if (line) parts.push(line);
@@ -504,7 +530,7 @@ function steeringSummary(p: { text: string; images: number; files: number }): st
 }
 
 /**
- * One queued-message hint line (undelivered steering / queued follow-up) with its recall
+ * One queued follow-up's hint line (or an interrupt waiting to go out) with its recall
  * button (#287): the button withdraws the message server-side and puts its content back into
  * the input box for editing and resending. No button when the channel offers no recall
  * (old server: entries without ids, or no handler supplied).
@@ -715,7 +741,8 @@ export function ChatInput({
    * between turns as a standalone `[user_steering]` user message followed by its images,
    * with the files riding the text as `[attached file: <path>]` lines (#140: a file-only
    * draft steers exactly like an image-only one). `"queued"` clears the text, images and
-   * files and shows the queued hint; `"not_running"` (409 race with completion) makes the
+   * files (the message then waits in the queued tray above the input — or, in the subagent
+   * panel, behind the queued hint); `"not_running"` (409 race with completion) makes the
    * input fall back to its full normal send path; `"failed"` keeps the draft. When absent
    * (draft state), the input stays send-disabled while running, as before.
    */
@@ -725,28 +752,31 @@ export function ChatInput({
     files: SteerRequest["files"],
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
-   * Count of steering messages already visible in the message stream: the queued hint stays
-   * up until this increases past its value at queue time (i.e. the message was delivered).
+   * The subagent panel's only: count of user inputs already visible in the child's stream. A
+   * steer there shows a queued hint until this increases past its value at queue time (the
+   * message was delivered) — the panel has no undelivered-steering mirror to list. The main
+   * conversation passes none: its queued tray lists the message itself (`pendingSteering`).
    */
   steeringDeliveredCount?: number;
   /**
-   * The server's undelivered-steering mirror (from task_state events): each entry renders as
-   * a "steering queued" line with its content, so the hint — and what was sent — survives
-   * reloads (#136). The local post-202 flag only bridges until the first event arrives.
+   * The server's undelivered-steering mirror as the stream controller shows it: one row each in
+   * the queued tray on the input's top edge (queued-steering.tsx), with Interrupt, Recall and
+   * Copy. The controller hands a row over to its delivered bubble in one update, so the row
+   * leaves in the same frame the bubble appears in the transcript.
    */
-  pendingSteering?: PendingSteeringInfo[];
+  pendingSteering?: readonly PendingSteeringInfo[];
   /**
    * Steering a finished run never delivered — an interrupt while a tool was running is the
    * ordinary way to produce one. This component takes each back into the draft as soon as it
-   * sees it, through the same recall channel a queued line's button uses, so the typed message
+   * sees it, through the same recall channel a queued row's Recall uses, so the typed message
    * lands in the input box instead of disappearing with the run.
    */
   returnedSteering?: PendingSteeringInfo[];
   /**
    * Recall an undelivered steering message (#287): resolves to its original content, which
    * this component restores into the draft (text / images / files), or null when the recall
-   * failed (already delivered — the parent toasts). Renders the recall button on each
-   * pending-steering line when supplied.
+   * failed (already delivered — the parent toasts). Renders Recall on each queued tray row
+   * when supplied.
    */
   onRecallSteering?: (steerId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -775,7 +805,7 @@ export function ChatInput({
   onInterruptSend?: (input: TaskInputPart[]) => Promise<boolean>;
   /** Turns one queued follow-up into an interrupt (the Interrupt link on its line); false when it failed. */
   onInterruptFollowUp?: (followUpId: string) => Promise<boolean>;
-  /** Turns one undelivered steering message into an interrupt (the Interrupt link on its line). */
+  /** Turns one undelivered steering message into an interrupt (the Interrupt on its tray row); false when it failed. */
   onInterruptSteering?: (steerId: string) => Promise<boolean>;
   /**
    * Used instead of onSend when an `/agent` target chip is staged: opens a new chat for the
@@ -837,7 +867,7 @@ export function ChatInput({
    */
   turnThinkingLevel?: string;
   /** Session state: pins the thinking level on this session (effective from its next LLM request); also enables the editable picker. */
-  onChangeTurnThinkingLevel?: (level: string) => void;
+  onChangeTurnThinkingLevel?: (level: string, sameUpstream?: boolean) => void;
   /** Model's context window (from models config; when not configured, the ring's cap falls back to 128000 via resolveContextWindow). */
   contextWindow?: number;
   /**
@@ -887,6 +917,7 @@ export function ChatInput({
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
+  /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
@@ -1038,6 +1069,13 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The composer, its notices and its send button are never under the corner's progress cards
+  // and download window: the corner column stands above it where they would meet.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useKeepCornerClear(rootRef);
+  // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
+  // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
+  useComposerAutoFocus(textareaRef, autoFocus === true);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -1058,8 +1096,8 @@ export function ChatInput({
   // Goal mode (engaged via the "+" menu or /goal): the text body becomes the objective. It is
   // exclusive with a staged /agent or /model switch (engaging either clears the other). Attached
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
-  // as image input (path lines only on a model without vision), the skills as a [use_skills]
-  // block. Later rounds restate the objective text alone.
+  // as image input (saved to the scratchpad and named by path lines, which is all a model
+  // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
   const [goalOn, setGoalOn] = useState(initialGoal === true);
   const [goalBudgetText, setGoalBudgetText] = useState("");
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
@@ -1217,6 +1255,9 @@ export function ChatInput({
     setSteerModeState(mode);
     writeSteerMode(mode);
   };
+  // "Upload original images" (upload-original.ts): how the images picked from now on are sent,
+  // a preference of the account switched in the same settings rows.
+  const [uploadOriginal, setUploadOriginal] = useUploadOriginal();
   const followUpMode = steerMode === "followup" && onQueueFollowUp !== undefined;
   const interruptMode = steerMode === "interrupt" && onInterruptSend !== undefined;
   // Which of the two channels this draft can use, or Stop when neither will take it — the whole
@@ -1253,10 +1294,8 @@ export function ChatInput({
   const stopAction = isStopAction(status, midRun);
   // Display-only model badge text (see the badge below): the catalog's display name when the
   // model is known, the raw id otherwise.
-  const lockedModelLabel = (() => {
-    const m = models?.find((x) => sameModelRef(x, modelRef));
-    return m ? modelLabel(m) : (modelRef?.modelId ?? "…");
-  })();
+  const modelRow = models?.find((x) => sameModelRef(x, modelRef));
+  const lockedModelLabel = modelRow ? modelLabel(modelRow) : (modelRef?.modelId ?? "…");
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
   const [, setDismissals] = useState(0);
@@ -1273,26 +1312,18 @@ export function ChatInput({
   const currentAgent = agents.find((a) => a.agentId === currentAgentId);
   const currentAgentName = currentAgent?.name || (currentAgentId ?? "");
 
-  // Queued hint: shown after a successful steer until the message shows up in the stream
-  // (steeringDeliveredCount increases past the baseline captured at queue time) or the run
-  // stops being observable (task no longer running).
+  // The subagent panel's queued hint: shown after a successful steer until the message shows
+  // up in the child's stream (steeringDeliveredCount increases past the baseline captured at
+  // queue time) or the run stops being observable (task no longer running). The main
+  // conversation lists the message itself in its queued tray instead.
   const [steerPending, setSteerPending] = useState(false);
   const steerBaseline = useRef(0);
   useEffect(() => {
     if (!steerPending) return;
-    // ...and once the server's mirror has actually arrived, since from then on the mirror is
-    // what renders the hint. Dropping the bridge there is what keeps a recall in ANOTHER tab
-    // from stranding this one: that empties pendingSteering without a delivery and without
-    // ending the run, so a bridge still raised would fall back to the bare "steering queued"
-    // hint for a message that no longer exists (#287).
-    if (
-      !running ||
-      (steeringDeliveredCount ?? 0) > steerBaseline.current ||
-      pendingSteering.length > 0
-    ) {
+    if (!running || (steeringDeliveredCount ?? 0) > steerBaseline.current) {
       setSteerPending(false);
     }
-  }, [steerPending, running, steeringDeliveredCount, pendingSteering.length]);
+  }, [steerPending, running, steeringDeliveredCount]);
 
   // Recall a queued message back into the draft (#287): the server withdraws the entry and
   // returns its original content. One recall at a time; the id doubles as the busy flag so
@@ -1335,12 +1366,7 @@ export function ChatInput({
     setRecallingId(id);
     try {
       const r = await recall(id);
-      if (r) {
-        // The mirror entry is gone server-side; drop the local post-202 bridge flag with it,
-        // or the bare "steering queued" hint would resurrect once pendingSteering empties.
-        setSteerPending(false);
-        applyRecalled(r);
-      }
+      if (r) applyRecalled(r);
     } finally {
       setRecallingId(null);
     }
@@ -1369,17 +1395,15 @@ export function ChatInput({
   const restoreMessage = useCallback((message: RestoredMessage) => restoreRef.current(message), []);
 
   /**
-   * The Interrupt link on a queued line: the server stops the run and sends that message as
-   * soon as the run settles. Shares the recall's one-at-a-time flag, since both act on the
-   * same queue.
+   * The Interrupt on a queued follow-up's line or a queued steer's row: the server stops the run
+   * and sends that message as soon as the run settles. Shares the recall's one-at-a-time flag,
+   * since both act on the same queue.
    */
   const interruptQueued = async (id: string, interrupt: (id: string) => Promise<boolean>) => {
     if (recallingId !== null || busy) return;
     setRecallingId(id);
     try {
-      // A steering message it took leaves the mirror without a delivery; drop the post-202
-      // bridge flag too, or the bare "steering queued" hint would come back.
-      if (await interrupt(id)) setSteerPending(false);
+      await interrupt(id);
     } finally {
       setRecallingId(null);
     }
@@ -1391,7 +1415,7 @@ export function ChatInput({
    * the run exits, so without this the message — and the text the user had already typed into
    * it — would simply disappear.
    *
-   * It goes through the same recall channel the queued lines' button uses, so the merge into
+   * It goes through the same recall channel a queued row's Recall uses, so the merge into
    * the draft, the attachment restore and the one-at-a-time guard are all the existing ones.
    * Ids are marked BEFORE the request, not after: a recall that loses the race to another tab
    * answers 409, and a retry on the next render would spin.
@@ -1955,10 +1979,12 @@ export function ChatInput({
         const steerFiles = await tray.fileParts(machineId);
         res = await onSteer!(steerText, steerImages, steerFiles);
         if (res === "queued") {
-          // Show the "queued" hint until the steering message shows up in the stream
-          // (steeringDeliveredCount increases) — see the effect below.
-          steerBaseline.current = steeringDeliveredCount ?? 0;
-          setSteerPending(true);
+          // The subagent panel shows the "queued" hint until the steering message shows up in
+          // the child's stream (steeringDeliveredCount increases) — see the effect above.
+          if (steeringDeliveredCount !== undefined) {
+            steerBaseline.current = steeringDeliveredCount;
+            setSteerPending(true);
+          }
           const remaining = selectedSkills.filter((name) => !invoked.includes(name));
           setSelectedSkills(remaining);
           setSteeringSkills([]);
@@ -2111,11 +2137,15 @@ export function ChatInput({
     }
   };
 
-  /** What the tray needs from this composer at intake: where it uploads, the limits, the toast. */
+  /**
+   * What the tray needs from this composer at intake: where it uploads, the limits, the toast,
+   * and how the images are sent ("Upload original images" as it stands now).
+   */
   const intake = () => ({
     server: machineId,
     limits: uploadLimits,
     refuse: (refusal: IntakeRefusal) => toastError(refusalText(refusal)),
+    quality: imageQualityOf(uploadOriginal),
   });
 
   const addFiles = (files: Iterable<File>) => {
@@ -2175,7 +2205,7 @@ export function ChatInput({
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       // A photo picked here (on a phone this entry opens the camera too) joins the images: it
-      // is normalized before it leaves the device, as a dropped one is (isPhotoFile).
+      // is prepared before it leaves the device, as a dropped one is (isPhotoFile).
       const picked = [...e.target.files];
       const photos = picked.filter((f) => isPhotoFile(f));
       if (photos.length > 0) addFiles(photos);
@@ -2361,7 +2391,7 @@ export function ChatInput({
   );
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       {/* Drag-and-drop upload: mounted with the composer (chat page and draft page alike, and
           kept while a Task runs), so dropping works exactly when there is a composer to attach
           to — but bounded to the enclosing ChatDropRegion, so only the chat area reacts.
@@ -2502,34 +2532,12 @@ export function ChatInput({
         </p>
       )}
 
-      {/* Mid-run steering queued: the server's undelivered-steering mirror, one line per
-          queued message with its content — task_state-fed, so it survives reloads (#136,
-          #140) — plus a recall button that takes the message back into this input for
-          editing and resending (#287), and an Interrupt link that sends it now. The local
-          steerPending flag only bridges the gap between the 202 and the first task_state
-          that carries the mirror. */}
-      {pendingSteering.length > 0 ? (
-        <div className="anim-fade mb-1">
-          {pendingSteering.map((p, i) => (
-            <QueuedMessageLine
-              key={p.id ?? i}
-              label={S.chat.steerQueuedItem(steeringSummary(p))}
-              disabled={recallingId !== null || busy}
-              {...(onRecallSteering && p.id
-                ? { onRecall: () => void recallQueued(p.id, onRecallSteering) }
-                : {})}
-              {...(onInterruptSteering && p.id
-                ? { onInterrupt: () => void interruptQueued(p.id, onInterruptSteering) }
-                : {})}
-            />
-          ))}
-        </div>
-      ) : (
-        steerPending && (
-          <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
-            {S.chat.steerQueuedIndicator}
-          </p>
-        )
+      {/* The subagent panel's steer, queued until the child's stream shows it (the main
+          conversation lists its queued steering in the tray on the card, below). */}
+      {steerPending && (
+        <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
+          {S.chat.steerQueuedIndicator}
+        </p>
       )}
 
       {/* Queued follow-ups (server-side, auto-sent once this run finishes): one line per
@@ -2544,8 +2552,8 @@ export function ChatInput({
               key={p.id}
               label={
                 p.interrupt
-                  ? S.chat.interruptQueuedItem(steeringSummary(p))
-                  : S.chat.followUpQueuedItem(steeringSummary(p))
+                  ? S.chat.interruptQueuedItem(queuedSummary(p))
+                  : S.chat.followUpQueuedItem(queuedSummary(p))
               }
               disabled={recallingId !== null || busy}
               {...(onRecallFollowUp
@@ -2590,6 +2598,22 @@ export function ChatInput({
           collapses its toolbar by its own width (help text and button text hide under its
           container breakpoints) — the card's width changes with the viewport and with the Files
           panel squeezing it, so viewport breakpoints wouldn't judge it accurately. */}
+      {/* Steering not delivered yet: a quiet tray on the card's top edge, one row per message
+          with its actions in view (queued-steering.tsx). Its rows come from the stream
+          controller, which removes a row in the same update that adds its delivered bubble to
+          the transcript. */}
+      {pendingSteering.length > 0 && (
+        <QueuedSteering
+          items={pendingSteering}
+          disabled={recallingId !== null || busy}
+          {...(onInterruptSteering
+            ? { onInterrupt: (id: string) => void interruptQueued(id, onInterruptSteering) }
+            : {})}
+          {...(onRecallSteering
+            ? { onRecall: (id: string) => void recallQueued(id, onRecallSteering) }
+            : {})}
+        />
+      )}
       <ComposerCard
         cover={
           cover?.(
@@ -2721,7 +2745,6 @@ export function ChatInput({
             : {}),
           ref: textareaRef,
           value: text,
-          autoFocus,
           onChange: (e) => {
             let value = e.target.value;
             let caretNow = e.target.selectionStart ?? value.length;
@@ -2775,7 +2798,7 @@ export function ChatInput({
             {/* "+" extension menu, leading the row: input add-ons (image upload, file
                 attachment, goal mode) plus the input settings footer (mid-run send mode —
                 usable while running, which is exactly when it matters, so the button itself
-                never disables). The uploads live in here rather than as their own toolbar
+                never disables — and "Upload original images"). The uploads live in here rather than as their own toolbar
                 buttons: one 8x8 slot instead of three, which is the difference between the
                 phone row scrolling and not. */}
             {variant === "session" && (
@@ -2862,7 +2885,12 @@ export function ChatInput({
                     }),
                   ),
                 ]}
-                footer={<SteerModeRow steerMode={steerMode} onChangeSteerMode={setSteerMode} />}
+                footer={
+                  <>
+                    <SteerModeRow steerMode={steerMode} onChangeSteerMode={setSteerMode} />
+                    <UploadOriginalRow on={uploadOriginal} onChange={setUploadOriginal} />
+                  </>
+                }
                 direction={models && onChangeModel ? "down" : "up"}
               />
             )}
@@ -2911,6 +2939,7 @@ export function ChatInput({
                 value={thinkingLevel ?? null}
                 onChange={onChangeThinkingLevel}
                 disabled={busy}
+                row={modelRow}
               />
             )}
             {/* Session state: the Session's pinned thinking level (editable) — displays the
@@ -2925,6 +2954,7 @@ export function ChatInput({
                 onChange={onChangeTurnThinkingLevel}
                 disabled={busy}
                 direction="up"
+                row={modelRow}
               />
             )}
             {/* Left of the send button: the model selector. In draft state it picks the model the

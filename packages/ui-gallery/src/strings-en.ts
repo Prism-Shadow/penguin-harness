@@ -367,6 +367,8 @@ export const en: GalleryStrings = {
       "Each app is its own full-colour icon, as on a phone's home screen: one crafted object in two or three tones, lit from above and lifted off its tile by a soft shadow. About half sit on a saturated tile with a white object, half on the white tile with a vivid one, in fixed colours that do not change with the theme; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
     appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
     appIconDefault: "Default app icon",
+    appIconColor: "A third party's colour icon",
+    appIconMono: "A third party's monochrome mark",
     appIconSheet: "App icon sheet",
     appIconSheetAside: (n) => `${n} icons at 128 / 64 / 32 / 20 / 16 / 14 px`,
     appIconGrey: "Greyscale at 20 px",
@@ -616,7 +618,7 @@ export const en: GalleryStrings = {
       driving: {
         title: "Agent driving",
         description:
-          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar above the page with Take control and Hand back to Agent.",
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar floating at the top of the page with Take control and Hand back to Agent.",
       },
       retry: {
         title: "Retry",
@@ -631,7 +633,7 @@ export const en: GalleryStrings = {
       attachments: {
         title: "Attachments",
         description:
-          "Images and files attached in a conversation: staged in the composer, in the message once sent, in a steer's chip, at phone width, with long names and when an image fails to load.",
+          "Images and files attached in a conversation: staged in the composer, in the message once sent, a queued steer, at phone width, with long names and when an image fails to load.",
       },
       showcase: {
         title: "Showcase",
@@ -811,15 +813,17 @@ export const en: GalleryStrings = {
       segments: ["Light", "Dark", "System"],
       switches: "Switch",
       switchLabel: "Notify when done",
-      switchHint: "A system notification when a Task ends.",
       switchOff: "Short tool names",
       toggleRows: "Toggle rows",
       toggleRowLabel: "Show the launcher",
       toggleRowInfo:
         "The round button in the workbench corner that fans out the terminal, files and preview.",
       togglePlainLabel: "Use the proxy for the app's requests",
-      togglePlainHint: "Takes effect once saved.",
+      togglePlainStatus: "Held until the proxy address is saved.",
       toggleCardLabel: "Enable memory",
+      menuToggleLabel: "Upload original images",
+      menuToggleInfo:
+        "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
       swatches: "Swatches",
       optionMenu: "Option menu",
       optionLabel: "Permission",
@@ -966,6 +970,12 @@ export const en: GalleryStrings = {
       openSaveConfirm: "Save changes…",
       saveConfirmTitle: "Save these changes?",
       saveConfirmBody: "The agent uses the new settings from its next task.",
+      openBusyConfirm: "Update a plugin…",
+      busyConfirmTitle: "Update to 1.2.0",
+      busyConfirmBody:
+        "Updating. Cancel stops the update and keeps 1.1.0; past the point where it can stop, Cancel reads Finishing….",
+      busyConfirmLabel: "Update",
+      finishing: "Finishing…",
       paged: "Paged dialog",
       openPaged: "Open settings",
       pagedTitle: "Settings",
@@ -1156,9 +1166,10 @@ export const en: GalleryStrings = {
       transferBodyLabel: "Loading the full text",
       downloads: "Download panel",
       downloadsHint:
-        "One row each for a running, a waiting, a finished and a failed download; docked on the right in a wide window, at the bottom in a narrow one",
+        "One row each for a running, a waiting, a finished and a failed download; a fixed-width window floating in the bottom-right corner, closable",
       downloadsTitle: "Downloads",
       downloadsCounts: "1 active, 1 waiting",
+      downloadsCountsMany: "3 active, 3 waiting",
       downloadsList: "Downloads",
       downloadsClose: "Close the downloads panel",
       downloadsClear: "Clear finished",
@@ -1170,8 +1181,8 @@ export const en: GalleryStrings = {
       downloadsOpen: "Open",
       downloadsShow: "Show in folder",
       downloadsRemove: "Remove from list",
-      downloadsSide: "Docked on the right",
-      downloadsBottom: "Docked at the bottom (narrow windows)",
+      downloadsCorner: "Floating in the bottom-right corner",
+      downloadsMany: "Eight rows: in a column held short, the list scrolls inside the window",
       transferTrying: (n: number) => `The machine is not answering, asking again (attempt ${n})`,
       transferRetryIn: (s: number, n: number) =>
         `The machine is not answering, asking again in ${s} s (attempt ${n})`,
@@ -2094,6 +2105,16 @@ export const en: GalleryStrings = {
       shellFold: "Collapse sidebar",
       shellUnfold: "Expand sidebar",
       shellBody: "The page sits here, and gives way as the sidebar widens.",
+      updateButton: "Update button beside the account",
+      updateButtonHint:
+        "The software update's one prompt: shown only while there is something to do or something moving, in plain text, with the full sentence and the version as its accessible name and no tooltip (the dialog names the version); the name truncates first. On the folded rail it is the icon button above the avatar, whose tooltip carries that sentence. A click opens the update dialog.",
+      updateBusy: "In progress",
+      updateStates: {
+        available: { text: "New version", sentence: "New version v0.3.1 available" },
+        downloading: { text: "Downloading 42%", sentence: "Downloading v0.3.1 42%" },
+        ready: { text: "Restart to update", sentence: "Restart to update to v0.3.1" },
+        restarting: { text: "Restarting…", sentence: "Restarting…" },
+      },
       nav: "Navigation list",
       navHint:
         "The current row takes the solid fill and is the current page; a glyph is decoration beside a label that already says it. A dialog's rail scrolls sideways on a phone.",
@@ -2123,7 +2144,7 @@ export const en: GalleryStrings = {
       windowPageNames: ["Today", "This week", "Archive"],
       apps: "Sidebar app list",
       appsHint:
-        "An agent's apps in the sidebar: the app's icon and name, with the App Center tile's marks — a turning ring while it builds (it does not open then), a warning mark when its load failed (it still opens). The row is selected while its window is in front; the caller gives its menu.",
+        "An agent's apps in the sidebar: the app's icon and name, with the App Center tile's marks — a turning ring while it builds (it does not open then), a warning mark when its load failed (it still opens). The row is selected while its window is in front; the caller gives its menu. While the app sounds a speaker stands before the ×, and a click mutes it; a muted app shows a crossed speaker, silent or not, until a click unmutes it. An app's tab in a dock does the same.",
       appsGroup: "Apps",
       appsManage: "Manage apps",
       appsMore: "More actions",
@@ -2139,6 +2160,9 @@ export const en: GalleryStrings = {
       appsFullScreen: "Full screen",
       appsReload: "Reload",
       appsClose: "Close",
+      appsMute: "Mute app",
+      appsUnmute: "Unmute app",
+      appsDockTabs: "An app's tab in a dock",
       launch: "Launch tiles",
       launchHint:
         "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. On the start page every tile is the theme glyph on the neutral tile, as in the \"+\" menu; an app's own icon appears only in the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",
@@ -2441,7 +2465,8 @@ export const en: GalleryStrings = {
       flipped: "Near the right edge",
       shield: "While an agent drives",
       shieldHint:
-        "A bar above the page the whole time, one line of one height: what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again.",
+        "A bar floating at the top centre of the page, never pushing it down: one line of a fixed width, what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too; its × hides it for this turn only. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again. The agent's cursor passes over the bar.",
+      hideBar: "Hide this bar",
       watching: "The agent at work",
       userHolds: "The user has control",
       shared: "The user may act too: nothing to take",
@@ -2450,7 +2475,7 @@ export const en: GalleryStrings = {
       type: "typing",
       busy: "Agent is clicking",
       takeControl: "Take control",
-      userHoldsText: "Agent is waiting for you",
+      userHoldsText: "Agent is waiting",
       handBack: "Hand back to Agent",
       pageTitle: "Checkout",
       pageLine: "3 items, total $38.00",
@@ -2672,8 +2697,9 @@ export const en: GalleryStrings = {
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",
-      steer: "Steer",
-      steerHint: "A steer's images and files inside its chip, at the composer's size.",
+      steer: "Queued steering",
+      steerHint:
+        "A steer not yet delivered waits in the tray on the composer's top edge: one row each, “Queued”, its text cut to one line, the attachment count (the tiles show once it is delivered) and its actions in view. Delivered, the row leaves and the message appears in the conversation as an ordinary bubble.",
       narrow: "Phone width",
       narrowHint:
         "At phone width the tiles wrap, a long file name truncates first, and the remove button stays in view.",
@@ -2697,7 +2723,11 @@ export const en: GalleryStrings = {
       unavailable: "This image could not be loaded",
       prompt: "Here are the screenshots and the logs from yesterday's build. Why did it fail?",
       steerText: "Also look at these two",
-      steerLabel: "Steer",
+      steerStatus: "Queued",
+      steerCounts: "2 images · 2 files",
+      steerLong:
+        "When you are done, give me a summary in three lines or fewer, and paste the failing lines with ten lines of context on each side, explaining each one.",
+      steerInterrupt: "Interrupt",
       time: "14:05",
       copy: "Copy message",
       placeholder: "Type a message…",

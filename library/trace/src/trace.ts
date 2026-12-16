@@ -24,6 +24,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 
 import type { SessionStatus } from "@prismshadow/penguin-library-session";
 import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import type {
@@ -452,11 +453,12 @@ export interface MessagesResponse {
   /**
    * On windowed requests, images are served by reference: in every record that carries a
    * `tracePosition`, an inline PNG / JPEG / GIF / WebP `data:` URL — a user `image_url`, or
-   * an entry of a tool output's `images` — is replaced by
+   * an entry of a tool output's `images` — and a user `image_url`'s scratchpad reference
+   * (`penguin-file:<name>`) are replaced by
    * `/api/sessions/<sessionId>/trace-image?file=<fileIndex>&ordinal=<ordinal>[&i=<k>]`
    * (`i` = the index into `images`), an immutable, access-checked image response. Expanded
    * subagent messages, held inputs not yet in the Trace, other image types and the
-   * parameterless full read keep their data URLs.
+   * parameterless full read keep their values as recorded.
    */
   messages: HistoryMessage[];
   /**
@@ -1006,11 +1008,12 @@ export abstract class Traces {
     agentId: string,
     sessionId: string,
   ): Promise<Array<{ sessionId: string; agentId: string | null; spawnedAt: string }>>;
+  /** The files the OS refused to remove come back; the rest, and the index rows, are gone. */
   abstract deleteSessionTraces(
     projectId: string,
     agentId: string,
     sessionId: string,
-  ): Promise<void>;
+  ): Promise<SkippedPath[]>;
   abstract readMessages(
     projectId: string,
     agentId: string,
@@ -1066,6 +1069,20 @@ export abstract class Traces {
     ordinal: number,
     slot: number | undefined,
   ): Promise<{ mime: string; bytes: Buffer }>;
+  /** A user image the Session recorded by reference, by its scratchpad file name (`trace-image?name=`). */
+  abstract readScratchpadImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    name: string,
+  ): Promise<{ mime: string; bytes: Buffer }>;
+  abstract findStreamImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    hint: { sessionId: string; timestamp: string },
+    digest: string,
+  ): Promise<{ mime: string; bytes: Buffer } | null>;
   abstract analyze(
     projectId: string,
     agentId: string,

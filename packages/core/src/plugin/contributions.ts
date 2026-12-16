@@ -163,12 +163,13 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
     const value = text(entry[key], `${at}.${key}`, warnings);
     if (value !== undefined) card[key] = value;
   }
-  const icon = text(entry.icon, `${at}.icon`, warnings);
-  if (icon !== undefined) {
-    if (iconFormatOfName(icon) !== null) card.icon = icon;
+  for (const key of ["icon", "colorIcon"] as const) {
+    const value = text(entry[key], `${at}.${key}`, warnings);
+    if (value === undefined) continue;
+    if (iconFormatOfName(value) !== null) card[key] = value;
     else
       warnings.push(
-        `${at}.icon must be the path of a ${ICON_EXTENSIONS_TEXT} file in the package; ignored`,
+        `${at}.${key} must be the path of a ${ICON_EXTENSIONS_TEXT} file in the package; ignored`,
       );
   }
   for (const key of [

@@ -417,6 +417,7 @@ export class AgentWorld {
     };
     const memoryDeps: MemoryRouteDeps = {
       memoryService: this.memoryService,
+      sessions: this.sessionsRepo,
       access: this.access,
     };
 

@@ -3,8 +3,8 @@
  * (plugin/registry.ts httpPluginRegistry for the index document, plugin/install.ts
  * installPluginChannel for the channel's release asset):
  *
- * - The index read tries the source's own URL first, then the deployment's mirrors one at
- *   a time in the order given; a connection failure, a timeout and a non-ok answer each
+ * - The index read tries the source's own URL first, then the deployment's mirrors in order
+ *   when the first address stalls or fails; a connection failure, a timeout and a non-ok answer each
  *   hand the read to the next address, and a source exhausted on is reported with every
  *   address's failure, in order. The start of the order is where the last read succeeded (the
  *   sticky start): the next read begins at the address that carried the previous one, so
@@ -514,23 +514,19 @@ describe("channel mirrors", () => {
 });
 
 describe("plugin mirrors, as a settings group", () => {
-  it("the user's choice runs the chosen mirrors' rules in try order; the default runs none", () => {
-    expect(indexMirrorRules()).toEqual([]);
+  it("the user's choice runs the chosen mirrors' rules in try order", () => {
     setIndexMirrors(mirrorRulesOf(["npm-registry", "github-proxy"]));
     try {
-      // The npm registry mirror first, the GitHub content proxy second: the choice's order.
-      expect(indexMirrorRules()).toEqual([
-        {
-          kind: "rewrite",
-          match: "^https:\\/\\/registry\\.npmjs\\.org\\/(.+)$",
-          rewrite: "https://registry.npmmirror.com/$1",
-        },
-        {
-          kind: "rewrite",
-          match: "^https:\\/\\/github\\.com\\/(.+)$",
-          rewrite: "https://gh-proxy.com/https://github.com/$1",
-        },
+      const rules = indexMirrorRules();
+      expect(pluginProxyMirrors("https://registry.npmjs.org/slug", rules)).toEqual([
+        "https://registry.npmmirror.com/slug",
       ]);
+      expect(pluginProxyMirrors("https://github.com/org/repo/file", rules)).toEqual([
+        "https://gh-proxy.com/https://github.com/org/repo/file",
+      ]);
+      expect(
+        pluginProxyMirrors("https://raw.githubusercontent.com/org/repo/main/icon.svg", rules),
+      ).toEqual([]);
     } finally {
       setIndexMirrors([]);
     }
@@ -586,14 +582,12 @@ describe("plugin mirrors, as a settings group", () => {
     );
     setIndexMirrors(mirrorRulesOf(["github-raw"]));
     try {
-      // jsDelivr serves a repository's files at its tag: raw URLs map onto the /gh/ shape.
-      expect(indexMirrorRules()).toEqual([
-        {
-          kind: "rewrite",
-          match: "^https:\\/\\/raw\\.githubusercontent\\.com\\/([^/]+)\\/([^/]+)\\/(.*)$",
-          rewrite: "https://fastly.jsdelivr.net/gh/$1/$2@$3",
-        },
-      ]);
+      expect(
+        pluginProxyMirrors(
+          "https://github.com/org/community/raw/refs/heads/main/assets/market.json",
+          indexMirrorRules(),
+        ),
+      ).toEqual(["https://fastly.jsdelivr.net/gh/org/community@main/assets/market.json"]);
     } finally {
       setIndexMirrors([]);
     }

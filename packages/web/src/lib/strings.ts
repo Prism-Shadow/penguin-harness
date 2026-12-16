@@ -1352,11 +1352,16 @@ export const zh = {
     fullScreen: "全屏",
     reload: "刷新",
     /**
-     * A row's accessible name, and its hint when that says more than the name: the title, the
-     * Agent of an app that is only listed because it runs, and the app's state.
+     * A row's accessible name: the title, the Agent of an app that is only listed because it
+     * runs, and the app's state. The row has no hover hint; its visible title is its name.
      */
     rowName: (title: string, agent: string | null, state: string | null) =>
       [title, agent === null ? null : `来自 ${agent}`, state].filter((s) => s !== null).join("，"),
+  },
+  /** The speaker an app's sidebar row and dock tab wear while it sounds or is muted: what a click does. */
+  appAudio: {
+    mute: "静音此应用",
+    unmute: "取消静音",
   },
   appCenter: {
     title: "应用中心",
@@ -1369,26 +1374,20 @@ export const zh = {
     building: "构建中",
     /** A tile whose app is running behind the grid, its window minimized. */
     running: "运行中",
-    /** A tile's hint: its whole title and the Agent that owns it. */
-    tileTip: (title: string, agent: string) => `${title}，来自 ${agent}`,
+    /** The hint of a building or failed tile: why it does not open, or where its error is. */
     buildingTip: (title: string, agent: string) =>
       `${title}，来自 ${agent}。构建中，完成后即可打开`,
     failedTip: (title: string, agent: string) =>
       `${title}，来自 ${agent}。加载失败，菜单中可查看错误`,
-    runningTip: (title: string, agent: string) => `${title}，来自 ${agent}。运行中，点击恢复窗口`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}，${agent}` : `${title}，${agent}，${state}`,
-    /** A system app's tile (lib/system-apps.ts): its hint, and its accessible name with its state. */
+    /** A system app's tile (lib/system-apps.ts): its accessible name, with its state. */
     systemTileName: (title: string, state: string | null = null) =>
       state === null ? `${title}，系统应用` : `${title}，系统应用，${state}`,
-    /** A system app's hint while it runs behind the grid, its window minimized. */
-    systemRunningTip: (title: string) => `${title}，系统应用。运行中，点击恢复窗口`,
     /** Under the system apps' tiles while no Agent has an app here: what a workbench is. */
     workbenchesEmptyTitle: "还没有 Agent 的应用",
-    /** A folder's hint and accessible name: its apps, and how many of them are running. */
-    folderTip: (name: string, count: number, running: number) =>
-      `${name}，${count} 个应用${running > 0 ? `，${running} 个运行中` : ""}`,
+    /** A folder's accessible name: its apps, and how many of them are running. */
     folderName: (name: string, count: number, running: number) =>
       `${name}，分组，${count} 个应用${running > 0 ? `，${running} 个运行中` : ""}`,
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
@@ -1440,7 +1439,8 @@ export const zh = {
     exitToWindow: "退出全页模式（回到应用窗口）",
     /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
     remoteFolder: "远程机器应用",
-    remoteFolderTip: (machines: number) => `远程机器应用，${machines} 台机器，打开后读取`,
+    /** Its tile's accessible name: how many machines it holds, and that it reads them when opened. */
+    remoteFolderName: (machines: number) => `远程机器应用，${machines} 台机器，打开后读取`,
     /** A machine's section in the remote folder when it shows no apps, and why. */
     remoteOffline: "未连接",
     remoteFailed: "读取失败",
@@ -1567,26 +1567,27 @@ export const zh = {
   },
   /**
    * The software-update flow (lib/update-flow.ts): the App info dialog's update section for
-   * both the server release and the desktop client, the account-menu row's status line, the
-   * version-line badge, and the toasts for outcomes that land while the dialog is closed. Null
-   * version = the backend named none.
+   * both the server release and the desktop client, the update button beside the account and
+   * its dialog, the one-time notice after an update, and the toasts for outcomes that land while
+   * the App info dialog is closed. Null version = the backend named none.
    */
   update: {
     /** Version-line date label (owner-specified wording); `date` is formatMonthDay output. */
     lastUpdated: (date: string) => `最近更新日期 ${date}`,
-    /** The version line's superscript (owner-specified wording), a button into the App info dialog; the other two follow the flow. */
-    newVersionBadge: "有新版本可用",
-    badgeDownloading: "正在下载更新",
-    badgeReady: "重启以更新",
-    /** A release offered: the row's status line and the avatar badges' sentence. */
+    // —— the update button beside the account: short state text (the sentence below is its tooltip) ——
+    buttonAvailable: "新版本",
+    buttonDownloading: (percent: number | null) =>
+      percent !== null ? `下载中 ${percent}%` : "下载中…",
+    buttonReady: "重启以更新",
+    /** A release offered: the update button's sentence and the update dialog's title. */
     newVersion: (v: string) => `新版本 v${v} 可用`,
-    /** A release downloaded / installed and waiting for the restart: the row's status line and the badges' sentence. */
+    /** A release downloaded / installed and waiting for the restart: the update button's sentence. */
     restartToUpdate: (v: string | null) => (v !== null ? `重启以更新到 v${v}` : "重启以完成更新"),
     /** The combined wording for an anchor covering several update trails at once. */
     updatesAvailable: "有可用更新",
     /** The update section's button that forces a fresh check. */
     checkNow: "检查更新",
-    // —— the account-menu row's status line ——
+    // —— the update button's sentences while something moves ——
     checking: "检查中…",
     rowDownloading: (v: string | null, percent: number | null) =>
       `正在下载${v !== null ? ` v${v}` : "更新"}${percent !== null ? ` ${percent}%` : "…"}`,
@@ -1622,7 +1623,7 @@ export const zh = {
     ready: (v: string | null) => (v !== null ? `v${v} 已就绪` : "更新已就绪"),
     readyBodyRelease: "重启服务即可运行新版本，正在运行的任务会被打断；服务回来后页面会自动刷新。",
     /** Mirrors the shell's native restart prompt: the interruption warning must not disappear on the web path. */
-    readyBodyClient: "PenguinHarness 将重启以完成更新，正在运行的任务会被打断。",
+    readyBodyClient: "更新期间应用将暂时关闭，完成后会自动打开。正在运行的任务会被打断。",
     /** Nothing supervises the server process (not started through penguin web / penguin server), so the restart is the user's. */
     readyBodyManual:
       "新版本已安装。当前服务不是由 penguin web 或 penguin server 托管，无法从这里重启：请在终端重新运行 penguin web（或 penguin server）。",
@@ -1630,6 +1631,15 @@ export const zh = {
     readyBodyManualClient:
       "PenguinHarness 没有重启，更新尚未完成。请重试，或退出 PenguinHarness 后重新打开。",
     restartNow: "重启并更新",
+    /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
+    installAndRestart: "安装并重启",
+    /** The update dialog's title once a release waits for its restart. */
+    readyTitle: (v: string | null) => (v !== null ? `新版本 v${v} 已准备就绪` : "新版本已准备就绪"),
+    // —— the one-time notice after the app runs a newer version ——
+    noticeTitle: (v: string) => `已更新到 v${v}`,
+    noticeBody: "新版本已安装完成。",
+    noticeNotes: "查看更新说明",
+    noticeDismiss: "知道了",
     restarting: "正在重启…",
     restartingBodyRelease: "服务回来后页面会自动刷新。",
     restartingBodyClient: "应用即将重启。",
@@ -1719,8 +1729,6 @@ export const zh = {
         .join("，"),
     list: "下载列表",
     close: "关闭下载面板",
-    /** The dock column's edge handle. */
-    resize: "调整下载面板宽度",
     clearFinished: "清除已完成",
     waiting: "等待中",
     starting: "正在开始…",
@@ -1742,6 +1750,8 @@ export const zh = {
     open: "打开",
     showInFolder: "在文件夹中显示",
     remove: "从列表中移除",
+    /** The account menu's row that brings the closed panel back, while the list has rows. */
+    menuEntry: "下载",
     /** The command palette's entry that brings the panel back. */
     showPanel: "显示下载",
   },
@@ -2053,8 +2063,8 @@ export const zh = {
     commandPolicyInfo:
       "命令文本经空白与引号归一化后逐条匹配已启用规则的正则表达式。命中「拒绝」规则即拒绝执行，命中「需确认」规则则等人同意后才执行，都不受审批模式影响；两种规则同时命中时以拒绝为准。这是防事故的护栏：运行期才拼出的命令不在覆盖范围内。",
     commandPolicyEnable: "启用策略",
-    /** Off unless the Project's config turns it on, so the line says what off means. */
-    commandPolicyEnableDesc:
+    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
@@ -2878,10 +2888,24 @@ export const zh = {
     detectVisionNo: "该模型不接受图片输入，视觉保持关闭",
     /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
     visionOffProxyHint: "使用视觉代理模型读图",
+    /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
+    thinkingLevels: "思考等级",
+    /** The override's meaning, behind the label's "?": it narrows the pickers and nothing else. */
+    thinkingLevelsInfo:
+      "对话与设置里的思考等级选择器只列出这里选中的等级。这里列出的等级来自该模型在当前协议下真正区分得开的档位；全部选中即不覆盖。已存的等级不受影响，请求照旧发出。",
+    /** Format rule under the chips, kept visible: the pickers need two levels to choose between. */
+    thinkingLevelsMin: "至少保留两档",
+    /** The rule under the chips on a row its override opts in (a custom Chat Completions row): nothing ticked sends no thinking parameter. */
+    thinkingLevelsOptIn: "勾选至少两档才会发送思考等级；不勾选时请求不带思考参数",
+    /** The "?" text on such a row: why it starts unticked. */
+    thinkingLevelsOptInInfo:
+      "许多 Chat Completions 接口不接受思考参数（reasoning_effort），因此这类模型默认不发送。勾选该接口支持的等级后，对话与设置里的选择器才会列出它们，请求也才会带上所选等级。",
+    /** Shown instead of the chips on a new model, or while the draft's id, group, protocol or base URL differ from what is saved: the levels are derived for the saved connection. */
+    thinkingLevelsSaveFirst: "保存后即可从该模型的思考等级中选择",
     /** Switch label for the per-model fast mode (the provider's premium faster serving tier); the switch is only rendered for models whose MMSP client can carry the parameter. */
     fastMode: "快速模式",
-    /** Shown while the fast-mode switch is ON (and as the label's hover title): what it buys, and that the recorded prices do not follow the premium rate. */
-    fastModeHint: "输出更快，按厂商的溢价档位计费；成本中心仍按条目记录的标准单价统计",
+    /** Behind the "?" beside the fast-mode switch's label: what it buys, and that the recorded prices do not follow the premium rate. */
+    fastModeInfo: "输出更快，按厂商的溢价档位计费；成本中心仍按条目记录的标准单价统计",
     /** Amber line under an ON switch on a model whose client rejects the parameter (a hand-edited config or a renamed id): the switch stays visible only so it can be turned off. */
     fastModeUnsupported: "该模型不支持快速模式，请关闭，否则请求会失败",
     /** Accessible name of the warning dialog raised when the fast-mode switch is turned ON. */
@@ -2940,6 +2964,25 @@ export const zh = {
     priceOutput: "输出价格",
     /** The price fields' placeholder: a model with no prices is left out of every cost (the three are filled together or not at all). */
     priceBlankHint: "留空则不计算费用",
+    /** The model dialog's fold under the three (text) price fields: per-modality and per-call prices. */
+    modalityPricesToggle: "按模态定价",
+    modalityImage: "图像",
+    modalityVideo: "视频",
+    modalityAudio: "音频",
+    modalityTool: "工具调用",
+    bucketCacheRead: "缓存命中",
+    bucketCacheWrite: "缓存未命中",
+    bucketOutput: "输出",
+    /** Placeholder of a modality price field: blank follows the text price of the same column. */
+    modalityPriceBlank: "同文本价",
+    /** Placeholder of the per-call price: blank bills tool calls at nothing. */
+    modalityToolPriceBlank: "不计费",
+    priceUnitPerCall: "/次",
+    /** The modality's name before a model card's price, where a bucket shows a modality's price instead of text (as MMSP's model page names it). */
+    modalityTag: { image: "图像", video: "视频", audio: "音频" },
+    /** Joins the modalities in the tooltip over a card's prices. */
+    modalityPriceLine: (name: string, prices: string): string => `${name}：${prices}`,
+    modalityPricesSeparator: "；",
     /** Line under the model dialog's price fields on a row with a running promotion: the fields hold the list price, and changing it cancels the promotion. */
     promotionPriceHint: (pct: number): string =>
       `此处为牌价，当前促销在此基础上省 ${pct}%；修改价格会取消促销`,
@@ -3619,6 +3662,17 @@ export const zh = {
           cjk`应用 ${app}（${agent}）加载失败：${why}`,
         retry: (step: string) => `重试：${step}`,
         done: "安装完成。",
+        cancelRequested: "取消安装：停下当前步骤，撤销已完成的步骤。",
+        pastCommit: "服务端已开始重新装配，这一步无法取消，继续完成。",
+        serverRolledBack: "服务端已停下下载与安装，插件库恢复到安装之前的样子。",
+        agentUndone: (name: string) => `已从「${name}」移除插件。`,
+        agentUndoFailed: (name: string, why: string) => `未能从「${name}」移除插件：${why}`,
+        dataKept: (path: string) => cjk`保留数据文件夹：${path}`,
+        newAgentUndone: (name: string) => `已删除随安装新建的智能体「${name}」。`,
+        newAgentUndoFailed: (name: string, why: string) => `未能删除智能体「${name}」：${why}`,
+        libraryUndone: "已把插件从插件库移除。",
+        libraryUndoFailed: (why: string) => `未能把插件从插件库移除：${why}`,
+        cancelled: "已取消",
       },
     },
     uninstallRun: {
@@ -3725,7 +3779,11 @@ export const zh = {
         loading: "启动中…",
       },
       progressLabel: (name: string) => cjk`${name} 的安装进度`,
-      noCancel: "安装开始后不能中途取消。关掉这个窗口，安装会在后台继续。",
+      /** The install sheet's cancel (05 「中途取消」): under way, and past the point where it can stop. */
+      cancelling: "正在取消…",
+      finishing: "正在完成…",
+      cancelledTitle: (name: string) => cjk`已取消安装 ${name}`,
+      cancelledBody: "这次安装已做的步骤都已撤销，一切回到安装之前的样子。",
       background: "在后台继续",
       /** The sheet once everything it started is complete. */
       doneTitle: (name: string) => cjk`${name} 可以用了`,
@@ -3766,6 +3824,11 @@ export const zh = {
         statusQueued: "已派发",
         statusLoading: "加载中",
         statusFailed: "失败",
+        statusCancelled: "已取消",
+        statusFinishing: "正在完成…",
+        cancelAll: "全部取消",
+        cancelItem: "取消这一项",
+        withCancelled: (text: string, cancelled: number) => cjk`${text}，已取消 ${cancelled}`,
         failedRecommendTitle: "下载失败，建议配置插件源",
         fold: "折叠下载面板",
         expand: "展开下载面板",
@@ -3880,6 +3943,8 @@ export const zh = {
     deploymentFailedToast: (name: string, reason: string) => cjk`${name} 加载失败：${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
     packageUpdateFailed: (name: string, reason: string) => cjk`${name} 更新失败。${reason}`,
+    packageUpdateCancelled: (name: string, version: string) =>
+      cjk`已取消更新 ${name}，仍是 ${version}。`,
     packageUpdated: (name: string, version: string) =>
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
@@ -4518,9 +4583,12 @@ export const zh = {
     chooseAgent: "选择 Agent",
     chooseModel: "选择模型",
     thinkingLevel: "思考等级",
-    /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
+    /** The two rows of a picker for a model that can only turn thinking off or on. */
+    thinkingOff: "关闭",
+    thinkingOn: "开启",
+    /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` is offered only on a model that lists it, where it turns thinking off, so it reads 关闭. */
     thinkingLevelNames: {
-      none: "无",
+      none: "关闭",
       low: "低",
       medium: "中",
       high: "高",
@@ -4762,7 +4830,8 @@ export const zh = {
         label: "优化已有应用",
         desc: "选择一个已有的工作台应用，改进它的界面设计、交互体验或功能",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
-          `优化当前应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）的<输入你的需求>。如果没有对应的 benchmark，可以直接阅读现有工作台代码开始优化过程，完成后重新加载并验证效果。
+          `优化当前应用「${appTitle}」（Agent \`${agentId}\` 下的工作台 \`${workbenchId}\`）。如果没有对应的 benchmark，可以直接阅读现有工作台代码开始优化过程，完成后重新加载并验证效果。要优化的内容：
+<输入你的需求>
 
 示例：优化当前应用的界面，让新手小白、不懂计算机的人也可以快速学会使用，必要时候添加引导教程。`,
       },
@@ -4902,12 +4971,12 @@ export const zh = {
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
     steerSend: "发送给运行中的 Agent",
-    /** Queued hint shown after a successful steer, until the steering message appears in the stream. */
+    /** The subagent panel's queued hint after a steer, until the steering message appears in the child's stream. */
     steerQueuedIndicator: "插话已排队，将随下一轮送达",
-    /** Same hint, with the queued message's content (from the server's undelivered-steering mirror; survives reloads). */
-    steerQueuedItem: (content: string) => `插话已排队，将随下一轮送达：${content}`,
-    /** Label of the [user_steering] chip (a mid-run user message delivered between turns). */
-    userSteering: "用户插话",
+    /** The status word of a steering message not delivered yet, on its row in the queued tray above the composer. */
+    steerQueued: "排队中",
+    /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
+    steerQueuedList: "排队中的插话",
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
     steerModeSteer: "插话",
@@ -4916,12 +4985,16 @@ export const zh = {
     steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
     steerModeInterrupt: "打断",
     steerModeInterruptHint: "打断本轮：停止运行，消息接在被打断的那一轮之后立即发送",
+    /** "Upload original images" switch in the "+" menu's settings rows, and what it changes, behind its "?". */
+    uploadOriginal: "上传原图",
+    uploadOriginalInfo:
+      "照片保持原尺寸和画质，更耗流量；超过 3.75MB 或 8000 像素时仍会压缩，以便模型接收。",
     interruptPlaceholder: "打断本轮并发送，消息接在被打断的那一轮之后",
     interruptPlaceholderShort: "打断并发送…",
     interruptSend: "打断并发送",
     /** The interrupting message's hint line while the run it stopped winds down. */
     interruptQueuedItem: (content: string) => `正在打断，随后发送：${content}`,
-    /** The text link on a queued steering / follow-up line that sends it now. */
+    /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "打断",
     /** Its tooltip. */
     interruptQueuedTitle: "停止本轮，立即发送这条消息",
@@ -4934,7 +5007,7 @@ export const zh = {
     followUpQueuedChip: (n: number) => `${n} 条跟进消息已排队，本轮结束后自动发送`,
     /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
     followUpQueuedItem: (content: string) => `跟进消息已排队，本轮结束后自动发送：${content}`,
-    /** Accessible name of the recall control on a queued steering / follow-up line — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
+    /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "撤回",
     /** Its tooltip: what the icon does, spelled out. */
     recallQueuedTitle: "撤回到输入框，编辑后重新发送",
@@ -6780,6 +6853,8 @@ export const zh = {
       thinkingLevelDefault: (level: string): string => `Project 默认（${level}）`,
       thinkingLevelPinned: (level: string): string =>
         `当前工位会话已单独固定为「${level}」，此设置自下次换工位起对工位生效。`,
+      /** In place of the select when the employee's model has fewer than two levels to choose between. */
+      thinkingLevelNoChoice: "该员工所用的模型没有可调的思考等级。",
     },
     calendar: {
       title: "日历",
@@ -7108,8 +7183,7 @@ export const zh = {
       ticketRef: (id: string): string => `工单 ${id}`,
       sessionRef: "查看会话",
       replyTo: "回复",
-      /** The ref chips' tooltips: what the chip's own text does not say — where it lands. */
-      openTicketRef: "查看工单",
+      /** The reply chip's tooltip: what the chip's own text does not say — where it lands. */
       replyToJump: "跳到被回复的消息",
       hop: (n: number): string => `自动接力 · 第 ${n} 跳`,
       /** The chip's tooltip, and the one line about hops the channel header's "?" carries. */
@@ -7194,6 +7268,24 @@ export const zh = {
     fileIssue: "到 GitHub 提交 issue",
     crashed: "[出错了]：这部分页面没能显示",
     reload: "重新加载",
+  },
+  /**
+   * A deletion that went through but left files on disk the server was not allowed to remove:
+   * the dialog that names them so a person can remove them by hand.
+   */
+  leftovers: {
+    /** Title, by what was deleted. */
+    title: { session: "对话已删除", project: "Project 已删除" },
+    /** Lead: how many stayed, and why — every one refused for want of rights, or not. */
+    permission: (n: number) => `有 ${n} 个文件因权限不足未能删除，可手动处理：`,
+    mixed: (n: number) => `有 ${n} 个文件因权限不足或正被占用未能删除，可手动处理：`,
+    /** Under the list, when the answer named only the first of them. */
+    more: (n: number) => `另有 ${n} 个未列出。`,
+    label: "未能删除的文件",
+    copy: "复制路径",
+    copied: "已复制路径",
+    copyFailed: "没能复制，请选中路径手动复制",
+    close: "知道了",
   },
   errors: {
     networkError: "网络错误，请检查连接",

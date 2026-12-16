@@ -75,7 +75,12 @@ export type {
 } from "./plugin/contributions.js";
 export { hasLibraryContributions, isLibraryPackage, libraryParts } from "./plugin/kinds.js";
 export type { LibraryParts } from "./plugin/kinds.js";
-export { iconImage, readInstalledIcon, readPluginIcon } from "./plugin/icon.js";
+export {
+  iconImage,
+  readInstalledIcon,
+  readPluginColorIcon,
+  readPluginIcon,
+} from "./plugin/icon.js";
 export type { IconImage } from "./plugin/icon.js";
 export {
   ICON_CONTENT_TYPES,

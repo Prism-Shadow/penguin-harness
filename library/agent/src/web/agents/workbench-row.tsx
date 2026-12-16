@@ -4,6 +4,7 @@
  * "More" menu in its file details.
  *
  * - The mark is the app's tile (lib/app-marks.ts): the artwork of a workbench we ship; else the
+ *   colour icon its App Center declaration names, else its plugin's, filling the tile; else the
  *   workbench's own App Center icon when its manifest names a monochrome one that reads clean
  *   (drawn in white on a saturated tile), else its plugin's, else the default app icon.
  * - The Enable label toggles its switch. "More" offers reload, version history, export and removal.
@@ -19,26 +20,36 @@ const MARK_PX = 36;
 
 /**
  * The row's mark: the app's tile (`AppTileIcon`), as the App Center draws it — the artwork of a
- * workbench we ship; else the declared App Center icon, else the plugin's icon, when it is a
- * monochrome SVG; else (and when that image fails to load) the default app icon. A coloured or
- * raster icon is not drawn on the tile.
+ * workbench we ship; else the declared colour icon, else the plugin's, filling the tile; else the
+ * declared App Center icon, else the plugin's icon, when it is a monochrome SVG; else (and when
+ * that image fails to load) the default app icon. A coloured or raster `icon` is not drawn on the
+ * tile: only a colour icon is.
  */
 export function WorkbenchMark({
   workbench,
   plugin,
   pluginIcon,
+  pluginColorIcon,
 }: {
   workbench: WorkbenchInfo;
   /** The plugin the workbench came from, by its name: with the id, it names the app's mark. */
   plugin?: string | undefined;
   /** The icon of the plugin the workbench came from, when it came from one. */
   pluginIcon?: IconRef | undefined;
+  /** That plugin's full-colour icon, when it has one. */
+  pluginColorIcon?: IconRef | undefined;
 }) {
   const { icon } = workbench;
   const image = icon?.tint ? icon : pluginIcon?.tint ? pluginIcon : null;
   const entry = { plugin, workbenchId: workbench.id };
   return (
-    <AppTileIcon appId={appIdOf(entry)} art={appArtOfEntry(entry)} image={image} size={MARK_PX} />
+    <AppTileIcon
+      appId={appIdOf(entry)}
+      art={appArtOfEntry(entry)}
+      image={image}
+      colorImage={workbench.colorIcon ?? pluginColorIcon ?? null}
+      size={MARK_PX}
+    />
   );
 }
 

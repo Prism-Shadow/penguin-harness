@@ -1,19 +1,19 @@
 ---
 title: "PenguinHarness 0.2.23: take control of the agent's browser, one download panel, and video in the Files panel"
-date: 2026-12-15
+date: 2026-12-16
 category: news
 excerpt: "Take control of the browser an agent is driving and hand it back, with the agent's mouse drawn on the page. Downloads stream, resume and show in one panel, video and audio play in the Files panel, and the composer highlights Markdown. The desktop app is an ordinary client that stops its own processes before an update, and the Task Manager collects CPU and memory only when an administrator turns it on."
 ---
 
-PenguinHarness 0.2.23 is out. **You can now take control of the browser an agent is driving, and hand it back.** While an agent's turn holds a tab, the agent's mouse is drawn moving over the page, a bar above it says what the agent is doing, and your clicks no longer land on the page by accident. Downloads stream from disk, resume after a dropped connection and show in one download panel. Video and audio play in the Files panel, and the composer highlights Markdown as you type. The desktop app is now an ordinary client of its server, which stops every process of its installation before an update. One change needs your attention before you update: the Task Manager collects CPU and memory only when an administrator turns collection on.
+PenguinHarness 0.2.23 is out. **You can take control of the browser an agent is driving and hand it back.** Downloads can resume after an interruption. The Files panel plays audio and video, and the composer highlights Markdown as you type. The plugin market shows app icons before you install. See **Upgrading** below for changes to download mirrors and Task Manager settings.
 
 ## Take control of the agent's browser, and hand it back
 
-**While an agent's turn uses the browser, the tabs it uses are its own, and you can take control at any time.** The agent's mouse pointer is drawn on the page, moving along the path the agent's mouse takes, with a label of what it is doing. A bar between the toolbar and the page says the same, with **Take control**, for as long as the agent holds the tab. A press on the page brings the bar in instead of clicking.
+**You can take control of the browser at any time, for instance to enter a verification code or confirm a payment.** The agent’s pointer moves over the page and a label shows what it is doing. A small card floats at the top centre of the page with **Take control**. The × hides the card while the agent keeps control. Click the locked page or the icon beside the address bar to bring it back.
 
-![The built-in browser: a shop's orders page with "desk lamp" typed into its search box, the agent's arrow cursor on the desk lamp order's Buy it again with the label "Agent clicking", and above the page the bar "Agent is using this tab" with Take control](/blog-assets/penguinharness-0-2-23-browser-takeover-en.png)
+![The floating Take control card and the agent’s pointer in the built-in browser](/blog-assets/penguinharness-0-2-23-browser-takeover-en.png)
 
-Once you take control, the bar says "Agent is waiting for you" with **Hand back to Agent**. An action under way stops before its next click, key or scroll, and the agent waits instead of fighting you for the page. The browser-automation Skill tells the agent to ask you to take control for a CAPTCHA, a two-factor code or a payment confirmation. In your own Chrome, the extension blocks your input on a held tab, and the two buttons sit in its popup and on the tab's card. If you would rather share the page, turn on **Let me use the browser while the Agent drives** in **Plugins › Browser automation**; the agent cannot change that setting.
+Once you take control, the card says "Agent is waiting" with **Hand back to Agent**. An action under way stops before its next click, key or scroll, and the agent waits instead of fighting you for the page. The browser-automation Skill tells the agent to ask you to take control for a CAPTCHA, a two-factor code or a payment confirmation. In your own Chrome, the extension blocks your input on a held tab, and the two buttons sit in its popup and on the tab's card. If you would rather share the page, turn on **Let me use the browser while the Agent drives** in **Plugins › Browser automation**; the agent cannot change that setting.
 
 The agent's input also behaves more like a person's. A click checks that its element is visible, enabled and still, and fails with `target_covered`, naming the cover, rather than pressing whatever sits on top. Short text is typed key by key and read back. Actions settle on a quiet page instead of a fixed second, and `penguin browser wait` replaces polling loops and sleeps.
 
@@ -21,9 +21,9 @@ The agent's input also behaves more like a person's. A click checks that its ele
 
 **Every download in the Web App goes through one downloader and shows in one download panel.** That covers the Files panel, Trace exports and the workbench, Skill, theme and Agent archive exports. At most three run at once, and each row shows its progress, speed and time left. A file download streams from disk, so the 50 MB limit no longer applies to downloads.
 
-![The Files panel of a conversation and, beside it, the Downloads panel: a finished report.pdf, three large files downloading with their speed, time left and progress, and one waiting](/blog-assets/penguinharness-0-2-23-downloads-en.png)
+![The floating Downloads panel shows progress for each file over the bottom-right corner of Files](/blog-assets/penguinharness-0-2-23-downloads-en.png)
 
-In Chromium browsers the file is written to disk as it arrives, and a dropped download resumes where it stopped when the file has not changed. A refused download stays in the list with the server's reason. The panel docks on the window's right edge and stays open across pages and reloads until you close it; closing it stops nothing. In the desktop app, downloads land in the Downloads folder, and the panel opens the file or shows it in its folder.
+Chromium browsers write files to disk as they arrive and resume interrupted transfers if the file is unchanged. If a server refuses a download, the panel shows the reason. The panel floats at the bottom right, above the composer. On a phone it spans the screen above the composer. Closing it leaves transfers running. The next download opens it again. The desktop app saves files in Downloads. You can open the file or show it in its folder from the panel.
 
 ## Video and audio play in the Files panel
 
@@ -39,7 +39,7 @@ The file viewer also has a single **Edit** button now, in the path row, whicheve
 
 ![The composer with a Markdown draft: a heading, a quote with a bold word, an inline code span and emphasis, a task list item with a link, and a fenced shell block, each marker dimmed](/blog-assets/penguinharness-0-2-23-composer-markdown-en.png)
 
-Attaching many photos, up to 20 a message, no longer freezes the tab or fails the send. Each image is prepared off the main thread and sent as a copy of at most 2000px, and each attachment uploads on its own with its progress on its tile. On a phone, a camera photo is sent small too, an upload rides out a bad connection, and the reply streams in after you come back from the camera. When you stop a turn, **Edit** beside **Retry** puts the message back in the composer to change and send again.
+You can attach up to 20 photos per message. Each attachment uploads separately and shows its own progress. By default, the composer prepares a smaller copy of each photo off the main thread. To keep the original size and quality, turn on **Upload original images** in the **+** menu before choosing photos. Images over 3.75 MB or 8000 pixels on either side are still compressed. When you stop a turn, **Edit** beside **Retry** puts the message back in the composer to change and send again.
 
 ## The desktop app is an ordinary client, and asks for nothing at launch
 
@@ -49,7 +49,7 @@ The first launch asks for no administrator password: on a Mac that needs one to 
 
 ## Also in this release
 
-- **Models**: A new agent's output ceiling is 128000 tokens, clamped by the model's own output limit and the room left in the context window. When an endpoint's model list can't be fetched, you can type its model IDs.
+- **Models**: A new agent's output ceiling is 128000 tokens, clamped by the model's own output limit and the room left in the context window. When an endpoint's model list can't be fetched, you can type its model IDs. The thinking level picker lists only the levels the selected model can distinguish.
 - **Chat**: A very long conversation with large subagents opens again, and opening a conversation reads only that conversation's usage, which made switching conversations on a large data root about five times faster. History loads by itself up to about 16 MB, then on **Load earlier**.
 - **Costs**: Every cost carries at most three decimals, and a charge below a tenth of a cent reads `<$0.001`. The Cost Center gives tool requests their own overview, with each tool named in words. Penguin Go's DeepSeek models are priced on the platform's off-peak schedule.
 - **Interface**: In the Task Manager, a click selects a row and an open button opens the conversation, with a **Refresh** button in the header. A terminal panel with no shell shows one **New terminal** button, and an app without artwork wears a new default icon.
@@ -57,12 +57,14 @@ The first launch asks for no administrator password: on a Mac that needs one to 
 - **Company mode**: A file a message cites opens in a preview beside the channel, and budget meters follow the organization's own warning and pause ratios.
 - **CLI**: `penguin chat` says at once when its model cannot run, with the command that fixes it, and commands wait for a server that is still starting.
 - **Installer**: Running the installer again after an interruption picks up where it stopped and resumes the download, and it keeps its working files out of a RAM-backed `/tmp`.
-- **Plugins**: Keenable Search joins the plugin library, with web search and page fetching that need no key. Reinstalling a plugin writes only the files that changed.
+- The plugin market can show an app’s colour icon before you download the package. You can browse while the icon loads. Once you choose an Agent, **Install** downloads the package, adds it to that Agent and prepares its apps.
+- In **Settings › Server › Backup & move** or with `penguin backup`, you can back up Project models and settings, the plugin list, Agents and conversations together or separately. You can restore individual parts on this server or another computer.
 - **Hardening**: The Linux sandbox gives each command its own process and IPC namespaces, file routes read only inside their own folders, your own Chrome relays no network events, and dependencies moved to tar 8 and hono 4.13.24.
 - **Website**: The header sets "PenguinHarness" in Sora SemiBold, and the repository now holds the logo files with a usage guide.
 
 ## Upgrading
 
+- Public npm packages and the plugin catalogue now try mirrors by default. If GitHub is slow or unreachable, the official index tries the project’s GitHub Pages copy before a download proxy. If the npm registry is unreachable, public packages can use npmmirror. Saved lists keep their order. A list cleared in an earlier version follows the new defaults. To use only the original sources, clear the mirrors in **Settings › Plugins › Plugin Sources** and save.
 - **Task Manager.** CPU and memory are collected only when an administrator turns collection on, so a Linux server that showed them shows none after the update. Press **Turn on** on the Task Manager page.
 - **Existing agents.** An agent created earlier keeps its stored output ceiling. **Update kernel** on its Overview tab raises it to 128000 while its runtime settings are still the old defaults.
 - **TokenDance DeepSeek presets.** A Project that already lists them keeps a client that shows no thinking for them. **Restore defaults** on the Models page applies the new one.

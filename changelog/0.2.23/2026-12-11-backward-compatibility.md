@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `library/project`, `server`
-- **PR:** [#2132](https://github.com/Prism-Shadow/penguin-harness/pull/2132)
+- **PR:** [#2132](https://github.com/Prism-Shadow/penguin-harness/pull/2132), [#2161](https://github.com/Prism-Shadow/penguin-harness/pull/2161)
 - **Issue:** [#2122](https://github.com/Prism-Shadow/penguin-harness/issues/2122)
 
 [中文版](2026-12-11-backward-compatibility.zh.md)
@@ -17,6 +17,16 @@ Nothing to do.
 #### Lifetime
 
 Kept until 1.0. Whoever prepares 1.0 removes `library/project/src/max-output-tokens-migration.ts`, its call and the `dataMigrations` field in `ProjectConfigService.migrateStoredConfigs`, the `MAX_OUTPUT_TOKENS_MIGRATION` line in the server's `ProjectServiceProvider`, and `library/project/test/max-output-tokens-migration.test.ts`.
+
+## Image-input flags still at the previous catalog's seed
+
+[Reference images for image and video generation](2026-12-11-image-generation-references.md) marks five image models as taking images: OpenAI's GPT Image 2.5 Flare and OpenRouter's Nano Banana 3, Nano Banana 2.1, Seedream 5.0 Flash and Seedream 5.5. A Project created before this release may still store the `vision = false` the previous catalog seeded on their built-in rows, and as they are they refuse every reference image. Once per Project, as the App starts, each such row loses the flag (the current catalog seeds a model that takes images with none); every other field of the row is kept. A row that stores `vision = true` or no flag, a custom row and every other built-in row are left alone. The server's `project_data_migrations` ledger records the Project as done (`2026-12-11-image-input-flags`), after the seeded-price migration of [#2105](https://github.com/Prism-Shadow/penguin-harness/pull/2105) and before the output-limit migration above, each handed what the one before it wrote; it never runs on the Project again, so image input turned off afterwards stays off. A file that does not parse, or a write that fails, is retried at the next start. A Project created by this release is recorded done at creation. A file read only by the CLI or the SDK is migrated the next time a server starts on its data root.
+
+Nothing to do. A `vision = false` set on one of these rows on purpose is set again after the migration, and it stays.
+
+#### Lifetime
+
+Kept until 1.0. Whoever prepares 1.0 removes `library/project/src/image-input-migration.ts` and its tests (`library/project/test/image-input-migration.test.ts`, `packages/server/test/image-input-migration.test.ts`), its entry in `ProjectConfigService.migrateStoredConfigs`, and the `IMAGE_INPUT_MIGRATION` line in the server's `ProjectServiceProvider`.
 
 ## Leftovers of interrupted installs by older installers
 

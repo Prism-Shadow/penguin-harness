@@ -5,9 +5,6 @@ import { backgroundStyle, useBackground } from "../state/background";
  *   user config), or the rail while it is folded, beside the page;
  * - <md: the phone's top bar (the drawer button + the product's name) above the page, and the
  *   sidebar in a drawer.
- * - The download panel, while it is open: docked on the window's right edge in the shell's dock
- *   column from 1024px up, and across the bottom of the main column below that — outside the page
- *   either way, so it stays put as the reader navigates.
  * The shell's chrome uses solid fills and makes no stacking context (a frosted glass or a
  * transform would trap the menus it opens); the package's components say how.
  * In the desktop shell's window the page also draws the window's title band (window-chrome.tsx):
@@ -36,16 +33,12 @@ import { useCompletionNotifications } from "../state/use-completion-notification
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { AppInfoDialog } from "../components/account/app-info-dialog";
+import { UpdateDialog } from "../components/account/update-dialog";
+import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 
 import { FindBar } from "../components/find/find-bar";
-import {
-  DownloadsPanel,
-  useDownloadsPalette,
-  useDownloadsPanelShown,
-} from "../components/downloads/downloads-panel";
-import { useDownloadsPanelWidth } from "../lib/downloads/panel-width";
-import { useWideWindow } from "../lib/use-wide-window";
+import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { TitleBand } from "./window-chrome";
 
@@ -131,11 +124,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
-  // The download panel: in the dock column where the window has room for one, else at the bottom.
+  // The command palette's way back to a closed download window (the window itself floats in the
+  // app's corner column, web-app/corner-stack.tsx).
   useDownloadsPalette();
-  const downloadsShown = useDownloadsPanelShown();
-  const wide = useWideWindow();
-  const downloadsWidth = useDownloadsPanelWidth();
   // The commands whose surface is this layout. Each declines (returns false, so the browser's
   // own key runs) when its effect could not be seen: the pinned sidebar exists only from the
   // `md` breakpoint up (below it the drawer's own sidebar answers while open), and a contributed
@@ -188,12 +179,6 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         band ? <TitleBand sidebarCollapsed={collapsed} onToggleSidebar={foldSidebar} /> : undefined
       }
       navHidden={fullScreen}
-      {...(downloadsShown && wide
-        ? {
-            dock: <DownloadsPanel />,
-            dockResize: { ...downloadsWidth, label: S.downloads.resize },
-          }
-        : {})}
       nav={
         collapsed ? (
           <sidebar.Rail {...(band ? {} : { onExpand: foldSidebar })} />
@@ -206,9 +191,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       }
       overlays={
         <>
-          {/* The App info dialog, opened from the account menu's App info row and the draft
-              page's version badge alike; mounted here so it outlives both. */}
+          {/* The App info dialog (opened from the account menu's App info row), the update
+              dialog behind the update button beside the account, and the one-time notice after
+              an update; mounted here so they outlive the menu and the sidebar that open them. */}
           <AppInfoDialog />
+          <UpdateDialog />
+          <UpdateNotice />
           <ChangePasswordDialog
             open={changePasswordOpen}
             onClose={() => setChangePasswordOpen(false)}
@@ -269,7 +257,6 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         renderRoute={renderRoute}
         layers={layers.map(({ id, Component, area }) => area === "page" && <Component key={id} />)}
       />
-      {downloadsShown && !wide && <DownloadsPanel placement="bottom" />}
       {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
           mounted once here, outside every page, so navigating never remounts or re-parents
           one — a terminal would reconnect, a built-in browser's webview would reload. */}

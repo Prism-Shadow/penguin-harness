@@ -892,11 +892,41 @@ describe("session-index", () => {
     ).toBe(400);
   });
 
+  // Every stored level is explicit: a Session created without one stores the Agent's level as
+  // it applies on the Session's model, and a later Agent edit leaves it where it is.
+  it("a new Session stores the Agent's level as it applies on its model", async () => {
+    const model = { provider: "deepseek", modelId: "deepseek-v4-pro" };
+    expect(
+      (
+        await api.put(`/api/projects/${projectId}/models`, {
+          defaultModel: model,
+          models: [{ ...model, apiKey: "sk-test" }],
+        })
+      ).status,
+    ).toBe(200);
+    const agentConfig = `/api/projects/${projectId}/agents/${agentId}/config`;
+    const setAgentLevel = async (thinkingLevel: string) =>
+      expect((await api.put(agentConfig, { config: { model: { thinkingLevel } } })).status).toBe(
+        200,
+      );
+    await setAgentLevel("medium");
+    const created = await api.post(base(), {});
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { session } = (await created.json()) as SessionCreateResponse;
+    // DeepSeek V4 Pro lists none / low / high / max: a request at medium runs at high.
+    expect(session.thinkingLevel).toBe("high");
+    await setAgentLevel("low");
+    const got = (await (
+      await api.get(`/api/sessions/${session.sessionId}`)
+    ).json()) as SessionResponse;
+    expect(got.session.thinkingLevel).toBe("high");
+  });
+
   it("PATCH thinking level pins it on the Session and reads back (survives a reload)", async () => {
     await configureModels();
     const { session } = (await (await api.post(base(), {})).json()) as SessionCreateResponse;
-    // A fresh Session pins nothing: runs follow the Agent config (the field stays absent).
-    expect(session.thinkingLevel).toBeUndefined();
+    // A new Session already holds a level: the one it was created at.
+    expect(session.thinkingLevel).toBeDefined();
     const patched = await api.patch(`/api/sessions/${session.sessionId}`, {
       thinkingLevel: "high",
     });

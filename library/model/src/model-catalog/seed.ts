@@ -151,7 +151,8 @@ function catalogModelEntry(
     ...(m.contextWindow !== undefined ? { context_window: m.contextWindow } : {}),
     ...(m.maxOutputTokens !== undefined ? { max_output_tokens: m.maxOutputTokens } : {}),
     ...(ownClientType !== undefined ? { client_type: ownClientType } : {}),
-    ...(m.pricing ? { pricing: { ...m.pricing } } : {}),
+    // A deep copy: the modality tables are objects too, and a row is the file's, not the catalog's.
+    ...(m.pricing ? { pricing: structuredClone(m.pricing) } : {}),
     // ModelEntry.vision defaults to supported: only models that don't support images
     // explicitly persist false (drives read_file's hand-off of images to the vision model and input
     // image hand-off, see project-config.ts).

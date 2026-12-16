@@ -3254,7 +3254,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(users.map((u) => u.text)).toEqual(["continue the task"]);
   });
 
-  it("[user_steering] user text renders as a steering chip inside the running Task — it never starts a new Task", () => {
+  it("[user_steering] user text renders as a steering message inside the running Task — it never starts a new Task", () => {
     // Mid-run steering is delivered as a standalone [user_steering] user message: it must
     // stay inside the current Task (one stats row, one task) but render in-flow, marker
     // stripped, as a user_steering item.
@@ -3272,7 +3272,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     ]);
     finalizeHistory(m);
     const kinds = items(m).map((i) => i.kind);
-    // One Task: user, assistant, steering chip, assistant, one stats row at the end.
+    // One Task: user, assistant, steering message, assistant, one stats row at the end.
     expect(kinds).toEqual([
       "user_text",
       "assistant_text",
@@ -3379,7 +3379,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
 
   it("a steered notice delivered during a wrap-up compaction reopens the continuation's own round", () => {
     // Notices drain before steering at the same boundary, so a notice alone can be what
-    // keeps the Task going past a wrap-up compaction — same reopen rule as the steering chip.
+    // keeps the Task going past a wrap-up compaction — same reopen rule as the steering message.
     const m = createStreamModel();
     pushMessages(m, [
       at(userText("Q"), "2026-07-05T00:00:00.000Z"),
@@ -3418,7 +3418,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(rows[1]!.assistantText).toBe("noted");
   });
 
-  it("images sent with a steering message join its chip; a later standalone image still starts a Task", () => {
+  it("images sent with a steering message join it; a later standalone image still starts a Task", () => {
     // Core delivers a steering message's images as user image messages right behind its text.
     // They belong to that chip — no bubble of their own and, crucially, no new Task — while an
     // image arriving with anything in between is an ordinary Prompt again.
@@ -3440,7 +3440,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     ]);
     finalizeHistory(m);
     // The subagent gets its own card, but no `user_image` bubble appears before the last one:
-    // both of the steering message's images went into the chip across it.
+    // both of the steering message's images joined it, across the subagent's records.
     expect(items(m).map((i) => i.kind)).toEqual([
       "user_text",
       "assistant_text",
@@ -3457,7 +3457,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(steering.images).toEqual(["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"]);
   });
 
-  it("an images-only steering message keeps an empty chip text (the images are the message)", () => {
+  it("an images-only steering message keeps an empty text (the images are the message)", () => {
     const m = createStreamModel();
     pushMessages(m, [
       at(userText("fix the bug"), "2026-07-05T00:00:00.000Z"),
@@ -3667,6 +3667,38 @@ describe("overlap dedup (contract §7.2)", () => {
     const page = buildDedupIndex([pageImage, pageShot]);
     expect(isDuplicate(page, userImage)).toBe(true);
     expect(isDuplicate(page, shot)).toBe(true);
+    // A user image the Session recorded as a scratchpad reference is the same record too.
+    const recorded = at(
+      imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+      "2026-07-05T00:00:00.000Z",
+    );
+    expect(isDuplicate(page, recorded)).toBe(true);
+  });
+
+  it("an image the stream carries by link matches the history's copy of the same record, inline or by reference", () => {
+    const bytes = "data:image/png;base64,iVBORw0KGgo=";
+    const link = `/api/sessions/s1/stream-image/${"ab".repeat(32)}`;
+    const sent = at(imageUrlMessage(bytes), "2026-07-05T00:00:00.000Z");
+    const shot = at(
+      toolCallOutput({ output: "a shot", toolCallId: "c1", images: [bytes], status: "completed" }),
+      "2026-07-05T00:00:04.000Z",
+    );
+    // The stream's copies: the same records, each image written as its link.
+    const streamed = { ...sent, payload: { ...sent.payload, image_url: link } };
+    const streamedShot = { ...shot, payload: { ...shot.payload, images: [link] } };
+    const pageRef = {
+      ...sent,
+      payload: { ...sent.payload, image_url: "/api/sessions/s1/trace-image?file=1&ordinal=4" },
+      tracePosition: { fileIndex: 1, ordinal: 4 },
+    };
+
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamed)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamedShot)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([pageRef]), streamed)).toBe(true);
+    // The same picture sent again later is still a new message.
+    expect(
+      isDuplicate(buildDedupIndex([sent]), { ...streamed, timestamp: "2026-07-05T00:01:00.000Z" }),
+    ).toBe(false);
   });
 
   it("an image the history does not hold is never taken for one it does", () => {

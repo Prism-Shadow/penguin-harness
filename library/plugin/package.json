@@ -72,6 +72,10 @@
       "types": "./dist/install.d.ts",
       "import": "./dist/install.js"
     },
+    "./install-transaction": {
+      "types": "./dist/install-transaction.d.ts",
+      "import": "./dist/install-transaction.js"
+    },
     "./library-host": {
       "types": "./dist/library-host.d.ts",
       "import": "./dist/library-host.js"
