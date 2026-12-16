@@ -28,7 +28,7 @@ When a turn edits files, a card under its reply now says how many, with the adde
 - Inline code that names a file of the Workspace opens it in the Files panel, also with a shortened path. Links to files open the same way.
 - Each name is drawn as a link with the icon of its file type in front, so it no longer looks like inline code. Its whole path shows on hover.
 - A name or link with a line (`src/app.ts:42`, `src/app.ts:42-50`, `src/app.ts#L42`) opens the file's source there, with the lines marked.
-- The Files panel, the folder picker, the card and attached files show the same icons.
+- Files in the Files panel's tree and the folder picker have the icon of their type too, instead of the same grey page for all. The card and attached files show the same icons.
 - File paths in company mode look and open the same way. A link in an employee's conversation to a file outside its own Workspace opens in the preview; before, it did nothing.
 - The card that listed the files a reply mentioned is gone; the names themselves open now.
 
