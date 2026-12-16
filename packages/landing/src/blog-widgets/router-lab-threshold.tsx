@@ -16,6 +16,7 @@ const baseline = sweep[0]!.correct;
 const defaultTarget = baseline - 2;
 const thresholdText = (value: number) =>
   String(value).length <= 4 ? value.toFixed(2) : String(value);
+const costText = (cost: number) => cost.toFixed(cost < 0.1 ? 4 : 2);
 
 // The lab breaks cost ties by accuracy, then by the lowest threshold.
 export function bestThresholdIndex(target: number) {
@@ -177,7 +178,7 @@ export function RouterLabValidation() {
 function Readout({ row, total }: { row: Point; total: number }) {
   const isZh = S === zh;
   const flash = total - row.hy4;
-  const cost = row.cost.toFixed(row.cost < 0.1 ? 4 : 2);
+  const cost = costText(row.cost);
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-1">
@@ -206,6 +207,79 @@ function Readout({ row, total }: { row: Point; total: number }) {
   );
 }
 
+// One percentage point corresponds to two questions on the 200-question validation set.
+const presets = [
+  { count: highest, zh: "准确率最高", en: "Best accuracy", shortZh: "最高分", shortEn: "Best" },
+  { count: baseline, zh: "准确率不降", en: "No drop" },
+  { count: defaultTarget, zh: "最多降 1 个百分点", en: "Allow 1 pt drop" },
+  { count: baseline - 6, zh: "最多降 3 个百分点", en: "Allow 3 pt drop" },
+  { count: cheapest, zh: "费用最低", en: "Lowest cost", shortZh: "最低费", shortEn: "Min cost" },
+].map((goal) => {
+  const test = replay[bestThresholdIndex(goal.count)]!;
+  const savings = (100 * (1 - test.cost / replay[0]!.cost)).toFixed(1) + "%";
+  return { ...goal, test, savings };
+});
+
+function ThresholdComparison({
+  selectedTarget,
+  onSelect,
+}: {
+  selectedTarget: number | null;
+  onSelect: (count: number) => void;
+}) {
+  const isZh = S === zh;
+  const columns =
+    "grid w-full grid-cols-[1.25fr_1.25fr_0.9fr_1fr_0.85fr] items-center gap-x-1 px-1 text-right sm:grid-cols-[1.55fr_1fr_1.35fr_0.8fr_0.8fr] sm:px-3";
+  return (
+    <div className="text-xs sm:text-sm">
+      <div className={columns + " pb-2 text-gray-600 dark:text-gray-400"}>
+        <span className="text-left">{isZh ? "验证要求" : "Val. goal"}</span>
+        <span>{isZh ? "分流阈值" : "Threshold"}</span>
+        <span>
+          <span className="hidden sm:inline">{isZh ? "测试集答对" : "Test correct"}</span>
+          <span className="sm:hidden">{isZh ? "答对" : "Test"}</span>
+        </span>
+        <span>{isZh ? "费用/元" : "CNY"}</span>
+        <span>{isZh ? "节省率" : "Saved"}</span>
+      </div>
+      {presets.map((goal) => {
+        const { count, test, savings } = goal;
+        const label = isZh ? goal.zh : goal.en;
+        const compact = (isZh ? goal.shortZh : goal.shortEn) ?? `≥${count / 2}%`;
+        return (
+          <button
+            type="button"
+            key={count}
+            aria-pressed={selectedTarget === count}
+            onClick={() => onSelect(count)}
+            aria-label={
+              isZh
+                ? `${label}，验证集答对 ${count} 题，阈值 ${test.threshold}，测试集答对 ${test.correct} 题，费用 ${costText(test.cost)} 元，节省 ${savings}`
+                : `${label}, ${count} correct on validation, threshold ${test.threshold}, ${test.correct} correct on test, CNY ${costText(test.cost)}, ${savings} saved`
+            }
+            className={
+              columns +
+              " cursor-pointer rounded-md py-2.5 hover:bg-gray-100 focus-visible:outline-brand-500 aria-pressed:bg-brand-600 aria-pressed:font-semibold aria-pressed:text-white dark:hover:bg-gray-800 dark:aria-pressed:bg-brand-300 dark:aria-pressed:text-gray-950"
+            }
+          >
+            <span className="text-left">
+              <span className="hidden sm:inline">{label}</span>
+              <span className="sm:hidden">{compact}</span>
+            </span>
+            <span>{test.threshold}</span>
+            <span>
+              {test.correct}
+              <span className="hidden sm:inline"> ({(test.correct / 3).toFixed(1)}%)</span>
+            </span>
+            <span>{costText(test.cost)}</span>
+            <span>{savings}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function RouterLabThreshold() {
   const isZh = S === zh;
   const { ref, active } = useVisibleActivity<HTMLDivElement>();
@@ -218,11 +292,6 @@ export function RouterLabThreshold() {
   const sample = sweep[index]!;
   const threshold = thresholdText(sample.threshold);
   const shortfall = target - sample.correct;
-  const presets = [
-    { count: highest, label: isZh ? "准确率最高" : "Best accuracy" },
-    { count: defaultTarget, label: isZh ? "最多降 1 个百分点" : "Allow 1 pt drop" },
-    { count: cheapest, label: isZh ? "费用最低" : "Lowest cost" },
-  ];
 
   function chooseTarget(count: number) {
     setMode("idle");
@@ -247,20 +316,11 @@ export function RouterLabThreshold() {
       ref={ref}
       className="mx-auto max-w-[600px] rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-900 tabular-nums sm:p-5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
     >
-      <div className="flex flex-wrap gap-1.5">
-        {presets.map(({ count, label }) => (
-          <button
-            type="button"
-            key={count}
-            aria-pressed={target === count}
-            className="grow cursor-pointer rounded-md bg-gray-100 px-1.5 py-2 text-xs font-medium hover:bg-gray-200 focus-visible:outline-brand-500 aria-pressed:bg-brand-600 aria-pressed:text-white sm:text-sm dark:bg-gray-800 dark:hover:bg-gray-700 dark:aria-pressed:bg-brand-300 dark:aria-pressed:text-gray-950"
-            onClick={() => chooseTarget(count)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <label className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <ThresholdComparison
+        selectedTarget={index === best ? target : null}
+        onSelect={chooseTarget}
+      />
+      <label className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-200 pt-3 dark:border-gray-800">
         <span>
           {isZh ? "验证集至少答对" : "Minimum correct on validation"} <b>{target}/200</b>
         </span>

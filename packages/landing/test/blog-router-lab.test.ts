@@ -55,7 +55,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     for (const count of ["1,500", "6,000", "800", "200", "300"]) expect(data).toContain(count);
     expect(figures(training!)).toEqual(["routing-flow"]);
     expect(intro! + data + training).not.toContain("17.4%");
-    const [, config, checkpoints, validation, test] = results!.split(/^### 3\.\d+ /m);
+    const [, config, checkpoints, validation, test, runs] = results!.split(/^### 3\.\d+ /m);
     expect(figures(config!)).toEqual(["training-config"]);
     expect(figures(checkpoints!)).toEqual(["training-loss"]);
     expect(checkpoints).toContain("125");
@@ -66,13 +66,13 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(figures(test!)).toEqual(["test-cost", "source-savings"]);
     expect(test).toContain("0.192046");
     expect(test).toContain("17.4%");
-    expect(figures(cases!)).toEqual([
-      "run-tradeoffs",
-      "validation-sweep",
-      "answer-pairs",
-      "routed-answers",
-    ]);
-    expect(cases).toContain("penguin-harness-llm-dev/pull/2");
+    expect(figures(runs!)).toEqual(["run-tradeoffs"]);
+    const [, tuning, comparison, thresholds] = cases!.split(/^### 4\.\d+ /m);
+    expect(tuning).toContain("penguin-harness-llm-dev/pull/2");
+    for (const value of ["0.0006", "0.487", "28.7%", "24.4%"]) expect(tuning).toContain(value);
+    expect(figures(comparison!)).toEqual(["answer-pairs"]);
+    for (const value of ["5.59", "243", "81.0%", "42.6%"]) expect(comparison).toContain(value);
+    expect(figures(thresholds!)).toEqual(["validation-sweep", "routed-answers"]);
     expect(summary).toContain("Router-Lab-Manual-");
   });
 
@@ -109,7 +109,23 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
       /<figure[^>]*data-figure="validation-sweep"[^>]*>.*?<\/figure>/s,
     )?.[0];
     expect(widget?.match(/type="range"/g)).toHaveLength(2);
-    for (const value of ["0.192046", "6.43", "12.20"]) expect(widget).toContain(value);
+    const rows = widget
+      ?.split('type="range"')[0]
+      ?.match(/<button [^>]*aria-pressed=[^>]*>.*?<\/button>/gs);
+    expect(rows?.map((row) => row.match(/0\.\d{6}/)?.[0])).toEqual([
+      "0.184456",
+      "0.186945",
+      "0.192046",
+      "0.212763",
+      "0.515833",
+    ]);
+    for (const [i, savings] of ["14.8%", "15.9%", "17.4%", "26.1%", "99.7%"].entries()) {
+      expect(rows?.[i]).toContain(savings);
+    }
+    expect(rows?.[2]).toContain('aria-pressed="true"');
+    expect(rows?.[4]).toContain("0.0428");
+    expect(widget).toContain("6.43");
+    expect(widget).toContain("12.20");
   });
 
   it("connects only the five Pareto-efficient runs in order of increasing test cost", () => {
@@ -142,7 +158,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
 
   it("reserves the space for each localized workbench screenshot before it loads", () => {
     const images = html.match(/<img\b[^>]*>/g) ?? [];
-    expect(images).toHaveLength(4);
+    expect(images).toHaveLength(2);
     for (const tag of images) {
       expect(tag).toContain(blogAssetUrl("router-lab-"));
       expect(tag).toContain("-" + lang + '.webp"');
@@ -186,6 +202,7 @@ describe("Router Lab threshold selection", () => {
 
   it.each([
     [173, 0.184456, 217, 12.568422],
+    [172, 0.186945, 215, 12.418165],
     [170, 0.192046, 212, 12.196948],
     [166, 0.212763, 212, 10.910263],
     [144, 0.515833, 182, 0.042753],

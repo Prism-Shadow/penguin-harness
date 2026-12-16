@@ -96,7 +96,7 @@ The training program saves checkpoints at regular intervals.
 
 Once training finishes, the agent scores the 200 validation questions with each checkpoint and keeps the one with the highest validation AUC. AUC measures how well the router ranks questions by difficulty. Take a random pair of questions, one that hy4-flash missed on its first attempt and one it got right. The more often the router gives the missed question a higher score, the higher its AUC.
 
-**Only after selecting a checkpoint does the agent choose a threshold on the validation set.** The evaluator compares accuracy and answer cost at different thresholds. We allow validation accuracy to drop by at most one percentage point relative to using hy4 throughout. The evaluator picks the lowest-cost threshold that meets this requirement.
+**Only after selecting a checkpoint does the agent choose a threshold on the validation set.** We asked for accuracy as close as possible to using hy4 throughout. The agent used the [evaluation script’s default allowance](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31) of one percentage point below the hy4 validation accuracy and chose the cheapest threshold that met that requirement.
 
 ### 2.4 Offline evaluation
 
@@ -194,71 +194,74 @@ WebInstruct accounted for about 60% of the CNY 2.56 saved. Switching 26 question
 
 <figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 8. Questions sent to Flash, savings and the net change in correct answers relative to using hy4 throughout, by source.</figcaption></figure>
 
-## 4. Case studies
+### 3.5 Comparing fine-tuning configurations
 
-### 4.1 Comparing configurations and choosing a model
-
-The [14 training runs](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md) included nine LoRA runs and five full fine-tunes. Each run used validation to choose its own checkpoint and threshold before evaluation on the same test set.
+The [14 published runs](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md) include nine LoRA runs, among them `s-lora16`, and five full fine-tunes. Each run used validation to select its checkpoint and threshold before evaluation on the same 300 test questions.
 
 <figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 9. The blue line connects the five runs on the Pareto frontier. For every gray point, at least one blue point costs less and answers more questions correctly. Select a point to inspect the run.</figcaption></figure>
 
-With a budget of CNY 12 for all 300 questions, `base-1` got the most answers right in Figure 9, scoring 216 for CNY 11.80. The cheapest run to get one more answer right was `b1-lora16` at CNY 14.16.
+With a budget of CNY 12 for all 300 questions, `base-1` got the most answers right, scoring 216 for CNY 11.80. The cheapest run to get one more answer right was `b1-lora16` at CNY 14.16.
 
-Compare `b1-l64-lr5e5` and `b1-l64-lr5e5-e5`. Both predicted whether Flash made at least one mistake. They shared a rank of 64 and a learning rate of 5e-5. Increasing training from three to five epochs raised validation AUC from 0.736 to 0.741. On the test set, the five-epoch router sent 107 questions to Flash, 35 more than the three-epoch router. Savings rose from 10.2% to 20.9% at the cost of three fewer correct answers.
+Changing just the number of epochs affected routing. Two runs used LoRA rank 64 and a learning rate of 5e-5 to predict whether Flash would miss at least one of three attempts. Moving from three to five epochs raised validation AUC from 0.736 to 0.741. The five-epoch router sent 35 more test questions to Flash. Savings rose from 10.2% to 20.9%, at the cost of three correct answers.
 
-**Retraining the same configuration in the workbench**
+## 4. Case studies
 
-Retraining the s-lora16 configuration from section 3 can change the validation scores and, in turn, the selected checkpoint and threshold. In the agent’s report below, the workbench run (left) sent 226 questions to hy4, up from 212 in the published run (right). It got three more questions right and saved 10.65% of the answer cost.
+### 4.1 How the agent adjusted the fine-tuning plan
 
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-en.webp" width="1385" height="1000" style="aspect-ratio:1385/1000" loading="lazy" alt="The English workbench run selected checkpoint 150 and the published s-lora16 run selected checkpoint 125" />
+In a [separate autonomous experiment](https://github.com/Prism-Shadow/penguin-harness-llm-dev/pull/2), the agent noticed signs of overfitting in the first run. Training loss fell to 0.0006 while validation loss rose to 0.487.
 
-In the workbench rerun from Figure 3, the agent also tried two other learning rates.
+The baseline used LoRA rank 64, a learning rate of 5e-5 and five epochs. The router predicted whether Flash would make at least one mistake in three attempts.
 
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-en.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="The baseline learning rate of 1e-4 gave a lower validation loss than either 5e-5 or 2e-4" />
+The agent halved the learning rate for the second run. Validation AUC rose from 0.720 to 0.730, but the same number of correct answers now cost more.
 
-In the run shown here, the agent suspected the learning rate was too high. It halved the rate from 1e-4 to 5e-5. When that failed to improve validation loss, it tried 2e-4. Both runs had higher minimum losses (0.1684 and 0.1687) than the original (0.1647), so the agent kept the original setting.
+For the third run, the agent switched to the four labels from section 1.2. A question Flash missed once now had a different training label from one it missed all three times.
 
-**How the agent chose between three runs**
+| Run | Change | Val. AUC | Val. correct | Val. savings |
+| :--- | :--- | ---: | ---: | ---: |
+| 1 | Baseline | 0.720 | 170/200 | 24.9% |
+| 2 | Learning rate of 2.5e-5 | 0.730 | 170/200 | 22.1% |
+| 3 | Four difficulty labels | 0.726 | 170/200 | **28.7%** |
 
-In an [earlier autonomous experiment](https://github.com/Prism-Shadow/penguin-harness-llm-dev/pull/2), we asked a PenguinHarness agent to train a router on the existing dataset, improve it on validation, then test it, deploy it and report the savings. Using DeepSeek V4.1 Flash and the original Router Lab plugin, the agent took about 26 minutes from the request to the report, with no human intervention along the way.
+**The second run had the highest validation AUC, yet the agent kept the third.** AUC determined which checkpoint to keep within a run. To compare runs, the agent followed the rule in effect at the time, ranking them by validation accuracy and breaking ties by cost. All three got 170 questions right, and the third cost the least.
 
-The baseline predicted whether Flash made any mistakes in three attempts. It used LoRA rank 64 and a learning rate of 5e-5. The agent spotted signs of overfitting. Training loss had fallen to 0.0006 while validation loss rose to 0.487. It halved the learning rate to 2.5e-5, then tried the four difficulty labels in the next round.
+The agent tested only the selected model, then deployed it. On the 300 test questions, it achieved 69.3% accuracy, three percentage points below using hy4 throughout, and saved 24.4% on answer costs.
 
-The rule at the time ranked runs by validation accuracy, then by savings. All three got 170 validation questions right (85%), so cost decided the outcome.
+### 4.2 Where the two models earned different scores
 
-| Training run | Val. AUC | Savings |
-| :--- | ---: | ---: |
-| Baseline | 0.720 | 24.9% |
-| Half rate | 0.730 | 22.1% |
-| Four labels | 0.726 | 28.7% |
+On the same 300 test questions, hy4 got 217 right and Flash got 182 right. The difference of 35 hides two groups. **Only hy4 earned credit on 61 questions, and only Flash earned credit on 26.**
 
-The agent kept the four-label model and evaluated it once on the test set. Accuracy was 69.3%, three percentage points below using hy4 for every question. Savings were 24.4%.
+<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 10. Rows show the first attempt by Flash and columns show the first attempt by hy4. Select a cell to compare what the two models cost on those questions.</figcaption></figure>
 
-Within a run, validation AUC determined which checkpoint to keep. Across runs, accuracy and cost took priority. That explains why the checkpoint with the highest AUC (0.730) did not win the comparison.
+In the upper left, both models answered 156 questions correctly. Those answers cost CNY 3.48 from hy4 and CNY 0.03 from Flash. In the lower right, neither model earned credit on 57 questions. Those attempts cost CNY 5.59 from hy4 and less than CNY 0.01 from Flash. In all, **switching to Flash would have left scores unchanged on 213 questions (71%)**.
 
-### 4.2 How an accuracy requirement changes the threshold
+The [response logs](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl) show different reasons why only Flash earned credit on the 26 questions in the upper right.
 
-Return to the published `s-lora16` model from section 3. Keep the weights fixed and vary the minimum number of correct validation answers. Figure 10 finds the cheapest qualifying threshold and shows how the same threshold performs on test.
+- **Truncated responses.** On 12 questions, hy4 reached the limit of 16,384 output tokens. One question asked for the probability of winning a game of tic-tac-toe after opening in the center. Flash used 49 tokens to give the accepted answer, 0. The hy4 response ended before it gave a final answer.
+- **Answer format.** A history question asked whether the Fifteenth Amendment to the US Constitution was part of the women’s suffrage movement. The reference answer was `No`. Flash returned just `No`. The hy4 answer also began with `No`, followed by an explanation. Only Flash passed the short-answer check.
 
-<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><figcaption>Figure 10. Set the minimum with the upper slider. Press Play or drag the lower slider to explore 219 thresholds. The dashed line marks the minimum and the blue dot marks the current policy. Only validation results determine the recommendation.</figcaption></figure>
+If we knew in advance which 182 questions Flash would get right, we could give it those questions and send the remaining 118 to hy4. That would add 61 correct answers for a total of **243 (81.0%)** at CNY 8.47, a saving of 42.6%. This is the [oracle comparison in the repository](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/main.md). The actual router has only the question text to work with.
 
-Lowering the minimum from 170 to 166 moves the threshold from 0.192046 to 0.212763. Both policies happened to get 212 test answers right, yet the bill fell from CNY 12.20 to CNY 10.91. We could only see that coincidence after testing. The threshold search used validation questions alone.
+### 4.3 How the accuracy requirement changes routing
 
-The leftmost point looks almost free. Flash answered all 200 validation questions, got 144 right and cost **CNY 0.0267**. It averaged just 75 output tokens per question. Including reasoning, hy4 averaged 4,516. At the time of the experiment, a million output tokens cost CNY 1 for Flash and CNY 9 for hy4.
+Return to the step-125 checkpoint of `s-lora16` from section 3. Keep the model fixed and vary the accuracy requirement. On the 200 validation questions, hy4 got 172 right. Allowing a drop of one percentage point sets the minimum at 170 correct answers. A three-point allowance lowers it to 166.
 
-### 4.3 When Flash earned credit and hy4 did not
+Figure 11 compares five goals. Each row uses the cheapest threshold that meets the goal on validation, then applies it to the 300 test questions.
 
-On 26 of the 300 test questions, only Flash got credit on its first attempt. In 12 of those cases, the [response logs](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl) show that hy4 hit its limit of 16,384 output tokens.
+<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><figcaption>Figure 11. Select a row to inspect its routing decisions. The upper slider changes the minimum number of correct validation answers. The lower slider lets you explore all 219 candidate thresholds.</figcaption></figure>
 
-<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 11. Choose a cell to compare bills for the same set of questions. The upper right cell contains the 26 where only Flash earned credit.</figcaption></figure>
+**Highest validation accuracy.** The best validation score was 173 correct answers. The cheapest threshold to reach it was 0.184456. It sent 80 test questions to Flash. The two models got 217 right in total, matching hy4 alone while saving 14.8%.
 
-**An unfinished answer.** A tic-tac-toe question asked for the probability of winning after opening in the center. Flash used 49 output tokens and gave 0, the answer accepted by the dataset. At 16,384 tokens, hy4 still had no final answer. The record establishes only that it ran out of room.
+**Lowest cost.** At 0.515833, Flash answered every question. The leftmost point sits close to zero because all 200 validation answers cost just CNY 0.0267. On the test set, Flash got 182 of 300 right for CNY 0.0428. Flash cost CNY 1 per million output tokens and hy4 cost CNY 9. Flash averaged 82 output tokens per test question, compared with 5,387 for hy4 including reasoning.
 
-**An exact-match grading rule.** A history question asked whether the Fifteenth Amendment to the US Constitution was part of the women’s suffrage movement. The reference answer was `No`. Flash returned just `No`. The hy4 answer also began with `No`, followed by an explanation. The short-answer grader gave credit only to Flash.
+**The rule used in this experiment.** Allowing a one-point drop on validation gave a threshold of 0.192046. It sent 88 test questions to Flash, eight more than the highest-accuracy validation policy. The bill fell from CNY 12.57 to CNY 12.20 and the number correct fell from 217 to 212.
 
-Both questions were among the 88 that the router assigned to Flash. Compared with always using hy4, six answers went from wrong to right and eleven from right to wrong, a net loss of five.
+<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 12. The 88 questions sent to Flash, ordered by increasing difficulty score. Each square shows how the score changed relative to using hy4 throughout.</figcaption></figure>
 
-<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>Figure 12. Each square represents one question sent to Flash. Select “Last 7” to see the seven closest to the threshold. Only hy4 earned credit on five of them.</figcaption></figure>
+Of these 88 questions, 61 fell in the upper left of Figure 10 and 10 in the lower right. On the remaining 17, switching to Flash gained six correct answers and lost eleven, a net loss of five.
+
+All five net losses came near the threshold. Select “First 81” in Figure 12 to see the gains and losses cancel out. Then select “Last 7”. Only hy4 got five of those right, and switching models made no difference on the other two.
+
+Lowering the validation minimum further, from 170 to 166, cut the test bill from CNY 12.20 to CNY 10.91 while the test score stayed at 212. Only after testing could we see that the extra CNY 1.29 in savings cost no additional correct answers.
 
 ## 5. What we learned
 

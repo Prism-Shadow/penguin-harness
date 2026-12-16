@@ -96,7 +96,7 @@ Agent 将题目内容作为输入，对应的难度标签作为目标输出。�
 
 微调完成后，Agent 用各个检查点分别给 200 道验证题打分，保留验证集 AUC 最高的检查点。AUC 衡量模型对题目难度的排序能力。随机取一道 hy4-flash 首次答错的题和一道首次答对的题，路由模型给前者更高难度分的概率越大，AUC 就越高。
 
-**选定检查点后，Agent 才在验证集上确定分流阈值。** 与全部使用 hy4 相比，分流后的验证集准确率最多允许下降 1 个百分点。评估程序逐一比较候选阈值，从满足要求的方案中选出答题费用最低的一种。
+**选定检查点后，Agent 才在验证集上确定分流阈值。** 我们要求准确率尽可能接近全用 hy4 的水平，没有指定允许下降多少。Agent 沿用[评估程序的默认设置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31)，将验证集准确率的降幅限制在 1 个百分点以内，再从达标的阈值中选出答题费最低的一个。
 
 ### 2.4 离线评估
 
@@ -194,71 +194,74 @@ hy4-flash 在全部测试题上的准确率为 60.7%，在路由模型分给它�
 
 <figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>图 8　按题库统计改用 Flash 的题数、节省的答题费，以及相对全用 hy4 多答对或少答对的题数。</figcaption></figure>
 
-## 4. 案例分析
+### 3.5 不同微调配置的对比
 
-### 4.1 微调配置与模型选择
-
-[14 组对照实验](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md)包括 9 组 LoRA 和 5 组全参数微调。每组单独在验证集上选检查点和阈值，再用同一批测试题评估。
+`s-lora16` 是实验仓库公布的 [14 组微调配置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md)之一。其中 9 组使用 LoRA，5 组微调全部参数。每组都在验证集上选好检查点和阈值，再用同一批 300 道测试题评估。
 
 <figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 9　蓝线连接帕累托前沿上的 5 组配置。对每个灰点，都能找到一个花费更少、答对题数更多的蓝点。点击图中的点可查看配置。</figcaption></figure>
 
-如果 300 道题的答题预算是 12 元，图 9 中表现最好的是 `base-1`，花 11.80 元答对了 216 道题。要再多答对 1 道题，费用最低的配置是 `b1-lora16`，需要 14.16 元。
+如果 300 道题的答题预算是 12 元，图 9 中的 `base-1` 答对的题最多，花 11.80 元答对 216 道。要再多答对 1 道，最低费用升至 14.16 元，对应的配置是 `b1-lora16`。
 
-以 `b1-l64-lr5e5` 和 `b1-l64-lr5e5-e5` 为例。两者都预测 Flash 是否至少答错一次，LoRA 秩都是 64，学习率都是 5e-5。训练从 3 轮增加到 5 轮，验证 AUC 从 0.736 升到 0.741。测试时，5 轮的版本把 107 道题交给 Flash，比 3 轮的版本多了 35 道。节省率从 10.2% 提高到 20.9%，代价是少答对 3 道题。
+即使只改训练轮数，分流结果也会变化。以 LoRA 秩为 64、学习率为 5e-5 的两组配置为例，两者都预测 Flash 在三次作答中是否至少答错一次。训练从 3 轮增加到 5 轮，验证 AUC 从 0.736 升至 0.741。后者在测试集上多分了 35 道题给 Flash，费用节省率从 10.2% 提高到 20.9%，但少答对了 3 道题。
 
-**相同配置下的工作台复训**
+## 4. 案例分析
 
-用第 3 章的 s-lora16 配置重新训练，验证题的难度分会有变化，选出的检查点和阈值也可能随之改变。下图左列是工作台复训结果，右列是公开结果。这次复训后，交给 hy4 的题目从 212 道增加到 250 道，多答对了 4 道题，节省率降至 6.9%。
+### 4.1 Agent 如何根据验证结果调整微调方案
 
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-zh.webp" width="1440" height="799" style="aspect-ratio:1440/799" loading="lazy" alt="工作台评估对照表，router-lora-1 的验证 AUC 为 0.6755，s-lora16 为 0.6880" />
+在另一次[自主微调实验](https://github.com/Prism-Shadow/penguin-harness-llm-dev/pull/2)中，我们让 Agent 根据验证结果改进路由模型。第一轮使用 LoRA，秩为 64，学习率为 5e-5，共训练 5 个周期。模型只需预测 Flash 在三次作答中是否至少答错一次。
 
-在图 3 的工作台任务中，Agent 还尝试了两组不同的学习率。
+Agent 从损失曲线中发现了过拟合的迹象。训练损失降至 0.0006，验证损失却升至 0.487。
 
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-zh.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="工作台对比基线和两轮调参结果，原学习率 1e-4 的验证损失最低" />
+第二轮，Agent 把学习率减半。验证 AUC 从 0.720 升至 0.730，但答对题数没变，答题费反而增加了。
 
-Agent 先把学习率从 1e-4 提高到 2e-4，再调至 1.5e-4。两次训练的最低验证损失分别为 0.1664 和 0.1670，都高于原来的 0.1659。Agent 保留了原配置。
+第三轮，Agent 将预测目标改为第 1.2 节的四档难度标签。这样，Flash 只答错一次和三次全错的题就有了不同的训练标签。
 
-**Agent 如何在三轮实验中选择模型**
+| 轮次 | 主要调整 | 验证 AUC | 验证集答对 | 验证集节省率 |
+| :--- | :--- | ---: | ---: | ---: |
+| 第一轮 | 初始配置 | 0.720 | 170/200 | 24.9% |
+| 第二轮 | 学习率降至 2.5e-5 | 0.730 | 170/200 | 22.1% |
+| 第三轮 | 改用四档难度标签 | 0.726 | 170/200 | **28.7%** |
 
-在另一次[自主实验](https://github.com/Prism-Shadow/penguin-harness-llm-dev/pull/2)中，我们让 PenguinHarness Agent 使用已有数据训练路由器，根据验证结果改进模型，最后测试、部署并报告节省的费用。Agent 使用 DeepSeek V4.1 Flash 和当时的 Router Lab 专用插件，从收到任务到交付报告约用了 26 分钟，中途没有人工干预。
+**Agent 最终保留了第三轮的模型。** 验证 AUC 用来选择每轮训练中的检查点。比较不同轮次时，Agent 按当时的规则先看验证集准确率，准确率相同再看费用。三轮都答对了 170 道题，第三轮花费最低。
 
-初始模型只预测 Flash 在三次作答中是否出过错，LoRA 秩为 64，学习率为 5e-5。Agent 发现训练损失降到 0.0006 时，验证损失却升到 0.487，判断模型出现了过拟合。它先将学习率减半至 2.5e-5，下一轮又把预测目标改为四档难度标签。
+Agent 只对选中的模型做了一次测试，随后完成部署。这个版本在 300 道测试题上的准确率为 69.3%，比全用 hy4 低 3 个百分点，答题费节省了 24.4%。
 
-当时的规则是先比较验证准确率，打平后选答题费最低的模型。三版模型都答对了 170 道验证题（85%），费用就成了决定因素。
+### 4.2 两个模型的得分差异
 
-| 训练方案 | 验证 AUC | 节省率 |
-| :--- | ---: | ---: |
-| 初始配置 | 0.720 | 24.9% |
-| 学习率减半 | 0.730 | 22.1% |
-| 改用四档标签 | 0.726 | 28.7% |
+同样是 300 道测试题，hy4 答对 217 道，Flash 答对 182 道。两者相差 35 道。逐题对照后可以看到，**61 道题只有 hy4 得分，另有 26 道题只有 Flash 得分**。
 
-Agent 保留了使用四档标签的模型。只对这个版本做了一次测试，准确率为 69.3%，比全用 hy4 低 3 个百分点，答题费节省 24.4%。
+<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>图 10　行表示 Flash 的首次作答结果，列表示 hy4 的首次作答结果。选择任意一格，比较两个模型回答这组题的费用。</figcaption></figure>
 
-在一轮训练中，Agent 用验证 AUC 选择检查点。比较三轮实验时，Agent 则优先看准确率和费用。这就解释了为什么验证 AUC 最高（0.730）的模型没有入选。
+图 10 的左上角有 156 道题两个模型都答对了，hy4 花了 3.48 元，Flash 只花了 0.03 元。右下角的 57 道题两个模型都没得分，hy4 花了 5.59 元，Flash 花了不到 0.01 元。这两组共 **213 道题（71%）**，换用 Flash 都不影响得分。
 
-### 4.2 准确率要求对分流阈值的影响
+再看右上角的 26 道题。查阅[作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)后，我们发现，hy4 没得分的原因并不相同。
 
-回到第 3 节的 `s-lora16`。模型保持不变，只调整验证集至少要答对多少道题。图 10 会找出符合要求的最低费用方案，并显示同一阈值在测试集上的结果。
+- **输出被截断。** 有 12 道题的 hy4 输出达到了 16,384 个 token 的上限。例如，一道井字棋题问先手占据中心后获胜的概率。Flash 用 49 个 token 给出了题库接受的答案 0，hy4 用完了输出额度，仍未给出最终答案。
+- **答案格式不符。** 一道历史题问美国宪法第十五修正案是否属于妇女参政运动。标准答案是 `No`。Flash 只回答了 `No`，hy4 也以 `No` 开头，随后补充了解释。按这道题的短答案匹配规则，只有 Flash 得分。
 
-<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><figcaption>图 10　拖动上方滑块调整验证集要求。点「播放」或拖动下方滑块浏览 219 个阈值。虚线是最低答对题数，蓝点是当前方案。测试集只用于查看结果。</figcaption></figure>
+如果事先知道 Flash 会答对哪些题，就可以把它答对的 182 道题交给它，其余 118 道交给 hy4。这样还能答对其中的 61 道，合计 **243 道（81.0%）**，花费 8.47 元，节省 42.6%。这是[实验仓库中的理想对照（Oracle）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/main.md)。实际分流时，路由器只能看到题面。
 
-把最低要求从 170 道降到 166 道，选出的阈值从 0.192046 升到 0.212763。两种方案在测试集上恰好都答对 212 道，费用却从 12.20 元降到了 10.91 元。这个巧合只有看完测试结果才知道，选阈值时用的全是验证题。
+### 4.3 不同准确率要求下的分流结果
 
-最左边的点看起来贴着零。此时 200 道验证题全由 Flash 回答，答对 144 道，共花 **0.0267 元**。Flash 平均每题只输出 75 个 token，hy4 计入思考过程后平均输出 4,516 个。实验时每百万输出 token 的单价分别为 1 元和 9 元。
+回到第 3 章的 `s-lora16`。固定第 125 步的模型，只改变验证集的准确率要求。全用 hy4 时，200 道验证题能答对 172 道。允许准确率下降 1 个百分点，意味着至少答对 170 道。放宽到 3 个百分点，最低要求就变成 166 道。
 
-### 4.3 只有 Flash 得分的题目
+图 11 列出了五种要求下的结果。每一行都先在验证集上选出满足要求且费用最低的阈值，再用这个阈值评估 300 道测试题。
 
-在 300 道测试题中，有 26 道只有 Flash 首次作答得分。逐题检查[作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)，其中 12 道的 hy4 输出达到了 16,384 个 token 的上限。
+<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><figcaption>图 11　点击表格中的一行，查看对应的分流结果。上方滑块调整验证集最低答对题数，下方滑块可逐一查看 219 个候选阈值。</figcaption></figure>
 
-<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>图 11　选择任意一格，比较两个模型在同一组题上的答题费。右上角是只有 Flash 得分的 26 道题。</figcaption></figure>
+**优先保证准确率。** 验证集上最多能答对 173 道题，对应的最低费用阈值为 0.184456。用它分流，测试集上有 80 道题交给 Flash，两模型合计答对 217 道，与全用 hy4 持平，费用节省 14.8%。
 
-**没有写完答案。** 一道井字棋题问先手占据中心后获胜的概率。Flash 用 49 个 token 给出了题库接受的答案 0。hy4 用完了全部 16,384 个 token，仍未输出最终答案。现有记录只能说明它被截断了。
+**优先降低费用。** 阈值升至 0.515833 时，全部题目都交给 Flash。图中最左侧的点接近零，200 道验证题实际花了 0.0267 元。300 道测试题花了 0.0428 元，答对 182 道。Flash 每百万输出 token 收费 1 元，hy4 收费 9 元。在这批测试题上，Flash 平均每题输出约 82 个 token，hy4 计入思考过程后平均输出 5,387 个。
 
-**答案格式影响判分。** 一道历史题要求回答美国宪法第十五修正案是否属于妇女参政运动的一部分。标准答案是 `No`。Flash 只写了 `No`，hy4 也以 `No` 开头，随后补充了解释。按这道题的短答案匹配规则，只有 Flash 得分。
+**验证集最多下降 1 个百分点。** 按第 3 章的规则，Agent 选出的阈值是 0.192046。测试集上有 88 道题交给 Flash，比优先保证准确率时多了 8 道。费用从 12.57 元降到 12.20 元，答对题数从 217 道降到 212 道。
 
-这两道题都在路由器交给 Flash 的 88 道题里。相对全用 hy4，换模型让 6 道题由错变对，另有 11 道由对变错，合计少答对 5 道。
+<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 12　按难度分从低到高排列交给 Flash 的 88 道题。每格表示相对全用 hy4，这道题的得分是否发生变化。</figcaption></figure>
 
-<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 12　每格代表一道改用 Flash 的题。切换到「最后 7 道」，可以看到最接近阈值的 7 道题中，有 5 道只有 hy4 得分。</figcaption></figure>
+对照图 10，这 88 道题里有 61 道两个模型都答对，10 道都答错。其余 17 道里，换用 Flash 让 6 道由错变对，11 道由对变错，合计少答对 5 道。
+
+这 5 道题的差距出现在阈值附近。点击图 12 的「前 81 道」，可以看到多答对和少答对的题数恰好抵消。再看「最后 7 道」，其中 5 道只有 hy4 答对，另 2 道换模型不影响得分。
+
+再看图 11。把验证集最低要求从 170 道放宽到 166 道后，测试集答题费从 12.20 元降到 10.91 元，答对题数仍是 212 道。能多省 1.29 元而不损失准确率，是评估完这批测试题后才知道的。
 
 ## 5. 总结
 
