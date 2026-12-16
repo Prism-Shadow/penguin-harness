@@ -3,7 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `core`, `library/workbench`
-- **PR:** https://github.com/Prism-Shadow/penguin-harness/pull/2274
+- **PR:** [#2274](https://github.com/Prism-Shadow/penguin-harness/pull/2274)
 
 [中文版](2026-12-16-workbench-media.zh.md)
 
