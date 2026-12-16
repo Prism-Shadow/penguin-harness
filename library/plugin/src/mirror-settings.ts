@@ -106,9 +106,9 @@ export function mirrorRulesOf(value: unknown): readonly PluginProxyRule[] {
             title: "Plugin mirrors",
             titleZh: "插件镜像",
             description:
-              "If a source is slow or unreachable, try these mirrors in order. The official index also has a copy on the project’s GitHub Pages. Use only trusted mirrors, as they can supply package metadata. Clear the list to use the original sources only.",
+              "If a source is slow or unreachable, try these mirrors in order. For the official index, try the project’s GitHub Pages copy before gh-proxy.com. Use only trusted mirrors, as they can supply package metadata. Clear the list to use the original sources only.",
             descriptionZh:
-              "原地址响应慢或连接失败时，按顺序尝试这些镜像。官方索引会先尝试项目的 GitHub Pages 副本。镜像可提供包信息，请只保留信任的镜像。清空列表后只使用原地址。",
+              "原地址响应慢或连接失败时，按顺序尝试这些镜像。下载官方索引时，先试项目的 GitHub Pages 副本，再试 gh-proxy.com。镜像可提供包信息，请只保留信任的镜像。清空列表后只使用原地址。",
             default: ["npm-registry", "github-raw", "github-proxy"],
             // The page draws one picker per entry from these choices (items.options); the
             // server still holds a list of ids and `mirrorRulesOf` filters what it reads.
@@ -126,8 +126,8 @@ export function mirrorRulesOf(value: unknown): readonly PluginProxyRule[] {
                 },
                 {
                   value: "github-proxy",
-                  title: "GitHub downloads (project Pages and gh-proxy.com)",
-                  titleZh: "GitHub 下载（项目 Pages 和 gh-proxy.com）",
+                  title: "GitHub downloads (gh-proxy.com)",
+                  titleZh: "GitHub 下载（gh-proxy.com）",
                 },
               ],
             },
