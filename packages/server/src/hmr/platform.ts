@@ -22,6 +22,8 @@
  * ones it does not own. A pushed bundle therefore replaces the business wholesale:
  * adding or changing an endpoint or a service needs no runtime change.
  */
+import fs from "node:fs";
+import path from "node:path";
 import type { WebSocket } from "ws";
 import type {
   Impl,
@@ -41,6 +43,7 @@ import {
   boot,
   bootModules,
   initialDoc,
+  ModuleBootError,
   moduleDefOf,
   upgrade,
   wire,
@@ -81,19 +84,24 @@ import {
 } from "./capabilities.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
-import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
-import type { DocsSync } from "../services/docs-sync.js";
-import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { loadPluginHost, pluginBases } from "@prismshadow/penguin-library-plugin/loader";
-import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
-import { REQUIRED_PLATFORM_PLUGINS, loadPlatformPlugins } from "../plugin/platform-plugins.js";
 import {
-  bootWithComposedPlugins,
-  commitComposedPlugins,
-  composedPluginIfaces,
-  composedPluginModules,
-  logUnsatisfiedPlugins,
-} from "../plugin/plugin-composition.js";
+  PLUGINS_RESOURCE_ID,
+  PluginHost,
+  pluginHostFrom,
+} from "@prismshadow/penguin-library-plugin/host";
+import type { DocsSync } from "../services/docs-sync.js";
+import {
+  loadPluginHost,
+  loadPluginSpecifiers,
+  pluginBases,
+  type PluginBase,
+} from "@prismshadow/penguin-library-plugin/loader";
+import {
+  UnsatisfiedPluginsError,
+  bootWithoutUnsatisfied,
+  type PluginSelection,
+} from "@prismshadow/penguin-library-plugin/unsatisfied";
+import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
 import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
@@ -109,7 +117,7 @@ import {
 } from "@prismshadow/penguin-core";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { serverPackageDir } from "../plugin/library-host.js";
-import { pushedLibraryDir } from "./asset-archives.js";
+import { pushedLibraryDir, unpackedAssetsDir } from "./asset-archives.js";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -125,6 +133,35 @@ import type { Auth } from "@prismshadow/penguin-library-auth";
  * product supplies the type here, once, and everything that holds a host uses this alias.
  */
 export type ServerHmrHost = HmrHost<PlatformApi>;
+
+/** Ordinary plugin packages assembled by this application root. */
+export const APP_PLUGINS: readonly string[] = ["@prismshadow/penguin-plugin-setting"];
+
+/** Directory holding shipped app-root plugins (`package.json` + `<pkg>/`, no nested `node_modules`). */
+export const APP_PLUGINS_DIR = "app-plugins";
+
+/** Resource holding the host installation's `app-plugins/` directory, pinned by `app.ts` at boot. */
+export const APP_PLUGINS_DIR_RESOURCE_ID = "platform.appPluginsDir";
+
+function applyModuleReplacements(
+  defs: readonly ModuleDef[],
+  replace: ReadonlyMap<string, ModuleDef>,
+): ModuleDef[] {
+  if (replace.size === 0) return [...defs];
+  return defs.map((def) => {
+    const replacement = replace.get(def.manifest.name);
+    if (replacement !== undefined) {
+      if (replacement.manifest.name !== def.manifest.name) {
+        throw new ModuleBootError(
+          `replacement for '${def.manifest.name}' is named '${replacement.manifest.name}' — a replacement keeps the name of the node it stands in for`,
+        );
+      }
+      return replacement;
+    }
+    if (def.children === undefined || def.children.length === 0) return def;
+    return { ...def, children: applyModuleReplacements(def.children, replace) };
+  });
+}
 
 export interface PlatformApi extends Park {
   info(): Json;
@@ -509,12 +546,40 @@ async function createInner(
     });
   }
 
-  // Required platform code plugins (settings, etc.) are distinct from optional user plugins:
-  // they load strictly from staged builtin prefixes and fail fast if missing or incompatible.
-  const platformPlugins =
-    caps === null
-      ? null
-      : await loadPlatformPlugins(ctx.resources, REQUIRED_PLATFORM_PLUGINS, caps.hmr.assetsDir());
+  // App-root plugins load once via `loadPluginSpecifiers` from the single selected trusted root:
+  // pushed generation if it shipped `app-plugins/`, else the installed directory pinned by `app.ts`.
+  const appHost = new PluginHost();
+  if (caps !== null) {
+    const assetsDir = caps.hmr.assetsDir();
+    const pushedDir =
+      assetsDir !== null
+        ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
+        : null;
+    const selectedDir =
+      pushedDir !== null && fs.existsSync(pushedDir)
+        ? pushedDir
+        : ctx.resources.claim<string>(APP_PLUGINS_DIR_RESOURCE_ID);
+    const appBases: PluginBase[] =
+      selectedDir !== undefined
+        ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
+        : [];
+    const loadedApp = await loadPluginSpecifiers(APP_PLUGINS, appBases, {
+      assetsDir,
+      strict: true,
+    });
+    if (loadedApp.failed.size > 0) {
+      const details = [...loadedApp.failed.entries()].map(([s, r]) => `'${s}': ${r}`).join("; ");
+      throw new Error(`App plugin failed to load: ${details}`);
+    }
+    for (const entry of loadedApp.loaded) {
+      if (entry.replaces.length > 0) {
+        throw new Error(
+          `App plugin '${entry.specifier}' must provide modules directly, not replacements`,
+        );
+      }
+      appHost.use(entry);
+    }
+  }
 
   // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
   // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed
@@ -536,6 +601,23 @@ async function createInner(
   // is refused with the list written back for them (push-plugins.ts); every other boot — a
   // cold start, a re-assembly, a restore — goes ahead, since refusing would keep the server
   // down with nobody to answer.
+
+  const loaded = [...plugins.entries().values()];
+  const bootKept = async (boot: (kept: PluginSelection) => Promise<ModuleTree>) => {
+    try {
+      return await bootWithoutUnsatisfied(
+        loaded,
+        boot,
+        push !== null && !push.leaveOut ? "refuse" : "leave-out",
+      );
+    } catch (err) {
+      if (push !== null && err instanceof UnsatisfiedPluginsError) {
+        push.refused = true;
+        push.unsatisfied = err.plugins;
+      }
+      throw err;
+    }
+  };
   let unsatisfied: UnsatisfiedPlugin[];
   let tree: ModuleTree;
   let business: ModuleTree | null = null;
@@ -547,9 +629,9 @@ async function createInner(
     console.warn("[platform] bare kernel: terminals only, no business surface");
     terminals = new TerminalManager(ctx.resources, { assets: () => null });
     terminals.adopt(adoptable("TerminalModule") ? (context.terminals ?? []) : []);
-    ({ tree, unsatisfied } = await bootWithComposedPlugins(plugins, push, (kept) =>
+    ({ tree, unsatisfied } = await bootKept((kept) =>
       bootModules(bareTree(kept.modules, kept.replacements), {
-        ifaces: composedPluginIfaces(ifaceTable as unknown as IfaceTable, null, plugins),
+        ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
         resources: ctx.resources,
         parked: parkedModules(context),
       }),
@@ -559,12 +641,12 @@ async function createInner(
     // group and the terminal manager are modules wired by their manifests — checked as
     // data before any create() runs, created in dependency order. Sandbox backends the
     // plugin host registered enter the same tree as one contributing module.
-    ({ tree, unsatisfied } = await bootWithComposedPlugins(plugins, push, (kept) =>
+    ({ tree, unsatisfied } = await bootKept((kept) =>
       bootModules(
         platformDef(
           caps,
           adoptable,
-          composedPluginModules(platformPlugins, kept),
+          [...applyModuleReplacements(appHost.modules(), kept.replacements), ...kept.modules],
           kept.replacements,
           reassemble,
           // The predecessor's state boots in place of a fresh AgentState node: this App's
@@ -572,11 +654,7 @@ async function createInner(
           takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
         ),
         {
-          ifaces: composedPluginIfaces(
-            ifaceTable as unknown as IfaceTable,
-            platformPlugins,
-            plugins,
-          ),
+          ifaces: plugins.ifaces(appHost.ifaces(ifaceTable as unknown as IfaceTable)),
           resources: ctx.resources,
           parked: parkedModules(context),
         },
@@ -589,7 +667,13 @@ async function createInner(
   // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
   // row on the installed-plugins page. One record per plugin: the code carries the specifier,
   // or the recorder's short-window dedup would keep only the first of a boot.
-  logUnsatisfiedPlugins("platform", unsatisfied);
+  for (const { specifier, disabled, reason } of unsatisfied) {
+    const what = disabled
+      ? `left out of this generation: ${reason}`
+      : `runs without the contributions this platform has no slot for: ${reason}`;
+    if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
+    else console.log(`[platform] plugin '${specifier}' ${what}`);
+  }
   const errors = business?.api<Errors>("ObservabilityModule", "Errors") ?? null;
   for (const { specifier, disabled, reason } of unsatisfied) {
     errors?.record({
@@ -690,7 +774,11 @@ async function createInner(
   }
   // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
   // registered at the commit so a create() that threw leaves the previous App's host in place.
-  commitComposedPlugins(ctx.resources, platformPlugins, plugins, unsatisfied, push);
+  if (typeof plugins.setUnsatisfied === "function") {
+    plugins.setUnsatisfied([...unsatisfied]);
+  }
+  ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  if (push !== null) push.unsatisfied = [...unsatisfied];
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
   const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
   if (docsSync !== null) {

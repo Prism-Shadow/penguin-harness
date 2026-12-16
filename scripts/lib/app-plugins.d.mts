@@ -1,0 +1,20 @@
+/** Types for scripts/lib/app-plugins.mjs, imported by typechecked server tests. */
+export interface LibraryPluginPackage {
+  name: string;
+  version: string;
+  dir: string;
+  files: string[];
+}
+
+export declare const APP_PLUGINS_DIR: string;
+
+export declare function libraryPluginPackages(root: string): LibraryPluginPackage[];
+export declare function buildLibraryPlugin(
+  pluginDir: string,
+  root: string,
+  env?: NodeJS.ProcessEnv,
+): void;
+export declare function stageAppPlugins(
+  destDir: string,
+  plugins: readonly LibraryPluginPackage[],
+): Promise<Record<string, string>>;

@@ -23,7 +23,7 @@
     "ifaces.json"
   ],
   "scripts": {
-    "build": "node ../../../scripts/lib/platform-plugins.mjs ."
+    "build": "node ../../../scripts/lib/app-plugins.mjs ."
   },
   "private": true,
   "penguinPlugin": {

@@ -13,18 +13,9 @@ import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { HotResources } from "@prismshadow/penguin-hmr";
 import { parsePluginIfaceTable } from "@prismshadow/penguin-core";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-plugin/iface-check";
-import { pluginPlatformPorts } from "@prismshadow/penguin-library-plugin/ports";
-import { ensurePluginPlatformPorts } from "../src/plugin/platform-ports.js";
-import {
-  PLATFORM_PLUGIN_PAYLOAD_DIR,
-  PLATFORM_PLUGIN_PAYLOAD_MANIFEST,
-  PLATFORM_PLUGINS_PREFIX_RESOURCE_ID,
-  SETTING_PLATFORM_PLUGIN,
-  loadPlatformPlugins,
-} from "../src/plugin/platform-plugins.js";
+import { APP_PLUGINS, APP_PLUGINS_DIR } from "../src/hmr/platform.js";
 
 const SERVER_DIR = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(SERVER_DIR, "../..");
@@ -210,22 +201,21 @@ export class BadPlugin implements FsLimiter {
     expect(fs.existsSync(path.join(root, "bad.json"))).toBe(false);
   }, 60_000);
 
-  it("ships required platform plugins in a non-node_modules dist payload, boots outside the workspace, and refuses missing or unlisted payloads", async () => {
+  it("ships app plugins under dist/app-plugins without nested node_modules, boots outside the workspace, and refuses undeclared or missing plugins", async () => {
+    const settingPlugin = APP_PLUGINS[0]!;
     const pkg = JSON.parse(fs.readFileSync(path.join(SERVER_DIR, "package.json"), "utf8")) as {
       files: string[];
       dependencies?: Record<string, string>;
     };
-    const payloadDir = path.join(SERVER_DIR, "dist", PLATFORM_PLUGIN_PAYLOAD_DIR);
-    const manifestFile = path.join(payloadDir, PLATFORM_PLUGIN_PAYLOAD_MANIFEST);
-    expect(fs.existsSync(manifestFile), "dist/platform-plugins/manifest.json must be staged").toBe(
-      true,
-    );
+    const payloadDir = path.join(SERVER_DIR, "dist", APP_PLUGINS_DIR);
+    const manifestFile = path.join(payloadDir, "package.json");
+    expect(fs.existsSync(manifestFile), "dist/app-plugins/package.json must be staged").toBe(true);
     const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8")) as {
-      platformPlugins: Record<string, string>;
+      dependencies: Record<string, string>;
     };
-    expect(typeof manifest.platformPlugins[SETTING_PLATFORM_PLUGIN]).toBe("string");
+    expect(typeof manifest.dependencies[settingPlugin]).toBe("string");
 
-    const stagedSettingDir = path.join(payloadDir, ...SETTING_PLATFORM_PLUGIN.split("/"));
+    const stagedSettingDir = path.join(payloadDir, ...settingPlugin.split("/"));
     expect(fs.existsSync(path.join(stagedSettingDir, "package.json"))).toBe(true);
     expect(fs.existsSync(path.join(stagedSettingDir, "ifaces.json"))).toBe(true);
     expect(fs.existsSync(path.join(stagedSettingDir, "dist", "index.js"))).toBe(true);
@@ -339,20 +329,23 @@ export class BadPlugin implements FsLimiter {
       if (ok.child.exitCode === null) ok.child.kill("SIGKILL");
     }
 
-    // 2. Negative: unlisted package in manifest is refused (no arbitrary package execution).
-    const srvPayloadDir = path.join(srv, "dist", PLATFORM_PLUGIN_PAYLOAD_DIR);
-    const srvManifest = path.join(srvPayloadDir, PLATFORM_PLUGIN_PAYLOAD_MANIFEST);
-    fs.writeFileSync(srvManifest, JSON.stringify({ platformPlugins: {} }) + "\n", "utf8");
+    // 2. Negative: undeclared package in dist/app-plugins/package.json is refused.
+    const srvPayloadDir = path.join(srv, "dist", APP_PLUGINS_DIR);
+    fs.writeFileSync(
+      path.join(srvPayloadDir, "package.json"),
+      JSON.stringify({ private: true, dependencies: {} }) + "\n",
+      "utf8",
+    );
     const unlisted = launchServer("unlisted");
     const unlistedExit = await new Promise<number | null>((resolve) =>
       unlisted.child.once("exit", (code) => resolve(code)),
     );
     expect(unlistedExit).not.toBe(0);
     expect(fs.existsSync(unlisted.portFile)).toBe(false);
-    expect(unlisted.output().stderr).toContain("Required platform plugin failed to load");
-    expect(unlisted.output().stderr).toContain(SETTING_PLATFORM_PLUGIN);
+    expect(unlisted.output().stderr).toContain("App plugin failed to load");
+    expect(unlisted.output().stderr).toContain(settingPlugin);
 
-    // 3. Negative: missing payload directory is refused with no workspace/user fallback.
+    // 3. Negative: missing dist/app-plugins directory is refused with no workspace/user fallback.
     fs.rmSync(srvPayloadDir, { recursive: true, force: true });
     const missing = launchServer("missing");
     const missingExit = await new Promise<number | null>((resolve) =>
@@ -360,59 +353,7 @@ export class BadPlugin implements FsLimiter {
     );
     expect(missingExit).not.toBe(0);
     expect(fs.existsSync(missing.portFile)).toBe(false);
-    expect(missing.output().stderr).toContain("Required platform plugin failed to load");
-    expect(missing.output().stderr).toContain(SETTING_PLATFORM_PLUGIN);
+    expect(missing.output().stderr).toContain("App plugin failed to load");
+    expect(missing.output().stderr).toContain(settingPlugin);
   }, 60_000);
-
-  it("prefers pushed-generation plugins over an installed host payload without stale masking", async () => {
-    ensurePluginPlatformPorts();
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "penguin-srv-push-prio-")));
-    dirs.push(root);
-
-    const payloadDir = path.join(root, "host-payload");
-    fs.cpSync(path.join(SERVER_DIR, "dist", PLATFORM_PLUGIN_PAYLOAD_DIR), payloadDir, {
-      recursive: true,
-    });
-
-    const assetsDir = path.join(root, "pushed-assets");
-    const pushedPrefix = path.join(pluginPlatformPorts().unpackedAssetsDir(assetsDir), "plugins");
-    const pushedPkgDir = path.join(
-      pushedPrefix,
-      "node_modules",
-      ...SETTING_PLATFORM_PLUGIN.split("/"),
-    );
-    fs.mkdirSync(pushedPkgDir, { recursive: true });
-    fs.cpSync(path.join(payloadDir, ...SETTING_PLATFORM_PLUGIN.split("/")), pushedPkgDir, {
-      recursive: true,
-    });
-    fs.writeFileSync(
-      path.join(pushedPrefix, "package.json"),
-      JSON.stringify({
-        name: "penguin-builtin-plugins",
-        private: true,
-        dependencies: {},
-        platformPlugins: { [SETTING_PLATFORM_PLUGIN]: "0.2.22" },
-      }) + "\n",
-      "utf8",
-    );
-
-    const resources = new HotResources();
-    resources.register(PLATFORM_PLUGINS_PREFIX_RESOURCE_ID, { dir: payloadDir, isolated: true });
-
-    const fromPush = await loadPlatformPlugins(resources, [SETTING_PLATFORM_PLUGIN], assetsDir);
-    expect(fromPush.loaded).toHaveLength(1);
-    expect(fromPush.loaded[0]!.specifier).toBe(SETTING_PLATFORM_PLUGIN);
-    expect(fromPush.loaded[0]!.file).toBe(
-      fs.realpathSync(path.join(pushedPkgDir, "dist", "index.js")),
-    );
-
-    const fromHost = await loadPlatformPlugins(resources, [SETTING_PLATFORM_PLUGIN], null);
-    expect(fromHost.loaded).toHaveLength(1);
-    expect(fromHost.loaded[0]!.specifier).toBe(SETTING_PLATFORM_PLUGIN);
-    expect(fromHost.loaded[0]!.file).toBe(
-      fs.realpathSync(
-        path.join(payloadDir, ...SETTING_PLATFORM_PLUGIN.split("/"), "dist", "index.js"),
-      ),
-    );
-  });
 });

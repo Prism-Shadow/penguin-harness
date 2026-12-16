@@ -71,10 +71,6 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import {
-  PLATFORM_PLUGINS_PREFIX_RESOURCE_ID,
-  type PlatformPluginsPrefix,
-} from "../src/plugin/platform-plugins.js";
 import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
@@ -387,8 +383,8 @@ export interface TestAppOptions {
   now?: () => Date;
   /** The plugins this app boots with (their modules and replacements), as the runtime would have loaded them. */
   plugins?: PluginHost;
-  /** Override the staged platform-plugin prefix (tests use `isolated: true` against a temp dir). */
-  platformPluginsPrefix?: PlatformPluginsPrefix;
+  /** Override the trusted `app-plugins/` directory (isolated, no ambient checkout fallback). */
+  appPluginsDir?: string;
   /**
    * Preinstall `rsi-workbench` on each new Project's default_agent, as production does. Off by
    * default: the host type-checks its workbench per Project (~1.1 s, ~415 MB RSS). TODO: a
@@ -579,8 +575,7 @@ async function bootTestApp(
   root: string,
   options: Omit<TestAppOptions, "beforeSeed" | "config" | "durableDatabase">,
 ): Promise<TestApp> {
-  const { plugins, platformPluginsPrefix, assetsDir, preinstallRsiWorkbench, ...overrides } =
-    options;
+  const { plugins, appPluginsDir, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
   // Library-wide, so it also covers the Projects this app creates later.
   usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
   let reload!: TestApp["reload"];
@@ -591,9 +586,6 @@ async function bootTestApp(
       }),
   };
   const host = new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl });
-  if (platformPluginsPrefix !== undefined) {
-    host.resources.register(PLATFORM_PLUGINS_PREFIX_RESOURCE_ID, platformPluginsPrefix);
-  }
   let boot: ServerBoot | undefined;
   try {
     boot = await bootAppDeps(
@@ -612,6 +604,8 @@ async function bootTestApp(
       undefined,
       plugins,
       host,
+      undefined,
+      appPluginsDir,
     );
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
