@@ -6,6 +6,7 @@
  *   GET    /api/plugins/:plugin/readme                    # a library plugin's README.md, from its package root (404 without one)
  *   GET    /api/plugins/:plugin/archive                   # a library plugin's package as a zip, for another server to import
  *   GET    /api/plugins/:plugin/icon                      # a library plugin's icon, as an image (http/icon-response.ts)
+ *   GET    /api/plugins/:plugin/color-icon                # a library plugin's full-colour icon (its card's colorIcon), as an image
  *   GET    /api/plugins/registry                          # the merged plugin index: the builtin entries, the published ones, and the server modules an admin installed from a link or a zip
  *   GET    /api/plugins/registry/icon?name=…              # one listed entry's icon, as an image
  *   GET    /api/plugins/registry/readme?name=…            # one listed entry's long-form readme
@@ -234,6 +235,15 @@ export function pluginLibraryRoutes(library: PluginLibrary): Hono<AppEnv> {
       throw new HttpError(404, "unknown_plugin", `Plugin is not in the library: ${pluginName}`);
     }
     return iconResponse(plugin.icon);
+  });
+  // Its full-colour icon, as the listing names it: the same answer as the icon's.
+  app.get("/:plugin/color-icon", (c) => {
+    const pluginName = c.req.param("plugin");
+    const plugin = library.get(pluginName);
+    if (!plugin) {
+      throw new HttpError(404, "unknown_plugin", `Plugin is not in the library: ${pluginName}`);
+    }
+    return iconResponse(plugin.colorIcon);
   });
   return app;
 }

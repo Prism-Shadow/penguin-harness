@@ -81,9 +81,10 @@ export interface TileDragProps {
 /**
  * The app's icon, on the one app tile every app shares in the App Center (the UI package's
  * `AppTileIcon`): the app's artwork from the shared registry (lib/app-marks.ts), the same drawing
- * the sidebar shows in its disc; for an app the registry does not draw, its own image when that is
- * a monochrome SVG, in white on a saturated tile its id picks, else — a coloured or raster image, none, or
- * one that fails to load — the default app icon. The tile is cut to the app icon shape at its
+ * the sidebar shows in its disc; for an app the registry does not draw, its declared colour icon
+ * filling the tile, else its own image when that is a monochrome SVG, in white on a saturated tile
+ * its id picks, else — a coloured or raster `icon`, none, or one that fails to load — the default
+ * app icon. The tile is cut to the app icon shape at its
  * size, so a small icon is the same outline as a full one.
  */
 interface TileOwner {
@@ -96,8 +97,8 @@ export function TileIcon({
   owner,
   size = ICON_PX,
 }: {
-  /** What draws it: the app's artwork, else its own monochrome icon, else the default. */
-  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system" | "plugin">;
+  /** What draws it: the app's artwork, else its colour icon, else its own monochrome icon, else the default. */
+  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "colorIcon" | "system" | "plugin">;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
@@ -107,6 +108,7 @@ export function TileIcon({
       size={size}
       art={appArtOfEntry(shortcut)}
       image={shortcut.icon ?? null}
+      colorImage={shortcut.colorIcon ?? null}
     />
   );
   if (!owner) return icon;

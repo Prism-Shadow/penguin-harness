@@ -732,6 +732,12 @@ export interface PluginItem {
   hookVersion?: string;
   /** The plugin's icon (`icon.<ext>` at the package root, or the card's `icon` — every built-in plugin ships one; one that will not do is never sent), served at `GET /api/plugins/:plugin/icon`, the icon of everything it ships; the frontend draws the puzzle-piece plugin glyph without it. */
   icon?: IconRef;
+  /**
+   * The card's full-colour icon (`colorIcon`; never a monochrome SVG, so `tint` is false), served
+   * at `GET /api/plugins/:plugin/color-icon`: what the market's cover and tiles draw filling the
+   * tile, before `icon`. Absent when the card names none, or one that will not do.
+   */
+  colorIcon?: IconRef;
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`); absent = pre-select its first skill. */
   quickStart?: QuickStartItem;
   /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`); absent = no auto-open. */

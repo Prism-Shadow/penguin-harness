@@ -126,6 +126,7 @@ import {
   PluginTag,
   PluginUsedByMark,
   pluginTags,
+  rowColorIcon,
   rowDetails,
   rowIcon,
   rowNote,
@@ -1085,6 +1086,7 @@ export function PluginCard(props: PluginCardProps) {
           icon={
             <SkillTile
               icon={rowIcon(row)}
+              colorIcon={rowColorIcon(row)}
               name={row.name}
               fallback={ICONS.puzzle}
               size={GUIDE_ICON_PX}
@@ -1204,6 +1206,7 @@ export function PluginCard(props: PluginCardProps) {
           icon={
             <SkillTile
               icon={rowIcon(row)}
+              colorIcon={rowColorIcon(row)}
               name={row.name}
               fallback={ICONS.puzzle}
               size={FLOW_ICON_PX}
@@ -1405,6 +1408,7 @@ export function PluginCard(props: PluginCardProps) {
           icon={
             <SkillTile
               icon={rowIcon(row)}
+              colorIcon={rowColorIcon(row)}
               name={row.name}
               fallback={ICONS.puzzle}
               size={STORE_ROW_ICON_PX}
@@ -1457,6 +1461,7 @@ export function PluginCard(props: PluginCardProps) {
       lead={
         <SkillTile
           icon={rowIcon(row)}
+          colorIcon={rowColorIcon(row)}
           name={row.name}
           fallback={ICONS.puzzle}
           size={36}

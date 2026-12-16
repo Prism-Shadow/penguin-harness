@@ -143,7 +143,7 @@ import type { InstallFailure } from "./plugin-install-flow";
 import type { RunLogLine } from "./install-run";
 import type { ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
-import { rowBuiltin, rowIcon, rowLinked, rowTitle } from "./plugin-marks";
+import { rowBuiltin, rowColorIcon, rowIcon, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
 import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
 import {
@@ -2002,6 +2002,11 @@ export function PluginsPage() {
               icon={
                 pendingServerUninstall.row !== null
                   ? rowIcon(pendingServerUninstall.row)
+                  : undefined
+              }
+              colorIcon={
+                pendingServerUninstall.row !== null
+                  ? rowColorIcon(pendingServerUninstall.row)
                   : undefined
               }
               name={pendingServerUninstall.name}
