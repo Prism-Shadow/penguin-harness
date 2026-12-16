@@ -3,15 +3,32 @@ import crypto from "node:crypto";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import { ScopeNodes, type ScopeInode } from "./nodes.js";
-import type { ScopeContainer } from "./scope.js";
 
 type Row = Record<string, unknown>;
+
+function assertValidName(name: string): void {
+  if (
+    typeof name !== "string" ||
+    name.length === 0 ||
+    name === "." ||
+    name === ".." ||
+    name.includes("/") ||
+    name.includes("\0") ||
+    /[\uD800-\uDFFF]/u.test(name)
+  ) {
+    throw new RangeError(`Invalid scope path segment: ${JSON.stringify(name)}`);
+  }
+}
+
+function assertValidPath(segments: readonly string[]): void {
+  if (!Array.isArray(segments)) throw new TypeError("Scope path must be an array");
+  for (const name of segments) assertValidName(name);
+}
 
 function mapInode(r: Row): ScopeInode {
   return {
     id: Number(r.id),
     uid: r.uid as string,
-    kind: r.kind as string,
     vers: Number(r.vers),
     nlink: Number(r.nlink),
     createdAt: r.created_at as string,
@@ -32,10 +49,10 @@ export class ScopeNodesRepo implements ScopeNodes {
     return r ? mapInode(r) : null;
   }
 
-  private lookupEdge(parentId: number, kind: string, slug: string): number | undefined {
+  private lookupEdge(parentId: number, name: string): number | undefined {
     const r = this.db
-      .prepare("SELECT target_id FROM scope_dentries WHERE parent_id = ? AND kind = ? AND slug = ?")
-      .get(parentId, kind, slug) as { target_id: number } | undefined;
+      .prepare("SELECT target_id FROM scope_dentries WHERE parent_id = ? AND name = ?")
+      .get(parentId, name) as { target_id: number } | undefined;
     return r === undefined ? undefined : Number(r.target_id);
   }
 
@@ -44,17 +61,16 @@ export class ScopeNodesRepo implements ScopeNodes {
       Row | undefined;
     if (existing) return mapInode(existing);
     this.db
-      .prepare(
-        "INSERT OR IGNORE INTO scope_inodes (uid, kind, nlink, created_at) VALUES ('root', 'root', 1, ?)",
-      )
+      .prepare("INSERT OR IGNORE INTO scope_inodes (uid, nlink, created_at) VALUES ('root', 1, ?)")
       .run(new Date().toISOString());
     return mapInode(this.db.prepare("SELECT * FROM scope_inodes WHERE uid = 'root'").get() as Row);
   }
 
-  walk(containers: readonly ScopeContainer[]): ScopeInode | null {
+  walk(segments: readonly string[]): ScopeInode | null {
+    assertValidPath(segments);
     let cur = this.root().id;
-    for (const c of containers) {
-      const next = this.lookupEdge(cur, c.kind, c.id);
+    for (const name of segments) {
+      const next = this.lookupEdge(cur, name);
       if (next === undefined) return null;
       cur = next;
     }
@@ -63,31 +79,31 @@ export class ScopeNodesRepo implements ScopeNodes {
   }
 
   /** Resolves a live path from `root()` to `id` (cycle-safe; returns null for detached/trashed subtrees). */
-  path(id: number): ScopeContainer[] | null {
+  path(id: number): string[] | null {
     const rid = this.root().id;
     const start = this.getInode(id);
     if (!start || start.deletedAt !== null) return null;
     if (id === rid) return [];
     const stmt = this.db.prepare(
-      `SELECT d.parent_id, d.kind, d.slug
+      `SELECT d.parent_id, d.name
        FROM scope_dentries d
        JOIN scope_inodes p ON p.id = d.parent_id
        WHERE d.target_id = ? AND p.deleted_at IS NULL`,
     );
-    const parentLink = new Map<number, { from: number; step: ScopeContainer }>();
+    const parentLink = new Map<number, { from: number; name: string }>();
     const queue = [id];
     for (let i = 0; i < queue.length; i++) {
       const cur = queue[i]!;
-      for (const edge of stmt.all(cur) as { parent_id: number; kind: string; slug: string }[]) {
+      for (const edge of stmt.all(cur) as { parent_id: number; name: string }[]) {
         const parentId = Number(edge.parent_id);
         if (parentId === id || parentLink.has(parentId)) continue;
-        parentLink.set(parentId, { from: cur, step: { kind: edge.kind, id: edge.slug } });
+        parentLink.set(parentId, { from: cur, name: edge.name });
         if (parentId === rid) {
-          const steps: ScopeContainer[] = [];
+          const steps: string[] = [];
           let node = rid;
           while (node !== id) {
             const link = parentLink.get(node)!;
-            steps.push(link.step);
+            steps.push(link.name);
             node = link.from;
           }
           return steps;
@@ -120,57 +136,53 @@ export class ScopeNodesRepo implements ScopeNodes {
     return out;
   }
 
-  tombstonedIds(parentId: number, kind: string, slug: string): number[] {
+  tombstonedIds(parentId: number, name: string): number[] {
+    assertValidName(name);
     const rows = this.db
       .prepare(
         `SELECT target_id FROM scope_trash
-         WHERE former_parent_id = ? AND kind = ? AND slug = ?
+         WHERE former_parent_id = ? AND name = ?
          ORDER BY target_id`,
       )
-      .all(parentId, kind, slug) as { target_id: number }[];
+      .all(parentId, name) as { target_id: number }[];
     return rows.map((row) => Number(row.target_id));
   }
 
-  ensure(containers: readonly ScopeContainer[]): ScopeInode {
+  ensure(segments: readonly string[]): ScopeInode {
+    assertValidPath(segments);
     return withSavepoint(this.db, () => {
       let cur = this.root();
-      for (const { kind, id: slug } of containers) {
-        const hit = this.lookupEdge(cur.id, kind, slug);
+      for (const name of segments) {
+        const hit = this.lookupEdge(cur.id, name);
         if (hit !== undefined) {
           cur = this.getInode(hit)!;
           continue;
         }
         const createdAt = new Date().toISOString();
-        const uid = `${kind}:${slug}:${crypto.randomBytes(6).toString("hex")}`;
+        const uid = crypto.randomUUID();
         const id = Number(
           this.db
-            .prepare("INSERT INTO scope_inodes (uid, kind, nlink, created_at) VALUES (?, ?, 1, ?)")
-            .run(uid, kind, createdAt).lastInsertRowid,
+            .prepare("INSERT INTO scope_inodes (uid, nlink, created_at) VALUES (?, 1, ?)")
+            .run(uid, createdAt).lastInsertRowid,
         );
         this.db
-          .prepare(
-            "INSERT INTO scope_dentries (parent_id, kind, slug, target_id) VALUES (?, ?, ?, ?)",
-          )
-          .run(cur.id, kind, slug, id);
-        cur = { id, uid, kind, vers: 0, nlink: 1, createdAt, deletedAt: null };
+          .prepare("INSERT INTO scope_dentries (parent_id, name, target_id) VALUES (?, ?, ?)")
+          .run(cur.id, name, id);
+        cur = { id, uid, vers: 0, nlink: 1, createdAt, deletedAt: null };
       }
       return cur;
     });
   }
 
-  unlink(
-    parentId: number,
-    kind: string,
-    slug: string,
-    at = new Date().toISOString(),
-  ): ScopeInode | null {
+  unlink(parentId: number, name: string, at = new Date().toISOString()): ScopeInode | null {
+    assertValidName(name);
     return withSavepoint(this.db, () => {
       if (this.path(parentId) === null) return null;
-      const targetId = this.lookupEdge(parentId, kind, slug);
+      const targetId = this.lookupEdge(parentId, name);
       if (targetId === undefined || targetId === this.root().id) return null;
       this.db
-        .prepare("DELETE FROM scope_dentries WHERE parent_id = ? AND kind = ? AND slug = ?")
-        .run(parentId, kind, slug);
+        .prepare("DELETE FROM scope_dentries WHERE parent_id = ? AND name = ?")
+        .run(parentId, name);
       const row = this.db
         .prepare(
           `UPDATE scope_inodes
@@ -184,10 +196,8 @@ export class ScopeNodesRepo implements ScopeNodes {
       const target = row ? mapInode(row) : null;
       if (target && target.nlink === 0) {
         this.db
-          .prepare(
-            "INSERT INTO scope_trash (target_id, former_parent_id, kind, slug) VALUES (?, ?, ?, ?)",
-          )
-          .run(targetId, parentId, kind, slug);
+          .prepare("INSERT INTO scope_trash (target_id, former_parent_id, name) VALUES (?, ?, ?)")
+          .run(targetId, parentId, name);
       }
       return target;
     });

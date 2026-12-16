@@ -17,6 +17,8 @@ export interface AccessibleProjectRow extends ProjectRow {
   role: ProjectRole;
 }
 
+const PROJECTS = "projects";
+
 function mapRow(r: Record<string, unknown>): ProjectRow {
   return {
     projectId: r.project_id as string,
@@ -32,18 +34,20 @@ export class ProjectsRepo implements Projects {
 
   /**
    * COMPAT(0.3.0): Backfill pre-Scope 0.2.x `projects` rows that have neither a live Scope
-   * binding nor a tombstone under the root. A deletion under another parent must not block
-   * backfill of a root project with the same slug.
+   * binding nor a tombstone under /projects. A deletion under another parent must not block
+   * backfill of a project with the same name.
    * Removal owner: L1 and Scope.
    */
   setup(): void {
-    const rootId = this.scopeNodes.root().id;
+    // A detached /projects ends legacy backfill, even if the directory was later recreated.
+    if (this.scopeNodes.tombstonedIds(this.scopeNodes.root().id, PROJECTS).length) return;
+    const projectsId = this.scopeNodes.ensure([PROJECTS]).id;
     for (const row of this.listAll()) {
       if (
-        this.scopeNodes.walk([{ kind: "project", id: row.projectId }]) === null &&
-        this.scopeNodes.tombstonedIds(rootId, "project", row.projectId).length === 0
+        this.scopeNodes.walk([PROJECTS, row.projectId]) === null &&
+        this.scopeNodes.tombstonedIds(projectsId, row.projectId).length === 0
       ) {
-        this.scopeNodes.ensure([{ kind: "project", id: row.projectId }]);
+        this.scopeNodes.ensure([PROJECTS, row.projectId]);
       }
     }
   }
@@ -53,7 +57,7 @@ export class ProjectsRepo implements Projects {
       this.db
         .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
         .run(row.projectId, row.ownerUserId, row.createdAt);
-      this.scopeNodes.ensure([{ kind: "project", id: row.projectId }]);
+      this.scopeNodes.ensure([PROJECTS, row.projectId]);
     });
   }
 
@@ -102,7 +106,8 @@ export class ProjectsRepo implements Projects {
       this.db.prepare("DELETE FROM projects WHERE project_id = ?").run(projectId);
       // One-way retirement: Project deletion soft-unlinks its Scope binding;
       // Scope unlink never deletes physical project directories or projects rows.
-      this.scopeNodes.unlink(this.scopeNodes.root().id, "project", projectId);
+      const parent = this.scopeNodes.walk([PROJECTS]);
+      if (parent) this.scopeNodes.unlink(parent.id, projectId);
     });
   }
 }

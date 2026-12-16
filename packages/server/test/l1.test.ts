@@ -103,7 +103,7 @@ async function writeFlowerPlugin(
         @Use() identity;
         @Bind("flower.route") route;
         setup() {
-          const leaf = this.nodes.ensure([{ kind: "project", id: "garden" }]);
+          const leaf = this.nodes.ensure(["projects", "garden"]);
           const app = new Hono();
           app.get("/", (c) =>
             c.json({ version: ${JSON.stringify(version)}, serverId: this.identity.serverId, scopeId: leaf.id }),
@@ -366,29 +366,30 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
   });
   try {
     let nodes = boot.tree.api<ScopeNodes>("RuntimeModule", "ScopeNodes");
-    const rootId = nodes.root().id;
+    const projectsId = nodes.walk(["projects"])!.id;
     let identity = boot.tree.api<ServerIdentity>("RuntimeModule", "ServerIdentity");
     const serverId = identity.serverId;
     expect(fs.readFileSync(serverIdPath(root), "utf8").trim()).toBe(serverId);
 
     // 1. Pre-existing 0.2.x project was automatically backfilled into Scope on boot.
-    const legacyNode = nodes.walk([{ kind: "project", id: "legacy_proj" }]);
+    const legacyNode = nodes.walk(["projects", "legacy_proj"]);
     expect(legacyNode).not.toBeNull();
     expect(legacyNode!.deletedAt).toBeNull();
 
-    // A deletion below another parent must not block root backfill on restart.
-    const other = { kind: "project", id: "other_proj" };
-    const nested = nodes.ensure([{ kind: "project", id: "legacy_proj" }, other]);
-    expect(nodes.unlink(legacyNode!.id, other.kind, other.id)?.id).toBe(nested.id);
-    boot.db.prepare(insertProject).run(other.id, now);
+    // A tombstone under another parent must not block Project backfill.
+    const other = "other_proj";
+    const parent = nodes.ensure(["other"]);
+    const child = nodes.ensure(["other", other]);
+    expect(nodes.unlink(parent.id, other)?.id).toBe(child.id);
+    boot.db.prepare(insertProject).run(other, now);
 
     // 2. Direction A: Scope unlink is strictly non-destructive (keeps physical dir and projects row)
     //    and tombstones are never resurrected across restart/reload.
-    const unlinked = nodes.unlink(rootId, "project", "legacy_proj");
+    const unlinked = nodes.unlink(projectsId, "legacy_proj");
     expect(unlinked?.id).toBe(legacyNode!.id);
     expect(unlinked?.deletedAt).not.toBeNull();
-    expect(nodes.walk([{ kind: "project", id: "legacy_proj" }])).toBeNull();
-    expect(nodes.tombstonedIds(rootId, "project", "legacy_proj")).toEqual([legacyNode!.id]);
+    expect(nodes.walk(["projects", "legacy_proj"])).toBeNull();
+    expect(nodes.tombstonedIds(projectsId, "legacy_proj")).toEqual([legacyNode!.id]);
     expect(fs.readFileSync(legacySentinel, "utf8")).toBe("keep-me");
     expect(
       boot.db.prepare("SELECT project_id FROM projects WHERE project_id = ?").get("legacy_proj"),
@@ -402,10 +403,10 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
     });
     nodes = boot.tree.api<ScopeNodes>("RuntimeModule", "ScopeNodes");
     identity = boot.tree.api<ServerIdentity>("RuntimeModule", "ServerIdentity");
-    expect(nodes.walk([other])).not.toBeNull();
+    expect(nodes.walk(["projects", other])).not.toBeNull();
     expect(identity.serverId).toBe(serverId);
-    expect(nodes.walk([{ kind: "project", id: "legacy_proj" }])).toBeNull();
-    expect(nodes.tombstonedIds(rootId, "project", "legacy_proj")).toEqual([legacyNode!.id]);
+    expect(nodes.walk(["projects", "legacy_proj"])).toBeNull();
+    expect(nodes.tombstonedIds(projectsId, "legacy_proj")).toEqual([legacyNode!.id]);
     expect(fs.readFileSync(legacySentinel, "utf8")).toBe("keep-me");
     expect(
       boot.db.prepare("SELECT project_id FROM projects WHERE project_id = ?").get("legacy_proj"),
@@ -417,16 +418,16 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
     const client = apiClient(app, cookie);
     const createRes = await client.post("/api/projects", { projectId: "garden", name: "Garden" });
     expect(createRes.status).toBe(201);
-    const firstGarden = nodes.walk([{ kind: "project", id: "garden" }]);
+    const firstGarden = nodes.walk(["projects", "garden"]);
     expect(firstGarden).not.toBeNull();
     expect(firstGarden!.deletedAt).toBeNull();
 
     // 4. Live DELETE /api/projects/:id retires the Scope binding one-way (tombstone preserved).
     const deleteRes = await client.delete("/api/projects/garden");
     expect(deleteRes.status).toBe(204);
-    expect(nodes.walk([{ kind: "project", id: "garden" }])).toBeNull();
+    expect(nodes.walk(["projects", "garden"])).toBeNull();
     expect(nodes.path(firstGarden!.id)).toBeNull();
-    expect(nodes.tombstonedIds(rootId, "project", "garden")).toEqual([firstGarden!.id]);
+    expect(nodes.tombstonedIds(projectsId, "garden")).toEqual([firstGarden!.id]);
 
     // 5. Re-creating the same name mints a new Scope inode (isolates stale references).
     const recreateRes = await client.post("/api/projects", {
@@ -434,13 +435,13 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
       name: "Garden 2",
     });
     expect(recreateRes.status).toBe(201);
-    const secondGarden = nodes.walk([{ kind: "project", id: "garden" }]);
+    const secondGarden = nodes.walk(["projects", "garden"]);
     expect(secondGarden).not.toBeNull();
     expect(secondGarden!.id).not.toBe(firstGarden!.id);
     expect(secondGarden!.uid).not.toBe(firstGarden!.uid);
-    expect(nodes.path(secondGarden!.id)).toEqual([{ kind: "project", id: "garden" }]);
+    expect(nodes.path(secondGarden!.id)).toEqual(["projects", "garden"]);
     expect(nodes.path(firstGarden!.id)).toBeNull();
-    expect(nodes.tombstonedIds(rootId, "project", "garden")).toEqual([firstGarden!.id]);
+    expect(nodes.tombstonedIds(projectsId, "garden")).toEqual([firstGarden!.id]);
     expect(fs.existsSync(path.join(root, "l1.db"))).toBe(false);
   } finally {
     await closeBoot(boot);

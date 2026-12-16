@@ -4,13 +4,17 @@
 
 Server storage identity and hierarchical virtual filesystem (VFS) scope addressing for L1+.
 
+A Scope pairs a stable server ID with a path of literal, case-sensitive names.
+`[]` is root; `["docs", "Drafts", "notes.txt"]` has three segments. Names cannot
+be empty, be `.` or `..`, or contain slash or NUL. Domains choose their own paths.
+
 ## Boundary
 
 - {@link ServerIdentityModule} reads the physical server identity under {@link DataRoot}.
 - {@link ScopeSchema} contributes tables to the shared database through {@link DbModule.schemas}.
 - {@link ScopeNodes} addresses the namespace.
 
-Unlinking a scope does not delete a Project, Agent, or Session. Each domain owns its deletion policy.
+Unlinking a scope does not delete domain data. Each domain owns its deletion policy.
 
 ## Invariants
 
@@ -30,4 +34,4 @@ An in-memory dcache drifts across hot swaps and concurrent transactions, risking
 
 > Unlinking the last live entry moves only that entry into `scope_trash` (keyed by `target_id`), leaving descendant dentries and inodes intact while `deleted_at` stays on the trashed inode.
 
-Live queries (`walk`, `path`, `subtreeIds`) and `unlink` verify live-root ancestry so detached subtrees are unreachable and immutable via stale IDs; `tombstonedIds` matches the former parent ID, kind and slug so deletions under different parents stay separate.
+Live queries (`walk`, `path`, `subtreeIds`) and `unlink` verify live-root ancestry so detached subtrees are unreachable and immutable via stale IDs; `tombstonedIds` matches the former parent ID and exact name so deletions under different parents stay separate.
