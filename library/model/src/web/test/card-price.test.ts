@@ -1,10 +1,14 @@
 /**
  * The price line on a model card (card-price.ts): three per-million figures in the display
  * currency, read the way MMSP's model page reads them — the modality's full name before a price
- * that stands in for a text price of 0, and no more decimals than the price carries.
+ * that stands in for a text price of 0, and no more decimals than the price carries — and the
+ * hover note that lists the row's modality prices only where it adds to that line.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { cardPriceLine } from "@prismshadow/penguin-library-model/web/models/card-price";
+import {
+  cardPriceLine,
+  cardPriceNote,
+} from "@prismshadow/penguin-library-model/web/models/card-price";
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 
 /** A speech-recognition model billed ¥0.78 an hour by the second, its seconds counted as audio prompt Tokens (USD per million, stored at 7 CNY/USD). */
@@ -46,5 +50,42 @@ describe("a model card's price line", () => {
     expect(cardPriceLine(SEARCH, "CNY")).toBe("¥0 / ¥0 / ¥0.005/次");
     setActiveStrings(en);
     expect(cardPriceLine(SEARCH, "USD")).toBe("$0 / $0 / $0.000714/call");
+  });
+});
+
+describe("the hover note on a model card's price line", () => {
+  it("is left off a search tool whose only price, per call, is already on the line", () => {
+    expect(cardPriceNote(SEARCH, "CNY")).toBeUndefined();
+    setActiveStrings(en);
+    expect(cardPriceNote(SEARCH, "USD")).toBeUndefined();
+  });
+
+  it("is left off a speech model and an image model whose modality prices the line already shows", () => {
+    expect(cardPriceNote(ASR, "CNY")).toBeUndefined();
+    expect(cardPriceNote(IMAGE, "CNY")).toBeUndefined();
+    // Image input and output both stand in for text prices of 0, so both are on the line.
+    const imageInOut = { ...IMAGE, image: { cacheWrite: 1.428571, output: 31.428571 } };
+    expect(cardPriceLine(imageInOut, "CNY")).toBe("¥0 / 图像 ¥10 / 图像 ¥220");
+    expect(cardPriceNote(imageInOut, "CNY")).toBeUndefined();
+  });
+
+  it("lists the modality prices of a chat model whose line shows only its text prices", () => {
+    const voiceChat = {
+      cacheRead: 0.1,
+      cacheWrite: 1,
+      output: 4,
+      audio: { cacheRead: 0.3, cacheWrite: 3 },
+    };
+    expect(cardPriceLine(voiceChat, "CNY")).toBe("¥0.7 / ¥7 / ¥28");
+    expect(cardPriceNote(voiceChat, "CNY")).toBe("音频：缓存命中 ¥2.1 · 缓存未命中 ¥21");
+    setActiveStrings(en);
+    expect(cardPriceNote(voiceChat, "USD")).toBe("Audio: Cache read $0.3 · Cache write $3");
+  });
+
+  it("lists every modality price once one of them is not on the line", () => {
+    // The output slot shows the image price; the video price behind it is only in the note.
+    const imageAndVideo = { ...IMAGE, video: { output: 100 } };
+    expect(cardPriceLine(imageAndVideo, "CNY")).toBe("¥0 / ¥0 / 图像 ¥220");
+    expect(cardPriceNote(imageAndVideo, "CNY")).toBe("图像：输出 ¥220；视频：输出 ¥700");
   });
 });
