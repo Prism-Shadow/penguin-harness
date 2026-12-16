@@ -3,8 +3,9 @@
  * "Upload original images", the composer's "+" menu setting (library/session web/chat
  * upload-original.ts and chat-input.tsx), on the new-chat page against the draft world's server.
  *
- * - Given a fresh account, the switch is off and says what it changes; a click turns it on at
- *   once, the menu stays open, and the choice reaches the account.
+ * - Given a fresh account, the switch is off and what it changes is not on screen until the "?"
+ *   beside its name is opened; a click turns it on at once, the menu stays open, and the choice
+ *   reaches the account.
  * - Given an account that holds it on, a browser with nothing cached opens with it on.
  * - Given it on, a phone photo within what models accept is uploaded as picked; given it off, the
  *   same photo goes up as its 2000 px copy.
@@ -95,14 +96,18 @@ async function pickImage(file: File, uploads: FetchRequest[]) {
 }
 
 describe("Upload original images", () => {
-  it("is off for a fresh account, turns on at a click with the menu still open, and reaches the account", async () => {
+  it("is off for a fresh account, explains itself behind its '?', turns on at a click with the menu still open, and reaches the account", async () => {
     const world = draftWorld();
     await openPlusMenu();
 
     expect(setting().getAttribute("aria-checked")).toBe("false");
-    // The hint is on screen beside the switch, as its description.
-    const hint = document.getElementById(setting().getAttribute("aria-describedby") ?? "");
-    expect(hint?.textContent?.trim()).toBeTruthy();
+    // What it changes is not on screen until the "?" beside the name is opened.
+    const explained = () => document.body.textContent?.includes(S.chat.uploadOriginalInfo);
+    expect(explained()).toBe(false);
+    await click(button(S.common.moreInfoAbout(S.chat.uploadOriginal)));
+    expect(explained()).toBe(true);
+    // Opening it changed nothing.
+    expect(setting().getAttribute("aria-checked")).toBe("false");
 
     await click(setting());
     // Still in the open menu, and on.

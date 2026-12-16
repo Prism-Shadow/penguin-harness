@@ -371,7 +371,8 @@ export interface PluginConfigField {
   descriptionZh?: string;
   /**
    * The shape a value must take ("one absolute path per line"): shown under the field at all
-   * times, since it is read while typing.
+   * times, since it is read while typing. A boolean has no value to type, so its hint is
+   * explanation and joins the description behind the "?".
    */
   hint?: string;
   hintZh?: string;
