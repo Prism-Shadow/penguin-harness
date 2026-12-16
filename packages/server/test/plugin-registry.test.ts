@@ -15,6 +15,10 @@
  *   and its icon); one with neither, and a row whose package is not here, stay as the index wrote
  *   them. An icon is named by the URL the registry serves it at — the embedded row's SVG or the
  *   package's own file, as an image — and one that is not a plain SVG is neither named nor served.
+ * - A server module the build ships that neither an index nor the plugin library lists (a
+ *   package of server modules alone, as the backup plugin is) is listed from its own package —
+ *   named, described and drawn as its card says, in the category its card names; a shipped
+ *   package the library lists, and one an index lists, get no second row.
  * - The HTTP registry fetches its index URL and runs the document through the same validator;
  *   an HTTP error, non-JSON and a malformed document fail it; a failed connection is tried
  *   again, an answer is not. No network: fetch is the suite's fetch fake.
@@ -1591,5 +1595,111 @@ describe("the route's own merge", () => {
       { source: "https://one.example/index.json", error: expect.stringMatching(/HTTP 503/) },
     ]);
     expect(body.plugins.some((e) => e.name === second.name)).toBe(true);
+  });
+});
+
+/**
+ * A server module the build ships that neither an index nor the plugin library lists — a package
+ * of server modules alone, as the backup plugin is — would otherwise be named by its package on
+ * the Plugins page and the module requests page. The listing lets it describe itself, as a
+ * package an admin installed from a zip does.
+ */
+describe("the build's own server modules in the listing", () => {
+  const ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/></svg>\n';
+  let shipped: string;
+  let bases: PluginBase[];
+
+  /** Writes `name` into the shipped prefix as the build installs it, and lists it there. */
+  const ship = async (
+    name: string,
+    table: string,
+    manifest: Record<string, unknown> = {},
+    extra: Record<string, string> = {},
+  ) => {
+    const dir = path.join(shipped, "node_modules", ...name.split("/"));
+    await mkdir(dir, { recursive: true });
+    const files: Record<string, string> = {
+      "package.json": JSON.stringify({ name, version: "0.2.22", ...manifest }),
+      "ifaces.json": table,
+      "index.js": "export default { modules: [] };\n",
+      ...extra,
+    };
+    for (const [file, body] of Object.entries(files)) await writeFile(path.join(dir, file), body);
+    const prefix = JSON.parse(readFileSync(path.join(shipped, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    prefix.dependencies = { ...prefix.dependencies, [name]: "0.2.22" };
+    await writeFile(path.join(shipped, "package.json"), JSON.stringify(prefix));
+  };
+
+  beforeEach(async () => {
+    shipped = await mkdtemp(path.join(tmpdir(), "penguin-shipped-modules-"));
+    await writeFile(path.join(shipped, "package.json"), '{"name":"penguin-builtin-plugins"}');
+    bases = [{ file: path.join(shipped, "package.json"), builtin: true }];
+  });
+  afterEach(async () => {
+    await rm(shipped, { recursive: true, force: true });
+  });
+
+  const listing = async (registries: PluginRegistry[] = []) => {
+    const routes = pluginRegistryRoutes({ registries, bases: () => bases });
+    return { routes, body: (await (await routes.request("/")).json()) as PluginIndexResponse };
+  };
+
+  it("names a shipped server module no index lists by its own card, in both languages, with its icon and category", async () => {
+    await ship(
+      "@penguinharness/backup",
+      contentTable("@penguinharness/backup", {
+        card: {
+          title: "Backup",
+          titleZh: "备份",
+          descriptionZh: "分别备份各部分。",
+          shortDescription: "Back up by part.",
+          shortDescriptionZh: "按部分备份。",
+          category: "office-productivity",
+          icon: "icon.svg",
+        },
+      }),
+      { description: "Back up a server by part.", license: "Apache-2.0" },
+      { "icon.svg": ICON },
+    );
+    const { routes, body } = await listing();
+    const row = body.plugins.find((e) => e.name === "@penguinharness/backup");
+    expect(row).toMatchObject({
+      version: "0.2.22",
+      title: "Backup",
+      titleZh: "备份",
+      description: "Back up a server by part.",
+      descriptionZh: "分别备份各部分。",
+      shortDescription: "Back up by part.",
+      shortDescriptionZh: "按部分备份。",
+      categories: ["office-productivity"],
+      license: "Apache-2.0",
+      listedBy: "builtin",
+    });
+    // Its tile is its own icon, served by the listing's route.
+    const icon = await routes.request(row!.icon!.url.replace(/^\/api\/plugins\/registry/, ""));
+    expect(icon.status).toBe(200);
+    expect(await icon.text()).toBe(ICON);
+  });
+
+  it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {
+    await ship(
+      "@penguinharness/storage",
+      contentTable("@penguinharness/storage", { card: { title: "Storage" }, skills: ["storage"] }),
+    );
+    await ship(
+      "@penguinharness/sandbox-bwrap",
+      contentTable("@penguinharness/sandbox-bwrap", { card: { title: "Own title" } }),
+    );
+    const indexed: IndexDocumentEntry = {
+      ...VALID_ENTRY,
+      name: "@penguinharness/sandbox-bwrap",
+      title: "Linux Sandbox",
+    };
+    const { body } = await listing([stubRegistry("builtin", [indexed]).registry]);
+    expect(body.plugins.map((e) => e.name)).toEqual(["@penguinharness/sandbox-bwrap"]);
+    expect(body.plugins[0]).toMatchObject({ version: VALID_ENTRY.version });
   });
 });
