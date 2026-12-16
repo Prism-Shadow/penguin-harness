@@ -6,8 +6,8 @@
  *
  * - **The hero**: icon, name and summary, then actions, tags and installation status. Only
  *   an explicit screenshot cover gets a separate preview. The package name lives in the facts.
- * - **Screenshots**, when the curation has any: one row that scrolls sideways; a shot opens in
- *   the lightbox.
+ * - **Screenshots**: the remaining previews and captions in a grid. Each preview and the
+ *   cover open in the lightbox.
  * - Beside a column of the package's facts (version, category, author, licence, package name
  *   with a copy button, homepage and repository — only what the package carries), in order:
  *   **About** (the full description, then the package's README.md where it ships one, in the
@@ -327,9 +327,9 @@ export function PluginDetailSections({
   const title = rowTitle(row, locale);
   // The README's reader: its outline and find buttons sit in the section's title row.
   const readmeReader = useMarkdownReader(useReaderFind());
-  const [shotOpen, setShotOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<ProductShot | null>(null);
   const packageName = rowPackage(row);
-  const shots: ProductShot[] = (art?.screenshots ?? []).map((shot) => {
+  const screenshots: ProductShot[] = (art?.screenshots ?? []).map((shot) => {
     const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
     return {
       src: shot.url,
@@ -338,7 +338,8 @@ export function PluginDetailSections({
       ...(caption !== "" ? { caption } : {}),
     };
   });
-  const open = shotOpen === null ? undefined : shots[shotOpen];
+  const cover = screenshots.find((shot) => shot.src === art?.coverShot?.url);
+  const shots = screenshots.filter((shot) => shot !== cover);
   const tags = [
     ...pluginTags(row, { categoryTitle: head.categoryTitle }),
     // The hook points the package answers at: bare point names (`stop`, `user_prompt`) — identifiers, not copy.
@@ -357,6 +358,10 @@ export function PluginDetailSections({
         level={2}
         layout="app"
         cover={art?.coverShot ? <PluginCover row={row} art={art} rendition="full" eager /> : null}
+        {...(cover && {
+          onOpenCover: () => setOpen(cover),
+          ...(cover.caption && { coverCaption: cover.caption }),
+        })}
         lead={
           <SkillTile
             {...marketIcons(row, art)}
@@ -391,14 +396,15 @@ export function PluginDetailSections({
       {shots.length > 0 && (
         <ProductSection title={S.plugins.detailScreenshots}>
           <ProductGallery
+            layout="grid"
             shots={shots}
             label={S.plugins.detailScreenshots}
-            onOpen={(index) => setShotOpen(index)}
+            onOpen={(index) => setOpen(shots[index] ?? null)}
           />
         </ProductSection>
       )}
-      {open !== undefined && (
-        <Lightbox open src={open.src} alt={open.alt} onClose={() => setShotOpen(null)} />
+      {open !== null && (
+        <Lightbox open src={open.src} alt={open.alt} onClose={() => setOpen(null)} />
       )}
 
       <div className="mt-8">

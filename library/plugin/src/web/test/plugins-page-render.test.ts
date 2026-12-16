@@ -22,7 +22,7 @@
  *   knows still says it ships with the build instead.
  * - A plugin whose package gives a display name shows it on the card and as the dialog's title
  *   (in the UI language). The package appears once in the facts, with or without a display
- *   name. Only a designated screenshot gets a separate preview. A module-only plugin uses
+ *   name. A designated screenshot has one preview, with its caption. A module-only plugin uses
  *   its registry titles on its card, in the dialog and when searching, with the same language fallback.
  * - The dialog lists the package's author and license — a server module's from its index entry —
  *   and links only to what a browser can safely open, in a new tab: an https homepage and a
@@ -462,22 +462,32 @@ const sections = (row: PluginRow, readme: ReadmeState) =>
   );
 
 describe("the detail dialog", () => {
-  it("shows a separate preview only for an explicitly selected screenshot", () => {
+  it("promotes the selected screenshot with its caption and leaves other shots in the gallery", () => {
     const shot = {
       url: "https://example.org/report.png",
       thumbUrl: "https://example.org/thumb.png",
+      caption: "Report view",
     };
-    const header = (art: { coverShot?: typeof shot }) =>
+    const other = { url: "https://example.org/table.png" };
+    const render = (selected: boolean) =>
       inLocale(PluginDetailSections, {
         row: libraryRow,
         head: HEAD,
         readme: { kind: "none" },
         files: null,
         locale: "en",
-        art,
-      }).split("</header>")[0]!;
-    expect(header({})).not.toContain('data-part="cover"');
-    expect(header({ coverShot: shot })).toContain(`src="${shot.url}"`);
+        art: { screenshots: [other, shot], ...(selected ? { coverShot: shot } : {}) },
+      });
+    const regular = render(false);
+    expect(regular.split("</header>")[0]).not.toContain('data-part="cover"');
+    expect(regular).toContain(`src="${shot.thumbUrl}"`);
+    const promoted = render(true);
+    const [header, body] = promoted.split("</header>");
+    expect(header).toContain(`src="${shot.url}"`);
+    expect(text(header!)).toContain(shot.caption);
+    expect(body).not.toContain(shot.thumbUrl);
+    expect(body).not.toContain(shot.caption);
+    expect(body).toContain(`src="${other.url}"`);
   });
 
   it("shows a plugin of Skills its description and its files, with no README to speak of", () => {

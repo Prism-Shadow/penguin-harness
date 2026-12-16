@@ -4,7 +4,7 @@
  *
  * - `ProductHero`: the name, the one line, the tags, the actions and a line of facts beside the
  *   cover. On a narrow column an app leads with its actions, a catalog with its cover.
- * - `ProductGallery`: the screenshots, one row that scrolls sideways and snaps; each opens large
+ * - `ProductGallery`: the screenshots in a scrolling row or a wrapping grid. Each opens large
  *   (the host decides how: a lightbox in the app, the picture itself on the site).
  * - `ProductSection`: a titled, ruled section — what it does, what it installs, how to start,
  *   the README.
@@ -25,6 +25,9 @@ export interface ProductHeroProps {
   layout?: "catalog" | "app";
   /** The cover (`Cover`), omitted when the icon already represents the app. */
   cover?: ReactNode;
+  /** A screenshot promoted from the gallery keeps its caption and opens at full size. */
+  coverCaption?: string;
+  onOpenCover?: () => void;
   /** The thing's own mark beside its name (an icon tile). */
   lead?: ReactNode;
   /** A small line over the name: where it comes from, or that it is selected. */
@@ -48,6 +51,8 @@ export interface ProductHeroProps {
 export function ProductHero({
   layout = "catalog",
   cover,
+  coverCaption,
+  onOpenCover,
   lead,
   eyebrow,
   title,
@@ -95,7 +100,24 @@ export function ProductHero({
           {!app && controls}
           {facts !== undefined && <div className="showcase-product-facts">{facts}</div>}
         </div>
-        {cover != null && <div className="showcase-product-media">{cover}</div>}
+        {cover != null && (
+          <div className="showcase-product-media">
+            {onOpenCover ? (
+              <button
+                type="button"
+                className="showcase-product-preview"
+                aria-label={coverCaption || title}
+                aria-haspopup="dialog"
+                onClick={onOpenCover}
+              >
+                {cover}
+              </button>
+            ) : (
+              cover
+            )}
+            {coverCaption && <p className="showcase-gallery-caption">{coverCaption}</p>}
+          </div>
+        )}
       </div>
     </header>
   );
@@ -112,10 +134,13 @@ export interface ProductShot {
 }
 
 export function ProductGallery({
+  layout = "strip",
   shots,
   label,
   onOpen,
 }: {
+  /** A grid keeps captions fully visible on narrow screens. */
+  layout?: "strip" | "grid";
   shots: readonly ProductShot[];
   /** The row's accessible name ("Screenshots"). */
   label: string;
@@ -124,7 +149,12 @@ export function ProductGallery({
 }) {
   if (shots.length === 0) return null;
   return (
-    <ul className="showcase showcase-gallery" data-part="gallery" aria-label={label}>
+    <ul
+      className="showcase showcase-gallery"
+      data-part="gallery"
+      data-layout={layout}
+      aria-label={label}
+    >
       {shots.map((shot, i) => {
         const picture = (
           <img
