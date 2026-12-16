@@ -68,7 +68,13 @@ export class ScopeNodesRepo implements ScopeNodes {
 
   walk(segments: readonly string[]): ScopeInode | null {
     assertValidPath(segments);
-    let cur = this.root().id;
+    return this.#walkFrom(this.root(), segments);
+  }
+
+  #walkFrom(root: ScopeInode | null, segments: readonly string[]): ScopeInode | null {
+    if (!root || root.deletedAt !== null) return null;
+    if (!segments.length) return root;
+    let cur = root.id;
     for (const name of segments) {
       const next = this.lookupEdge(cur, name);
       if (next === undefined) return null;
@@ -154,13 +160,19 @@ export class ScopeNodesRepo implements ScopeNodes {
     assertValidName(name);
     const current = this.#directories.get(name);
     // An enclosing transaction may have rolled back a previous contribution.
-    if (current && this.lookupEdge(this.root().id, name) === current.writer.id) {
+    if (current?.writer.walk([])) {
       if (current.directory !== directory) throw new Error("Directory already registered");
       return current.writer;
     }
-    const { id } = withSavepoint(this.db, () => this.#link(this.root().id, name));
+    const { id, uid } = withSavepoint(this.db, () => this.#link(this.root().id, name));
     const writer: DirectoryWriter = {
       id,
+      walk: (segments) => {
+        assertValidPath(segments);
+        // A rollback can recycle the integer ID, but not the original UID.
+        const root = this.getInode(id);
+        return this.#walkFrom(root?.uid === uid ? root : null, segments);
+      },
       create: (child, parentId = id) => {
         assertValidName(child);
         return withSavepoint(this.db, () => {
@@ -183,7 +195,7 @@ export class ScopeNodesRepo implements ScopeNodes {
   #resolve(path: readonly string[]): DirectoryOps | null {
     if (!path.length) return null;
     const current = this.#directories.get(path[0]!);
-    if (!current || this.lookupEdge(this.root().id, path[0]!) !== current.writer.id) return null;
+    if (!current?.writer.walk([])) return null;
     let dir: DirectoryOps | null = current.directory;
     for (let i = 1; dir && i < path.length; i++) dir = dir.child(path[i]!);
     return dir;

@@ -7,7 +7,8 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import {
   Directory,
-  type DirectoryWriter,
+  type ScopeFs,
+  type ScopeInode,
   type ScopeNodes,
 } from "@prismshadow/penguin-library-scope";
 
@@ -19,6 +20,11 @@ export interface ProjectRow {
 
 export interface AccessibleProjectRow extends ProjectRow {
   role: ProjectRole;
+}
+
+interface ProjectsFs extends ScopeFs {
+  readonly id: number;
+  create(projectId: string): ScopeInode;
 }
 
 const PROJECTS = "projects";
@@ -37,7 +43,7 @@ export class ProjectsRepo implements Projects {
   @Use() private readonly db!: Db;
   @Use() private readonly scopeNodes!: ScopeNodes;
 
-  #directory(): DirectoryWriter {
+  #fs(): ProjectsFs {
     return this.scopeNodes.register(PROJECTS, projectsDirectory);
   }
 
@@ -48,13 +54,13 @@ export class ProjectsRepo implements Projects {
    * Removal owner: L1 and Scope.
    */
   setup(): void {
-    const directory = this.#directory();
+    const directory = this.#fs();
     const projectsId = directory.id;
     // A detached /projects ends legacy backfill, even if the directory was later recreated.
     if (this.scopeNodes.tombstonedIds(this.scopeNodes.root().id, PROJECTS).length) return;
     for (const row of this.listAll()) {
       if (
-        this.scopeNodes.walk([PROJECTS, row.projectId]) === null &&
+        directory.walk([row.projectId]) === null &&
         this.scopeNodes.tombstonedIds(projectsId, row.projectId).length === 0
       ) {
         directory.create(row.projectId);
@@ -67,7 +73,7 @@ export class ProjectsRepo implements Projects {
       this.db
         .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
         .run(row.projectId, row.ownerUserId, row.createdAt);
-      this.#directory().create(row.projectId);
+      this.#fs().create(row.projectId);
     });
   }
 
@@ -116,7 +122,7 @@ export class ProjectsRepo implements Projects {
       this.db.prepare("DELETE FROM projects WHERE project_id = ?").run(projectId);
       // One-way retirement: Project deletion soft-unlinks its Scope binding;
       // Scope unlink never deletes physical project directories or projects rows.
-      this.scopeNodes.unlink(this.#directory().id, projectId);
+      this.scopeNodes.unlink(this.#fs().id, projectId);
     });
   }
 }

@@ -19,6 +19,14 @@ the only writer; lookup returns an inode, not the writer. Root entries cannot be
 unlinked. Child operations use the live parent's implementation. Nested directories
 must be provided explicitly by `child`. Only the namespace is stored in SQLite.
 
+Both the namespace and a registered directory satisfy the read-only `ScopeFs`
+contract. On the same SQLite tree, `walk([])` returns the view root and other
+paths start there. Modules keep their write operations on the original handle.
+
+The SQL-backed `ScopeFs` uses SQLite today. A Project row and its binding are
+written in the same savepoint; reads never reconcile them. Other SQL backends
+such as PostgreSQL, a flat `WorkbenchesFs`, and mount lifecycle are deferred.
+
 Unlinking a scope does not delete domain data. Each domain owns its deletion policy.
 
 ## Invariants

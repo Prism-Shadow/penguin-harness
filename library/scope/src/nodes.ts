@@ -31,8 +31,13 @@ export class Directory implements DirectoryOps {
   }
 }
 
+/** Read relative to this view; [] names its root. */
+export interface ScopeFs {
+  walk(relativeSegments: readonly string[]): ScopeInode | null;
+}
+
 /** Retained by the contributing module, never returned by path lookup. */
-export interface DirectoryWriter {
+export interface DirectoryWriter extends ScopeFs {
   readonly id: number;
   create(name: string, parentId?: number): ScopeInode;
 }
