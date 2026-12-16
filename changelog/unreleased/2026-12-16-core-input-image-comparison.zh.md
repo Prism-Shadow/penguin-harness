@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** process
 - **Scope:** `core`
+- **PR:** [#2276](https://github.com/Prism-Shadow/penguin-harness/pull/2276)
 - **Issue:** [#2145](https://github.com/Prism-Shadow/penguin-harness/issues/2145)
 
 [English](2026-12-16-core-input-image-comparison.md)
