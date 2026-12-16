@@ -260,7 +260,7 @@ Both questions were among the 88 that the router assigned to Flash. Compared wit
 
 ## 5. What we learned
 
-This experiment showed how PenguinHarness can use AutoResearch to fine-tune a model autonomously. Once the data and training environment were ready, we described the task and evaluation criteria in plain language. The agent ran the experiments and adapted its approach based on the results.
+This experiment showed what PenguinHarness can do with AutoResearch for model fine-tuning. We described the task and evaluation criteria in plain language. The agent then prepared the data, designed and ran the fine-tuning experiment, evaluated the model on the test set and analyzed the results on its own.
 
 In the autonomous experiment in section 4.1, we sent the agent a single message. It fine-tuned Qwen3.5-0.8B with LoRA, then used validation results to adjust the learning rate and later the training target. It compared all three runs, selected a model, tested it and deployed it. **About 26 minutes elapsed between our request and the final report, with no further input from us.**
 
