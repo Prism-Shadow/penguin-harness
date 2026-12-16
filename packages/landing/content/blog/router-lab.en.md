@@ -6,42 +6,62 @@ author: "Zhihao Liu (Prism Shadow AI)"
 excerpt: "We asked an agent to fine-tune Qwen3.5-0.8B with LoRA to choose between hy4 and hy4-flash. Follow the data from six question banks through training, two rounds of agent-led experiments and a test on unseen questions."
 ---
 
-This article uses [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) to show how to fine-tune a model with PenguinHarness. In the autonomous experiment, DeepSeek V4.1 Flash powered the agent that analyzed training results, adjusted parameters and selected the final model.
+This article shows how to use PenguinHarness 0.2.22 to run a fine-tuning experiment. We described the task in natural language. The agent prepared the data, designed and ran the fine-tuning experiments, evaluated the model on a held-out test set and analyzed the results.
 
-We wanted to fine-tune Qwen3.5-0.8B into a router that could choose an answering model from the question alone. It would send simpler questions to hy4-flash (Flash) for an inexpensive direct answer and harder ones to hy4 for more reasoning. Our goal was to lower the cost of answering questions while staying close to the accuracy of using hy4 throughout.
+We wanted to fine-tune Qwen3.5-0.8B to choose an answering model based on the difficulty of each question. For simple questions, the router could use hy4-flash with thinking disabled (No-Think, called Flash below) for an inexpensive direct answer. For harder questions, it could call the more capable hy4. Our goal was to lower inference costs while keeping accuracy close to that of using hy4 for every question.
 
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Task for the agent (reconstructed from the experiment goals)">Use LoRA to fine-tune Qwen3.5-0.8B to route questions by difficulty between hy4-flash with thinking off and hy4 in its default thinking mode. Choose suitable public datasets on Hugging Face, label and split the data, then design a training plan. Use validation results to tune the parameters, aiming to cut answer costs while maintaining accuracy. Finally, compare accuracy and cost with and without routing on a held-out test set and report your findings.</figure>
+DeepSeek-V4.1-Flash-1017 powered the agent. We gave it the following task.
 
-We’ll cover how Router Lab built the dataset, then use a published configuration to explain training and evaluation. Finally, we’ll look at two rounds the agent ran on the existing dataset to see how it decided what to change and which model to keep.
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Task brief (reconstructed)">
+Use LoRA to fine-tune Qwen3.5-0.8B as a router that reads each question and decides whether hy4-flash (No-Think) or hy4 should answer it. Aim to reduce total inference costs while keeping accuracy as close as possible to using hy4 for every question.
+Find suitable open datasets on Hugging Face, prepare the data, design the fine-tuning procedure and fine-tune the model.
+Once fine-tuning is complete, compare the results on the test set and provide a detailed experiment report.
+</figure>
 
 ## 1. Building the dataset
 
-### 1.1 Selecting questions from six sources
+### 1.1 Dataset selection
 
-To compare thousands of answers, the agent needs a reliable way to grade them. Router Lab drew 1,500 questions with reference answers from six [public datasets](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources) on Hugging Face, covering math, science and the humanities. The grader checks an option, a number or a short answer.
+The agent used 1,500 questions from six [public datasets](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources) on Hugging Face, drawing on SuperGPQA, WebInstruct, Big-Math, MMLU-Pro, MATH-500 and AIME 2025.
 
-<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Select a source to compare the models’ first attempts. The counts cover all 1,500 questions before the split.</figcaption></figure>
+The questions cover mathematics, natural sciences, social sciences and the humanities. Each has a reference answer, so the agent can grade the models’ responses automatically.
 
-On AIME 2025, Flash answered 6 of 30 questions correctly and hy4 got 24 right. On MMLU-Pro, the gap was only about 9 percentage points. To decide whether to switch models for a particular question, we needed individual answers.
+<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Question counts and shares by source. Select a segment or dataset name to compare the models’ first-attempt accuracy on that source.</figcaption></figure>
 
-### 1.2 Measuring difficulty from repeated attempts
+### 1.2 Difficulty labels
 
-The reference answer tells us how to grade a response. To estimate how often Flash would miss the question, we gave it three independent attempts. **The fraction it got wrong became the difficulty label.** We also recorded one answer from hy4 for comparison, giving us 6,000 responses in all.
+The original datasets provide questions and reference answers. The router also needs a difficulty label for each question.
 
-One MATH-500 question defines a ★ b = 9a + 2b − ab + 5 and asks for 5 ★ 1. Flash got 47 on its first attempt, then 37 twice. Only 47 was correct, so the label was 2 ÷ 3 ≈ 0.67.
+The agent used the fraction of attempts that hy4-flash got wrong to measure difficulty. The dataset contains three independent attempts by hy4-flash and one by hy4 per question, for a total of 6,000 responses.
 
-| Flash mistakes | Difficulty label | Questions |
+The four possible error rates across the three hy4-flash attempts give the following distribution of labels for all 1,500 questions.
+
+| hy4-flash errors | Difficulty | Questions |
 | ---: | ---: | ---: |
 | 0 | 0.00 | 799 |
 | 1 | 0.33 | 113 |
 | 2 | 0.67 | 113 |
 | 3 | 1.00 | 475 |
 
-### 1.3 Training, validation and test splits
+Consider this question from MATH-500.
 
-We grouped the questions by source, the number of correct Flash attempts and whether hy4 got the question right. Drawing about 20% from each group gave us 300 test questions, including cases where both models failed.
+> Define a ★ b = 9a + 2b − ab + 5. Find the value of 5 ★ 1.
 
-Of the remaining 1,200 questions, 200 had four wrong answers. Switching models could earn no extra credit on these records, so we set those questions aside. We grouped the 1,000 remaining questions by source and correct Flash attempt count, drew 200 for validation and used 800 for training. The test set still contained 50 questions with four wrong answers.
+The three answers from hy4-flash were 47, 37 and 37. Only the first was correct, so the question received a difficulty label of 2 ÷ 3 ≈ 0.67.
+
+### 1.3 Dataset splits
+
+The experiment used three separate sets of questions.
+
+| Split | Questions | Purpose |
+| :--- | ---: | :--- |
+| Training | 800 | Fine-tune the router |
+| Validation | 200 | Select the checkpoint and routing threshold |
+| Test | 300 | Measure accuracy and inference cost |
+
+The test set was a stratified sample of all 1,500 questions. We grouped them by source, the number of correct hy4-flash attempts and whether hy4 answered correctly. Drawing about 20% from each group gave us 300 test questions.
+
+Of the remaining 1,200 questions, 200 had four incorrect answers. The records showed no benefit from switching models on these questions, so they were excluded from training and validation. The remaining 1,000 questions were split 80% for training and 20% for validation.
 
 ## 2. Fine-tuning and evaluation
 

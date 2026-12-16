@@ -52,6 +52,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
       [...section.matchAll(/data-figure="([^"]+)"/g)].map((match) => match[1]);
     expect(intro).toContain("AutoResearch");
     expect(figures(data!)).toEqual(["dataset"]);
+    for (const count of ["1,500", "6,000", "800", "200", "300"]) expect(data).toContain(count);
     expect(figures(training!)).toEqual(["routing-flow"]);
     expect(intro! + data + training).not.toContain("17.4%");
     expect(figures(results!)).toEqual(["test-cost", "source-savings", "run-tradeoffs"]);
@@ -65,7 +66,18 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const chart = html.match(/<figure[^>]*data-figure="dataset"[^>]*>.*?<\/figure>/s)?.[0];
     expect(chart?.match(/aria-pressed=/g)).toHaveLength(6);
     expect(chart).toContain("1,500");
-    expect(chart).toContain("AIME 2025");
+    for (const source of [
+      "SuperGPQA",
+      "WebInstruct",
+      "Big-Math",
+      "MMLU-Pro",
+      "MATH-500",
+      "AIME 2025",
+    ]) {
+      expect(chart).toContain(source);
+    }
+    expect(chart).toContain("905/1500");
+    expect(chart).toContain("1092/1500");
     const widget = html.match(
       /<figure[^>]*data-figure="validation-sweep"[^>]*>.*?<\/figure>/s,
     )?.[0];
@@ -105,6 +117,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const prompts =
       html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
     expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.split("\n\n")).toHaveLength(3);
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
       expect(prompts[0]).toContain(detail);
     }

@@ -6,42 +6,62 @@ author: "Zhihao Liu (Prism Shadow AI)"
 excerpt: "让 Agent 用 LoRA 微调 Qwen3.5-0.8B，按题选择 hy4 或 hy4-flash。从六个公开题库到两轮自主调整，看看 Agent 如何选择训练方案，以及换一批题后能省多少钱。"
 ---
 
-本文以 [Router Lab](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) 实验为例，介绍如何使用 PenguinHarness 完成模型微调任务。在自主微调实验中，我们用 DeepSeek V4.1 Flash 驱动 Agent，由它分析训练结果、调整参数并选择最终模型。
+本文介绍如何使用 PenguinHarness 0.2.22 开展一次模型微调实验。实验中，我们通过自然语言描述需求，由 Agent 完成数据处理、设计并执行微调方案，在测试集上测试微调效果并分析实验结果。
 
-这次要微调的模型是 Qwen3.5-0.8B。它作为路由器，只需根据题面选择答题模型。简单题交给费用较低的 hy4-flash（下文简称 Flash）直接作答，复杂题交给 hy4 先推理再作答。我们希望分流后的准确率接近全用 hy4 的水平，同时降低答题费用。
+本次实验的需求是微调 Qwen3.5-0.8B，使其能够根据输入问题的难度自动选择答题模型。对于简单问题，使用费用较低的 hy4-flash（No-Think，下文简称 Flash）直接作答。对于复杂问题，则交给能力更强的 hy4 作答。我们希望通过模型路由，在尽可能保持回答准确率的同时降低推理费用。
 
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="给 Agent 的任务（根据实验需求整理）">请用 LoRA 微调 Qwen3.5-0.8B，让它根据题目难度在 hy4-flash（关闭思考）和 hy4（默认思考模式）之间分流。请从 Hugging Face 上选择合适的公开数据集，完成数据标注和划分，自行设计训练方案。根据验证结果调整参数，在准确率接近全用 hy4 的前提下，尽量降低答题费用。最后用独立测试集比较分流前后的准确率和费用，给出评估报告。</figure>
+本次实验使用 DeepSeek-V4.1-Flash-1017 作为 Agent 的基座模型。我们向 Agent 提出的需求如下。
 
-下文先介绍 Router Lab 如何构建数据集，再以一组公开配置说明微调和评估过程。最后，结合 Agent 在已有数据集上自主完成的两轮实验，分析它如何决定下一轮改什么、最终保留哪一版模型。
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="给 Agent 的任务（整理版）">
+请帮我使用 LoRA 将 Qwen3.5-0.8B 微调成一个模型路由器，使其能够根据输入问题的内容，判断该问题应由 hy4-flash（No-Think）还是 hy4 作答。目标是在准确率尽可能接近全部使用 hy4 的情况下，降低整体推理费用。
+请从 Hugging Face 上寻找合适的开源数据集，自行完成数据处理、微调方案设计和模型微调。
+微调完成后，请在测试集上对比分析结果，并给出详细的实验报告。
+</figure>
 
 ## 1. 数据集构建
 
-### 1.1 从六个题库选题
+### 1.1 数据集选择
 
-要让 Agent 自行比较多轮实验，每道题都得能自动判分。Router Lab 从 Hugging Face 上的六个[公开数据集](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources)中选出 1,500 道有标准答案的题，涵盖数学、科学和人文等学科。判分程序可以直接核对选项、数值或简短答案。
+Agent 使用了来自 Hugging Face 的六个[公开数据集](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources)，包括 SuperGPQA、WebInstruct、Big-Math、MMLU-Pro、MATH-500 和 AIME 2025，共计 1,500 道题。
 
-<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>图 1　选择题库，查看两个模型在该题库中首次作答的准确率。这里统计的是划分训练集之前的全部 1,500 道题。</figcaption></figure>
+这些数据集涵盖数学、自然科学、社会科学和人文等多个领域。所选题目均有标准答案，Agent 可以通过程序自动判断模型的回答是否正确。
 
-选择 AIME 2025，能看到 Flash 答对了 30 道题中的 6 道，hy4 答对了 24 道。换到 MMLU-Pro，两者的准确率只差约 9 个百分点。要判断单道题是否值得换模型，还需要逐题记录作答情况。
+<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>图 1　数据集来源及题目数量分布。选择扇区或数据集名称，查看两个模型在该题库的首次作答准确率。</figcaption></figure>
 
-### 1.2 用作答记录标注难度
+### 1.2 数据标注
 
-题库给出了正确答案，却没有告诉我们 Flash 做这道题有多大把握。我们让 Flash 独立答三次，取**三次作答的错误比例作为难度标签**。hy4 也答一次，留作分流时的对照。这样一共得到 6,000 条作答记录。
+原始数据集提供了题目和标准答案，缺少路由模型所需的难度标签。
 
-例如，MATH-500 有一道题，定义 a ★ b = 9a + 2b − ab + 5，求 5 ★ 1。Flash 第一次答 47，答对了。后两次都答 37。这道题的难度标签就是 2 ÷ 3 ≈ 0.67。
+Agent 使用 hy4-flash 在每道题上的实际出错频率来衡量题目难度。每道题包含 hy4-flash 的 3 次独立作答记录和 hy4 的 1 次作答记录，共计 6,000 条。
 
-| Flash 答错次数 | 难度标签 | 题数 |
+根据 hy4-flash 三次作答的错误率，全部 1,500 道题的难度标签分为以下四档。
+
+| hy4-flash 答错次数 | 难度标签 | 题目数量 |
 | ---: | ---: | ---: |
 | 0 | 0.00 | 799 |
 | 1 | 0.33 | 113 |
 | 2 | 0.67 | 113 |
 | 3 | 1.00 | 475 |
 
-### 1.3 划分训练集、验证集和测试集
+以 MATH-500 中的一道数学题为例。
 
-先按题目来源、Flash 答对的次数和 hy4 是否答对分组，从每组抽取约 20%，共 300 道作为测试集。这样，两边都答错的题在最终评估中也有代表。
+> 定义运算 a ★ b = 9a + 2b − ab + 5，求 5 ★ 1 的值。
 
-余下 1,200 道题中，有 200 道四次作答全错。现有记录看不出换模型能改善这些题的得分，我们将它们排除。剩下 1,000 道题再按来源和 Flash 答对的次数分组，抽出 200 道用于验证，其余 800 道用于训练。测试集保留了 50 道四次全错的题。
+hy4-flash 三次作答的结果分别为 47、37、37，其中仅第一次回答正确，因此该题的难度标签为 2 ÷ 3 ≈ 0.67。
+
+### 1.3 数据集划分
+
+数据集划分情况如下。
+
+| 数据集 | 题目数量 | 用途 |
+| :--- | ---: | :--- |
+| 训练集 | 800 | 微调路由模型 |
+| 验证集 | 200 | 选择模型检查点和分流阈值 |
+| 测试集 | 300 | 评估路由模型的准确率和推理费用 |
+
+测试集从全部 1,500 道题中分层抽取。按题目来源、hy4-flash 答对的次数和 hy4 是否答对分组，每组抽取约 20%，共 300 道题。
+
+余下 1,200 道题中，有 200 道题两个模型的四次作答全错。这些记录无法体现切换模型带来的收益，因此不参与训练和验证。剩下 1,000 道题按 8∶2 划分为训练集和验证集。
 
 ## 2. 模型微调与评估
 
