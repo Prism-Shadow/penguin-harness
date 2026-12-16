@@ -4,6 +4,7 @@
 - **Type:** feature
 - **Scope:** `library/workspace`, `library/session`, `library/organization`, `server`, `web`, `ui`
 - **Issue:** [#1499](https://github.com/Prism-Shadow/penguin-harness/issues/1499)
+- **PR:** [#2275](https://github.com/Prism-Shadow/penguin-harness/pull/2275)
 
 [中文版](2026-12-16-chat-file-changes.zh.md)
 
