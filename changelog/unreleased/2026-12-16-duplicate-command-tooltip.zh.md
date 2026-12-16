@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `ui`
+- **PR:** [#2277](https://github.com/Prism-Shadow/penguin-harness/pull/2277)
 - **Issue:** [#2145](https://github.com/Prism-Shadow/penguin-harness/issues/2145)
 
 [English](2026-12-16-duplicate-command-tooltip.md)
