@@ -28,7 +28,7 @@ export async function readSessionUsage(
   }
   // compat(1.0): a machine on a server from before the per-Session read answers it 404; its
   // row is then taken out of the Agent's per-Session list, as before. See
-  // changelog/unreleased/2026-12-14-backward-compatibility.md.
+  // changelog/0.2.23/2026-12-14-backward-compatibility.md.
   const res = await api.getUsage(
     projectId,
     { groupBy: "session", agentId: session.agentId },

@@ -29,7 +29,7 @@
  * `createAgent` (agent.ts) and the server's data-root migration (layout/migrate-data-root.ts),
  * the merged-scope filters in library/agent (memory-service.ts listScopes, agent-service.ts
  * memoryCount) and test/worktree-memory-merge.test.ts; see
- * changelog/unreleased/2026-12-15-backward-compatibility.md.
+ * changelog/0.2.23/2026-12-15-backward-compatibility.md.
  */
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
