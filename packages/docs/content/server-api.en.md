@@ -232,6 +232,24 @@ The sandbox's entry also carries `backend`: `installed` says whether a sandbox b
 
 On PUT, fields the request omits keep their value, `null` or `""` clears one, and a secret sent back as its mask keeps the stored value. A refused field returns `400` `plugin_config_invalid` naming it; a name no group answers to returns `404` `plugin_config_unknown`. The declaring module picks the change up itself, through its watch or at its next read, with no restart.
 
+## Backup & move (admin only)
+
+[Settings › Backup & move](/settings) and [`penguin backup`](/cli#penguin-backup). The preinstalled `backup` plugin's server module contributes them, so a server where no Project runs that module answers them `404`. Every route takes an admin, and a person's sign-in: the local API token is refused with `403` `human_required`, the downloads included.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/admin/backup/:part` | One part's backup, streamed as a `.tar.gz` download: `projects`, `plugins`, `agent-state`, `traces`, or `all` for the four in one file |
+| POST | `/api/admin/backup/restore/plan` | What each item a backup holds would do here: `{projects?, plugins?, agents?, traces?}` → the same keys, each item with its `action` (`add`, `replace` or `skip`) and, when skipped, its `reason` |
+| POST | `/api/admin/backup/restore/projects` | Writes one Project's config: `{project, config}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/agent-state` | Adds one Agent from its package, or replaces its State: `{agent, dataBase64, replace}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/traces` | Lands one Agent's conversations, archived: `{projectId, agentId, sessions}` → `{imported, skipped}` |
+
+- A backup file is a gzipped tar: `backup.json` first (the format, the parts, the version and system that made it), the parts in restore order, and `summary.json` last, whose absence marks a file cut short. It holds no secret: a Project's config has every API key taken out and its `[plugins]` table left out, an Agent's package leaves its vault values out, and nothing of accounts, sign-ins, messaging bots, Workspace folders or usage is included. An Agent whose package exceeds the Agent package's caps, or cannot be read, is left out and named in the summary.
+- A restore is replayed by the client: it reads the file, asks for the plan, then sends one item per request in the file's order — a missing Project is created first through `POST /api/projects`, and a plugin is installed through `POST /api/projects/:projectId/plugins/installed` into the Project that used it. The server keeps no upload and no restore state.
+- `restore/projects` reads the config as the host reads the file and refuses one it cannot read with `400` `invalid_config`, writing nothing. Replacing keeps the API keys entered here for the providers and models the backup also has, and this server's own `[plugins]` table; a default Workspace folder that is not on this computer is dropped. `todo` names the key places still without a key and the dropped Workspace.
+- `restore/agent-state` adds an Agent whose id is free and skips one that is here (`present`) unless `replace`; replacing keeps the Agent's conversations, vault and Workspace and saves a snapshot of its State first, and the system Agent is never replaced. The Agent's scheduled tasks arrive switched off. `todo` names its vault keys and the tasks switched off.
+- `restore/traces` imports Sessions this install does not have, archived, and skips those it has; their Agent must be here (`404` `agent_not_found`).
+
 ## Machines (admin only)
 
 Installs this server's build on other hosts over ssh and manages the connections to them.
