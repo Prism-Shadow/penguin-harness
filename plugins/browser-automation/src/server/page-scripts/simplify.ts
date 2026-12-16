@@ -21,7 +21,16 @@
  *   the cutlist (the main list folded to three items plus a `[FAKE ELEMENT]` hint naming the
  *   selector of the rest) and smart_truncate — onto the tree optHTML built, inside the page, so
  *   the server needs no HTML parser. Lengths are the serialized HTML's, as `len(str(tag))` was.
+ * - The scan itself (`__penguinScan`) adds what GenericAgent's has not: element refs (refs.ts), the
+ *   viewport or a subtree as its scope, and closed menus and dialogs kept as `hidden`
+ *   (scan-scope.ts). optHTML takes them through hooks on itself — `scope`, `openable`, `prepare`,
+ *   `refOf` — and leaves each copy's page element and box on `sourceOf` and `rectOf`; without
+ *   the hooks (the change monitor's snapshot) it copies the page as before.
  */
+import { MARK_REFS, REF_LIBRARY } from "./refs.js";
+import { SCAN_SCOPE_LIBRARY } from "./scan-scope.js";
+import { targetLibrary } from "./target.js";
+import type { PageTarget } from "./target.js";
 
 /** GenericAgent's optHTML: the visible, main-content DOM as HTML, or as text with `text_only`. */
 const OPT_HTML = String.raw`function optHTML(text_only=false) {
@@ -34,6 +43,9 @@ function createEnhancedDOMCopy() {
   const inert = document.implementation.createHTMLDocument('');
   // Each kept page element's copy, for the cutlist to find a list in the copy (added: see the header).
   const cloneOf = optHTML.cloneOf = new WeakMap();
+  // And back: each copy's page element and its box, for the refs and the viewport cut (added).
+  const sourceOf = optHTML.sourceOf = new WeakMap();
+  const rectOf = optHTML.rectOf = new WeakMap();
   function cloneNode(sourceNode, keep=false) {
     if (sourceNode.nodeType === 8 ||
         (sourceNode.nodeType === 1 && (
@@ -43,6 +55,11 @@ function createEnhancedDOMCopy() {
       return null;
     }
     if (sourceNode.nodeType === 3) return inert.importNode(sourceNode, false);
+    // A closed menu or dialog the scan keeps as one line (added: see scan-scope.ts).
+    if (!keep && optHTML.openable) {
+      const copy = optHTML.openable(sourceNode, inert);
+      if (copy) { cloneOf.set(sourceNode, copy); sourceOf.set(copy, sourceNode); return copy; }
+    }
     const clone = inert.importNode(sourceNode, false);
     if ((sourceNode.tagName === 'INPUT' || sourceNode.tagName === 'TEXTAREA') && sourceNode.value) clone.setAttribute('value', sourceNode.value);
     if (sourceNode.tagName === 'INPUT' && (sourceNode.type === 'radio' || sourceNode.type === 'checkbox') && sourceNode.checked) clone.setAttribute('checked', '');
@@ -140,13 +157,16 @@ function createEnhancedDOMCopy() {
     if (info.isVisible || hasValidChildren || keep) {
       childNodes.forEach(child => clone.appendChild(child));
       cloneOf.set(sourceNode, clone);
+      sourceOf.set(clone, sourceNode);
+      rectOf.set(clone, rect);
       return clone;
     }
     return null;
   }
 
   return {
-    domCopy: cloneNode(document.body),
+    // The scan may start below body (added: see scan-scope.ts).
+    domCopy: cloneNode(optHTML.scope || document.body, optHTML.scopeKeep === true),
     getNodeInfo: node => nodeInfo.get(node),
     isVisible: node => {
       const info = nodeInfo.get(node);
@@ -156,6 +176,7 @@ function createEnhancedDOMCopy() {
 }
 const { domCopy, getNodeInfo, isVisible } = createEnhancedDOMCopy();
 if (!domCopy) return ''; // nothing visible on the page (the original throws here)
+if (optHTML.prepare) optHTML.prepare(domCopy, text_only); // the scan's viewport cut and refs (added)
 if (text_only) {
   const blocks = new Set(['DIV','P','H1','H2','H3','H4','H5','H6','LI','TR','SECTION','ARTICLE','HEADER','FOOTER','NAV','BLOCKQUOTE','PRE','HR','BR','DT','DD','FIGCAPTION','DETAILS','SUMMARY']);
   domCopy.querySelectorAll('*').forEach(el => {
@@ -163,7 +184,8 @@ if (text_only) {
   });
   domCopy.querySelectorAll('input:not([type=hidden]),textarea,select').forEach(el=>{
     const p=[el.tagName,el.id&&'#'+el.id,el.getAttribute('name')&&'name='+el.getAttribute('name'),el.tagName==='INPUT'&&'type='+(el.getAttribute('type')||'text'),el.getAttribute('placeholder')&&'"'+el.getAttribute('placeholder')+'"',el.getAttribute('data-autofilled')&&'autofilled',el.disabled&&'disabled',el.tagName==='SELECT'&&el.getAttribute('data-selected')&&'="'+el.getAttribute('data-selected')+'"'].filter(Boolean).join(' ');
-    el.insertAdjacentText('beforebegin','\n['+p+']\n');
+    const ref = optHTML.refOf && optHTML.refOf.get(el); // its element ref, when the scan gave it one (added)
+    el.insertAdjacentText('beforebegin','\n'+(ref?'[@'+ref+'] ':'')+'['+p+']\n');
   });
   domCopy.querySelectorAll('button[disabled]').forEach(el=>el.insertAdjacentText('beforebegin','[DISABLED] '));
   return domCopy.textContent;
@@ -340,6 +362,7 @@ root.querySelectorAll('iframe').forEach(f => {
     const d = root.ownerDocument.createElement('div');
     for (const a of f.attributes) d.setAttribute(a.name, a.value);
     d.setAttribute('data-tag', 'iframe');
+    if (optHTML.sourceOf.has(f)) optHTML.sourceOf.set(d, optHTML.sourceOf.get(f)); // (added)
     while (f.firstChild) d.appendChild(f.firstChild);
     f.parentNode.replaceChild(d, f);
   }
@@ -627,7 +650,7 @@ const FIND_MAIN_LIST = String.raw`function findMainList(startElement = null) {
 const POST_PROCESS = String.raw`const __PENGUIN_HINT = '[FAKE ELEMENT]';
 const __PENGUIN_KEEP_ATTRS = new Set(['id', 'class', 'name', 'src', 'href', 'alt', 'value', 'type', 'placeholder',
   'disabled', 'checked', 'selected', 'readonly', 'required', 'multiple',
-  'role', 'aria-label', 'aria-expanded', 'aria-hidden', 'contenteditable',
+  'role', 'aria-label', 'aria-expanded', 'aria-hidden', 'aria-haspopup', 'hidden', 'contenteditable',
   'title', 'for', 'action', 'method', 'target', 'colspan', 'rowspan']);
 
 function __penguinTags(root) {
@@ -676,6 +699,7 @@ function __penguinIframes(root) {
   let out = root;
   for (const div of __penguinTags(root).filter((el) => el.matches('div[data-tag="iframe"]'))) {
     const frame = div.ownerDocument.createElement('iframe');
+    if (optHTML.sourceOf && optHTML.sourceOf.has(div)) optHTML.sourceOf.set(frame, optHTML.sourceOf.get(div));
     for (const a of Array.from(div.attributes)) if (a.name !== 'data-tag') frame.setAttribute(a.name, a.value);
     while (div.firstChild) frame.appendChild(div.firstChild);
     if (div === out) out = frame;
@@ -767,6 +791,12 @@ function __penguinCutlist(root, lists, instruction) {
 // A list's [FAKE ELEMENT] hint is never cut.
 function __penguinSmartTruncate(root, budget) {
   const CUT_THRESHOLD = 8000;
+  // An element's ref written just before it goes with it (added: see refs.ts).
+  const drop = (el) => {
+    const prev = el.previousSibling;
+    if (prev && prev.nodeType === 3 && /^\[@\d+\]$/.test(prev.data)) prev.remove();
+    el.remove();
+  };
   const doc = root.ownerDocument;
   const cut = (ele, keep) => {
     let s = ele.outerHTML.length;
@@ -807,7 +837,7 @@ function __penguinSmartTruncate(root, budget) {
       let removed = 0;
       while (kids.length && removed < over) {
         const [c, l] = kids.pop();
-        c.remove();
+        drop(c);
         removed += l;
       }
       return;
@@ -818,31 +848,75 @@ function __penguinSmartTruncate(root, budget) {
     if (filteredTotal >= over) { tops = filtered; topTotal = filteredTotal; }
     const actions = tops.map((i) => [kids[i][0], kids[i][1] - Math.floor(over * kids[i][1] / topTotal)]);
     for (const [c, keep] of actions) {
-      if (keep <= 0) c.remove();
+      if (keep <= 0) drop(c);
       else if (keep > CUT_THRESHOLD) walk(c, keep);
       else cut(c, keep);
     }
   };
   walk(root, budget);
 }
+`;
 
-// web_scan: get_html(cutlist=True, maxchars) or its text form, which keeps the head and the
-// tail of an over-long text around an omission marker.
-function __penguinScan(opts) {
+/**
+ * web_scan, with element refs and a scope (refs.ts, scan-scope.ts): get_html(cutlist=True,
+ * maxchars) or its text form, which keeps the head and the tail of an over-long text around an
+ * omission marker.
+ *
+ * - `within` (a target): the copy is that element's subtree, whole; a target that does not
+ *   resolve answers its `{ error, message }`.
+ * - Otherwise the viewport, unless `full`: the copy is cut to the viewport and the interactive
+ *   elements cut away are counted (`offscreen`). The viewport's lists are folded only when the
+ *   copy is over the budget: what is on screen is what the reader is about to act on.
+ * - `full`: the whole page, as GenericAgent read it, its long lists always folded.
+ *
+ * Every interactive or landmark element left in the copy gets its ref; `lastRef` is the highest
+ * ref the page's registry has given, for the server's floor.
+ */
+const SCAN = String.raw`function __penguinScan(opts) {
   if (!document.body) return { content: '', truncated: false };
+  const registry = __penguinRefRegistry(opts.refFloor || 0);
+  let scope = null;
+  if (opts.within) {
+    const found = __penguinResolveTarget(opts.within);
+    if (found.error) return { error: found.error, message: found.message };
+    scope = found.el;
+  }
+  const view = scope || opts.full ? null : { above: 0, below: 0 };
+  const openable = __penguinOpenableState();
+  optHTML.scope = scope;
+  optHTML.scopeKeep = scope !== null && !__penguinRendered(scope);
+  optHTML.openable = (source, inert) => __penguinOpenableCopy(source, inert, openable);
+  optHTML.prepare = (copy, textOnly) => {
+    if (view) __penguinCropToViewport(copy, optHTML.sourceOf, optHTML.rectOf, view);
+    if (!textOnly) return;
+    for (const el of [copy, ...copy.querySelectorAll('*')]) {
+      if (openable.copies.has(el)) el.insertBefore(el.ownerDocument.createTextNode('[hidden] '), el.firstChild);
+    }
+    optHTML.refOf = __penguinMarkRefs(copy, optHTML.sourceOf, registry, true, openable.copies);
+  };
+  const answer = (content, truncated) => ({
+    content, truncated,
+    ...(view ? { offscreen: view } : {}),
+    lastRef: registry.next - 1,
+  });
   if (opts.textOnly) {
     let page = optHTML(true);
     page = page.replace(/ {2,}/g, ' ').replace(/^ +/gm, '').replace(/(\n\s*){3,}/g, '\n\n').trim();
     const max = opts.maxChars;
     const omit = '\n\n[omitted long content]\n\n';
-    if (page.length < max + omit.length * 2) return { content: page, truncated: false };
-    return { content: page.slice(0, Math.floor(max / 2)) + omit + page.slice(Math.floor(-max / 2)), truncated: true };
+    if (page.length < max + omit.length * 2) return answer(page, false);
+    return answer(page.slice(0, Math.floor(max / 2)) + omit + page.slice(Math.floor(-max / 2)), true);
   }
-  let lists = [];
-  try { lists = findMainList(document.body) || []; } catch (e) { lists = []; }
+  const mainLists = () => {
+    try { return findMainList(scope || document.body) || []; } catch (e) { return []; }
+  };
+  // findMainList reads the live page, before the copy is made, as GenericAgent's order has it.
+  let lists = view ? null : mainLists();
   const root = __penguinSimplified();
-  if (!root) return { content: '', truncated: false };
+  if (!root) return answer('', false);
+  if (lists === null && __penguinSerialize(root).length > opts.maxChars) lists = mainLists();
   if (Array.isArray(lists) && lists.length) __penguinCutlist(root, lists, opts.instruction || '');
+  __penguinMarkRefs(root, optHTML.sourceOf, registry, false, openable.copies);
   let content = __penguinSerialize(root);
   let truncated = false;
   if (content.length > opts.maxChars) {
@@ -853,7 +927,7 @@ function __penguinScan(opts) {
   // smart_truncate cannot shorten one element whose bulk is its own text; no page reaches the
   // reader at more than twice the budget.
   if (content.length > opts.maxChars * 2) content = content.slice(0, opts.maxChars) + ' [TRUNCATED]';
-  return { content, truncated };
+  return answer(content, truncated);
 }`;
 
 /** Everything above, for a script to define before it calls into it. */
@@ -865,14 +939,34 @@ export interface ScanScriptOptions {
   maxChars: number;
   /** List items that contain this text are the ones kept when a list is folded. */
   instruction?: string;
+  /** The whole page instead of the viewport. */
+  full?: boolean;
+  /** Only this element's subtree (a selector with its index, or a ref). */
+  within?: PageTarget;
+  /** The highest ref already given on this tab, which new refs continue above (refs.ts). */
+  refFloor?: number;
 }
 
-/** The scan: resolves `{ content, truncated }`. */
+/**
+ * The scan: resolves `{ content, truncated, offscreen?, lastRef }`, or the `{ error, message }`
+ * of a `within` target that does not resolve.
+ */
 export function scanScript(opts: ScanScriptOptions): string {
   const args = {
     textOnly: opts.textOnly,
     maxChars: opts.maxChars,
     instruction: opts.instruction ?? "",
+    full: opts.full === true,
+    within: opts.within ?? null,
+    refFloor: opts.refFloor ?? 0,
   };
-  return `${SIMPLIFY_LIBRARY}\nreturn __penguinScan(${JSON.stringify(args)});`;
+  return [
+    targetLibrary(),
+    REF_LIBRARY,
+    MARK_REFS,
+    SCAN_SCOPE_LIBRARY,
+    SIMPLIFY_LIBRARY,
+    SCAN,
+    `return __penguinScan(${JSON.stringify(args)});`,
+  ].join("\n");
 }

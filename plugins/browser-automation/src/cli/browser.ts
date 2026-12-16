@@ -6,11 +6,11 @@
  *
  *   penguin browser status | tabs
  *   penguin browser open <url> [--new-tab] | switch <tab-id> | close [<tab-id>]
- *   penguin browser scan [--text] [--max-chars <n>]
+ *   penguin browser scan [--text] [--full | --within <@ref|selector>] [--max-chars <n>]
  *   penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>]
- *   penguin browser click <selector> [--index <n>] | click --at <x>,<y>
- *   penguin browser type <text> [--selector <css>] [--submit]
- *   penguin browser wait <selector> [--index <n>] | wait --text <text> | wait --gone <selector>
+ *   penguin browser click <@ref|selector> [--index <n>] | click --at <x>,<y>
+ *   penguin browser type [<@ref>] <text> [--selector <css|@ref>] [--submit]
+ *   penguin browser wait <@ref|selector> [--index <n>] | wait --text <text> | wait --gone <@ref|selector>
  *     [--timeout <s>]
  *     (exec, click and type answer the page's dialogs: alerts accepted, the others dismissed
  *     unless --accept-dialogs)
@@ -94,6 +94,9 @@ import {
 } from "./browser-args.js";
 import fs from "node:fs";
 import path from "node:path";
+
+/** An element ref from the scan, as `type` takes it before the text. */
+const REF_ARG = /^@\d+$/;
 
 export function registerBrowserCommand(browser: Command, t: BrowserMessages): void {
   /** `--json` and `--server`, which every leaf takes, after its own options. */
@@ -197,25 +200,35 @@ export function registerBrowserCommand(browser: Command, t: BrowserMessages): vo
       .command("scan")
       .description(t.browser.scanDesc)
       .option("--text", t.browser.textOnly)
+      .option("--full", t.browser.full)
+      .option("--within <target>", t.browser.within)
       .option("--max-chars <n>", t.browser.maxChars),
   ).action(
-    action(t, async (opts: CommonOpts & { text?: boolean; maxChars?: string }) => {
-      const tab = tabRef(opts.tab, t);
-      const maxChars =
-        opts.maxChars !== undefined ? positiveInt("--max-chars", opts.maxChars, t) : undefined;
-      const client = await connect(opts, t);
-      const res = await client.request<BuiltinBrowserScanResult>(
-        "POST",
-        `${BASE}/tabs/${tab}/scan`,
-        {
-          ...(opts.text === true ? { textOnly: true } : {}),
-          ...(maxChars !== undefined ? { maxChars } : {}),
-          ...session(),
-        },
-      );
-      if (opts.json === true) printJson(res);
-      else print(renderScan(res, t));
-    }),
+    action(
+      t,
+      async (
+        opts: CommonOpts & { text?: boolean; full?: boolean; within?: string; maxChars?: string },
+      ) => {
+        const tab = tabRef(opts.tab, t);
+        if (opts.full === true && opts.within !== undefined) throw invalid(t.browser.scanScope());
+        const maxChars =
+          opts.maxChars !== undefined ? positiveInt("--max-chars", opts.maxChars, t) : undefined;
+        const client = await connect(opts, t);
+        const res = await client.request<BuiltinBrowserScanResult>(
+          "POST",
+          `${BASE}/tabs/${tab}/scan`,
+          {
+            ...(opts.text === true ? { textOnly: true } : {}),
+            ...(opts.full === true ? { full: true } : {}),
+            ...(opts.within !== undefined ? { within: opts.within } : {}),
+            ...(maxChars !== undefined ? { maxChars } : {}),
+            ...session(),
+          },
+        );
+        if (opts.json === true) printJson(res);
+        else print(renderScan(res, t));
+      },
+    ),
   );
 
   onTab(
@@ -314,7 +327,8 @@ export function registerBrowserCommand(browser: Command, t: BrowserMessages): vo
     browser
       .command("type")
       .description(t.browser.typeDesc)
-      .argument("<text>", t.browser.textArg)
+      .argument("<ref-or-text>", t.browser.textArg)
+      .argument("[text]", t.browser.typeRefArg)
       .option("--selector <css>", t.browser.selector)
       .option("--submit", t.browser.submit)
       .option("--accept-dialogs", t.browser.acceptDialogs),
@@ -322,17 +336,25 @@ export function registerBrowserCommand(browser: Command, t: BrowserMessages): vo
     action(
       t,
       async (
-        text: string,
+        first: string,
+        second: string | undefined,
         opts: CommonOpts & { selector?: string; submit?: boolean; acceptDialogs?: boolean },
       ) => {
         const tab = tabRef(opts.tab, t);
+        // `type @12 <text>`: the element first; `type <text>` alone types into the focus or --selector.
+        const ref = second !== undefined ? first : undefined;
+        const text = second ?? first;
+        if (ref !== undefined && (!REF_ARG.test(ref) || opts.selector !== undefined)) {
+          throw invalid(t.browser.typeTarget());
+        }
+        const element = ref ?? opts.selector;
         const client = await connect(opts, t);
         const res = await client.request<BuiltinBrowserExecResult>(
           "POST",
           `${BASE}/tabs/${tab}/type`,
           {
             text,
-            ...(opts.selector !== undefined ? { selector: opts.selector } : {}),
+            ...(element !== undefined ? { selector: element } : {}),
             ...(opts.submit === true ? { submit: true } : {}),
             ...(opts.acceptDialogs === true ? { acceptDialogs: true } : {}),
             ...session(),

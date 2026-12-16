@@ -11,7 +11,7 @@ import type { BrowserDriver, EvaluateOutcome } from "./driver.js";
 import { PageScriptError } from "./driver.js";
 import { waitScript } from "./page-scripts/wait.js";
 import type { WaitCondition } from "./page-scripts/wait.js";
-import { checkTarget, describeTarget, pageTargetError } from "./target.js";
+import { describeTarget, pageTargetError } from "./target.js";
 
 export type { WaitCondition };
 
@@ -37,7 +37,6 @@ export async function waitFor(
   condition: WaitCondition,
   timeoutMs: number = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<BuiltinBrowserWaitResult> {
-  if (condition.kind !== "text") checkTarget(condition.target);
   const start = deps.now();
   const deadline = start + timeoutMs;
   let reloaded = false;
