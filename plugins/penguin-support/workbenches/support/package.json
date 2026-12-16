@@ -13,12 +13,12 @@
         "name": "Workbench",
         "requires": {
           "host": {
-            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "iface": "penguin#WorkbenchHost",
             "from": "Host"
           }
         },
         "provides": {
-          "main": "@prismshadow/penguin-server#WorkbenchMain"
+          "main": "penguin#WorkbenchMain"
         },
         "contributes": {
           "WebModule.sessionTabs": [

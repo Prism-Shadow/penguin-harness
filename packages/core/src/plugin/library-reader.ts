@@ -607,19 +607,8 @@ export function loadLibraryPlugins(): LibraryPlugin[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const PREINSTALL_EXCLUSIONS_STATE = Symbol.for(
-  "@prismshadow/penguin-core/plugin:preinstall-exclusions",
-);
-
-function preinstallExclusionsState(): { names: ReadonlySet<string> } {
-  const g = globalThis as Record<symbol, { names: ReadonlySet<string> } | undefined>;
-  let state = g[PREINSTALL_EXCLUSIONS_STATE];
-  if (state === undefined) {
-    state = { names: new Set() };
-    g[PREINSTALL_EXCLUSIONS_STATE] = state;
-  }
-  return state;
-}
+/** Library plugins left out of default_agent's preinstalled set (see {@link usePreinstallExclusions}). */
+let preinstallExclusions: ReadonlySet<string> = new Set();
 
 /**
  * Leaves the named library plugins out of what default_agent installs at initialization
@@ -627,13 +616,14 @@ function preinstallExclusionsState(): { names: ReadonlySet<string> } {
  * cards. It is for an embedder that ships a package without seeding it on every new Project.
  */
 export function usePreinstallExclusions(names: readonly string[]): void {
-  preinstallExclusionsState().names = new Set(names);
+  preinstallExclusions = new Set(names);
 }
 
 /** The plugins default_agent installs at initialization: every library plugin except those whose card sets `preinstall: false` and those an embedder excluded. */
 export function loadPreinstalledPlugins(): LibraryPlugin[] {
-  const { names } = preinstallExclusionsState();
-  return loadLibraryPlugins().filter((plugin) => plugin.preinstall && !names.has(plugin.name));
+  return loadLibraryPlugins().filter(
+    (plugin) => plugin.preinstall && !preinstallExclusions.has(plugin.name),
+  );
 }
 
 /** The plugins every new Agent gets at creation: those whose card sets `defaultInstall: true`. */

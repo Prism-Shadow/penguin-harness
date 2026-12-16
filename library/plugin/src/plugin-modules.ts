@@ -108,7 +108,6 @@ const BOOT_FAILED =
 
 @Component({
   name: "PluginModulesServiceImpl",
-  key: "@prismshadow/penguin-server#PluginModulesService",
 })
 export class PluginModulesService implements PluginModules {
   readonly #apply: (change: ReassemblyChange) => Promise<boolean>;

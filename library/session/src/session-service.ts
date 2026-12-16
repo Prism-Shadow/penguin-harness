@@ -26,13 +26,7 @@ import {
   isSystemAgent,
   normalizeSessionSource,
 } from "@prismshadow/penguin-core";
-import type {
-  AgentAssembly,
-  ControlEnvContext,
-  ProxyEnvPolicy,
-  SpawnConfiner,
-  ThinkingLevelName,
-} from "@prismshadow/penguin-core";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { SandboxDimension, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import {
   HttpError,
@@ -67,18 +61,7 @@ export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
-import {
-  AgentNotFoundError,
-  SdkAgentAcquisition,
-  bindSdkAgentOpener,
-  isAgentNotFoundError,
-  type SdkAgentBindings,
-  type SdkAgentOpenTarget,
-  type SdkAgentOpener,
-} from "./sdk-agent.js";
-
-export { AgentNotFoundError, SdkAgentAcquisition, bindSdkAgentOpener, isAgentNotFoundError };
-export type { SdkAgentBindings, SdkAgentOpenTarget, SdkAgentOpener };
+import { isAgentNotFoundError, type SdkAgentOpener } from "./sdk-agent.js";
 
 /** A stored policy's network level as the composer names it. */
 function networkOf(policy: SandboxSettings): SessionSandbox["network"] {
@@ -235,11 +218,7 @@ export type SessionListPaging =
 export interface SessionServiceDeps {
   root: string;
   sessions: SessionIndex;
-  /**
-   * Shared L2 SDK Agent acquisition entry (bound to the injected `SdkAgentAcquisition` plugin
-   * capability): opens an existing Agent from its L3-resolved folder and returns a fresh SDK
-   * `Agent` bound with the host's callbacks/environment/assembly.
-   */
+  /** Opens an existing Agent via the injected `SdkAgentAcquisition` plugin capability. */
   openAgent: SdkAgentOpener;
   manager: SessionRuntimes;
   projectConfig: SessionDefaultModel;
@@ -249,23 +228,6 @@ export interface SessionServiceDeps {
   traceIndex: TraceIndex;
   /** The index rows themselves (files and sessions), for the reads the service does directly. */
   traceStore: TraceIndexStore;
-  /**
-   * Admin proxy-settings threading (same getter the session loader passes, see
-   * createCoreSessionLoader): the runtime created here is adopted by the manager and
-   * runs the Session's first Task, so it needs the command-subprocess proxy policy too.
-   */
-  proxyEnv?: () => ProxyEnvPolicy | null;
-  /**
-   * Harness-control env threading (same policy the session loader passes): the server's
-   * API URL/token plus the Session coordinates, injected into command subprocesses so
-   * agents can drive the harness back through the CLI/API.
-   */
-  controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
-  /**
-   * PATH threading (same getter the session loader passes): the shim directory holding
-   * this harness's own `penguin`, put in front of every command an Agent runs.
-   */
-  pathPrepend?: () => string[];
   /**
    * Tells every user of a Project that a Session now exists. The list only ever learns
    * about rows it did not create itself from this: a Session started by the CLI, by
@@ -293,12 +255,8 @@ export interface SessionServiceDeps {
    */
   orgIdOfSession?: (sessionId: string) => string | undefined;
   orgIdsOfProject?: (projectId: string) => ReadonlyMap<string, string>;
-  /** Spawn-confinement getter (the sandbox module's), forwarded into core beside proxyEnv. */
-  confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   /** The server's Sandbox settings: what a new Session's policy is snapshotted from. */
   sandboxDefaults?: () => SandboxSettings;
-  /** Host-owned model-request hooks, forwarded to core for every Session LLM. */
-  assembly?: AgentAssembly;
   /** The dimensions the mounted sandbox backends implement between them (none when absent). */
   sandboxDimensions?: () => readonly SandboxDimension[];
   /** The enabled sandbox backends that failed to load or failed their check, with why. */
@@ -314,11 +272,7 @@ export interface SessionServiceDeps {
 }
 
 export class SessionService {
-  private readonly openAgent: SdkAgentOpener;
-
-  constructor(private readonly deps: SessionServiceDeps) {
-    this.openAgent = deps.openAgent;
-  }
+  constructor(private readonly deps: SessionServiceDeps) {}
 
   /** The policy a new Session starts with: the server's Sandbox settings. */
   defaultSandbox(): SandboxSettings {
@@ -887,7 +841,7 @@ export class SessionService {
     await this.deps.manager.noticeModelConfigEdit(args.projectId);
     let agent;
     try {
-      agent = await this.openAgent(args.projectId, args.agentId);
+      agent = await this.deps.openAgent(args.projectId, args.agentId);
     } catch (err) {
       if (isAgentNotFoundError(err)) {
         throw new HttpError(404, "agent_not_found", err.message);

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
+import { dtsKeyStampOf, namespaceForPackage } from "./namespace.js";
 import type { GenState } from "./types.js";
 
 /** Parsed subset of a dependency package's generated `ifaces.json`. */
@@ -9,7 +10,6 @@ export interface LoadedExternalTable {
   readonly pkgDir: string;
   readonly pkgName: string;
   readonly ifaces: Readonly<Record<string, Record<string, unknown>>>;
-  readonly aliases: Readonly<Record<string, string>>;
   readonly types: Readonly<Record<string, unknown>>;
   readonly modules: Readonly<
     Record<string, { readonly kind?: string; readonly provides?: Readonly<Record<string, string>> }>
@@ -68,12 +68,6 @@ function resolveTableFile(pkgDir: string, pkg: Record<string, unknown>): string 
   return null;
 }
 
-function splitIfaceKey(key: string): { pkg: string; name: string } | null {
-  const hash = key.indexOf("#");
-  if (hash <= 0 || hash === key.length - 1 || key.indexOf("#", hash + 1) !== -1) return null;
-  return { pkg: key.slice(0, hash), name: key.slice(hash + 1) };
-}
-
 function loadExternalTable(
   pkgDir: string,
   pkgName: string,
@@ -99,28 +93,6 @@ function loadExternalTable(
   for (const [k, v] of Object.entries(parsed.ifaces)) {
     if (isRecord(v)) ifaces[k] = v;
   }
-  const aliases: Record<string, string> = Object.create(null);
-  if (parsed.aliases !== undefined) {
-    if (!isRecord(parsed.aliases)) return null;
-    for (const [aliasKey, targetKey] of Object.entries(parsed.aliases)) {
-      if (typeof targetKey !== "string" || aliasKey === targetKey) return null;
-      const fromParts = splitIfaceKey(aliasKey);
-      const toParts = splitIfaceKey(targetKey);
-      if (fromParts === null || toParts === null || fromParts.name !== toParts.name) return null;
-      if (!Object.hasOwn(ifaces, aliasKey) || !Object.hasOwn(ifaces, targetKey)) return null;
-      aliases[aliasKey] = targetKey;
-    }
-    // Reject any alias cycle before trusting the table.
-    for (const start of Object.keys(aliases)) {
-      let cur = start;
-      const seen = new Set<string>();
-      while (aliases[cur] !== undefined) {
-        if (seen.has(cur)) return null;
-        seen.add(cur);
-        cur = aliases[cur]!;
-      }
-    }
-  }
   const modules: Record<string, { kind?: string; provides?: Record<string, string> }> =
     Object.create(null);
   for (const [k, v] of Object.entries(parsed.modules)) {
@@ -141,7 +113,6 @@ function loadExternalTable(
     pkgDir,
     pkgName,
     ifaces,
-    aliases,
     types: parsed.types,
     modules,
   };
@@ -170,14 +141,8 @@ function copyClosedSubgraph(
     }
     const rec = node as Record<string, unknown>;
     if (typeof rec.iface === "string") {
-      let targetKey = rec.iface;
-      const seen = new Set<string>();
-      while (depTable.aliases[targetKey] !== undefined && !seen.has(targetKey)) {
-        seen.add(targetKey);
-        targetKey = depTable.aliases[targetKey]!;
-      }
       copyClosedSubgraph(
-        targetKey,
+        rec.iface,
         depTable,
         targetIfaces,
         targetTypes,
@@ -277,44 +242,47 @@ export function createExternalIfaceResolver(state: GenState): ExternalIfaceResol
       resolvedBySymbol.set(symbol, null);
       return null;
     }
-    const symName = symbol.getName();
-    const lookupKey = `${pkgMeta.pkgName}#${symName}`;
-    let canonicalKey = lookupKey;
-    const seen = new Set<string>();
-    while (depTable.aliases[canonicalKey] !== undefined) {
-      if (seen.has(canonicalKey)) {
-        resolvedBySymbol.set(symbol, null);
-        return null;
-      }
-      seen.add(canonicalKey);
-      canonicalKey = depTable.aliases[canonicalKey]!;
+    const rawName = symbol.getName();
+    const stamp = dtsKeyStampOf(tsMod, decl);
+    if (stamp !== null && rawName.replace(/\$\d+$/, "") !== stamp.name) {
+      resolvedBySymbol.set(symbol, null);
+      return null;
     }
+    const logicalName = stamp ? stamp.name : rawName;
+    const canonicalKey = stamp
+      ? stamp.key
+      : `${namespaceForPackage(pkgMeta.pkgName)}#${logicalName}`;
     const entry = depTable.ifaces[canonicalKey];
     if (entry === undefined) {
       resolvedBySymbol.set(symbol, null);
       return null;
     }
-    if (typeof entry.name === "string" && entry.name !== symName) {
+    if (typeof entry.name === "string" && entry.name !== logicalName) {
       resolvedBySymbol.set(symbol, null);
       return null;
     }
-    // Reject @Component / @Module implementation classes that also appear in `ifaces`:
-    // they are implementations, not @Interface() contracts.
-    const mod = depTable.modules[symName];
-    if (mod !== undefined) {
-      const isAbstract = (decl.modifiers ?? []).some(
-        (m) => m.kind === tsMod.SyntaxKind.AbstractKeyword,
-      );
-      if (
-        !isAbstract ||
-        mod.kind === "component" ||
-        Object.values(mod.provides ?? {}).includes(canonicalKey)
-      ) {
-        resolvedBySymbol.set(symbol, null);
-        return null;
-      }
+    const isAbstract = (decl.modifiers ?? []).some(
+      (m) => m.kind === tsMod.SyntaxKind.AbstractKeyword,
+    );
+    // Reject concrete classes and @Component / @Module implementation classes that also appear in
+    // `ifaces`: they are implementations, not @Interface() contracts.
+    const mod = depTable.modules[logicalName];
+    const isComponentSelf = Object.values(depTable.modules).some((m) => {
+      if (m.kind !== "component") return false;
+      const provides = m.provides ?? {};
+      return Object.keys(provides).length === 1 && provides[logicalName] === canonicalKey;
+    });
+    if (
+      !isAbstract ||
+      isComponentSelf ||
+      (mod !== undefined &&
+        (mod.kind === "component" || Object.values(mod.provides ?? {}).includes(canonicalKey)))
+    ) {
+      resolvedBySymbol.set(symbol, null);
+      return null;
     }
-    const ifaceName = typeof entry.name === "string" && entry.name !== "" ? entry.name : symName;
+    const ifaceName =
+      typeof entry.name === "string" && entry.name !== "" ? entry.name : logicalName;
     const result: ResolvedExternalIface = { key: canonicalKey, ifaceName, table: depTable };
     resolvedBySymbol.set(symbol, result);
     return result;

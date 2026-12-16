@@ -12,7 +12,6 @@ import http from "node:http";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 
 /** One answer from a machine's server, read whole.
- * @pinnedKey "@prismshadow/penguin-server#MachineAnswer"
  */
 export interface MachineAnswer {
   status: number;
@@ -26,7 +25,7 @@ export interface MachineAnswer {
 }
 
 /** The machine's own API, reached through its tunnel as an authenticated caller. */
-@Interface("@prismshadow/penguin-server#MachineApi")
+@Interface()
 export abstract class MachineApi {
   abstract request(
     method: "GET" | "POST" | "PUT" | "PATCH",

@@ -6,11 +6,11 @@ import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 import {
-  PLATFORM_PLUGIN_PAYLOAD_DIR,
-  buildPlatformPlugin,
-  platformPluginPackages,
-  stagePlatformPluginPayload,
-} from "../../scripts/lib/platform-plugins.mjs";
+  APP_PLUGINS_DIR,
+  buildLibraryPlugin,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "../../scripts/lib/app-plugins.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
@@ -184,16 +184,13 @@ export default defineConfig({
     // Ship the generated interface table beside the published declarations (`./ifaces.json`)
     // so external plugins resolve `@prismshadow/penguin-server/plugin` contracts without checkout source.
     fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
-    // Build and stage every required platform plugin into a non-node_modules host-owned payload
-    // under `dist/platform-plugins/` so published npm tarballs ship each separate package intact.
-    const platformPlugins = platformPluginPackages(repo);
-    for (const plugin of platformPlugins) {
-      buildPlatformPlugin(plugin.dir, repo);
+    // Build and stage library-owned app plugins under `dist/app-plugins/` (ordinary package.json
+    // + `<pkg>/`, no nested node_modules) so published npm tarballs ship each package intact.
+    const appPlugins = libraryPluginPackages(repo);
+    for (const plugin of appPlugins) {
+      buildLibraryPlugin(plugin.dir, repo);
     }
-    await stagePlatformPluginPayload(
-      path.join(here, "dist", PLATFORM_PLUGIN_PAYLOAD_DIR),
-      platformPlugins,
-    );
+    await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), appPlugins);
     if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

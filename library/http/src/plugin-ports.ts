@@ -22,6 +22,12 @@ export abstract class PluginHmr {
   abstract assetsDir(): string | null;
 }
 
+/** Who acts on a plugin's server module: a signed-in user, and whether that user is the administrator. */
+export interface ModuleActor {
+  userId: string;
+  isAdmin: boolean;
+}
+
 /** One change a re-assembly may write or undo, as `plugin-modules` hands it to the server. */
 export interface ReassemblyChange {
   write(): Promise<void>;

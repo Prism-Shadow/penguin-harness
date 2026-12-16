@@ -91,7 +91,7 @@ export interface ToolModelBindingsSlots {
 }
 
 /** What a plugin reads and the routes serve: the declared bindings and a Project's choices. */
-@Interface("@prismshadow/penguin-server#ToolModelBindings")
+@Interface()
 export abstract class ToolModelBindings {
   /** Every declared binding, in load order, with this Project's model and its candidates. */
   abstract list(projectId: string): Promise<ToolModelBindingView[]>;

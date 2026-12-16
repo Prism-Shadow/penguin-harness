@@ -1,15 +1,7 @@
 /**
- * Packaged L2 SDK Agent acquisition plugin (`@prismshadow/penguin-plugin-sdk-agent`).
- *
- * Opens an EXISTING Agent under `<root>/projects/<projectId>/agents/<agentId>` (rejecting any
- * conflicting caller-supplied `target.agentDir`) and returns a fresh SDK `Agent` bound with the
- * caller's environment/assembly callbacks:
- * - Independent of Penguin Server, HMR, HTTP transport, and `web.db`.
- * - Never initializes or creates Agent state on disk as a side effect.
- * - Preserves valid legacy 0.2.x data roots via `ensureDataRootLayout` before opening.
- * - Raises transport-free `AgentNotFoundError` for missing Agents while surfacing corrupted
- *   `system_config.yaml` validation errors unchanged.
- * - Never caches per-Agent singletons: every acquisition returns a fresh SDK `Agent`.
+ * Session package code plugin (`@prismshadow/penguin-library-session`):
+ * provides `SdkAgentModule` (`CoreSdkAgentAcquisition`) implementing `SdkAgentAcquisition`.
+ * Opens an existing Agent on disk without initializing a missing Agent or importing server/HMR/HTTP/DB.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -22,22 +14,39 @@ import {
   ensureDataRootLayout,
   loadAgentState,
   loadProjectConfig,
+  systemConfigPath,
 } from "@prismshadow/penguin-core";
 import {
   AgentNotFoundError,
   SdkAgentAcquisition,
   type SdkAgentBindings,
   type SdkAgentOpenTarget,
-} from "../../src/sdk-agent.js";
+} from "./sdk-agent.js";
 
-function isMissingPathError(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException | null)?.code;
-  return code === "ENOENT" || code === "ENOTDIR";
+function isNotFoundErrno(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
+}
+
+async function assertExistingConfigFile(
+  configPath: string,
+  projectId: string,
+  agentId: string,
+): Promise<void> {
+  let cfgStat;
+  try {
+    cfgStat = await fs.stat(configPath);
+  } catch (err) {
+    if (isNotFoundErrno(err)) throw new AgentNotFoundError(projectId, agentId);
+    throw err;
+  }
+  if (!cfgStat.isFile()) {
+    throw new Error(`Agent State config path is not a regular file: ${configPath}`);
+  }
 }
 
 /**
  * Opens an existing Agent on disk and constructs a fresh SDK `Agent` bound with `bindings`.
- * Never creates files or directories on disk; throws `AgentNotFoundError` when absent.
+ * Never initializes a missing Agent; throws `AgentNotFoundError` when absent.
  */
 export async function openExistingSdkAgent(
   target: SdkAgentOpenTarget,
@@ -53,17 +62,8 @@ export async function openExistingSdkAgent(
   }
   await ensureDataRootLayout(target.root);
 
-  const configPath = path.join(canonicalDir, "agent_state", "system_config.yaml");
-  try {
-    const cfgStat = await fs.stat(configPath);
-    if (!cfgStat.isFile()) {
-      throw new AgentNotFoundError(target.projectId, target.agentId);
-    }
-  } catch (err) {
-    if (err instanceof AgentNotFoundError) throw err;
-    if (isMissingPathError(err)) throw new AgentNotFoundError(target.projectId, target.agentId);
-    throw err;
-  }
+  const configPath = systemConfigPath(target.root, target.projectId, target.agentId);
+  await assertExistingConfigFile(configPath, target.projectId, target.agentId);
 
   let state;
   try {
@@ -73,15 +73,9 @@ export async function openExistingSdkAgent(
       agentId: target.agentId,
     });
   } catch (err) {
-    // Guard against a concurrent deletion between stat and loadAgentState without masking
-    // operational filesystem errors (e.g. EACCES) as AgentNotFoundError.
-    let missing = false;
-    try {
-      missing = !(await fs.stat(configPath)).isFile();
-    } catch (statErr) {
-      missing = isMissingPathError(statErr);
-    }
-    if (missing) throw new AgentNotFoundError(target.projectId, target.agentId);
+    // Re-check for concurrent deletion without masking damaged layouts, invalid config, or
+    // operational filesystem errors.
+    await assertExistingConfigFile(configPath, target.projectId, target.agentId);
     throw err;
   }
 

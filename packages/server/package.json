@@ -91,7 +91,7 @@
     "typecheck": "pnpm gen:ifaces && tsc --noEmit -p tsconfig.json",
     "gen:ifaces": "node ../../scripts/gen-ifaces.mjs --project tsconfig.ifaces.json --project ../../tsconfig.ifaces.json --sources src --sources test --sources ../../library --exclude \"../../library/*/src/web/**\" --exclude \"../../plugins/*/src/web/**\" --out src/ifaces.json",
     "test": "pnpm gen:ifaces && vitest run --passWithNoTests",
-    "build": "pnpm gen:ifaces && node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=4096 -- tsup && node ../../scripts/stage-release-library.mjs"
+    "build": "pnpm gen:ifaces && node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=4096 -- tsup && tsx ../../scripts/stamp-plugin-dts.ts && node ../../scripts/stage-release-library.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

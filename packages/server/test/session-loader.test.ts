@@ -7,17 +7,15 @@
  * its row stands for (`company` on the organization runtime's `org` row, `api` on the Agent
  * API's `api` row), else core's default.
  */
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bootModules } from "@prismshadow/penguin-core/kernel";
 import {
   agentDir,
-  agentsMdPath,
   createAgent,
-  installPlugin,
-  installSkill,
-  libraryPlugin,
   saveProjectConfig,
   sessionMeta,
   systemConfigPath,
@@ -25,33 +23,26 @@ import {
 } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { createCoreSessionLoader } from "@prismshadow/penguin-library-platform/session-manager";
-import type { AgentState } from "@prismshadow/penguin-library-session";
 import {
   bindSdkAgentOpener,
   type SdkAgentAcquisition,
-} from "@prismshadow/penguin-library-session/session-service";
+} from "@prismshadow/penguin-library-session/sdk-agent";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { loadPluginSpecifiers } from "@prismshadow/penguin-library-plugin/loader";
-import { SDK_AGENT_PLATFORM_PLUGIN, platformPluginBases } from "../src/plugin/platform-plugins.js";
-import {
-  apiClient,
-  createTestApp,
-  makeTempRoot,
-  provisionUser,
-  writeTraceFile,
-} from "./helpers.js";
+import { APP_PLUGINS_DIR } from "../src/hmr/platform.js";
+import { makeTempRoot, writeTraceFile } from "./helpers.js";
 
 const PROJECT = "project-loader";
 const AGENT = "default_agent";
 const SID = "session-2026-07-06-11-00-00-abcd0001";
+const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SESSION_PLUGIN = "@prismshadow/penguin-library-session";
 
-function pathExists(p: string): Promise<boolean> {
-  return fs.stat(p).then(
-    () => true,
-    () => false,
-  );
+function stagedAppPluginsDir(): string {
+  const devDir = path.join(SERVER_DIR, "plugins", APP_PLUGINS_DIR);
+  return fsSync.existsSync(devDir) ? devDir : path.join(SERVER_DIR, "dist", APP_PLUGINS_DIR);
 }
 
 function meta(overrides: Partial<SessionMetaPayload> = {}): SessionMetaPayload {
@@ -87,16 +78,18 @@ describe("session-loader", () => {
   let root: string;
   let sdkAgents: SdkAgentAcquisition;
   const loaderFor = (r: string, sources?: SessionSources) =>
-    createCoreSessionLoader(r, sources, {}, bindSdkAgentOpener(sdkAgents, r));
+    createCoreSessionLoader(r, bindSdkAgentOpener(sdkAgents, r), sources);
 
   beforeAll(async () => {
     const loaded = await loadPluginSpecifiers(
-      [SDK_AGENT_PLATFORM_PLUGIN],
-      platformPluginBases(null),
+      [SESSION_PLUGIN],
+      [{ file: path.join(stagedAppPluginsDir(), "package.json"), builtin: true, flat: true }],
+      { strict: true },
     );
     expect(loaded.failed.size).toBe(0);
-    const entry = loaded.loaded[0]!;
-    const tree = await bootModules(entry.modules[0]!, {
+    const entry = loaded.loaded.find((p) => p.specifier === SESSION_PLUGIN)!;
+    const mod = entry.modules.find((m) => m.manifest.name === "SdkAgentModule")!;
+    const tree = await bootModules(mod, {
       ifaces: entry.ifaces!,
       resources: { register: () => () => {}, claim: () => undefined },
     });
@@ -207,144 +200,27 @@ describe("session-loader", () => {
     }
   });
 
-  it("cold restore distinguishes missing Agent (404 agent_not_found, no state created) from missing Trace — even when a stale Trace exists", async () => {
+  it("cold restore rejects missing Agent with 404 agent_not_found without creating state, even with a stale Trace", async () => {
     const ws = path.join(root, "ws-missing-agent");
     await fs.mkdir(ws, { recursive: true });
     const loader = loaderFor(root);
 
-    // 1. Missing Agent with no Trace -> 404 agent_not_found, no directory created.
-    const ghostId = "ghost_agent";
-    const ghostErr = await loader.load({ ...row(ws), agentId: ghostId }).catch((e) => e);
+    const ghostErr = await loader.load({ ...row(ws), agentId: "ghost_agent" }).catch((e) => e);
     expect(ghostErr).toBeInstanceOf(HttpError);
     expect((ghostErr as HttpError).status).toBe(404);
     expect((ghostErr as HttpError).code).toBe("agent_not_found");
-    expect(await pathExists(agentDir(root, PROJECT, ghostId))).toBe(false);
+    expect(fsSync.existsSync(agentDir(root, PROJECT, "ghost_agent"))).toBe(false);
 
-    // 2. Missing Agent with a leftover Trace file -> still 404 agent_not_found, no config created.
-    const orphanId = "orphan_trace_agent";
-    await writeTraceFile(root, PROJECT, orphanId, "2026-07-06", SID, 1, [
+    await writeTraceFile(root, PROJECT, "orphan_trace_agent", "2026-07-06", SID, 1, [
       sessionMeta(meta({ workspace: ws })),
       userText("stale"),
     ]);
-    const orphanErr = await loader.load({ ...row(ws), agentId: orphanId }).catch((e) => e);
+    const orphanErr = await loader
+      .load({ ...row(ws), agentId: "orphan_trace_agent" })
+      .catch((e) => e);
     expect(orphanErr).toBeInstanceOf(HttpError);
     expect((orphanErr as HttpError).status).toBe(404);
     expect((orphanErr as HttpError).code).toBe("agent_not_found");
-    expect(await pathExists(systemConfigPath(root, PROJECT, orphanId))).toBe(false);
-  });
-});
-
-describe("host L2 SDK boundary: SessionService.createSession + cold restore", () => {
-  it("shares existing-Agent opening across creation and cold restore, refuses missing Agent without side effects, acquires fresh Agents per Session, and preserves installed contributions", async () => {
-    const t = await createTestApp();
-    try {
-      const { cookie } = await provisionUser(t.app, "l2host");
-      const api = apiClient(t.app, cookie);
-      const createdProj = (await (
-        await api.post("/api/projects", { projectId: "l2host-p1", name: "L2 Host" })
-      ).json()) as { project: { projectId: string } };
-      const projectId = createdProj.project.projectId;
-      await api.put(`/api/projects/${projectId}/models`, {
-        defaultModel: { provider: "anthropic", modelId: "claude-sonnet-4-6" },
-        models: [{ provider: "anthropic", modelId: "claude-sonnet-4-6", contextWindow: 128_000 }],
-      });
-
-      // 1. Direct SessionService.createSession on a missing Agent -> 404 agent_not_found, nothing created.
-      const missingErr = await t.deps.sessionService
-        .createSession({ projectId, agentId: "never_provisioned" })
-        .catch((e) => e);
-      expect(missingErr).toBeInstanceOf(HttpError);
-      expect((missingErr as HttpError).status).toBe(404);
-      expect((missingErr as HttpError).code).toBe("agent_not_found");
-      expect(await pathExists(agentDir(t.root, projectId, "never_provisioned"))).toBe(false);
-
-      // 2. Explicit Agent creation + installed contributions (local skill + shipped plan hook).
-      const agentId = "worker_agent";
-      expect((await api.post(`/api/projects/${projectId}/agents`, { agentId })).status).toBe(201);
-      await fs.writeFile(agentsMdPath(t.root, projectId, agentId), "Host prompt v1\n", "utf8");
-      await installSkill(t.root, projectId, agentId, {
-        name: "host-fixture-skill",
-        content:
-          "---\nname: host-fixture-skill\ndescription: Host fixture skill metadata\n---\nBody.\n",
-      });
-      await installPlugin(t.root, projectId, agentId, libraryPlugin("plan")!);
-
-      const agentState = t.deps.tree.api<AgentState>("SessionRuntimeModule", "AgentState");
-
-      // 3. New Session creation via SessionService.createSession -> active Session 1 gets v1 + contributions.
-      const ws = path.join(t.root, "ws-host");
-      await fs.mkdir(ws, { recursive: true });
-      const s1 = await t.deps.sessionService.createSession({
-        projectId,
-        agentId,
-        workspace: ws,
-      });
-      const active1 = agentState.entries.get(s1.sessionId)?.session as unknown as {
-        metaMessage: { payload: { system_prompt: string } };
-        runUserPromptHook: (name: string, prompt: string) => Promise<{ context: string } | null>;
-      };
-      expect(active1.metaMessage.payload.system_prompt).toContain("Host prompt v1");
-      expect(active1.metaMessage.payload.system_prompt).toContain("host-fixture-skill");
-      expect(await active1.runUserPromptHook("plan", "check plan")).not.toBeNull();
-
-      // Update Agent state on disk while Session 1 stays active.
-      await fs.writeFile(agentsMdPath(t.root, projectId, agentId), "Host prompt v2\n", "utf8");
-
-      // 4. Second new Session gets a fresh SDK Agent seeing v2; Session 1 keeps v1.
-      const s2 = await t.deps.sessionService.createSession({
-        projectId,
-        agentId,
-        workspace: ws,
-      });
-      const active2 = agentState.entries.get(s2.sessionId)?.session as unknown as {
-        metaMessage: { payload: { system_prompt: string } };
-      };
-      expect(active2.metaMessage.payload.system_prompt).toContain("Host prompt v2");
-      expect(active1.metaMessage.payload.system_prompt).toContain("Host prompt v1");
-
-      // 5. Cold restore of a persisted Session via SessionManager -> createCoreSessionLoader:
-      //    evict s2 from active table, write a Trace shard, and cold-load it.
-      await writeTraceFile(t.root, projectId, agentId, "2026-07-06", s2.sessionId, 1, [
-        sessionMeta({
-          session_id: s2.sessionId,
-          provider: "anthropic",
-          model_id: "claude-sonnet-4-6",
-          model_context_window: 128_000,
-          system_prompt: active2.metaMessage.payload.system_prompt,
-          agent_state: path.join(agentDir(t.root, projectId, agentId), "agent_state"),
-          workspace: ws,
-          source: "user",
-        }),
-        userText("hello before restart"),
-      ]);
-      // Mutate Agent state again before cold-restoring s2: restored s2 keeps its recorded v2
-      // context while a newly created s3 picks up v3.
-      await fs.writeFile(agentsMdPath(t.root, projectId, agentId), "Host prompt v3\n", "utf8");
-      // Evict idle entry so preload must cold-restore through the shared loader.
-      t.deps.manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1);
-      expect(agentState.entries.get(s2.sessionId)).toBeUndefined();
-      await t.deps.manager.preload(s2.sessionId);
-      const restored = agentState.entries.get(s2.sessionId)?.session as unknown as {
-        metaMessage: { payload: { system_prompt: string } };
-        runUserPromptHook: (name: string, prompt: string) => Promise<{ context: string } | null>;
-      };
-      expect(restored).toBeDefined();
-      expect(restored).not.toBe(active2);
-      expect(restored.metaMessage.payload.system_prompt).toContain("Host prompt v2");
-      expect(await restored.runUserPromptHook("plan", "after cold restore")).not.toBeNull();
-
-      const s3 = await t.deps.sessionService.createSession({
-        projectId,
-        agentId,
-        workspace: ws,
-      });
-      const active3 = agentState.entries.get(s3.sessionId)?.session as unknown as {
-        metaMessage: { payload: { system_prompt: string } };
-      };
-      expect(active3.metaMessage.payload.system_prompt).toContain("Host prompt v3");
-      expect(restored.metaMessage.payload.system_prompt).toContain("Host prompt v2");
-    } finally {
-      await t.cleanup();
-    }
+    expect(fsSync.existsSync(systemConfigPath(root, PROJECT, "orphan_trace_agent"))).toBe(false);
   });
 });

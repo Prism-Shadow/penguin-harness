@@ -72,7 +72,7 @@ import {
   LOCAL_NETWORKS,
   mergedNoProxy,
   agentNoProxy,
-} from "@prismshadow/penguin-library-http/proxy-env";
+} from "@prismshadow/penguin-library-platform/agent-env";
 
 export { LOOPBACK_NO_PROXY, LOCAL_NETWORKS, mergedNoProxy, agentNoProxy };
 
