@@ -15,7 +15,7 @@ const api = restoreApi(<T>(method: "POST", path: string, body: unknown) =>
   apiFetch<T>(path, { method, body, server: null }),
 );
 
-/** Where a part's backup (or all four's) downloads from: a link, not a fetch, so the browser saves it. */
+/** Where a part's backup (or all four's) downloads from, through the app's downloader (backup-downloads.ts). */
 export const backupDownloadUrl = (scope: BackupScope) => backupPath(scope);
 
 /** What each item of a backup file would do here. */

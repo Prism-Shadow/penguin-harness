@@ -229,12 +229,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.downloads.width",
-    scope: "browser",
-    why: "How wide the download panel's dock column was dragged, in px; chrome layout, holds no entity.",
-  },
-  {
-    kind: "exact",
     key: "penguin.dock.launcherY",
     scope: "browser",
     why: "Where the floating dock launcher rests along the chat body's edge; chrome layout, holds no entity.",

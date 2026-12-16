@@ -1625,7 +1625,6 @@ export const en: Strings = {
         .join(", "),
     list: "Downloads",
     close: "Close downloads panel",
-    resize: "Resize downloads panel",
     clearFinished: "Clear finished",
     waiting: "Waiting",
     starting: "Starting…",
@@ -1644,6 +1643,7 @@ export const en: Strings = {
     open: "Open",
     showInFolder: "Show in folder",
     remove: "Remove from list",
+    menuEntry: "Downloads",
     showPanel: "Show downloads",
   },
 
@@ -1943,8 +1943,8 @@ export const en: Strings = {
     commandPolicyInfo:
       "The command text is normalized for whitespace and quoting, then matched against each enabled rule's regular expression. A hit on a Deny rule is refused outright and a hit on an Ask rule waits for a person's go-ahead, whatever the approval mode allows; a Deny hit wins over an Ask hit. It is an accident guardrail: a command assembled at run time is not covered.",
     commandPolicyEnable: "Enable policy",
-    /** Off unless the Project's config turns it on, so the line says what off means. */
-    commandPolicyEnableDesc:
+    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
@@ -2729,7 +2729,7 @@ export const en: Strings = {
       "Many Chat Completions endpoints reject a thinking parameter (reasoning_effort), so models like this one send none by default. Tick the levels the endpoint accepts: the pickers in chat and settings then list them, and requests carry the chosen level.",
     thinkingLevelsSaveFirst: "Save first to choose from this model's thinking levels",
     fastMode: "Fast mode",
-    fastModeHint:
+    fastModeInfo:
       "Faster output, billed at the provider's premium tier; the Cost center still counts it at the entry's standard prices",
     fastModeUnsupported:
       "This model does not support fast mode — turn it off, or its requests will fail",
@@ -4777,7 +4777,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerModeInterruptHint:
       "Interrupt this run: stop it and send the message right after the turn it cut",
     uploadOriginal: "Upload original images",
-    uploadOriginalHint:
+    uploadOriginalInfo:
       "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
     interruptPlaceholder: "Interrupt and send — the message follows the turn it cuts",
     interruptPlaceholderShort: "Interrupt and send…",

@@ -78,11 +78,11 @@ export function CompanySection() {
       <div>
         <SettingsGroup>
           {/* The mode is a beta, and this switch signs a whole server up for it: the warning
-              stands under it unconditionally, as the row's hint, rather than behind the page's
+              stands under it unconditionally, as the row's status, rather than behind the page's
               "?", which is a click away and is read once. */}
           <ToggleRow
             label={S.settings.companyModeServer}
-            hint={S.company.betaNotice}
+            status={S.company.betaNotice}
             checked={companyMode}
             onChange={(next) => {
               if (next) switchOnCompanyMode();

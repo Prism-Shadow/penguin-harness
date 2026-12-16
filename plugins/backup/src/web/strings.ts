@@ -30,6 +30,14 @@ const zh = {
     } satisfies Record<BackupScope, { title: string; hint: string }>,
     backUp: "备份",
     restore: "恢复…",
+    /** The row's own line for its last «Back up»: the same download the download panel lists. */
+    backupLine: {
+      packing: (size: string | null): string => (size === null ? "正在打包…" : `正在打包… ${size}`),
+      done: (name: string, size: string): string => `已备份为 ${name}（${size}）`,
+      showInFolder: "在文件夹中显示",
+      failed: (reason: string): string => `备份失败：${reason}`,
+      retry: "重试",
+    },
     /** The parts by name, in the plan and the progress line. */
     parts: {
       projects: "Project",
@@ -138,6 +146,13 @@ const en: typeof zh = {
     },
     backUp: "Back up",
     restore: "Restore…",
+    backupLine: {
+      packing: (size) => (size === null ? "Packing…" : `Packing… ${size}`),
+      done: (name, size) => `Backed up as ${name} (${size})`,
+      showInFolder: "Show in folder",
+      failed: (reason) => `Backup failed: ${reason}`,
+      retry: "Retry",
+    },
     parts: {
       projects: "Projects",
       plugins: "Plugins",

@@ -1,6 +1,7 @@
 /**
- * Backup & move as a plugin. The server half (`.`): the server module behind Settings › Server ›
- * Backup & move (`BackupModule`, src/server/), and what the plugin library lists for it.
+ * The backup plugin (its card: Backup, 备份). The server half (`.`): the server module behind
+ * Settings › Server › Backup & move (`BackupModule`, src/server/), and its card — what the plugin
+ * index lists it by on every page that names it (the library lists no plugin without a Skill).
  *
  * A backup is a download of one part — the Projects' configs, the plugin list, the Agents' States,
  * the conversations — or of all four in one file. A restore is replayed by the client (the page's
@@ -26,8 +27,8 @@ import { BackupModule } from "./server/module.js";
     "PluginLibraryModule.cards": [
       {
         id: "backup.card",
-        title: "Backup & move",
-        titleZh: "备份与迁移",
+        title: "Backup",
+        titleZh: "备份",
         descriptionZh:
           "分别备份 Project 的模型与设置、插件列表、Agent State 和对话记录，或一次备份全部，并在本机或另一台电脑上逐项恢复。备份中不含任何密钥。见 设置 › 备份与迁移 与 penguin backup。",
         shortDescription:

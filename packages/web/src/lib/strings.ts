@@ -1729,8 +1729,6 @@ export const zh = {
         .join("，"),
     list: "下载列表",
     close: "关闭下载面板",
-    /** The dock column's edge handle. */
-    resize: "调整下载面板宽度",
     clearFinished: "清除已完成",
     waiting: "等待中",
     starting: "正在开始…",
@@ -1752,6 +1750,8 @@ export const zh = {
     open: "打开",
     showInFolder: "在文件夹中显示",
     remove: "从列表中移除",
+    /** The account menu's row that brings the closed panel back, while the list has rows. */
+    menuEntry: "下载",
     /** The command palette's entry that brings the panel back. */
     showPanel: "显示下载",
   },
@@ -2063,8 +2063,8 @@ export const zh = {
     commandPolicyInfo:
       "命令文本经空白与引号归一化后逐条匹配已启用规则的正则表达式。命中「拒绝」规则即拒绝执行，命中「需确认」规则则等人同意后才执行，都不受审批模式影响；两种规则同时命中时以拒绝为准。这是防事故的护栏：运行期才拼出的命令不在覆盖范围内。",
     commandPolicyEnable: "启用策略",
-    /** Off unless the Project's config turns it on, so the line says what off means. */
-    commandPolicyEnableDesc:
+    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
@@ -2904,8 +2904,8 @@ export const zh = {
     thinkingLevelsSaveFirst: "保存后即可从该模型的思考等级中选择",
     /** Switch label for the per-model fast mode (the provider's premium faster serving tier); the switch is only rendered for models whose MMSP client can carry the parameter. */
     fastMode: "快速模式",
-    /** Shown while the fast-mode switch is ON (and as the label's hover title): what it buys, and that the recorded prices do not follow the premium rate. */
-    fastModeHint: "输出更快，按厂商的溢价档位计费；成本中心仍按条目记录的标准单价统计",
+    /** Behind the "?" beside the fast-mode switch's label: what it buys, and that the recorded prices do not follow the premium rate. */
+    fastModeInfo: "输出更快，按厂商的溢价档位计费；成本中心仍按条目记录的标准单价统计",
     /** Amber line under an ON switch on a model whose client rejects the parameter (a hand-edited config or a renamed id): the switch stays visible only so it can be turned off. */
     fastModeUnsupported: "该模型不支持快速模式，请关闭，否则请求会失败",
     /** Accessible name of the warning dialog raised when the fast-mode switch is turned ON. */
@@ -4985,9 +4985,9 @@ export const zh = {
     steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
     steerModeInterrupt: "打断",
     steerModeInterruptHint: "打断本轮：停止运行，消息接在被打断的那一轮之后立即发送",
-    /** "Upload original images" switch in the "+" menu's settings rows, and its always-visible hint. */
+    /** "Upload original images" switch in the "+" menu's settings rows, and what it changes, behind its "?". */
     uploadOriginal: "上传原图",
-    uploadOriginalHint:
+    uploadOriginalInfo:
       "照片保持原尺寸和画质，更耗流量；超过 3.75MB 或 8000 像素时仍会压缩，以便模型接收。",
     interruptPlaceholder: "打断本轮并发送，消息接在被打断的那一轮之后",
     interruptPlaceholderShort: "打断并发送…",

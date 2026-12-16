@@ -9,7 +9,8 @@
  *
  * The settings row asks for the Settings dialog (lib/settings-request.ts) rather than mounting
  * it: the dialog is the settings module's layer, mounted once beside every page, so it outlives
- * the menu that closes as it opens it, and the collapsed rail it may swap with.
+ * the menu that closes as it opens it, and the collapsed rail it may swap with. While the
+ * download list has rows, a Downloads row brings back the download window after it was closed.
  *
  * The panel heads itself with the account it belongs to — avatar, nickname, and the id under
  * it once a nickname stands in for it. Both anchors are avatars, and the rail's is nothing but
@@ -34,6 +35,7 @@ import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AppInfoRow } from "../../components/account/app-info-row";
 import { openAppInfo } from "../../lib/use-update-flow";
 import { requestSettings } from "../../lib/settings-request";
+import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
 export function UserMenu({
   trigger,
@@ -60,6 +62,7 @@ export function UserMenu({
   const { user, logout, sessionVia } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const downloadsListed = useDownloadsListed();
 
   return (
     <>
@@ -116,6 +119,17 @@ export function UserMenu({
                 openAppInfo();
               }}
             />
+            {/* The way back to the download window after its close cross, there only while the
+                list has rows (the next download opens the window on its own). */}
+            {downloadsListed && (
+              <MenuItem
+                label={S.downloads.menuEntry}
+                onSelect={() => {
+                  setOpen(false);
+                  showDownloads();
+                }}
+              />
+            )}
             {/* Hidden in the desktop shell's own window: the window IS the session — logging
                 out would strand the user on a login page whose password was never shown. */}
             {!isDesktopShellWindow({ sessionVia }) && (

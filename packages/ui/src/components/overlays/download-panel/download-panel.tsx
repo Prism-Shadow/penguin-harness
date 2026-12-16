@@ -1,19 +1,15 @@
 /**
- * The downloads, as a docked panel: one list of every file being brought down, each with its own
- * progress, and the way back to it once it lands — the shape of a browser's download list, drawn
- * to fill the box its caller docks it in. The Web App docks it in the app window's dock column on
- * the right (`AppShell`'s `dock`), or, where a window is too narrow for a column, as a band across
- * the bottom of the main column (`placement="bottom"`), at most 40% of the window tall and about
- * two rows (14rem), its list scrolling past that: on a phone the page above it holds a
- * conversation, perhaps with a docked panel of its own, and the band must leave that room.
+ * The downloads, as a small window floating in the bottom-right corner (`CornerWindow`): one list
+ * of every file being brought down, each with its own progress, and the way back to it once it
+ * lands — the shape of a browser's download bubble. The Web App stands it in the corner column
+ * under the long operations' progress cards, over the page and clear of the composer; it never
+ * takes room from the page. Its height follows the rows up to the window's cap, the list
+ * scrolling inside past that.
  *
- * The header is the dock header's shape (dock-frame.tsx): what the panel is, then how many are
- * under way in the muted ink, on one line (at a width dragged narrower than the counts need, the
- * counts are cut off with their whole text in the tooltip — never wrapped), then two flat icon
- * buttons named by their tooltips: the one that clears the finished rows (only when there are any)
- * and the close cross. The clear press is a glyph rather than words so the counts keep the room
- * they need at the default width in either language. Under it, one row per download, the list
- * scrolling inside the panel while the header stays:
+ * The header is the window's: what it is, then how many are under way in the muted ink, on one
+ * line (cut off rather than wrapped, whole in the tooltip when cut), then a flat icon button that
+ * clears the finished rows (only when there are any) and the close cross. Under it, one row per
+ * download:
  *
  * - a leading mark whose tone says where the download stands (in flight, waiting, landed,
  *   failed, stopped) — the words beside it say it too, so the tone is never the only carrier;
@@ -24,8 +20,8 @@
  *   `TransferProgress`, would move its bar with every new speed, and the rows' bars would not
  *   line up) — or one line of plain words for every other state: a failure's reason among
  *   them, in the muted ink like the rest (the mark carries the alarm). Both run under the
- *   actions too, so a column held to its narrowest default still has the room for the speed,
- *   the time left and the amount;
+ *   actions too, so the window's fixed width has the room for the speed, the time left and the
+ *   amount;
  * - its actions at the end of the name's line, flat glyphs named by their tooltips (`GlyphAction`).
  *
  * `revealId` names the row the caller wants seen (the download that just started): when it
@@ -34,14 +30,13 @@
  *
  * Props only: every word is the caller's.
  */
-import { useId, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { GlyphAction } from "../../actions/glyph-action/glyph-action";
 import { ProgressBar } from "../../feedback/progress-bar/progress-bar";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
-import { CloseIcon } from "../../icons/marks/marks";
-import { DockHeaderButton } from "../dock-frame/dock-frame";
+import { CornerWindow } from "../corner-window/corner-window";
 
 /** Where a download stands, as the row draws it. */
 export type DownloadPhase = "running" | "waiting" | "done" | "failed" | "stopped";
@@ -82,8 +77,6 @@ export interface DownloadPanelProps {
   closeLabel: string;
   /** The press that clears finished rows; null or omitted when none is finished. */
   clear?: { label: string; onClick: () => void } | null;
-  /** Filling a docked column (default), or a band across the bottom of the page, capped in height. */
-  placement?: "side" | "bottom";
   /** The row to scroll into view whenever this changes (the newest download); null for none. */
   revealId?: string | null;
 }
@@ -155,17 +148,16 @@ function DownloadRow({ row }: { row: DownloadRowView }) {
   );
 }
 
-/** Scrolls `list` so the row with this id is whole in view, moving the list alone. */
-function revealRow(list: HTMLElement, id: string): void {
-  const row = Array.from(list.children).find(
-    (child): child is HTMLElement =>
-      child instanceof HTMLElement && child.dataset.downloadId === id,
+/** Scrolls `scroller` so the row with this id is whole in view, moving the scroller alone. */
+function revealRow(scroller: HTMLElement, id: string): void {
+  const row = Array.from(scroller.querySelectorAll<HTMLElement>("[data-download-id]")).find(
+    (child) => child.dataset.downloadId === id,
   );
   if (row === undefined) return;
-  const top = row.offsetTop;
-  const bottom = top + row.offsetHeight;
-  if (top < list.scrollTop) list.scrollTop = top;
-  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  const view = scroller.getBoundingClientRect();
+  const box = row.getBoundingClientRect();
+  if (box.top < view.top) scroller.scrollTop -= view.top - box.top;
+  else if (box.bottom > view.bottom) scroller.scrollTop += box.bottom - view.bottom;
 }
 
 export function DownloadPanel({
@@ -176,60 +168,29 @@ export function DownloadPanel({
   closeLabel,
   counts = null,
   clear = null,
-  placement = "side",
   revealId = null,
 }: DownloadPanelProps) {
-  const headingId = useId();
-  const listRef = useRef<HTMLUListElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (revealId !== null && listRef.current !== null) revealRow(listRef.current, revealId);
+    if (revealId !== null && bodyRef.current !== null) revealRow(bodyRef.current, revealId);
   }, [revealId]);
   return (
-    <section
-      aria-labelledby={headingId}
-      data-download-panel=""
-      data-placement={placement}
-      className={`flex min-h-0 w-full flex-col ${
-        placement === "bottom" ? "max-h-[min(40dvh,14rem)] shrink-0 border-t border-line" : "h-full"
-      }`}
+    <CornerWindow
+      title={title}
+      note={counts}
+      actions={clear === null ? [] : [{ id: "clear", glyph: ICONS.trash, ...clear }]}
+      onClose={onClose}
+      closeLabel={closeLabel}
+      bodyRef={bodyRef}
+      rootProps={{ "data-download-panel": "" }}
     >
-      <header className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line py-1.5 pl-3 pr-2.5">
-        <h2
-          id={headingId}
-          className="flex min-w-0 flex-1 items-baseline gap-1.5 whitespace-nowrap text-xs"
-        >
-          <span className="shrink-0 font-medium text-fg">{title}</span>
-          {counts !== null && (
-            <>
-              {" "}
-              <span className="min-w-0 truncate text-fg-muted tabular-nums" data-tooltip={counts}>
-                {counts}
-              </span>
-            </>
-          )}
-        </h2>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {clear !== null && (
-            <DockHeaderButton label={clear.label} onClick={clear.onClick}>
-              <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
-            </DockHeaderButton>
-          )}
-          <DockHeaderButton label={closeLabel} onClick={onClose}>
-            <CloseIcon size={12} />
-          </DockHeaderButton>
-        </div>
-      </header>
       {rows.length > 0 && (
-        <ul
-          ref={listRef}
-          aria-label={listLabel}
-          className="relative min-h-0 flex-1 divide-y divide-line-muted overflow-y-auto"
-        >
+        <ul aria-label={listLabel} className="divide-y divide-line-muted">
           {rows.map((row) => (
             <DownloadRow key={row.id} row={row} />
           ))}
         </ul>
       )}
-    </section>
+    </CornerWindow>
   );
 }

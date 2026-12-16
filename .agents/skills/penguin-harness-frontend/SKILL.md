@@ -175,8 +175,35 @@ Profile nickname's "1–32 characters, blank clears" is the case. `maxLength` st
 character, and the placeholder says what blank means, so a visible line would only repeat them
 (user decision, 2026-10-03).
 
-Already-disclosed text does not move: `title=` tooltips, `OptionMenu` row descriptions, confirm
-dialog bodies (the dialog *is* the disclosure), toasts, and empty states.
+Already-disclosed text does not move: `title=` tooltips, the descriptions of a picker's *choices*
+(`OptionMenu` rows), confirm dialog bodies (the dialog *is* the disclosure), toasts, and empty
+states. A toggle is not a choice in a picker; the next section overrides this list for it.
+
+### A toggle explains itself behind its "?"
+
+Owner, 2026-12-16, on the composer's "Upload original images" row: 「这个文字应该收到问号里面啊,不能放外面,
+这种问题最好每次都ci检查一下」. A switch's or a checkbox's explanation — what it means, what it
+changes, when it applies — goes behind the circled "?" beside its name, never on screen under it,
+in a menu as much as on a settings page. A toggle has no value to type, so the formatting rule
+above never keeps a line visible for it. The one line a toggle row may show is its **status**: its
+current condition (why it is held, what it is using now) or a caution (beta, security).
+
+The shared rows make that the only shape on offer, at the type level:
+
+- `ToggleRow` (`packages/ui/src/components/forms/toggle-row/`): `info` is the "?", `status` the
+  visible line. There is no `hint` or `description` prop.
+- `MenuToggleRow` (`components/chat/menu-select/menu-toggle-row.tsx`): a setting in a menu panel's
+  footer (the composer's "+" menu) — glyph, name, "?", switch. It takes `info` and nothing visible.
+- `SettingRow`'s `description` is for an action row; a row holding a switch passes `info`.
+- A plugin manifest's `hint` on a boolean field joins its description behind the "?".
+
+`packages/web/test/toggle-explanation.test.ts` holds the way around them. It parses the JSX of the
+app, the UI package, every library and plugin web half and the gallery, and fails, naming file and
+line, on a `<Switch>` set by hand beside its name (inside a `<label>`, or among other elements in
+its row) outside the shared rows; on a `SettingRow` with a `description` or a `PrefRow` with a
+`hint` that holds a switch or a checkbox; and on a `<Checkbox>` with a `hint`. A hand-built switch
+that truly cannot be a shared row, or a checkbox whose hint is a dialog's consequence line, gets a
+line in `TITLED_BY_HAND` / `HINTED_CHECKBOXES` there with its reason, in review.
 
 ### Placeholders: what blank does, or what to do
 
@@ -292,7 +319,8 @@ visible text is a prefix of that name, so "label in name" holds.
 
 `test/disclosure-anchor.test.ts` enforces the rule: it parses the real JSX with the TypeScript
 parser and fails, naming file and line, on any `InfoPopover` with no title among its preceding
-siblings. Extend `TITLE_ELEMENTS` there if you add a component whose job is to be a title.
+siblings (text, `FieldLabel`, or a `<label>` naming its control by `htmlFor`). Extend
+`TITLE_ELEMENTS` there if you add a component whose job is to be a title.
 
 **The HTML trap this forces.** A `<button>` is a labelable element, and a wrapping `<label>` names
 its first labelable descendant — so a "?" nested inside `Field`'s usual `<label>` would silently
@@ -476,7 +504,7 @@ mode, machines, workflows:
   `ConfirmModal` and shows the stored state until confirmed — and joins
   `test/consequential-confirms.test.ts`. A switch that acts on a typed value acts on the *saved*
   value: while that value has unsaved edits (or is missing, where the switch means nothing
-  without it), disable it with a hint that says what to save (`S.settings.saveProxyAddressFirst`,
+  without it), disable it with a status line that says what to save (`S.settings.saveProxyAddressFirst`,
   `S.messaging.saveBeforeEnable`). Instant controls are never part of a draft and never dirty.
 - **Typed controls commit on Save.** `Input`, `Textarea`, `PasswordInput`, numbers, URLs,
   key-value and lines editors, `TagInput`, table/list editors, prompt editors. Never on blur, never

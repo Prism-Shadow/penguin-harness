@@ -384,5 +384,7 @@ describe("Session input-image wiring", () => {
     const recorded = lines.find((line) => line.includes('"image_url"'));
     expect(recorded).toContain(`penguin-file:${saved}`);
     expect(Buffer.byteLength(recorded!)).toBeLessThan(10 * 1024);
-  });
+    // A megabyte of base64 through the Session, the scratchpad and the Trace takes 4–7 s on a
+    // CI runner under coverage, past vitest's 5 s default.
+  }, 20_000);
 });

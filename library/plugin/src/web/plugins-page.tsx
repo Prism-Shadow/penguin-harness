@@ -1460,6 +1460,7 @@ export function PluginsPage() {
       pending:
         (row.module !== undefined && modulesPendingFor(row)) ||
         (row.library !== undefined && libraryPending),
+      locating: libraryPending,
       canQuickStart: live && !!current,
       isAdmin,
       isOwner,

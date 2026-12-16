@@ -77,7 +77,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -121,13 +120,13 @@ import {
   ICONS,
   ICON_SIZE,
   MenuSelect,
+  MenuToggleRow,
   Notice,
   MenuTitle,
   PickerList,
   ProviderLogo,
   SendButton,
   SlashMenuRows,
-  Switch,
   noAutofill,
   toastError,
   toastInfo,
@@ -153,6 +152,7 @@ import {
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
+  useKeepCornerClear,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -325,35 +325,21 @@ function SteerModeRow({
 }
 
 /**
- * "Upload original images", the "+" menu's second settings row: the image glyph, the name and a
- * switch, laid out like the send mode row, with the hint under the name always on screen — it
- * says what turning the switch on changes, and a touch screen never shows a hover hint. The whole
- * row is the switch's label, so a tap on the words flips it too. A click commits at once and
- * keeps the menu open (a setting, not an action); it is settable before and during a run and
- * applies to the images picked after it.
+ * "Upload original images", the "+" menu's second settings row: the image glyph, the name with
+ * its "?" and a switch, in the shared menu toggle row. What turning it on changes sits behind the
+ * "?" (a tap opens it on a touch screen); a tap on the name flips the switch. A click commits at
+ * once and keeps the menu open (a setting, not an action); it is settable before and during a
+ * run and applies to the images picked after it.
  */
 function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  const hintId = useId();
   return (
-    <label className="flex w-full cursor-pointer items-start gap-2 px-3 py-1 text-xs">
-      <GlyphIcon d={ICONS.image} className="mt-0.5 shrink-0 text-gray-400 dark:text-gray-500" />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 text-gray-600 dark:text-gray-400">
-            {S.chat.uploadOriginal}
-          </span>
-          <Switch
-            checked={on}
-            onChange={onChange}
-            aria-label={S.chat.uploadOriginal}
-            aria-describedby={hintId}
-          />
-        </span>
-        <span id={hintId} className="mt-0.5 block leading-snug text-fg-subtle">
-          {S.chat.uploadOriginalHint}
-        </span>
-      </span>
-    </label>
+    <MenuToggleRow
+      glyph={ICONS.image}
+      label={S.chat.uploadOriginal}
+      info={S.chat.uploadOriginalInfo}
+      checked={on}
+      onChange={onChange}
+    />
   );
 }
 
@@ -1083,6 +1069,10 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The composer, its notices and its send button are never under the corner's progress cards
+  // and download window: the corner column stands above it where they would meet.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useKeepCornerClear(rootRef);
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
@@ -2401,7 +2391,7 @@ export function ChatInput({
   );
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       {/* Drag-and-drop upload: mounted with the composer (chat page and draft page alike, and
           kept while a Task runs), so dropping works exactly when there is a composer to attach
           to — but bounded to the enclosing ChatDropRegion, so only the chat area reacts.

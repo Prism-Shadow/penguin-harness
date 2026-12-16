@@ -44,6 +44,12 @@ export interface IndexDocumentEntry {
   icon?: string;
   /** `sha512-<base64>` of the extracted `icon.svg` served at `icon`. */
   iconIntegrity?: string;
+  /**
+   * The served `icon.svg` paints with `currentColor` alone: a mark the host tints, drawn on the
+   * app's tile rather than as a finished picture. Said by the publisher, which has read the file,
+   * so a listing can draw the mark the right way before anyone has fetched it.
+   */
+  iconTint?: boolean;
   /** A separately published square app icon, paired with the SHA-512 of the image. */
   colorIcon?: string;
   colorIconIntegrity?: string;
@@ -176,6 +182,11 @@ function asIndexEntry(value: object, parsedCompat?: PenguinCompatibility): Index
     const { colorIcon: _url, colorIconIntegrity: _pin, ...entry } = out;
     out = entry;
   }
+  // A drawing hint, not a fact a row stands on: one that is not a boolean is dropped.
+  if ("iconTint" in out && typeof out.iconTint !== "boolean") {
+    const { iconTint: _hint, ...entry } = out;
+    out = entry;
+  }
   if ("compatible" in out) {
     if (parsedCompat !== undefined) {
       out = { ...out, compatible: parsedCompat };
@@ -231,7 +242,13 @@ export function parsePluginIndex(
 /** An index entry with no `icon`: what a remote source's entry becomes (see parsePluginIndex). */
 export function withoutIcon(entry: IndexDocumentEntry): IndexDocumentEntry {
   if (!("icon" in entry) && !("colorIcon" in entry)) return entry;
-  const { icon: _dropped, colorIcon: _url, colorIconIntegrity: _pin, ...rest } = entry;
+  const {
+    icon: _dropped,
+    iconTint: _hint,
+    colorIcon: _url,
+    colorIconIntegrity: _pin,
+    ...rest
+  } = entry;
   return rest;
 }
 

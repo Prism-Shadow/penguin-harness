@@ -15,6 +15,10 @@
  *   and its icon); one with neither, and a row whose package is not here, stay as the index wrote
  *   them. An icon is named by the URL the registry serves it at — the embedded row's SVG or the
  *   package's own file, as an image — and one that is not a plain SVG is neither named nor served.
+ * - A server module the build ships that neither an index nor the plugin library lists (a
+ *   package of server modules alone, as the backup plugin is) is listed from its own package —
+ *   named, described and drawn as its card says, in the category its card names; a shipped
+ *   package the library lists, and one an index lists, get no second row.
  * - The HTTP registry fetches its index URL and runs the document through the same validator;
  *   an HTTP error, non-JSON and a malformed document fail it; a failed connection is tried
  *   again, an answer is not. No network: fetch is the suite's fetch fake.
@@ -189,6 +193,40 @@ describe("httpPluginRegistry", () => {
     expect(remote.calls.map((c) => c.url)).toEqual([NIGHTLY_INDEX_URL, url]);
     expect((await nightly.icon!(entry.name, undefined, "colorIcon"))?.format).toBe("svg");
     expect(remote.calls.at(-1)?.url).toBe(colorIcon);
+  });
+
+  it("accepts the official Pages mark (icon.svg) only for the nightly entry that owns it", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4" stroke="currentColor"/></svg>';
+    const icon =
+      "https://prism-shadow.github.io/penguin-harness-plugins/assets/@example/penguin-plugin-demo/1.0.0/icon.svg";
+    const entry = {
+      ...VALID_ENTRY,
+      icon,
+      iconIntegrity: "sha512-" + createHash("sha512").update(svg).digest("base64"),
+      iconTint: true,
+    };
+    const remote = fakeFetch((call) =>
+      call.url === icon ? new Response(svg) : jsonResponse([entry]),
+    );
+    const nightly = httpPluginRegistry(NIGHTLY_INDEX_URL, remote.fetch);
+    const other = httpPluginRegistry(url, remote.fetch);
+    expect(await nightly.index()).toEqual([entry]);
+    await other.index();
+    // Another source is not granted the publisher's Pages, and a row for another version is not
+    // the entry that file belongs to.
+    expect(await other.icon!(entry.name, undefined, "icon")).toBeNull();
+    expect(await nightly.icon!(entry.name, [{ ...entry, version: "1.0.1" }], "icon")).toBeNull();
+    expect(remote.calls.map((c) => c.url)).toEqual([NIGHTLY_INDEX_URL, url]);
+    const mark = await nightly.icon!(entry.name, undefined, "icon");
+    expect(mark?.format).toBe("svg");
+    expect(mark?.tint).toBe(true);
+    expect(remote.calls.at(-1)?.url).toBe(icon);
+  });
+
+  it("drops a row's tint hint that is not a boolean, and keeps the row", async () => {
+    const registry = fakeFetch(() => jsonResponse([{ ...VALID_ENTRY, iconTint: "yes" }]));
+    expect(await httpPluginRegistry(url, registry.fetch).index()).toEqual([VALID_ENTRY]);
   });
 
   it("drops a remote entry's icon, an SVG this server would serve as its own, and keeps the rest of the row", async () => {
@@ -1259,6 +1297,55 @@ describe("the route's own merge", () => {
       expect((await preview("bad")).status).toBe(404);
     });
 
+    it("lists a pinned mark as its row says it is drawn, before anyone fetches it, and serves it verified", async () => {
+      const mono =
+        '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4" stroke="currentColor"/></svg>';
+      const photo = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5" fill="red"/></svg>';
+      const pinOf = (bytes: string) =>
+        "sha512-" + createHash("sha512").update(bytes).digest("base64");
+      const remote = fakeFetch((call) => {
+        if (call.url === url)
+          return jsonResponse([
+            {
+              ...VALID_ENTRY,
+              name: "@example/mark",
+              icon: "/mark.svg",
+              iconIntegrity: pinOf(mono),
+              iconTint: true,
+            },
+            {
+              ...VALID_ENTRY,
+              name: "@example/photo",
+              icon: "/photo.svg",
+              iconIntegrity: pinOf(photo),
+            },
+            { ...VALID_ENTRY, name: "@example/unpinned", icon: "/mark.svg", iconTint: true },
+          ]);
+        return new Response(call.url.endsWith("/mark.svg") ? mono : photo);
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.advanceTimersByTimeAsync(0);
+      const listing = await read(routes);
+      expect(remote.calls.map((c) => c.url)).toEqual([url]);
+      const row = (id: string) => listing.plugins.find((p) => p.name === "@example/" + id)!;
+      expect(row("mark").icon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/icon\?name=.*&rev=/),
+        tint: true,
+      });
+      expect(row("photo").icon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/icon\?name=.*&rev=/),
+        tint: false,
+      });
+      expect(row("unpinned").icon).toBeUndefined();
+      expect(row("mark")).not.toHaveProperty("iconTint");
+      const served = await routes.request(
+        row("mark").icon!.url.replace("/api/plugins/registry", ""),
+      );
+      expect(served.status).toBe(200);
+      expect(await served.text()).toBe(mono);
+    });
+
     it("lists the builtin entries at once, names it pending, and lists its entries on a read after it answers", async () => {
       let answer!: (res: Response) => void;
       const remote = fakeFetch(
@@ -1508,5 +1595,111 @@ describe("the route's own merge", () => {
       { source: "https://one.example/index.json", error: expect.stringMatching(/HTTP 503/) },
     ]);
     expect(body.plugins.some((e) => e.name === second.name)).toBe(true);
+  });
+});
+
+/**
+ * A server module the build ships that neither an index nor the plugin library lists — a package
+ * of server modules alone, as the backup plugin is — would otherwise be named by its package on
+ * the Plugins page and the module requests page. The listing lets it describe itself, as a
+ * package an admin installed from a zip does.
+ */
+describe("the build's own server modules in the listing", () => {
+  const ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/></svg>\n';
+  let shipped: string;
+  let bases: PluginBase[];
+
+  /** Writes `name` into the shipped prefix as the build installs it, and lists it there. */
+  const ship = async (
+    name: string,
+    table: string,
+    manifest: Record<string, unknown> = {},
+    extra: Record<string, string> = {},
+  ) => {
+    const dir = path.join(shipped, "node_modules", ...name.split("/"));
+    await mkdir(dir, { recursive: true });
+    const files: Record<string, string> = {
+      "package.json": JSON.stringify({ name, version: "0.2.22", ...manifest }),
+      "ifaces.json": table,
+      "index.js": "export default { modules: [] };\n",
+      ...extra,
+    };
+    for (const [file, body] of Object.entries(files)) await writeFile(path.join(dir, file), body);
+    const prefix = JSON.parse(readFileSync(path.join(shipped, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    prefix.dependencies = { ...prefix.dependencies, [name]: "0.2.22" };
+    await writeFile(path.join(shipped, "package.json"), JSON.stringify(prefix));
+  };
+
+  beforeEach(async () => {
+    shipped = await mkdtemp(path.join(tmpdir(), "penguin-shipped-modules-"));
+    await writeFile(path.join(shipped, "package.json"), '{"name":"penguin-builtin-plugins"}');
+    bases = [{ file: path.join(shipped, "package.json"), builtin: true }];
+  });
+  afterEach(async () => {
+    await rm(shipped, { recursive: true, force: true });
+  });
+
+  const listing = async (registries: PluginRegistry[] = []) => {
+    const routes = pluginRegistryRoutes({ registries, bases: () => bases });
+    return { routes, body: (await (await routes.request("/")).json()) as PluginIndexResponse };
+  };
+
+  it("names a shipped server module no index lists by its own card, in both languages, with its icon and category", async () => {
+    await ship(
+      "@penguinharness/backup",
+      contentTable("@penguinharness/backup", {
+        card: {
+          title: "Backup",
+          titleZh: "备份",
+          descriptionZh: "分别备份各部分。",
+          shortDescription: "Back up by part.",
+          shortDescriptionZh: "按部分备份。",
+          category: "office-productivity",
+          icon: "icon.svg",
+        },
+      }),
+      { description: "Back up a server by part.", license: "Apache-2.0" },
+      { "icon.svg": ICON },
+    );
+    const { routes, body } = await listing();
+    const row = body.plugins.find((e) => e.name === "@penguinharness/backup");
+    expect(row).toMatchObject({
+      version: "0.2.22",
+      title: "Backup",
+      titleZh: "备份",
+      description: "Back up a server by part.",
+      descriptionZh: "分别备份各部分。",
+      shortDescription: "Back up by part.",
+      shortDescriptionZh: "按部分备份。",
+      categories: ["office-productivity"],
+      license: "Apache-2.0",
+      listedBy: "builtin",
+    });
+    // Its tile is its own icon, served by the listing's route.
+    const icon = await routes.request(row!.icon!.url.replace(/^\/api\/plugins\/registry/, ""));
+    expect(icon.status).toBe(200);
+    expect(await icon.text()).toBe(ICON);
+  });
+
+  it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {
+    await ship(
+      "@penguinharness/storage",
+      contentTable("@penguinharness/storage", { card: { title: "Storage" }, skills: ["storage"] }),
+    );
+    await ship(
+      "@penguinharness/sandbox-bwrap",
+      contentTable("@penguinharness/sandbox-bwrap", { card: { title: "Own title" } }),
+    );
+    const indexed: IndexDocumentEntry = {
+      ...VALID_ENTRY,
+      name: "@penguinharness/sandbox-bwrap",
+      title: "Linux Sandbox",
+    };
+    const { body } = await listing([stubRegistry("builtin", [indexed]).registry]);
+    expect(body.plugins.map((e) => e.name)).toEqual(["@penguinharness/sandbox-bwrap"]);
+    expect(body.plugins[0]).toMatchObject({ version: VALID_ENTRY.version });
   });
 });
