@@ -312,6 +312,11 @@ test("opening a workbench in a second window leaves the first window's Apps list
 test("a running workbench's versions, portable download and scoped removal live in its Agent's settings", async ({
   page,
 }) => {
+  // Use the browser download path so Playwright can read the saved ZIP. Chromium's native
+  // file picker would write directly to a chosen file without emitting a download event.
+  await page.addInitScript(() => {
+    delete window.showSaveFilePicker;
+  });
   await openChat(page);
   await launchFromChat(page);
   const window = appWindow(page);
@@ -341,6 +346,9 @@ test("a running workbench's versions, portable download and scoped removal live 
   ]);
   const body = await readFile(await download.path());
   expect(download.suggestedFilename()).toMatch(/window-demo.*\.zip$/);
+  const downloads = page.getByRole("list", { name: "下载列表" });
+  await expect(downloads).toContainText(download.suggestedFilename());
+  await page.getByRole("button", { name: "关闭下载面板" }).click();
   const agent = "download_review";
   const agentRoot = `${BASE}/api/projects/${projectId}/agents`;
   const created = await page.request.post(agentRoot, {

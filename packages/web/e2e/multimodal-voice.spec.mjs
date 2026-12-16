@@ -1,10 +1,12 @@
 /**
- * The Web App over the multimodal tools plugin (manual: not in CI's list; run with run.sh).
+ * The Web App over the multimodal tools plugin.
  *
  * - A tool model's dialog binds it to an operation through the platform's bindings; its card
  *   then marks it, and Project settings shows it in that operation's picker.
  * - Dictation records 16 kHz PCM WAV, sends it to the plugin's speech recognition, and lands the
  *   text in the composer while Send keeps its place.
+ * - Cancellation preserves the draft. An empty transcript still records audio usage, and a
+ *   provider failure reaches the user.
  * - Reading a reply aloud plays the audio the plugin answers with, and stops on a second press.
  *
  * Nothing reaches a model provider: the chat model is the mock LLM, and the plugin's speech
@@ -361,7 +363,10 @@ test("cancellation ignores a late transcript and a real recognition failure stay
       const response = await reply();
       expect(response.ok(), await response.text()).toBe(true);
       const run = await response.json();
-      expect(run).toMatchObject({ status: "completed", usage: { prompt_tokens: 1 } });
+      expect(run).toMatchObject({
+        status: "completed",
+        usage: { prompt_tokens: { audio: 1, text: 0, image: 0, video: 0, tool: 0 } },
+      });
       expect(run.text ?? "").toBe(text);
       await expect(
         page.getByText("No speech was recognized.", { exact: true }).last(),
