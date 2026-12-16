@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `ui`, `web`, `library/session`, `library/project`, `library/model`
+- **PR:** [#2272](https://github.com/Prism-Shadow/penguin-harness/pull/2272)
 
 [English](2026-12-16-toggle-help-behind-question-mark.md)
 
@@ -17,4 +18,4 @@
 
 ## 细节
 
-- 设计：penguin-harness-design PR（开出后补链接）。
+- 设计：[penguin-harness-design #733](https://github.com/Prism-Shadow/penguin-harness-design/pull/733)。

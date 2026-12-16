@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `ui`, `web`, `library/session`, `library/project`, `library/model`
+- **PR:** [#2272](https://github.com/Prism-Shadow/penguin-harness/pull/2272)
 
 [中文版](2026-12-16-toggle-help-behind-question-mark.zh.md)
 
@@ -17,4 +18,4 @@ The line a switch row keeps under its name is its current state, such as why it 
 
 ## Details
 
-- Design: penguin-harness-design PR (link added once open).
+- Design: [penguin-harness-design #733](https://github.com/Prism-Shadow/penguin-harness-design/pull/733).
