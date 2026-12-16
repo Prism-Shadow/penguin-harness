@@ -290,18 +290,21 @@ test.describe("on a touch phone", () => {
   test("the Session shortcut opens the App Center without starting an app or terminal", async ({
     page,
   }) => {
+    const socket = await watchSocket(page);
     const [first] = await start(page, "mobileappshortcuts");
     const written = [];
-    page.on("request", (request) => {
-      const url = new URL(request.url());
+    const record = (method, path) => {
+      const { pathname } = new URL(path, page.url());
       if (
-        request.method() === "POST" &&
-        (url.pathname === "/api/terminals" ||
-          url.pathname.endsWith("/windows") ||
-          url.pathname.endsWith("/tabs"))
+        method === "POST" &&
+        (pathname === "/api/terminals" ||
+          pathname.endsWith("/windows") ||
+          pathname.endsWith("/tabs"))
       )
-        written.push(url.pathname);
-    });
+        written.push(pathname);
+    };
+    socket.onCall((call) => record(call.method, call.path));
+    page.on("request", (request) => record(request.method(), request.url()));
     const chat = slot(page, first);
     await chat.getByRole("button", { name: "Shortcuts", exact: true }).tap();
     const openCenter = chat.getByRole("button", { name: "Open App Center", exact: true });

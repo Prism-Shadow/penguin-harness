@@ -5,12 +5,9 @@
  * - The fork button sits to the RIGHT of the copy button (review request), and clicking it
  *   only opens the shared ConfirmModal — Cancel fires no fork request, Confirm creates the
  *   fork and navigates to it. Copy itself stays a plain unconfirmed click.
- * - Deleting the fork must not ADD A SERVER ERROR RECORD. That is the acceptance criterion
- *   the maintainer stated ("不应该多"), and it is asserted as a count taken before and after
- *   the delete — not merely as "the UI looks right". Deleting the conversation you are
- *   looking at is the normal way to discard a fork, and the chat page's deep-link lookup
- *   used to re-fetch that just-deleted Session, so every fork deletion left one
- *   `[http] session_not_found` row behind in the Cost Center's error panel.
+ * - Deleting the open fork leaves the server error count unchanged. The chat page's
+ *   deep-link lookup used to request that Session again after deletion, recording a
+ *   session_not_found error in the Cost Center.
  *
  * Runs as ADMIN deliberately: `/api/sessions/:sessionId` carries no `:projectId`, so the
  * recorder attributes its errors to no Project, and unattributed records are only visible to
@@ -18,6 +15,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { login, ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
+import { watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -65,8 +63,20 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   ).json();
   const sourceId = sess.session.sessionId;
 
-  // Record every /api request (method + url + status) to prove which ids get re-fetched.
+  // Watch both transports. A confirmed fork must appear in this same log, or the
+  // absence checks for cancellation and deletion would prove nothing.
   const apiLog = [];
+  const socket = await watchSocket(page);
+  socket.onCall(({ method, path }) => {
+    apiLog.push({ t: Date.now(), kind: "req", m: method, url: path });
+  });
+  socket.onAnswer(({ status }, { path }) => {
+    if (status !== undefined) apiLog.push({ t: Date.now(), kind: "res", status, url: path });
+  });
+  const forks = () =>
+    apiLog.filter(
+      (e) => e.kind === "req" && e.m === "POST" && e.url.endsWith(`/api/sessions/${sourceId}/fork`),
+    );
   page.on("request", (r) => {
     if (r.url().includes("/api/"))
       apiLog.push({ t: Date.now(), kind: "req", m: r.method(), url: r.url() });
@@ -114,10 +124,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   await page.getByRole("button", { name: "取消" }).click();
   await expect(page.getByText("将把这段对话（截至这条回复）复制为一个新对话")).toHaveCount(0);
   expect(page.url()).toContain(sourceId);
-  expect(
-    apiLog.filter((e) => e.kind === "req" && /\/api\/sessions\/[^/]+\/fork$/.test(e.url)),
-    "cancel fires no fork request",
-  ).toHaveLength(0);
+  expect(forks(), "cancel fires no fork request").toHaveLength(0);
 
   // Confirm: the fork request fires and the app navigates to the new Session.
   await reply(sourceId).hover();
@@ -129,6 +136,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   );
   const forkId = decodeURIComponent(new URL(page.url()).pathname.split("/chat/")[1]);
   expect(forkId).not.toBe(sourceId);
+  expect(forks(), "confirm forks exactly once").toHaveLength(1);
   // The fork carries the copied transcript.
   await expect(reply(forkId)).toBeVisible();
 
@@ -165,8 +173,12 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
     `deleting a fork must add no server error record (before=${errorsBefore}, after=${errorsAfter})`,
   ).toBe(errorsBefore);
 
-  // The two supporting facts, kept because they name the culprit when the count does move:
-  // nothing may request the deleted id again, and nothing may 4xx at all.
+  // The DELETE must be visible to the observer, with no subsequent reads or errors.
+  expect(
+    apiLog.filter(
+      (e) => e.t >= tDelete && e.m === "DELETE" && e.url.endsWith(`/api/sessions/${forkId}`),
+    ),
+  ).toHaveLength(1);
   const strays = apiLog.filter(
     (e) => e.t >= tDelete && e.kind === "req" && e.m !== "DELETE" && e.url.includes(forkId),
   );
