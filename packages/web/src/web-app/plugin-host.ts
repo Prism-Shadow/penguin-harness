@@ -14,6 +14,7 @@ import { webLocale } from "@prismshadow/penguin-web-plugin";
 import { provideWebHost } from "@prismshadow/penguin-web-plugin/host";
 import { ApiError, apiFetch } from "../api/client";
 import { subscribeUserEvents } from "../lib/amsp/user-events";
+import { revealDownload, retryDownload, startDownload, useDownload } from "../lib/downloads";
 import { apiErrorText } from "../lib/api-error";
 import { failureNode, failureOf } from "../lib/failure";
 import {
@@ -57,6 +58,11 @@ provideWebHost({
   formatBytes,
   useFormatMoney,
   subscribeUserEvents,
+  // The one downloader and its list: a plugin's download is listed in the panel like any other.
+  startDownload,
+  useDownload,
+  retryDownload,
+  revealDownload,
   toneInk,
   toneSurface,
   toneDot,

@@ -3,14 +3,16 @@
  * plugin list, Agents, Conversations — each its title, one line of what it holds, and two
  * buttons:
  *
- * - Back up, a download link to the part's backup: a browser saves it, and the desktop app lists
- *   it in its download panel. The download is the result.
+ * - Back up, the part's backup through the app's one downloader (backup-downloads.ts), listed in
+ *   its download panel like every export. The row follows that download in place, on one line
+ *   under it: packing (and the row's Back up disabled), then the file's name and size once the
+ *   file is really there — with Show in folder in the desktop app — or why it failed, with Retry.
  * - Restore…, the file picker, then the restore dialog (restore-dialog.tsx). When it closes, the
  *   row shows the result line under it: what was restored and skipped, and what is left to do.
  *
  * The restore's state lives in backup-state.ts; this renders it.
  */
-import { useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent, type ReactNode } from "react";
 import { useStore } from "zustand/react";
 import {
   Button,
@@ -19,10 +21,18 @@ import {
   SettingsGroup,
   buttonClass,
 } from "@prismshadow/penguin-ui";
-import { toneInk, type SettingsPageProps } from "@prismshadow/penguin-web-plugin";
+import {
+  formatBytes,
+  retryDownload,
+  revealDownload,
+  toneInk,
+  useDownload,
+  type DownloadView,
+  type SettingsPageProps,
+} from "@prismshadow/penguin-web-plugin";
 import type { BackupScope } from "../types";
 import { BACKUP_PARTS } from "../types";
-import { backupDownloadUrl } from "./api";
+import { backUp, backupDownloads } from "./backup-downloads";
 import {
   createBackupPageStore,
   type BackupPageStore,
@@ -36,35 +46,103 @@ const ROWS: readonly BackupScope[] = ["all", ...BACKUP_PARTS];
 export function BackupSection({ openPage }: SettingsPageProps) {
   const [store] = useState<BackupPageStore>(() => createBackupPageStore());
   const state = useStore(store);
+  const started = useStore(backupDownloads);
   const busy = state.run !== null;
 
   return (
     <div className="space-y-6">
       <SettingsGroup>
         {ROWS.map((scope) => (
-          <div key={scope}>
-            <SettingRow title={S.backup.rows[scope].title} description={S.backup.rows[scope].hint}>
-              <a
-                className={buttonClass("secondary", "sm")}
-                href={backupDownloadUrl(scope)}
-                download
-              >
-                {S.backup.backUp}
-              </a>
-              <RestorePicker
-                disabled={busy}
-                onPick={(file) => void store.getState().open(scope, file)}
-              />
-            </SettingRow>
+          <BackupRow
+            key={scope}
+            scope={scope}
+            download={started[scope] ?? null}
+            restoring={busy}
+            onPick={(file) => void store.getState().open(scope, file)}
+          >
             {state.results[scope] !== undefined && (
               <ResultLine line={state.results[scope]} openPage={openPage} />
             )}
-          </div>
+          </BackupRow>
         ))}
       </SettingsGroup>
       {state.run !== null && <RestoreDialog store={store} />}
     </div>
   );
+}
+
+/** One part's row: its two buttons, then its backup's line and its restore's result. */
+function BackupRow({
+  scope,
+  download,
+  restoring,
+  onPick,
+  children,
+}: {
+  scope: BackupScope;
+  /** The download the row's last Back up started; null before any. */
+  download: string | null;
+  restoring: boolean;
+  onPick: (file: File) => void;
+  children: ReactNode;
+}) {
+  const view = useDownload(download);
+  const packing = view !== null && (view.state === "waiting" || view.state === "running");
+  return (
+    <div data-backup-row={scope}>
+      <SettingRow title={S.backup.rows[scope].title} description={S.backup.rows[scope].hint}>
+        <Button variant="secondary" size="sm" disabled={packing} onClick={() => void backUp(scope)}>
+          {S.backup.backUp}
+        </Button>
+        <RestorePicker disabled={restoring} onPick={onPick} />
+      </SettingRow>
+      {download !== null && view !== null && <BackupLine id={download} view={view} />}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Where the row's backup stands, from the download list: packing with the bytes written so far,
+ * done with the landed file's name and size, or failed with the reason and Retry. A cancelled or
+ * interrupted download (the panel's own doing) says nothing here.
+ */
+function BackupLine({ id, view }: { id: string; view: DownloadView }) {
+  const b = S.backup.backupLine;
+  switch (view.state) {
+    case "waiting":
+    case "running":
+      return (
+        <p role="status" className="pb-3 text-xs text-fg-muted">
+          {b.packing(view.received > 0 ? formatBytes(view.received) : null)}
+        </p>
+      );
+    case "done":
+      return (
+        <p role="status" className="pb-3 text-xs break-words text-fg-muted">
+          {b.done(view.name, formatBytes(view.total ?? view.received))}
+          {view.revealable && (
+            <>
+              {" "}
+              <Button variant="link" size="sm" onClick={() => revealDownload(id)}>
+                {b.showInFolder}
+              </Button>
+            </>
+          )}
+        </p>
+      );
+    case "failed":
+      return (
+        <p role="status" className={`pb-3 text-xs ${toneInk.danger}`}>
+          {b.failed(view.failure ?? "")}{" "}
+          <Button variant="link" size="sm" onClick={() => void retryDownload(id)}>
+            {b.retry}
+          </Button>
+        </p>
+      );
+    default:
+      return null;
+  }
 }
 
 /** «Restore…»: a button that opens the file picker. */
