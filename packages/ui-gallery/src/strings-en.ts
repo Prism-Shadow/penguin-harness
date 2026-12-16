@@ -616,7 +616,7 @@ export const en: GalleryStrings = {
       driving: {
         title: "Agent driving",
         description:
-          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar above the page with Take control and Hand back to Agent.",
+          "What the app draws over a page it does not own while an agent operates it: the agent's cursor with its label and click ring, the shield that holds back the user's input, and the bar floating at the top of the page with Take control and Hand back to Agent.",
       },
       retry: {
         title: "Retry",
@@ -2460,7 +2460,8 @@ export const en: GalleryStrings = {
       flipped: "Near the right edge",
       shield: "While an agent drives",
       shieldHint:
-        "A bar above the page the whole time, one line of one height: what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again.",
+        "A bar floating at the top centre of the page, never pushing it down: one line of a fixed width, what Agent is doing with Take control, then Hand back to Agent once the user has control, and no button when the user may act too; its × hides it for this turn only. The shield under it takes clicks, scrolling and the context menu off the page with a not-allowed pointer, and a press on the page brings the bar in again. The agent's cursor passes over the bar.",
+      hideBar: "Hide this bar",
       watching: "The agent at work",
       userHolds: "The user has control",
       shared: "The user may act too: nothing to take",

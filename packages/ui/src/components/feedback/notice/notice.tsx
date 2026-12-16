@@ -3,7 +3,7 @@
  * inline notice inside one, built on {@link NoticeStrip} — which owns the tone, the neutral line
  * and the theme's notice hook — so this file only lays the parts out.
  *
- * Three variants, one anatomy:
+ * The variants, one anatomy:
  *
  * - `strip` — a band across its container: no radius, a rule under it (a load error above a
  *   channel, a failure over a workflow tab).
@@ -11,6 +11,9 @@
  *   actions at its end (a page's to-do, a template missing its placeholder).
  * - `inline` — a compact box inside the content (a form's auth failure, a refresh that failed
  *   while the old data stays on screen, with its retry).
+ * - `floating` — a card laid over other content (the browser's operation bar over a page):
+ *   rounded, edged all round and shadowed, on the overlay surface, so the tone's tint never lets
+ *   what is under the card show through. Where it sits and how wide it is are the caller's.
  * - `banner` — a strip laid edge to edge across a column (the initial-password reminder): one
  *   centred line, its action an underlined word right after the sentence, and the close cross at
  *   the strip's far edge, out of the flow so the sentence stays centred (a labelled dismiss names
@@ -35,7 +38,7 @@ import { ICON_GAP } from "../../../icon-scale";
 import { NoticeStrip } from "./notice-strip";
 import type { NoticeStripTone } from "./notice-strip";
 
-export type NoticeVariant = "strip" | "callout" | "inline" | "banner";
+export type NoticeVariant = "strip" | "callout" | "inline" | "floating" | "banner";
 
 /** A button a notice offers. */
 export interface NoticeAction {
@@ -70,6 +73,8 @@ const VARIANT: Readonly<Record<NoticeVariant, string>> = {
   strip: "flex items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-1.5 text-xs",
   callout: "flex items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-4 py-3 text-xs",
   inline: "flex items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs",
+  floating:
+    "flex items-center justify-between gap-x-3 gap-y-2 rounded-lg border px-3 py-1.5 text-xs shadow-lg",
   // Symmetric room for the cross at the far edge keeps the centred sentence clear of it.
   banner:
     "relative flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-8 py-1.5 text-xs",
@@ -174,11 +179,13 @@ export function Notice({
       </NoticeStrip>
     );
   }
-  return (
+  const floating = variant === "floating";
+  const notice = (
     <NoticeStrip
       tone={tone}
+      floating={floating}
       {...(role !== undefined ? { role } : {})}
-      className={`${VARIANT[variant]} ${singleLine ? SINGLE_LINE.row : "flex-wrap"} ${className}`}
+      className={`${VARIANT[variant]} ${singleLine ? SINGLE_LINE.row : "flex-wrap"} ${floating ? "" : className}`}
     >
       <div
         data-slot="lead"
@@ -230,6 +237,9 @@ export function Notice({
       )}
     </NoticeStrip>
   );
+  // A tone's tint may be translucent: a floating card lies on the overlay surface, so the page
+  // under it never shows through, and the caller's layout goes on that outer box.
+  return floating ? <div className={`rounded-lg bg-overlay ${className}`}>{notice}</div> : notice;
 }
 
 function NoticeButton({

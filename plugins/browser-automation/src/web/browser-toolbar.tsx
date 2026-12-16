@@ -4,7 +4,8 @@
  * size control, and the overflow menu: import from a system browser, clear browsing data, set the
  * homepage, open the page in the system browser, developer tools. Which browser the agents drive
  * is chosen in Settings › Browser, not here. An agent at work, "Take control" and "Hand back to
- * Agent" are on the driving bar under the toolbar (driving-bar.tsx), not on it.
+ * Agent" are on the operation bar floating over the page (driving-bar.tsx), not on it; once the
+ * user closes that bar, its mark stands here before the load warning and brings it back.
  *
  * Icon buttons are flat: no fill at rest or on hover, the glyph darkens instead, and each is
  * named by a tooltip below it. The load warning is an icon with its tooltip, never a text badge.
@@ -36,6 +37,7 @@ export function ToolButton({
   disabled = false,
   tooltipSuppressed = false,
   on = false,
+  ink,
   onClick,
   children,
   ...aria
@@ -45,6 +47,8 @@ export function ToolButton({
   tooltipSuppressed?: boolean;
   /** A setting the button stands for is in force: its glyph takes the accent. */
   on?: boolean;
+  /** A status the button stands for: its glyph takes that tone's ink (`toneInk`) at rest. */
+  ink?: string;
   onClick: () => void;
   children: ReactNode;
   "aria-haspopup"?: "menu";
@@ -59,7 +63,7 @@ export function ToolButton({
         disabled={disabled}
         onClick={onClick}
         {...aria}
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 disabled:text-fg-subtle disabled:opacity-60 ${on ? "text-accent" : "text-fg-muted hover:text-fg"}`}
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 disabled:text-fg-subtle disabled:opacity-60 ${on ? "text-accent" : (ink ?? "text-fg-muted hover:text-fg")}`}
       >
         {children}
       </button>
@@ -93,12 +97,14 @@ export interface BrowserToolbarProps {
   onDevTools: () => void;
   /** The page size control (page-size-menu.tsx), before the overflow menu. */
   pageSize?: ReactNode;
+  /** The closed operation bar's mark (driving-bar.tsx `DrivingBarMark`), after the address bar. */
+  barMark?: ReactNode;
 }
 
 /**
  * The mark of an agent at work in the user's Chrome (chrome-surface.tsx): an icon in the busy
  * tone, named by its tooltip. Shown while a command runs, and between commands while the agent's
- * turn holds the tab. The built-in browser says the same on its driving bar (driving-bar.tsx).
+ * turn holds the tab. The built-in browser says the same on its operation bar (driving-bar.tsx).
  */
 export function AgentBusyMark({
   activity,
@@ -179,6 +185,7 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         inputRef={props.addressRef}
         disabled={props.addressPending ?? false}
       />
+      {props.barMark}
       {props.loadWarning !== null && (
         <Tooltip label={props.loadWarning} placement="bottom">
           <span
