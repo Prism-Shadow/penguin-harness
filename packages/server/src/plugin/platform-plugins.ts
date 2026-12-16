@@ -36,7 +36,7 @@ import { pluginPlatformPorts } from "@prismshadow/penguin-library-plugin/ports";
 import { workspacePrefixManifest } from "@prismshadow/penguin-library-plugin/workspace-prefix";
 import { serverPackageDir } from "./library-host.js";
 
-/** Settings plugin package providing `SettingsModule` (`ServerSettingsRepo` + `UiPrefsRepo`). */
+/** Settings plugin package providing `SettingsModule`, setting ledgers, routes, languages, and start page. */
 export const SETTING_PLATFORM_PLUGIN = "@prismshadow/penguin-plugin-setting";
 
 /** Subdirectory under a published server's `dist/` holding required platform plugin packages. */

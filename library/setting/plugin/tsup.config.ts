@@ -4,10 +4,10 @@ import { ESM_CJS_BANNER } from "../../../scripts/esm-cjs-banner.mjs";
 /**
  * Self-contained ESM server payload (`.`) for `@prismshadow/penguin-plugin-setting`.
  *
- * Bundles the real `ServerSettingsRepo` and `UiPrefsRepo` implementations from
- * `library/setting/src/repos/` together with `SettingsModule` and the kernel decorators so the
- * host loads settings as a real packaged code plugin from disk without importing the repo
- * implementations directly.
+ * Bundles the Setting plugin modules (`SettingsModule`, ledger repositories, `InstallRoutes`,
+ * `RemoteRoutes`, `LanguagesModule`, `LanguageRoutes`, and `StartPageModule`) together with the
+ * kernel decorators so the host loads them from disk without wiring concrete implementations
+ * into host assembly.
  */
 export default defineConfig({
   entry: { index: "src/index.ts" },

@@ -1,21 +1,16 @@
 /**
- * End-to-end verification of the extracted settings platform plugin
- * (`@prismshadow/penguin-plugin-setting`):
- * - real plugin build from TS (`penguin-kit build` -> `ifaces.json`, `tsup` -> ESM `dist/index.js`)
- * - physical separation (settings repo SQL/code absent from compiled L1 platform bundle)
- * - staging under `platformPlugins` (not `dependencies`), keeping `discoverBuiltinPlugins` and
- *   `GET /api/contributions` free of required platform plugins
- * - clean install with zero projects in both minimal host (`bootMinimalHost`) and full host (`createTestApp`)
- * - actual staged detection, removal (fail-fast with no hidden fallback), and in-place replacement
- * - isolated proof: an external TS-compiled `UiPrefsRepo` replacement plugin with compiler-generated
- *   `ifaces.json`, loaded from disk, replacing `UiPrefsRepo` and serving real SQLite `web.db` reads
- *   in BOTH standalone L1 (including across an HMR upgrade) and the full host (`GET/PATCH /api/me/prefs`).
+ * End-to-end verification of `@prismshadow/penguin-plugin-setting`:
+ * - real plugin staging under `platformPlugins` (excluded from optional discovery) and physical
+ *   separation from compiled minimal/full host bundles
+ * - zero-project boot over real `web.db`, Setting routes, and clean `/api/contributions`
+ * - missing/wrong platform-plugin rejection, pushed-before-installed selection, and staged
+ *   replacement/recovery using a real `buildPlatformPlugin` build from `library/setting` sources
+ * - named replacement of `UiPrefsRepo` by an external TS-compiled user plugin in both hosts.
  */
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import zlib from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -25,11 +20,12 @@ import { discoverBuiltinPlugins } from "@prismshadow/penguin-library-plugin/load
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { bootMinimalHost } from "./minimal-host.js";
 import { SETTING_PLATFORM_PLUGIN } from "../src/plugin/platform-plugins.js";
-import { compilePushBundle, pushBundleOptions } from "../../../scripts/push-bundle.mjs";
+import { pushBundleOptions } from "../../../scripts/push-bundle.mjs";
 import {
   buildPlatformPlugin,
   platformPluginPackages,
   stagePlatformPlugins,
+  type PlatformPluginPackage,
 } from "../../../scripts/lib/platform-plugins.mjs";
 import {
   TEST_ADMIN_PASSWORD,
@@ -37,12 +33,25 @@ import {
   loginAdmin,
   makeTempRoot,
   removeTempRoot,
+  restartTestApp,
   testConfig,
   type TestApp,
 } from "./helpers.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const MINIMAL_PLATFORM_SRC = fileURLToPath(new URL("./minimal-host-platform.ts", import.meta.url));
+const FULL_PLATFORM_SRC = fileURLToPath(new URL("../src/hmr/entry.ts", import.meta.url));
+const SETTING_PLUGIN_MODULES = [
+  "SettingsModule",
+  "PluginModuleRequestsRepo",
+  "PluginModulePreinstallsRepo",
+  "ProjectDataMigrationsRepo",
+  "InstallRoutes",
+  "RemoteRoutes",
+  "LanguagesModule",
+  "LanguageRoutes",
+  "StartPageModule",
+] as const;
 const KIT_SCRIPT = path.join(REPO_ROOT, "scripts", "penguin-kit.mjs");
 const TSUP_BIN = [
   path.join(REPO_ROOT, "packages", "server", "node_modules", ".bin", "tsup"),
@@ -50,73 +59,151 @@ const TSUP_BIN = [
   path.join(REPO_ROOT, "node_modules", ".bin", "tsup"),
 ].find((candidate) => fs.existsSync(candidate))!;
 
+function l1Config(root: string) {
+  return {
+    ...testConfig(root),
+    port: 0,
+    dbPath: path.join(root, "web.db"),
+    seedAdminPassword: TEST_ADMIN_PASSWORD,
+  };
+}
+
+function readDbRow<T>(root: string, sql: string, param: string): T {
+  const db = new DatabaseSync(path.join(root, "web.db"), { readOnly: true });
+  try {
+    return db.prepare(sql).get(param) as T;
+  } finally {
+    db.close();
+  }
+}
+
+async function stagePrefix(
+  prefixDir: string,
+  plugins: readonly PlatformPluginPackage[],
+): Promise<Record<string, string>> {
+  await fsp.mkdir(prefixDir, { recursive: true });
+  const stagedMap = await stagePlatformPlugins(prefixDir, plugins);
+  await fsp.writeFile(
+    path.join(prefixDir, "package.json"),
+    `${JSON.stringify({
+      name: "@prismshadow/penguin-builtin-plugins",
+      private: true,
+      dependencies: {},
+      platformPlugins: stagedMap,
+    })}\n`,
+    "utf8",
+  );
+  return stagedMap;
+}
+
 /**
- * Compiles a real standalone TypeScript plugin package outside the host in `pluginDir` using the
- * repository's `penguin-kit build` (`ifaces.json`) and `tsup` (ESM `dist/index.js`).
+ * Copies the real `library/setting` sources into `workDir`, tags `installId` in
+ * `install-routes.ts`, and builds the nine-module plugin with `buildPlatformPlugin`.
  */
-async function compileExternalTsPlugin(opts: {
-  dir: string;
-  name: string;
-  sourceTs: string;
-}): Promise<void> {
-  await fsp.mkdir(path.join(opts.dir, "src"), { recursive: true });
+async function buildSettingPluginVariant(
+  workDir: string,
+  installIdTag: string,
+): Promise<PlatformPluginPackage> {
+  const copyRoot = path.join(workDir, "setting");
+  const pluginDir = path.join(copyRoot, "plugin");
+  const srcRoot = path.join(REPO_ROOT, "library", "setting");
+  await fsp.mkdir(pluginDir, { recursive: true });
+  await fsp.cp(path.join(srcRoot, "package.json"), path.join(copyRoot, "package.json"));
+  await fsp.cp(path.join(srcRoot, "src"), path.join(copyRoot, "src"), {
+    recursive: true,
+    filter: (entry) => !["web", "test"].includes(path.basename(entry)),
+  });
+  await fsp.cp(path.join(srcRoot, "plugin", "package.json"), path.join(pluginDir, "package.json"));
+  await fsp.cp(path.join(srcRoot, "plugin", "src"), path.join(pluginDir, "src"), {
+    recursive: true,
+  });
+
+  const tsconfig = JSON.parse(
+    await fsp.readFile(path.join(srcRoot, "plugin", "tsconfig.json"), "utf8"),
+  ) as Record<string, unknown>;
+  tsconfig.extends = path.join(REPO_ROOT, "packages", "server", "tsconfig.json");
   await fsp.writeFile(
-    path.join(opts.dir, "package.json"),
-    JSON.stringify(
-      {
-        name: opts.name,
-        version: "0.1.0",
-        type: "module",
-        main: "./dist/index.js",
-        files: ["dist/index.js", "ifaces.json"],
-      },
-      null,
-      2,
-    ) + "\n",
+    path.join(pluginDir, "tsconfig.json"),
+    `${JSON.stringify(tsconfig, null, 2)}\n`,
+    "utf8",
+  );
+
+  const rawTsup = await fsp.readFile(path.join(srcRoot, "plugin", "tsup.config.ts"), "utf8");
+  const bannerNeedle = `"../../../scripts/esm-cjs-banner.mjs"`;
+  if (!rawTsup.includes(bannerNeedle)) {
+    throw new Error(`Expected ${bannerNeedle} in library/setting/plugin/tsup.config.ts`);
+  }
+  await fsp.writeFile(
+    path.join(pluginDir, "tsup.config.ts"),
+    rawTsup.replace(
+      bannerNeedle,
+      JSON.stringify(path.join(REPO_ROOT, "scripts", "esm-cjs-banner.mjs")),
+    ),
+    "utf8",
+  );
+
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  for (const [link, target] of [
+    [path.join(workDir, "node_modules"), path.join(REPO_ROOT, "node_modules")],
+    [path.join(copyRoot, "node_modules"), path.join(srcRoot, "node_modules")],
+  ] as const) {
+    if (fs.existsSync(target) && !fs.existsSync(link)) {
+      await fsp.symlink(target, link, linkType);
+    }
+  }
+
+  const installRoutesFile = path.join(copyRoot, "src", "install-routes.ts");
+  const routesSrc = await fsp.readFile(installRoutesFile, "utf8");
+  const needle = "installId: ensureInstallId(deps.config.root)";
+  if (!routesSrc.includes(needle)) {
+    throw new Error(`Expected '${needle}' in ${installRoutesFile}`);
+  }
+  await fsp.writeFile(
+    installRoutesFile,
+    routesSrc.replace(
+      needle,
+      `installId: \`\${ensureInstallId(deps.config.root)}:${installIdTag}\``,
+    ),
+    "utf8",
+  );
+
+  buildPlatformPlugin(pluginDir, REPO_ROOT);
+  const pkg = JSON.parse(await fsp.readFile(path.join(pluginDir, "package.json"), "utf8")) as {
+    name: string;
+    version: string;
+    files: string[];
+  };
+  return { name: pkg.name, version: pkg.version, dir: pluginDir, files: pkg.files };
+}
+
+/** Compiles a standalone TS `UiPrefsRepo` replacement plugin with real `penguin-kit` + `tsup`. */
+async function compileUiPrefsOverride(dir: string, name: string, marker: string): Promise<void> {
+  await fsp.mkdir(path.join(dir, "src"), { recursive: true });
+  await fsp.writeFile(
+    path.join(dir, "package.json"),
+    `${JSON.stringify({
+      name,
+      version: "0.1.0",
+      type: "module",
+      main: "./dist/index.js",
+      files: ["dist/index.js", "ifaces.json"],
+    })}\n`,
     "utf8",
   );
   await fsp.writeFile(
-    path.join(opts.dir, "tsconfig.json"),
-    JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ES2023",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          strict: true,
-          esModuleInterop: true,
-          skipLibCheck: true,
-          noEmit: true,
-          baseUrl: ".",
-          paths: {
-            "@prismshadow/penguin-core/kernel": [
-              path.join(REPO_ROOT, "packages", "core", "src", "kernel", "index.ts"),
-            ],
-            "@prismshadow/penguin-library-db": [
-              path.join(REPO_ROOT, "library", "db", "src", "index.ts"),
-            ],
-            "@prismshadow/penguin-library-setting": [
-              path.join(REPO_ROOT, "library", "setting", "src", "index.ts"),
-            ],
-          },
-        },
-        include: ["src/**/*.ts"],
-      },
-      null,
-      2,
-    ) + "\n",
+    path.join(dir, "tsconfig.json"),
+    `${JSON.stringify({
+      extends: path.join(REPO_ROOT, "packages", "server", "tsconfig.json"),
+      include: ["src/**/*.ts"],
+    })}\n`,
     "utf8",
   );
   await fsp.writeFile(
-    path.join(opts.dir, "tsup.config.mjs"),
-    `export default {
-  entry: { index: "src/index.ts" },
-  format: ["esm"],
-  target: "node24",
-  platform: "node",
-  outDir: "dist",
-  clean: true,
-  noExternal: [/.*/],
+    path.join(dir, "tsup.config.mjs"),
+    `import { ESM_CJS_BANNER } from ${JSON.stringify(path.join(REPO_ROOT, "scripts", "esm-cjs-banner.mjs"))};
+export default {
+  entry: { index: "src/index.ts" }, format: ["esm"], target: "node24", platform: "node",
+  outDir: "dist", clean: true, noExternal: [/.*/], banner: { js: ESM_CJS_BANNER },
   esbuildOptions(o) {
     o.alias = {
       "@prismshadow/penguin-core/kernel": ${JSON.stringify(path.join(REPO_ROOT, "packages", "core", "src", "kernel", "index.ts"))},
@@ -128,173 +215,52 @@ async function compileExternalTsPlugin(opts: {
 `,
     "utf8",
   );
-  await fsp.writeFile(path.join(opts.dir, "src", "index.ts"), opts.sourceTs, "utf8");
-
-  const kit = spawnSync(
-    process.execPath,
-    [KIT_SCRIPT, "build", "--project", "tsconfig.json", "--sources", "src", "--out", "ifaces.json"],
-    { cwd: opts.dir, encoding: "utf8" },
-  );
-  if (kit.status !== 0) {
-    throw new Error(
-      `penguin-kit build failed for ${opts.name}:\n${kit.error ?? ""}\n${kit.stdout}\n${kit.stderr}`,
-    );
-  }
-
-  const bundle = spawnSync(TSUP_BIN, ["--config", "tsup.config.mjs"], {
-    cwd: opts.dir,
-    encoding: "utf8",
-    shell: process.platform === "win32",
-  });
-  if (bundle.status !== 0) {
-    throw new Error(
-      `tsup build failed for ${opts.name}:\n${bundle.error ?? ""}\n${bundle.stdout}\n${bundle.stderr}`,
-    );
-  }
-}
-
-function gzipUpgrade(platformCode: string): Buffer {
-  return zlib.gzipSync(
-    Buffer.from(
-      JSON.stringify({
-        platform: platformCode,
-        cli: "export async function cli() { return 0; }\n",
-        web: { files: { "index.html": Buffer.from("<html>l1</html>").toString("base64") } },
-      }),
-    ),
-  );
-}
-
-function l1Config(root: string) {
-  return {
-    ...testConfig(root),
-    port: 0,
-    dbPath: path.join(root, "web.db"),
-    seedAdminPassword: TEST_ADMIN_PASSWORD,
-  };
-}
-
-/** Source of an external TS-compiled `UiPrefsRepo` replacement that reads/writes real `web.db`. */
-function externalUiPrefsReplacementTs(marker: string): string {
-  return `import { Component, Use, type Plugin } from "@prismshadow/penguin-core/kernel";
+  await fsp.writeFile(
+    path.join(dir, "src", "index.ts"),
+    `import { Component, Use, type Plugin } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
 
 @Component()
 export class UiPrefsRepo implements UiPrefsStore {
   @Use() private readonly db!: Db;
-
   get(userId: string): string | null {
-    const row = this.db
-      .prepare("SELECT prefs_json FROM ui_prefs WHERE user_id = ?")
-      .get(userId) as { prefs_json?: string } | undefined;
-    if (!row || typeof row.prefs_json !== "string") {
-      return JSON.stringify({ replacedBy: ${JSON.stringify(marker)} });
-    }
-    try {
-      const parsed = JSON.parse(row.prefs_json) as Record<string, unknown>;
-      return JSON.stringify({ ...parsed, replacedBy: ${JSON.stringify(marker)} });
-    } catch {
-      return row.prefs_json;
-    }
+    const row = this.db.prepare("SELECT prefs_json FROM ui_prefs WHERE user_id = ?").get(userId) as
+      | { prefs_json?: string }
+      | undefined;
+    const base = typeof row?.prefs_json === "string" ? (JSON.parse(row.prefs_json) as object) : {};
+    return JSON.stringify({ ...base, replacedBy: ${JSON.stringify(marker)} });
   }
-
   set(userId: string, prefsJson: string): void {
     this.db
       .prepare(
-        \`INSERT INTO ui_prefs (user_id, prefs_json) VALUES (?, ?)
-         ON CONFLICT(user_id) DO UPDATE SET prefs_json = excluded.prefs_json\`,
+        "INSERT INTO ui_prefs (user_id, prefs_json) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET prefs_json = excluded.prefs_json",
       )
       .run(userId, prefsJson);
   }
 }
 
 export default { replaces: [UiPrefsRepo] } satisfies Plugin;
-`;
-}
+`,
+    "utf8",
+  );
 
-/** Source of a modified staged `@prismshadow/penguin-plugin-setting` package for swap tests. */
-function replacementPlatformSettingsPluginTs(sentinelMaxMb: number, marker: string): string {
-  return `import { Component, Module, Use, type Plugin } from "@prismshadow/penguin-core/kernel";
-import type { Db } from "@prismshadow/penguin-library-db";
-import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
-
-@Component()
-export class ServerSettingsRepo implements Settings {
-  @Use() private readonly db!: Db;
-  private readonly listeners = new Set<(key: string) => void>();
-
-  get(key: string): string | null {
-    if (key === "staged_sentinel") return ${JSON.stringify(marker)};
-    const row = this.db
-      .prepare("SELECT value FROM server_settings WHERE key = ?")
-      .get(key) as { value?: string } | undefined;
-    return row && typeof row.value === "string" ? row.value : null;
+  const kit = spawnSync(
+    process.execPath,
+    [KIT_SCRIPT, "build", "--project", "tsconfig.json", "--sources", "src", "--out", "ifaces.json"],
+    { cwd: dir, encoding: "utf8" },
+  );
+  if (kit.status !== 0) {
+    throw new Error(`penguin-kit build failed for ${name}:\n${kit.stdout}\n${kit.stderr}`);
   }
-  set(key: string, value: string): void {
-    this.db
-      .prepare(
-        \`INSERT INTO server_settings (key, value) VALUES (?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value\`,
-      )
-      .run(key, value);
-    for (const listener of this.listeners) listener(key);
+  const bundle = spawnSync(TSUP_BIN, ["--config", "tsup.config.mjs"], {
+    cwd: dir,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+  if (bundle.status !== 0) {
+    throw new Error(`tsup build failed for ${name}:\n${bundle.stdout}\n${bundle.stderr}`);
   }
-  getProxyForApp(): boolean { return false; }
-  setProxyForApp(_value: boolean): void {}
-  getProxyForAgent(): boolean { return false; }
-  setProxyForAgent(_value: boolean): void {}
-  getProxyUrl(): string | null { return null; }
-  setProxyUrl(_value: string | null): void {}
-  getAttachmentMaxMb(): number { return ${sentinelMaxMb}; }
-  setAttachmentMaxMb(_value: number): void {}
-  getAttachmentTotalMb(): number { return ${sentinelMaxMb * 10}; }
-  setAttachmentTotalMb(_value: number): void {}
-  getAttachmentLimitsMb(): { attachmentMaxMb: number; attachmentTotalMb: number } {
-    return { attachmentMaxMb: ${sentinelMaxMb}, attachmentTotalMb: ${sentinelMaxMb * 10} };
-  }
-  getCompanyMode(): boolean { return false; }
-  setCompanyMode(_value: boolean): void {}
-  getBrowserExtensionsEnabled(): boolean { return true; }
-  setBrowserExtensionsEnabled(_value: boolean): void {}
-  getAgentApiEnabled(): boolean { return true; }
-  setAgentApiEnabled(_value: boolean): void {}
-  watch(listener: (key: string) => void): () => void {
-    this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
-  }
-}
-
-@Component()
-export class UiPrefsRepo implements UiPrefsStore {
-  @Use() private readonly db!: Db;
-
-  get(userId: string): string | null {
-    const row = this.db
-      .prepare("SELECT prefs_json FROM ui_prefs WHERE user_id = ?")
-      .get(userId) as { prefs_json?: string } | undefined;
-    return row && typeof row.prefs_json === "string"
-      ? row.prefs_json
-      : JSON.stringify({ stagedMarker: ${JSON.stringify(marker)} });
-  }
-  set(userId: string, prefsJson: string): void {
-    this.db
-      .prepare(
-        \`INSERT INTO ui_prefs (user_id, prefs_json) VALUES (?, ?)
-         ON CONFLICT(user_id) DO UPDATE SET prefs_json = excluded.prefs_json\`,
-      )
-      .run(userId, prefsJson);
-  }
-}
-
-@Module({
-  children: [ServerSettingsRepo, UiPrefsRepo],
-  exports: [Settings, UiPrefsStore],
-})
-export class SettingsModule {}
-
-export default { modules: [SettingsModule] } satisfies Plugin;
-`;
 }
 
 describe("settings platform plugin extraction", () => {
@@ -306,6 +272,8 @@ describe("settings platform plugin extraction", () => {
     dirsToClean.push(dir);
     return dir;
   };
+  const makeScratchDir = (prefix: string): string =>
+    trackDir(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))));
 
   afterEach(async () => {
     if (l1Handle !== null) {
@@ -317,34 +285,20 @@ describe("settings platform plugin extraction", () => {
       appHandle = null;
     }
     while (dirsToClean.length > 0) {
-      const dir = dirsToClean.pop()!;
-      await removeTempRoot(dir);
+      await removeTempRoot(dirsToClean.pop()!);
     }
   });
 
-  it("generates real plugin metadata/ESM, stages under platformPlugins, excludes from optional discovery, and keeps repo code out of the L1 bundle", async () => {
-    const discovered = platformPluginPackages(REPO_ROOT);
-    const settingPkg = discovered.find((p) => p.name === SETTING_PLATFORM_PLUGIN);
+  it("stages real metadata/ESM under platformPlugins, excludes from optional discovery, and keeps extracted providers out of host bundles", async () => {
+    const settingPkg = platformPluginPackages(REPO_ROOT).find(
+      (p) => p.name === SETTING_PLATFORM_PLUGIN,
+    );
     expect(settingPkg).toBeDefined();
 
-    const scratchDir = trackDir(fs.mkdtempSync(path.join(os.tmpdir(), "penguin-set-build-")));
+    const scratchDir = makeScratchDir("penguin-set-build-");
     const stagedPrefix = path.join(scratchDir, "staged-prefix");
-    await fsp.mkdir(stagedPrefix, { recursive: true });
-    const stagedMap = await stagePlatformPlugins(stagedPrefix, [settingPkg!]);
+    const stagedMap = await stagePrefix(stagedPrefix, [settingPkg!]);
     expect(stagedMap[SETTING_PLATFORM_PLUGIN]).toBe(settingPkg!.version);
-
-    // Prefix manifest mirrors scripts/stage-dev-plugins.mjs & scripts/build-plugins.mjs:
-    // platformPlugins is separate from dependencies (optional user plugins).
-    await fsp.writeFile(
-      path.join(stagedPrefix, "package.json"),
-      JSON.stringify({
-        name: "@prismshadow/penguin-builtin-plugins",
-        private: true,
-        dependencies: {},
-        platformPlugins: stagedMap,
-      }) + "\n",
-      "utf8",
-    );
 
     const stagedPluginDir = path.join(
       stagedPrefix,
@@ -354,219 +308,263 @@ describe("settings platform plugin extraction", () => {
     const ifaces = JSON.parse(
       await fsp.readFile(path.join(stagedPluginDir, "ifaces.json"), "utf8"),
     );
-    expect(ifaces.plugin).toEqual({ modules: ["SettingsModule"], replaces: [] });
-    expect(Object.keys(ifaces.modules).sort()).toEqual([
-      "ServerSettingsRepo",
-      "SettingsModule",
-      "UiPrefsRepo",
-    ]);
+    expect(ifaces.plugin).toEqual({ modules: [...SETTING_PLUGIN_MODULES], replaces: [] });
+    expect(Object.keys(ifaces.modules).sort()).toEqual(
+      [...SETTING_PLUGIN_MODULES, "ServerSettingsRepo", "UiPrefsRepo"].sort(),
+    );
     expect(ifaces.ifaces["@prismshadow/penguin-library-db#Db"]).toBeDefined();
     expect(ifaces.ifaces["@prismshadow/penguin-library-setting#Settings"]).toBeDefined();
     expect(ifaces.ifaces["@prismshadow/penguin-library-setting#UiPrefsStore"]).toBeDefined();
+    expect(ifaces.ifaces["@prismshadow/penguin-library-setting#Languages"]).toBeDefined();
+    expect(ifaces.ifaces["@prismshadow/penguin-library-setting#StartPage"]).toBeDefined();
     expect(fs.existsSync(path.join(stagedPluginDir, "dist", "index.js"))).toBe(true);
 
-    // Optional user plugin discovery must NOT treat required platform plugins as user-installable.
     const optionalBuiltins = await discoverBuiltinPlugins([
       { file: path.join(stagedPrefix, "package.json"), builtin: true },
     ]);
     expect(optionalBuiltins).not.toContain(SETTING_PLATFORM_PLUGIN);
 
-    // Physical separation: compiling the minimal host platform bundle must NOT inline
-    // ServerSettingsRepo / UiPrefsRepo SQL implementations into the host bundle.
-    const bundleOut = path.join(scratchDir, "minimal-host-platform.mjs");
-    await compilePushBundle(pushBundleOptions(MINIMAL_PLATFORM_SRC, bundleOut));
-    const compiledBundle = await fsp.readFile(bundleOut, "utf8");
-    expect(compiledBundle).not.toContain("SELECT prefs_json FROM ui_prefs");
-    expect(compiledBundle).not.toContain("SELECT value FROM server_settings");
-  });
-
-  it("boots cleanly with zero projects in both standalone L1 and full host, serving real web.db without polluting /api/contributions", async () => {
-    const l1Root = trackDir(await makeTempRoot());
-    l1Handle = await bootMinimalHost(l1Config(l1Root));
-    const l1Tree = (await l1Handle.control.current()).api.business();
-    const l1Settings = l1Tree.api<Settings>("SettingsModule", "Settings");
-    const l1Prefs = l1Tree.api<UiPrefsStore>("SettingsModule", "UiPrefsStore");
-    expect(l1Tree.api<Settings>("ServerSettingsRepo", "Settings")).toBe(l1Settings);
-    expect(l1Tree.api<UiPrefsStore>("UiPrefsRepo", "UiPrefsStore")).toBe(l1Prefs);
-
-    l1Settings.set("clean_install_key", "from-l1");
-    l1Prefs.set("admin", JSON.stringify({ sidebar: "open" }));
-    expect(l1Settings.get("clean_install_key")).toBe("from-l1");
-    expect(l1Prefs.get("admin")).toBe(JSON.stringify({ sidebar: "open" }));
-
-    const directDb = new DatabaseSync(path.join(l1Root, "web.db"), { readOnly: true });
-    try {
-      const settingRow = directDb
-        .prepare("SELECT value FROM server_settings WHERE key = ?")
-        .get("clean_install_key") as { value: string };
-      const prefsRow = directDb
-        .prepare("SELECT prefs_json FROM ui_prefs WHERE user_id = ?")
-        .get("admin") as { prefs_json: string };
-      expect(settingRow.value).toBe("from-l1");
-      expect(prefsRow.prefs_json).toBe(JSON.stringify({ sidebar: "open" }));
-    } finally {
-      directDb.close();
+    const esbuild = await import("esbuild");
+    const providers = [
+      "library/setting/plugin/src/index.ts",
+      "library/setting/src/repos/server-settings.ts",
+      "library/setting/src/repos/ui-prefs.ts",
+      "library/setting/src/install-routes.ts",
+      "library/setting/src/remote-routes.ts",
+      "library/setting/src/languages-service.ts",
+      "library/setting/src/languages-routes.ts",
+      "library/setting/src/start-page.ts",
+    ];
+    // The full host still uses ledger repos before the module graph is built.
+    const ledgerRepos = [
+      "library/setting/src/repos/plugin-module-requests.ts",
+      "library/setting/src/repos/plugin-module-preinstalls.ts",
+      "library/setting/src/repos/project-data-migrations.ts",
+    ];
+    for (const entry of [MINIMAL_PLATFORM_SRC, FULL_PLATFORM_SRC]) {
+      const result = await esbuild.build({
+        ...pushBundleOptions(entry, path.join(scratchDir, "host.mjs")),
+        metafile: true,
+        write: false,
+      });
+      const inputs = Object.keys(result.metafile!.inputs).map((p) => p.replaceAll("\\", "/"));
+      const excluded = entry === MINIMAL_PLATFORM_SRC ? [...providers, ...ledgerRepos] : providers;
+      expect(inputs.filter((p) => excluded.some((file) => p.endsWith(file)))).toEqual([]);
     }
-    await l1Handle.close();
-    l1Handle = null;
-
-    // Full host with zero projects (durable web.db on disk).
-    appHandle = await createTestApp({ durableDatabase: true });
-    const admin = await loginAdmin(appHandle.app);
-
-    const contribRes = await appHandle.app.request("/api/contributions", {
-      headers: { cookie: admin.cookie },
-    });
-    expect(contribRes.status).toBe(200);
-    const contribBody = (await contribRes.json()) as { modules: unknown[] };
-    expect(contribBody.modules).toEqual([]);
-
-    const putPrefsRes = await appHandle.app.request("/api/me/prefs", {
-      method: "PUT",
-      headers: { cookie: admin.cookie, "content-type": "application/json" },
-      body: JSON.stringify({ theme: "dark" }),
-    });
-    expect(putPrefsRes.status).toBe(200);
-
-    const getPrefsRes = await appHandle.app.request("/api/me/prefs", {
-      headers: { cookie: admin.cookie },
-    });
-    expect(getPrefsRes.status).toBe(200);
-    expect((await getPrefsRes.json()) as { prefs: Record<string, unknown> }).toEqual({
-      prefs: { theme: "dark" },
-    });
-
-    const settingsRes = await appHandle.app.request("/api/admin/settings", {
-      headers: { cookie: admin.cookie },
-    });
-    expect(settingsRes.status).toBe(200);
   });
 
-  it("supports staged detection, fail-fast removal, and staged in-place replacement in both standalone L1 and full host", async () => {
-    const workDir = trackDir(fs.mkdtempSync(path.join(os.tmpdir(), "penguin-set-stage-")));
+  it("rejects missing, misnamed and undeclared Setting packages without fallback", async () => {
+    const dir = makeScratchDir("penguin-set-invalid-");
+    const setting = platformPluginPackages(REPO_ROOT).find(
+      (p) => p.name === SETTING_PLATFORM_PLUGIN,
+    )!;
+    const platformPluginsPrefix = { dir, isolated: true };
+    const root = trackDir(await makeTempRoot());
+    const minimal = () => bootMinimalHost(l1Config(root), { platformPluginsPrefix });
+    const full = () => createTestApp({ platformPluginsPrefix });
+    const notFound = `cannot find '${SETTING_PLATFORM_PLUGIN}'`;
+
+    await stagePrefix(dir, [setting]);
+    const pkgDir = path.join(dir, "node_modules", ...SETTING_PLATFORM_PLUGIN.split("/"));
+    const manifest = path.join(pkgDir, "package.json");
+    const pkg = JSON.parse(await fsp.readFile(manifest, "utf8"));
+    await fsp.writeFile(manifest, JSON.stringify({ ...pkg, name: "@wrong/setting" }));
+    await expect(minimal()).rejects.toThrow(notFound);
+
+    await fsp.rm(pkgDir, { recursive: true });
+    await expect(minimal()).rejects.toThrow(notFound);
+    await expect(full()).rejects.toThrow(notFound);
+
+    await stagePlatformPlugins(dir, [setting]);
+    await fsp.writeFile(path.join(dir, "package.json"), JSON.stringify({ platformPlugins: {} }));
+    await expect(full()).rejects.toThrow(notFound);
+  });
+
+  it("prefers the pushed Setting plugin and reopens each host database after replacement", async () => {
+    const workDir = makeScratchDir("penguin-set-stage-");
     const isolatedPrefix = path.join(workDir, "prefix");
-    await fsp.mkdir(isolatedPrefix, { recursive: true });
     const settingPkg = platformPluginPackages(REPO_ROOT).find(
       (p) => p.name === SETTING_PLATFORM_PLUGIN,
     )!;
-    const stagedMap = await stagePlatformPlugins(isolatedPrefix, [settingPkg]);
-    await fsp.writeFile(
-      path.join(isolatedPrefix, "package.json"),
-      JSON.stringify({ private: true, dependencies: {}, platformPlugins: stagedMap }) + "\n",
-      "utf8",
-    );
-
+    await stagePrefix(isolatedPrefix, [settingPkg]);
     const prefixOpt = { dir: isolatedPrefix, isolated: true };
 
-    // 1. Staged detection succeeds in both standalone L1 and full host.
-    const detectL1Root = trackDir(await makeTempRoot());
-    l1Handle = await bootMinimalHost(l1Config(detectL1Root), { platformPluginsPrefix: prefixOpt });
+    // Start each host without a Project and persist a value before the swap.
+    const sharedL1Root = trackDir(await makeTempRoot());
+    l1Handle = await bootMinimalHost(l1Config(sharedL1Root), { platformPluginsPrefix: prefixOpt });
+    const l1Tree = (await l1Handle.control.current()).api.business();
+    l1Tree.api<Settings>("SettingsModule", "Settings").set("before_swap", "kept-l1");
+    const l1Origin = `http://127.0.0.1:${l1Handle.port}`;
+    const l1InstallId = (
+      (await (await fetch(`${l1Origin}/api/install`)).json()) as { installId: string }
+    ).installId;
+    expect(typeof l1InstallId).toBe("string");
+
+    const l1LoginRes = await fetch(`${l1Origin}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: l1Origin },
+      body: JSON.stringify({ userId: "admin", password: TEST_ADMIN_PASSWORD }),
+    });
+    expect(l1LoginRes.status).toBe(200);
+    const l1Cookie = l1LoginRes.headers.get("set-cookie")!.split(";")[0]!;
+    const l1LangRes = await fetch(`${l1Origin}/api/languages`, { headers: { cookie: l1Cookie } });
+    expect(l1LangRes.status).toBe(200);
+    expect(await l1LangRes.json()).toEqual({ languages: [] });
+
+    const l1Token = fs.readFileSync(path.join(sharedL1Root, "api-token"), "utf8").trim();
+    const l1RemoteRes = await fetch(`${l1Origin}/api/remote/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${l1Token}` },
+      body: "{}",
+    });
+    expect(l1RemoteRes.status).toBe(200);
+    expect(((await l1RemoteRes.json()) as { sessionToken: string }).sessionToken).toBeTruthy();
+    await l1Handle.close();
+    l1Handle = null;
+
+    appHandle = await createTestApp({ durableDatabase: true, platformPluginsPrefix: prefixOpt });
+    const initialAdmin = await loginAdmin(appHandle.app);
+    const contribRes = await appHandle.app.request("/api/contributions", {
+      headers: { cookie: initialAdmin.cookie },
+    });
+    expect(contribRes.status).toBe(200);
+    const contribBody = (await contribRes.json()) as {
+      modules: unknown[];
+      startMetrics?: unknown[];
+    };
+    expect(contribBody.modules).toEqual([]);
+    expect(contribBody.startMetrics).toEqual([]);
+
+    expect(
+      (
+        await appHandle.app.request("/api/me/prefs", {
+          method: "PUT",
+          headers: { cookie: initialAdmin.cookie, "content-type": "application/json" },
+          body: JSON.stringify({ kept: "before-swap" }),
+        })
+      ).status,
+    ).toBe(200);
+    const fullInstallId = (
+      (await (await appHandle.app.request("/api/install")).json()) as { installId: string }
+    ).installId;
+
+    const swappedPkg = await buildSettingPluginVariant(path.join(workDir, "variant"), "swapped-v2");
+    const swappedIfaces = JSON.parse(
+      await fsp.readFile(path.join(swappedPkg.dir, "ifaces.json"), "utf8"),
+    );
+    expect(swappedIfaces.plugin).toEqual({ modules: [...SETTING_PLUGIN_MODULES], replaces: [] });
+
+    // The installed copy is unchanged. Only the pushed plugin has the marker.
+    const pushedAssetsDir = path.join(workDir, "pushed-assets");
+    await stagePrefix(path.join(pushedAssetsDir, "plugins"), [swappedPkg]);
+    (appHandle.deps.hmr as { assetsDir(): string | null }).assetsDir = () => pushedAssetsDir;
+    expect(await appHandle.reload()).toBe(true);
+    const pushedInstall = (await (await appHandle.app.request("/api/install")).json()) as {
+      installId: string;
+    };
+    expect(pushedInstall.installId).toBe(`${fullInstallId}:swapped-v2`);
+    expect(
+      await (
+        await appHandle.app.request("/api/me/prefs", { headers: { cookie: initialAdmin.cookie } })
+      ).json(),
+    ).toEqual({ prefs: { kept: "before-swap" } });
+
+    // Both hosts reopen their own web.db with the replacement now installed.
+    await stagePrefix(isolatedPrefix, [swappedPkg]);
+
+    l1Handle = await bootMinimalHost(l1Config(sharedL1Root), { platformPluginsPrefix: prefixOpt });
     expect(
       (await l1Handle.control.current()).api
         .business()
         .api<Settings>("SettingsModule", "Settings")
-        .getAttachmentMaxMb(),
-    ).toBeGreaterThan(0);
-    await l1Handle.close();
-    l1Handle = null;
-
-    appHandle = await createTestApp({ platformPluginsPrefix: prefixOpt });
+        .get("before_swap"),
+    ).toBe("kept-l1");
     expect(
-      appHandle.deps.tree.api<Settings>("SettingsModule", "Settings").getAttachmentMaxMb(),
-    ).toBeGreaterThan(0);
-    await appHandle.cleanup();
-    appHandle = null;
-
-    // 2. Removal from the isolated staged prefix fails fast in both standalone L1 and full host.
-    const stagedSettingDir = path.join(
-      isolatedPrefix,
-      "node_modules",
-      ...SETTING_PLATFORM_PLUGIN.split("/"),
-    );
-    await fsp.rm(stagedSettingDir, { recursive: true, force: true });
-
-    const missingL1Root = trackDir(await makeTempRoot());
-    await expect(
-      bootMinimalHost(l1Config(missingL1Root), { platformPluginsPrefix: prefixOpt }),
-    ).rejects.toThrow(/@prismshadow\/penguin-plugin-setting/);
-
-    await expect(createTestApp({ platformPluginsPrefix: prefixOpt })).rejects.toThrow(
-      /@prismshadow\/penguin-plugin-setting/,
-    );
-
-    // 3. Staged in-place replacement (compiled from real TS outside node_modules, then staged)
-    // is loaded by both standalone L1 and full host.
-    const replacementSrcDir = path.join(workDir, "replacement-setting-src");
-    await compileExternalTsPlugin({
-      dir: replacementSrcDir,
-      name: SETTING_PLATFORM_PLUGIN,
-      sourceTs: replacementPlatformSettingsPluginTs(33, "staged-swap-v2"),
-    });
-    await fsp.mkdir(stagedSettingDir, { recursive: true });
-    await fsp.cp(
-      path.join(replacementSrcDir, "package.json"),
-      path.join(stagedSettingDir, "package.json"),
-    );
-    await fsp.cp(
-      path.join(replacementSrcDir, "ifaces.json"),
-      path.join(stagedSettingDir, "ifaces.json"),
-    );
-    await fsp.cp(path.join(replacementSrcDir, "dist"), path.join(stagedSettingDir, "dist"), {
-      recursive: true,
-    });
-
-    const swappedL1Root = trackDir(await makeTempRoot());
-    l1Handle = await bootMinimalHost(l1Config(swappedL1Root), { platformPluginsPrefix: prefixOpt });
-    const swappedL1Tree = (await l1Handle.control.current()).api.business();
-    expect(swappedL1Tree.api<Settings>("SettingsModule", "Settings").get("staged_sentinel")).toBe(
-      "staged-swap-v2",
-    );
-    expect(swappedL1Tree.api<UiPrefsStore>("SettingsModule", "UiPrefsStore").get("u-new")).toBe(
-      JSON.stringify({ stagedMarker: "staged-swap-v2" }),
-    );
+      (
+        (await (await fetch(`http://127.0.0.1:${l1Handle.port}/api/install`)).json()) as {
+          installId: string;
+        }
+      ).installId,
+    ).toBe(`${l1InstallId}:swapped-v2`);
     await l1Handle.close();
     l1Handle = null;
 
-    appHandle = await createTestApp({ platformPluginsPrefix: prefixOpt });
+    const dbPath = appHandle.boot.config.dbPath;
+    appHandle = await restartTestApp(appHandle, { platformPluginsPrefix: prefixOpt });
+    expect(appHandle.boot.config.dbPath).toBe(dbPath);
+    expect(appHandle.deps.hmr.assetsDir()).toBeNull();
     const admin = await loginAdmin(appHandle.app);
-    const settingsRes = await appHandle.app.request("/api/admin/settings", {
-      headers: { cookie: admin.cookie },
-    });
-    expect(settingsRes.status).toBe(200);
     expect(
-      ((await settingsRes.json()) as { settings: { attachmentMaxMb: number } }).settings
-        .attachmentMaxMb,
-    ).toBe(33);
+      await (
+        await appHandle.app.request("/api/me/prefs", { headers: { cookie: admin.cookie } })
+      ).json(),
+    ).toEqual({ prefs: { kept: "before-swap" } });
     expect(
-      appHandle.deps.tree.api<Settings>("SettingsModule", "Settings").get("staged_sentinel"),
-    ).toBe("staged-swap-v2");
+      ((await (await appHandle.app.request("/api/install")).json()) as { installId: string })
+        .installId,
+    ).toBe(`${fullInstallId}:swapped-v2`);
+    expect(
+      (
+        await appHandle.app.request("/api/admin/settings", {
+          headers: { cookie: admin.cookie },
+        })
+      ).status,
+    ).toBe(200);
   }, 30_000);
 
-  it("isolated proof: external TS-compiled UiPrefsRepo replacement with generated ifaces.json serves real web.db reads in both standalone L1 and full host", async () => {
-    const extBuildDir = trackDir(fs.mkdtempSync(path.join(os.tmpdir(), "penguin-ext-uiprefs-")));
+  it("replaces UiPrefsRepo via an external TS-compiled user plugin over real web.db and rejects a replaces-only plugin in the platform slot", async () => {
+    const extBuildDir = makeScratchDir("penguin-ext-uiprefs-");
     const pkgName = "@acme/ui-prefs-replacement";
-    await compileExternalTsPlugin({
-      dir: extBuildDir,
-      name: pkgName,
-      sourceTs: externalUiPrefsReplacementTs("ext-ts-v1"),
-    });
+    await compileUiPrefsOverride(extBuildDir, pkgName, "ext-ts-v1");
 
     const extIfaces = JSON.parse(await fsp.readFile(path.join(extBuildDir, "ifaces.json"), "utf8"));
     expect(extIfaces.plugin).toEqual({ modules: [], replaces: ["UiPrefsRepo"] });
-    expect(extIfaces.modules.UiPrefsRepo).toBeDefined();
     expect(extIfaces.ifaces["@prismshadow/penguin-library-db#Db"]).toBeDefined();
     expect(extIfaces.ifaces["@prismshadow/penguin-library-setting#UiPrefsStore"]).toBeDefined();
 
-    // Helper to install the built external plugin into a data root's `<root>/plugins/` prefix and enable it.
+    // A replaces-only plugin staged into the required platform slot is rejected.
+    const badPrefix = makeScratchDir("penguin-bad-plat-");
+    const badPkgDir = path.join(badPrefix, "node_modules", ...SETTING_PLATFORM_PLUGIN.split("/"));
+    await fsp.mkdir(badPkgDir, { recursive: true });
+    await fsp.writeFile(
+      path.join(badPkgDir, "package.json"),
+      `${JSON.stringify({
+        name: SETTING_PLATFORM_PLUGIN,
+        version: "0.1.0",
+        type: "module",
+        main: "./dist/index.js",
+      })}\n`,
+      "utf8",
+    );
+    await fsp.cp(path.join(extBuildDir, "ifaces.json"), path.join(badPkgDir, "ifaces.json"));
+    await fsp.cp(path.join(extBuildDir, "dist"), path.join(badPkgDir, "dist"), {
+      recursive: true,
+    });
+    await fsp.writeFile(
+      path.join(badPrefix, "package.json"),
+      `${JSON.stringify({
+        private: true,
+        dependencies: {},
+        platformPlugins: { [SETTING_PLATFORM_PLUGIN]: "0.1.0" },
+      })}\n`,
+      "utf8",
+    );
+    const badRoot = trackDir(await makeTempRoot());
+    await expect(
+      bootMinimalHost(l1Config(badRoot), {
+        platformPluginsPrefix: { dir: badPrefix, isolated: true },
+      }),
+    ).rejects.toThrow(/must provide modules directly, not replacements/);
+
     const installAndEnable = async (root: string): Promise<void> => {
       const target = path.join(root, "plugins", "node_modules", ...pkgName.split("/"));
       await fsp.mkdir(target, { recursive: true });
-      await fsp.cp(path.join(extBuildDir, "package.json"), path.join(target, "package.json"));
-      await fsp.cp(path.join(extBuildDir, "ifaces.json"), path.join(target, "ifaces.json"));
-      await fsp.cp(path.join(extBuildDir, "dist"), path.join(target, "dist"), { recursive: true });
+      for (const rel of ["package.json", "ifaces.json", "dist"]) {
+        await fsp.cp(path.join(extBuildDir, rel), path.join(target, rel), { recursive: true });
+      }
       await fsp.writeFile(
         path.join(root, "plugins", "package.json"),
-        JSON.stringify({ private: true, dependencies: { [pkgName]: "0.1.0" } }) + "\n",
+        `${JSON.stringify({ private: true, dependencies: { [pkgName]: "0.1.0" } })}\n`,
         "utf8",
       );
       const proj = projectDir(root, "proj-proof");
@@ -578,111 +576,65 @@ describe("settings platform plugin extraction", () => {
       );
     };
 
-    // --- Part A: Standalone L1 (including real compiled HMR push reload) ---
+    // Minimal host: replacement serves UiPrefsStore while staged ServerSettingsRepo keeps working.
     const l1Root = trackDir(await makeTempRoot());
     await installAndEnable(l1Root);
     l1Handle = await bootMinimalHost(l1Config(l1Root));
-
     const l1Tree = (await l1Handle.control.current()).api.business();
     const l1Prefs = l1Tree.api<UiPrefsStore>("SettingsModule", "UiPrefsStore");
-    const l1Settings = l1Tree.api<Settings>("SettingsModule", "Settings");
     l1Prefs.set("admin", JSON.stringify({ density: "compact" }));
     expect(JSON.parse(l1Prefs.get("admin")!)).toEqual({
       density: "compact",
       replacedBy: "ext-ts-v1",
     });
-    // Sibling ServerSettingsRepo still runs from the staged @prismshadow/penguin-plugin-setting.
-    l1Settings.set("proof_sibling", "still-staged");
-    expect(l1Settings.get("proof_sibling")).toBe("still-staged");
-
-    // Verify the row is really persisted in web.db.
-    const l1Db = new DatabaseSync(path.join(l1Root, "web.db"), { readOnly: true });
-    try {
-      const row = l1Db
-        .prepare("SELECT prefs_json FROM ui_prefs WHERE user_id = ?")
-        .get("admin") as { prefs_json: string };
-      expect(JSON.parse(row.prefs_json)).toEqual({ density: "compact" });
-    } finally {
-      l1Db.close();
-    }
-
-    // Push a real compiled minimal-host platform bundle upgrade and verify the external replacement survives swap.
-    const bundleDir = trackDir(await makeTempRoot());
-    const bundleOut = path.join(bundleDir, "minimal-host-platform.mjs");
-    await compilePushBundle(pushBundleOptions(MINIMAL_PLATFORM_SRC, bundleOut));
-    const bundle = await fsp.readFile(bundleOut, "utf8");
-    const origin = `http://127.0.0.1:${l1Handle.port}`;
-
-    const loginRes = await fetch(`${origin}/api/auth/login`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin },
-      body: JSON.stringify({ userId: "admin", password: TEST_ADMIN_PASSWORD }),
-    });
-    expect(loginRes.status).toBe(200);
-    const cookie = loginRes.headers.get("set-cookie")!.split(";")[0]!;
-    const pushRes = await fetch(`${origin}/api/hmr/upgrade`, {
-      method: "POST",
-      headers: { "content-type": "application/gzip", cookie, origin },
-      body: new Uint8Array(gzipUpgrade(bundle)),
-    });
-    expect(pushRes.status).toBe(200);
-    const swappedL1Prefs = (await l1Handle.control.current()).api
-      .business()
-      .api<UiPrefsStore>("SettingsModule", "UiPrefsStore");
-    expect(JSON.parse(swappedL1Prefs.get("admin")!)).toEqual({
-      density: "compact",
-      replacedBy: "ext-ts-v1",
-    });
+    l1Tree.api<Settings>("SettingsModule", "Settings").set("proof_sibling", "still-staged");
+    expect(l1Tree.api<Settings>("SettingsModule", "Settings").get("proof_sibling")).toBe(
+      "still-staged",
+    );
+    expect(
+      JSON.parse(
+        readDbRow<{ prefs_json: string }>(
+          l1Root,
+          "SELECT prefs_json FROM ui_prefs WHERE user_id = ?",
+          "admin",
+        ).prefs_json,
+      ),
+    ).toEqual({ density: "compact" });
     await l1Handle.close();
     l1Handle = null;
 
-    // --- Part B: Full host (`createTestApp` with durable web.db on disk) ---
-    appHandle = await createTestApp({
-      durableDatabase: true,
-      beforeSeed: installAndEnable,
-    });
+    // Full host: replacement serves /api/me/prefs over durable web.db alongside staged settings.
+    appHandle = await createTestApp({ durableDatabase: true, beforeSeed: installAndEnable });
     const admin = await loginAdmin(appHandle.app);
-
-    const putRes = await appHandle.app.request("/api/me/prefs", {
-      method: "PUT",
-      headers: { cookie: admin.cookie, "content-type": "application/json" },
-      body: JSON.stringify({ theme: "light" }),
-    });
-    expect(putRes.status).toBe(200);
-
-    const getRes = await appHandle.app.request("/api/me/prefs", {
-      headers: { cookie: admin.cookie },
-    });
-    expect(getRes.status).toBe(200);
-    expect(await getRes.json()).toEqual({
-      prefs: { theme: "light", replacedBy: "ext-ts-v1" },
-    });
-
-    // Confirm real SQLite persistence in host web.db.
-    const hostDb = new DatabaseSync(path.join(appHandle.root, "web.db"), { readOnly: true });
-    try {
-      const row = hostDb
-        .prepare("SELECT prefs_json FROM ui_prefs WHERE user_id = ?")
-        .get(admin.user.userId) as { prefs_json: string };
-      expect(JSON.parse(row.prefs_json)).toMatchObject({ theme: "light" });
-    } finally {
-      hostDb.close();
-    }
-
-    // Confirm sibling ServerSettingsRepo still serves /api/admin/settings from staged platform plugin.
-    const adminSettingsRes = await appHandle.app.request("/api/admin/settings", {
-      headers: { cookie: admin.cookie },
-    });
-    expect(adminSettingsRes.status).toBe(200);
+    expect(
+      (
+        await appHandle.app.request("/api/me/prefs", {
+          method: "PUT",
+          headers: { cookie: admin.cookie, "content-type": "application/json" },
+          body: JSON.stringify({ theme: "light" }),
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      await (
+        await appHandle.app.request("/api/me/prefs", { headers: { cookie: admin.cookie } })
+      ).json(),
+    ).toEqual({ prefs: { theme: "light", replacedBy: "ext-ts-v1" } });
+    expect(
+      JSON.parse(
+        readDbRow<{ prefs_json: string }>(
+          appHandle.root,
+          "SELECT prefs_json FROM ui_prefs WHERE user_id = ?",
+          admin.user.userId,
+        ).prefs_json,
+      ),
+    ).toMatchObject({ theme: "light" });
+    expect(
+      (
+        await appHandle.app.request("/api/admin/settings", {
+          headers: { cookie: admin.cookie },
+        })
+      ).status,
+    ).toBe(200);
   }, 30_000);
-
-  it("buildPlatformPlugin compiles library/setting/plugin from TS into valid ifaces.json and ESM", () => {
-    const settingPkg = platformPluginPackages(REPO_ROOT).find(
-      (p) => p.name === SETTING_PLATFORM_PLUGIN,
-    )!;
-    // Build runs cleanly using local offline binaries and writes valid generated artifacts.
-    expect(() => buildPlatformPlugin(settingPkg.dir, REPO_ROOT)).not.toThrow();
-    const ifaces = JSON.parse(fs.readFileSync(path.join(settingPkg.dir, "ifaces.json"), "utf8"));
-    expect(ifaces.plugin).toEqual({ modules: ["SettingsModule"], replaces: [] });
-  });
 });

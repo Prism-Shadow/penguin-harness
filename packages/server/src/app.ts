@@ -97,7 +97,6 @@ import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
-import { installRoutes } from "@prismshadow/penguin-library-setting/install-routes";
 import { ChannelHub } from "@prismshadow/penguin-library-http/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
@@ -143,7 +142,6 @@ import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/project
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { adminUsersRoutes } from "./http/routes/admin.js";
-import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-settings-routes";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
@@ -168,7 +166,6 @@ import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/age
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";

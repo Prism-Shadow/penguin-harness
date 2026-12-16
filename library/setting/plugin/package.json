@@ -2,7 +2,7 @@
   "name": "@prismshadow/penguin-plugin-setting",
   "version": "0.2.22",
   "type": "module",
-  "description": "Packaged settings plugin for PenguinHarness: provides SettingsModule (ServerSettingsRepo and UiPrefsRepo) implementing Settings and UiPrefsStore over the host Db capability.",
+  "description": "Packaged settings plugin for PenguinHarness: provides SettingsModule, ledger repositories, InstallRoutes, RemoteRoutes, LanguagesModule, LanguageRoutes, and StartPageModule over host capabilities.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -23,7 +23,13 @@
     "ifaces.json"
   ],
   "scripts": {
-    "build": "node ../../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --sources ../src/repos --out ifaces.json && ../node_modules/.bin/tsup"
+    "build": "node ../../../scripts/lib/platform-plugins.mjs ."
   },
-  "private": true
+  "private": true,
+  "penguinPlugin": {
+    "sources": [
+      "src",
+      "../src"
+    ]
+  }
 }
