@@ -282,6 +282,11 @@ export interface PluginCardProps {
    * status and "used by" are placeholders rather than a guess that the answer would overturn.
    */
   pending?: boolean;
+  /**
+   * This server's Agents are still being read (their list, or what one of them holds): the
+   * install guide cannot say where the plugin goes yet, and its Install waits for the answer.
+   */
+  locating?: boolean;
   /** Whether there is a current Agent for quick start to open a draft on. */
   canQuickStart: boolean;
   /** Only an admin changes what the server runs. */
@@ -1184,6 +1189,7 @@ export function PluginCard(props: PluginCardProps) {
             : {})}
           onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
           libraryReady={plugin !== undefined}
+          locating={props.locating === true}
           {...(props.onRefreshLibrary !== undefined
             ? { refreshLibrary: props.onRefreshLibrary }
             : {})}

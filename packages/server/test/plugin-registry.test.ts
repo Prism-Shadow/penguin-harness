@@ -191,6 +191,40 @@ describe("httpPluginRegistry", () => {
     expect(remote.calls.at(-1)?.url).toBe(colorIcon);
   });
 
+  it("accepts the official Pages mark (icon.svg) only for the nightly entry that owns it", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4" stroke="currentColor"/></svg>';
+    const icon =
+      "https://prism-shadow.github.io/penguin-harness-plugins/assets/@example/penguin-plugin-demo/1.0.0/icon.svg";
+    const entry = {
+      ...VALID_ENTRY,
+      icon,
+      iconIntegrity: "sha512-" + createHash("sha512").update(svg).digest("base64"),
+      iconTint: true,
+    };
+    const remote = fakeFetch((call) =>
+      call.url === icon ? new Response(svg) : jsonResponse([entry]),
+    );
+    const nightly = httpPluginRegistry(NIGHTLY_INDEX_URL, remote.fetch);
+    const other = httpPluginRegistry(url, remote.fetch);
+    expect(await nightly.index()).toEqual([entry]);
+    await other.index();
+    // Another source is not granted the publisher's Pages, and a row for another version is not
+    // the entry that file belongs to.
+    expect(await other.icon!(entry.name, undefined, "icon")).toBeNull();
+    expect(await nightly.icon!(entry.name, [{ ...entry, version: "1.0.1" }], "icon")).toBeNull();
+    expect(remote.calls.map((c) => c.url)).toEqual([NIGHTLY_INDEX_URL, url]);
+    const mark = await nightly.icon!(entry.name, undefined, "icon");
+    expect(mark?.format).toBe("svg");
+    expect(mark?.tint).toBe(true);
+    expect(remote.calls.at(-1)?.url).toBe(icon);
+  });
+
+  it("drops a row's tint hint that is not a boolean, and keeps the row", async () => {
+    const registry = fakeFetch(() => jsonResponse([{ ...VALID_ENTRY, iconTint: "yes" }]));
+    expect(await httpPluginRegistry(url, registry.fetch).index()).toEqual([VALID_ENTRY]);
+  });
+
   it("drops a remote entry's icon, an SVG this server would serve as its own, and keeps the rest of the row", async () => {
     const described: IndexDocumentEntry = {
       ...VALID_ENTRY,
@@ -1257,6 +1291,55 @@ describe("the route's own merge", () => {
       expect(await response.text()).toBe(svg);
       expect((await preview("mono")).status).toBe(404);
       expect((await preview("bad")).status).toBe(404);
+    });
+
+    it("lists a pinned mark as its row says it is drawn, before anyone fetches it, and serves it verified", async () => {
+      const mono =
+        '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4" stroke="currentColor"/></svg>';
+      const photo = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5" fill="red"/></svg>';
+      const pinOf = (bytes: string) =>
+        "sha512-" + createHash("sha512").update(bytes).digest("base64");
+      const remote = fakeFetch((call) => {
+        if (call.url === url)
+          return jsonResponse([
+            {
+              ...VALID_ENTRY,
+              name: "@example/mark",
+              icon: "/mark.svg",
+              iconIntegrity: pinOf(mono),
+              iconTint: true,
+            },
+            {
+              ...VALID_ENTRY,
+              name: "@example/photo",
+              icon: "/photo.svg",
+              iconIntegrity: pinOf(photo),
+            },
+            { ...VALID_ENTRY, name: "@example/unpinned", icon: "/mark.svg", iconTint: true },
+          ]);
+        return new Response(call.url.endsWith("/mark.svg") ? mono : photo);
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.advanceTimersByTimeAsync(0);
+      const listing = await read(routes);
+      expect(remote.calls.map((c) => c.url)).toEqual([url]);
+      const row = (id: string) => listing.plugins.find((p) => p.name === "@example/" + id)!;
+      expect(row("mark").icon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/icon\?name=.*&rev=/),
+        tint: true,
+      });
+      expect(row("photo").icon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/icon\?name=.*&rev=/),
+        tint: false,
+      });
+      expect(row("unpinned").icon).toBeUndefined();
+      expect(row("mark")).not.toHaveProperty("iconTint");
+      const served = await routes.request(
+        row("mark").icon!.url.replace("/api/plugins/registry", ""),
+      );
+      expect(served.status).toBe(200);
+      expect(await served.text()).toBe(mono);
     });
 
     it("lists the builtin entries at once, names it pending, and lists its entries on a read after it answers", async () => {
