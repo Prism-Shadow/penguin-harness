@@ -36,7 +36,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
-import type { ChannelHub, Channel } from "@prismshadow/penguin-library-http/channel";
+import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "./platform.js";
@@ -509,7 +509,7 @@ export type Replacements = ReadonlyArray<readonly [ModuleClass, object]>;
 @Module()
 export class RuntimeConfig {
   @Provide() config!: Config;
-  constructor(private readonly caps: Pick<HmrCapabilities, "config">) {}
+  constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.config = this.caps.config;
   }
@@ -517,7 +517,7 @@ export class RuntimeConfig {
 @Module()
 export class RuntimeChannels {
   @Provide() channels!: Channels;
-  constructor(private readonly caps: Pick<HmrCapabilities, "channels">) {}
+  constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.channels = this.caps.channels;
   }
@@ -525,7 +525,7 @@ export class RuntimeChannels {
 @Module()
 export class RuntimeProxy {
   @Provide() proxy!: Proxy;
-  constructor(private readonly caps: Pick<HmrCapabilities, "proxyControl">) {}
+  constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.proxy = { apply: this.caps.proxyControl };
   }
@@ -533,7 +533,7 @@ export class RuntimeProxy {
 @Module()
 export class RuntimeHmr {
   @Provide() hmr!: Hmr;
-  constructor(private readonly caps: Pick<HmrCapabilities, "hmr">) {}
+  constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.hmr = this.caps.hmr;
   }
@@ -541,7 +541,7 @@ export class RuntimeHmr {
 @Module()
 export class RuntimeHmrControl {
   @Provide() hmrControl!: HmrControl;
-  constructor(private readonly caps: { hmrControl: HmrControl }) {}
+  constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.hmrControl = this.caps.hmrControl;
   }
@@ -578,7 +578,7 @@ export class RuntimeDesktop {
 @Module()
 export class RuntimeAuthState {
   @Provide() authState!: AuthState;
-  constructor(private readonly caps: Pick<HmrCapabilities, "authState">) {}
+  constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.authState = this.caps.authState;
   }

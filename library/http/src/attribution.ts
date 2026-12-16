@@ -3,15 +3,9 @@
  * business app's (app.ts). A leaf module so the platform bundle can import
  * it without dragging the runtime shell into its graph.
  */
-/**
- * The request surface attribution reads: the `:projectId` path param and the authenticated
- * user's id (absent when the error fires before authMiddleware populates `c.var.user`).
- * Structural so this leaf stays independent of `AppEnv` and `@prismshadow/penguin-library-auth`.
- */
-export interface AttributionRequestContext {
-  req: { param(name: "projectId"): string | undefined };
-  get(key: "user"): { readonly userId: string } | undefined;
-}
+import type { Context } from "hono";
+import type { AppEnv } from "./app-env.js";
+import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 
 /**
  * The one question attribution asks of Project access. A structural port rather than the
@@ -48,13 +42,13 @@ interface ProjectAccessProbe {
  *   (possibly recursively); any judgment failure falls back to unattributed.
  */
 export function attributedProjectId(
-  c: AttributionRequestContext,
+  c: Context<AppEnv>,
   deps: { access: ProjectAccessProbe },
 ): string | undefined {
   try {
     const projectId = c.req.param("projectId");
     if (projectId === undefined) return undefined;
-    const user = c.get("user");
+    const user = c.get("user") as UserRow | undefined;
     if (user === undefined) return undefined;
     return deps.access.canAccess(user.userId, projectId) ? projectId : undefined;
   } catch {

@@ -1,4 +1,3 @@
-import { PlatformHttpPolicy } from "./http/platform-policy.js";
 import { StorageModule } from "./storage.js";
 import { DbModule } from "@prismshadow/penguin-library-db";
 import { DataRootModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
@@ -366,9 +365,9 @@ export class Startup {
   exports: [
     Config,
     Db,
+    Channels,
     ServerIdentity,
     ScopeNodes,
-    Channels,
     Proxy,
     Hmr,
     HmrControl,
@@ -400,6 +399,7 @@ export class RuntimeModule {}
 })
 export class IdentityModule {}
 
+/** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 @Module({
   children: [
     ProjectsRepo,
@@ -607,7 +607,6 @@ export class CompanyModule {}
     UpdateCheckService,
     UpdateJobService,
     HarnessHistoryServiceProvider,
-    PlatformHttpPolicy,
     HttpModule,
     WebModule,
     HandshakeRoutes,

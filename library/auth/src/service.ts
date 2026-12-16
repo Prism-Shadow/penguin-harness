@@ -99,8 +99,8 @@ export class AuthService implements Auth {
    * printed survives a platform push; everything else about auth is rebuilt with the App.
    */
   @Use() private readonly state!: AuthRuntimeState;
-  /** Provisions the initial Project at signup when the Projects domain is installed. */
-  @Use() private readonly provisioner?: InitialProjectProvisioner;
+  /** Provisions the initial Project at signup — declared at the consumer, below. */
+  @Use() private readonly provisioner!: InitialProjectProvisioner;
   @Use() private readonly config!: AuthConfig;
   @Use() private readonly clock!: AuthClock;
   @Use() private readonly hasher!: PasswordHasher;
@@ -172,13 +172,11 @@ export class AuthService implements Auth {
       createdAt: this.clock.now().toISOString(),
     };
     this.users.insert(user);
-    if (this.provisioner) {
-      try {
-        await this.provisioner.provisionInitialProject(user, true);
-      } catch (err) {
-        this.users.delete(user.userId);
-        throw err;
-      }
+    try {
+      await this.provisioner.provisionInitialProject(user, true);
+    } catch (err) {
+      this.users.delete(user.userId);
+      throw err;
     }
   }
 
