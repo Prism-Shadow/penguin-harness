@@ -17,9 +17,6 @@ CREATE TABLE IF NOT EXISTS scope_dentries (
   PRIMARY KEY (parent_id, name)
 ) WITHOUT ROWID, STRICT;
 CREATE INDEX IF NOT EXISTS idx_scope_dentries_target ON scope_dentries(target_id);
-CREATE TABLE IF NOT EXISTS scope_fixed_roots (
-  name TEXT PRIMARY KEY
-) WITHOUT ROWID, STRICT;
 CREATE TABLE IF NOT EXISTS scope_trash (
   target_id        INTEGER PRIMARY KEY REFERENCES scope_inodes(id),
   former_parent_id INTEGER NOT NULL REFERENCES scope_inodes(id),

@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { openBareDatabase, type Db } from "@prismshadow/penguin-library-db";
+import { openBareDatabase, withSavepoint, type Db } from "@prismshadow/penguin-library-db";
+import { Directory } from "../src/nodes.js";
 import { SCOPE_SCHEMA_SQL } from "../src/schema.js";
 import { ScopeNodesRepo } from "../src/scope-nodes-repo.js";
 import { encodeServerId, isValidServerIdText } from "../src/server-id.js";
@@ -16,6 +17,12 @@ const TS = "2026-01-01T00:00:00Z";
 const INS_ID =
   "INSERT INTO scope_server_identity (singleton, server_id, created_at) VALUES (?, ?, ?)";
 const SEL_ID = "SELECT server_id FROM scope_server_identity WHERE singleton = 1";
+
+class Folder extends Directory {
+  override child(): Directory {
+    return this;
+  }
+}
 
 describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", () => {
   let baseDir = "";
@@ -104,74 +111,107 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
     },
   );
 
+  function fixture(repo: ScopeNodesRepo, db: DatabaseSync) {
+    const docs = repo.register("docs", new Folder());
+    const ensure = (names: readonly string[]) =>
+      withSavepoint(db as unknown as Db, () => {
+        let node = repo.walk(["docs"])!;
+        for (const name of names) node = docs.create(name, node.id);
+        return node;
+      });
+    return { rootId: docs.id, ensure };
+  }
+
   it("fails closed when <root>/server-id is missing on a root that already has scope_inodes", () => {
     const { root, db, repo } = openCase("missing-with-inodes");
-    repo.ensure(["existing"]);
+    repo.register("existing", new Directory());
     expect(() => bootId(db, root)).toThrow(/missing server-id.*scope_inodes/i);
     expect(fs.existsSync(serverIdPath(root))).toBe(false);
   });
 
   it("round-trips ordinary paths and rejects invalid names without creating prefixes", () => {
-    const { repo } = openCase("paths");
+    const { repo, db } = openCase("paths");
+    const { ensure, rootId } = fixture(repo, db);
     const root = repo.root();
     expect(repo.walk([])).toEqual(root);
-    expect(repo.ensure([])).toEqual(root);
+    expect(repo.unlink(root.id, "docs")).toBeNull();
+    expect(() => repo.register("docs", new Directory())).toThrow();
+    const other = repo.register("other", new Directory());
+    expect(() => other.create("foreign", rootId)).toThrow();
+    expect(repo.walk(["docs", "foreign"])).toBeNull();
     expect(repo.path(root.id)).toEqual([]);
     const names = ["docs", "Drafts", "notes.txt"] as const;
-    const node = repo.ensure(names);
+    const node = ensure(names.slice(1));
     expect(repo.walk(names)).toEqual(node);
     expect(repo.path(node.id)).toEqual(names);
     expect(repo.walk(["docs", "drafts", "notes.txt"])).toBeNull();
     for (const name of ["", ".", "..", "a/b", "a\0b", "\uD800"]) {
-      expect(() => repo.ensure(["partial", name])).toThrow();
-      expect(repo.walk(["partial"])).toBeNull();
-      expect(() => repo.walk(["partial", name])).toThrow();
+      expect(() => ensure(["partial", name])).toThrow();
+      expect(repo.walk(["docs", "partial"])).toBeNull();
+      expect(() => repo.walk(["docs", "partial", name])).toThrow();
       expect(() => repo.unlink(root.id, name)).toThrow();
       expect(() => repo.tombstonedIds(root.id, name)).toThrow();
     }
   });
 
-  it("runs ensure/unlink inside outer transactions via SAVEPOINT and rolls back atomically", () => {
+  it("dispatches to the live parent after a rolled-back registration", () => {
+    const { repo, db } = openCase("parent");
+    db.exec("BEGIN");
+    const stale = repo.register("docs", new Directory());
+    db.exec("ROLLBACK");
+    class Archive extends Directory {
+      override unlink() {
+        return null;
+      }
+    }
+    const docs = repo.register("docs", new Archive());
+    expect(() => stale.create("lost")).toThrow();
+    const note = docs.create("note");
+    expect(repo.unlink(docs.id, "note")).toBeNull();
+    expect(repo.walk(["docs", "note"])).toEqual(note);
+  });
+
+  it("runs create/unlink inside outer transactions via SAVEPOINT and rolls back atomically", () => {
     const { db, repo } = openCase("tx-rollback");
-    const rootId = repo.root().id;
+    const { rootId, ensure } = fixture(repo, db);
     const p1 = ["o1", "p1"];
 
     db.exec("BEGIN");
-    const nested = repo.ensure(p1);
-    expect(repo.walk(p1)?.id).toBe(nested.id);
+    const nested = ensure(p1);
+    expect(repo.walk(["docs", ...p1])?.id).toBe(nested.id);
     db.exec("ROLLBACK");
-    expect(repo.walk(["o1"])).toBeNull();
+    expect(repo.walk(["docs", "o1"])).toBeNull();
 
-    const live = repo.ensure(p1);
+    const live = ensure(p1);
     db.exec("BEGIN");
     expect(repo.unlink(rootId, "o1")?.deletedAt).not.toBeNull();
-    expect(repo.walk(["o1"])).toBeNull();
+    expect(repo.walk(["docs", "o1"])).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM scope_trash").get()).toEqual({ n: 1 });
     db.exec("ROLLBACK");
-    expect(repo.walk(p1)?.id).toBe(live.id);
+    expect(repo.walk(["docs", ...p1])?.id).toBe(live.id);
     expect(db.prepare("SELECT COUNT(*) AS n FROM scope_trash").get()).toEqual({ n: 0 });
 
     db.exec(
       "CREATE TRIGGER fail_boom BEFORE INSERT ON scope_dentries WHEN NEW.name = 'boom' BEGIN SELECT RAISE(ABORT, 'boom'); END;",
     );
-    expect(() => repo.ensure(["partial", "boom"])).toThrow(/boom/);
-    expect(repo.walk(["partial"])).toBeNull();
+    expect(() => ensure(["partial", "boom"])).toThrow(/boom/);
+    expect(repo.walk(["docs", "partial"])).toBeNull();
 
     db.exec("BEGIN");
-    const kept = repo.ensure(["outer"]);
-    expect(() => repo.ensure(["inner", "boom"])).toThrow(/boom/);
+    const kept = ensure(["outer"]);
+    expect(() => ensure(["inner", "boom"])).toThrow(/boom/);
     db.exec("COMMIT");
-    expect(repo.walk(["outer"])?.id).toBe(kept.id);
-    expect(repo.walk(["inner"])).toBeNull();
+    expect(repo.walk(["docs", "outer"])?.id).toBe(kept.id);
+    expect(repo.walk(["docs", "inner"])).toBeNull();
   });
 
   it("matches exact literal tombstoned names and handles path() depth > 32 + cycles", () => {
     const { db, repo } = openCase("vfs-edges");
-    const rootId = repo.root().id;
+    const { rootId, ensure } = fixture(repo, db);
     const names = ["a", "a:b", "a%b", "axb", "a_b", "Foo", "foo"];
     const ids = new Map<string, number>();
     for (const s of names) {
-      const node = repo.ensure([s]);
+      const node = ensure([s]);
       ids.set(s, node.id);
       expect(repo.unlink(rootId, s)?.deletedAt).not.toBeNull();
     }
@@ -180,7 +220,7 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
     }
 
     const deep = Array.from({ length: 40 }, (_, i) => `d${i}`);
-    expect(repo.path(repo.ensure(deep).id)).toEqual(deep);
+    expect(repo.path(ensure(deep).id)).toEqual(["docs", ...deep]);
 
     const insI = db.prepare("INSERT INTO scope_inodes (uid, nlink, created_at) VALUES (?, 1, ?)");
     const insD = db.prepare(
@@ -195,12 +235,12 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
 
   it("moves only the unlinked entry to logical trash, isolating detached subtrees without affecting live siblings or recreated names", () => {
     const { db, repo } = openCase("logical-trash");
-    const rootId = repo.root().id;
-    const p1 = repo.ensure(["p1"]);
-    const childA = repo.ensure(["p1", "shared"]);
-    const leafA = repo.ensure(["p1", "shared", "s1"]);
-    const p2 = repo.ensure(["p2"]);
-    const childB = repo.ensure(["p2", "shared"]);
+    const { rootId, ensure } = fixture(repo, db);
+    const p1 = ensure(["p1"]);
+    const childA = ensure(["p1", "shared"]);
+    const leafA = ensure(["p1", "shared", "s1"]);
+    const p2 = ensure(["p2"]);
+    const childB = ensure(["p2", "shared"]);
 
     expect(repo.unlink(rootId, "p1", TS)?.deletedAt).toBe(TS);
 
@@ -208,7 +248,7 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
     expect(
       db.prepare("SELECT target_id FROM scope_dentries WHERE parent_id = ?").all(p1.id),
     ).toEqual([{ target_id: childA.id }]);
-    expect(repo.walk(["p1"])).toBeNull();
+    expect(repo.walk(["docs", "p1"])).toBeNull();
     for (const id of [p1.id, childA.id, leafA.id]) {
       expect(repo.path(id)).toBeNull();
       expect(repo.subtreeIds(id)).toEqual([]);
@@ -219,16 +259,16 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
     expect(repo.tombstonedIds(p1.id, "shared")).toEqual([]);
 
     // Unrelated same-named child stays live; recreating the old name yields a distinct live inode.
-    expect(repo.path(childB.id)).toEqual(["p2", "shared"]);
+    expect(repo.path(childB.id)).toEqual(["docs", "p2", "shared"]);
     expect(repo.subtreeIds(p2.id)).toEqual([p2.id, childB.id]);
 
     expect(repo.unlink(p2.id, "shared")?.id).toBe(childB.id);
     expect(repo.tombstonedIds(p2.id, "shared")).toEqual([childB.id]);
     expect(repo.tombstonedIds(p1.id, "shared")).toEqual([]);
 
-    const p1New = repo.ensure(["p1"]);
+    const p1New = ensure(["p1"]);
     expect(p1New.id).not.toBe(p1.id);
-    expect(repo.path(p1New.id)).toEqual(["p1"]);
+    expect(repo.path(p1New.id)).toEqual(["docs", "p1"]);
     expect(repo.tombstonedIds(rootId, "p1")).toEqual([p1.id]);
     expect(repo.unlink(rootId, "p1")?.deletedAt).not.toBeNull();
     expect(repo.tombstonedIds(rootId, "p1")).toEqual([p1.id, p1New.id]);

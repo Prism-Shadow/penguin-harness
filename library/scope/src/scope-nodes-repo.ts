@@ -2,7 +2,7 @@
 import crypto from "node:crypto";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
-import { ScopeNodes, type ScopeInode } from "./nodes.js";
+import { ScopeNodes, type DirectoryOps, type DirectoryWriter, type ScopeInode } from "./nodes.js";
 
 type Row = Record<string, unknown>;
 
@@ -148,73 +148,95 @@ export class ScopeNodesRepo implements ScopeNodes {
     return rows.map((row) => Number(row.target_id));
   }
 
-  ensure(segments: readonly string[]): ScopeInode {
-    assertValidPath(segments);
-    return withSavepoint(this.db, () => {
-      let cur = this.root();
-      for (const name of segments) {
-        const hit = this.lookupEdge(cur.id, name);
-        if (hit !== undefined) {
-          cur = this.getInode(hit)!;
-          continue;
-        }
-        const createdAt = new Date().toISOString();
-        const uid = crypto.randomUUID();
-        const id = Number(
-          this.db
-            .prepare("INSERT INTO scope_inodes (uid, nlink, created_at) VALUES (?, 1, ?)")
-            .run(uid, createdAt).lastInsertRowid,
-        );
-        this.db
-          .prepare("INSERT INTO scope_dentries (parent_id, name, target_id) VALUES (?, ?, ?)")
-          .run(cur.id, name, id);
-        cur = { id, uid, vers: 0, nlink: 1, createdAt, deletedAt: null };
-      }
-      return cur;
-    });
+  readonly #directories = new Map<string, { directory: DirectoryOps; writer: DirectoryWriter }>();
+
+  register(name: string, directory: DirectoryOps): DirectoryWriter {
+    assertValidName(name);
+    const current = this.#directories.get(name);
+    // An enclosing transaction may have rolled back a previous contribution.
+    if (current && this.lookupEdge(this.root().id, name) === current.writer.id) {
+      if (current.directory !== directory) throw new Error("Directory already registered");
+      return current.writer;
+    }
+    const { id } = withSavepoint(this.db, () => this.#link(this.root().id, name));
+    const writer: DirectoryWriter = {
+      id,
+      create: (child, parentId = id) => {
+        assertValidName(child);
+        return withSavepoint(this.db, () => {
+          const path = this.path(parentId);
+          const parent = path?.[0] === name ? this.#resolve(path) : null;
+          if (!parent || this.#directories.get(name)?.writer !== writer) {
+            throw new Error("Not a live directory of this module");
+          }
+          if (parent.create(child) !== "link" || !this.path(parentId)) {
+            throw new Error("Directory rejected creation");
+          }
+          return this.#link(parentId, child);
+        });
+      },
+    };
+    this.#directories.set(name, { directory, writer });
+    return writer;
   }
 
-  ensureFixedRoot(name: string): ScopeInode {
-    return withSavepoint(this.db, () => {
-      const entry = this.ensure([name]);
-      this.db.prepare("INSERT OR IGNORE INTO scope_fixed_roots (name) VALUES (?)").run(name);
-      return entry;
-    });
+  #resolve(path: readonly string[]): DirectoryOps | null {
+    if (!path.length) return null;
+    const current = this.#directories.get(path[0]!);
+    if (!current || this.lookupEdge(this.root().id, path[0]!) !== current.writer.id) return null;
+    let dir: DirectoryOps | null = current.directory;
+    for (let i = 1; dir && i < path.length; i++) dir = dir.child(path[i]!);
+    return dir;
+  }
+
+  #link(parentId: number, name: string): ScopeInode {
+    const hit = this.lookupEdge(parentId, name);
+    if (hit !== undefined) return this.getInode(hit)!;
+    const createdAt = new Date().toISOString();
+    const uid = crypto.randomUUID();
+    const id = Number(
+      this.db
+        .prepare("INSERT INTO scope_inodes (uid, nlink, created_at) VALUES (?, 1, ?)")
+        .run(uid, createdAt).lastInsertRowid,
+    );
+    this.db
+      .prepare("INSERT INTO scope_dentries (parent_id, name, target_id) VALUES (?, ?, ?)")
+      .run(parentId, name, id);
+    return { id, uid, vers: 0, nlink: 1, createdAt, deletedAt: null };
   }
 
   unlink(parentId: number, name: string, at = new Date().toISOString()): ScopeInode | null {
     assertValidName(name);
     return withSavepoint(this.db, () => {
-      if (this.path(parentId) === null) return null;
-      const targetId = this.lookupEdge(parentId, name);
-      const rootId = this.root().id;
-      if (targetId === undefined || targetId === rootId) return null;
-      if (
-        parentId === rootId &&
-        this.db.prepare("SELECT 1 FROM scope_fixed_roots WHERE name = ?").get(name)
-      ) {
-        return null;
-      }
-      this.db
-        .prepare("DELETE FROM scope_dentries WHERE parent_id = ? AND name = ?")
-        .run(parentId, name);
-      const row = this.db
-        .prepare(
-          `UPDATE scope_inodes
-           SET nlink = MAX(0, nlink - 1),
-               vers = vers + 1,
-               deleted_at = CASE WHEN nlink <= 1 THEN COALESCE(deleted_at, ?) ELSE deleted_at END
-           WHERE id = ?
-           RETURNING *`,
-        )
-        .get(at, targetId) as Row | undefined;
-      const target = row ? mapInode(row) : null;
-      if (target && target.nlink === 0) {
-        this.db
-          .prepare("INSERT INTO scope_trash (target_id, former_parent_id, name) VALUES (?, ?, ?)")
-          .run(targetId, parentId, name);
-      }
-      return target;
+      const path = this.path(parentId);
+      const parent = path && this.#resolve(path);
+      if (parent?.unlink(name) !== "detach" || !this.path(parentId)) return null;
+      return this.#detach(parentId, name, at);
     });
+  }
+
+  #detach(parentId: number, name: string, at: string): ScopeInode | null {
+    const targetId = this.lookupEdge(parentId, name);
+    if (targetId === undefined || targetId === this.root().id) return null;
+    this.db
+      .prepare("DELETE FROM scope_dentries WHERE parent_id = ? AND name = ?")
+      .run(parentId, name);
+    const row = this.db
+      .prepare(
+        `UPDATE scope_inodes
+         SET nlink = MAX(0, nlink - 1),
+             vers = vers + 1,
+             deleted_at = CASE WHEN nlink <= 1 THEN COALESCE(deleted_at, ?) ELSE deleted_at END
+         WHERE id = ?
+         RETURNING *`,
+      )
+      .get(at, targetId) as Row | undefined;
+    const target = row ? mapInode(row) : null;
+    if (target && target.nlink === 0) {
+      this.db
+        .prepare("INSERT INTO scope_trash (target_id, former_parent_id, name) VALUES (?, ?, ?)")
+        .run(targetId, parentId, name);
+    }
+    return target;
   }
 }

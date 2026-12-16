@@ -10,6 +10,33 @@ export interface ScopeInode {
   deletedAt: string | null;
 }
 
+/** Runtime behavior supplied by the module that owns a directory. */
+export interface DirectoryOps {
+  child(name: string): DirectoryOps | null;
+  create(name: string): "link" | null;
+  unlink(name: string): "detach" | null;
+}
+
+export class Directory implements DirectoryOps {
+  child(_name: string): DirectoryOps | null {
+    return null;
+  }
+
+  create(_name: string): "link" | null {
+    return "link";
+  }
+
+  unlink(_name: string): "detach" | null {
+    return "detach";
+  }
+}
+
+/** Retained by the contributing module, never returned by path lookup. */
+export interface DirectoryWriter {
+  readonly id: number;
+  create(name: string, parentId?: number): ScopeInode;
+}
+
 @Interface()
 export abstract class ScopeNodes {
   abstract root(): ScopeInode;
@@ -18,8 +45,6 @@ export abstract class ScopeNodes {
   abstract subtreeIds(id: number): number[];
   /** Deleted targets for this exact former parent and entry name, in target ID order. */
   abstract tombstonedIds(parentId: number, name: string): number[];
-  abstract ensure(path: readonly string[]): ScopeInode;
-  /** Ensure a direct root entry that unlink cannot remove. */
-  abstract ensureFixedRoot(name: string): ScopeInode;
+  abstract register(name: string, directory: DirectoryOps): DirectoryWriter;
   abstract unlink(parentId: number, name: string, at?: string): ScopeInode | null;
 }

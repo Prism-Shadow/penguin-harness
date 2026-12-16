@@ -14,8 +14,10 @@ be empty, be `.` or `..`, or contain slash or NUL. Domains choose their own path
 - {@link ScopeSchema} contributes tables to the shared database through {@link DbModule.schemas}.
 - {@link ScopeNodes} addresses the namespace.
 
-Domains can call `ensureFixedRoot(name)` to keep a direct root entry across restarts.
-`unlink` returns `null` for that entry without changing it. Descendants remain removable.
+Modules register a root entry and its Directory during setup. The module keeps
+the only writer; lookup returns an inode, not the writer. Root entries cannot be
+unlinked. Child operations use the live parent's implementation. Nested directories
+must be provided explicitly by `child`. Only the namespace is stored in SQLite.
 
 Unlinking a scope does not delete domain data. Each domain owns its deletion policy.
 

@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { projectDir } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import type { ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
-import { serverIdPath } from "@prismshadow/penguin-library-scope";
+import { Directory, serverIdPath } from "@prismshadow/penguin-library-scope";
 import { hashPassword } from "@prismshadow/penguin-library-auth/password";
 import { bootAppDeps, createApp } from "../src/app.js";
 import { ChannelHub as HttpChannelHub } from "@prismshadow/penguin-library-http/channel";
@@ -103,10 +103,14 @@ async function writeFlowerPlugin(
         @Use() identity;
         @Bind("flower.route") route;
         setup() {
-          const leaf = this.nodes.ensure(["projects", "garden"]);
+          const flower = this.nodes.register("flower", {
+            child: () => null,
+            create: () => null,
+            unlink: () => null,
+          });
           const app = new Hono();
           app.get("/", (c) =>
-            c.json({ version: ${JSON.stringify(version)}, serverId: this.identity.serverId, scopeId: leaf.id }),
+            c.json({ version: ${JSON.stringify(version)}, serverId: this.identity.serverId, scopeId: flower.id }),
           );
           this.route = app;
         }
@@ -380,8 +384,9 @@ it("full platform bridges legacy Projects to Scope with one-way delete and non-r
 
     // A tombstone under another parent must not block Project backfill.
     const other = "other_proj";
-    const parent = nodes.ensure(["other"]);
-    const child = nodes.ensure(["other", other]);
+    expect(() => nodes.register("projects", new Directory())).toThrow();
+    const parent = nodes.register("other", new Directory());
+    const child = parent.create(other);
     expect(nodes.unlink(parent.id, other)?.id).toBe(child.id);
     boot.db.prepare(insertProject).run(other, now);
 
