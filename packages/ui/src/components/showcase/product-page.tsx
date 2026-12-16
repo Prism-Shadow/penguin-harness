@@ -3,7 +3,7 @@
  * detail in the Web App (a layer over the market) and its page on the public site.
  *
  * - `ProductHero`: the name, the one line, the tags, the actions and a line of facts beside the
- *   cover. On a narrow column the cover leads and the text follows.
+ *   cover. On a narrow column an app leads with its actions, a catalog with its cover.
  * - `ProductGallery`: the screenshots, one row that scrolls sideways and snaps; each opens large
  *   (the host decides how: a lightbox in the app, the picture itself on the site).
  * - `ProductSection`: a titled, ruled section — what it does, what it installs, how to start,
@@ -21,8 +21,10 @@
 import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
 
 export interface ProductHeroProps {
-  /** The cover (`Cover`). */
-  cover: ReactNode;
+  /** An app groups the icon, name and summary, with its actions before any preview. */
+  layout?: "catalog" | "app";
+  /** The cover (`Cover`), omitted when the icon already represents the app. */
+  cover?: ReactNode;
   /** The thing's own mark beside its name (an icon tile). */
   lead?: ReactNode;
   /** A small line over the name: where it comes from, or that it is selected. */
@@ -44,6 +46,7 @@ export interface ProductHeroProps {
 }
 
 export function ProductHero({
+  layout = "catalog",
   cover,
   lead,
   eyebrow,
@@ -57,30 +60,42 @@ export function ProductHero({
   titleId,
 }: ProductHeroProps) {
   const Title = level === 1 ? "h1" : "h2";
+  const app = layout === "app";
+  const selection = eyebrow !== undefined && <p className="showcase-eyebrow">{eyebrow}</p>;
+  const summary = <p className="showcase-product-tagline">{tagline}</p>;
+  const controls = actions !== undefined && (
+    <div className="showcase-product-actions">{actions}</div>
+  );
   return (
-    <header className="showcase showcase-product-hero ui-showcase" data-part="product-hero">
+    <header
+      className="showcase showcase-product-hero ui-showcase"
+      data-part="product-hero"
+      data-layout={layout}
+    >
       <div className="showcase-product-grid">
         <div className="showcase-product-text">
-          {eyebrow !== undefined && <p className="showcase-eyebrow">{eyebrow}</p>}
+          {!app && selection}
           <div className="showcase-product-heading">
             {lead}
             <div className="showcase-product-names">
+              {app && selection}
               <Title id={titleId} className="showcase-product-title">
                 {title}
               </Title>
               {subtitleCode !== undefined && (
                 <p className="showcase-product-code">{subtitleCode}</p>
               )}
+              {app && summary}
             </div>
           </div>
-          <p className="showcase-product-tagline">{tagline}</p>
+          {app ? controls : summary}
           {tags !== undefined && tags.length > 0 && (
             <div className="showcase-card-tags">{tags}</div>
           )}
-          {actions !== undefined && <div className="showcase-product-actions">{actions}</div>}
+          {!app && controls}
           {facts !== undefined && <div className="showcase-product-facts">{facts}</div>}
         </div>
-        <div className="showcase-product-media">{cover}</div>
+        {cover != null && <div className="showcase-product-media">{cover}</div>}
       </div>
     </header>
   );

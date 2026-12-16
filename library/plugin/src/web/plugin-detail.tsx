@@ -4,12 +4,8 @@
  * scroller holds all of it, the close cross stays at the layer's top-right corner, and the
  * caller's secondary actions stay in a footer bar under the scroller.
  *
- * - **The hero** (the UI package's `ProductHero`): the cover at its full rendition (the
- *   curation's picture, else the generated one — plugin-cover.tsx), the icon tile, "Selected"
- *   over the name when the curation selects it, the name (the package's display name, else the
- *   plugin's name) with the package beneath a display name, the one line, the tags the card
- *   shows (category, "built in", where it runs, its hook points), the caller's main actions
- *   (`actions`) and a facts line: version, the caller's status mark, used by.
+ * - **The hero**: icon, name and summary, then actions, tags and installation status. Only
+ *   an explicit screenshot cover gets a separate preview. The package name lives in the facts.
  * - **Screenshots**, when the curation has any: one row that scrolls sideways; a shot opens in
  *   the lightbox.
  * - Beside a column of the package's facts (version, category, author, licence, package name
@@ -359,19 +355,18 @@ export function PluginDetailSections({
     <>
       <ProductHero
         level={2}
-        cover={<PluginCover row={row} art={art ?? null} rendition="full" eager />}
+        layout="app"
+        cover={art?.coverShot ? <PluginCover row={row} art={art} rendition="full" eager /> : null}
         lead={
           <SkillTile
             {...marketIcons(row, art)}
             name={packageName ?? row.name}
             fallback={ICONS.puzzle}
-            size={44}
-            glyph={24}
+            size={64}
           />
         }
         {...(selected ? { eyebrow: S.plugins.selected } : {})}
         title={title}
-        {...(packageName !== undefined && title !== row.name ? { subtitleCode: packageName } : {})}
         tagline={rowShortDescription(row, locale)}
         tags={tags}
         {...(actions !== undefined ? { actions } : {})}
@@ -758,7 +753,7 @@ export function PluginDetailModal({
         {/* At the layer's corner, over the scroller, on its own fill so it reads over a cover;
             first in the layer, so opening it hands focus here rather than to an action. */}
         <CloseButton onClose={onClose} className="absolute right-2 top-2 z-raised bg-surface" />
-        {/* On a phone the cover leads, so the scroller starts below the cross. */}
+        {/* On a phone the title needs the full width below the close button. */}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-12 sm:px-8 sm:pt-8">
           <PluginDetailSections
             row={row}

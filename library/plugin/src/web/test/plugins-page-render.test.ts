@@ -21,9 +21,9 @@
  *   dialog, and the card still opens the dialog, files and all. A shipped package no index
  *   knows still says it ships with the build instead.
  * - A plugin whose package gives a display name shows it on the card and as the dialog's title
- *   (in the UI language), and the dialog names the package beneath it; without one, the name
- *   stands and no package line is added. A module-only plugin uses its registry titles on
- *   its card, in the dialog and when searching, with the same language fallback.
+ *   (in the UI language). The package appears once in the facts, with or without a display
+ *   name. Only a designated screenshot gets a separate preview. A module-only plugin uses
+ *   its registry titles on its card, in the dialog and when searching, with the same language fallback.
  * - The dialog lists the package's author and license — a server module's from its index entry —
  *   and links only to what a browser can safely open, in a new tab: an https homepage and a
  *   `git+https://….git` repository link to their pages, a `javascript:` repository is no link,
@@ -36,7 +36,7 @@
  * - Installing a plugin with a stdio server asks first, and the question shows the command; an
  *   install of several plugins at once (a bulk update, a new Agent's plugins) names each plugin
  *   that runs one, with its commands.
- * - In the detail's 「已安装到」, an Agent whose copy waits for vault values says which; its owner gets
+ * - Under Installed on, an Agent whose copy waits for vault values says which; its owner gets
  *   Set up, a member is told the owner sets them. Only the owner may uninstall: a member reads
  *   "Installed" with no Uninstall behind it. Saving writes the vault with every existing
  *   key kept, the new values added, an empty field left out.
@@ -462,6 +462,24 @@ const sections = (row: PluginRow, readme: ReadmeState) =>
   );
 
 describe("the detail dialog", () => {
+  it("shows a separate preview only for an explicitly selected screenshot", () => {
+    const shot = {
+      url: "https://example.org/report.png",
+      thumbUrl: "https://example.org/thumb.png",
+    };
+    const header = (art: { coverShot?: typeof shot }) =>
+      inLocale(PluginDetailSections, {
+        row: libraryRow,
+        head: HEAD,
+        readme: { kind: "none" },
+        files: null,
+        locale: "en",
+        art,
+      }).split("</header>")[0]!;
+    expect(header({})).not.toContain('data-part="cover"');
+    expect(header({ coverShot: shot })).toContain(`src="${shot.url}"`);
+  });
+
   it("shows a plugin of Skills its description and its files, with no README to speak of", () => {
     const html = sections(libraryRow, { kind: "none" });
     expect(html).toContain("Data analysis.");
@@ -541,7 +559,7 @@ describe("a plugin's display name", () => {
     },
   };
 
-  it("shows on the card and as the dialog's title, with the package name beneath it", () => {
+  it("uses the display name on the card and dialog, keeping the package in the facts alone", () => {
     const onCard = text(card(titled, false));
     expect(onCard).toContain("Notes Pro");
     expect(onCard).not.toMatch(/\bnotes\b/);
@@ -549,8 +567,7 @@ describe("a plugin's display name", () => {
     expect(rowTitle(titled, "zh")).toBe("笔记专业版");
     // Counted as the name reads: the facts row lets a line break after the scope's slash.
     const times = (text: string, part: string) => text.replace(/\/ /g, "/").split(part).length - 1;
-    // The package is the line under a display name, and a row of the facts column.
-    expect(times(sections(titled, { kind: "none" }), "@acme/notes")).toBe(2);
+    expect(times(sections(titled, { kind: "none" }), "@acme/notes")).toBe(1);
     // Without a display name the plugin's name stands, and no package line joins it: the
     // package is named in the facts column alone.
     expect(rowTitle(libraryRow, "en")).toBe("data-analysis");

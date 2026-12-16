@@ -868,7 +868,7 @@
   font-size: var(--showcase-text-xs, 0.75rem);
 }
 @container (min-width: 46rem) {
-  .showcase-product-grid {
+  .showcase-product-grid:has(> .showcase-product-media) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
     align-items: center;
     gap: 2.25rem;
@@ -878,6 +878,41 @@
   }
   .showcase-product-title {
     font-size: 2rem;
+  }
+}
+
+/* The app keeps the primary action near its name, even on a phone. The quieter
+   labels and usage details share a row until the column runs out of room. */
+.showcase-product-hero[data-layout="app"] {
+  .showcase-product-text {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+  .showcase-product-heading,
+  .showcase-product-actions {
+    flex-basis: 100%;
+    margin-top: 0;
+  }
+  .showcase-product-heading {
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .showcase-product-title {
+    font-size: 1.5rem;
+  }
+  .showcase-product-tagline {
+    margin: 0.25rem 0 0;
+    font-size: var(--showcase-text-sm, 0.875rem);
+    color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
+    overflow-wrap: anywhere;
+  }
+  .showcase-product-facts {
+    min-width: 0;
+    margin-top: 0;
+  }
+  .showcase-product-media {
+    order: 0;
   }
 }
 
