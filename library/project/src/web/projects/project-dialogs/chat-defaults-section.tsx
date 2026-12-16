@@ -26,8 +26,13 @@ import {
   failureNode,
   ModelCatalogSelect,
   modelLabel,
-  SELECTABLE_THINKING_LEVELS,
+  appliedLevel,
+  modelDefaultLevel,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
   sameModelRef,
+  thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
 import {
   clearDraftChatDefaults,
@@ -101,12 +106,24 @@ export function ChatDefaultsSection({
   }, [projectId]);
 
   const stored = form.baseline;
+  // The thinking default is listed by the default model the form names: that model's levels.
+  const draftModelInfo = models?.models.find((m) => sameModelRef(m, modelRef));
+  const thinkingLevels = pickerLevels(draftModelInfo);
+  // What the field shows, and what Save stores: there is no "not set". A stored level as it
+  // applies on the model the form names (so changing the model converts it), else the model's
+  // own default. Shown is not stored — only Save writes, which is why a level shown but not yet
+  // stored leaves Save enabled. A model with nothing to choose keeps whatever is stored.
+  const shownThinking = offersThinkingChoice(thinkingLevels)
+    ? thinking
+      ? appliedLevel(draftModelInfo, thinking)
+      : modelDefaultLevel(draftModelInfo, thinkingLevels)
+    : thinking;
   const blockDirty =
     saved !== null &&
     (agentId !== stored.agentId ||
       workspace.trim() !== stored.workspace ||
       approval !== stored.approval ||
-      thinking !== stored.thinking);
+      shownThinking !== stored.thinking);
   const modelDirty =
     models !== null && modelRef !== null && !sameModelRef(stored.modelRef, modelRef);
 
@@ -136,7 +153,9 @@ export function ChatDefaultsSection({
           ...(agentId ? { agentId } : {}),
           ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
           ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
-          ...(thinking ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] } : {}),
+          ...(shownThinking
+            ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
+            : {}),
         };
         const block = await api.putChatDefaults(projectId, body);
         setSaved(block);
@@ -182,6 +201,17 @@ export function ChatDefaultsSection({
       })()
     : S.project.chatDefaultsNotSet;
   const defaultModelInfo = models?.models.find((m) => sameModelRef(m, models.defaultModel));
+  // The member view reads like the owner's field: the stored level as it applies, else the
+  // default model's own default; "not set" only for a model without levels and nothing stored.
+  const memberLevels = pickerLevels(defaultModelInfo);
+  const memberThinking = saved?.thinkingLevel
+    ? appliedLevel(defaultModelInfo, saved.thinkingLevel)
+    : offersThinkingChoice(memberLevels)
+      ? modelDefaultLevel(defaultModelInfo, memberLevels)
+      : "";
+  const onOff = thinkingOnOffNames();
+  const levelName = (levels: readonly string[], level: string): string =>
+    pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level) ?? level;
 
   return (
     <div>
@@ -230,19 +260,20 @@ export function ChatDefaultsSection({
                 annotating the rows here would also put "(xhigh)" on what is, once closed,
                 a trigger. Matches the approval-mode select directly above, whose options
                 are plain localized names too. */}
-            <Select
-              label={S.chat.thinkingLevel}
-              size="sm"
-              value={thinking}
-              onChange={(e) => form.patch({ thinking: e.target.value })}
-            >
-              <option value="">{S.project.chatDefaultsThinkingNotSet}</option>
-              {SELECTABLE_THINKING_LEVELS.map((l) => (
-                <option key={l} value={l}>
-                  {S.chat.thinkingLevelNames[l] ?? l}
-                </option>
-              ))}
-            </Select>
+            {offersThinkingChoice(thinkingLevels) && (
+              <Select
+                label={S.chat.thinkingLevel}
+                size="sm"
+                value={shownThinking}
+                onChange={(e) => form.patch({ thinking: e.target.value })}
+              >
+                {thinkingLevels.map((l) => (
+                  <option key={l} value={l}>
+                    {levelName(thinkingLevels, l)}
+                  </option>
+                ))}
+              </Select>
+            )}
             <div>
               <span className="mb-1 flex items-center gap-1">
                 <FieldLabel block={false}>{S.chat.model}</FieldLabel>
@@ -304,8 +335,8 @@ export function ChatDefaultsSection({
               ],
               [
                 S.chat.thinkingLevel,
-                saved.thinkingLevel
-                  ? (S.chat.thinkingLevelNames[saved.thinkingLevel] ?? saved.thinkingLevel)
+                memberThinking
+                  ? levelName(pickerLevels(defaultModelInfo), memberThinking)
                   : S.project.chatDefaultsThinkingNotSet,
               ],
               [

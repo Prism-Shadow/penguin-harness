@@ -52,6 +52,9 @@ export const CLIENT_PROTOCOLS: Readonly<
   "jina-webtool": { path: "/" },
   "ant-messages": { path: "/v1/messages", fastMode: "anthropic" },
   "google-genai": { path: "/v1beta/models" },
+  // DashScope's asynchronous video synthesis (MMSP 0.6.0): the task is created here, then polled
+  // at /tasks/{task_id}.
+  "dashscope-video": { path: "/services/aigc/video-generation/video-synthesis" },
   // An MMSP server: the client posts to {base}/stream. It forwards `fast_mode` to the server,
   // whose upstream client decides, so the harness offers no toggle it cannot vouch for.
   mmsp: { path: "/stream" },

@@ -45,16 +45,20 @@ import type {
   UniEvent,
   UniMessage,
   UsageMetadata,
+  ModalityCounts as MmspModalityCounts,
 } from "@prismshadow/mmsp";
 
 import {
+  addModalityCounts,
   addTokenCounts,
   assistantText,
+  emptyModalityCounts,
   emptyTokenCounts,
   partialText,
   partialThinking,
   partialToolCall,
   thinkingMessage,
+  tokenCountsOf,
   tokenUsage,
   toolCall,
 } from "@prismshadow/amsp/records";
@@ -62,6 +66,7 @@ import type {
   CompleteModelPayload,
   Fidelity,
   AmspRecord,
+  ModalityCounts,
   TokenCounts,
   ThinkingPayload,
   ToolCallPayload,
@@ -221,28 +226,29 @@ export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
 /**
  * Converts MMSP `UsageMetadata` into PenguinHarness `TokenCounts`.
  *
- * Conversion rules (MMSP UsageMetadata → the records' TokenCounts, null treated as 0):
+ * Conversion rules (MMSP UsageMetadata → the records' TokenCounts, a null bucket treated as
+ * all zeros), modality by modality:
  *   - `cache_read  = cached_tokens` (input tokens served from cache hits);
  *   - `cache_write = prompt_tokens` (input tokens on a cache miss);
- *   - `output     = thoughts_tokens + response_tokens`;
- *   - `total      = cache_read + cache_write + output`.
+ *   - `output      = thoughts_tokens + response_tokens` (tool calls are only ever in response);
+ *   - each sum is its bucket's Tokens (tool calls excluded), `total = cache_read + cache_write + output`.
  * That is, `input = cache_read + cache_write = cached_tokens + prompt_tokens`,
- * and `total = input + output` (consistent with SKILL.md's input/output accounting).
+ * and `total = input + output` (consistent with SKILL.md's input/output accounting). The
+ * breakdown rides along as `modalities` only when something is not text (see tokenCountsOf).
  */
 export function usageToTokenCounts(usage: UsageMetadata): TokenCounts {
-  const cached = usage.cached_tokens ?? 0;
-  const prompt = usage.prompt_tokens ?? 0;
-  const thoughts = usage.thoughts_tokens ?? 0;
-  const response = usage.response_tokens ?? 0;
-  const cacheRead = cached;
-  const cacheWrite = prompt;
-  const output = thoughts + response;
-  return {
-    cache_read: cacheRead,
-    cache_write: cacheWrite,
-    output,
-    total: cacheRead + cacheWrite + output,
-  };
+  // The five keys picked one by one: a key MMSP adds later is not written into every Trace.
+  // Every bucket is a modality split: MMSP's `mmsp` client reads a remote server's older bare
+  // counts as text itself (MMSP 0.6.1).
+  const bucket = (c: MmspModalityCounts | null): ModalityCounts =>
+    c === null
+      ? emptyModalityCounts()
+      : { text: c.text, image: c.image, video: c.video, audio: c.audio, tool: c.tool };
+  return tokenCountsOf({
+    cache_read: bucket(usage.cached_tokens),
+    cache_write: bucket(usage.prompt_tokens),
+    output: addModalityCounts(bucket(usage.thoughts_tokens), bucket(usage.response_tokens)),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -709,6 +715,8 @@ export class GenerativeModel implements LLMInterface {
    * `requestConfig` still serves callers outside the engine (titles, the vision describer).
    */
   readonly defaultThinkingLevel: ThinkingLevelName | undefined;
+  /** No thinking level goes on the wire, whatever the default or a request names. */
+  readonly withholdsThinking: boolean;
   /** Streaming idle timeout (milliseconds); <= 0 disables it. A timeout is treated as needing reconnection. */
   private readonly requestTimeoutMs: number;
   /**
@@ -782,6 +790,7 @@ export class GenerativeModel implements LLMInterface {
 
     this.uniConfig = buildUniConfig(config);
     this.defaultThinkingLevel = config.thinkingLevel;
+    this.withholdsThinking = config.withholdThinking === true;
     this.requestTimeoutMs = config.requestTimeoutMs ?? 600000;
     this.toolCallIds = config.toolCallIds ?? new ToolCallIdAllocator();
     this.configuredMaxTokens = config.maxTokens;
@@ -819,7 +828,9 @@ export class GenerativeModel implements LLMInterface {
     override: ThinkingLevelName | undefined,
     newMessages: AmspRecord[],
   ): UniConfig {
-    const thinking = mapThinkingLevel(override ?? this.defaultThinkingLevel);
+    const thinking = this.withholdsThinking
+      ? undefined
+      : mapThinkingLevel(override ?? this.defaultThinkingLevel);
     const maxTokens = this.effectiveMaxTokens(newMessages);
     let cfg = this.uniConfig;
     if (thinking !== undefined) cfg = { ...cfg, thinking_level: thinking };
