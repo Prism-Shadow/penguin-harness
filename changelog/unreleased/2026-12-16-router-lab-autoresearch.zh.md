@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** process
 - **Scope:** `landing`
+- **PR:** [#2260](https://github.com/Prism-Shadow/penguin-harness/pull/2260)
 
 [English](2026-12-16-router-lab-autoresearch.md)
 
