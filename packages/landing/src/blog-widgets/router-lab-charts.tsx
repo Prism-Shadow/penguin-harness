@@ -270,16 +270,12 @@ const x = (cost: number) => 32 + (cost - 9) * 59;
 const y = (count: number) => 206 - (count - 208) * 18;
 const frontierPoints = frontier.map((run) => `${x(run.cost)},${y(run.correct)}`).join(" ");
 
-// Keep the endpoint labels inside the plot and separate the two upper-right runs.
-const offsets: Record<string, [number, number, "start" | "middle" | "end"]> = {
-  "b1-l64-lr5e5-bal": [-12, 20, "start"],
-  "b1-lora16": [0, 24, "middle"],
-  "t-bin2": [-9, -7, "end"],
-};
+type Trial = (typeof trials)[number];
 
 export function RouterLabTradeoffs() {
   const isZh = S === zh;
-  const [trial, setTrial] = useState<(typeof trials)[number]>(trials[0]);
+  const [trial, setTrial] = useState<Trial>(trials[0]);
+  const [preview, setPreview] = useState<Trial | null>(null);
   const target = {
     strings: isZh ? "的出错频率（四档）" : "how often Flash gets the answer wrong (four labels)",
     count: isZh ? "的答错次数" : "how many times Flash gets the answer wrong",
@@ -307,78 +303,94 @@ export function RouterLabTradeoffs() {
           {othersLabel}
         </span>
       </div>
-      <svg
-        {...chart}
-        viewBox="0 0 400 248"
-        role="img"
-        aria-label={
-          isZh
-            ? "14 组配置在 300 道测试题上的答题费和答对题数。下方菜单按是否位于帕累托前沿分组。"
-            : "Cost and correct answers on 300 test questions for 14 runs. The menu below groups runs by whether they lie on the Pareto frontier."
-        }
-      >
-        {[208, 210, 212, 214, 216, 218].map((n) => (
-          <g key={n}>
-            <text className="fig-tick" x="25" y={y(n) + 4} textAnchor="end">
+      <div className="relative">
+        <svg
+          {...chart}
+          viewBox="0 0 400 248"
+          role="img"
+          aria-label={
+            isZh
+              ? "14 组配置在 300 道测试题上的答题费和答对题数。下方菜单按是否位于帕累托前沿分组。"
+              : "Cost and correct answers on 300 test questions for 14 runs. The menu below groups runs by whether they lie on the Pareto frontier."
+          }
+        >
+          {[208, 210, 212, 214, 216, 218].map((n) => (
+            <g key={n}>
+              <text className="fig-tick" x="25" y={y(n) + 4} textAnchor="end">
+                {n}
+              </text>
+              <path className="stroke-gray-200 dark:stroke-gray-800" d={`M32 ${y(n)}H386`} />
+            </g>
+          ))}
+          {[9, 10, 11, 12, 13, 14, 15].map((n) => (
+            <text className="fig-tick" key={n} x={x(n)} y="223" textAnchor="middle">
               {n}
             </text>
-            <path className="stroke-gray-200 dark:stroke-gray-800" d={`M32 ${y(n)}H386`} />
-          </g>
-        ))}
-        {[9, 10, 11, 12, 13, 14, 15].map((n) => (
-          <text className="fig-tick" key={n} x={x(n)} y="223" textAnchor="middle">
-            {n}
+          ))}
+          <text className="fig-label" x="390" y="244" textAnchor="end">
+            {isZh ? "答题费（元）" : "Cost (CNY)"}
           </text>
-        ))}
-        <text className="fig-label" x="390" y="244" textAnchor="end">
-          {isZh ? "答题费（元）" : "Cost (CNY)"}
-        </text>
-        <polyline
-          points={frontierPoints}
-          className="fill-none stroke-brand-600 dark:stroke-brand-400"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        {byCost.map((run) => {
-          const onFrontier = frontier.includes(run);
-          const [dx, dy, anchor] = offsets[run.id] ?? [-10, -7, "end"];
-          const cost = run.cost.toFixed(2);
-          return (
-            <g
-              key={run.id}
-              transform={`translate(${x(run.cost)} ${y(run.correct)})`}
-              className="group cursor-pointer"
-              onClick={() => setTrial(run)}
-            >
-              <title>{`${run.id}, ${run.correct}/300, CNY ${cost}`}</title>
-              <circle
-                r="8"
-                strokeWidth="1.5"
-                className={`fill-transparent stroke-gray-900 dark:stroke-gray-100 ${run === trial ? "" : "opacity-0 group-hover:opacity-50"}`}
-              />
-              <circle
-                r={onFrontier ? 5 : 4}
-                strokeWidth="1.2"
-                className={`stroke-white dark:stroke-gray-950 ${onFrontier ? "fill-brand-600 dark:fill-brand-400" : "fill-gray-400 dark:fill-gray-500"}`}
-              />
-              {onFrontier && (
-                <text
-                  x={dx}
-                  y={dy}
-                  textAnchor={anchor}
-                  paintOrder="stroke"
-                  strokeWidth="6"
-                  strokeLinejoin="round"
-                  className="stroke-white font-medium text-brand-700 dark:stroke-gray-950 dark:text-brand-300"
-                  style={{ fill: "currentColor" }}
-                >
-                  {isZh ? `${cost} 元 · ${run.correct} 题` : `CNY ${cost} · ${run.correct}`}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+          <polyline
+            points={frontierPoints}
+            className="fill-none stroke-brand-600 dark:stroke-brand-400"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          {byCost.map((run) => {
+            const onFrontier = frontier.includes(run);
+            return (
+              <g
+                key={run.id}
+                transform={`translate(${x(run.cost)} ${y(run.correct)})`}
+                className="group cursor-pointer"
+                tabIndex={-1}
+                onPointerEnter={(event) => {
+                  if (event.pointerType !== "touch") setPreview(run);
+                }}
+                onPointerLeave={(event) => {
+                  if (event.pointerType !== "touch") setPreview(null);
+                }}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setTrial(run);
+                  setPreview(run);
+                }}
+                onBlur={() => setPreview(null)}
+              >
+                <circle
+                  r="8"
+                  strokeWidth="1.5"
+                  className={`fill-transparent stroke-gray-900 dark:stroke-gray-100 ${run === trial ? "" : "opacity-0 group-hover:opacity-50"}`}
+                />
+                <circle
+                  r={onFrontier ? 5 : 4}
+                  strokeWidth="1.2"
+                  className={`stroke-white dark:stroke-gray-950 ${onFrontier ? "fill-brand-600 dark:fill-brand-400" : "fill-gray-400 dark:fill-gray-500"}`}
+                />
+              </g>
+            );
+          })}
+        </svg>
+        {preview && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute z-10 w-40 -translate-x-1/2 rounded-lg bg-gray-900 px-2 py-2 text-center text-xs leading-5 text-white shadow-md dark:bg-gray-100 dark:text-gray-900"
+            style={{
+              left: `clamp(5rem, ${(x(preview.cost) / 400) * 100}%, 100% - 5rem)`,
+              top: `${(y(preview.correct) / 248) * 100}%`,
+              marginTop: preview.correct >= 216 ? "1rem" : "-1rem",
+              transform: preview.correct >= 216 ? undefined : "translateY(-100%)",
+            }}
+          >
+            <div className="font-mono opacity-80">{preview.id}</div>
+            <div className="font-semibold">
+              {isZh
+                ? `${preview.cost.toFixed(2)} 元 · ${preview.correct} 题`
+                : `CNY ${preview.cost.toFixed(2)} · ${preview.correct}/300`}
+            </div>
+          </div>
+        )}
+      </div>
       <label className="mt-3 flex items-center justify-between gap-2 border-t border-gray-200 pt-3 font-medium dark:border-gray-800">
         <span className="flex shrink-0 items-center gap-2 text-xs sm:text-sm">
           <span className="size-3 rounded-full border-2 border-current" />

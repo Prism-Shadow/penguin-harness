@@ -158,7 +158,7 @@ Agent 通过 PenguinHarness 的 LlamaFactory 插件执行微调。下文以实�
 
 [评估程序](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/evaluate.py)根据验证题的难度分和一组间隔为 0.05 的固定取值，共比较了 219 个候选阈值。
 
-<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><figcaption>图 6　选择表中的阈值，查看它在 219 个候选方案中的位置。虚线表示答对 170 道题，位于虚线上或上方的点中，最靠左的方案费用最低。</figcaption></figure>
+<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><figcaption>图 6　拖动滑块或播放动画，蓝点标出当前费用和答对题数。虚线表示答对 170 道题。阈值达到 0.515833 时，200 道题已全部交给 Flash，继续调到 1，结果也不会变化。</figcaption></figure>
 
 阈值为 0.192046 时，hy4-flash 回答 58 道题，hy4 回答 142 道题，合计答对 170 道，花费 6.43 元。将阈值提高到 0.20，虽然还能节省 0.35 元，但只能答对 166 道题。
 
@@ -198,7 +198,7 @@ hy4-flash 在全部测试题上的准确率为 60.7%，在路由模型分给它�
 
 `s-lora16` 是实验仓库公布的 [14 组微调配置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md)之一。其中 9 组使用 LoRA，5 组微调全部参数。每组都在验证集上选好检查点和阈值，再用同一批 300 道测试题评估。
 
-<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 9　蓝线连接帕累托前沿上的 5 组配置。对每个灰点，都能找到一个花费更少、答对题数更多的蓝点。点击图中的点可查看配置。</figcaption></figure>
+<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 9　蓝线连接帕累托前沿上的 5 组配置。对每个灰点，都能找到一个花费更少、答对题数更多的蓝点。悬停查看费用和答对题数，点选查看配置。</figcaption></figure>
 
 如果 300 道题的答题预算是 12 元，图 9 中的 `base-1` 答对的题最多，花 11.80 元答对 216 道。要再多答对 1 道，最低费用升至 14.16 元，对应的配置是 `b1-lora16`。
 

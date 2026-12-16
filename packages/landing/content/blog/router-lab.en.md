@@ -158,7 +158,7 @@ Using hy4 for all 200 validation questions gave 172 correct answers (86.0%) for 
 
 The [evaluator](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/evaluate.py) tested 219 candidate thresholds drawn from the validation scores and a fixed grid spaced 0.05 apart.
 
-<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><figcaption>Figure 6. Select a threshold in the table to locate it among the 219 candidates. The dashed line marks 170 correct answers. The leftmost point on or above that line has the lowest qualifying cost.</figcaption></figure>
+<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><figcaption>Figure 6. Drag the slider or play the animation to see the cost and number correct at each threshold. The dashed line marks 170 correct answers. At 0.515833, Flash takes all 200 questions. Raising the threshold to 1 leaves the results unchanged.</figcaption></figure>
 
 At 0.192046, hy4-flash answered 58 questions and hy4 answered 142. Together they got 170 right for CNY 6.43. Raising the threshold to 0.20 saved another CNY 0.35 but left only 166 correct answers.
 
@@ -198,7 +198,7 @@ WebInstruct accounted for about 60% of the CNY 2.56 saved. Switching 26 question
 
 The [14 published runs](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md) include nine LoRA runs, among them `s-lora16`, and five full fine-tunes. Each run used validation to select its checkpoint and threshold before evaluation on the same 300 test questions.
 
-<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 9. The blue line connects the five runs on the Pareto frontier. For every gray point, at least one blue point costs less and answers more questions correctly. Select a point to inspect the run.</figcaption></figure>
+<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 9. The blue line connects the five runs on the Pareto frontier. For every gray point, at least one blue point costs less and answers more questions correctly. Hover over a point to see its cost and score. Select it to inspect the run.</figcaption></figure>
 
 With a budget of CNY 12 for all 300 questions, `base-1` got the most answers right, scoring 216 for CNY 11.80. The cheapest run to get one more answer right was `b1-lora16` at CNY 14.16.
 
