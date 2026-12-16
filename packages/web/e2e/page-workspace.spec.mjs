@@ -80,13 +80,16 @@ test("two Sessions keep their own drafts and attachments without splitting the p
     mimeType: "text/plain",
     buffer: Buffer.from("Keep this upload"),
   });
+  const attachment = (chat) => chat.getByText("workspace-notes.txt", { exact: true });
+  await expect(attachment(one)).toBeVisible();
   await sessionRow(page, second).click();
   await expect(two).toHaveAttribute("data-pane", "full");
   await expect(one).not.toBeVisible();
   await two.locator(composer).fill("Second conversation draft");
+  await expect(attachment(two)).toHaveCount(0);
   await sessionRow(page, first).click();
   await expect(one.locator(composer)).toHaveValue("First conversation draft");
-  await expect(one.getByText("workspace-notes.txt", { exact: true })).toBeVisible();
+  await expect(attachment(one)).toBeVisible();
   const row = sessionRow(page, first).locator("xpath=ancestor::li[1]");
   await row.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(
