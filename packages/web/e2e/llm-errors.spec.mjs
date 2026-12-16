@@ -101,11 +101,10 @@ test("rate limits share a live countdown and 'retry now' skips the wait", async 
 
   const records = await trace(page, sessionId);
   const failed = records.filter((m) => m.type === "request_end" && m.status === "retryable");
-  expect(failed).toHaveLength(5);
-  for (const [index, failure] of failed.entries()) {
+  expect(failed.map((m) => m.retry_in_ms)).toEqual([2000, 4000, 8000, 16000, 30000]);
+  for (const failure of failed) {
     expect(failure.error_code).toBe("rate_limited");
     expect(failure.error_message).toContain("rate_limit_exceeded");
-    expect(failure.retry_in_ms).toBeGreaterThan(failed[index - 1]?.retry_in_ms ?? 0);
   }
   expect(records.some((m) => m.type === "abort")).toBe(false);
 });
