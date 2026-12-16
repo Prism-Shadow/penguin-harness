@@ -1,5 +1,5 @@
 ---
-title: "AutoResearch with PenguinHarness: Fine-tuning a model router"
+title: "An AutoResearch experiment in model fine-tuning with PenguinHarness"
 date: 2026-12-14
 category: practice
 author: "Zhihao Liu (Prism Shadow AI)"

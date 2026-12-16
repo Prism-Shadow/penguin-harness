@@ -1,5 +1,5 @@
 ---
-title: "用 PenguinHarness 开展 AutoResearch，微调一个模型路由器"
+title: "用 PenguinHarness 开展模型微调的 AutoResearch 实验"
 date: 2026-12-14
 category: practice
 author: "Zhihao Liu (Prism Shadow AI)"
