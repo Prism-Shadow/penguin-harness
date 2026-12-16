@@ -3,6 +3,7 @@
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
 import { useBlockScroll } from "../lib/block-scroll"
+import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -48,21 +49,23 @@ function AlertDialogOverlay({
  * usually has controls only in its footer, and focus there means Enter right after opening
  * confirms; then the popup itself takes focus (it draws no ring) and Tab reaches the actions.
  */
-function AlertDialogContent({
-  className,
-  size = "default",
-  ref,
-  ...props
-}: AlertDialogPrimitive.Popup.Props & {
-  size?: "default" | "sm"
-}) {
+function AlertDialogContent(
+  allProps: AlertDialogPrimitive.Popup.Props & {
+    size?: "default" | "sm"
+  },
+) {
+  const { className, size = "default", children, ref, ...props } = allProps
   const popupRef = React.useRef<HTMLDivElement>(null)
+  const overlayRef = React.useRef<HTMLDivElement>(null)
   const [popup, setPopup] = React.useState<HTMLDivElement | null>(null)
   const composedRef = useComposedRefs(popupRef, ref, setPopup)
+  const hasMedia = hasChildElement(children, (el) => el.type === AlertDialogMedia, true)
+  const hasFooter = hasChildElement(children, (el) => el.type === AlertDialogFooter, true)
   useBlockScroll(popup)
+  useModalStack(popup, overlayRef)
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay ref={overlayRef} />
       <AlertDialogPrimitive.Popup
         ref={composedRef}
         tabIndex={-1}
@@ -74,35 +77,43 @@ function AlertDialogContent({
         }}
         data-slot="alert-dialog-content"
         data-size={size}
+        data-has-media={hasMedia ? "" : undefined}
+        data-has-footer={hasFooter ? "" : undefined}
         className={cn(
           "pk-alert-dialog-content group/alert-dialog-content fixed top-1/2 left-1/2 z-50 flex w-full flex-col -translate-x-1/2 -translate-y-1/2 outline-none",
           className
         )}
         {...props}
-      />
+      >
+        {children}
+      </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   )
 }
 
-function AlertDialogHeader({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
+function AlertDialogHeader(allProps: React.ComponentProps<"div">) {
+  const { className, children, ...props } = allProps
+  const hasMedia = hasChildElement(children, (el) => el.type === AlertDialogMedia, true)
   return (
     <div
       data-slot="alert-dialog-header"
+      data-has-media={hasMedia ? "" : undefined}
       className={cn("pk-alert-dialog-header", className)}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 
-function AlertDialogFooter({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
+function AlertDialogFooter(allProps: React.ComponentProps<"div">) {
+  const { className, ref, ...props } = allProps
+  const footerRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(footerRef, ref)
+  useAncestorFlag(footerRef, '[data-slot="alert-dialog-content"]', "data-has-footer")
   return (
     <div
+      ref={composedRef}
       data-slot="alert-dialog-footer"
       className={cn(
         "pk-alert-dialog-footer flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:flex-wrap sm:justify-end",
@@ -113,12 +124,15 @@ function AlertDialogFooter({
   )
 }
 
-function AlertDialogMedia({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
+function AlertDialogMedia(allProps: React.ComponentProps<"div">) {
+  const { className, ref, ...props } = allProps
+  const mediaRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(mediaRef, ref)
+  useAncestorFlag(mediaRef, '[data-slot="alert-dialog-header"]', "data-has-media")
+  useAncestorFlag(mediaRef, '[data-slot="alert-dialog-content"]', "data-has-media")
   return (
     <div
+      ref={composedRef}
       data-slot="alert-dialog-media"
       className={cn("pk-alert-dialog-media", className)}
       {...props}

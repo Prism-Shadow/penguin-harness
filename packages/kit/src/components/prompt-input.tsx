@@ -712,15 +712,30 @@ const PromptInputSelect: typeof Select = Select
 function PromptInputSelectTrigger({
   size = "sm",
   className,
+  children,
+  ref,
   ...props
 }: React.ComponentProps<typeof SelectTrigger>) {
+  const localRef = React.useRef<HTMLButtonElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  React.useLayoutEffect(() => {
+    const el = localRef.current
+    if (!el) return
+    el.toggleAttribute(
+      "data-has-icon-value",
+      el.querySelector(':scope > svg + [data-slot="prompt-input-select-value"]') !== null,
+    )
+  }, [children])
   return (
     <SelectTrigger
+      ref={composedRef}
       data-slot="prompt-input-select-trigger"
       size={size}
       className={cn("pk-prompt-input-select-trigger shrink-0", className)}
       {...props}
-    />
+    >
+      {children}
+    </SelectTrigger>
   )
 }
 

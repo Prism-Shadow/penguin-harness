@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
+import { useAncestorFlag } from "../lib/dom-flag"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
 import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -54,6 +55,7 @@ function Dock({
   defaultOpen = true,
   onOpenChange,
   children,
+  ref,
   ...props
 }: Omit<TabsPrimitive.Root.Props, "orientation"> & {
   /** The edge it is docked to. */
@@ -71,10 +73,14 @@ function Dock({
     },
     [onOpenChange]
   )
+  const dockRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(dockRef, ref)
+  useAncestorFlag(dockRef, "parent", "data-dock-host", side === "right")
   const context = React.useMemo(() => ({ side, open, setOpen }), [side, open, setOpen])
   return (
     <DockContext.Provider value={context}>
       <TabsPrimitive.Root
+        ref={composedRef}
         data-slot="dock"
         data-side={side}
         data-state={open ? "open" : "closed"}
@@ -263,7 +269,12 @@ function DockTab({
   }
 
   return (
-    <div ref={self} data-slot="dock-tab" className={cn("pk-dock-tab group/dock-tab relative flex shrink-0 items-center", className)}>
+    <div
+      ref={self}
+      data-slot="dock-tab"
+      data-closable={onClose ? "" : undefined}
+      className={cn("pk-dock-tab group/dock-tab relative flex shrink-0 items-center", className)}
+    >
       <TabsPrimitive.Tab
         data-slot="dock-tab-trigger"
         value={value}

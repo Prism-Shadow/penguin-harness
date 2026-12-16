@@ -1,7 +1,8 @@
 "use client"
 
-import { useMemo, useRef } from "react"
+import { useLayoutEffect, useMemo, useRef } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { hasChildElement, incrementFlag } from "../lib/dom-flag"
 import { usePresence } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -83,19 +84,43 @@ const fieldVariants = cva("pk-field group/field flex w-full", {
   },
 })
 
-function Field({
-  className,
-  orientation = "vertical",
-  ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+function Field(allProps: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+  const { className, orientation = "vertical", children, ref, ...props } = allProps
+  const localRef = useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  const hasHorizontal =
+    orientation === "horizontal" ||
+    hasChildElement(
+      children,
+      (el) => el.props.orientation === "horizontal" || el.props["data-orientation"] === "horizontal",
+      true,
+    )
+  const hasDisabled = hasChildElement(children, (el) => Boolean(el.props.disabled), true)
+  useLayoutEffect(() => {
+    const el = localRef.current
+    if (!el) return
+    const parent = el.parentElement
+    const releaseFieldFlag =
+      parent?.getAttribute("data-slot") === "field-label"
+        ? incrementFlag(parent, "data-has-field")
+        : () => {}
+    el.toggleAttribute("data-has-horizontal", el.querySelector('[data-orientation="horizontal"]') !== null || orientation === "horizontal")
+    el.toggleAttribute("data-has-disabled", el.querySelector(":disabled") !== null)
+    return releaseFieldFlag
+  }, [orientation, children])
   return (
     <div
+      ref={composedRef}
       role="group"
       data-slot="field"
       data-orientation={orientation}
+      data-has-horizontal={hasHorizontal ? "" : undefined}
+      data-has-disabled={hasDisabled ? "" : undefined}
       className={cn(fieldVariants({ orientation }), className)}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 
@@ -121,29 +146,50 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
  * field's name. The Forms pattern marks the optional fields and never the required ones: a
  * required control keeps its native `required` for assistive technology, and nothing is drawn.
  */
-function FieldLabel({
-  className,
-  info,
-  infoSubject,
-  optional = false,
-  children,
-  ...props
-}: React.ComponentProps<typeof Label> & {
-  /** An explanation behind a "?" after the label. */
-  info?: React.ReactNode
-  /** What the "?" is named after ("More info: Vault"); defaults to the label's text. */
-  infoSubject?: string
-  /** Marks the field optional: "(optional)" after the label, in the muted ink. */
-  optional?: boolean
-}) {
+function FieldLabel(
+  allProps: React.ComponentProps<typeof Label> & {
+    /** An explanation behind a "?" after the label. */
+    info?: React.ReactNode
+    /** What the "?" is named after ("More info: Vault"); defaults to the label's text. */
+    infoSubject?: string
+    /** Marks the field optional: "(optional)" after the label, in the muted ink. */
+    optional?: boolean
+  },
+) {
+  const {
+    className,
+    info,
+    infoSubject,
+    optional = false,
+    children,
+    onFocusCapture,
+    onBlurCapture,
+    ...props
+  } = allProps
+  const hasField = hasChildElement(children, (el) => el.type === Field)
   const label = (
     <Label
       data-slot="field-label"
+      data-has-field={hasField ? "" : undefined}
       className={cn(
         "pk-field-label group/field-label peer/field-label flex w-fit",
-        "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
+        "data-[has-field]:w-full data-[has-field]:flex-col",
         className
       )}
+      onFocusCapture={(e) => {
+        onFocusCapture?.(e)
+        try {
+          e.currentTarget.toggleAttribute("data-focus-visible", (e.target as Element).matches(":focus-visible"))
+        } catch {
+          // jsdom/synthetic focus fallback
+        }
+      }}
+      onBlurCapture={(e) => {
+        onBlurCapture?.(e)
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          e.currentTarget.removeAttribute("data-focus-visible")
+        }
+      }}
       {...props}
     >
       {children}
@@ -179,7 +225,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="field-description"
       className={cn(
-        "pk-field-description leading-normal font-normal group-has-data-horizontal/field:text-balance",
+        "pk-field-description leading-normal font-normal group-data-[has-horizontal]/field:text-balance",
         "last:mt-0 nth-last-2:-mt-1",
         "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className

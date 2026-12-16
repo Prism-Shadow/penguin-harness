@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
+import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -42,26 +43,28 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   )
 }
 
-function SheetContent({
-  className,
-  children,
-  side = "right",
-  showCloseButton = true,
-  ref,
-  ...props
-}: SheetPrimitive.Popup.Props & {
-  side?: "top" | "right" | "bottom" | "left"
-  showCloseButton?: boolean
-}) {
+function SheetContent(
+  allProps: SheetPrimitive.Popup.Props & {
+    side?: "top" | "right" | "bottom" | "left"
+    showCloseButton?: boolean
+  },
+) {
+  const { className, children, side = "right", showCloseButton = true, ref, ...props } = allProps
   const t = useKitStrings()
   const popupRef = React.useRef<HTMLDivElement>(null)
-  const composedRef = useComposedRefs(popupRef, ref)
+  const overlayRef = React.useRef<HTMLDivElement>(null)
+  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null)
+  const composedRef = useComposedRefs(popupRef, ref, setPopup)
+  const hasBody = hasChildElement(children, (el) => el.type === SheetBody)
+  useModalStack(popup, overlayRef)
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay ref={overlayRef} />
       <SheetPrimitive.Popup
         ref={composedRef}
         data-slot="sheet-content"
+        data-has-close={showCloseButton ? "" : undefined}
+        data-has-body={hasBody ? "" : undefined}
         initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
         data-side={side}
         className={cn(
@@ -106,9 +109,12 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
  * the header and the footer stay where they are while this scrolls between them. It fades the edge
  * it can scroll toward, and while it overflows it is a tab stop, so the keyboard can scroll it.
  */
-function SheetBody({ className, ref, ...props }: React.ComponentProps<"div">) {
+function SheetBody(allProps: React.ComponentProps<"div">) {
+  const { className, ref, ...props } = allProps
   const scrollRef = useScrollFocusable<HTMLDivElement>(props.tabIndex)
-  const composedRef = useComposedRefs(scrollRef, ref)
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(scrollRef, localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="sheet-content"]', "data-has-body")
   return (
     <div
       ref={composedRef}

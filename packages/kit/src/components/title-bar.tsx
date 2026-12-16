@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cva } from "class-variance-authority"
+import { incrementFlag } from "../lib/dom-flag"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -32,6 +33,7 @@ function TitleBar({
   className,
   platform,
   reserveControls = false,
+  ref,
   ...props
 }: React.ComponentProps<"div"> & {
   /** Whose window it is: decides which end the system's own controls take. */
@@ -42,11 +44,19 @@ function TitleBar({
    */
   reserveControls?: boolean
 }) {
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  React.useLayoutEffect(() => {
+    const parent = localRef.current?.parentElement
+    if (parent?.getAttribute("data-slot") !== "app-shell") return
+    return incrementFlag(parent, "data-has-title-bar")
+  }, [])
   return (
     <TitleBarContext.Provider value={platform}>
       {/* Window chrome, not the page's banner: a div, so it does not add a second banner landmark
           beside the app's own header. */}
       <div
+        ref={composedRef}
         data-slot="title-bar"
         data-platform={platform}
         data-reserve-controls={reserveControls ? "" : undefined}

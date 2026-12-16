@@ -3,6 +3,7 @@
 import { CheckIcon, SearchIcon } from "lucide-react"
 import * as React from "react"
 import { Command as CommandPrimitive, useCommandState } from "cmdk"
+import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -293,10 +294,12 @@ function CommandItem({
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Item>) {
   const setRef = React.useMemo(() => mergeRefs<HTMLDivElement>(scrollOnlyWhenFocused, ref), [ref])
+  const hasShortcut = hasChildElement(children, (el) => el.type === CommandShortcut, true)
   return (
     <CommandPrimitive.Item
       ref={setRef}
       data-slot="command-item"
+      data-has-shortcut={hasShortcut ? "" : undefined}
       className={cn(
         "pk-command-item group/command-item data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
@@ -304,17 +307,22 @@ function CommandItem({
       {...props}
     >
       {children}
-      <CheckIcon className="pk-command-item-indicator ml-auto opacity-0 group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
+      <CheckIcon className="pk-command-item-indicator ml-auto opacity-0 group-data-[has-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
     </CommandPrimitive.Item>
   )
 }
 
 function CommandShortcut({
   className,
+  ref,
   ...props
 }: React.ComponentProps<"span">) {
+  const localRef = React.useRef<HTMLSpanElement>(null)
+  const setRef = React.useMemo(() => mergeRefs<HTMLSpanElement>((n) => { localRef.current = n }, ref), [ref])
+  useAncestorFlag(localRef, '[data-slot="command-item"]', "data-has-shortcut")
   return (
     <span
+      ref={setRef}
       data-slot="command-shortcut"
       className={cn("pk-command-shortcut shrink-0 whitespace-nowrap", className)}
       {...props}

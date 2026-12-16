@@ -3,7 +3,8 @@
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
-import { textOf, truncateText } from "../lib/text"
+import { incrementFlag } from "../lib/dom-flag"
+import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
 
@@ -42,10 +43,16 @@ function ComboboxTrigger({
   )
 }
 
-function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
+function ComboboxClear({ className, ref, ...props }: ComboboxPrimitive.Clear.Props) {
   const t = useKitStrings()
+  const flagRef = React.useCallback((el: HTMLButtonElement | null) => {
+    if (!el) return
+    return incrementFlag(el.closest<HTMLElement>('[data-slot="input-group"]'), "data-has-combobox-clear")
+  }, [])
+  const composedRef = useComposedRefs(ref, flagRef)
   return (
     <ComboboxPrimitive.Clear
+      ref={composedRef}
       data-slot="combobox-clear"
       aria-label={t.clear}
       render={<InputGroupButton variant="ghost" size="icon-xs" />}
@@ -91,7 +98,7 @@ function ComboboxInput({
             // (APG combobox). Out of the tab order it is also not a focusable element inside the
             // subtree Base UI hides while the list is open.
             tabIndex={-1}
-            className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
+            className="group-data-[has-combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
           />
         )}

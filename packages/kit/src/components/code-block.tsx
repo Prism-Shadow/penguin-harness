@@ -3,6 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { useSwapAnimation } from "../lib/presence"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
@@ -28,30 +29,39 @@ const codeBlockVariants = cva(
   }
 )
 
-function CodeBlock({
-  className,
-  variant = "default",
-  size = "default",
-  ...props
-}: React.ComponentProps<"div"> &
-  VariantProps<typeof codeBlockVariants> & { size?: "default" | "sm" }) {
+function CodeBlock(
+  allProps: React.ComponentProps<"div"> &
+    VariantProps<typeof codeBlockVariants> & { size?: "default" | "sm" },
+) {
+  const { className, variant = "default", size = "default", children, ...props } = allProps
+  const hasHeader = hasChildElement(children, (el) => el.type === CodeBlockHeader, true)
+  const hasFooter = hasChildElement(children, (el) => el.type === CodeBlockFooter, true)
   return (
     <div
       data-slot="code-block"
       data-variant={variant}
       data-size={size}
+      data-has-header={hasHeader ? "" : undefined}
+      data-has-footer={hasFooter ? "" : undefined}
       className={cn(codeBlockVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 
-function CodeBlockHeader({ className, ...props }: React.ComponentProps<"div">) {
+function CodeBlockHeader(allProps: React.ComponentProps<"div">) {
+  const { className, ref, ...props } = allProps
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="code-block"]', "data-has-header")
   return (
     <div
+      ref={composedRef}
       data-slot="code-block-header"
       className={cn(
-        "pk-code-block-header flex min-w-0 shrink-0 items-center *:has-[>[data-slot=code-block-title]]:min-w-0",
+        "pk-code-block-header flex min-w-0 shrink-0 items-center [&>[data-has-code-block-title]]:min-w-0",
         className
       )}
       {...props}
@@ -59,10 +69,17 @@ function CodeBlockHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function CodeBlockTitle({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+function CodeBlockTitle(allProps: React.ComponentProps<"div">) {
+  const { className, ref, children, ...props } = allProps
   const path = usePathTitle(children)
   const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
-  const composedRef = useComposedRefs(titleRef, ref)
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(titleRef, localRef, ref)
+  React.useLayoutEffect(() => {
+    const parent = localRef.current?.parentElement
+    if (!parent || parent.parentElement?.getAttribute("data-slot") !== "code-block-header") return
+    return incrementFlag(parent, "data-has-code-block-title")
+  }, [])
   return (
     <div
       ref={composedRef}
@@ -236,9 +253,14 @@ function CodeBlockLine({
   )
 }
 
-function CodeBlockFooter({ className, ...props }: React.ComponentProps<"div">) {
+function CodeBlockFooter(allProps: React.ComponentProps<"div">) {
+  const { className, ref, ...props } = allProps
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="code-block"]', "data-has-footer")
   return (
     <div
+      ref={composedRef}
       data-slot="code-block-footer"
       className={cn(
         "pk-code-block-footer flex min-w-0 shrink-0 items-center",

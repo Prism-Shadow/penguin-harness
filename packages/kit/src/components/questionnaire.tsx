@@ -3,6 +3,7 @@
 import { CheckIcon } from "lucide-react"
 import * as React from "react"
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire"
+import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { holdClip, timingOf } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -241,9 +242,15 @@ function QuestionnaireChoices(p: React.ComponentProps<typeof QuestionnairePrimit
 
 function QuestionnaireChoice(p: React.ComponentProps<typeof QuestionnairePrimitive.Choice>) {
   const { children, className, ...props } = p
+  const hasDescription = hasChildElement(
+    children,
+    (el) => el.type === QuestionnaireChoiceDescription,
+    true,
+  )
   return (
     <QuestionnairePrimitive.Choice
       data-slot="questionnaire-choice"
+      data-has-description={hasDescription ? "" : undefined}
       className={cn(
         "pk-questionnaire-choice group/questionnaire-choice relative flex min-h-11 items-start text-start transition-colors outline-none select-none",
         "data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
@@ -281,9 +288,13 @@ function QuestionnaireChoice(p: React.ComponentProps<typeof QuestionnairePrimiti
 }
 
 function QuestionnaireChoiceDescription(p: React.ComponentProps<"span">) {
-  const { className, ...props } = p
+  const { className, ref, ...props } = p
+  const localRef = React.useRef<HTMLSpanElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="questionnaire-choice"]', "data-has-description")
   return (
     <span
+      ref={composedRef}
       data-slot="questionnaire-choice-description"
       className={cn("pk-questionnaire-choice-description", className)}
       {...props}

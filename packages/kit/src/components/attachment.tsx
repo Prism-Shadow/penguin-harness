@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { MotionChildren } from "../lib/motion-children"
@@ -31,20 +32,29 @@ function Attachment({
   state = "done",
   size = "default",
   orientation = "horizontal",
+  children,
   ...props
 }: React.ComponentProps<"div"> &
   VariantProps<typeof attachmentVariants> & {
     state?: "idle" | "uploading" | "processing" | "error" | "done"
   }) {
+  const hasImageMedia = hasChildElement(
+    children,
+    (el) => el.type === AttachmentMedia && el.props.variant === "image",
+    true,
+  )
   return (
     <div
       data-slot="attachment"
       data-state={state}
       data-size={size}
       data-orientation={orientation}
+      data-has-image-media={hasImageMedia ? "" : undefined}
       className={cn(attachmentVariants({ size, orientation }), className)}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 
@@ -67,10 +77,15 @@ const attachmentMediaVariants = cva(
 function AttachmentMedia({
   className,
   variant = "icon",
+  ref,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof attachmentMediaVariants>) {
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="attachment"]', "data-has-image-media", variant === "image")
   return (
     <div
+      ref={composedRef}
       data-slot="attachment-media"
       data-variant={variant}
       className={cn(attachmentMediaVariants({ variant }), className)}

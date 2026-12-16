@@ -2,6 +2,8 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useAncestorFlag } from "../lib/dom-flag"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 function BubbleGroup({ className, ...props }: React.ComponentProps<"div">) {
@@ -38,13 +40,18 @@ function Bubble({
   variant = "default",
   align = "start",
   className,
+  ref,
   ...props
 }: React.ComponentProps<"div"> &
   VariantProps<typeof bubbleVariants> & {
     align?: "start" | "end"
   }) {
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="message"]', "data-has-ghost", variant === "ghost")
   return (
     <div
+      ref={composedRef}
       data-slot="bubble"
       data-variant={variant}
       data-align={align}

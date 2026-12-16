@@ -131,6 +131,8 @@ function EmojiPicker({
 
 function EmojiPickerSearch({
   className,
+  onFocus,
+  onBlur,
   ...props
 }: React.ComponentProps<typeof EmojiPickerPrimitive.Search>) {
   const t = useKitStrings()
@@ -151,6 +153,22 @@ function EmojiPickerSearch({
         placeholder={t.searchEmoji}
         aria-label={t.searchEmoji}
         className={cn("pk-emoji-picker-search w-full outline-none", className)}
+        onFocus={(e) => {
+          onFocus?.(e)
+          try {
+            e.currentTarget
+              .closest<HTMLElement>('[data-slot="emoji-picker"]')
+              ?.toggleAttribute("data-search-focus-visible", e.currentTarget.matches(":focus-visible"))
+          } catch {
+            // jsdom fallback
+          }
+        }}
+        onBlur={(e) => {
+          onBlur?.(e)
+          e.currentTarget
+            .closest<HTMLElement>('[data-slot="emoji-picker"]')
+            ?.removeAttribute("data-search-focus-visible")
+        }}
         {...props}
       />
     </div>

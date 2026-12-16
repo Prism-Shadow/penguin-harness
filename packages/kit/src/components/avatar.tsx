@@ -4,17 +4,25 @@ import * as React from "react"
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar"
 import { UserRoundIcon, UsersRoundIcon } from "lucide-react"
 import { AgentMascot } from "../lib/agent-mascot"
+import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 function Avatar({
   className,
   size = "default",
+  ref,
   ...props
 }: AvatarPrimitive.Root.Props & {
   size?: "default" | "sm" | "lg"
 }) {
+  const localRef = React.useRef<HTMLSpanElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="avatar-group"]', "data-has-lg", size === "lg")
+  useAncestorFlag(localRef, '[data-slot="avatar-group"]', "data-has-sm", size === "sm")
   return (
     <AvatarPrimitive.Root
+      ref={composedRef}
       data-slot="avatar"
       data-size={size}
       className={cn(
@@ -131,16 +139,30 @@ function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
   )
 }
 
-function AvatarGroup({ className, ...props }: React.ComponentProps<"div">) {
+function AvatarGroup({ className, children, ...props }: React.ComponentProps<"div">) {
+  const hasLg = hasChildElement(
+    children,
+    (el) => el.props.size === "lg" || el.props["data-size"] === "lg",
+    true,
+  )
+  const hasSm = hasChildElement(
+    children,
+    (el) => el.props.size === "sm" || el.props["data-size"] === "sm",
+    true,
+  )
   return (
     <div
       data-slot="avatar-group"
+      data-has-lg={hasLg ? "" : undefined}
+      data-has-sm={hasSm ? "" : undefined}
       className={cn(
         "pk-avatar-group group/avatar-group flex -space-x-1.5 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background [&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs",
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 

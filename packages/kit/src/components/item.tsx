@@ -2,7 +2,8 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
-import { textOf, truncateText } from "../lib/text"
+import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
+import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Separator } from "./separator"
@@ -117,6 +118,7 @@ function Item({
   // In a group, a plain Item is the list item. A link or button Item cannot take that role,
   // so it is wrapped in one instead.
   const wrap = inGroup && render !== undefined
+  const hasDescription = hasChildElement(props.children, (el) => el.type === ItemDescription, true)
   const element = useRender({
     defaultTagName: "div",
     props: mergeProps<"div">(
@@ -124,6 +126,7 @@ function Item({
         className: cn(itemVariants({ variant, size, className })),
         role: inGroup && !wrap ? "listitem" : undefined,
         "data-interactive": interactive ? "" : undefined,
+        "data-has-description": hasDescription ? "" : undefined,
       } as React.ComponentProps<"div">,
       props
     ),
@@ -205,9 +208,13 @@ function ItemTitle({ className, children, ...props }: React.ComponentProps<"div"
   )
 }
 
-function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
+function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">) {
+  const localRef = React.useRef<HTMLParagraphElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="item"]', "data-has-description")
   return (
     <p
+      ref={composedRef}
       data-slot="item-description"
       // Clamped to two lines: plain-text descriptions keep their full text as a tooltip.
       title={textOf(props.children)}

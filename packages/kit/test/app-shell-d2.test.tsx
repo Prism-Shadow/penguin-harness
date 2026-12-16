@@ -19,7 +19,7 @@ function rule(selector: string) {
 describe("Dock", () => {
   it("makes its parent the containing block of a narrow right dock, at zero specificity", () => {
     const media = css.slice(css.indexOf("@media (width < 38rem)"))
-    expect(media).toMatch(/^@media \(width < 38rem\) \{\s+:where\(:has\(> \.pk-dock\[data-side="right"\]\)\) \{\s+position: relative;/)
+    expect(media).toMatch(/^@media \(width < 38rem\) \{\s+:where\(\[data-dock-host\]\) \{\s+position: relative;/)
     expect(rule('.pk-dock[data-side="right"] > .pk-dock-inner')).toContain("max-w-full")
   })
 

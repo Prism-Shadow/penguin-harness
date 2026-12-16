@@ -45,7 +45,7 @@
   /* AlertAction takes its own trailing column beside the title (at most half the alert), so a long
      title wraps beside it instead of running under it; the description spans the full width below. */
   .pk-alert {
-    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=alert-action]:gap-x-2 has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>svg]:has-data-[slot=alert-action]:grid-cols-[auto_minmax(0,1fr)_auto] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
+    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-2.5 py-2 text-left text-sm data-[has-action]:grid-cols-[minmax(0,1fr)_auto] data-[has-action]:gap-x-2 data-[has-icon]:grid-cols-[auto_minmax(0,1fr)] data-[has-icon]:data-[has-action]:grid-cols-[auto_minmax(0,1fr)_auto] data-[has-icon]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
   }
 
   /* Every alert keeps the card surface and ink text (.pk-alert); only the icon carries the status
@@ -82,7 +82,7 @@
   }
 
   @container alert (width >= 28rem) {
-    .pk-alert-banner:has(> [data-slot=alert-action]) > .pk-alert-description:first-of-type {
+    .pk-alert-banner[data-has-action] > .pk-alert-description:first-of-type {
       grid-column: -3 / -2;
       grid-row: 1;
       align-self: center;
@@ -99,13 +99,13 @@
   }
 
   .pk-alert-title {
-    @apply wrap-break-word font-medium group-has-[>svg]/alert:col-start-2;
+    @apply wrap-break-word font-medium group-data-[has-icon]/alert:col-start-2;
   }
 
   /* Balanced, not pretty: Chromium's pretty still left a Chinese description's last word
      (「模型。」) alone on its line. Past six lines Chromium stops balancing and wraps as usual. */
   .pk-alert-description {
-    @apply wrap-break-word col-span-full group-has-[>svg]/alert:col-start-2 text-muted-foreground text-sm text-balance [&_p:not(:last-child)]:mb-4;
+    @apply wrap-break-word col-span-full group-data-[has-icon]/alert:col-start-2 text-muted-foreground text-sm text-balance [&_p:not(:last-child)]:mb-4;
   }
 
   /* One row of whole buttons (AlertAction is a wrapping flex row); a label never wraps inside its
@@ -122,8 +122,8 @@
     grid-column: 1 / -1;
   }
 
-  .pk-alert[data-stacked]:has(> svg) > .pk-alert-title,
-  .pk-alert[data-stacked]:has(> svg) > .pk-alert-action {
+  .pk-alert[data-stacked][data-has-icon] > .pk-alert-title,
+  .pk-alert[data-stacked][data-has-icon] > .pk-alert-action {
     grid-column: 2 / -1;
   }
 
@@ -142,7 +142,7 @@
       grid-column: 1 / -1;
     }
 
-    .pk-alert:has(> svg) > .pk-alert-title {
+    .pk-alert[data-has-icon] > .pk-alert-title {
       grid-column: 2 / -1;
     }
 
@@ -154,7 +154,7 @@
       margin-block: calc(var(--spacing) * 1.5) 0;
     }
 
-    .pk-alert:has(> svg) > .pk-alert-action {
+    .pk-alert[data-has-icon] > .pk-alert-action {
       grid-column: 2 / -1;
     }
   }
@@ -164,7 +164,7 @@
      height, and when the text wraps the action stays on its first line. An svg has no baseline
      of its own (its bottom edge stands in), so the icon drops 0.2em to centre on the letters.
      A page banner takes a `size="sm"` action. */
-  .pk-alert:has(> [data-slot="alert-action"]) {
+  .pk-alert[data-has-action] {
     & > .pk-alert-title,
     & > .pk-alert-description:first-of-type:not(.pk-alert-title ~ *),
     & > .pk-alert-action,
@@ -196,7 +196,7 @@
   }
 
   .pk-alert-dialog-header {
-    @apply grid grid-cols-[minmax(0,1fr)] *:min-w-0 *:max-w-full grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-cols-[auto_minmax(0,1fr)] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr];
+    @apply grid grid-cols-[minmax(0,1fr)] *:min-w-0 *:max-w-full grid-rows-[auto_1fr] place-items-center gap-1.5 text-center data-[has-media]:grid-rows-[auto_auto_1fr] sm:group-data-[size=default]/alert-dialog-content:data-[has-media]:grid-cols-[auto_minmax(0,1fr)] data-[has-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:data-[has-media]:grid-rows-[auto_1fr];
   }
 
   .pk-alert-dialog-media {
@@ -204,7 +204,7 @@
   }
 
   .pk-alert-dialog-title {
-    @apply text-pretty wrap-break-word font-heading text-base leading-normal font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
+    @apply text-pretty wrap-break-word font-heading text-base leading-normal font-medium sm:group-data-[size=default]/alert-dialog-content:group-data-[has-media]/alert-dialog-content:col-start-2;
   }
 
   .pk-alert-dialog-description {
@@ -238,7 +238,7 @@
   }
 
   .pk-avatar-group-count {
-    @apply bg-muted text-muted-foreground h-8 min-w-8 px-1.5 rounded-full text-sm group-has-data-[size=lg]/avatar-group:h-10 group-has-data-[size=lg]/avatar-group:min-w-10 group-has-data-[size=sm]/avatar-group:h-6 group-has-data-[size=sm]/avatar-group:min-w-6 group-has-data-[size=sm]/avatar-group:px-1 group-has-data-[size=sm]/avatar-group:text-xs [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3;
+    @apply bg-muted text-muted-foreground h-8 min-w-8 px-1.5 rounded-full text-sm group-data-[has-lg]/avatar-group:h-10 group-data-[has-lg]/avatar-group:min-w-10 group-data-[has-sm]/avatar-group:h-6 group-data-[has-sm]/avatar-group:min-w-6 group-data-[has-sm]/avatar-group:px-1 group-data-[has-sm]/avatar-group:text-xs [&>svg]:size-4 group-data-[has-lg]/avatar-group:[&>svg]:size-5 group-data-[has-sm]/avatar-group:[&>svg]:size-3;
   }
 
   /* Entity Icon (entity-icon.tsx): the default icon of an app, a provider or a site. */
@@ -571,7 +571,7 @@
 
   /* MARK: Checkbox */
   .pk-checkbox {
-    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary data-indeterminate:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-[4px] border group-has-disabled/field:opacity-50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:not-data-checked:not-data-indeterminate:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary group-has-[:focus-visible]/field-label:data-indeterminate:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary data-indeterminate:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-[4px] border group-data-[has-disabled]/field:opacity-50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:not-data-checked:not-data-indeterminate:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-primary group-data-[focus-visible]/field-label:data-indeterminate:border-primary;
   }
 
   /* The check draws in from its start (a clip-path wipe on the fast spatial spring) and fades out
@@ -694,7 +694,7 @@
   }
 
   [data-slot=dialog-content].pk-command-dialog,
-  [data-slot=dialog-portal]:has(> .pk-command-dialog) > .pk-dialog-overlay {
+  .pk-dialog-overlay[data-command-dialog] {
     --motion-from-scale: 1;
     transition-duration: var(--duration-spring-effects-fast) !important;
     transition-timing-function: var(--ease-spring-effects-fast) !important;
@@ -826,21 +826,13 @@
      order: an earlier dialog, alert or sheet under a later open one steps back with the nested
      dim, and the later one draws no scrim of its own over it; the scrim still takes the pointer.
      The command palette keeps its own layering. */
-  :is([data-slot="dialog-portal"], [data-slot="alert-dialog-portal"], [data-slot="sheet-portal"]):has(
-      ~ :is([data-slot="dialog-portal"], [data-slot="alert-dialog-portal"], [data-slot="sheet-portal"])
-        > :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content)[data-open]:not(.pk-command-dialog)
-    )
-    > :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content):not(.pk-command-dialog) {
+  :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content)[data-nested-behind]:not(.pk-command-dialog) {
     --pk-step-back: 0;
     filter: brightness(var(--dialog-nested-dim, 0.7));
     @apply dark:[--dialog-nested-dim:0.55];
   }
 
-  :is([data-slot="dialog-portal"], [data-slot="alert-dialog-portal"], [data-slot="sheet-portal"]):has(
-      > :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content)[data-open]:not(.pk-command-dialog)
-    )
-    ~ :is([data-slot="dialog-portal"], [data-slot="alert-dialog-portal"], [data-slot="sheet-portal"]):not(:has(> .pk-command-dialog))
-    > :is(.pk-dialog-overlay, .pk-alert-dialog-overlay, .pk-sheet-overlay) {
+  :is(.pk-dialog-overlay, .pk-alert-dialog-overlay, .pk-sheet-overlay)[data-nested-overlay] {
     @apply bg-transparent;
   }
 
@@ -898,8 +890,8 @@
      would sit on the footer's buttons, and an overflow too small to mark `data-scrolling` (a
      pixel) would show it at full strength. The footer's own hint above its rule takes over while
      the dialog really scrolls. */
-  .pk-dialog-content:has(> [data-slot="dialog-footer"], > form > [data-slot="dialog-footer"]),
-  .pk-alert-dialog-content:has(> [data-slot="alert-dialog-footer"]) {
+  .pk-dialog-content[data-has-footer],
+  .pk-alert-dialog-content[data-has-footer] {
     @apply after:hidden;
   }
 
@@ -923,7 +915,7 @@
      half-leading under its text, which the gap gives back, so title to description still reads 8
      units apart. */
   .pk-dialog-header {
-    @apply gap-[calc(var(--spacing)*2-(var(--leading-normal)-1)*var(--text-base)/2)] in-[[data-slot=dialog-content]:has(>[data-slot=dialog-close])]:pr-5;
+    @apply gap-[calc(var(--spacing)*2-(var(--leading-normal)-1)*var(--text-base)/2)] in-[[data-slot=dialog-content][data-has-close]]:pr-5;
   }
 
   /* An opaque band (the muted tint mixed over the dialog's surface), so content scrolling under a
@@ -939,17 +931,17 @@
      padding back inside), so a field's focus halo is not clipped, and it keeps 4px above and below
      for the same reason. A line cut at an edge fades out over 32px (scroll-fade-y), and the mask
      leaves the focus outline whole. */
-  .pk-dialog-content:has([data-slot="dialog-body"]) {
+  .pk-dialog-content[data-has-body] {
     @apply overflow-hidden after:hidden;
   }
 
-  .pk-dialog-content:has([data-slot="dialog-body"]) [data-slot="dialog-header"] {
+  .pk-dialog-content[data-has-body] [data-slot="dialog-header"] {
     @apply shrink-0;
   }
 
   /* A form between the content and its parts (the submit button lives in the footer) lays out as
      the content does. */
-  .pk-dialog-content > form:has(> [data-slot="dialog-body"]) {
+  .pk-dialog-content > form[data-has-dialog-body] {
     @apply flex min-h-0 flex-col gap-4;
   }
 
@@ -1178,7 +1170,7 @@
   /* A checkbox, radio or switch inside a choice card (a FieldLabel holding a Field) draws no ring
      of its own: the card carries the one focus ring. A plain rule, because Tailwind's group-has
      variant has less weight than the control's own focus-visible ring and loses to it. */
-  .pk-field-label:has(> [data-slot="field"]) :is(.pk-radio-group-item, .pk-checkbox, .pk-switch):focus-visible {
+  .pk-field-label[data-has-field] :is(.pk-radio-group-item, .pk-checkbox, .pk-switch):focus-visible {
     box-shadow: none;
   }
 
@@ -1199,7 +1191,7 @@
   }
 
   .pk-field-label {
-    @apply has-data-checked:bg-primary/5 has-data-checked:border-primary dark:has-data-checked:bg-primary/10 gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-2 has-[>[data-slot=field]]:has-[:focus-visible]:ring-offset-2 has-[>[data-slot=field]]:has-[:focus-visible]:ring-offset-background *:data-[slot=field]:p-2.5;
+    @apply has-data-checked:bg-primary/5 has-data-checked:border-primary dark:has-data-checked:bg-primary/10 gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 data-[has-field]:rounded-lg data-[has-field]:border data-[has-field]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 data-[has-field]:data-[focus-visible]:ring-ring data-[has-field]:data-[focus-visible]:ring-2 data-[has-field]:data-[focus-visible]:ring-offset-2 data-[has-field]:data-[focus-visible]:ring-offset-background *:data-[slot=field]:p-2.5;
   }
 
   .pk-field-title {
@@ -1301,7 +1293,7 @@
   }
 
   .pk-item-media {
-    @apply gap-2 group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start;
+    @apply gap-2 group-data-[has-description]/item:translate-y-0.5 group-data-[has-description]/item:self-start;
   }
 
   .pk-item-media-variant-default {
@@ -1698,7 +1690,7 @@
   }
 
   .pk-radio-group-item {
-    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:not-data-checked:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:not-data-checked:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-primary;
   }
 
   /* The chosen circle fills on effects.fast (MOTION) as its dot grows from half size (fast spatial
@@ -1821,7 +1813,7 @@
 
   /* The header keeps clear of the close button in the corner. */
   .pk-sheet-header {
-    @apply gap-0.5 p-4 in-[[data-slot=sheet-content]:has(>[data-slot=sheet-close])]:pr-11;
+    @apply gap-0.5 p-4 in-[[data-slot=sheet-content][data-has-close]]:pr-11;
   }
 
   /* A left or right sheet stacks its actions at the sheet's width; a top or bottom sheet spans the
@@ -1833,11 +1825,11 @@
   /* SheetBody: the one scroller of a long sheet. With it the sheet stops scrolling as a block (no
      hint over the footer): the header and the footer keep their place. A line cut at an edge fades
      out over 32px; the tab-stop ring is drawn inside. */
-  .pk-sheet-content:has(> [data-slot="sheet-body"]) {
+  .pk-sheet-content[data-has-body] {
     @apply overflow-hidden after:hidden;
   }
 
-  .pk-sheet-content:has(> [data-slot="sheet-body"]) > [data-slot="sheet-header"] {
+  .pk-sheet-content[data-has-body] > [data-slot="sheet-header"] {
     @apply shrink-0;
   }
 
@@ -1929,7 +1921,7 @@
   }
 
   .pk-sidebar-group-label {
-    @apply in-[[data-sidebar=group]:has(>[data-sidebar=group-action])]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-group-action {
@@ -1941,7 +1933,7 @@
        the chrome: the sheet's fill at control elevation (shadow-2); in dark the selected fill (muted), so
        it stays lighter than the hover wash in every pack, with the 1px edge, and
        medium weight; no marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
+    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-background dark:data-active:bg-muted data-active:shadow-2 dark:data-active:inset-ring dark:data-active:inset-ring-edge-soft data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
   }
 
   .pk-sidebar-menu-button-variant-default {
@@ -2034,7 +2026,7 @@
     transition-timing-function: var(--ease-spring-spatial-fast);
   }
 
-  .pk-slider:is([data-dragging]:not([data-press]), :has(:focus-visible)) :is(.pk-slider-thumb, .pk-slider-range) {
+  .pk-slider:is([data-dragging]:not([data-press]), [data-focus-visible]) :is(.pk-slider-thumb, .pk-slider-range) {
     transition-property: color, box-shadow;
   }
 
@@ -2066,7 +2058,7 @@
     height: calc(var(--switch-thumb) + 4px);
     padding: 1px;
 
-    @apply data-checked:bg-(--switch-on) data-unchecked:bg-input data-unchecked:border-control-edge focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:ring-0;
+    @apply data-checked:bg-(--switch-on) data-unchecked:bg-input data-unchecked:border-control-edge focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
 
     &[data-size="sm"] {
       --switch-thumb: calc(var(--spacing) * 2.5);
@@ -2232,13 +2224,13 @@
 
   /* MARK: Input Group */
   .pk-input-group {
-    @apply border-input dark:bg-input-fill/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-destructive/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-offset-destructive has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:border-destructive has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/25 dark:has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/40 has-[>[data-slot=input-group-control]:disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:border-ring has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-ring/30 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-1 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-ring;
+    @apply border-input dark:bg-input-fill/30 data-[control-invalid]:ring-destructive/30 data-[control-invalid]:ring-offset-destructive data-[control-invalid]:border-destructive data-[control-disabled]:bg-input-fill/25 dark:data-[control-disabled]:bg-input-fill/40 data-[control-disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 data-[has-block-end]:h-auto data-[has-block-end]:flex-col data-[has-block-start]:h-auto data-[has-block-start]:flex-col data-[has-block-end]:[&>input]:pt-3 data-[has-block-start]:[&>input]:pb-3 data-[has-inline-end]:[&>input]:pr-1.5 data-[has-inline-start]:[&>input]:pl-1.5 data-[control-focus-visible]:border-ring data-[control-focus-visible]:ring-3 data-[control-focus-visible]:ring-ring/30 data-[control-focus-visible]:ring-offset-1 data-[control-focus-visible]:ring-offset-ring;
   }
 
   .pk-input-group[data-size="sm"] {
     @apply rounded-[min(var(--radius-md),10px)];
 
-    &:not(:has(> textarea, > [data-align^="block"])) {
+    &:not([data-has-textarea], [data-has-block]) {
       @apply h-7;
     }
 
@@ -2262,7 +2254,7 @@
      Only the group's own control (or `data-disabled` on the group) disables the group: a greyed
      send button or a find bar's spent "next" is one disabled button, and the attach button and
      model picker beside it stay at full contrast. */
-  .pk-input-group:is([data-disabled=true], :has(> [data-slot=input-group-control]:disabled)) > .pk-input-group-addon:not(:has([role=status])) {
+  .pk-input-group:is([data-disabled=true], [data-control-disabled]) > .pk-input-group-addon:not(:has([role=status])) {
     @apply opacity-50;
   }
 
@@ -2275,11 +2267,11 @@
   }
 
   .pk-input-group-addon-align-block-start {
-    @apply px-2.5 pt-2 group-has-[>input]/input-group:pt-2 [.border-b]:pb-2;
+    @apply px-2.5 pt-2 [.border-b]:pb-2;
   }
 
   .pk-input-group-addon-align-block-end {
-    @apply px-2.5 pb-2 group-has-[>input]/input-group:pb-2 [.border-t]:pt-2;
+    @apply px-2.5 pb-2 [.border-t]:pt-2;
   }
 
   .pk-input-group-button {
@@ -2445,7 +2437,7 @@
   /* An action drawn over a picture carries its own surface, so it reads on any image in both
      modes: a round chip of the page fill at 80% with an ink glyph and a 1px edge (it holds the
      chip's edge on a picture of the same tone); hover and focus only deepen it to the solid fill. */
-  .pk-attachment[data-orientation='vertical']:has([data-slot='attachment-media'][data-variant='image']) .pk-attachment-action {
+  .pk-attachment[data-orientation='vertical'][data-has-image-media] .pk-attachment-action {
     @apply rounded-full border-foreground/10 bg-background/80 text-foreground hover:bg-background hover:text-foreground focus-visible:bg-background dark:hover:bg-background aria-expanded:bg-background aria-expanded:text-foreground;
   }
 
@@ -2500,7 +2492,7 @@
   }
 
   .pk-questionnaire-choice-indicator {
-    @apply border-control-edge dark:bg-input-fill/30 group-data-checked/questionnaire-choice:bg-primary dark:group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground group-data-checked/questionnaire-choice:border-primary size-4 translate-y-[--spacing(0.45)] group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 rounded-[4px];
+    @apply border-control-edge dark:bg-input-fill/30 group-data-checked/questionnaire-choice:bg-primary dark:group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground group-data-checked/questionnaire-choice:border-primary size-4 translate-y-[--spacing(0.45)] group-data-[has-description]/questionnaire-choice:translate-y-0.5 rounded-[4px];
   }
 
   .pk-questionnaire-choice-indicator-dot {
@@ -2520,7 +2512,7 @@
   }
 
   .pk-questionnaire-shortcut {
-    @apply border-input bg-background text-muted-foreground size-5 translate-y-[--spacing(0.45)] group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 items-center justify-center rounded-md border font-mono text-[0.625rem] font-medium leading-none;
+    @apply border-input bg-background text-muted-foreground size-5 translate-y-[--spacing(0.45)] group-data-[has-description]/questionnaire-choice:translate-y-0.5 items-center justify-center rounded-md border font-mono text-[0.625rem] font-medium leading-none;
   }
 
   .pk-questionnaire-input-wrapper {
@@ -2554,7 +2546,7 @@
 
   /* MARK: Trace */
   .pk-trace {
-    @apply gap-2 *:has-[>[data-slot=trace-line]]:rounded-md *:has-[>[data-slot=trace-line]]:focus-visible:ring-2 *:has-[>[data-slot=trace-line]]:focus-visible:ring-offset-2 *:has-[>[data-slot=trace-line]]:focus-visible:ring-offset-background *:has-[>[data-slot=trace-line]]:focus-visible:ring-ring;
+    @apply gap-2 [&>[data-has-trace-line]]:rounded-md [&>[data-has-trace-line]]:focus-visible:ring-2 [&>[data-has-trace-line]]:focus-visible:ring-offset-2 [&>[data-has-trace-line]]:focus-visible:ring-offset-background [&>[data-has-trace-line]]:focus-visible:ring-ring;
   }
 
   /* The row is the full width of its list: the line takes it, and the chevron ends it, so the
@@ -2570,8 +2562,8 @@
      gap before it), so its figures sit in the column of the rows that open. In a list where no
      row opens there is no column to keep: the figures end at the list's edge and the target
      takes the room. */
-  :is(.pk-trace, .pk-trace-collapsible-content-inner):has(.pk-trace-collapsible-trigger:not([data-static])) .pk-trace-collapsible-trigger[data-static],
-  :has(> .pk-trace-collapsible .pk-trace-collapsible-trigger:not([data-static])) > .pk-trace-collapsible .pk-trace-collapsible-trigger[data-static] {
+  :is(.pk-trace, .pk-trace-collapsible-content-inner)[data-has-disclosing-trace] .pk-trace-collapsible-trigger[data-static],
+  [data-has-disclosing-trace] > .pk-trace-collapsible .pk-trace-collapsible-trigger[data-static] {
     @apply pe-6;
   }
 
@@ -2595,7 +2587,7 @@
   }
 
   /* With a target beside it the title never shrinks: the target is the part that is cut. */
-  .pk-trace-line:has(> .pk-trace-target) > .pk-trace-title {
+  .pk-trace-line[data-has-target] > .pk-trace-title {
     @apply max-w-3/5 shrink-0 truncate whitespace-nowrap;
   }
 
@@ -2624,7 +2616,7 @@
     @apply ms-auto;
   }
 
-  .pk-trace-line[data-meta-wrap]:is(:has(> .pk-trace-icon:first-child), :has(> :first-child > [data-slot=trace-icon])) > .pk-trace-meta {
+  .pk-trace-line[data-meta-wrap][data-has-lead-icon] > .pk-trace-meta {
     @apply ps-6;
   }
 
@@ -2638,13 +2630,13 @@
   /* A box an app puts around a mark (a tooltip's trigger naming the status) is the mark: one line
      tall at the line's start, its glyph centred. Left on the words' baseline, its empty box would
      take the glyph's foot as its baseline and push the line taller. */
-  .pk-trace-line > :has(> [data-slot=trace-icon]):not([data-slot^=trace-]) {
+  .pk-trace-line > [data-trace-icon-wrap]:not([data-slot^=trace-]) {
     @apply flex h-[1lh] shrink-0 items-center self-start;
   }
 
   /* A mark that ends a line (an arrow on a link, a chevron on a row that opens a sheet) sits at
      the row's end, in the column of the chevrons. */
-  .pk-trace-line:not(:has(> .pk-trace-target, > .pk-trace-meta)) > .pk-trace-icon:last-child:not(:first-child) {
+  .pk-trace-line:not([data-has-target], [data-has-meta]) > .pk-trace-icon:last-child:not(:first-child) {
     @apply ms-auto;
   }
 
@@ -2656,7 +2648,7 @@
     @apply max-h-[calc(12lh+--spacing(2.5))] [--scroll-fade-b-size:1.75lh] [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-t-size:1lh];
   }
 
-  .pk-trace-collapsible-content-inner .pk-code-block[data-size=sm]:has(> .pk-code-block-header) > .pk-code-block-content {
+  .pk-trace-collapsible-content-inner .pk-code-block[data-size=sm][data-has-header] > .pk-code-block-content {
     @apply max-h-[calc(12lh+--spacing(1.5))];
   }
 
@@ -2687,7 +2679,7 @@
      scrolls under it, and lets go when the body ends. `--message-scroller-sticky-top` is the
      height of whatever covers the scroller's top (a title bar laid over it). The head is padded
      (and pulled back by the same margin) so nothing shows between it and the edge above. */
-  .pk-message-scroller-viewport [data-sticky-head]:is([aria-expanded=true], :has([aria-expanded=true])) {
+  .pk-message-scroller-viewport :is([data-sticky-head][aria-expanded=true], .pk-trace-collapsible[data-open] > [data-sticky-head]) {
     @apply sticky z-1 -my-1.5 py-1.5;
     top: calc(var(--message-scroller-sticky-top, 0px) + var(--trace-sticky-inset, 0px));
   }
@@ -2702,7 +2694,7 @@
   }
 
   /* A head whose meta took a second line (a phone-width column) is two lines tall. */
-  .pk-message-scroller-viewport .pk-trace-collapsible[data-variant=group][data-sticky]:has(> :not(.pk-trace-collapsible-content) [data-meta-wrap]) > .pk-trace-collapsible-content {
+  .pk-message-scroller-viewport .pk-trace-collapsible[data-variant=group][data-sticky][data-head-meta-wrap] > .pk-trace-collapsible-content {
     --trace-sticky-inset: calc(2 * var(--text-sm, 0.875rem) * var(--text-sm--line-height, calc(1.25 / 0.875)) + --spacing(3));
   }
 
@@ -2719,7 +2711,7 @@
   }
 
   /* Two stuck heads share one hairline, under the lower one. */
-  .pk-message-scroller-viewport .pk-trace-collapsible:has(> .pk-trace-collapsible-content [data-stuck]) > [data-sticky-head][data-stuck] {
+  .pk-message-scroller-viewport [data-sticky-head][data-stuck][data-child-stuck] {
     --trace-sticky-rule: var(--trace-sticky-fill);
   }
 
@@ -2767,7 +2759,7 @@
   /* A tab stop only while it overflows (useScrollFocusable); its focus is the scroll-region
      recipe: an inset 2px outline that follows the well's corners. */
   .pk-code-block-content {
-    @apply rounded-[inherit] group-has-data-[slot=code-block-header]/code-block:rounded-t-none group-has-data-[slot=code-block-footer]/code-block:rounded-b-none outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring px-4 py-4 leading-relaxed group-has-data-[slot=code-block-header]/code-block:pt-2 group-has-data-[slot=code-block-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5;
+    @apply rounded-[inherit] group-data-[has-header]/code-block:rounded-t-none group-data-[has-footer]/code-block:rounded-b-none outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring px-4 py-4 leading-relaxed group-data-[has-header]/code-block:pt-2 group-data-[has-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-data-[has-header]/code-block:pt-1.5;
   }
 
   .pk-code-block-line {
@@ -2801,7 +2793,7 @@
 
   /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head
      must stay readable there. */
-  .pk-message-scroller-viewport:has([data-stuck]) {
+  .pk-message-scroller-viewport[data-has-stuck] {
     --scroll-fade-t-size: 0px;
   }
 
@@ -2833,7 +2825,7 @@
      fade (!important: the scroll-fade utilities sit in a later layer), so the fade's
      scroll-driven reveal cannot shrink it. At the end of the transcript the button goes and the
      band with it: the last line is whole. (`black` is the opaque stop, not a drawn colour.) */
-  .pk-message-scroller:has(> .pk-message-scroller-button:is([data-direction=end][data-active=true], [data-slot=message-scroller-floating-button])) > .pk-message-scroller-viewport {
+  .pk-message-scroller[data-has-end-button] > .pk-message-scroller-viewport {
     --_message-scroller-band: linear-gradient(to top, transparent --spacing(9), black --spacing(13));
     mask-image: var(--scroll-fade-mask, var(--scroll-fade-block, linear-gradient(black, black))), var(--_message-scroller-band) !important;
     mask-composite: intersect !important;
@@ -2848,7 +2840,7 @@
   }
 
   .pk-message-avatar {
-    @apply min-w-8 overflow-hidden rounded-full bg-muted group-has-data-[slot=message-footer]/message:-translate-y-8;
+    @apply min-w-8 overflow-hidden rounded-full bg-muted group-data-[has-footer]/message:-translate-y-8;
   }
 
   /* An Agent's avatar is a rounded square (the shape tells an Agent from a person), so the slot
@@ -2862,11 +2854,11 @@
   }
 
   .pk-message-header {
-    @apply text-xs font-medium text-muted-foreground px-3 group-has-data-[variant=ghost]/message:px-0;
+    @apply text-xs font-medium text-muted-foreground px-3 group-data-[has-ghost]/message:px-0;
   }
 
   .pk-message-footer {
-    @apply text-xs font-medium text-muted-foreground px-3 group-has-data-[variant=ghost]/message:px-0;
+    @apply text-xs font-medium text-muted-foreground px-3 group-data-[has-ghost]/message:px-0;
   }
 
   .pk-message-group {
@@ -3261,11 +3253,11 @@
 
   /* The composer is disabled when its text body is, also inside a PromptInputBody (a
      `display: contents` wrapper InputGroup's direct-child rule cannot see through). */
-  .pk-prompt-input-group:has(textarea:disabled) {
+  .pk-prompt-input-group[data-control-disabled] {
     @apply bg-input-fill/25 dark:bg-input-fill/40 border-input/50;
   }
 
-  .pk-prompt-input-group:has(textarea:disabled) > .pk-input-group-addon:not(:has([role=status])) {
+  .pk-prompt-input-group[data-control-disabled] > .pk-input-group-addon:not(:has([role=status])) {
     @apply opacity-50;
   }
 
@@ -3336,7 +3328,7 @@
      pill; they fade back in as the composer widens (`motion-fit`, DESIGN.md §Motion). */
   .pk-prompt-input-footer .pk-context-trigger[data-tone=default] .pk-context-trigger-percent,
   .pk-prompt-input-footer .pk-prompt-input-select-trigger > svg ~ [data-slot=prompt-input-select-value],
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger:has(> svg + [data-slot=prompt-input-select-value]) > .pk-select-trigger-icon {
+  .pk-prompt-input-footer .pk-prompt-input-select-trigger[data-has-icon-value] > .pk-select-trigger-icon {
     @apply motion-fit @max-[45rem]/prompt-input:hidden @max-[45rem]/prompt-input:absolute @max-[45rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[45rem]/prompt-input:opacity-0;
   }
 
@@ -3345,18 +3337,18 @@
      hidden, never cut (at 30rem it truncated across 480–487px in the app, d7 K1-03). The order of
      giving way on a narrowing composer is the permission name (the app's chip, at 48rem), the
      select values and the context share (45rem), then the model name (30.5rem). */
-  .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) :is(.pk-model-selector-name, .pk-model-selector-caret) {
+  .pk-prompt-input-footer .pk-model-selector-trigger[data-has-logo] :is(.pk-model-selector-name, .pk-model-selector-caret) {
     @apply motion-fit @max-[30.5rem]/prompt-input:hidden @max-[30.5rem]/prompt-input:absolute @max-[30.5rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[30.5rem]/prompt-input:opacity-0;
   }
 
   /* Shown as an icon alone, a select or model pill is a square, as an icon button beside it. The
      select is sized by its padding, less its 1px edge (its own `w-fit` and `justify-between` are
      utilities, which a width here could not beat). */
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger:has(> svg + [data-slot=prompt-input-select-value]) {
+  .pk-prompt-input-footer .pk-prompt-input-select-trigger[data-has-icon-value] {
     @apply @max-[45rem]/prompt-input:px-1.75 @max-[45rem]/prompt-input:relative @max-[45rem]/prompt-input:overflow-clip;
   }
 
-  .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) {
+  .pk-prompt-input-footer .pk-model-selector-trigger[data-has-logo] {
     @apply @max-[30.5rem]/prompt-input:w-8 @max-[30.5rem]/prompt-input:px-0 @max-[30.5rem]/prompt-input:relative @max-[30.5rem]/prompt-input:overflow-clip;
   }
 
@@ -3384,7 +3376,7 @@
      focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
      button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
-    @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 has-[textarea:disabled]:shadow-none;
+    @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 data-[control-disabled]:shadow-none;
   }
 
   /* On the card the toolbar's controls are quiet ghost buttons: no edge or fill until hovered or
@@ -4154,11 +4146,11 @@
   }
 
   /* Under a title bar, the main column is ruled off from it, as it is from the sidebar. */
-  .pk-app-shell:has(> [data-slot="title-bar"]) > .pk-app-shell-body > :is([data-slot="sidebar-inset"], [data-slot="dock"]) {
+  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > :is([data-slot="sidebar-inset"], [data-slot="dock"]) {
     @apply border-t;
   }
 
-  .pk-app-shell:has(> [data-slot="title-bar"]) > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ [data-slot="sidebar-inset"] {
+  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ [data-slot="sidebar-inset"] {
     @apply border-t-0;
   }
 
@@ -4225,7 +4217,7 @@
      parent that positions itself keeps its own position. The inside is capped at the parent's
      width, not the window's. */
   @media (width < 38rem) {
-    :where(:has(> .pk-dock[data-side="right"])) {
+    :where([data-dock-host]) {
       position: relative;
     }
 
@@ -4288,7 +4280,7 @@
   }
 
   .pk-dock-tab-trigger {
-    @apply gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab]:has([data-slot=dock-tab-close])]:pe-1;
+    @apply gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab][data-closable]]:pe-1;
   }
 
   .pk-dock-tab-close {
@@ -4492,7 +4484,7 @@
   }
 
   .pk-floating-panel-header {
-    @apply gap-0.5 border-b px-4 py-3 in-[[data-slot=floating-panel-content]:has(>[data-slot=floating-panel-close])]:pr-11;
+    @apply gap-0.5 border-b px-4 py-3 in-[[data-slot=floating-panel-content][data-has-close]]:pr-11;
   }
 
   .pk-floating-panel-title {
@@ -4704,28 +4696,28 @@
   }
 
   /* With a StatAction the label and value take the first column, the action the trailing one. */
-  .pk-stat:has(> [data-slot=stat-action]) {
+  .pk-stat[data-has-action] {
     @apply grid grid-cols-[minmax(0,1fr)_auto] content-start gap-x-2;
   }
 
-  .pk-stat:has(> [data-slot=stat-action]) > * {
+  .pk-stat[data-has-action] > * {
     @apply col-span-full;
   }
 
-  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-label],
-  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-value] {
+  .pk-stat[data-has-action] > [data-slot=stat-label],
+  .pk-stat[data-has-action] > [data-slot=stat-value] {
     @apply col-span-1 col-start-1;
   }
 
-  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-label] {
+  .pk-stat[data-has-action] > [data-slot=stat-label] {
     @apply row-start-1;
   }
 
-  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-value] {
+  .pk-stat[data-has-action] > [data-slot=stat-value] {
     @apply row-start-2;
   }
 
-  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-action] {
+  .pk-stat[data-has-action] > [data-slot=stat-action] {
     @apply col-span-1 col-start-2 row-span-2 row-start-1 self-start;
   }
 
@@ -4940,7 +4932,7 @@
     @apply bg-muted rounded-sm;
   }
 
-  .pk-timeline-lane:not(:has(.pk-timeline-lane-label)) .pk-timeline-lane-track,
+  .pk-timeline-lane:not([data-has-label]) .pk-timeline-lane-track,
   .pk-timeline-lane-label:empty + .pk-timeline-lane-track {
     @apply bg-transparent;
   }
@@ -6025,7 +6017,7 @@
   /* While the keyboard is in the picker the active emoji also gets the focus ring: the fill alone
      is too faint to follow in dark. */
   .pk-emoji-picker-emoji {
-    @apply rounded-md text-lg data-active:bg-accent in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-2 in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-ring in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-inset;
+    @apply rounded-md text-lg data-active:bg-accent in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-2 in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-ring in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-inset;
   }
 
   .pk-emoji-picker-loading,

@@ -5,6 +5,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -178,6 +179,12 @@ function SidebarProvider({
     "--sidebar-width-mobile"
   ]
 
+  const hasInset = hasChildElement(
+    children,
+    (el) => el.type === Sidebar && el.props.variant === "inset",
+    true,
+  )
+
   return (
     <SidebarContext.Provider value={contextValue}>
       <SidebarMobileWidthContext.Provider
@@ -185,6 +192,7 @@ function SidebarProvider({
       >
         <div
           data-slot="sidebar-wrapper"
+          data-has-inset={hasInset ? "" : undefined}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH,
@@ -193,7 +201,7 @@ function SidebarProvider({
             } as React.CSSProperties
           }
           className={cn(
-            "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
+            "group/sidebar-wrapper flex min-h-svh w-full data-[has-inset]:bg-sidebar",
             className
           )}
           {...props}
@@ -205,22 +213,27 @@ function SidebarProvider({
   )
 }
 
-function Sidebar({
-  side = "left",
-  variant = "sidebar",
-  collapsible = "offcanvas",
-  className,
-  children,
-  dir,
-  ...props
-}: React.ComponentProps<"div"> & {
-  side?: "left" | "right"
-  variant?: "sidebar" | "floating" | "inset"
-  collapsible?: "offcanvas" | "icon" | "none"
-}) {
+function Sidebar(
+  allProps: React.ComponentProps<"div"> & {
+    side?: "left" | "right"
+    variant?: "sidebar" | "floating" | "inset"
+    collapsible?: "offcanvas" | "icon" | "none"
+  },
+) {
+  const {
+    side = "left",
+    variant = "sidebar",
+    collapsible = "offcanvas",
+    className,
+    children,
+    dir,
+    ...props
+  } = allProps
   const t = useKitStrings()
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   const mobileWidth = React.useContext(SidebarMobileWidthContext)
+  const sidebarRef = React.useRef<HTMLDivElement>(null)
+  useAncestorFlag(sidebarRef, '[data-slot="sidebar-wrapper"]', "data-has-inset", variant === "inset")
 
   if (collapsible === "none") {
     return (
@@ -267,6 +280,7 @@ function Sidebar({
 
   return (
     <div
+      ref={sidebarRef}
       className="group peer hidden text-sidebar-foreground md:block"
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
@@ -466,17 +480,22 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
+function SidebarGroup(allProps: React.ComponentProps<"div">) {
+  const { className, children, ...props } = allProps
+  const hasAction = hasChildElement(children, (el) => el.type === SidebarGroupAction)
   return (
     <div
       data-slot="sidebar-group"
       data-sidebar="group"
+      data-has-action={hasAction ? "" : undefined}
       className={cn(
         "pk-sidebar-group relative flex w-full min-w-0 flex-col",
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 
@@ -507,13 +526,20 @@ function SidebarGroupLabel({
   })
 }
 
-function SidebarGroupAction({
-  className,
-  render,
-  ...props
-}: useRender.ComponentProps<"button"> & React.ComponentProps<"button">) {
+function SidebarGroupAction(
+  allProps: useRender.ComponentProps<"button"> & React.ComponentProps<"button">,
+) {
+  const { className, render, ref, ...props } = allProps
+  const localRef = React.useRef<HTMLButtonElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  React.useLayoutEffect(() => {
+    const parent = localRef.current?.parentElement
+    if (parent?.getAttribute("data-sidebar") !== "group") return
+    return incrementFlag(parent, "data-has-action")
+  }, [])
   return useRender({
     defaultTagName: "button",
+    ref: composedRef,
     props: mergeProps<"button">(
       {
         className: cn(
@@ -556,14 +582,21 @@ function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
   )
 }
 
-function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
+function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
+  const { className, children, ...props } = allProps
+  const hasAction = hasChildElement(children, (el) => el.type === SidebarMenuAction, true)
+  const hasBadge = hasChildElement(children, (el) => el.type === SidebarMenuBadge, true)
   return (
     <li
       data-slot="sidebar-menu-item"
       data-sidebar="menu-item"
+      data-has-action={hasAction ? "" : undefined}
+      data-has-badge={hasBadge ? "" : undefined}
       className={cn("group/menu-item relative", className)}
       {...props}
-    />
+    >
+      {children}
+    </li>
   )
 }
 
@@ -588,19 +621,14 @@ const sidebarMenuButtonVariants = cva(
   }
 )
 
-function SidebarMenuButton({
-  render,
-  isActive = false,
-  variant = "default",
-  size = "default",
-  tooltip,
-  className,
-  ...props
-}: useRender.ComponentProps<"button"> &
-  React.ComponentProps<"button"> & {
-    isActive?: boolean
-    tooltip?: string | React.ComponentProps<typeof TooltipContent>
-  } & VariantProps<typeof sidebarMenuButtonVariants>) {
+function SidebarMenuButton(
+  allProps: useRender.ComponentProps<"button"> &
+    React.ComponentProps<"button"> & {
+      isActive?: boolean
+      tooltip?: string | React.ComponentProps<typeof TooltipContent>
+    } & VariantProps<typeof sidebarMenuButtonVariants>,
+) {
+  let { render, isActive = false, variant = "default", size = "default", tooltip, className, ...props } = allProps
   const { isMobile, state } = useSidebar()
   // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
   // carries the full label as a title. Collapsed to icons with a tooltip, the tooltip already
@@ -651,17 +679,19 @@ function SidebarMenuButton({
   )
 }
 
-function SidebarMenuAction({
-  className,
-  render,
-  showOnHover = false,
-  ...props
-}: useRender.ComponentProps<"button"> &
-  React.ComponentProps<"button"> & {
-    showOnHover?: boolean
-  }) {
+function SidebarMenuAction(
+  allProps: useRender.ComponentProps<"button"> &
+    React.ComponentProps<"button"> & {
+      showOnHover?: boolean
+    },
+) {
+  const { className, render, showOnHover = false, ref, ...props } = allProps
+  const localRef = React.useRef<HTMLButtonElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="sidebar-menu-item"]', "data-has-action")
   return useRender({
     defaultTagName: "button",
+    ref: composedRef,
     props: mergeProps<"button">(
       {
         className: cn(
@@ -684,22 +714,23 @@ function SidebarMenuAction({
 /* A count is the badge's only fact, so it is never cut: the badge is as wide as its text. It
    writes its width to the menu item (--sidebar-menu-badge-width), and the menu button reserves
    that much end padding, so the title gives up the space and truncates first. */
-function SidebarMenuBadge({
-  className,
-  children,
-  ref,
-  ...props
-}: React.ComponentProps<"div">) {
+function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
+  const { className, children, ref, ...props } = allProps
   const own = React.useRef<HTMLDivElement | null>(null)
   React.useLayoutEffect(() => {
     const badge = own.current
     const item = badge?.parentElement
     if (!badge || !item) return
+    const releaseFlag = incrementFlag(
+      item.closest<HTMLElement>('[data-slot="sidebar-menu-item"]'),
+      "data-has-badge",
+    )
     const write = () => item.style.setProperty("--sidebar-menu-badge-width", `${badge.getBoundingClientRect().width}px`)
     write()
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(write)
     observer?.observe(badge)
     return () => {
+      releaseFlag()
       observer?.disconnect()
       item.style.removeProperty("--sidebar-menu-badge-width")
     }

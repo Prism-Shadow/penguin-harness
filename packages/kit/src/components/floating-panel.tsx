@@ -71,6 +71,7 @@ function FloatingPanelContent({
         ref={composedRef}
         data-slot="floating-panel-content"
         data-placement={placement}
+        data-has-close={showCloseButton ? "" : undefined}
         // The panel itself takes focus on open (no ring: it is not a control), unless a control in
         // it asks for focus with `autoFocus` / `data-autofocus`. A scrolling body is a tab stop for
         // the keyboard, and shows its ring only when Tab reaches it.

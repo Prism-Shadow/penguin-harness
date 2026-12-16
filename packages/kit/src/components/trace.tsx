@@ -1,5 +1,6 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
+import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -15,7 +16,7 @@ function Trace({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="trace"
       className={cn(
-        "pk-trace flex w-full min-w-0 flex-col *:has-[>[data-slot=trace-line]]:flex *:has-[>[data-slot=trace-line]]:w-full *:has-[>[data-slot=trace-line]]:min-w-0 *:has-[>[data-slot=trace-line]]:text-left *:has-[>[data-slot=trace-line]]:outline-none",
+        "pk-trace flex w-full min-w-0 flex-col [&>[data-has-trace-line]]:flex [&>[data-has-trace-line]]:w-full [&>[data-has-trace-line]]:min-w-0 [&>[data-has-trace-line]]:text-left [&>[data-has-trace-line]]:outline-none",
         className
       )}
       {...props}
@@ -88,6 +89,18 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
       if (line.getClientRects().length === 0) return
       const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
       const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
+      const firstChild = line.firstElementChild
+      const hasLeadIcon = Boolean(
+        firstChild &&
+          (firstChild.classList.contains("pk-trace-icon") ||
+            firstChild.querySelector(':scope > [data-slot="trace-icon"]') !== null)
+      )
+      line.toggleAttribute("data-has-target", target !== null)
+      line.toggleAttribute("data-has-meta", meta !== null)
+      line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
+      const groupCollapsible = isGroupHead(line)
+        ? line.closest<HTMLElement>('[data-slot="trace-collapsible"]')
+        : null
       let yielding: HTMLElement | null = null
       let keep = Number.NaN
       let endCut = false
@@ -96,12 +109,13 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
         const cut = target.querySelector<HTMLElement>("[data-slot=truncate]")
         keep = Number(cut?.dataset.keep)
         endCut = cut?.dataset.position === "end"
-      } else if (meta && isGroupHead(line)) {
+      } else if (meta && groupCollapsible) {
         yielding = line.querySelector<HTMLElement>(":scope > .pk-trace-title")
         if (yielding) keep = textExtent(yielding)
       }
       if (!yielding || !meta || !(keep > 0)) {
         delete line.dataset.metaWrap
+        groupCollapsible?.removeAttribute("data-head-meta-wrap")
         return
       }
       const wrapped = "metaWrap" in line.dataset
@@ -119,6 +133,7 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
       const wrap = metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut })
       if (wrap) line.dataset.metaWrap = ""
       else if (wrapped) delete line.dataset.metaWrap
+      groupCollapsible?.toggleAttribute("data-head-meta-wrap", wrap)
     }
     update()
     const observer = new ResizeObserver(update)
@@ -145,6 +160,7 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
 function TraceLine({
   className,
   status,
+  children,
   ref,
   ...props
 }: React.ComponentProps<"span"> & {
@@ -152,24 +168,46 @@ function TraceLine({
 }) {
   const lineRef = React.useRef<HTMLSpanElement>(null)
   const composedRef = useComposedRefs(lineRef, ref)
+  const hasTarget = hasChildElement(children, (el) => el.type === TraceTarget)
+  const hasMeta = hasChildElement(children, (el) => el.type === TraceMeta)
+  React.useLayoutEffect(() => {
+    const parent = lineRef.current?.parentElement
+    if (!parent || parent.parentElement?.getAttribute("data-slot") !== "trace") return
+    return incrementFlag(parent, "data-has-trace-line")
+  }, [])
   useMetaWrap(lineRef)
   return (
     <span
       ref={composedRef}
       data-slot="trace-line"
       data-status={status}
+      data-has-target={hasTarget ? "" : undefined}
+      data-has-meta={hasMeta ? "" : undefined}
       className={cn(
         "pk-trace-line flex w-full min-w-0 text-muted-foreground transition-colors in-[a]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:*:data-[slot=trace-icon]:text-destructive data-[status=pending]:*:data-[slot=trace-icon]:opacity-60 data-[status=running]:*:data-[slot=trace-title]:shimmer",
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </span>
   )
 }
 
-function TraceIcon({ className, ...props }: React.ComponentProps<"span">) {
+function TraceIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
+  const localRef = React.useRef<HTMLSpanElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  React.useLayoutEffect(() => {
+    const parent = localRef.current?.parentElement
+    if (!parent) return
+    const slot = parent.getAttribute("data-slot")
+    if (slot?.startsWith("trace-")) return
+    if (parent.parentElement?.getAttribute("data-slot") !== "trace-line") return
+    return incrementFlag(parent, "data-trace-icon-wrap")
+  }, [])
   return (
     <span
+      ref={composedRef}
       data-slot="trace-icon"
       aria-hidden="true"
       className={cn(
@@ -314,6 +352,7 @@ function TraceCollapsible({
   className,
   variant = "default",
   sticky = true,
+  ref,
   ...props
 }: Omit<React.ComponentProps<typeof Collapsible>, "open"> & {
   variant?: "default" | "group"
@@ -336,6 +375,15 @@ function TraceCollapsible({
   // Children's layout effects run first, so by now every content part has registered.
   React.useLayoutEffect(() => setSettled(true), [])
   const disclosing = !settled || contents > 0
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, "parent", "data-has-disclosing-trace", disclosing)
+  useAncestorFlag(
+    localRef,
+    '[data-slot="trace"], [data-slot="trace-collapsible-content-inner"]',
+    "data-has-disclosing-trace",
+    disclosing,
+  )
   const context = React.useMemo(
     () => ({ sticky, disclosing, registerContent }),
     [sticky, disclosing, registerContent]
@@ -343,6 +391,7 @@ function TraceCollapsible({
   return (
     <TraceCollapsibleContext.Provider value={context}>
       <Collapsible
+        ref={composedRef}
         data-slot="trace-collapsible"
         data-variant={variant}
         data-sticky={sticky || undefined}

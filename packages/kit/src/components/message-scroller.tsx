@@ -8,6 +8,7 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
+import { hasChildElement, incrementFlag } from "../lib/dom-flag"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -36,7 +37,8 @@ function MessageScroller({
   )
 }
 
-const STICKY_OPEN = '[data-sticky-head][aria-expanded="true"], [data-sticky-head]:has([aria-expanded="true"])'
+const STICKY_OPEN =
+  '[data-sticky-head][aria-expanded="true"], [data-slot="trace-collapsible"][data-open] > [data-sticky-head]'
 
 /**
  * Marks the sticky heads inside the scroller (an open Trace row's head, see `TraceCollapsible`)
@@ -55,7 +57,11 @@ function useStuckHeads<T extends HTMLElement>() {
       for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
         if (!open.has(head)) head.removeAttribute("data-stuck")
       }
+      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
+        head.removeAttribute("data-child-stuck")
+      }
       const edge = viewport.getBoundingClientRect().top
+      const stuckHeads: HTMLElement[] = []
       for (const head of open) {
         // A head is stuck from the moment it reaches its sticky line until it has fully left it:
         // pinned at its `top` offset, and also while the end of its own row pushes it up past
@@ -69,6 +75,23 @@ function useStuckHeads<T extends HTMLElement>() {
           rect.top - edge <= offset + 0.5 &&
           rect.bottom - edge > offset + 0.5
         head.toggleAttribute("data-stuck", stuck)
+        if (stuck) stuckHeads.push(head)
+      }
+      viewport.toggleAttribute("data-has-stuck", stuckHeads.length > 0)
+      for (const head of stuckHeads) {
+        let parentContent = head.parentElement?.closest<HTMLElement>(
+          '[data-slot="trace-collapsible-content"]'
+        )
+        while (parentContent) {
+          const outerCollapsible = parentContent.closest<HTMLElement>('[data-slot="trace-collapsible"]')
+          const outerHead = outerCollapsible?.querySelector<HTMLElement>(
+            ":scope > [data-sticky-head][data-stuck]"
+          )
+          if (outerHead) outerHead.setAttribute("data-child-stuck", "")
+          parentContent = outerCollapsible?.parentElement?.closest<HTMLElement>(
+            '[data-slot="trace-collapsible-content"]'
+          )
+        }
       }
     }
     const schedule = () => {
@@ -298,7 +321,30 @@ function MessageScrollerButton({
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
   const t = useKitStrings()
   const initial = useInitialActive()
-  const composedRef = useComposedRefs(ref, initial.ref)
+  const localRef = React.useRef<HTMLButtonElement | null>(null)
+  const composedRef = useComposedRefs(ref, initial.ref, localRef)
+  React.useLayoutEffect(() => {
+    if (direction !== "end") return
+    const el = localRef.current
+    const scroller = el?.parentElement
+    if (!el || scroller?.getAttribute("data-slot") !== "message-scroller") return
+    let release: (() => void) | null = null
+    const sync = () => {
+      const active = el.getAttribute("data-active") === "true"
+      if (active && !release) release = incrementFlag(scroller, "data-has-end-button")
+      else if (!active && release) {
+        release()
+        release = null
+      }
+    }
+    sync()
+    const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(sync)
+    observer?.observe(el, { attributes: true, attributeFilter: ["data-active"] })
+    return () => {
+      observer?.disconnect()
+      release?.()
+    }
+  }, [direction])
   return (
     <MessageScrollerPrimitive.Button
       ref={composedRef}
@@ -338,10 +384,19 @@ function MessageScrollerFloatingButton({
   className,
   variant = "secondary",
   size = "icon-sm",
+  ref,
   ...props
 }: React.ComponentProps<typeof Button>) {
+  const localRef = React.useRef<HTMLButtonElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  React.useLayoutEffect(() => {
+    const parent = localRef.current?.parentElement
+    if (parent?.getAttribute("data-slot") !== "message-scroller") return
+    return incrementFlag(parent, "data-has-end-button")
+  }, [])
   return (
     <Button
+      ref={composedRef}
       data-slot="message-scroller-floating-button"
       variant={variant}
       size={size}
@@ -384,9 +439,14 @@ function MessageScrollerFrame({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const composedRef = useComposedRefs(ref, stuckRef)
+  const hasFloatingButton = hasChildElement(
+    overlay,
+    (el) => el.type === MessageScrollerFloatingButton,
+  )
   return (
     <div
       data-slot="message-scroller"
+      data-has-end-button={hasFloatingButton ? "" : undefined}
       className="pk-message-scroller group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden"
     >
       <div

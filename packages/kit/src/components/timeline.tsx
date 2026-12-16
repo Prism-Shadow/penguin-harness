@@ -1,5 +1,6 @@
-import type * as React from "react"
+import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -93,20 +94,28 @@ function TimelineLanes({ className, ref, tabIndex, ...props }: React.ComponentPr
   )
 }
 
-function TimelineLane({ className, ...props }: React.ComponentProps<"div">) {
+function TimelineLane({ className, children, ...props }: React.ComponentProps<"div">) {
+  const hasLabel = hasChildElement(children, (el) => el.type === TimelineLaneLabel, true)
   return (
     <div
       data-slot="timeline-lane"
+      data-has-label={hasLabel ? "" : undefined}
       className={cn("pk-timeline-lane flex w-max min-w-full items-center", className)}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 
 /** The lane's name. It stays at the start while the lanes scroll, and truncates with a title. */
-function TimelineLaneLabel({ className, children, title, ...props }: React.ComponentProps<"div">) {
+function TimelineLaneLabel({ className, children, title, ref, ...props }: React.ComponentProps<"div">) {
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, '[data-slot="timeline-lane"]', "data-has-label")
   return (
     <div
+      ref={composedRef}
       data-slot="timeline-lane-label"
       title={title ?? (typeof children === "string" ? children : undefined)}
       className={cn(

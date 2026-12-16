@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { useOverflowTitle } from "../lib/text"
+import { hasChildElement, incrementFlag } from "../lib/dom-flag"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
@@ -26,15 +27,20 @@ const statVariants = cva("pk-stat @container/stat min-w-24", {
 function Stat({
   className,
   variant = "default",
+  children,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof statVariants>) {
+  const hasAction = hasChildElement(children, (el) => el.type === StatAction)
   return (
     <div
       data-slot="stat"
       data-variant={variant}
+      data-has-action={hasAction ? "" : undefined}
       className={cn(statVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 
@@ -145,9 +151,17 @@ function StatDescription({ className, ...props }: React.ComponentProps<"div">) {
  * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link
  * to the detail. It takes the trailing column of the label and value rows, as CardAction does.
  */
-function StatAction({ className, ...props }: React.ComponentProps<"div">) {
+function StatAction({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  React.useLayoutEffect(() => {
+    const parent = localRef.current?.parentElement
+    if (parent?.getAttribute("data-slot") !== "stat") return
+    return incrementFlag(parent, "data-has-action")
+  }, [])
   return (
     <div
+      ref={composedRef}
       data-slot="stat-action"
       className={cn("pk-stat-action flex shrink-0 items-start", className)}
       {...props}

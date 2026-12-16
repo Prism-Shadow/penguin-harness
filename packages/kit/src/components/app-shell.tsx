@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { hasChildElement } from "../lib/dom-flag"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -18,6 +19,7 @@ import { useKitStrings } from "./kit-provider"
 function AppShell({
   className,
   variant = "flat",
+  children,
   ...props
 }: React.ComponentProps<"div"> & {
   /**
@@ -28,13 +30,22 @@ function AppShell({
    */
   variant?: "flat" | "sheet"
 }) {
+  const hasDirectTitleBar = hasChildElement(
+    children,
+    (el) =>
+      el.props["data-slot"] === "title-bar" ||
+      (typeof el.type === "function" && el.type.name === "TitleBar"),
+  )
   return (
     <div
       data-slot="app-shell"
       data-variant={variant}
+      data-has-title-bar={hasDirectTitleBar ? "" : undefined}
       className={cn("pk-app-shell relative flex h-svh w-full flex-col overflow-hidden", className)}
       {...props}
-    />
+    >
+      {children}
+    </div>
   )
 }
 

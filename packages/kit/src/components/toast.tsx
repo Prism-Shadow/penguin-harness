@@ -3,6 +3,7 @@
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
+import { useAncestorFlag } from "../lib/dom-flag"
 import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -257,7 +258,7 @@ function ToastAction({
     <ToastPrimitive.Action
       data-slot="toast-action"
       render={render}
-      className={cn("max-w-1/2 shrink-0 @max-[20rem]/toast:order-last @max-[20rem]/toast:max-w-full group-has-data-[slot=toast-icon]/toast:@max-[20rem]/toast:ml-7", className)}
+      className={cn("max-w-1/2 shrink-0 @max-[20rem]/toast:order-last @max-[20rem]/toast:max-w-full group-data-[has-icon]/toast:@max-[20rem]/toast:ml-7", className)}
       {...props}
     />
   )
@@ -289,6 +290,7 @@ function ToastClose({
 }
 
 function ToastIcon({ type }: { type: string | undefined }) {
+  const iconRef = React.useRef<HTMLSpanElement>(null)
   let icon: React.ReactNode = null
 
   if (type === "success") {
@@ -321,12 +323,15 @@ function ToastIcon({ type }: { type: string | undefined }) {
     )
   }
 
+  useAncestorFlag(iconRef, '[data-slot="toast"]', "data-has-icon", Boolean(icon))
+
   if (!icon) {
     return null
   }
 
   return (
     <span
+      ref={iconRef}
       data-slot="toast-icon"
       className="mt-1.5 shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
     >
@@ -370,8 +375,21 @@ function ToastList({
     const custom = data?.[CUSTOM]
     const progress = toastItem.type === "loading" || data?.[OPERATION] ? data?.[PROGRESS] : undefined
     const bar = typeof progress === "number"
+    const hasIcon =
+      !custom &&
+      !(bar && toastItem.type === "loading") &&
+      (toastItem.type === "success" ||
+        toastItem.type === "info" ||
+        toastItem.type === "warning" ||
+        toastItem.type === "error" ||
+        toastItem.type === "loading")
     return (
-      <Toast key={toastItem.id} toast={toastItem} swipeDirection={swipeDirection}>
+      <Toast
+        key={toastItem.id}
+        toast={toastItem}
+        swipeDirection={swipeDirection}
+        data-has-icon={hasIcon ? "" : undefined}
+      >
         {custom ? (
           <ToastContent>{custom(toastItem.id)}</ToastContent>
         ) : (

@@ -60,7 +60,7 @@ describe("row priority (d4 K1-01)", () => {
 // the bare mark keeps h-[1lh] self-start.
 describe("a wrapped mark (d4 K1-02)", () => {
   it("treats a wrapper holding a TraceIcon as the mark", () => {
-    expect(css).toMatch(/\.pk-trace-line > :has\(> \[data-slot=trace-icon\]\):not\(\[data-slot\^=trace-\]\) \{\s*@apply flex h-\[1lh\] shrink-0 items-center self-start;/)
+    expect(css).toMatch(/\.pk-trace-line > \[data-trace-icon-wrap\]:not\(\[data-slot\^=trace-\]\) \{\s*@apply flex h-\[1lh\] shrink-0 items-center self-start;/)
     expect(css).toMatch(/\.pk-trace-icon \{\s*@apply h-\[1lh\] w-4 self-start/)
   })
 })
