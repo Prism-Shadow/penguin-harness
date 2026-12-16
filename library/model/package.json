@@ -25,6 +25,7 @@
     "./web/model-picker/model-picker-modal": "./src/web/model-picker/model-picker-modal.tsx",
     "./web/model-picker/thinking-level": "./src/web/model-picker/thinking-level.ts",
     "./web/models/balance": "./src/web/models/balance.ts",
+    "./web/models/card-price": "./src/web/models/card-price.ts",
     "./web/models/connection": "./src/web/models/connection.ts",
     "./web/models/default-models": "./src/web/models/default-models.tsx",
     "./web/models/default-models-layer": "./src/web/models/default-models-layer.tsx",

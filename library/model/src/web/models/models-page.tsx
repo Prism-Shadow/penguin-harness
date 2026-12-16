@@ -144,7 +144,6 @@ import {
   discountedPrice,
   fractionOff,
   groupModelRows,
-  cardPriceSlot,
   isFreeModel,
   pickModalityPrices,
   sameModelRef,
@@ -251,11 +250,11 @@ import {
   modalityInputsOf,
   modalityPricesOf,
   ModalityPricesEditor,
-  cardPriceText,
   modalityPricesNote,
   type ModalityPriceInputs,
   type ModalityPrices,
 } from "./model-modality-prices";
+import { cardPrice, cardPriceLine } from "./card-price";
 import { CONNECT_PARAM } from "./connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
@@ -339,17 +338,10 @@ function trimNum(v: number): string {
   return String(Math.round(v * 1e6) / 1e6);
 }
 
-/** Trailing-zero-trimmed display/input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. */
+/** Trailing-zero-trimmed input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. The card prints prices through card-price.ts. */
 function trim4(v: number): string {
   if (!Number.isFinite(v)) return "0";
   return String(Math.round(v * 1e4) / 1e4);
-}
-
-/** USD/million-token string -> display string in the selected currency (with symbol). */
-function displayPrice(usdStr: string, currency: Currency): string {
-  const n = Number(usdStr || "0");
-  const v = currency === "CNY" ? n * USD_TO_CNY : n;
-  return `${CURRENCY_SYMBOL[currency]}${trim4(v)}`;
 }
 
 /** USD storage string -> input string in the selected currency (for edit-form initialization; empty value passes through). */
@@ -2991,11 +2983,9 @@ export function ModelCard({
     discount,
   });
 
-  // Text prices, a slot showing a modality's price where its text price is 0 (cardPriceSlot).
-  const show = (usd: string): string => displayPrice(usd, currency);
-  const priceLine = (["cacheRead", "cacheWrite", "output"] as const)
-    .map((b) => cardPriceText(cardPriceSlot(shownPrice, b), show))
-    .join(" / ");
+  // Text prices, a slot showing a modality's price where its text price is 0 (card-price.ts).
+  const show = (usd: string): string => cardPrice(Number(usd || "0"), currency);
+  const priceLine = cardPriceLine(shownPrice, currency);
   const modalityNote =
     row.modalityPrices !== undefined
       ? modalityPricesNote(pickModalityPrices(shownPrice), show)

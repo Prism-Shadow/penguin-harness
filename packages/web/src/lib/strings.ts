@@ -2978,8 +2978,8 @@ export const zh = {
     /** Placeholder of the per-call price: blank bills tool calls at nothing. */
     modalityToolPriceBlank: "不计费",
     priceUnitPerCall: "/次",
-    /** Short modality tags on a model card's price, where a bucket shows a modality's price instead of text. */
-    modalityTag: { image: "图", video: "视", audio: "音", tool: "次" },
+    /** The modality's name before a model card's price, where a bucket shows a modality's price instead of text (as MMSP's model page names it). */
+    modalityTag: { image: "图像", video: "视频", audio: "音频" },
     /** Joins the modalities in the tooltip over a card's prices. */
     modalityPriceLine: (name: string, prices: string): string => `${name}：${prices}`,
     modalityPricesSeparator: "；",
