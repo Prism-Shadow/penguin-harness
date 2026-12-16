@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** fix
 - **Scope:** `plugin`, `server`
+- **PR:** [#2267](https://github.com/Prism-Shadow/penguin-harness/pull/2267)
 
 [English](2026-12-15-plugin-download-mirrors.md)
 
