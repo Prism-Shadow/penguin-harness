@@ -1,0 +1,14 @@
+# Plugin market rows and cards share one action
+
+- **Date:** 2026-12-16
+- **Type:** feature
+- **Scope:** `library/plugin`, `ui`, `ui-gallery`
+
+[中文版](2026-12-16-market-storefront.zh.md)
+
+Moved the version below each plugin cover and placed the same Install or Open button used in the list beside it. Cards now show a placeholder until the installation state arrives and the same progress indicator as list rows during installation.
+
+## Details
+
+- Enlarged plugin icons and names in the list. Added dividers aligned with the names and switched to one column sooner to leave room for descriptions.
+- Matched the search field to the Agents page and filled the tiles in the selected view icon.

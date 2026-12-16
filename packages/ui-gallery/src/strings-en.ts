@@ -2752,9 +2752,8 @@ export const en: GalleryStrings = {
       listView: "List view",
       cards: "Cover cards",
       cardsHint:
-        "Short words, overlong words with the machine it came from, a card with tags, facts and two controls, one with none of them, the Web App market's card with its version chip and a bar of two one-line text actions (the second one disabled, its reason on hover), and the placeholder while a list is read. The icons at the top end switch every grid on this board between cards and the list.",
-      marketCaption:
-        "The Web App market's card view: one action per card — Install while no Agent has the plugin, Open once one does.",
+        "Compare short and long titles, tags, text actions and the loading placeholder. The plugin market places the version and action together below the description. Use the icons above to switch views.",
+      marketCaption: "Cover cards with a version badge and a full-width action.",
       storeList: "Store list",
       storeListHint:
         "The Web App plugin market's default view: each row is the app icon, the name, one line of description, an optional quiet meta line and exactly one action at its end (Install / Open / Installed); the rest of the row opens the detail. Two columns wherever two fit. Below, the install guide's step trail: done, current and ahead.",

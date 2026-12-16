@@ -4,6 +4,8 @@
  * plugin and where it goes, then the install as one run — the server first, the library reading
  * it, the Agent, its apps — that ends on Open.
  *
+ * - Given a plugin whose state is still loading, its card neither claims it is installed nor
+ *   offers an action. When the state arrives the card offers Install.
  * - Given a server install under way, the card's install control says the step it is at, in its
  *   one-line words — looking up, downloading with its percent, installing, starting — over the
  *   install's staged bar; the flow says the step as a sentence under the same bar.
@@ -16,7 +18,7 @@
  *   waits for the library to read it, adds it to the chosen Agent and loads its app, and ends on
  *   Open — no second Install. A step that fails in the middle says why, and Retry picks the run
  *   up there without running the server's part again. The run's log is folded until asked.
- * - Cancelling an install (06 「安装导引」): during the server's download the server is asked to
+ * - Cancelling an install: during the server's download the server is asked to
  *   cancel and, once it has rolled back, the guide says the install was cancelled, the step it
  *   stopped at marked, the log ending 「Cancelled」; going back and installing again runs a fresh
  *   install to its end. During the app's build the app in flight finishes, then what the run did
@@ -121,12 +123,22 @@ const buttonNamed = (name: string) =>
   [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name);
 const buttonWithText = (text: string, scope: ParentNode = document) =>
   [...scope.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
-/** The market card's install control: its words, then the card's title. */
-const installControl = (label: string) => buttonNamed(`${label} · computer-use`);
+/** The install action in the market, separate from any action on its detail. */
+const installControl = (label: string) =>
+  buttonWithText(label, document.querySelector("article[data-plugin='computer-use']")!);
 /** The dialog on top: the guide over the detail it may be opened from. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null;
 
 describe("the install control under way", () => {
+  it("waits for the plugin's status before showing an action or an installed state", async () => {
+    const card = await show(props({ pending: true }));
+    const item = document.querySelector("article[data-plugin='computer-use']")!;
+    expect(item.textContent).not.toContain(en.plugins.market.installed);
+    expect(item.querySelectorAll("button")).toHaveLength(1);
+    await card.rerender(h(LocaleProvider, null, h(PluginCard, props())));
+    expect(installControl(en.skills.install)?.disabled).toBe(false);
+  });
+
   it("says each step the server install reaches", async () => {
     const steps: Array<[Partial<PluginCardProps>, string]> = [
       [{ stage: { stage: "checking" } }, words.stepShort.checking],
@@ -136,9 +148,14 @@ describe("the install control under way", () => {
     ];
     for (const [step, label] of steps) {
       const page = await show(props({ busy: true, ...step }));
-      expect(installControl(label), label).toBeDefined();
-      // The same staged bar the flow draws, at the control's size.
-      expect(installControl(label)!.querySelector('[role="progressbar"]'), label).not.toBeNull();
+      const action = installControl(label);
+      expect(action?.getAttribute("aria-label")).toBe(`${label} · computer-use`);
+      expect(action?.getAttribute("aria-busy")).toBe("true");
+      // The bar is a sibling of the action so assistive technology can read it separately.
+      expect(
+        action!.closest("article")!.querySelector('[role="progressbar"]'),
+        label,
+      ).not.toBeNull();
       await page.unmount();
     }
   });

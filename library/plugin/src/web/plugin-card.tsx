@@ -1,8 +1,10 @@
 /**
- * One plugin's card — every plugin wears the same one, a library plugin of Skills and hooks and
- * a server module such as an Agent Sandbox backend alike, in one of two layouts:
+ * The market shows each plugin as a StoreRow or a CoverCard with the same single action.
+ * In a card the version sits beside the action so the plugin's artwork stays clear.
  *
- * - `cover`, the market's grid (the UI package's `CoverCard`): the plugin's cover
+ * Outside the market the full management controls come in two layouts:
+ *
+ * - `cover` (the UI package's `CoverCard`): the plugin's cover
  *   (plugin-cover.tsx: the curation's picture, else the generated one), its title (the
  *   package's display name, else the plugin's name) on one line, the one-line description on
  *   two (the "no description" placeholder, in the same muted ink, when the package carries
@@ -32,9 +34,8 @@
  *   command it runs on the Agent's server, and an update's confirmation shows it too (the
  *   reinstall writes the servers again). Beside an Agent whose copy of the plugin's MCP
  *   servers waits for vault values or a sign-in, marks say so, and the Project owner gets Set up,
- *   which writes those values into the Agent's vault. The location's last choice, 「新建空白
- *   Agent」, has the install create a blank Agent carrying the plugin (blank-agent.ts); the new
- *   Agent then joins the list.
+ *   which writes those values into the Agent's vault. Choosing "New blank Agent" creates an
+ *   Agent with the plugin (blank-agent.ts) and adds it to the list.
  * What changes the server itself lives in the detail, an admin's: uninstalling the plugin from the
  * server (from every Agent first, which the page's confirm names), enabling or disabling a server
  * module the build ships for this Project, and a package update.
@@ -98,7 +99,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";
 import { marketIcons, rowPackage } from "./plugin-market";
-import { MarketPluginCard } from "./plugin-market-card";
 import { marketAction } from "./market-action";
 import {
   defaultLocation,
@@ -270,7 +270,7 @@ export interface PluginCardProps {
   showCategory: boolean;
   /** Every Agent a library plugin can go on, in the Agents page's order: the flow's Agent step. */
   targets: readonly InstallTarget[];
-  /** The install location's 「新建空白 Agent」 (blank-agent.ts); absent, the location has none. */
+  /** The install location's "New blank Agent" (blank-agent.ts); absent, the location has none. */
   blankAgent?: BlankAgentSource | null;
   installed: InstalledMap;
   /** Targets whose installs are not known yet (not answered, or failed): their rows wait. */
@@ -327,7 +327,7 @@ export interface PluginCardProps {
   onInstallServer?: () => Promise<ServerOutcome> | void;
   /** Whether this row's server install under way can still be cancelled; null until it says. */
   serverRun?: { cancellable: boolean } | null;
-  /** Asks the server to cancel this row's install under way (05 「中途取消」). */
+  /** Asks the server to cancel this row's install under way. */
   onCancelServer?: () => Promise<ServerCancel>;
   /**
    * Takes the package out of the server's library again (an admin's): a cancelled install's undo
@@ -635,7 +635,7 @@ export function PluginCard(props: PluginCardProps) {
 
   /**
    * A cancelled install's undo on one Agent: the plugin taken off again, its apps' data kept —
-   * a folder may hold what an earlier install of it wrote (06 「安装导引」).
+   * a folder may hold what an earlier install of it wrote.
    */
   const removeFrom = async (key: string): Promise<UndoneAgent> => {
     if (plugin === undefined) return { error: null, keptData: [] };
@@ -1030,7 +1030,7 @@ export function PluginCard(props: PluginCardProps) {
           : null,
   };
   /**
-   * The location's 「新建空白 Agent」: the run creates it on this server, carrying the plugin, and
+   * The location's "New blank Agent": the run creates it on this server, carrying the plugin, and
    * the page reads it into the list. Not for a plugin another machine installs, whose library
    * this server does not hold.
    */
@@ -1071,7 +1071,7 @@ export function PluginCard(props: PluginCardProps) {
     installed: usage?.usedBy.includes(t.key) ?? false,
     held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
   }));
-  /** The detail's 「已安装到」 rows: the Agents that carry the plugin. */
+  /** The detail's "Installed on" rows: the Agents that carry the plugin. */
   const installedOnRows =
     plugin === undefined
       ? []
@@ -1406,13 +1406,13 @@ export function PluginCard(props: PluginCardProps) {
         : main.kind === "install"
           ? S.plugins.market.installNamed(title)
           : `${main.label} · ${title}`;
-    const actionNode =
-      state.kind === "pending" && !batch ? (
-        <Skeleton className="h-6 w-16 shrink-0 rounded-control" />
-      ) : state.kind === "installed" && !batch ? (
-        <StoreRowState>{S.plugins.market.installed}</StoreRowState>
-      ) : (
-        <div className="flex flex-col items-stretch gap-1">
+    const actionNode = (
+      <div key="main" className="flex flex-col items-stretch gap-1">
+        {state.kind === "pending" && !batch ? (
+          <Skeleton className="h-6 w-16 shrink-0 rounded-control" />
+        ) : state.kind === "installed" && !batch ? (
+          <StoreRowState>{S.plugins.market.installed}</StoreRowState>
+        ) : (
           <StoreRowAction
             data-market-action={main.kind}
             aria-label={named}
@@ -1425,9 +1425,28 @@ export function PluginCard(props: PluginCardProps) {
           >
             {main.label}
           </StoreRowAction>
-          {state.kind === "busy" && !batch && compactProgress}
-        </div>
+        )}
+        {state.kind === "busy" && !batch && compactProgress}
+      </div>
+    );
+    if (cover) {
+      return (
+        <>
+          <CoverCard
+            data-plugin={row.name}
+            aria-label={title}
+            title={title}
+            description={description}
+            {...(row.origin ? { origin: row.origin.label } : {})}
+            cover={<PluginCover row={row} art={props.art ?? null} />}
+            onOpen={() => setDetailOpen(true)}
+            meta={version ? `v${version}` : undefined}
+            actions={[actionNode]}
+          />
+          {dialogs}
+        </>
       );
+    }
     /** The quiet line under the description: version, who uses it, where it comes from. */
     const metaWords = [
       version !== undefined ? `v${version}` : null,
@@ -1439,30 +1458,6 @@ export function PluginCard(props: PluginCardProps) {
       row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
     ].filter((w): w is string => w !== null);
     // `note`: why this build cannot run it, on hover; the detail says it in full.
-    if (cover) {
-      return (
-        <>
-          <MarketPluginCard
-            name={row.name}
-            version={version}
-            title={title}
-            description={description}
-            origin={row.origin?.label}
-            detailsLabel={title}
-            cover={<PluginCover row={row} art={props.art ?? null} />}
-            onOpen={() => setDetailOpen(true)}
-            action={{
-              label: main.label,
-              disabled: state.kind === "pending" || main.disabled,
-              ...(main.hint !== undefined ? { hint: main.hint } : {}),
-              progress: compactProgress,
-              onClick: main.onClick,
-            }}
-          />
-          {dialogs}
-        </>
-      );
-    }
     return (
       <>
         <StoreRow
@@ -1559,7 +1554,7 @@ export function PluginCard(props: PluginCardProps) {
   );
 }
 
-/** Why a target's row cannot act right now, or null when it can (the guide's location page and the detail's 「已安装到」). */
+/** Why a target's row cannot act right now, or null when it can (the guide's location page and the detail's "Installed on"). */
 function heldRow(
   target: InstallTarget,
   unknown: ReadonlySet<string> | undefined,

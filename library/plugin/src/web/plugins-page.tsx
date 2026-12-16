@@ -1,10 +1,10 @@
 /**
- * The plugin market (06 「插件库页」, 2026-12-08): an app store's list — every plugin one row
+ * The plugin market: an app store's list — every plugin one row
  * (plugin-card.tsx: its icon, name, one line, a quiet meta line and exactly one action, Install or
  * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
  * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
  * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
- * admin). The header holds the search box, a list / cards switch, an admin's 「导入插件」 button
+ * admin). The header holds the search box, a list / cards switch, an admin's Import plugin button
  * and one overflow menu (market-overflow-menu.tsx: the machines, incompatible plugins, an admin's
  * batch download and sources).
  * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
@@ -68,7 +68,7 @@ import {
   Notice,
   PageFrame,
   PageHeader,
-  SearchInput,
+  PageSearch,
   ShowcaseGrid,
   ShowcaseLayoutToggle,
   StoreList,
@@ -291,7 +291,7 @@ export function PluginsPage() {
   );
   const groups = library.value?.groups ?? null;
   const error = groups === null ? library.failure : null;
-  /** The same library as the Create agent dialog's picker rows, for 「新建空白 Agent」. */
+  /** The same library as the Create agent dialog's picker rows, for "New blank Agent". */
   const pickLibrary = useMemo(
     () => (groups === null ? null : pluginPickItems(groups.flatMap((g) => g.plugins))),
     [groups],
@@ -351,7 +351,7 @@ export function PluginsPage() {
     lines: readonly RunLogLine[];
   } | null>(null);
   /**
-   * The run of the server install under way (05 「中途取消」): its id, for a cancel to name, and
+   * The run of the server install under way: its id, for a cancel to name, and
    * whether the server still lets it stop — null until the server says, and for good on a server
    * older than cancelling.
    */
@@ -373,7 +373,7 @@ export function PluginsPage() {
       return next;
     });
   /**
-   * A server uninstall waiting for its confirmation (05 「插件库」 「安装模型」): the package, its
+   * A server uninstall waiting for its confirmation: the package, its
    * name, the machine in view, and who would lose it — null until the server has said — and the
    * confirm's unticked box that deletes the workbenches' data too.
    */
@@ -402,7 +402,7 @@ export function PluginsPage() {
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
-  // The list is the default view (06 「插件库页」, 2026-12-08); the switch beside the search box
+  // The list is the default view; the switch beside the search box
   // turns on the cards, and the choice follows the account (market-layout.ts).
   const [layout, chooseLayout] = useMarketLayout();
   /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
@@ -727,7 +727,7 @@ export function PluginsPage() {
   };
 
   /**
-   * Asks the server to cancel the install of `specifier` under way (05 「中途取消」); what it
+   * Asks the server to cancel the install of `specifier` under way; what it
    * answered, for the run to go on from.
    */
   const cancelServerInstall = async (specifier: string): Promise<ServerCancel> => {
@@ -745,7 +745,7 @@ export function PluginsPage() {
 
   /**
    * From the server (admin): asks who would lose it first, for the confirm, then uninstalls it from
-   * every Agent there and from the server itself (05 「插件库」 「安装模型」). `machineId` is the
+   * every Agent there and from the server itself. `machineId` is the
    * card's machine (market-rows.ts `moduleTarget`): a machine is asked through this server's
    * tunnel, and its listing in this Project's table for that machine goes too, so the fleet sync
    * does not put it back.
@@ -793,7 +793,7 @@ export function PluginsPage() {
     for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
   };
   /**
-   * The steps of an uninstall from a server (05 「插件库」 「安装模型」): off a machine's list
+   * The steps of an uninstall from a server: off a machine's list
    * first when it is a machine's, then one request that takes it off every Agent there and out of
    * the library. Each Agent it left, and the data each kept, is a line of the run's log. The
    * per-Agent uninstall dialog ends with the same request when its reader asks for it.
@@ -1372,7 +1372,7 @@ export function PluginsPage() {
   const unsatisfiedCount = rows.filter((row) => row.module?.unsatisfied !== undefined).length;
   const searching = query.trim() !== "";
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
-  // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
+  // One control picks what shows: the category tabs.
   const sections = groupRows(rows, statusOf, "category", categories);
   const tab = tabRows(sections, tabParam, rows, query);
   const activeTab = tab.active;
@@ -1660,7 +1660,7 @@ export function PluginsPage() {
   return (
     <PageFrame className="[scrollbar-gutter:stable]">
       {/* The header holds the search box, the list / cards switch, an admin's Import button and one
-          quiet overflow menu with everything else (market-overflow-menu.tsx, 06 「插件库页」). */}
+          quiet overflow menu with everything else (market-overflow-menu.tsx). */}
       <PageHeader
         title={S.plugins.pageTitle}
         info={S.plugins.pageDesc}
@@ -2307,7 +2307,7 @@ export function ModuleRequestsNotice({
 
 /**
  * The header's controls: the search box with the list / cards switch beside it, an admin's
- * 「导入插件」 button, then the overflow menu that holds everything else (2026-12-09). The same
+ * Import plugin button, then the overflow menu that holds everything else (2026-12-09). The same
  * shape as the Agents page header: the search and its view control share a line, which a phone
  * gives the whole width, and the page's buttons follow at the header's spacing.
  */
@@ -2330,15 +2330,12 @@ export function PluginsHeaderActions({
   return (
     <>
       <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
-        <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-          <SearchInput
-            size="sm"
-            value={query}
-            placeholder={S.plugins.searchPlaceholder}
-            aria-label={S.plugins.searchPlaceholder}
-            onChange={onQuery}
-          />
-        </div>
+        <PageSearch
+          value={query}
+          placeholder={S.plugins.searchPlaceholder}
+          aria-label={S.plugins.searchPlaceholder}
+          onChange={onQuery}
+        />
         {toggle}
       </div>
       {onImport !== undefined && (
