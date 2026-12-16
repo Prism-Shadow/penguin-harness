@@ -9,6 +9,13 @@ const inView = (tab) =>
     );
   });
 
+const hasInsetFocus = (target) =>
+  target.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const width = parseFloat(style.outlineWidth);
+    return el.matches(":focus-visible") && width > 0 && parseFloat(style.outlineOffset) <= -width;
+  });
+
 for (const lang of ["en", "zh"]) {
   test(`overflow tabs page, follow keyboard selection and drop both arrows when they fit (${lang})`, async ({
     page,
@@ -37,6 +44,10 @@ for (const lang of ["en", "zh"]) {
     await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
     await expect(forward).toHaveCount(0);
     await expect.poll(() => inView(tabs.last())).toBe(true);
+    await expect.poll(() => hasInsetFocus(tabs.last())).toBe(true);
+    await back.focus();
+    await expect.poll(() => hasInsetFocus(back)).toBe(true);
+    await tabs.last().focus();
 
     await example.evaluate((box) => (box.style.maxWidth = "none"));
     await expect(back).toHaveCount(0);

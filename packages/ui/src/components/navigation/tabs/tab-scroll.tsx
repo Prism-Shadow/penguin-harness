@@ -98,7 +98,8 @@ export function TabScroll({
   const control =
     "absolute inset-y-0 flex w-7 items-center justify-center text-fg-muted transition-colors duration-150 hover:text-fg";
   return (
-    <div className="relative max-w-full border-b border-line">
+    // Keep keyboard outlines inside the clipped strip, including its outermost buttons.
+    <div className="relative max-w-full border-b border-line [&_button:focus-visible]:[outline-offset:-4px]">
       <button
         type="button"
         ref={back}
