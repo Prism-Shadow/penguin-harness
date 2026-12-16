@@ -407,6 +407,8 @@ export const ICONS = {
   chevronUp: "M6 15l6-6 6 6",
   /** Two chevrons closing on each other across the middle (lucide chevrons-down-up). */
   chevronsDownUp: "M7 20l5-5 5 5M7 4l5 5 5-5",
+  /** The mirror: two chevrons opening away from each other (lucide chevrons-up-down). */
+  chevronsUpDown: "M7 15l5 5 5-5M7 9l5-5 5 5",
   /**
    * A chevron pointing left at an upright bar on the left edge: fold a column away against that
    * edge — the sidebar collapsing to its rail.

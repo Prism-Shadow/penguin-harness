@@ -4,11 +4,11 @@
  * they read as one text or two.
  */
 import { useState } from "react";
-import type { ReactNode, Ref } from "react";
+import type { Ref } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
 import { LineCountsLabel, PathLabel } from "../../chat/changes-card/changes-card";
 import type { LineCounts } from "../../chat/changes-card/changes-card";
-import { filesToggleClass } from "../../files/files-frame/files-frame";
+import { filesActionClass, filesToggleClass } from "../../files/files-frame/files-frame";
 import { Chevron } from "../../icons/chevron/chevron";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
@@ -64,6 +64,57 @@ export function DiffModeToggle({
   );
 }
 
+/** Opens or folds every file of the list at once. */
+export function DiffFoldAll({
+  anyOpen,
+  onToggle,
+  labels,
+}: {
+  anyOpen: boolean;
+  onToggle: () => void;
+  labels: { open: string; fold: string };
+}) {
+  const label = anyOpen ? labels.fold : labels.open;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      data-tooltip={label}
+      onClick={onToggle}
+      className={filesActionClass}
+    >
+      <GlyphIcon
+        d={anyOpen ? ICONS.chevronsDownUp : ICONS.chevronsUpDown}
+        size={ICON_SIZE.iconButton}
+      />
+    </button>
+  );
+}
+
+export type FileChangeKind = "added" | "modified" | "deleted" | "renamed";
+
+/** The letter git and editors mark each kind with. */
+const KIND: Record<FileChangeKind, readonly [letter: string, ink: string]> = {
+  added: ["A", "text-tone-success-fg"],
+  modified: ["M", "text-tone-attention-fg"],
+  deleted: ["D", "text-tone-danger-fg"],
+  renamed: ["R", "text-tone-done-fg"],
+};
+
+function KindLetter({ kind, label }: { kind: FileChangeKind; label: string }) {
+  const [letter, ink] = KIND[kind];
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      data-tooltip={label}
+      className={`w-3 shrink-0 text-center font-mono text-xs font-semibold ${ink}`}
+    >
+      {letter}
+    </span>
+  );
+}
+
 /** `src/old.ts → new.ts`: the old path faded, the new one without a directory it shares. */
 function RenameLabel({ from, to }: { from: string; to: string }) {
   const slash = to.lastIndexOf("/");
@@ -80,6 +131,11 @@ export interface FileDiffProps {
   path: string;
   /** What a renamed file was called. */
   previousPath?: string | undefined;
+  /** What happened to the file, marked with a letter before its path. One that is all new or gone
+   *  has nothing to put beside it, so it always reads as one text. */
+  kind: FileChangeKind;
+  /** The kind in words, for the letter's tooltip. */
+  kindLabel: string;
   counts: LineCounts;
   /** The file's unified hunks; empty when there are none to show. With no `note` either, the row
    *  does not open. */
@@ -87,35 +143,35 @@ export interface FileDiffProps {
   /** What the hunks leave out, or why there are none, below them. */
   note?: string | undefined;
   mode: DiffMode;
-  /** All new, or gone: there is nothing to put beside it, so it always reads as one text. */
-  oneSided?: boolean;
   open: boolean;
   onToggle: () => void;
-  /** What happened to the file, after its path: a `Pill`. */
-  mark?: ReactNode;
   ref?: Ref<HTMLElement>;
 }
 
 export function FileDiff({
   path,
   previousPath,
+  kind,
+  kindLabel,
   counts,
   patch,
   note,
   mode,
-  oneSided = false,
   open,
   onToggle,
-  mark,
   ref,
 }: FileDiffProps) {
   const opens = patch !== "" || note !== undefined;
-  const name =
-    previousPath === undefined ? (
-      <PathLabel path={path} />
-    ) : (
-      <RenameLabel from={previousPath} to={path} />
-    );
+  const name = (
+    <>
+      <KindLetter kind={kind} label={kindLabel} />
+      {previousPath === undefined ? (
+        <PathLabel path={path} />
+      ) : (
+        <RenameLabel from={previousPath} to={path} />
+      )}
+    </>
+  );
   return (
     <section ref={ref} className="border-b border-line-muted">
       <div
@@ -136,13 +192,11 @@ export function FileDiff({
               className="shrink-0 text-fg-subtle"
             />
             {name}
-            {mark}
           </button>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-2 ps-3">
             <Chevron open={false} size={ICON_SIZE.chevronDense} className="invisible shrink-0" />
             {name}
-            {mark}
           </div>
         )}
         {counts.additions + counts.deletions > 0 && <LineCountsLabel counts={counts} />}
@@ -155,7 +209,7 @@ export function FileDiff({
                 bare
                 wrap
                 patch={patch}
-                mode={oneSided ? "unified" : mode}
+                mode={kind === "added" || kind === "deleted" ? "unified" : mode}
                 language={languageForFileName(path)}
                 plainHunks
                 label={path}

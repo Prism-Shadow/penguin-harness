@@ -10,8 +10,8 @@
  * - A change the tool did not record line by line says so, and an empty file that it is empty.
  * - In a git repository it also offers what is not committed, read again on every return to the
  *   page; that is what it shows when no Task edited a file. Outside one it is not offered.
- * - Deleted and binary files, and a change of permissions alone, say what they are. A renamed file
- *   shows both names, and does not open when nothing else changed.
+ * - Each file carries the letter of what happened to it. Binary files and a change of permissions
+ *   alone say what they are; a renamed file shows both names, and opens only when it changed too.
  * - With nothing edited, or no conversation yet, it says so.
  */
 import { createElement as h } from "react";
@@ -23,6 +23,7 @@ import { changesPanelDefinition } from "@prismshadow/penguin-library-workspace/w
 import {
   button,
   click,
+  hasButton,
   mount,
   unmountAll,
   waitFor,
@@ -85,7 +86,7 @@ async function show(over: Partial<ChatSession> = {}): Promise<HTMLElement> {
 
 const rows = (page: HTMLElement) =>
   [...page.querySelectorAll<HTMLElement>("section button[aria-expanded]")].map((el) => ({
-    path: el.textContent,
+    path: el.querySelector('[role="img"] + *')!.textContent,
     open: el.getAttribute("aria-expanded") === "true",
   }));
 
@@ -135,24 +136,20 @@ describe("the Changes panel", () => {
   });
 
   it("offers what is not committed only in a git repository", async () => {
-    const option = () =>
-      [...document.querySelectorAll('[role="option"]')].find(
-        (el) => el.textContent === S.changes.uncommitted,
-      );
     const outside = await show();
     await waitFor(() => rows(outside).length > 0);
-    await click(outside.querySelector('[aria-haspopup="listbox"]')!);
-    expect(document.querySelectorAll('[role="option"]')).toHaveLength(3);
-    expect(option()).toBeUndefined();
+    await click(button(S.changes.scope));
+    expect(hasButton(S.changes.wholeSession)).toBe(true);
+    expect(hasButton(S.changes.uncommitted)).toBe(false);
     await unmountAll();
 
     uncommitted = [change("scripted.ts", "by a command")];
     const page = await show();
     await waitFor(() => rows(page).length > 0);
     expect(rows(page).map((row) => row.path)).toEqual(["c.ts", "d.ts"]);
-    await click(page.querySelector('[aria-haspopup="listbox"]')!);
-    await waitFor(() => option() !== undefined);
-    await click(option()!);
+    await click(button(S.changes.scope));
+    await waitFor(() => hasButton(S.changes.uncommitted));
+    await click(button(S.changes.uncommitted));
     await waitFor(() => rows(page)[0]?.path === "scripted.ts");
   });
 
@@ -184,8 +181,19 @@ describe("the Changes panel", () => {
     await waitFor(() => rows(page).length > 0);
     expect(rows(page).map((row) => row.path)).not.toContain("new.ts");
     expect(page.textContent).toContain("src/old.ts→new.ts");
+    expect(
+      [...page.querySelectorAll('[role="img"]')].map((el) => [
+        el.textContent,
+        el.getAttribute("aria-label"),
+      ]),
+    ).toEqual([
+      ["D", S.changes.deleted],
+      ["R", S.changes.renamed],
+      ["M", S.changes.modified],
+      ["M", S.changes.modified],
+    ]);
     await click(button(S.changes.openAll));
-    for (const text of [S.changes.deleted, S.changes.binary, S.changes.modeOnly]) {
+    for (const text of [S.changes.binary, S.changes.modeOnly]) {
       expect(page.textContent).toContain(text);
     }
   });

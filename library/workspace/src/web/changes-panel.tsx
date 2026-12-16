@@ -5,17 +5,20 @@
  */
 import { useEffect, useRef, useState } from "react";
 import {
-  Button,
+  ChevronDown,
+  DiffFoldAll,
   DiffModeToggle,
+  Dropdown,
   EmptyState,
   FileDiff,
+  ICON_SIZE,
   ICONS,
   LineCountsLabel,
-  Pill,
-  Select,
+  MenuSelectBody,
   useDiffMode,
   Waiting,
 } from "@prismshadow/penguin-ui";
+import type { DiffMode } from "@prismshadow/penguin-ui";
 import {
   api,
   apiErrorText,
@@ -36,104 +39,30 @@ function noteFor(file: WorkspaceChange): string | undefined {
   return shown < changed ? S.changes.tooLarge : undefined;
 }
 
-function StatusMark({ status }: { status: WorkspaceChange["status"] }) {
-  if (status === "added") return <Pill tone="success">{S.changes.added}</Pill>;
-  if (status === "deleted") return <Pill tone="danger">{S.changes.deleted}</Pill>;
-  return null;
-}
-
-function Changes({
-  files,
-  target,
-}: {
-  files: readonly WorkspaceChange[];
-  target: { path?: string } | null;
-}) {
-  const [mode, setMode] = useDiffMode();
-  const [opened, setOpened] = useState<ReadonlySet<string>>(
-    () => new Set(files.length === 1 ? [files[0]!.path] : []),
-  );
-  const sections = useRef(new Map<string, HTMLElement>());
-
-  useEffect(() => {
-    const path = target?.path;
-    if (path === undefined) return;
-    setOpened((was) => new Set(was).add(path));
-    sections.current.get(path)?.scrollIntoView({ block: "start" });
-  }, [target]);
-
-  const toggle = (path: string) =>
-    setOpened((was) => {
-      const next = new Set(was);
-      if (!next.delete(path)) next.add(path);
-      return next;
-    });
-  const anyOpen = files.some((file) => opened.has(file.path));
-  const total = {
-    additions: files.reduce((n, f) => n + f.additions, 0),
-    deletions: files.reduce((n, f) => n + f.deletions, 0),
-  };
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-muted px-3 text-xs text-fg-subtle">
-        <span className="whitespace-nowrap">{S.changes.files(files.length)}</span>
-        <LineCountsLabel counts={total} />
-        <span className="min-w-0 flex-1" />
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => setOpened(new Set(anyOpen ? [] : files.map((file) => file.path)))}
-        >
-          {anyOpen ? S.changes.foldAll : S.changes.openAll}
-        </Button>
-        <DiffModeToggle mode={mode} onChange={setMode} label={S.changes.split} />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {files.map((file) => (
-          <FileDiff
-            // A file that became a link, or the reverse, is there twice: gone, and new.
-            key={`${file.status} ${file.path}`}
-            ref={(el) => {
-              if (el) sections.current.set(file.path, el);
-              else sections.current.delete(file.path);
-            }}
-            path={file.path}
-            previousPath={file.previousPath}
-            counts={file}
-            patch={file.patch}
-            note={noteFor(file)}
-            mode={mode}
-            oneSided={file.status === "added" || file.status === "deleted"}
-            mark={<StatusMark status={file.status} />}
-            open={opened.has(file.path)}
-            onToggle={() => toggle(file.path)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 const SESSION = "session";
 const UNCOMMITTED = "uncommitted";
 
 /** Changed files, or why there are none to show. */
 type Loaded = { files: WorkspaceChange[] } | { error: unknown };
 
-function ChangesOrNone({
-  loaded,
-  none,
-  target,
-}: {
-  loaded: Loaded | null;
-  none: string;
-  target: { path?: string } | null;
-}) {
-  if (loaded === null) return <Waiting rows={4} label={S.changes.loading} className="p-3" />;
-  if ("error" in loaded) return <EmptyState title={apiErrorText(loaded.error)} />;
-  if (loaded.files.length === 0) return <EmptyState title={none} />;
-  return <Changes files={loaded.files} target={target} />;
+/** What the editing tools did in one Task, or in all of them; null until it is read, or when off. */
+function useRecorded(sessionId: string, scope: string | null, active: boolean): Loaded | null {
+  const { settledTurnSignal } = useChatSession();
+  // A Task that has ended changes no more; the whole Session does with each one.
+  const version = scope === SESSION ? settledTurnSignal : 0;
+  const [read, setRead] = useState<{ scope: string; loaded: Loaded } | null>(null);
+  useEffect(() => {
+    if (!active || scope === null) return;
+    let alive = true;
+    api.getSessionChanges(sessionId, scope === SESSION ? undefined : scope).then(
+      ({ files }) => alive && setRead({ scope, loaded: { files } }),
+      (error: unknown) => alive && setRead({ scope, loaded: { error } }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [sessionId, scope, active, version]);
+  return read?.scope === scope ? read.loaded : null;
 }
 
 /**
@@ -168,35 +97,101 @@ function useUncommitted(
   return loaded;
 }
 
-function ScopeChanges({
-  sessionId,
-  scope,
-  active,
+/** Whose changes are shown, as the panel's title; a menu when there is a choice. */
+function ScopePicker({
+  scopes,
+  value,
+  onPick,
+}: {
+  scopes: readonly { value: string; label: string }[];
+  value: string;
+  onPick: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const label = scopes.find((scope) => scope.value === value)?.label;
+  const words = <span className="min-w-0 truncate text-sm font-medium">{label}</span>;
+  if (scopes.length < 2) return <h2 className="flex min-w-0 px-1.5">{words}</h2>;
+  return (
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      className="min-w-0"
+      menuClass="w-80 max-w-[calc(100vw-2rem)]"
+      portal={{ direction: "down", align: "left" }}
+      button={
+        <button
+          type="button"
+          aria-label={S.changes.scope}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex h-7 max-w-full items-center gap-1 rounded-md px-1.5 transition-colors duration-150 hover:bg-control-hover"
+        >
+          {words}
+          <ChevronDown size={ICON_SIZE.caretDense} className="shrink-0 text-fg-subtle" />
+        </button>
+      }
+    >
+      <MenuSelectBody
+        options={scopes}
+        value={value}
+        onPick={(next) => {
+          setOpen(false);
+          onPick(next);
+        }}
+      />
+    </Dropdown>
+  );
+}
+
+/** The changed files, each opening into its diff; `target` is the one asked for, scrolled to. */
+function Files({
+  files,
+  opened,
+  onToggle,
+  mode,
   target,
 }: {
-  sessionId: string;
-  scope: string;
-  active: boolean;
+  files: readonly WorkspaceChange[];
+  opened: ReadonlySet<string>;
+  onToggle: (path: string) => void;
+  mode: DiffMode;
   target: { path?: string } | null;
 }) {
-  const { settledTurnSignal } = useChatSession();
-  // A Task that has ended changes no more; the whole Session does with each one.
-  const version = scope === SESSION ? settledTurnSignal : 0;
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const sections = useRef(new Map<string, HTMLElement>());
   useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    api.getSessionChanges(sessionId, scope === SESSION ? undefined : scope).then(
-      ({ files }) => alive && setLoaded({ files }),
-      (error: unknown) => alive && setLoaded({ error }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [sessionId, scope, active, version]);
-
-  return <ChangesOrNone loaded={loaded} none={S.changes.none} target={target} />;
+    if (target?.path !== undefined) {
+      sections.current.get(target.path)?.scrollIntoView({ block: "start" });
+    }
+  }, [target]);
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      {files.map((file) => (
+        <FileDiff
+          // A file that became a link, or the reverse, is there twice: gone, and new.
+          key={`${file.status} ${file.path}`}
+          ref={(el) => {
+            if (el) sections.current.set(file.path, el);
+            else sections.current.delete(file.path);
+          }}
+          path={file.path}
+          previousPath={file.previousPath}
+          kind={file.status}
+          kindLabel={S.changes[file.status]}
+          counts={file}
+          patch={file.patch}
+          note={noteFor(file)}
+          mode={mode}
+          open={opened.has(file.path)}
+          onToggle={() => onToggle(file.path)}
+        />
+      ))}
+    </div>
+  );
 }
+
+const sum = (files: readonly WorkspaceChange[], of: "additions" | "deletions") =>
+  files.reduce((n, file) => n + file[of], 0);
 
 function SessionChanges({
   sessionId,
@@ -210,51 +205,85 @@ function SessionChanges({
   const { changesRequest } = useChatSession();
   /** Null follows the latest Task. */
   const [picked, setPicked] = useState<string | null>(changesRequest?.task ?? null);
-  useEffect(() => {
-    if (changesRequest !== null) setPicked(changesRequest.task);
-  }, [changesRequest]);
+  const [mode, setMode] = useDiffMode();
+  /** Which files are open, once the reader opened or folded any in this scope. */
+  const [folds, setFolds] = useState<{ scope: string; open: ReadonlySet<string> } | null>(null);
+
   const uncommitted = useUncommitted(sessionId, active, picked === UNCOMMITTED);
   const latest = tasks.at(-1)?.id ?? UNCOMMITTED;
   const scope = picked === UNCOMMITTED && uncommitted === false ? latest : (picked ?? latest);
+  const recorded = useRecorded(sessionId, scope === UNCOMMITTED ? null : scope, active);
+  const loaded = scope === UNCOMMITTED ? uncommitted || null : recorded;
 
-  if (tasks.length === 0) {
-    if (uncommitted === null) return <ChangesOrNone loaded={null} none="" target={null} />;
-    if (uncommitted === false) return <EmptyState title={S.changes.none} />;
-  }
+  useEffect(() => {
+    if (changesRequest === null) return;
+    const { task, path } = changesRequest;
+    setPicked(task);
+    if (path === undefined) return;
+    setFolds((was) => ({
+      scope: task,
+      open: new Set(was?.scope === task ? was.open : []).add(path),
+    }));
+  }, [changesRequest]);
+
+  if (tasks.length === 0 && uncommitted === false) return <EmptyState title={S.changes.none} />;
+
+  const files = loaded !== null && "files" in loaded ? loaded.files : [];
+  const opened =
+    folds?.scope === scope ? folds.open : new Set(files.length === 1 ? [files[0]!.path] : []);
+  const anyOpen = files.some((file) => opened.has(file.path));
+  const fold = (open: ReadonlySet<string>) => setFolds({ scope, open });
+  const toggle = (path: string) => {
+    const next = new Set(opened);
+    if (!next.delete(path)) next.add(path);
+    fold(next);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {tasks.length > 0 ? (
-        <div className="shrink-0 border-b border-line-muted px-3 py-2">
-          <Select
-            aria-label={S.changes.scope}
-            value={scope}
-            onChange={(e) => setPicked(e.target.value === latest ? null : e.target.value)}
-          >
-            {uncommitted !== false && uncommitted !== null && (
-              <option value={UNCOMMITTED}>{S.changes.uncommitted}</option>
-            )}
-            {[...tasks].reverse().map((task) => (
-              <option key={task.id} value={task.id}>
-                {task.prompt || formatShortDateTime(task.id)}
-              </option>
-            ))}
-            <option value={SESSION}>{S.changes.wholeSession}</option>
-          </Select>
-        </div>
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-muted ps-1.5 pe-3">
+        <ScopePicker
+          scopes={[
+            ...(uncommitted ? [{ value: UNCOMMITTED, label: S.changes.uncommitted }] : []),
+            ...[...tasks]
+              .reverse()
+              .map(({ id, prompt }) => ({ value: id, label: prompt || formatShortDateTime(id) })),
+            ...(tasks.length > 0 ? [{ value: SESSION, label: S.changes.wholeSession }] : []),
+          ]}
+          value={scope}
+          onPick={(next) => setPicked(next === latest ? null : next)}
+        />
+        {files.length > 0 && (
+          <>
+            <span className="flex shrink-0 items-baseline gap-2 text-xs text-fg-subtle">
+              {S.changes.files(files.length)}
+              <LineCountsLabel
+                counts={{ additions: sum(files, "additions"), deletions: sum(files, "deletions") }}
+              />
+            </span>
+            <span className="flex-1" />
+            <DiffFoldAll
+              anyOpen={anyOpen}
+              onToggle={() => fold(new Set(anyOpen ? [] : files.map((file) => file.path)))}
+              labels={{ open: S.changes.openAll, fold: S.changes.foldAll }}
+            />
+            <DiffModeToggle mode={mode} onChange={setMode} label={S.changes.split} />
+          </>
+        )}
+      </div>
+      {loaded === null ? (
+        <Waiting rows={4} label={S.changes.loading} className="p-3" />
+      ) : "error" in loaded ? (
+        <EmptyState title={apiErrorText(loaded.error)} />
+      ) : files.length === 0 ? (
+        <EmptyState title={scope === UNCOMMITTED ? S.changes.allCommitted : S.changes.none} />
       ) : (
-        <h2 className="shrink-0 border-b border-line-muted px-3 py-2 text-sm">
-          {S.changes.uncommitted}
-        </h2>
-      )}
-      {scope === UNCOMMITTED ? (
-        <ChangesOrNone loaded={uncommitted || null} none={S.changes.allCommitted} target={null} />
-      ) : (
-        <ScopeChanges
+        <Files
           key={scope}
-          sessionId={sessionId}
-          scope={scope}
-          active={active}
+          files={files}
+          opened={opened}
+          onToggle={toggle}
+          mode={mode}
           target={changesRequest?.task === scope ? changesRequest : null}
         />
       )}

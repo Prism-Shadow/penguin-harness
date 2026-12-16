@@ -443,6 +443,7 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   chevronDown: "slate",
   chevronUp: "slate",
   chevronsDownUp: "slate",
+  chevronsUpDown: "slate",
   chevronLeftPipe: "slate",
   chevronRightPipe: "slate",
   arrowLeftCentered: "slate",
