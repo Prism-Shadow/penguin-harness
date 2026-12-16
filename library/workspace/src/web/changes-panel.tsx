@@ -20,7 +20,7 @@ import {
   useDiffMode,
   Waiting,
 } from "@prismshadow/penguin-ui";
-import type { DiffMode, LineCounts } from "@prismshadow/penguin-ui";
+import type { DiffMode, LineCounts, MenuItemProps } from "@prismshadow/penguin-ui";
 import { api, apiErrorText, S, useChatSession } from "@prismshadow/penguin-web/internal";
 import type { DockPanelBodyProps } from "@prismshadow/penguin-library-session/web";
 import type { ChangedFile, TaskChanges, WorkspaceChange } from "../types";
@@ -128,17 +128,17 @@ function ScopePicker({
     </>
   );
   if (tasks.length === 0) return <h2 className="flex min-w-0 flex-1 px-1.5">{words}</h2>;
-  const row = (id: string, label: ReactNode, trailing?: ReactNode) => (
+  const row = (id: string, label: ReactNode, rest?: Partial<MenuItemProps>) => (
     <MenuItem
       key={id}
       density="sm"
       checked={id === value}
       label={label}
-      trailing={trailing}
       onSelect={() => {
         setOpen(false);
         onPick(id);
       }}
+      {...rest}
     />
   );
   return (
@@ -168,11 +168,17 @@ function ScopePicker({
       {[...tasks].reverse().map(({ id, turn, prompt, files }) =>
         row(
           id,
-          <>
-            <span className="tabular-nums">{S.changes.turn(turn)}</span>{" "}
-            <span className="ms-1 font-normal text-fg-subtle">{prompt}</span>
-          </>,
-          <LineCountsLabel counts={total(files)} />,
+          <span className="flex gap-2">
+            <span className="shrink-0 tabular-nums">{S.changes.turn(turn)}</span>
+            <span className="min-w-0 truncate font-normal text-fg-subtle">{prompt}</span>
+          </span>,
+          {
+            trailing: <LineCountsLabel counts={total(files)} />,
+            // On the row, so a prompt that is cut off shows whole beside the menu, not over it.
+            "data-tooltip": prompt,
+            "data-tooltip-content": "text",
+            "data-tooltip-placement": "right",
+          },
         ),
       )}
     </Dropdown>
