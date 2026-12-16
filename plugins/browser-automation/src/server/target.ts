@@ -139,7 +139,7 @@ export async function resolveTarget(
   checkTarget(target);
   let outcome: EvaluateOutcome;
   try {
-    outcome = await driver.evaluate(tabId, resolveTargetScript(target), {
+    outcome = await driver.evaluateLibrary(tabId, resolveTargetScript(target), {
       ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     });
   } catch (err) {
