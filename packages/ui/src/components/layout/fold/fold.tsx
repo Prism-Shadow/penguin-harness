@@ -51,6 +51,8 @@ export interface FoldProps {
    * dividers), since its rows are this box's children.
    */
   bodyClassName?: string;
+  /** Marks a nested `.ui-tree` body with no depth-0 roots (`data-no-root`) so CSS avoids :has(). */
+  bodyNoRoot?: boolean;
   /** The track's slot in its host's anatomy (`body` under an activity card's head). */
   "data-slot"?: string;
   children?: ReactNode | (() => ReactNode);
@@ -64,6 +66,7 @@ export function Fold({
   onClosed,
   className = "",
   bodyClassName = "",
+  bodyNoRoot = false,
   "data-slot": slot,
   children,
 }: FoldProps) {
@@ -125,6 +128,7 @@ export function Fold({
     >
       <div
         className={bodyClass}
+        data-no-root={bodyNoRoot ? "" : undefined}
         data-sheet-phase={phase === "settled" ? undefined : phase}
         inert={phase === "closing"}
       >

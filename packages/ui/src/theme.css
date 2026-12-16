@@ -429,13 +429,13 @@
 
   /* Only the route body is photographed. Chrome, open portals and fixed controls stay in
      the live document. The transient name leaves the resting shell's stacking order intact. */
-  :root:active-view-transition:has([data-page-viewport]) {
+  :root[data-has-page-viewport]:active-view-transition {
     view-transition-name: none;
   }
   :root:active-view-transition [data-page-viewport] {
     view-transition-name: penguin-page;
   }
-  :root:has([data-page-viewport])::view-transition {
+  :root[data-has-page-viewport]::view-transition {
     pointer-events: none;
   }
   /* The pinned sidebar and the title bar are photographed too, so a transition that drops or
@@ -484,9 +484,7 @@
   /* A snapshot moves in the top layer, outside the shell's usual overflow clip. When the
      desktop viewport begins at the edge of the sheet, keep its rounded frame in front. */
   @media (min-width: 48rem) {
-    :root:not(:has(.ui-shell > [data-slot="main"] > [data-banner]))::view-transition-group(
-        penguin-page
-      ) {
+    :root:not([data-has-shell-banner])::view-transition-group(penguin-page) {
       border-radius: var(--ui-shell-radius);
     }
   }
@@ -995,7 +993,7 @@
     --_base: 0;
     --_lead: var(--ui-tree-inset);
   }
-  .ui-tree:not(:has([data-depth="0"])) {
+  .ui-tree[data-no-root] {
     --_base: 1;
     --_lead: 0px;
   }

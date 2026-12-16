@@ -46,6 +46,8 @@ function PageRoute({
 /** The id of the page area's <main>: where the shell's skip link moves focus. */
 export const PAGE_MAIN_ID = "page-main";
 
+let mountedPageViewports = 0;
+
 export function PageArea({
   renderRoute,
   layers,
@@ -53,6 +55,16 @@ export function PageArea({
   renderRoute: (location: string | Location) => ReactNode;
   layers: ReactNode;
 }) {
+  useLayoutEffect(() => {
+    mountedPageViewports += 1;
+    document.documentElement.setAttribute("data-has-page-viewport", "");
+    return () => {
+      mountedPageViewports = Math.max(0, mountedPageViewports - 1);
+      if (mountedPageViewports === 0) {
+        document.documentElement.removeAttribute("data-has-page-viewport");
+      }
+    };
+  }, []);
   const workspace = usePageWorkspace()!;
   const location = useLocation();
   const apps = useRunningAppRecords();

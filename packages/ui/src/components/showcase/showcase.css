@@ -180,7 +180,7 @@
   padding: 0.85rem 1rem 1rem;
 }
 /* A foot carries its own top padding; a bar or a version chip under the opener does not. */
-.showcase-card-open:has(+ .showcase-card-foot) > .showcase-card-body {
+.showcase-card[data-has-foot] > .showcase-card-open > .showcase-card-body {
   padding-bottom: 0;
 }
 .showcase-card-title {
@@ -360,8 +360,8 @@
     padding: 0.75rem 0.75rem 0;
   }
   .showcase-grid[data-layout="cards"]
-    > .showcase-card
-    > .showcase-card-open:not(:has(+ .showcase-card-foot)) {
+    > .showcase-card:not([data-has-foot])
+    > .showcase-card-open {
     padding-bottom: 0.75rem;
   }
   .showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-cover {
@@ -381,7 +381,7 @@
   }
   /* Lying down, the chip stands over the text: the title starts under it. */
   .showcase-grid[data-layout="cards"]
-    > .showcase-card:has(> .showcase-card-version)
+    > .showcase-card[data-has-version]
     > .showcase-card-open
     > .showcase-card-body {
     padding-top: 1.125rem;
@@ -408,7 +408,7 @@
   );
   gap: 0 var(--showcase-list-gap, 1.5rem);
 }
-.showcase-grid[data-layout="list"]:has(> .showcase-card > .showcase-card-foot) {
+.showcase-grid[data-layout="list"][data-has-foot] {
   --showcase-list-row: var(--showcase-list-min, 34rem);
 }
 /* A row: the cover or the caller's icon tile, the title over a one-line description, and the
@@ -470,11 +470,11 @@
 /* The bar's actions inline at the row's end, each as wide as its words: no rule above them, no
    box. The text beside them gives way first (the opener's basis is nothing), so the actions keep
    their words whole unless they alone outgrow the row. */
-.showcase-grid[data-layout="list"] > .showcase-card:has(> .showcase-card-bar) {
+.showcase-grid[data-layout="list"] > .showcase-card[data-has-bar] {
   flex-wrap: nowrap;
 }
 .showcase-grid[data-layout="list"]
-  > .showcase-card:has(> .showcase-card-bar)
+  > .showcase-card[data-has-bar]
   > .showcase-card-open {
   flex-basis: 0;
 }
@@ -504,7 +504,7 @@
   }
 }
 @container showcase-grid (width < 26rem) {
-  .showcase-grid[data-layout="list"] > .showcase-card:has(> .showcase-card-bar) {
+  .showcase-grid[data-layout="list"] > .showcase-card[data-has-bar] {
     flex-wrap: wrap;
   }
   .showcase-grid[data-layout="list"] .showcase-card-bar {

@@ -196,13 +196,15 @@ export function RowMenuItems({
 export function RowActionsMenu({
   items,
   label = S.chat.moreActions,
+  onOpenChange,
 }: {
   items: readonly RowActionItem[];
   label?: string;
+  onOpenChange?: (open: boolean) => void;
 }) {
   if (items.length === 0) return null;
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={label} />}>
         <LineIcon icon={MoreHorizontalIcon} />
       </DropdownMenuTrigger>

@@ -325,6 +325,14 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       release();
     };
   }, [shownCollapsed]);
+  // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
+  useLayoutEffect(() => {
+    if (!passwordBannerMounted) return;
+    document.documentElement.setAttribute("data-has-shell-banner", "");
+    return () => {
+      document.documentElement.removeAttribute("data-has-shell-banner");
+    };
+  }, [passwordBannerMounted]);
   return (
     <SidebarProvider
       open={!shownCollapsed}
@@ -394,6 +402,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
           <SidebarInset
             render={<div />}
+            data-has-banner={passwordBannerMounted ? "" : undefined}
             className={cn(
               "min-h-0 overflow-hidden",
               background.image === null ? "bg-background" : "bg-transparent",
@@ -690,14 +699,14 @@ function useFoldedOnceClosed(collapsed: boolean): boolean {
  */
 function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
   return (
-    <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:absolute in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:start-0 in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:top-0 in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:w-auto in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:border-transparent in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:bg-transparent in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:pe-0">
+    <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
       <SidebarTrigger aria-label={label} className="relative">
         <ControlIcon icon={PanelLeftOpenIcon} />
         {dot && <UpdateDot className="absolute end-1 top-1" />}
       </SidebarTrigger>
       {/* The name fades out as a page's own header takes the bar's place, and back in when it
           goes (`display` waits for the fade: allow-discrete). */}
-      <span className="min-w-0 flex-1 truncate text-sm font-medium transition-[opacity,display] transition-discrete duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0 in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:hidden in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:opacity-0">
+      <span className="min-w-0 flex-1 truncate text-sm font-medium transition-[opacity,display] transition-discrete duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:opacity-0">
         {S.appName}
       </span>
     </AppShellHeader>

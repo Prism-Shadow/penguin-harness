@@ -186,9 +186,9 @@
    tool card hung off an elbow), gives up the box: no rule on it or on any part (the host's
    own rules between head and body included), so the rows hang off the head, or the card off
    its elbow, by the connector rules alone. A frame standing on its own keeps its box. */
-:root[data-theme="geek"] .ui-frame:has(> .ui-tree, > .ui-activity),
+:root[data-theme="geek"] .ui-frame[data-activity-frame],
 :root[data-theme="geek"] .ui-tree .ui-frame,
-:root[data-theme="geek"] .ui-frame:has(> .ui-tree, > .ui-activity) > *,
+:root[data-theme="geek"] .ui-frame[data-activity-frame] > *,
 :root[data-theme="geek"] .ui-tree .ui-frame > * {
   border: 0;
 }
@@ -240,7 +240,7 @@
 /* In a boxless work group the header and the rows are painted in the page's own colour: they
    stick while their bodies scroll, so they must stay opaque, and on the page that fill is
    invisible in every state. A row inside a frame that keeps its box keeps its own fill. */
-:root[data-theme="geek"] .ui-frame:has(> .ui-tree, > .ui-activity) > [data-slot="head"],
+:root[data-theme="geek"] .ui-frame[data-activity-frame] > [data-slot="head"],
 :root[data-theme="geek"] .ui-tree .ui-activity {
   background-color: var(--ui-canvas);
 }
@@ -248,10 +248,13 @@
    same at rest, hovered, open and stuck; no fill moves. Only a row that does something answers
    the pointer: a harness note or a server with nothing to open stays as it is. */
 :root[data-theme="geek"]
-  .ui-frame:has(> .ui-tree, > .ui-activity)
-  > [data-slot="head"]:is(button, :has(button)):hover
+  .ui-frame[data-activity-frame]
+  > [data-slot="head"]:is(button, [data-interactive]):hover
   [data-slot="label"],
-:root[data-theme="geek"] .ui-tree .ui-activity:is(button, :has(button)):hover [data-slot="label"] {
+:root[data-theme="geek"]
+  .ui-tree
+  .ui-activity:is(button, [data-interactive]):hover
+  [data-slot="label"] {
   color: var(--ui-fg);
 }
 :root[data-theme="geek"] .ui-activity [data-slot="label"] {
@@ -276,13 +279,13 @@
   display: none;
 }
 :root[data-theme="geek"]
-  .ui-activity:has([data-slot="toggle"]):not([data-state="running"], [data-attention])
+  .ui-activity[data-toggleable]:not([data-state="running"], [data-attention])
   [data-slot="mark"]
   > * {
   display: none;
 }
 :root[data-theme="geek"]
-  .ui-activity:has([data-slot="toggle"]):not([data-state="running"])
+  .ui-activity[data-toggleable]:not([data-state="running"])
   [data-slot="mark"]::before {
   content: "▸";
   display: inline-block;
@@ -292,9 +295,9 @@
   color: var(--ui-fg-subtle);
 }
 :root[data-theme="geek"]
-  :is(.ui-activity[aria-expanded="true"], .ui-activity:has(> [aria-expanded="true"])):has(
-    [data-slot="toggle"]
-  ):not([data-state="running"])
+  :is(.ui-activity[aria-expanded="true"], .ui-activity[data-expanded="true"])[data-toggleable]:not(
+    [data-state="running"]
+  )
   [data-slot="mark"]::before {
   content: "▾";
 }

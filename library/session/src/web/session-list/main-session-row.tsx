@@ -294,6 +294,7 @@ export function SidebarSessionRow({
   // The context menu counts as open until its exit ends: focus comes back to the row only then,
   // so the time would otherwise fade back in for that moment and straight out again.
   const [menuShown, setMenuShown] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
   const EntryDialog = selectedEntry?.Dialog;
   const menu: RowActionItem[] = withEntries(
@@ -356,7 +357,7 @@ export function SidebarSessionRow({
           {...({ layoutDependency } as object)}
           render={
             <SidebarMenuItem
-              data-menu-open={menuShown || undefined}
+              data-menu-open={menuShown || actionsMenuOpen || undefined}
               {...(draggable
                 ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
                 : {})}
@@ -445,7 +446,7 @@ export function SidebarSessionRow({
               <span
                 data-row-part="time"
                 className={cn(
-                  "shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0 md:group-data-menu-open/menu-item:opacity-0",
+                  "shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-data-menu-open/menu-item:opacity-0",
                   timeColumn,
                   marked && "max-md:hidden @max-[17rem]/session-list:hidden",
                 )}
@@ -454,7 +455,7 @@ export function SidebarSessionRow({
               </span>
             )}
           </ContextMenuTrigger>
-          <RowActionsMenu items={menu} />
+          <RowActionsMenu items={menu} onOpenChange={setActionsMenuOpen} />
         </MotionItem>
         <ContextMenuContent className="min-w-40">
           <RowMenuItems items={menu} kind="context" />

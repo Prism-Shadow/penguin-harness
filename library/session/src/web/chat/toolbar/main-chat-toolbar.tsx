@@ -7,6 +7,7 @@
  * The bar is a size container (`@container/session-toolbar`): the run state's word and the stat
  * chips appear by the bar's own width, which the docks squeeze, not by the viewport's.
  */
+import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
 import { S, Truncated } from "@prismshadow/penguin-web/internal";
 
@@ -28,6 +29,30 @@ function ToolbarTitle({ title }: { title: string | null | undefined }) {
   );
 }
 
+const phoneBarCounts = new WeakMap<HTMLElement, number>();
+
+/** Mirrors this header's phone-bar presence onto the enclosing SidebarInset so CSS avoids :has(). */
+function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const inset = ref.current?.closest<HTMLElement>('[data-slot="sidebar-inset"]');
+    if (!inset) return;
+    const next = (phoneBarCounts.get(inset) ?? 0) + 1;
+    phoneBarCounts.set(inset, next);
+    inset.setAttribute("data-has-phone-bar", "");
+    return () => {
+      const remaining = (phoneBarCounts.get(inset) ?? 1) - 1;
+      if (remaining <= 0) {
+        phoneBarCounts.delete(inset);
+        inset.removeAttribute("data-has-phone-bar");
+      } else {
+        phoneBarCounts.set(inset, remaining);
+      }
+    };
+  }, []);
+  return <ChatHeader ref={ref} data-phone-bar {...props} />;
+}
+
 // The kit's bar as it is: the pane-header height and the canvas fill, so its rule is one line
 // with the dock header's and the sidebar header's beside it.
 // Marked as the canvas surface, so the shell's wallpaper rules clear it with the page under it.
@@ -35,7 +60,7 @@ function ToolbarTitle({ title }: { title: string | null | undefined }) {
 // the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
 // and the start padding is the trigger's room, under the same condition.
 const BAR =
-  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not(:has([data-banner]))]:ps-11";
+  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:ps-11";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
@@ -51,24 +76,14 @@ export function renderMainChatToolbar(scope: MainChatView) {
   return (
     <>
       {archivedRow && (
-        <ChatHeader
-          data-session-toolbar
-          data-phone-bar
-          data-wallpaper-surface="canvas"
-          className={BAR}
-        >
+        <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
           <ChatHeaderContent>
             <ToolbarTitle title={archivedRow.title} />
           </ChatHeaderContent>
-        </ChatHeader>
+        </PhoneBarHeader>
       )}
       {selected && (
-        <ChatHeader
-          data-session-toolbar
-          data-phone-bar
-          data-wallpaper-surface="canvas"
-          className={BAR}
-        >
+        <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
           <ChatHeaderContent className="flex-row items-center gap-3">
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
@@ -92,7 +107,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
             {/* Details entry, at the far end: the stats are the trigger (main-session-details). */}
             {renderMainSessionDetails(scope)}
           </ChatHeaderActions>
-        </ChatHeader>
+        </PhoneBarHeader>
       )}
     </>
   );
