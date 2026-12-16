@@ -40,6 +40,10 @@
       "types": "./dist/task-changes.d.ts",
       "import": "./dist/task-changes.js"
     },
+    "./git-changes": {
+      "types": "./dist/git-changes.d.ts",
+      "import": "./dist/git-changes.js"
+    },
     "./workspace-group": {
       "types": "./dist/workspace-group.d.ts",
       "import": "./dist/workspace-group.js"

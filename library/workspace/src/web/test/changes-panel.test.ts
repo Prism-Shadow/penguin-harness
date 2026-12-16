@@ -8,6 +8,9 @@
  * - Picking the whole Session reads every Task's changes together.
  * - A Task that changed a single file opens it at once.
  * - A change the tool did not record line by line says so, and an empty file that it is empty.
+ * - In a git repository it also offers what is not committed, read again on every return to the
+ *   page; that is what it shows when no Task edited a file. Outside one it is not offered.
+ * - Deleted, renamed and binary files, and a change of permissions alone, say what they are.
  * - With nothing edited, or no conversation yet, it says so.
  */
 import { createElement as h } from "react";
@@ -48,10 +51,18 @@ const TASKS: TaskChanges[] = [FIRST, SECOND].map((id, i) => ({
 }));
 
 let changes: Record<string, WorkspaceChange[]>;
+let uncommitted: WorkspaceChange[] | null;
 
 beforeEach(() => {
   changes = { ...CHANGES };
-  stubFetch(async ({ query }) => json({ files: changes[query.get("task") ?? "session"] }));
+  uncommitted = null;
+  stubFetch(async ({ path, query }) =>
+    json({
+      files: path.endsWith("/uncommitted-changes")
+        ? uncommitted
+        : changes[query.get("task") ?? "session"],
+    }),
+  );
 });
 
 afterEach(async () => {
@@ -120,6 +131,66 @@ describe("the Changes panel", () => {
     const next = await show();
     await waitFor(() => rows(next).length > 0);
     expect(next.textContent).toContain(S.changes.empty);
+  });
+
+  it("offers what is not committed only in a git repository", async () => {
+    const option = () =>
+      [...document.querySelectorAll('[role="option"]')].find(
+        (el) => el.textContent === S.changes.uncommitted,
+      );
+    const outside = await show();
+    await waitFor(() => rows(outside).length > 0);
+    await click(outside.querySelector('[aria-haspopup="listbox"]')!);
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(3);
+    expect(option()).toBeUndefined();
+    await unmountAll();
+
+    uncommitted = [change("scripted.ts", "by a command")];
+    const page = await show();
+    await waitFor(() => rows(page).length > 0);
+    expect(rows(page).map((row) => row.path)).toEqual(["c.ts", "d.ts"]);
+    await click(page.querySelector('[aria-haspopup="listbox"]')!);
+    await waitFor(() => option() !== undefined);
+    await click(option()!);
+    await waitFor(() => rows(page)[0]?.path === "scripted.ts");
+  });
+
+  it("follows git when no Task edited a file", async () => {
+    uncommitted = [change("a.ts", "a")];
+    const page = await show({ taskChanges: [] });
+    await waitFor(() => rows(page).length === 1);
+    expect(page.textContent).toContain(S.changes.uncommitted);
+
+    uncommitted = [];
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => page.textContent!.includes(S.changes.allCommitted));
+  });
+
+  it("says what happened to a file whose lines do not show it", async () => {
+    const bare = { additions: 0, deletions: 0, patch: "" };
+    uncommitted = [
+      change("gone.ts", "", {
+        status: "deleted",
+        ...bare,
+        deletions: 1,
+        patch: "@@ -1 +0,0 @@\n-x\n",
+      }),
+      change("new.ts", "", { status: "renamed", previousPath: "old.ts", ...bare }),
+      change("logo.png", "", { binary: true, ...bare }),
+      change("run.sh", "", bare),
+    ];
+    const page = await show({ taskChanges: [] });
+    await waitFor(() => rows(page).length === 4);
+    await click(button(S.changes.openAll));
+    for (const text of [
+      S.changes.deleted,
+      S.changes.renamed,
+      S.changes.renamedFrom("old.ts"),
+      S.changes.binary,
+      S.changes.modeOnly,
+    ]) {
+      expect(page.textContent).toContain(text);
+    }
   });
 
   it("says when there is nothing to show", async () => {

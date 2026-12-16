@@ -96,15 +96,20 @@ export interface WorkspaceSearchResponse {
   truncated: boolean;
 }
 
-/** One file the editing tools changed. */
+/** One changed file: what the editing tools did to it, or what git has not committed of it. */
 export interface WorkspaceChange {
   /** Relative to the Workspace, with `/`. */
   path: string;
-  status: "added" | "modified";
+  /** The editing tools only add and modify. */
+  status: "added" | "modified" | "deleted" | "renamed";
+  /** What a renamed file was called. */
+  previousPath?: string;
   additions: number;
   deletions: number;
-  /** The unified hunks; empty for an empty file, or a change too large for the tool to show. */
+  /** The unified hunks; empty for an empty file, or a change too large to show. */
   patch: string;
+  /** Not text, so it has no lines to count or show. */
+  binary?: true;
 }
 
 export type ChangedFile = Omit<WorkspaceChange, "patch">;
@@ -127,6 +132,14 @@ export interface SessionTaskChangesResponse {
 /** GET /api/sessions/:sessionId/changes: every Task's together, or one's with `?task=<id>`. */
 export interface SessionChangesResponse {
   files: WorkspaceChange[];
+}
+
+/**
+ * GET /api/sessions/:sessionId/uncommitted-changes: what git has not committed in the Workspace,
+ * new files included, whoever changed them; null outside a git repository.
+ */
+export interface UncommittedChangesResponse {
+  files: WorkspaceChange[] | null;
 }
 
 /** Batch file existence check (message file cards only list files that actually exist). */

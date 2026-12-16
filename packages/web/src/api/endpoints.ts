@@ -61,6 +61,7 @@ import type {
   FilesWriteRequest,
   SessionChangesResponse,
   SessionTaskChangesResponse,
+  UncommittedChangesResponse,
   GoalResponse,
   InstallResponse,
   MachinesResponse,
@@ -2122,6 +2123,10 @@ export const getSessionChanges = (sessionId: string, task?: string) =>
 /** The files each Task of the Session changed. */
 export const getSessionTaskChanges = (sessionId: string) =>
   apiFetch<SessionTaskChangesResponse>(`/api/sessions/${sessionId}/task-changes`);
+
+/** What git has not committed in the Session's Workspace; null outside a git repository. */
+export const getUncommittedChanges = (sessionId: string) =>
+  apiFetch<UncommittedChangesResponse>(`/api/sessions/${sessionId}/uncommitted-changes`);
 
 // Scheduled tasks ----------------------------------------------------------------------
 

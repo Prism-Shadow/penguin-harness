@@ -108,6 +108,7 @@ import type {
   WorkbenchesResponse,
   WorkbenchSidebarResponse,
   SessionTaskChangesResponse,
+  UncommittedChangesResponse,
 } from "@prismshadow/penguin-server/api";
 import type {
   AgentConfigResponse,
@@ -1839,7 +1840,13 @@ router
   })
   .get("/api/sessions/:sessionId/changes", ({ params }): SessionChangesResponse => ({
     files: params.sessionId === IDS.sessions.done ? DONE_CHANGES : [],
-  }));
+  }))
+  .get(
+    "/api/sessions/:sessionId/uncommitted-changes",
+    ({ params }): UncommittedChangesResponse => ({
+      files: params.sessionId === IDS.sessions.done ? DONE_CHANGES : null,
+    }),
+  );
 
 // ---------------------------------------------------------------------------------------------
 // Traces

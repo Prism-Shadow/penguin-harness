@@ -229,7 +229,9 @@ The fork is a new Session with the same agent, model, Workspace and approval mod
 
 When a turn edits files with the editing tools, a card below the reply says how many and lists each file with its added and removed lines. Select a file or **View changes** to open the **Changes** panel in the sidebar with the line-by-line diff. The menu at the top of the panel switches to another turn, or to **Whole session**, which combines all turns. A line edited several times shows only the final change, and an edit that was undone is not listed. Edits by subagents count too.
 
-The changes come from the records of the editing tools (`edit_file`, `write_file`), so the Workspace does not have to be a git repository. Files the agent changed with a command are not listed, such as a scripted replacement, a file removed with `rm` or a generated file. To see everything that changed in the Workspace, use git.
+The changes come from the records of the editing tools (`edit_file`, `write_file`), so the Workspace does not have to be a git repository. Files the agent changed with a command are not listed, such as a scripted replacement, a file removed with `rm` or a generated file.
+
+When the Workspace is in a git repository, the menu also has **Uncommitted changes**. It shows what `git diff HEAD` shows, plus new files that were not added yet. That includes files changed by commands, and also your own changes and those of other Sessions. Once the changes are committed, the list is empty. The panel only reads git and never modifies the repository.
 
 ### Rich output blocks
 
@@ -276,7 +278,7 @@ The chat page has two docks for panels: the right sidebar and the bottom panel. 
 | **Agents panel** | The Task's subagents: the call graph and each subagent's live conversation |
 | **Terminal** | The conversation's terminals, one tab each; see [Use a terminal](#use-a-terminal) |
 | **Files** | The Workspace's files, with preview, editing and upload; see [Files panel](/files) |
-| **Changes** | The files the editing tools changed in each turn, with diffs; see [See which files were edited](#see-which-files-were-edited) |
+| **Changes** | The files the editing tools changed in each turn, and uncommitted changes in a git repository, with diffs; see [See which files were edited](#see-which-files-were-edited) |
 | **Memory** | The agent's memory |
 | **Trajectories** | The conversation's Trace files: a summary, per-turn statistics, an execution timeline and each event, with **Export** |
 | **Remote control** | Binding the conversation to a messaging app; see [Remote control](/remote-control) |

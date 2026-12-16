@@ -200,7 +200,12 @@ describe("assembled Session + Trace integration", () => {
       ]);
       expect(await patches("")).toEqual(["@@ -1,1 +1,1 @@\n-one\n+three\n"]);
 
-      for (const path of ["task-changes", "changes"]) {
+      // The Workspace is no git repository.
+      expect(await (await owner.get(`${base}/uncommitted-changes`)).json()).toEqual({
+        files: null,
+      });
+
+      for (const path of ["task-changes", "changes", "uncommitted-changes"]) {
         expect((await other.get(`${base}/${path}`)).status).toBe(404);
       }
     } finally {

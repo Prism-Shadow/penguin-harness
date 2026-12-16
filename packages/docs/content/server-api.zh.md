@@ -1147,6 +1147,7 @@ interface ApprovalDecisionRequest {
 | GET | `/files/search?q=` | 按条目名搜索整个 Workspace |
 | GET | `/task-changes` | 列出编辑过文件的各个 Task 及其文件和增删行数 |
 | GET | `/changes?task=` | 读取这些编辑的逐行改动：某一个 Task 的，或整个 Session 合计的 |
+| GET | `/uncommitted-changes` | 读取工作区里 git 尚未提交的改动，包括新文件；不在 git 仓库里时 `files` 为 `null` |
 | GET | `/scratchpad/:fileName` | 读取 Session 的一个暂存文件，例如输入图片或文件附件 |
 
 - `GET /files/preview-redirect` 支撑**新页面打开**和**文件浏览**面板里的 HTML 渲染视图；见[独立源上的预览](#独立源上的预览)。

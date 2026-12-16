@@ -14,6 +14,7 @@
 - 面板可以看最近一轮、其他任意一轮，或整个会话。每个文件在原处展开对比，可以单栏看，也可以左右对照。
 - 同一行改过几次，只显示最终的改动；改完又改回去的不再列出。子 Agent 的编辑也算在内。
 - 改动取自 Trace 里 `edit_file` 和 `write_file` 的记录，所以以前的会话也能看，工作区也不需要是 git 仓库。命令改动的文件不会列出。
+- 工作区在 git 仓库里时，面板还可以看**未提交的改动**：内容与 `git diff HEAD` 一致，并加上新文件，所以命令改动的文件也在其中。
 
 ## 步骤里的对比
 
@@ -31,5 +32,5 @@
 
 ## 细节
 
-- 新增接口：`GET /api/sessions/:sessionId/task-changes` 列出各个 Task 改过的文件和行数；`GET /api/sessions/:sessionId/changes` 返回具体改动，加 `?task=<id>` 只看其中一个 Task。
+- 新增接口：`GET /api/sessions/:sessionId/task-changes` 列出各个 Task 改过的文件和行数；`GET /api/sessions/:sessionId/changes` 返回具体改动，加 `?task=<id>` 只看其中一个 Task；`GET /api/sessions/:sessionId/uncommitted-changes` 返回 git 中尚未提交的改动，读取时不会写入仓库，也不会运行仓库自身配置的钩子、过滤器或对比程序。
 - `GET /api/projects/:projectId/organizations` 为每个组织返回 `appDataDir`，即 `<app_data_dir>` 所指的绝对路径。

@@ -49,6 +49,7 @@ import type {
   RecalledMessageResponse,
   SessionChangesResponse,
   SessionTaskChangesResponse,
+  UncommittedChangesResponse,
   SessionBatchResult,
   SessionContextResponse,
   SessionCreateResponse,
@@ -198,6 +199,7 @@ import {
   registerWorkspaceFileRoutes,
   workspaceFilesRoutes,
 } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
+import { readUncommittedChanges } from "@prismshadow/penguin-library-workspace/git-changes";
 import { listTaskChanges, readChanges } from "@prismshadow/penguin-library-workspace/task-changes";
 import { archivedSessionsRoutes } from "./archived-sessions.js";
 import { uploadsRoutes } from "./uploads.js";
@@ -1848,6 +1850,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const files = readChanges(await recordsOf(row), row.workspace, c.req.query("task"));
     return c.json({ files } satisfies SessionChangesResponse);
+  });
+
+  app.get("/:sessionId/uncommitted-changes", async (c) => {
+    const files = await readUncommittedChanges(resolveSession(c).workspace);
+    return c.json({ files } satisfies UncommittedChangesResponse);
   });
 
   /**

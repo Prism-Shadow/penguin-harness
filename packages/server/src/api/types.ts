@@ -922,6 +922,7 @@ export type {
   SessionChangesResponse,
   SessionTaskChangesResponse,
   TaskChanges,
+  UncommittedChangesResponse,
   WorkspaceChange,
   WorkspaceFileEntry,
   WorkspaceFilesResponse,

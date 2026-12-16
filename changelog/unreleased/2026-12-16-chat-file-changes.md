@@ -14,6 +14,7 @@ When a turn edits files, a card under its reply now says how many, with the adde
 - The panel shows the latest turn, another turn, or the whole Session. Each file unfolds into its diff in place, as one column or side by side.
 - A line edited several times shows as its final change, and an edit that was undone is not listed. Edits by subagents count.
 - The changes are read from the records of `edit_file` and `write_file` in the Trace, so earlier Sessions have them too and the Workspace does not have to be a git repository. Files that a command changed are not listed.
+- In a git repository the panel also offers **Uncommitted changes**: what `git diff HEAD` shows, plus new files, so files that a command changed are there too.
 
 ## Diffs in the steps
 
@@ -31,5 +32,5 @@ When a turn edits files, a card under its reply now says how many, with the adde
 
 ## Details
 
-- New routes: `GET /api/sessions/:sessionId/task-changes` lists the files of each Task with their line counts, and `GET /api/sessions/:sessionId/changes` returns the diffs, of one Task with `?task=<id>`.
+- New routes: `GET /api/sessions/:sessionId/task-changes` lists the files of each Task with their line counts, and `GET /api/sessions/:sessionId/changes` returns the diffs, of one Task with `?task=<id>`. `GET /api/sessions/:sessionId/uncommitted-changes` returns what git has not committed; reading it writes nothing in the repository and runs none of the hooks, filters or diff programs the repository configures.
 - `GET /api/projects/:projectId/organizations` gives each organization's `appDataDir`, the absolute path `<app_data_dir>` stands for.
