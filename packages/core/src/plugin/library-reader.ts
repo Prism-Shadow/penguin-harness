@@ -101,7 +101,10 @@ export interface LibraryHooks {
 export interface LibraryWorkbench {
   name: string;
   version: string;
+  /** Text sources, also shown in the plugin file viewer. */
   files: Record<string, string>;
+  /** Binary UI assets. Never send their bytes to the text file viewer. */
+  assets?: Record<string, Uint8Array>;
 }
 
 /** A plugin in the library: its npm fields, its card, and the content it ships. */
@@ -232,15 +235,16 @@ function utf8Text(bytes: Uint8Array): string | null {
 
 /**
  * Recursively collects a directory's files as text keyed by POSIX-relative path, skipping the
- * names in `except` at the top level. Symlinks and other non-regular entries are skipped, and so
- * is a file that is not valid UTF-8 — what installs is text, and a binary file read as text
- * would install garbled; each one left out is pushed to `skipped` (the path under `dir`).
+ * names in `except` at the top level. Ignore symlinks and other non-regular entries.
+ * Workbenches also collect binary UI assets. Other binary files go to `skipped`
+ * rather than being decoded as text.
  * Returns undefined when the directory has no such files.
  */
 function readDirFiles(
   dir: string,
   except: readonly string[],
   skipped: string[],
+  assets?: Record<string, Uint8Array>,
 ): Record<string, string> | undefined {
   const files: Record<string, string> = {};
   const walk = (abs: string, rel: string): void => {
@@ -250,9 +254,12 @@ function readDirFiles(
         walk(path.join(abs, entry.name), childRel);
       } else if (entry.isFile()) {
         if (rel === "" && except.includes(entry.name)) continue;
-        const text = utf8Text(fs.readFileSync(path.join(abs, entry.name)));
-        if (text === null) skipped.push(childRel);
-        else files[childRel] = text;
+        const bytes = fs.readFileSync(path.join(abs, entry.name));
+        const ui = assets && childRel.startsWith("ui/");
+        const text = ui && bytes.includes(0) ? null : utf8Text(bytes);
+        if (text !== null) files[childRel] = text;
+        else if (ui) assets[childRel] = bytes;
+        else skipped.push(childRel);
       }
     }
   };
@@ -384,9 +391,10 @@ function readWorkbenches(
     try {
       const appDir = path.join(dir, ...rel.split("/"));
       if (!isDirectory(appDir)) throw new Error("the directory does not exist");
-      const files = readDirFiles(appDir, [], skipped) ?? {};
+      const assets: Record<string, Uint8Array> = {};
+      const files = readDirFiles(appDir, [], skipped, assets) ?? {};
       if (
-        Object.keys(files).some(
+        [...Object.keys(files), ...Object.keys(assets)].some(
           (file) =>
             file === "state.json" ||
             file.split("/").some((part) => part.startsWith(".") || part === "node_modules"),
@@ -399,7 +407,7 @@ function readWorkbenches(
         throw new Error("package.json penguin.version must be YYYY.MM.DD.N");
       if (!Array.isArray(pkg.penguin?.modules) || pkg.penguin.modules.length === 0)
         throw new Error("package.json must declare penguin.modules");
-      workbenches.push({ name, version, files });
+      workbenches.push({ name, version, files, ...(Object.keys(assets).length ? { assets } : {}) });
     } catch (error) {
       warnings.push(`${rel}: ${error instanceof Error ? error.message : String(error)}`);
     }
