@@ -4,7 +4,7 @@
  *
  * A header strip names the rows, counted, beside the card's glyph, with room for one text action
  * at its end (open the list the rows come from). Each row leads with a glyph, shows the path with
- * its directory faded and its name in bold, and may end with a mark for what happened to the file
+ * its directory faded and its name in full ink, and may end with a mark for what happened to the file
  * (written, edited). A row that opens something is a button whose right end says in words what a
  * click does — a trailing chevron would read as expand — and a row with nothing to open is plain
  * text. Past `foldAt` rows the card folds, behind a row that unfolds it; the rows past the fold
@@ -23,7 +23,7 @@ import { Fold } from "../../layout/fold/fold";
 import { namedHint } from "../../overlays/tooltip/tooltip";
 
 /**
- * A path split in two: the directory faded, the file name in bold. The directory has
+ * A path split in two: the directory faded, the file name in full ink. The directory has
  * `shrink-[9999]` and gives way first, the name truncates only after it — both can truncate, so
  * the row never overflows its container on a narrow panel.
  */
@@ -34,7 +34,7 @@ export function PathLabel({ path }: { path: string }) {
   return (
     <span className="flex min-w-0 items-baseline font-mono text-sm">
       {dir && <span className="min-w-0 shrink-[9999] truncate text-fg-subtle">{dir}</span>}
-      <span className="min-w-0 truncate font-semibold text-fg">{name}</span>
+      <span className="min-w-0 truncate font-medium text-fg">{name}</span>
     </span>
   );
 }
@@ -47,7 +47,7 @@ export interface LineCounts {
 /** Lines added and removed: `+12 −3`. */
 export function LineCountsLabel({ counts }: { counts: LineCounts }) {
   return (
-    <span className="flex shrink-0 gap-1 whitespace-nowrap font-mono text-xs tabular-nums">
+    <span className="flex shrink-0 gap-1 whitespace-nowrap font-mono text-xs font-normal tabular-nums">
       {(counts.additions > 0 || counts.deletions === 0) && (
         <span className="text-tone-success-fg">+{counts.additions}</span>
       )}

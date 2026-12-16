@@ -4,6 +4,7 @@
  * and a row opens into its diff in place, so the folded rows are the overview.
  */
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
   ChevronDown,
   DiffFoldAll,
@@ -14,20 +15,15 @@ import {
   ICON_SIZE,
   ICONS,
   LineCountsLabel,
-  MenuSelectBody,
+  MenuItem,
+  MenuSeparator,
   useDiffMode,
   Waiting,
 } from "@prismshadow/penguin-ui";
-import type { DiffMode } from "@prismshadow/penguin-ui";
-import {
-  api,
-  apiErrorText,
-  formatShortDateTime,
-  S,
-  useChatSession,
-} from "@prismshadow/penguin-web/internal";
+import type { DiffMode, LineCounts } from "@prismshadow/penguin-ui";
+import { api, apiErrorText, S, useChatSession } from "@prismshadow/penguin-web/internal";
 import type { DockPanelBodyProps } from "@prismshadow/penguin-library-session/web";
-import type { TaskChanges, WorkspaceChange } from "../types";
+import type { ChangedFile, TaskChanges, WorkspaceChange } from "../types";
 
 /** Why a file's diff shows less than its counts say; nothing when it shows it all. */
 function noteFor(file: WorkspaceChange): string | undefined {
@@ -97,26 +93,60 @@ function useUncommitted(
   return loaded;
 }
 
+function total(files: readonly ChangedFile[]): LineCounts {
+  const sum = (of: keyof LineCounts) => files.reduce((n, file) => n + file[of], 0);
+  return { additions: sum("additions"), deletions: sum("deletions") };
+}
+
 /** Whose changes are shown, as the panel's title; a menu when there is a choice. */
 function ScopePicker({
-  scopes,
+  tasks,
+  uncommitted,
   value,
   onPick,
 }: {
-  scopes: readonly { value: string; label: string }[];
+  tasks: readonly TaskChanges[];
+  /** Whether what git has not committed can be chosen. */
+  uncommitted: boolean;
   value: string;
   onPick: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const label = scopes.find((scope) => scope.value === value)?.label;
-  const words = <span className="min-w-0 truncate text-sm font-medium">{label}</span>;
-  if (scopes.length < 2) return <h2 className="flex min-w-0 px-1.5">{words}</h2>;
+  const task = tasks.find(({ id }) => id === value);
+  const title =
+    task !== undefined
+      ? S.changes.turn(task.turn)
+      : value === SESSION
+        ? S.changes.wholeSession
+        : S.changes.uncommitted;
+  const words = (
+    <>
+      <span className="shrink-0 text-sm font-medium">{title}</span>
+      {task !== undefined && (
+        <span className="min-w-0 truncate text-xs text-fg-subtle">{task.prompt}</span>
+      )}
+    </>
+  );
+  if (tasks.length === 0) return <h2 className="flex min-w-0 flex-1 px-1.5">{words}</h2>;
+  const row = (id: string, label: ReactNode, trailing?: ReactNode) => (
+    <MenuItem
+      key={id}
+      density="sm"
+      checked={id === value}
+      label={label}
+      trailing={trailing}
+      onSelect={() => {
+        setOpen(false);
+        onPick(id);
+      }}
+    />
+  );
   return (
     <Dropdown
       open={open}
       setOpen={setOpen}
-      className="min-w-0"
-      menuClass="w-80 max-w-[calc(100vw-2rem)]"
+      className="flex min-w-0 flex-1"
+      menuClass="w-96 max-w-[calc(100vw-2rem)]"
       portal={{ direction: "down", align: "left" }}
       button={
         <button
@@ -125,21 +155,26 @@ function ScopePicker({
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="flex h-7 max-w-full items-center gap-1 rounded-md px-1.5 transition-colors duration-150 hover:bg-control-hover"
+          className="flex h-7 max-w-full min-w-0 items-center gap-2 rounded-md px-1.5 transition-colors duration-150 hover:bg-control-hover"
         >
           {words}
           <ChevronDown size={ICON_SIZE.caretDense} className="shrink-0 text-fg-subtle" />
         </button>
       }
     >
-      <MenuSelectBody
-        options={scopes}
-        value={value}
-        onPick={(next) => {
-          setOpen(false);
-          onPick(next);
-        }}
-      />
+      {uncommitted && row(UNCOMMITTED, S.changes.uncommitted)}
+      {row(SESSION, S.changes.wholeSession)}
+      <MenuSeparator />
+      {[...tasks].reverse().map(({ id, turn, prompt, files }) =>
+        row(
+          id,
+          <>
+            <span className="tabular-nums">{S.changes.turn(turn)}</span>{" "}
+            <span className="ms-1 font-normal text-fg-subtle">{prompt}</span>
+          </>,
+          <LineCountsLabel counts={total(files)} />,
+        ),
+      )}
     </Dropdown>
   );
 }
@@ -189,9 +224,6 @@ function Files({
     </div>
   );
 }
-
-const sum = (files: readonly WorkspaceChange[], of: "additions" | "deletions") =>
-  files.reduce((n, file) => n + file[of], 0);
 
 function SessionChanges({
   sessionId,
@@ -243,13 +275,8 @@ function SessionChanges({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-muted ps-1.5 pe-3">
         <ScopePicker
-          scopes={[
-            ...(uncommitted ? [{ value: UNCOMMITTED, label: S.changes.uncommitted }] : []),
-            ...[...tasks]
-              .reverse()
-              .map(({ id, prompt }) => ({ value: id, label: prompt || formatShortDateTime(id) })),
-            ...(tasks.length > 0 ? [{ value: SESSION, label: S.changes.wholeSession }] : []),
-          ]}
+          tasks={tasks}
+          uncommitted={Boolean(uncommitted)}
           value={scope}
           onPick={(next) => setPicked(next === latest ? null : next)}
         />
@@ -257,11 +284,8 @@ function SessionChanges({
           <>
             <span className="flex shrink-0 items-baseline gap-2 text-xs text-fg-subtle">
               {S.changes.files(files.length)}
-              <LineCountsLabel
-                counts={{ additions: sum(files, "additions"), deletions: sum(files, "deletions") }}
-              />
+              <LineCountsLabel counts={total(files)} />
             </span>
-            <span className="flex-1" />
             <DiffFoldAll
               anyOpen={anyOpen}
               onToggle={() => fold(new Set(anyOpen ? [] : files.map((file) => file.path)))}

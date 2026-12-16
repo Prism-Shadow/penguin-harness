@@ -1832,6 +1832,7 @@ router
         {
           id: prompt.timestamp,
           endedAt: history.at(-1)!.timestamp,
+          turn: 1,
           prompt: "text" in prompt.payload ? String(prompt.payload.text) : "",
           files: DONE_CHANGES.map(({ patch: _patch, ...file }) => file),
         },

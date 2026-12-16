@@ -93,24 +93,19 @@ export function DiffFoldAll({
 
 export type FileChangeKind = "added" | "modified" | "deleted" | "renamed";
 
-/** The letter git and editors mark each kind with. */
-const KIND: Record<FileChangeKind, readonly [letter: string, ink: string]> = {
-  added: ["A", "text-tone-success-fg"],
-  modified: ["M", "text-tone-attention-fg"],
-  deleted: ["D", "text-tone-danger-fg"],
-  renamed: ["R", "text-tone-done-fg"],
+/** The mark of each kind: GitHub's squares, in the tone a diff has for it. */
+const KIND: Record<FileChangeKind, readonly [glyph: string, ink: string]> = {
+  added: [ICONS.diffAdded, "text-tone-success-fg"],
+  modified: [ICONS.diffModified, "text-tone-attention-fg"],
+  deleted: [ICONS.diffRemoved, "text-tone-danger-fg"],
+  renamed: [ICONS.diffRenamed, "text-tone-done-fg"],
 };
 
-function KindLetter({ kind, label }: { kind: FileChangeKind; label: string }) {
-  const [letter, ink] = KIND[kind];
+function KindMark({ kind, label }: { kind: FileChangeKind; label: string }) {
+  const [glyph, ink] = KIND[kind];
   return (
-    <span
-      role="img"
-      aria-label={label}
-      data-tooltip={label}
-      className={`w-3 shrink-0 text-center font-mono text-xs font-semibold ${ink}`}
-    >
-      {letter}
+    <span role="img" aria-label={label} data-tooltip={label} className={`shrink-0 ${ink}`}>
+      <GlyphIcon d={glyph} size={ICON_SIZE.rowLead} />
     </span>
   );
 }
@@ -131,10 +126,10 @@ export interface FileDiffProps {
   path: string;
   /** What a renamed file was called. */
   previousPath?: string | undefined;
-  /** What happened to the file, marked with a letter before its path. One that is all new or gone
+  /** What happened to the file, marked before its path. One that is all new or gone
    *  has nothing to put beside it, so it always reads as one text. */
   kind: FileChangeKind;
-  /** The kind in words, for the letter's tooltip. */
+  /** The kind in words, for the mark's tooltip. */
   kindLabel: string;
   counts: LineCounts;
   /** The file's unified hunks; empty when there are none to show. With no `note` either, the row
@@ -164,7 +159,7 @@ export function FileDiff({
   const opens = patch !== "" || note !== undefined;
   const name = (
     <>
-      <KindLetter kind={kind} label={kindLabel} />
+      <KindMark kind={kind} label={kindLabel} />
       {previousPath === undefined ? (
         <PathLabel path={path} />
       ) : (
@@ -176,7 +171,9 @@ export function FileDiff({
     <section ref={ref} className="border-b border-line-muted">
       <div
         data-wallpaper-pinned
-        className="sticky top-0 z-sticky flex h-9 items-center gap-3 border-b border-line-muted bg-surface-muted pe-3"
+        className={`sticky top-0 z-sticky flex h-9 items-center gap-3 pe-3 transition-colors duration-150 ${
+          open && opens ? "bg-surface-muted" : "bg-canvas"
+        } ${opens ? "hover:bg-surface-muted" : ""}`}
       >
         <WallpaperBackdrop />
         {opens ? (

@@ -455,6 +455,17 @@ export const ICONS = {
    * among the window controls.
    */
   square: "M6 6h12v12H6z",
+  /** What a change did to a file, in a rounded square: a plus, it is new. */
+  diffAdded:
+    "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 8v8M8 12h8",
+  /** A dot: its content changed. */
+  diffModified:
+    "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 12h.01",
+  /** A minus: it is gone. */
+  diffRemoved: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 12h8",
+  /** An arrow: it has another name. */
+  diffRenamed:
+    "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 12h8M13 9l3 3-3 3",
   /**
    * A smaller square in front of a second one, offset up and to the right, whose hidden edges
    * are not drawn: a window to be brought back to its own size, the restore button.

@@ -32,6 +32,7 @@ interface Edit {
 interface EditedTask {
   startedAt: string;
   endedAt: string;
+  turn: number;
   prompt: string;
   edits: Edit[];
 }
@@ -80,6 +81,8 @@ function readEdit(call: Payload, output: string, workspace: string): Edit | null
 function editedTasks(records: readonly AmspRecord[], workspace: string): EditedTask[] {
   const tasks: EditedTask[] = [];
   let open: EditedTask | null = null;
+  let turn = 0;
+  let opened = false;
   const calls = new Map<string, Payload>();
   // A subagent's records are there once for every call that talked to it.
   const read = new Set<string>();
@@ -87,14 +90,20 @@ function editedTasks(records: readonly AmspRecord[], workspace: string): EditedT
     const p = payload as Payload;
     const own = origin === undefined || origin.length === 0;
     if (own && p.type === "task_begin") {
-      open = { startedAt: timestamp, endedAt: timestamp, prompt: "", edits: [] };
+      open = { startedAt: timestamp, endedAt: timestamp, turn, prompt: "", edits: [] };
+      opened = false;
     } else if (open === null) {
       continue;
     } else if (own && p.type === "task_end") {
       tasks.push({ ...open, endedAt: timestamp });
       open = null;
-    } else if (own && p.type === "text" && p.role === "user") {
-      if (open.prompt !== "" || p.sender === "harness") continue;
+    } else if (own && (p.type === "image_url" || (p.type === "text" && p.role === "user"))) {
+      if (p.sender === "harness") continue;
+      if (!opened) {
+        opened = true;
+        open.turn = ++turn;
+      }
+      if (open.prompt !== "") continue;
       const line = (p.text ?? "").trim().split("\n", 1)[0]!;
       open.prompt = line.length > PROMPT_LENGTH ? `${line.slice(0, PROMPT_LENGTH)}…` : line;
     } else if (p.type === "tool_call" && (p.name === "edit_file" || p.name === "write_file")) {
@@ -163,9 +172,10 @@ function combine(edits: readonly Edit[]): WorkspaceChange[] {
 /** The Tasks that changed files, oldest first. */
 export function listTaskChanges(records: readonly AmspRecord[], workspace: string): TaskChanges[] {
   return editedTasks(records, workspace)
-    .map(({ startedAt, endedAt, prompt, edits }) => ({
+    .map(({ startedAt, endedAt, turn, prompt, edits }) => ({
       id: startedAt,
       endedAt,
+      turn,
       prompt,
       files: combine(edits).map(({ patch: _patch, ...file }) => file),
     }))

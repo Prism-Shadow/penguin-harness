@@ -227,7 +227,7 @@ The fork is a new Session with the same agent, model, Workspace and approval mod
 
 ### See which files were edited
 
-When a turn edits files with the editing tools, a card below the reply says how many and lists each file with its added and removed lines. Select a file or **View changes** to open the **Changes** panel in the sidebar with the line-by-line diff. The menu at the top of the panel switches to another turn, or to **Whole session**, which combines all turns. A line edited several times shows only the final change, and an edit that was undone is not listed. Edits by subagents count too.
+When a turn edits files with the editing tools, a card below the reply says how many and lists each file with its added and removed lines. Select a file or **View changes** to open the **Changes** panel in the sidebar with the line-by-line diff. The top of the panel says which turn of the conversation the changes are from. Select it to switch to another turn, or to **Whole session**, which combines all turns. A line edited several times shows only the final change, and an edit that was undone is not listed. Edits by subagents count too.
 
 The changes come from the records of the editing tools (`edit_file`, `write_file`), so the Workspace does not have to be a git repository. Files the agent changed with a command are not listed, such as a scripted replacement, a file removed with `rm` or a generated file.
 

@@ -119,6 +119,9 @@ export interface TaskChanges {
   /** When the Task began, as its Trace has it. */
   id: string;
   endedAt: string;
+  /** Which turn of the conversation it belongs to, from 1. A Task that no user message opened, such
+   *  as one a background notice started, belongs to the turn before it. */
+  turn: number;
   /** The first line of what was asked. */
   prompt: string;
   files: ChangedFile[];

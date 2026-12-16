@@ -10,7 +10,7 @@
  * - A change the tool did not record line by line says so, and an empty file that it is empty.
  * - In a git repository it also offers what is not committed, read again on every return to the
  *   page; that is what it shows when no Task edited a file. Outside one it is not offered.
- * - Each file carries the letter of what happened to it. Binary files and a change of permissions
+ * - Each file carries the mark of what happened to it. Binary files and a change of permissions
  *   alone say what they are; a renamed file shows both names, and opens only when it changed too.
  * - With nothing edited, or no conversation yet, it says so.
  */
@@ -48,6 +48,7 @@ const CHANGES: Record<string, WorkspaceChange[]> = {
 const TASKS: TaskChanges[] = [FIRST, SECOND].map((id, i) => ({
   id,
   endedAt: id,
+  turn: i + 1,
   prompt: ["Add a", "Add c"][i]!,
   files: CHANGES[id]!,
 }));
@@ -147,7 +148,9 @@ describe("the Changes panel", () => {
     const page = await show();
     await waitFor(() => rows(page).length > 0);
     expect(rows(page).map((row) => row.path)).toEqual(["c.ts", "d.ts"]);
-    await click(button(S.changes.scope));
+    const scope = button(S.changes.scope);
+    expect(scope.textContent).toBe(`${S.changes.turn(2)}Add c`);
+    await click(scope);
     await waitFor(() => hasButton(S.changes.uncommitted));
     await click(button(S.changes.uncommitted));
     await waitFor(() => rows(page)[0]?.path === "scripted.ts");
@@ -182,16 +185,8 @@ describe("the Changes panel", () => {
     expect(rows(page).map((row) => row.path)).not.toContain("new.ts");
     expect(page.textContent).toContain("src/old.ts→new.ts");
     expect(
-      [...page.querySelectorAll('[role="img"]')].map((el) => [
-        el.textContent,
-        el.getAttribute("aria-label"),
-      ]),
-    ).toEqual([
-      ["D", S.changes.deleted],
-      ["R", S.changes.renamed],
-      ["M", S.changes.modified],
-      ["M", S.changes.modified],
-    ]);
+      [...page.querySelectorAll('[role="img"]')].map((el) => el.getAttribute("aria-label")),
+    ).toEqual([S.changes.deleted, S.changes.renamed, S.changes.modified, S.changes.modified]);
     await click(button(S.changes.openAll));
     for (const text of [S.changes.binary, S.changes.modeOnly]) {
       expect(page.textContent).toContain(text);

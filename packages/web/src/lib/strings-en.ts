@@ -5922,6 +5922,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     changed: (n: number) => `Edited ${n} ${n === 1 ? "file" : "files"}`,
     view: "View changes",
     scope: "Which turn's changes to show",
+    turn: (n) => `Turn ${n}`,
     wholeSession: "Whole session",
     uncommitted: "Uncommitted changes",
     openAll: "Expand all",

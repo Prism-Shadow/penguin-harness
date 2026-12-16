@@ -6217,6 +6217,7 @@ export const zh = {
     changed: (n: number): string => `编辑了 ${n} 个文件`,
     view: "查看改动",
     scope: "看哪一轮的改动",
+    turn: (n: number): string => `第 ${n} 轮`,
     wholeSession: "整个会话",
     uncommitted: "未提交的改动",
     openAll: "全部展开",
