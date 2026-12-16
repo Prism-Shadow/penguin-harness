@@ -49,6 +49,7 @@ import type { IndexChannel } from "./registry.js";
 import { AddressError, fetchStream } from "./registry-fetch.js";
 import { readTarballPackageJson } from "./tarball.js";
 import { isInstallCancelled, throwIfCancelled } from "./install-cancel.js";
+import { MIRRORED_CONNECT_MS } from "./mirror-fetch.js";
 import { runChild } from "./process-tree.js";
 
 /**
@@ -431,9 +432,9 @@ export function npmFailureKind(
 // `--fetch-timeout` and `--fetch-retries` bound how long one registry that does not answer can
 // hold an install: npm's own defaults (five minutes, two retries) outlast the install's window,
 // so a dead registry would read as npm killed rather than as the registry not answering.
-const install = (prefix: string, spec: string, run: NpmRun = npm) =>
+const install = (prefix: string, spec: string, run: NpmRun = npm, registry = npmRegistry) =>
   run(prefix, [
-    ...(npmRegistry !== undefined ? [`--registry=${npmRegistry}`] : []),
+    ...(registry !== undefined ? [`--registry=${registry}`] : []),
     "install",
     "--no-audit",
     "--no-fund",
@@ -458,23 +459,37 @@ export async function checkPluginSource(
   root: string,
   spec: string,
   run: NpmRun = npm,
-): Promise<void> {
+  fallback?: (prefix: string, failedRegistry?: string) => Promise<string | undefined>,
+): Promise<string | void> {
   const prefix = await ensurePrefix(root);
-  await run(
-    prefix,
-    [
-      ...(npmRegistry !== undefined ? [`--registry=${npmRegistry}`] : []),
-      "view",
-      "--json",
-      `--fetch-timeout=${CHECK_FETCH_TIMEOUT_MS}`,
-      "--fetch-retries=0",
-      "--",
-      spec,
-      "version",
-    ],
-    prefix,
-    CHECK_TIMEOUT_MS,
-  );
+  const view = (registry: string | undefined, timeout: number) =>
+    run(
+      prefix,
+      [
+        ...(registry !== undefined ? [`--registry=${registry}`] : []),
+        "view",
+        "--json",
+        `--fetch-timeout=${timeout}`,
+        "--fetch-retries=0",
+        "--",
+        spec,
+        "version",
+      ],
+      prefix,
+      timeout + (CHECK_TIMEOUT_MS - CHECK_FETCH_TIMEOUT_MS),
+    );
+  try {
+    await view(npmRegistry, fallback ? MIRRORED_CONNECT_MS : CHECK_FETCH_TIMEOUT_MS);
+  } catch (err) {
+    if (!fallback || !(err instanceof PluginInstallError) || err.reason !== "unreachable")
+      throw err;
+    throwIfCancelled();
+    const mirror = await fallback(prefix, err.registry);
+    if (!mirror) throw err;
+    throwIfCancelled();
+    await view(mirror, CHECK_FETCH_TIMEOUT_MS);
+    return mirror;
+  }
 }
 
 /**
@@ -503,10 +518,11 @@ export async function installPluginSource(
   root: string,
   source: string,
   run: NpmRun = npm,
+  registry?: string,
 ): Promise<InstalledPackage> {
   const prefix = await ensurePrefix(root);
   const before = await prefixDependencies(prefix);
-  await install(prefix, source, run);
+  await install(prefix, source, run, registry);
   const after = await prefixDependencies(prefix);
   const name = source.includes(":")
     ? (changedDependency(before, after) ?? recordedFor(source, after))
@@ -1067,6 +1083,7 @@ export async function installPluginChannel(
                 address,
                 {
                   fetch: fetchImpl,
+                  hasFallback: address !== addresses.at(-1),
                   timeoutMs: stallMs,
                   stallMs,
                   ...(maxBytes !== undefined ? { maxBytes } : {}),

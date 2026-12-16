@@ -148,6 +148,7 @@ async function downloadVerifiedTarball(
             address,
             {
               fetch: io.fetch,
+              hasFallback: address !== addresses.at(-1),
               timeoutMs: io.limits?.timeoutMs ?? TARBALL_STALL_MS,
               stallMs: io.limits?.stallMs ?? io.limits?.timeoutMs ?? TARBALL_STALL_MS,
               ...(io.limits?.tarballMaxBytes !== undefined

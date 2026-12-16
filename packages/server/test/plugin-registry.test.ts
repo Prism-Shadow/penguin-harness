@@ -18,6 +18,7 @@
  * - The HTTP registry fetches its index URL and runs the document through the same validator;
  *   an HTTP error, non-JSON and a malformed document fail it; a failed connection is tried
  *   again, an answer is not. No network: fetch is the suite's fetch fake.
+ * - A fresh install can list plugins through the publisher’s Pages copy when GitHub times out.
  * - Only the official nightly source can load its matching Pages preview across origins.
  * - Given a pinned colour icon, listing never fetches it. The image request verifies its
  *   bytes independently. A stalled image leaves subsequent reads available and shares its fetch. Bad pins and monochrome images leave the listing usable.
@@ -82,6 +83,7 @@ const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown }>(
 /** The first bytes of a PNG: as much of one as its format is told by. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 
+const PAGES_INDEX = "https://prism-shadow.github.io/penguin-harness-plugins/index.json";
 const VALID_ENTRY: IndexDocumentEntry = {
   name: "@example/penguin-plugin-demo",
   version: "1.0.0",
@@ -176,7 +178,7 @@ describe("httpPluginRegistry", () => {
     const remote = fakeFetch((call) =>
       call.url === colorIcon ? new Response(svg) : jsonResponse([entry]),
     );
-    const nightly = httpPluginRegistry(NIGHTLY_INDEX_URL, remote.fetch);
+    const nightly = httpPluginRegistry([NIGHTLY_INDEX_URL, PAGES_INDEX], remote.fetch);
     const other = httpPluginRegistry(url, remote.fetch);
     await nightly.index();
     await other.index();
@@ -992,6 +994,37 @@ describe("the published index source", () => {
     expect(cleared.plugins.map((p) => p.name)).not.toContain(published.name);
     expect(cleared.failures).toEqual([]);
     expect(cleared.pending).toEqual([]);
+  });
+
+  it("uses the default mirrors without a settings edit and keeps the nightly source identity", async () => {
+    const fake = stubFetch(({ url }) => {
+      if (url === NIGHTLY_INDEX_URL) throw fetchFailed("UND_ERR_CONNECT_TIMEOUT");
+      return jsonResponse([VALID_ENTRY]);
+    });
+    const t = await createTestApp();
+    try {
+      const admin = await loginAdmin(t.app);
+      const client = apiClient(t.app, admin.cookie);
+      // Restore the published source suppressed by the test harness. Leave mirrors untouched.
+      await client.put("/api/admin/plugin-config", {
+        name: "plugin-index",
+        values: { sources: [NIGHTLY_INDEX_URL] },
+      });
+      const list = async () =>
+        (await (await client.get("/api/plugins/registry")).json()) as PluginIndexResponse;
+      expect((await list()).pending).toEqual([NIGHTLY_INDEX_URL]);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const body = await list();
+      expect(body.failures).toEqual([]);
+      expect(body.plugins.find((entry) => entry.name === VALID_ENTRY.name)).toMatchObject({
+        ...VALID_ENTRY,
+        listedBy: NIGHTLY_INDEX_URL,
+      });
+      expect(fake.calls.map((call) => call.url)).toEqual([NIGHTLY_INDEX_URL, PAGES_INDEX]);
+    } finally {
+      vi.unstubAllGlobals();
+      await t.cleanup();
+    }
   });
 
   it("the sources come from the plugin-index settings group, changed without a restart", async () => {

@@ -771,14 +771,15 @@ function resolveRegistries(
   // hand the old source's entries to the new one. A further source starts its own cache
   // cold and answers its first fetch like any first page load.
   const seed = options.seed ?? null;
-  const mirrorsKey = JSON.stringify(mirrors);
-  const seedMatches = (url: string): boolean =>
-    seed !== null && seed.url === url && (seed.mirrorsKey ?? "[]") === mirrorsKey;
   const fetchImpl = options.fetchImpl ?? fetch;
   const remote = urls.map((url, i) => {
-    const useSeed = i === 0 && seedMatches(url);
+    // Only addresses that could actually serve this index affect the snapshot.
+    // Enabling an npm mirror must not invalidate an unrelated private catalogue.
+    const alternatives = pluginProxyMirrors(url, mirrors);
+    const mirrorsKey = JSON.stringify(alternatives);
+    const useSeed = i === 0 && seed?.url === url && (seed.mirrorsKey ?? "[]") === mirrorsKey;
     return cachedRegistry(
-      httpPluginRegistry([url, ...pluginProxyMirrors(url, mirrors)], {
+      httpPluginRegistry([url, ...alternatives], {
         fetchImpl,
         mirrors,
         ...(useSeed && seed?.effectiveBase !== undefined

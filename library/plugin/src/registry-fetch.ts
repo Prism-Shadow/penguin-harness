@@ -13,6 +13,7 @@
  *   only caps byte sizes when `maxBytes` is explicitly provided.
  */
 import { userAgent } from "@prismshadow/penguin-core";
+import { fetchWithFallback } from "./mirror-fetch.js";
 import { fetchFailureText } from "./fetch-error.js";
 import { InstallCancelled, installSignal, isInstallCancelled } from "./install-cancel.js";
 
@@ -38,6 +39,8 @@ export class AddressError extends Error {
 }
 
 export interface FetchLimits {
+  /** A later address can take over if this one cannot connect. */
+  hasFallback?: boolean;
   fetch: typeof fetch;
   /**
    * The absolute window, whole answer included: set for the small registry documents, where
@@ -186,11 +189,16 @@ export async function fetchStream(
       }
       try {
         if (stallMs !== undefined) armWatchdog();
-        response = await limits.fetch(at, {
-          headers,
-          redirect: "manual",
-          signal: controller.signal,
-        });
+        response = await fetchWithFallback(
+          limits.fetch,
+          at,
+          {
+            headers,
+            redirect: "manual",
+            signal: controller.signal,
+          },
+          limits.hasFallback === true,
+        );
         if (stallMs !== undefined) disarmWatchdog();
       } catch (err) {
         if (stallMs !== undefined) disarmWatchdog();
@@ -364,14 +372,14 @@ export async function fetchFirst<T>(
 ): Promise<T> {
   const failures: string[] = [];
   for (const address of addresses) {
-    let attemptLimits = limits;
+    let attemptLimits = { ...limits, hasFallback: address !== addresses.at(-1) };
     if (limits.deadlineMs !== undefined) {
       const remaining = limits.deadlineMs - Date.now();
       if (remaining <= 0) {
         failures.push(`${address} timed out (plan deadline exceeded)`);
         break;
       }
-      attemptLimits = { ...limits, timeoutMs: Math.min(limits.timeoutMs, remaining) };
+      attemptLimits = { ...attemptLimits, timeoutMs: Math.min(limits.timeoutMs, remaining) };
     }
     try {
       return take(await fetchWithin(address, attemptLimits), address);
