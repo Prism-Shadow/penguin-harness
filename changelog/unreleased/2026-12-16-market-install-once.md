@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `core`, `server`, `web`
+- **PR:** [#2273](https://github.com/Prism-Shadow/penguin-harness/pull/2273)
 
 [中文版](2026-12-16-market-install-once.zh.md)
 
