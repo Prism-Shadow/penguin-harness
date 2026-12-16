@@ -75,7 +75,7 @@ function FloatingBall({
   const ballRef = React.useRef<HTMLDivElement>(null)
   const handleRef = React.useRef<HTMLButtonElement>(null)
   const [drag, setDrag] = React.useState<{ x: number; y: number } | null>(null)
-  const [, rerender] = React.useReducer((n: number) => n + 1, 0)
+  const [areaSize, setAreaSize] = React.useState({ width: 0, height: 0 })
 
   const commit = React.useCallback(
     (next: FloatingBallValue) => {
@@ -85,19 +85,27 @@ function FloatingBall({
     [onValueChange]
   )
 
-  // The rest position depends on the area's size: follow it.
+  // The rest position depends on the area's size: follow it post-layout via ResizeObserver.
   React.useLayoutEffect(() => {
     const area = areaRef.current
     if (!area || typeof ResizeObserver === "undefined") return
-    rerender()
-    const observer = new ResizeObserver(() => rerender())
+    const update = (w: number, h: number) => {
+      setAreaSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }))
+    }
+    const hasNativeRO = String(ResizeObserver).includes("[native code]")
+    if (!hasNativeRO) update(area.clientWidth, area.clientHeight)
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries?.[0]
+      const box = entry?.contentBoxSize?.[0]
+      const w = box ? Math.round(box.inlineSize) : entry?.contentRect ? Math.round(entry.contentRect.width) : area.clientWidth
+      const h = box ? Math.round(box.blockSize) : entry?.contentRect ? Math.round(entry.contentRect.height) : area.clientHeight
+      update(w, h)
+    })
     observer.observe(area)
     return () => observer.disconnect()
   }, [])
 
-  const area = areaRef.current
-  const width = area?.clientWidth ?? 0
-  const height = area?.clientHeight ?? 0
+  const { width, height } = areaSize
   const top = INSET + value.y * Math.max(0, height - BALL - INSET * 2)
   // Whole inside the area at every width: the usual inset where it fits, else centred between the
   // minimum insets, never past an edge.

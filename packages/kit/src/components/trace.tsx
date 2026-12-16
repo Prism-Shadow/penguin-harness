@@ -81,70 +81,124 @@ function isGroupHead(line: HTMLElement) {
  * width and the parts' natural widths, never from the target's cut state, so it cannot flip back
  * and forth.
  */
-function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>) {
+const metaWrapLines = new Set<HTMLElement>()
+let sharedMetaWrapRO: ResizeObserver | null = null
+let sharedMetaWrapROImpl: typeof ResizeObserver | null = null
+let sharedMetaWrapFontsAttached = false
+
+function updateMetaWrap(line: HTMLElement) {
+  if (!line.isConnected || line.getClientRects().length === 0) return
+  const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
+  const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
+  const firstChild = line.firstElementChild
+  const hasLeadIcon = Boolean(
+    firstChild &&
+      (firstChild.classList.contains("pk-trace-icon") ||
+        firstChild.querySelector(':scope > [data-slot="trace-icon"]') !== null)
+  )
+  const groupCollapsible = isGroupHead(line)
+    ? line.closest<HTMLElement>('[data-slot="trace-collapsible"]')
+    : null
+  let yielding: HTMLElement | null = null
+  let keep = Number.NaN
+  let endCut = false
+  if (target) {
+    yielding = target
+    const cut = target.querySelector<HTMLElement>("[data-slot=truncate]")
+    keep = Number(cut?.dataset.keep)
+    endCut = cut?.dataset.position === "end"
+  } else if (meta && groupCollapsible) {
+    yielding = line.querySelector<HTMLElement>(":scope > .pk-trace-title")
+    if (yielding) keep = textExtent(yielding)
+  }
+  const hasTargetNow = target !== null
+  const hasMetaNow = meta !== null
+  if (!yielding || !meta || !(keep > 0)) {
+    if (line.hasAttribute("data-has-target") !== hasTargetNow) line.toggleAttribute("data-has-target", hasTargetNow)
+    if (line.hasAttribute("data-has-meta") !== hasMetaNow) line.toggleAttribute("data-has-meta", hasMetaNow)
+    if (line.hasAttribute("data-has-lead-icon") !== hasLeadIcon) line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
+    if ("metaWrap" in line.dataset) delete line.dataset.metaWrap
+    if (groupCollapsible?.hasAttribute("data-head-meta-wrap")) groupCollapsible.removeAttribute("data-head-meta-wrap")
+    return
+  }
+  const wrapped = "metaWrap" in line.dataset
+  if (wrapped) delete line.dataset.metaWrap
+  const room = line.clientWidth
+  const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
+  const fixed: number[] = []
+  for (let i = 0; i < line.children.length; i++) {
+    const child = line.children[i]
+    if (
+      child instanceof HTMLElement &&
+      child !== yielding &&
+      child.getClientRects().length > 0 &&
+      getComputedStyle(child).position !== "absolute"
+    ) {
+      fixed.push(child.getBoundingClientRect().width)
+    }
+  }
+  const wrap = metaWraps({ room, gap, fixed, keep, endCut })
+  if (line.hasAttribute("data-has-target") !== hasTargetNow) line.toggleAttribute("data-has-target", hasTargetNow)
+  if (line.hasAttribute("data-has-meta") !== hasMetaNow) line.toggleAttribute("data-has-meta", hasMetaNow)
+  if (line.hasAttribute("data-has-lead-icon") !== hasLeadIcon) line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
+  if (wrap) line.dataset.metaWrap = ""
+  else if (wrapped) delete line.dataset.metaWrap
+  groupCollapsible?.toggleAttribute("data-head-meta-wrap", wrap)
+}
+
+function onMetaWrapFonts() {
+  for (const line of metaWrapLines) updateMetaWrap(line)
+}
+
+function getSharedMetaWrapRO(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null
+  if (sharedMetaWrapROImpl !== ResizeObserver) {
+    sharedMetaWrapRO?.disconnect()
+    sharedMetaWrapROImpl = ResizeObserver
+    sharedMetaWrapRO = new ResizeObserver((entries) => {
+      if (!entries) {
+        for (const line of metaWrapLines) updateMetaWrap(line)
+        return
+      }
+      for (let i = 0; i < entries.length; i++) {
+        const el = entries[i]?.target
+        if (el instanceof HTMLElement && metaWrapLines.has(el)) updateMetaWrap(el)
+      }
+    })
+  }
+  return sharedMetaWrapRO
+}
+
+function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: boolean, hasMeta: boolean) {
   React.useEffect(() => {
     const line = ref.current
     if (!line || typeof ResizeObserver === "undefined") return
-    const update = () => {
-      if (line.getClientRects().length === 0) return
-      const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
-      const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
-      const firstChild = line.firstElementChild
-      const hasLeadIcon = Boolean(
-        firstChild &&
-          (firstChild.classList.contains("pk-trace-icon") ||
-            firstChild.querySelector(':scope > [data-slot="trace-icon"]') !== null)
-      )
-      line.toggleAttribute("data-has-target", target !== null)
-      line.toggleAttribute("data-has-meta", meta !== null)
-      line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
-      const groupCollapsible = isGroupHead(line)
-        ? line.closest<HTMLElement>('[data-slot="trace-collapsible"]')
-        : null
-      let yielding: HTMLElement | null = null
-      let keep = Number.NaN
-      let endCut = false
-      if (target) {
-        yielding = target
-        const cut = target.querySelector<HTMLElement>("[data-slot=truncate]")
-        keep = Number(cut?.dataset.keep)
-        endCut = cut?.dataset.position === "end"
-      } else if (meta && groupCollapsible) {
-        yielding = line.querySelector<HTMLElement>(":scope > .pk-trace-title")
-        if (yielding) keep = textExtent(yielding)
+    const hasNativeRO = String(ResizeObserver).includes("[native code]")
+    if (!hasNativeRO) {
+      updateMetaWrap(line)
+      const observer = new ResizeObserver(() => updateMetaWrap(line))
+      observer.observe(line)
+      const fonts = document.fonts
+      const onFonts = () => updateMetaWrap(line)
+      fonts?.addEventListener?.("loadingdone", onFonts)
+      return () => {
+        observer.disconnect()
+        fonts?.removeEventListener?.("loadingdone", onFonts)
       }
-      if (!yielding || !meta || !(keep > 0)) {
-        delete line.dataset.metaWrap
-        groupCollapsible?.removeAttribute("data-head-meta-wrap")
-        return
-      }
-      const wrapped = "metaWrap" in line.dataset
-      delete line.dataset.metaWrap
-      const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
-      const fixed = Array.from(line.children)
-        .filter(
-          (child): child is HTMLElement =>
-            child instanceof HTMLElement &&
-            child !== yielding &&
-            child.getClientRects().length > 0 &&
-            getComputedStyle(child).position !== "absolute"
-        )
-        .map((child) => child.getBoundingClientRect().width)
-      const wrap = metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut })
-      if (wrap) line.dataset.metaWrap = ""
-      else if (wrapped) delete line.dataset.metaWrap
-      groupCollapsible?.toggleAttribute("data-head-meta-wrap", wrap)
     }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(line)
-    const fonts = document.fonts
-    fonts?.addEventListener?.("loadingdone", update)
+    const ro = getSharedMetaWrapRO()
+    if (!ro) return
+    metaWrapLines.add(line)
+    ro.observe(line)
+    if (!sharedMetaWrapFontsAttached) {
+      sharedMetaWrapFontsAttached = true
+      document.fonts?.addEventListener?.("loadingdone", onMetaWrapFonts)
+    }
     return () => {
-      observer.disconnect()
-      fonts?.removeEventListener?.("loadingdone", update)
+      ro.unobserve(line)
+      metaWrapLines.delete(line)
     }
-  })
+  }, [ref, hasTarget, hasMeta])
 }
 
 /**
@@ -175,7 +229,7 @@ function TraceLine({
     if (!parent || parent.parentElement?.getAttribute("data-slot") !== "trace") return
     return incrementFlag(parent, "data-has-trace-line")
   }, [])
-  useMetaWrap(lineRef)
+  useMetaWrap(lineRef, hasTarget, hasMeta)
   return (
     <span
       ref={composedRef}

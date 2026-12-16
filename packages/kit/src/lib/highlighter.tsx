@@ -238,3 +238,124 @@ export async function highlightCode(code: string, language: string) {
 
   return highlighter ? highlighter.highlight(code).lines : null
 }
+
+type WorkerTok = { c: string; k?: string; f?: number }
+type WorkerRes = { id: number; tokens?: WorkerTok[][]; error?: string }
+
+const HIGHLIGHT_CACHE_LIMIT = 512
+const highlightedCache = new Map<string, React.ReactNode[]>()
+
+function hashCode(s: string): string {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return `${s.length}:${(h >>> 0).toString(36)}`
+}
+
+export function resolveHighlightLanguage(language: string): string | null {
+  return getLanguage(language)
+}
+
+export function highlightCacheKey(lang: string, code: string): string {
+  return `${lang}\0${hashCode(code)}\0${code.slice(0, 32)}\0${code.slice(-32)}`
+}
+
+export function getCachedHighlight(key: string): React.ReactNode[] | undefined {
+  const hit = highlightedCache.get(key)
+  if (hit !== undefined) {
+    highlightedCache.delete(key)
+    highlightedCache.set(key, hit)
+  }
+  return hit
+}
+
+function setCachedHighlight(key: string, lines: React.ReactNode[]) {
+  if (highlightedCache.size >= HIGHLIGHT_CACHE_LIMIT) {
+    const oldest = highlightedCache.keys().next().value
+    if (oldest !== undefined) highlightedCache.delete(oldest)
+  }
+  highlightedCache.set(key, lines)
+}
+
+function renderWorkerTokens(tokens: WorkerTok[][]): React.ReactNode[] {
+  return tokens.map((line) =>
+    line.map((token, index) => (
+      <span
+        key={index}
+        style={token.k ? { color: token.k } : undefined}
+        className={
+          token.f
+            ? token.f === 3
+              ? "font-semibold italic"
+              : token.f & 2
+                ? "font-semibold"
+                : token.f & 1
+                  ? "italic"
+                  : undefined
+            : undefined
+        }
+      >
+        {token.c}
+      </span>
+    ))
+  )
+}
+
+let worker: Worker | null = null
+let workerFailed = false
+let nextWorkerId = 1
+const pendingWorker = new Map<number, (tokens: WorkerTok[][] | null) => void>()
+
+function getWorker(): Worker | null {
+  if (workerFailed || typeof Worker === "undefined") return null
+  if (worker) return worker
+  try {
+    worker = new Worker(new URL("./highlight.worker.ts", import.meta.url), { type: "module" })
+    worker.onmessage = (event: MessageEvent<WorkerRes>) => {
+      const { id, tokens } = event.data
+      const resolve = pendingWorker.get(id)
+      if (!resolve) return
+      pendingWorker.delete(id)
+      resolve(tokens ?? null)
+    }
+    worker.onerror = () => {
+      workerFailed = true
+      worker?.terminate()
+      worker = null
+      for (const resolve of pendingWorker.values()) resolve(null)
+      pendingWorker.clear()
+    }
+    return worker
+  } catch {
+    workerFailed = true
+    return null
+  }
+}
+
+export async function highlightCodeOffThread(code: string, language: string): Promise<React.ReactNode[] | null> {
+  const lang = getLanguage(language)
+  if (!lang) return null
+  const key = highlightCacheKey(lang, code)
+  const hit = getCachedHighlight(key)
+  if (hit) return hit
+
+  const w = getWorker()
+  if (w) {
+    const tokens = await new Promise<WorkerTok[][] | null>((resolve) => {
+      const id = nextWorkerId++
+      pendingWorker.set(id, resolve)
+      w.postMessage({ id, code, lang })
+    })
+    if (tokens) {
+      const lines = renderWorkerTokens(tokens)
+      setCachedHighlight(key, lines)
+      return lines
+    }
+  }
+
+  const lines = await highlightCode(code, lang)
+  if (lines) setCachedHighlight(key, lines)
+  return lines
+}

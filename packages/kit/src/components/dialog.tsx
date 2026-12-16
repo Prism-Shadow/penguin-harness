@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { syncScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -59,13 +60,12 @@ function DialogContent(
   const t = useKitStrings()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const overlayRef = React.useRef<HTMLDivElement>(null)
-  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null)
-  const composedRef = useComposedRefs(popupRef, ref, setPopup)
   const isCommand = typeof className === "string" && className.includes("pk-command-dialog")
   const hasBody = hasChildElement(children, (el) => el.type === DialogBody, true)
   const hasFooter = hasChildElement(children, (el) => el.type === DialogFooter, true)
-  useBlockScroll(popup)
-  useModalStack(popup, overlayRef, !isCommand)
+  const blockScrollRef = useBlockScroll()
+  const modalStackRef = useModalStack(overlayRef, !isCommand)
+  const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
   return (
     <DialogPortal>
       <DialogOverlay ref={overlayRef} data-command-dialog={isCommand ? "" : undefined} />
@@ -137,28 +137,45 @@ function DialogBody(allProps: React.ComponentProps<"div">) {
   React.useLayoutEffect(() => {
     const body = bodyRef.current
     if (!body) return
+    let cachedPadEnd: number | null = null
+    let frame = 0
     const measure = () => {
       // An overflow no deeper than the body's own end padding (the 4px kept for a focus halo)
       // hides no content: the body does not count as scrolling, so it draws no fade and is no
       // tab stop. A real overflow (a line or more) keeps both.
-      const style = getComputedStyle(body)
-      const padEnd = parseFloat(style.paddingBottom) || 0
-      setOverflows(body.scrollHeight - body.clientHeight > Math.max(1, padEnd))
-      setTitleId(
-        body.closest('[role="dialog"], [role="alertdialog"]')?.getAttribute("aria-labelledby") ?? undefined
-      )
+      if (cachedPadEnd === null) cachedPadEnd = parseFloat(getComputedStyle(body).paddingBottom) || 0
+      const nextOverflows = body.scrollHeight - body.clientHeight > Math.max(1, cachedPadEnd)
+      syncScrollFade(body, "y")
+      setOverflows((prev) => (prev === nextOverflows ? prev : nextOverflows))
+      if (nextOverflows) {
+        const nextTitle =
+          body.closest('[role="dialog"], [role="alertdialog"]')?.getAttribute("aria-labelledby") ?? undefined
+        setTitleId((prev) => (prev === nextTitle ? prev : nextTitle))
+      }
     }
-    measure()
+    const schedule = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        measure()
+      })
+    }
+    const hasNativeRO =
+      typeof ResizeObserver !== "undefined" &&
+      String(ResizeObserver).includes("[native code]")
+    if (!hasNativeRO) measure()
     if (typeof ResizeObserver === "undefined") return
-    const resize = new ResizeObserver(measure)
+    const resize = new ResizeObserver(hasNativeRO ? schedule : measure)
     resize.observe(body)
     for (const child of Array.from(body.children)) resize.observe(child)
     const mutation = new MutationObserver(() => {
       for (const child of Array.from(body.children)) resize.observe(child)
-      measure()
+      if (hasNativeRO) schedule()
+      else measure()
     })
-    mutation.observe(body, { childList: true, subtree: true, characterData: true })
+    mutation.observe(body, { childList: true })
     return () => {
+      if (frame) cancelAnimationFrame(frame)
       resize.disconnect()
       mutation.disconnect()
     }

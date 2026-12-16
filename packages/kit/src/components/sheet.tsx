@@ -53,10 +53,9 @@ function SheetContent(
   const t = useKitStrings()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const overlayRef = React.useRef<HTMLDivElement>(null)
-  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null)
-  const composedRef = useComposedRefs(popupRef, ref, setPopup)
   const hasBody = hasChildElement(children, (el) => el.type === SheetBody)
-  useModalStack(popup, overlayRef)
+  const modalStackRef = useModalStack(overlayRef)
+  const composedRef = useComposedRefs(popupRef, ref, modalStackRef)
   return (
     <SheetPortal>
       <SheetOverlay ref={overlayRef} />

@@ -4,6 +4,7 @@ import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 import { panelFadeThrough, useLeavePlace } from "../lib/presence"
+import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -81,10 +82,11 @@ function TabsList({
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
   const listRef = React.useRef<HTMLDivElement | null>(null)
+  const fadeRef = useScrollFade<HTMLDivElement>("x")
   useRevealActiveTab(listRef)
   return (
     <TabsPrimitive.List
-      ref={useComposedRefs(ref, listRef)}
+      ref={useComposedRefs(ref, listRef, fadeRef)}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}

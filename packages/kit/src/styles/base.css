@@ -105,9 +105,11 @@
 }
 
 /* scroll-fade. Each edge ramps in over --scroll-fade-reveal of scroll (24 units by default),
-   clamped to the scroll range (`min(reveal, 100%)`): a box that overflows by less than that still
-   shows its full end fade at scrollTop 0 and its full start fade at the end, so a cut line always
-   reads as cut. */
+   clamped to the scroll range (`min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)`):
+   a box that overflows by less than that still shows its full end fade at scrollTop 0 and its full
+   start fade at the end, so a cut line always reads as cut. Driven by passive scroll + ResizeObserver
+   unitless factors (`--_sf-t/b/s/e`) instead of always-running scroll-timeline animations so idle
+   pages incur zero compositor/main-thread animation ticks. */
 @property --scroll-fade-t {
   syntax: "<length-percentage>";
   inherits: false;
@@ -191,21 +193,8 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  @supports (animation-timeline: scroll()) {
-    animation:
-      scroll-fade-reveal-t 1ms ease-in-out,
-      scroll-fade-reveal-b 1ms ease-in-out;
-    animation-timeline: scroll(self y), scroll(self y);
-    animation-range:
-      0 min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%),
-      calc(100% - min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)) 100%;
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-t: var(--_scroll-fade-size-t);
-    --scroll-fade-b: var(--_scroll-fade-size-b);
-  }
+  --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
+  --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
 }
 
 @utility scroll-fade-y {
@@ -251,21 +240,8 @@
     mask-composite: add;
   }
 
-  @supports (animation-timeline: scroll()) {
-    animation:
-      scroll-fade-reveal-t 1ms ease-in-out,
-      scroll-fade-reveal-b 1ms ease-in-out;
-    animation-timeline: scroll(self y), scroll(self y);
-    animation-range:
-      0 min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%),
-      calc(100% - min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)) 100%;
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-t: var(--_scroll-fade-size-t);
-    --scroll-fade-b: var(--_scroll-fade-size-b);
-  }
+  --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
+  --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
 
   /* A scroller the kit measures (useScrollOverflow / useScrollFocusable) says which axes overflow
      in data-overflow. When the content stops overflowing, the scroll timeline goes inactive and a
@@ -329,21 +305,8 @@
     mask-composite: add;
   }
 
-  @supports (animation-timeline: scroll()) {
-    animation:
-      scroll-fade-reveal-s 1ms ease-in-out,
-      scroll-fade-reveal-e 1ms ease-in-out;
-    animation-timeline: scroll(self inline), scroll(self inline);
-    animation-range:
-      0 min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%),
-      calc(100% - min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)) 100%;
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-s: var(--_scroll-fade-size-s);
-    --scroll-fade-e: var(--_scroll-fade-size-e);
-  }
+  --scroll-fade-s: calc(var(--_scroll-fade-size-s) * var(--_sf-s, 0));
+  --scroll-fade-e: calc(var(--_scroll-fade-size-e) * var(--_sf-e, 0));
 
   /* As scroll-fade-y: a measured box that fits sideways has no inline fade. */
   &[data-overflow]:not([data-overflow~="x"]) {
@@ -370,16 +333,7 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  @supports (animation-timeline: scroll()) {
-    animation: scroll-fade-reveal-t 1ms ease-in-out;
-    animation-timeline: scroll(self y);
-    animation-range: 0 min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%);
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-t: var(--_scroll-fade-size-t);
-  }
+  --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
 }
 
 @utility scroll-fade-b {
@@ -400,16 +354,7 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  @supports (animation-timeline: scroll()) {
-    animation: scroll-fade-reveal-b 1ms ease-in-out;
-    animation-timeline: scroll(self y);
-    animation-range: calc(100% - min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)) 100%;
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-b: var(--_scroll-fade-size-b);
-  }
+  --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
 }
 
 @utility scroll-fade-l {
@@ -430,16 +375,7 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  @supports (animation-timeline: scroll()) {
-    animation: scroll-fade-reveal-s 1ms ease-in-out;
-    animation-timeline: scroll(self x);
-    animation-range: 0 min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%);
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-s: var(--_scroll-fade-size-s);
-  }
+  --scroll-fade-s: calc(var(--_scroll-fade-size-s) * var(--_sf-s, 0));
 }
 
 @utility scroll-fade-r {
@@ -460,16 +396,7 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  @supports (animation-timeline: scroll()) {
-    animation: scroll-fade-reveal-e 1ms ease-in-out;
-    animation-timeline: scroll(self x);
-    animation-range: calc(100% - min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)) 100%;
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-e: var(--_scroll-fade-size-e);
-  }
+  --scroll-fade-e: calc(var(--_scroll-fade-size-e) * var(--_sf-e, 0));
 }
 
 @utility scroll-fade-s {
@@ -498,16 +425,7 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  @supports (animation-timeline: scroll()) {
-    animation: scroll-fade-reveal-s 1ms ease-in-out;
-    animation-timeline: scroll(self inline);
-    animation-range: 0 min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%);
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-s: var(--_scroll-fade-size-s);
-  }
+  --scroll-fade-s: calc(var(--_scroll-fade-size-s) * var(--_sf-s, 0));
 }
 
 @utility scroll-fade-e {
@@ -536,16 +454,7 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  @supports (animation-timeline: scroll()) {
-    animation: scroll-fade-reveal-e 1ms ease-in-out;
-    animation-timeline: scroll(self inline);
-    animation-range: calc(100% - min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)) 100%;
-    animation-fill-mode: both;
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    --scroll-fade-e: var(--_scroll-fade-size-e);
-  }
+  --scroll-fade-e: calc(var(--_scroll-fade-size-e) * var(--_sf-e, 0));
 }
 
 @utility scroll-fade-* {

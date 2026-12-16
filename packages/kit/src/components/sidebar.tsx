@@ -6,6 +6,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
+import { useScrollFade } from "../lib/scroll"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -466,9 +467,11 @@ function SidebarSeparator({
   )
 }
 
-function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
+function SidebarContent({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const fadeRef = useScrollFade<HTMLDivElement>("y")
   return (
     <div
+      ref={useComposedRefs(ref, fadeRef)}
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
@@ -714,6 +717,30 @@ function SidebarMenuAction(
 /* A count is the badge's only fact, so it is never cut: the badge is as wide as its text. It
    writes its width to the menu item (--sidebar-menu-badge-width), and the menu button reserves
    that much end padding, so the title gives up the space and truncates first. */
+const badgeWidthCallbacks = new Map<HTMLElement, (entry?: ResizeObserverEntry) => void>()
+let sharedBadgeRO: ResizeObserver | null = null
+let sharedBadgeROImpl: typeof ResizeObserver | null = null
+
+function getSharedBadgeRO(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null
+  if (sharedBadgeROImpl !== ResizeObserver) {
+    sharedBadgeRO?.disconnect()
+    sharedBadgeROImpl = ResizeObserver
+    sharedBadgeRO = new ResizeObserver((entries) => {
+      if (!entries) {
+        for (const fn of badgeWidthCallbacks.values()) fn()
+        return
+      }
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]
+        const el = entry?.target
+        if (el instanceof HTMLElement) badgeWidthCallbacks.get(el)?.(entry)
+      }
+    })
+  }
+  return sharedBadgeRO
+}
+
 function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
   const { className, children, ref, ...props } = allProps
   const own = React.useRef<HTMLDivElement | null>(null)
@@ -725,13 +752,30 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
       item.closest<HTMLElement>('[data-slot="sidebar-menu-item"]'),
       "data-has-badge",
     )
-    const write = () => item.style.setProperty("--sidebar-menu-badge-width", `${badge.getBoundingClientRect().width}px`)
-    write()
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(write)
-    observer?.observe(badge)
+    const write = (entry?: ResizeObserverEntry) => {
+      const w = entry?.borderBoxSize?.[0]?.inlineSize ?? badge.getBoundingClientRect().width
+      item.style.setProperty("--sidebar-menu-badge-width", `${w}px`)
+    }
+    const hasNativeRO =
+      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]")
+    if (!hasNativeRO) {
+      write()
+      const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => write(entries?.[0]))
+      observer?.observe(badge)
+      return () => {
+        releaseFlag()
+        observer?.disconnect()
+        item.style.removeProperty("--sidebar-menu-badge-width")
+      }
+    }
+    const ro = getSharedBadgeRO()
+    if (!ro) return () => releaseFlag()
+    badgeWidthCallbacks.set(badge, write)
+    ro.observe(badge, { box: "border-box" })
     return () => {
       releaseFlag()
-      observer?.disconnect()
+      ro.unobserve(badge)
+      badgeWidthCallbacks.delete(badge)
       item.style.removeProperty("--sidebar-menu-badge-width")
     }
   }, [])
@@ -913,18 +957,18 @@ function SidebarResizeHandle({
     onValueChange?.(px)
     return px
   }
-  const current = () => width ?? min
-
-  // The width it starts at: what the arrow keys step from, and what a double click returns to.
-  React.useLayoutEffect(() => {
-    if (isMobile || state === "collapsed" || initial.current !== null) return
+  const current = () => width ?? initial.current ?? min
+  const ensureInitial = () => {
+    if (initial.current !== null) return initial.current
     const measured = parts().container?.getBoundingClientRect().width
     if (measured) {
-      initial.current = Math.round(measured)
-      setWidth(Math.round(measured))
+      const rounded = Math.round(measured)
+      initial.current = rounded
+      setWidth((prev) => prev ?? rounded)
+      return rounded
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, state])
+    return null
+  }
 
   if (isMobile) return null
 
@@ -944,6 +988,10 @@ function SidebarResizeHandle({
         "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1 group-data-[state=collapsed]:hidden",
         className
       )}
+      onFocus={(event) => {
+        props.onFocus?.(event)
+        if (state !== "collapsed") ensureInitial()
+      }}
       onPointerDown={(event) => {
         onPointerDown?.(event)
         if (event.defaultPrevented || event.button !== 0) return
@@ -954,6 +1002,7 @@ function SidebarResizeHandle({
         handle.setPointerCapture(event.pointerId)
         wrapper.setAttribute("data-resizing", "")
         const edge = container.getBoundingClientRect()
+        if (initial.current === null && edge.width) initial.current = Math.round(edge.width)
         let last = edge.width
         const move = (e: PointerEvent) => {
           last = apply(bound(side === "left" ? e.clientX - edge.left : edge.right - e.clientX))
@@ -972,12 +1021,13 @@ function SidebarResizeHandle({
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return
+        const base = width ?? ensureInitial() ?? min
         const grow = parts().side === "left" ? 1 : -1
         const next =
           event.key === "ArrowRight"
-            ? current() + step * grow
+            ? base + step * grow
             : event.key === "ArrowLeft"
-              ? current() - step * grow
+              ? base - step * grow
               : event.key === "Home"
                 ? min
                 : event.key === "End"

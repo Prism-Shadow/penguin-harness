@@ -25,12 +25,19 @@ import {
  * state only when nothing matches, so the root keeps an always-present, visually hidden region
  * and fills it with CommandEmpty's children while the list is empty.
  */
+type CommandEmptyStore = {
+  get: () => string | undefined
+  set: (text: string | undefined) => void
+  subscribe: (fn: () => void) => () => void
+}
+
 const CommandEmptyTextContext = React.createContext<
   ((text: string | undefined) => void) | null
 >(null)
 
-function CommandStatus({ text }: { text: string | undefined }) {
+function CommandStatus({ store }: { store: CommandEmptyStore }) {
   const empty = useCommandState((state) => state.filtered.count === 0)
+  const text = React.useSyncExternalStore(store.subscribe, store.get, store.get)
   return (
     <div role="status" aria-live="polite" data-slot="command-status" className="sr-only">
       {empty ? text : null}
@@ -43,7 +50,24 @@ function Command({
   children,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
-  const [emptyText, setEmptyText] = React.useState<string | undefined>(undefined)
+  const storeRef = React.useRef<CommandEmptyStore | null>(null)
+  if (!storeRef.current) {
+    let text: string | undefined
+    const listeners = new Set<() => void>()
+    storeRef.current = {
+      get: () => text,
+      set: (next) => {
+        if (next === text) return
+        text = next
+        for (const fn of listeners) fn()
+      },
+      subscribe: (fn) => {
+        listeners.add(fn)
+        return () => listeners.delete(fn)
+      },
+    }
+  }
+  const store = storeRef.current
   return (
     <CommandPrimitive
       data-slot="command"
@@ -53,10 +77,10 @@ function Command({
       )}
       {...props}
     >
-      <CommandEmptyTextContext.Provider value={setEmptyText}>
+      <CommandEmptyTextContext.Provider value={store.set}>
         {children}
       </CommandEmptyTextContext.Provider>
-      <CommandStatus text={emptyText} />
+      <CommandStatus store={store} />
     </CommandPrimitive>
   )
 }

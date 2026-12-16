@@ -327,6 +327,34 @@ function cutStem(tail: HTMLElement) {
  * inside the stem, keeping the stem's first 4 characters and the extension; an ID: `…` and its
  * tail; an end cut: its first two words or 10 characters, whichever is shorter, and `…`).
  */
+const truncateCallbacks = new Map<HTMLElement, () => void>()
+let sharedTruncateRO: ResizeObserver | null = null
+let sharedTruncateROImpl: typeof ResizeObserver | null = null
+let sharedTruncateFontsAttached = false
+
+function onTruncateFonts() {
+  for (const fn of truncateCallbacks.values()) fn()
+}
+
+function getSharedTruncateRO(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null
+  if (sharedTruncateROImpl !== ResizeObserver) {
+    sharedTruncateRO?.disconnect()
+    sharedTruncateROImpl = ResizeObserver
+    sharedTruncateRO = new ResizeObserver((entries) => {
+      if (!entries) {
+        for (const fn of truncateCallbacks.values()) fn()
+        return
+      }
+      for (let i = 0; i < entries.length; i++) {
+        const el = entries[i]?.target
+        if (el instanceof HTMLElement) truncateCallbacks.get(el)?.()
+      }
+    })
+  }
+  return sharedTruncateRO
+}
+
 function Truncate({
   children,
   position = "end",
@@ -423,15 +451,31 @@ function Truncate({
         holdRoom(el, headWidth)
       }
     }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(el)
-    // A web font that arrives late changes every width measured above.
-    const fonts = typeof document !== "undefined" ? document.fonts : undefined
-    fonts?.addEventListener?.("loadingdone", update)
+    const hasNativeRO =
+      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]")
+    if (!hasNativeRO) {
+      update()
+      if (typeof ResizeObserver === "undefined") return
+      const observer = new ResizeObserver(update)
+      observer.observe(el)
+      const fonts = typeof document !== "undefined" ? document.fonts : undefined
+      fonts?.addEventListener?.("loadingdone", update)
+      return () => {
+        observer.disconnect()
+        fonts?.removeEventListener?.("loadingdone", update)
+      }
+    }
+    const ro = getSharedTruncateRO()
+    if (!ro) return
+    truncateCallbacks.set(el, update)
+    ro.observe(el)
+    if (!sharedTruncateFontsAttached && typeof document !== "undefined") {
+      sharedTruncateFontsAttached = true
+      document.fonts?.addEventListener?.("loadingdone", onTruncateFonts)
+    }
     return () => {
-      observer.disconnect()
-      fonts?.removeEventListener?.("loadingdone", update)
+      ro.unobserve(el)
+      truncateCallbacks.delete(el)
     }
   }, [children, position, tail, path])
 

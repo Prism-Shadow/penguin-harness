@@ -80,6 +80,11 @@ function ClampedTextContent({
     const el = ref.current
     if (!el) return
     const measure = () => {
+      // Collapsed with no inline height tween: read directly without dirtying inline styles.
+      if (!expanded && !el.style.height) {
+        setOverflowing(el.scrollHeight > el.clientHeight + 1)
+        return
+      }
       // Measure as it would be collapsed, so the toggle stays once the text is open. An
       // `!important` height outranks the Show more / less height tween, which would otherwise
       // be measured in its place and hide the toggle mid-tween.
@@ -91,7 +96,10 @@ function ClampedTextContent({
       delete el.dataset.measuring
       el.style.setProperty("height", height, priority)
     }
-    measure()
+    if (typeof ResizeObserver === "undefined") {
+      measure()
+      return
+    }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()

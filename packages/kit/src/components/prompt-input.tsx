@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ArrowUpIcon, CheckIcon, FileTextIcon, Loader2Icon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react"
+import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { usePresence } from "../lib/presence"
 import { cn } from "../lib/utils"
@@ -336,9 +337,11 @@ function PromptInputTray({ className, ...props }: React.ComponentProps<"div">) {
  * composer instead of wrapping, its cut edge fading. On a narrow tray a caller shows the pickers'
  * marks alone (the names stay their accessible names) and lets a long name truncate first.
  */
-function PromptInputTrayBar({ className, ...props }: React.ComponentProps<"div">) {
+function PromptInputTrayBar({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const fadeRef = useScrollFade<HTMLDivElement>("x")
   return (
     <div
+      ref={useComposedRefs(ref, fadeRef)}
       data-slot="prompt-input-tray-bar"
       className={cn(
         "pk-prompt-input-tray-bar flex min-w-0 items-center overflow-x-auto scrollbar-none scroll-fade-x",

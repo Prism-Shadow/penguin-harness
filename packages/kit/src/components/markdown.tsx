@@ -8,6 +8,7 @@ import remarkMath from "remark-math"
 import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly"
 import { type VariantProps } from "class-variance-authority"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
+import { useNearViewport } from "../lib/scroll"
 import { cn } from "../lib/utils"
 
 import {
@@ -239,9 +240,10 @@ function MarkdownCode({
   language: string
   complete: boolean
 }) {
-  const lines = useHighlightedCode(code, language)
+  const [blockRef, near] = useNearViewport<HTMLDivElement>()
+  const lines = useHighlightedCode(code, language, near)
   return (
-    <CodeBlock data-language={language || undefined}>
+    <CodeBlock ref={blockRef} data-language={language || undefined}>
       <CodeBlockHeader>
         <CodeBlockTitle>{language || "text"}</CodeBlockTitle>
         <CodeBlockActions>

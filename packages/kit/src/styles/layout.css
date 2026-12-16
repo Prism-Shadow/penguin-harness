@@ -177,6 +177,7 @@
 @source inline("after:w-[2px]");
 @source inline("after:w-full");
 @source inline("align-super");
+@source inline("animate-none");
 @source inline("animate-pulse");
 @source inline("animate-spin");
 @source inline("aria-[orientation=horizontal]:after:-translate-y-1/2");
@@ -836,6 +837,7 @@
 @source inline("rtl:translate-x-full");
 @source inline("running");
 @source inline("scale-50");
+@source inline("scroll-fade");
 @source inline("scroll-fade-x");
 @source inline("scroll-fade-y");
 @source inline("scroll-m-20");

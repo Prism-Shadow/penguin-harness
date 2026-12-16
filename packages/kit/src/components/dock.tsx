@@ -5,6 +5,7 @@ import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
+import { useScrollFade } from "../lib/scroll"
 import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
@@ -138,7 +139,8 @@ function revealTab(list: HTMLElement, tab: HTMLElement, smooth: boolean) {
  */
 function DockTabList({ className, ref, ...props }: TabsPrimitive.List.Props) {
   const local = React.useRef<HTMLDivElement | null>(null)
-  const composedRef = useComposedRefs(ref, local)
+  const fadeRef = useScrollFade<HTMLDivElement>("x")
+  const composedRef = useComposedRefs(ref, local, fadeRef)
   React.useEffect(() => {
     const list = local.current
     if (!list || typeof MutationObserver === "undefined") return

@@ -13,25 +13,37 @@ const TABBABLE =
  */
 export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElement | true {
   if (!popup) return true
-  const tabbables = Array.from(popup.querySelectorAll<HTMLElement>(TABBABLE)).filter(
-    (el) => el.getClientRects().length > 0 && !el.closest("[inert]")
-  )
-  const outside = tabbables.filter(
-    (el) =>
-      !el.closest('[data-slot$="-footer"]') && !el.matches('[data-slot$="-close"]')
-  )
+  const all = popup.querySelectorAll<HTMLElement>(TABBABLE)
+  const visible = new WeakMap<HTMLElement, boolean>()
+  const isVisible = (el: HTMLElement) => {
+    let v = visible.get(el)
+    if (v === undefined) {
+      v = !el.hidden && !el.closest("[inert]") && el.getClientRects().length > 0
+      visible.set(el, v)
+    }
+    return v
+  }
+  const outside: HTMLElement[] = []
+  let firstCloseDirect: HTMLElement | null = null
+  let firstCloseAny: HTMLElement | null = null
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i]!
+    if (el.closest('[data-slot$="-footer"]')) continue
+    if (el.matches('[data-slot$="-close"]')) {
+      if (!firstCloseDirect && el.parentElement === popup && isVisible(el)) firstCloseDirect = el
+      else if (!firstCloseAny && isVisible(el)) firstCloseAny = el
+      continue
+    }
+    if (!isVisible(el)) continue
+    outside.push(el)
+    if (!el.closest("nav") && !el.querySelector(TABBABLE)) return el
+  }
   const control = outside.find(
     (el) => !el.closest("nav") && !outside.some((other) => other !== el && el.contains(other))
   )
   if (control) return control
-  const body = outside[0]
-  if (body) return body
-  // The popup's own close button (the corner X) before a close button in the footer.
-  return (
-    tabbables.find((el) => el.parentElement === popup && el.matches('[data-slot$="-close"]')) ??
-    tabbables.find((el) => el.matches('[data-slot$="-close"]')) ??
-    true
-  )
+  if (outside[0]) return outside[0]
+  return firstCloseDirect ?? firstCloseAny ?? true
 }
 
 /**

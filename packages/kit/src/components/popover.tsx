@@ -2,38 +2,52 @@
 
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
-/** What names a popover's popup: its PopoverTitle when it has one, else its trigger. */
-interface PopoverNamingContext {
-  triggerId: string | undefined
-  titled: boolean
+interface PopoverNamingStore {
+  getFallbackId: () => string | undefined
   setTriggerId: (id: string | undefined) => void
   setTitled: (titled: boolean) => void
+  subscribe: (fn: () => void) => () => void
 }
-const PopoverNaming = React.createContext<PopoverNamingContext | null>(null)
+const PopoverNaming = React.createContext<PopoverNamingStore | null>(null)
 
-/**
- * The space a popup keeps from the viewport's edges (Base UI's `collisionPadding`): 16px, the page
- * gutter, for every kit popup (Popover, DropdownMenu, Select, Combobox), so none comes within a
- * gutter of the screen edge. Pass `collisionPadding` to a content part to change it.
- */
 const POPUP_COLLISION_PADDING = 16
 
-/** Below `sm` (40rem): a phone, where a footer's popups take the footer's container's edges. */
 const NARROW_QUERY = "(max-width: 39.99rem)"
+let narrowMatchMedia: typeof window.matchMedia | null = null
+let narrowMql: MediaQueryList | null = null
+const narrowListeners = new Set<() => void>()
+function onNarrowChange() {
+  for (const fn of narrowListeners) fn()
+}
+function getNarrowMql(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null
+  if (narrowMatchMedia !== window.matchMedia) {
+    narrowMql?.removeEventListener("change", onNarrowChange)
+    narrowMatchMedia = window.matchMedia
+    narrowMql = window.matchMedia(NARROW_QUERY)
+    if (narrowListeners.size > 0) narrowMql.addEventListener("change", onNarrowChange)
+  }
+  return narrowMql
+}
 
 function subscribeNarrow(onChange: () => void) {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {}
-  const query = window.matchMedia(NARROW_QUERY)
-  query.addEventListener("change", onChange)
-  return () => query.removeEventListener("change", onChange)
+  const mql = getNarrowMql()
+  if (!mql) return () => {}
+  if (narrowListeners.size === 0) mql.addEventListener("change", onNarrowChange)
+  narrowListeners.add(onChange)
+  return () => {
+    narrowListeners.delete(onChange)
+    if (narrowListeners.size === 0) narrowMql?.removeEventListener("change", onNarrowChange)
+  }
 }
 
 function isNarrow() {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(NARROW_QUERY).matches
+  return getNarrowMql()?.matches ?? false
 }
 
 const PopupAnchorContext = React.createContext<React.RefObject<HTMLElement | null> | null>(null)
@@ -91,15 +105,38 @@ function usePopupPlacement(
   }
 }
 
+const NOOP_SUBSCRIBE = () => () => {}
+const EMPTY_ID = () => undefined
+
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  const [triggerId, setTriggerId] = React.useState<string>()
-  const [titled, setTitled] = React.useState(false)
-  const naming = React.useMemo(
-    () => ({ triggerId, titled, setTriggerId, setTitled }),
-    [triggerId, titled]
-  )
+  const storeRef = React.useRef<PopoverNamingStore | null>(null)
+  if (!storeRef.current) {
+    let triggerId: string | undefined
+    let titled = false
+    const listeners = new Set<() => void>()
+    const notify = () => {
+      for (const fn of listeners) fn()
+    }
+    storeRef.current = {
+      getFallbackId: () => (titled ? undefined : triggerId),
+      setTriggerId: (id) => {
+        if (id === triggerId) return
+        triggerId = id
+        notify()
+      },
+      setTitled: (next) => {
+        if (next === titled) return
+        titled = next
+        notify()
+      },
+      subscribe: (fn) => {
+        listeners.add(fn)
+        return () => listeners.delete(fn)
+      },
+    }
+  }
   return (
-    <PopoverNaming.Provider value={naming}>
+    <PopoverNaming.Provider value={storeRef.current}>
       <PopoverPrimitive.Root data-slot="popover" {...props} />
     </PopoverNaming.Provider>
   )
@@ -136,17 +173,16 @@ function PopoverContent({
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(ref, popupRef)
   const naming = React.useContext(PopoverNaming)
-  // A popup is a dialog and needs a name. A PopoverTitle names it (Base UI wires that); without
-  // one, and without an aria-label, it takes its trigger's name, so a screen reader never
-  // announces a bare "dialog".
-  const fallbackName =
-    props["aria-label"] === undefined &&
-    props["aria-labelledby"] === undefined &&
-    naming !== null &&
-    !naming.titled &&
-    naming.triggerId !== undefined
-      ? { "aria-labelledby": naming.triggerId }
-      : null
+  const hasExplicitName =
+    props["aria-label"] !== undefined ||
+    props["aria-labelledby"] !== undefined ||
+    hasChildElement(children, (el) => el.type === PopoverTitle, true)
+  const fallbackId = React.useSyncExternalStore(
+    naming && !hasExplicitName ? naming.subscribe : NOOP_SUBSCRIBE,
+    naming && !hasExplicitName ? naming.getFallbackId : EMPTY_ID,
+    EMPTY_ID
+  )
+  const fallbackName = fallbackId !== undefined ? { "aria-labelledby": fallbackId } : null
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   return (
     <PopoverPrimitive.Portal>

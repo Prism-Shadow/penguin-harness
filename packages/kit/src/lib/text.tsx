@@ -75,6 +75,41 @@ export function truncateText(
  * It only ever removes a title it set itself. With `lines`, a line clamp that cuts the text
  * counts as overflow too.
  */
+type OverflowEntry = { deep: boolean; lines: boolean; owned: string | null }
+const overflowTargets = new WeakMap<HTMLElement, OverflowEntry>()
+let overflowListening = false
+
+function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
+  const cut = (node: HTMLElement) =>
+    node.scrollWidth > node.clientWidth + 1 ||
+    (entry.lines && node.scrollHeight > node.clientHeight + 1)
+  const over = cut(el) ? el : entry.deep ? Array.from(el.querySelectorAll("span")).find(cut) : undefined
+  const text = over?.textContent?.trim()
+  if (text) {
+    if (el.title !== text) el.title = text
+    entry.owned = text
+  } else if (entry.owned != null) {
+    if (el.getAttribute("title") === entry.owned) el.removeAttribute("title")
+    entry.owned = null
+  }
+}
+
+function onOverflowCheck(event: Event) {
+  let node = event.target instanceof HTMLElement ? event.target : null
+  while (node) {
+    const entry = overflowTargets.get(node)
+    if (entry) checkOverflow(node, entry)
+    node = node.parentElement
+  }
+}
+
+function ensureOverflowListeners() {
+  if (overflowListening || typeof document === "undefined") return
+  overflowListening = true
+  document.addEventListener("pointerover", onOverflowCheck, { capture: true, passive: true })
+  document.addEventListener("focusin", onOverflowCheck, { capture: true, passive: true })
+}
+
 export function useOverflowTitle<T extends HTMLElement>({
   deep = false,
   enabled = true,
@@ -86,31 +121,12 @@ export function useOverflowTitle<T extends HTMLElement>({
   React.useEffect(() => {
     const el = ref.current
     if (!el || !active) return
-    // The title this hook set, if any; it removes only that, never a caller's.
-    let owned: string | null = null
-    const cut = (node: HTMLElement) =>
-      node.scrollWidth > node.clientWidth + 1 ||
-      (lines && node.scrollHeight > node.clientHeight + 1)
-    const update = () => {
-      const over = cut(el) ? el : deep ? Array.from(el.querySelectorAll("span")).find(cut) : undefined
-      const text = over?.textContent?.trim()
-      if (text) {
-        if (el.title !== text) el.title = text
-        owned = text
-      } else if (owned != null) {
-        if (el.getAttribute("title") === owned) el.removeAttribute("title")
-        owned = null
-      }
-    }
-    update()
-    const resize = new ResizeObserver(update)
-    resize.observe(el)
-    const text = new MutationObserver(update)
-    text.observe(el, { childList: true, subtree: true, characterData: true })
+    ensureOverflowListeners()
+    const entry: OverflowEntry = { deep, lines, owned: null }
+    overflowTargets.set(el, entry)
     return () => {
-      resize.disconnect()
-      text.disconnect()
-      if (owned != null && el.getAttribute("title") === owned) el.removeAttribute("title")
+      overflowTargets.delete(el)
+      if (entry.owned != null && el.getAttribute("title") === entry.owned) el.removeAttribute("title")
     }
   }, [deep, lines, active])
   return ref

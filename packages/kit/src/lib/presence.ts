@@ -20,7 +20,39 @@ type Opts = {
   fade?: boolean
 }
 
+const tokenCache = new Map<string, string>()
+let tokenWatching = false
+
+function watchTokens() {
+  if (tokenWatching || typeof document === "undefined" || typeof MutationObserver === "undefined") return
+  tokenWatching = true
+  const clear = () => tokenCache.clear()
+  new MutationObserver(clear).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class", "style"],
+  })
+  new MutationObserver((records) => {
+    for (const r of records) {
+      for (const n of [...r.addedNodes, ...r.removedNodes]) {
+        if (n instanceof HTMLStyleElement || (n instanceof HTMLLinkElement && n.rel === "stylesheet")) {
+          clear()
+          return
+        }
+      }
+    }
+  }).observe(document.head, { childList: true })
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", clear)
+}
+
 function readToken(el: Element, name: string) {
+  if (typeof document !== "undefined") {
+    watchTokens()
+    const cached = tokenCache.get(name)
+    if (cached !== undefined) return cached
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+    if (tokenWatching) tokenCache.set(name, value)
+    return value
+  }
   return getComputedStyle(el).getPropertyValue(name).trim()
 }
 
@@ -78,16 +110,36 @@ function useSwapAnimation(
   const lastKey = React.useRef(key)
   const lastHeight = React.useRef<number | null>(null)
   const running = React.useRef<Animation[]>([])
+  React.useEffect(() => {
+    if (!height || typeof ResizeObserver === "undefined") return
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver((entries) => {
+      if (running.current.length > 0) return
+      const entry = entries?.[0]
+      const h = entry
+        ? (entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect?.height ?? el.getBoundingClientRect().height)
+        : el.getBoundingClientRect().height
+      if (h > 0) lastHeight.current = h
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [height, ref])
   React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const changed = !Object.is(lastKey.current, key)
     lastKey.current = key
+    if (!changed) {
+      if (height && typeof ResizeObserver === "undefined") {
+        lastHeight.current = el.getBoundingClientRect().height
+      }
+      return
+    }
     const before = lastHeight.current
-    // Measured only for a height swap: a plain fade forces no layout on every render.
     const after = height ? el.getBoundingClientRect().height : 0
     lastHeight.current = after
-    if (!changed || typeof el.animate !== "function") return
+    if (typeof el.animate !== "function") return
     for (const a of running.current) a.cancel()
     running.current = []
     const fading = fade ? fadeIn(el) : undefined
@@ -97,12 +149,16 @@ function useSwapAnimation(
       if (timing.duration) {
         const restore = holdClip(el)
         const grow = el.animate({ height: [`${before}px`, `${after}px`] }, timing)
-        grow.addEventListener("finish", restore)
-        grow.addEventListener("cancel", restore)
+        const finish = () => {
+          running.current = running.current.filter((a) => a !== grow)
+          restore()
+        }
+        grow.addEventListener("finish", finish)
+        grow.addEventListener("cancel", finish)
         running.current.push(grow)
       }
     }
-  })
+  }, [key, height, fade, ref])
 }
 
 // Fades the element out on effects.fast and holds it there until it is removed.
@@ -217,8 +273,10 @@ const panelFadeThrough: string =
 // For a dialog's `open`: a dialog that mounts already open (`{x && <Dialog open />}`) opens a
 // moment after it mounts, before the first paint, so Base UI plays its enter as for any open.
 function useOpenAfterMount(open: boolean | undefined) {
-  const [ready, setReady] = React.useState(false)
-  React.useLayoutEffect(() => setReady(true), [])
+  const [ready, setReady] = React.useState(() => !open)
+  React.useLayoutEffect(() => {
+    if (!ready) setReady(true)
+  }, [ready])
   return ready || !open ? open : false
 }
 

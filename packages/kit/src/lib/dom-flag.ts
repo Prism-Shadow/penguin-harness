@@ -118,29 +118,63 @@ function syncModalStack() {
 // Registers a modal popup and its backdrop in DOM stacking order so nested dialogs/sheets step
 // back and hide duplicate scrims via `data-nested-behind` / `data-nested-overlay`.
 export function useModalStack(
-  popup: El,
   overlayRef: React.RefObject<El>,
   enabled = true,
-) {
-  React.useLayoutEffect(() => {
-    if (!enabled || !popup) return
-    const entry: ModalEntry = { popup, overlay: overlayRef.current }
-    modalEntries.add(entry)
-    syncModalStack()
-    const observer =
-      typeof MutationObserver === "undefined"
-        ? null
-        : new MutationObserver(() => {
-            entry.overlay = overlayRef.current
-            syncModalStack()
-          })
-    observer?.observe(popup, { attributes: true, attributeFilter: ["data-open"] })
-    return () => {
-      observer?.disconnect()
-      modalEntries.delete(entry)
-      popup.removeAttribute("data-nested-behind")
-      entry.overlay?.removeAttribute("data-nested-overlay")
+): (node: HTMLElement | null) => void {
+  const cleanupRef = React.useRef<(() => void) | null>(null)
+  const nodeRef = React.useRef<HTMLElement | null>(null)
+  const enabledRef = React.useRef(enabled)
+  enabledRef.current = enabled
+
+  const attach = React.useCallback(
+    (popup: HTMLElement | null) => {
+      cleanupRef.current?.()
+      cleanupRef.current = null
+      nodeRef.current = popup
+      if (!enabledRef.current || !popup) return
+      const entry: ModalEntry = { popup, overlay: overlayRef.current }
+      modalEntries.add(entry)
       syncModalStack()
+      const observer =
+        typeof MutationObserver === "undefined"
+          ? null
+          : new MutationObserver(() => {
+              entry.overlay = overlayRef.current
+              syncModalStack()
+            })
+      observer?.observe(popup, { attributes: true, attributeFilter: ["data-open"] })
+      cleanupRef.current = () => {
+        observer?.disconnect()
+        modalEntries.delete(entry)
+        popup.removeAttribute("data-nested-behind")
+        entry.overlay?.removeAttribute("data-nested-overlay")
+        syncModalStack()
+      }
+    },
+    [overlayRef],
+  )
+
+  React.useLayoutEffect(() => {
+    const popup = nodeRef.current
+    if (!popup) return
+    if (enabled && !cleanupRef.current) attach(popup)
+    else if (!enabled && cleanupRef.current) {
+      cleanupRef.current()
+      cleanupRef.current = null
     }
-  }, [popup, overlayRef, enabled])
+  }, [enabled, attach])
+
+  React.useEffect(() => () => {
+    cleanupRef.current?.()
+    cleanupRef.current = null
+    nodeRef.current = null
+  }, [])
+
+  return React.useCallback(
+    (popup: HTMLElement | null) => {
+      if (popup === nodeRef.current) return
+      attach(popup)
+    },
+    [attach],
+  )
 }

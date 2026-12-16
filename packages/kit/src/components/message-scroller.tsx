@@ -9,6 +9,7 @@ import {
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
 import { hasChildElement, incrementFlag } from "../lib/dom-flag"
+import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -54,14 +55,22 @@ function useStuckHeads<T extends HTMLElement>() {
     const update = () => {
       frame = 0
       const open = new Set(viewport.querySelectorAll<HTMLElement>(STICKY_OPEN))
-      for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
-        if (!open.has(head)) head.removeAttribute("data-stuck")
+      if (open.size === 0) {
+        if (viewport.hasAttribute("data-has-stuck")) {
+          for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
+            head.removeAttribute("data-stuck")
+          }
+          for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
+            head.removeAttribute("data-child-stuck")
+          }
+          viewport.removeAttribute("data-has-stuck")
+        }
+        return
       }
-      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
-        head.removeAttribute("data-child-stuck")
-      }
+      // Phase 1: batched layout/style reads before any DOM mutations.
       const edge = viewport.getBoundingClientRect().top
-      const stuckHeads: HTMLElement[] = []
+      const scrollTop = viewport.scrollTop
+      const states: Array<{ head: HTMLElement; stuck: boolean }> = []
       for (const head of open) {
         // A head is stuck from the moment it reaches its sticky line until it has fully left it:
         // pinned at its `top` offset, and also while the end of its own row pushes it up past
@@ -71,13 +80,26 @@ function useStuckHeads<T extends HTMLElement>() {
         const offset = style.position === "sticky" ? parseFloat(style.top) : NaN
         const rect = head.getBoundingClientRect()
         const stuck =
-          viewport.scrollTop > 0 &&
+          scrollTop > 0 &&
           rect.top - edge <= offset + 0.5 &&
           rect.bottom - edge > offset + 0.5
-        head.toggleAttribute("data-stuck", stuck)
+        states.push({ head, stuck })
+      }
+      // Phase 2: batched DOM attribute writes.
+      for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
+        if (!open.has(head)) head.removeAttribute("data-stuck")
+      }
+      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
+        head.removeAttribute("data-child-stuck")
+      }
+      const stuckHeads: HTMLElement[] = []
+      for (const { head, stuck } of states) {
+        if (head.hasAttribute("data-stuck") !== stuck) head.toggleAttribute("data-stuck", stuck)
         if (stuck) stuckHeads.push(head)
       }
-      viewport.toggleAttribute("data-has-stuck", stuckHeads.length > 0)
+      if (viewport.hasAttribute("data-has-stuck") !== (stuckHeads.length > 0)) {
+        viewport.toggleAttribute("data-has-stuck", stuckHeads.length > 0)
+      }
       for (const head of stuckHeads) {
         let parentContent = head.parentElement?.closest<HTMLElement>(
           '[data-slot="trace-collapsible-content"]'
@@ -157,7 +179,8 @@ function MessageScrollerViewport({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const endRef = useStayAtEnd<HTMLDivElement>()
-  const composedRef = useComposedRefs(ref, stuckRef, endRef)
+  const fadeRef = useScrollFade<HTMLDivElement>("y")
+  const composedRef = useComposedRefs(ref, stuckRef, endRef, fadeRef)
   return (
     <MessageScrollerPrimitive.Viewport
       ref={composedRef}

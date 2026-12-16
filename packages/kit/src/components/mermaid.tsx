@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { useScrollFocusable } from "../lib/scroll"
+import { useNearViewport, useScrollFocusable } from "../lib/scroll"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -116,14 +117,38 @@ function loadMermaid() {
 let renders = 0
 // Mermaid renders through shared scratch elements, so renders run one at a time.
 let queue: Promise<unknown> = Promise.resolve()
+const MERMAID_CACHE_LIMIT = 128
+const mermaidSvgCache = new Map<string, string>()
+
+function getCachedMermaid(source: string): string | undefined {
+  const hit = mermaidSvgCache.get(source)
+  if (hit !== undefined) {
+    mermaidSvgCache.delete(source)
+    mermaidSvgCache.set(source, hit)
+  }
+  return hit
+}
+
+function setCachedMermaid(source: string, svg: string) {
+  if (mermaidSvgCache.size >= MERMAID_CACHE_LIMIT) {
+    const oldest = mermaidSvgCache.keys().next().value
+    if (oldest !== undefined) mermaidSvgCache.delete(oldest)
+  }
+  mermaidSvgCache.set(source, svg)
+}
 
 function renderMermaid(source: string) {
+  const cached = getCachedMermaid(source)
+  if (cached !== undefined) return Promise.resolve(cached)
   const next = queue.then(async () => {
+    const hit = getCachedMermaid(source)
+    if (hit !== undefined) return hit
     const mermaid = await loadMermaid()
     renders += 1
     const id = `pk-mermaid-${renders}`
     try {
       const { svg } = await mermaid.render(id, source)
+      setCachedMermaid(source, svg)
       return svg
     } finally {
       document.getElementById(id)?.remove()
@@ -149,6 +174,7 @@ type DrawState = { source: string; svg: string } | { source: string; error: stri
 function Mermaid({
   className,
   children,
+  ref,
   ...props
 }: Omit<React.ComponentProps<"figure">, "children"> & {
   /** The diagram's source. */
@@ -156,25 +182,46 @@ function Mermaid({
 }) {
   const t = useKitStrings()
   const source = sourceOf(children).trim()
-  const [drawn, setDrawn] = React.useState<DrawState>()
+  const cachedSvg = getCachedMermaid(source)
+  const [nearRef, near] = useNearViewport<HTMLElement>(cachedSvg !== undefined)
+  const figureRef = useComposedRefs(nearRef, ref)
+  const [drawn, setDrawn] = React.useState<DrawState | undefined>(() =>
+    cachedSvg !== undefined ? { source, svg: cachedSvg } : undefined
+  )
 
   React.useEffect(() => {
+    if (cachedSvg !== undefined) {
+      setDrawn((prev) => (prev?.source === source && "svg" in prev ? prev : { source, svg: cachedSvg }))
+      return
+    }
+    if (!near) return
     let alive = true
-    renderMermaid(source).then(
-      (svg) => alive && setDrawn({ source, svg }),
-      (error: unknown) =>
-        alive &&
-        setDrawn({
-          source,
-          error: error instanceof Error ? error.message : String(error),
-        })
-    )
+    let raf: number | null = null
+    const start = () => {
+      if (!alive) return
+      renderMermaid(source).then(
+        (svg) => alive && setDrawn({ source, svg }),
+        (error: unknown) =>
+          alive &&
+          setDrawn({
+            source,
+            error: error instanceof Error ? error.message : String(error),
+          })
+      )
+    }
+    if (typeof requestAnimationFrame === "function") {
+      raf = requestAnimationFrame(start)
+    } else {
+      start()
+    }
     return () => {
       alive = false
+      if (raf !== null) cancelAnimationFrame(raf)
     }
-  }, [source])
+  }, [source, near, cachedSvg])
 
-  const current = drawn?.source === source ? drawn : undefined
+  const current =
+    cachedSvg !== undefined ? { source, svg: cachedSvg } : drawn?.source === source ? drawn : undefined
   // Held stable: a new object would make React rebuild the SVG and drop a selection inside it.
   const html = React.useMemo(
     () => (current && "svg" in current ? { __html: current.svg } : undefined),
@@ -184,6 +231,7 @@ function Mermaid({
 
   return (
     <figure
+      ref={figureRef}
       data-slot="mermaid"
       data-state={html ? "ready" : error ? "error" : "loading"}
       aria-label={t.diagram}
@@ -204,7 +252,10 @@ function Mermaid({
           <CodeBlockContent wrap>{source}</CodeBlockContent>
         </CodeBlock>
       ) : (
-        <Skeleton data-slot="mermaid-skeleton" className="pk-mermaid-skeleton h-40 w-full" />
+        <Skeleton
+          data-slot="mermaid-skeleton"
+          className={cn("pk-mermaid-skeleton h-40 w-full", !near && "animate-none")}
+        />
       )}
     </figure>
   )
@@ -236,16 +287,35 @@ function MermaidDiagram({ html, label }: { html: { __html: string }; label: stri
     scroller.style.setProperty("--mermaid-floor", `${floor}px`)
     // The padding is slack: a drawing whose floor fits the scroller's box but not its padded
     // content box takes some of the padding (data-tight) instead of scrolling a few pixels.
-    const fit = () => {
-      if (scroller.getClientRects().length === 0) return
-      delete scroller.dataset.tight
-      const style = getComputedStyle(scroller)
-      const inner = scroller.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0)
-      if (floor > inner + 0.5 && floor <= scroller.clientWidth) scroller.dataset.tight = ""
+    let cachedPad: number | null = null
+    const applyFit = (boxWidth: number, contentWidth?: number) => {
+      if (boxWidth <= 0) return
+      let inner = contentWidth
+      if (inner === undefined) {
+        if (cachedPad === null) {
+          const style = getComputedStyle(scroller)
+          cachedPad = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
+        }
+        inner = boxWidth - cachedPad
+      }
+      const tight = floor > inner + 0.5 && floor <= boxWidth
+      if (tight) {
+        if (!("tight" in scroller.dataset)) scroller.dataset.tight = ""
+      } else if ("tight" in scroller.dataset) {
+        delete scroller.dataset.tight
+      }
     }
-    fit()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(fit)
+    if (typeof ResizeObserver === "undefined") {
+      if (scroller.getClientRects().length === 0) return
+      applyFit(scroller.clientWidth)
+      return
+    }
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries?.[0]
+      const borderW = entry?.borderBoxSize?.[0]?.inlineSize ?? scroller.clientWidth
+      const contentW = entry?.contentBoxSize?.[0]?.inlineSize
+      applyFit(borderW, contentW)
+    })
     observer.observe(scroller, { box: "border-box" })
     return () => observer.disconnect()
   }, [html, ref])

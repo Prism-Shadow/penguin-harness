@@ -57,12 +57,11 @@ function AlertDialogContent(
   const { className, size = "default", children, ref, ...props } = allProps
   const popupRef = React.useRef<HTMLDivElement>(null)
   const overlayRef = React.useRef<HTMLDivElement>(null)
-  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null)
-  const composedRef = useComposedRefs(popupRef, ref, setPopup)
   const hasMedia = hasChildElement(children, (el) => el.type === AlertDialogMedia, true)
   const hasFooter = hasChildElement(children, (el) => el.type === AlertDialogFooter, true)
-  useBlockScroll(popup)
-  useModalStack(popup, overlayRef)
+  const blockScrollRef = useBlockScroll()
+  const modalStackRef = useModalStack(overlayRef)
+  const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay ref={overlayRef} />

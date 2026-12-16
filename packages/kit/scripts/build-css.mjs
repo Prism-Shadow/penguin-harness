@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { __unstable__loadDesignSystem, compile, optimize } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
+import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -119,10 +120,11 @@ async function compilePrebuiltCss() {
     throw new Error("Compiled dist/prebuilt.css is missing `@layer utilities`.");
   }
 
-  const { code } = optimize(rawCss, {
+  const { code: minified } = optimize(rawCss, {
     file: "prebuilt.css",
     minify: true,
   });
+  const { code } = optimizeBlinkSelectors(minified);
 
   if (/(?:^|[{;}\s])@(?:tailwind|apply|source|theme|reference)\b/.test(code)) {
     throw new Error("Compiled dist/prebuilt.css contains unresolved Tailwind directives.");
