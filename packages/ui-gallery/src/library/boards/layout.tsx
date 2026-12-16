@@ -3,9 +3,10 @@
  * back and the actions), the card padded and flush, the ruled section, the collapsible section
  * open and folded, the entity header, the navigation list at both densities, an app window's
  * title bar with all three controls, with close alone and with the app's pages to switch between,
- * the sidebar's app list in each of its rows' states, the dock's start page as tiles at a
- * dock's width and as rows across a bottom band, and the update button beside the account in each
- * of its states — all from the package.
+ * the sidebar's app list in each of its rows' states (one sounding, one muted), a dock's tab
+ * strip with an app's speaker, the dock's start page as tiles at a dock's width and as rows across
+ * a bottom band, and the update button beside the account in each of its states — all from the
+ * package.
  */
 import { useState } from "react";
 import {
@@ -24,6 +25,7 @@ import {
   CopyButton,
   Count,
   DockPicker,
+  DockTabs,
   EntityHeader,
   GlyphIcon,
   GroupHeader,
@@ -96,6 +98,27 @@ export function LayoutBoard() {
   const [windowPage, setWindowPage] = useState("0");
   const [appsOpen, setAppsOpen] = useState(true);
   const [frontApp, setFrontApp] = useState<string | null>("notes");
+  /** The apps muted on the board: "board" starts muted while silent, "notes" sounds until muted. */
+  const [mutedApps, setMutedApps] = useState<ReadonlySet<string>>(() => new Set(["board"]));
+  const [dockTab, setDockTab] = useState("notes");
+  /** A speaker while the app sounds, the crossed one while it is muted; none while it is silent. */
+  const audioOf = (key: string, sounding: boolean) => {
+    const muted = mutedApps.has(key);
+    if (!muted && !sounding) return {};
+    return {
+      audio: {
+        state: muted ? ("muted" as const) : ("playing" as const),
+        label: muted ? t.appsUnmute : t.appsMute,
+        onToggle: () =>
+          setMutedApps((now) => {
+            const next = new Set(now);
+            if (muted) next.delete(key);
+            else next.add(key);
+            return next;
+          }),
+      },
+    };
+  };
   return (
     <div className="gf-board">
       <BoardGroup title={t.page} aside={t.pageHint}>
@@ -307,6 +330,7 @@ export function LayoutBoard() {
                       art: appArtOf("use-bento-slides/slides"),
                       build: "ready",
                       running: true,
+                      sounding: true,
                     },
                     {
                       key: "build",
@@ -341,6 +365,7 @@ export function LayoutBoard() {
                       active={frontApp === app.key}
                       running={app.running}
                       build={app.build}
+                      {...audioOf(app.key, "sounding" in app && app.sounding)}
                       menuActions={[
                         {
                           id: "fullscreen",
@@ -365,6 +390,22 @@ export function LayoutBoard() {
               </ul>
             )}
           </div>
+        </div>
+        <span className="lib-caption">{t.appsDockTabs}</span>
+        <div className="lib-box p-2" style={{ width: "22rem", maxWidth: "100%" }}>
+          <DockTabs
+            aria-label={t.appsDockTabs}
+            tabs={(["notes", "board"] as const).map((key) => ({
+              key,
+              label: t.appsRows[key],
+              glyph: <GlyphIcon d={ICONS.appWindow} size={ICON_SIZE.inlineGlyph} />,
+              closeLabel: t.appsClose,
+              ...audioOf(key, key === "notes"),
+            }))}
+            active={dockTab}
+            onSelect={setDockTab}
+            onClose={() => {}}
+          />
         </div>
       </BoardGroup>
       <BoardGroup title={t.launch} aside={t.launchHint}>

@@ -5,7 +5,12 @@
 import type { ProjectRole, Projects } from "../project.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import {
+  Directory,
+  type ScopeFs,
+  type ScopeInode,
+  type ScopeNodes,
+} from "@prismshadow/penguin-library-scope";
 
 export interface ProjectRow {
   projectId: string;
@@ -16,6 +21,14 @@ export interface ProjectRow {
 export interface AccessibleProjectRow extends ProjectRow {
   role: ProjectRole;
 }
+
+interface ProjectsFs extends ScopeFs {
+  readonly id: number;
+  create(projectId: string): ScopeInode;
+}
+
+const PROJECTS = "projects";
+const projectsDirectory = new Directory();
 
 function mapRow(r: Record<string, unknown>): ProjectRow {
   return {
@@ -30,20 +43,28 @@ export class ProjectsRepo implements Projects {
   @Use() private readonly db!: Db;
   @Use() private readonly scopeNodes!: ScopeNodes;
 
+  #fs(): ProjectsFs {
+    return this.scopeNodes.register(PROJECTS, projectsDirectory);
+  }
+
   /**
    * COMPAT(0.3.0): Backfill pre-Scope 0.2.x `projects` rows that have neither a live Scope
-   * binding nor an existing tombstone. Tombstoned slugs are skipped so Scope `unlink` is never
-   * resurrected across restarts or reloads.
+   * binding nor a tombstone under /projects. A deletion under another parent must not block
+   * backfill of a project with the same name.
    * Removal owner: L1 and Scope.
    */
   setup(): void {
+    const directory = this.#fs();
+    const projectsId = directory.id;
+    // A detached /projects ends legacy backfill, even if the directory was later recreated.
+    if (this.scopeNodes.tombstonedIds(this.scopeNodes.root().id, PROJECTS).length) return;
     for (const row of this.listAll()) {
       if (
-        this.scopeNodes.walk([{ kind: "project", id: row.projectId }]) === null &&
-        this.scopeNodes.tombstonedIds("project", row.projectId).length === 0
+        directory.walk([row.projectId]) === null &&
+        this.scopeNodes.tombstonedIds(projectsId, row.projectId).length === 0
       ) {
         if (this.isReserved(row.projectId)) continue;
-        this.scopeNodes.ensure([{ kind: "project", id: row.projectId }]);
+        directory.create(row.projectId);
       }
     }
   }
@@ -52,7 +73,7 @@ export class ProjectsRepo implements Projects {
     withSavepoint(this.db, () => {
       if (this.isReserved(row.projectId)) throw new Error("Project creation in progress");
       this.insertRow(row);
-      this.scopeNodes.ensure([{ kind: "project", id: row.projectId }]);
+      this.#fs().create(row.projectId);
     });
   }
 
@@ -91,7 +112,7 @@ export class ProjectsRepo implements Projects {
       publish: () => {
         withSavepoint(this.db, () => {
           if (!clear() || !this.findById(projectId)) throw new Error("Project reservation lost");
-          this.scopeNodes.ensure([{ kind: "project", id: projectId }]);
+          this.#fs().create(projectId);
         });
       },
       release: () => {
@@ -147,7 +168,7 @@ export class ProjectsRepo implements Projects {
       this.db.prepare("DELETE FROM projects WHERE project_id = ?").run(projectId);
       // One-way retirement: Project deletion soft-unlinks its Scope binding;
       // Scope unlink never deletes physical project directories or projects rows.
-      this.scopeNodes.unlink(this.scopeNodes.root().id, "project", projectId);
+      this.scopeNodes.unlink(this.#fs().id, projectId);
     });
   }
 }

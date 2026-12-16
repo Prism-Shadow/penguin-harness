@@ -20,6 +20,8 @@
  *   comes back to the window there.
  * - The frame's root carries the interface language and the current Project, and follows a
  *   language switch; so does a contributed iframe page that is no system app, at its own path.
+ * - Its page's sound shows as a speaker on its sidebar row, and a click there tells its page the
+ *   app's mute, then the unmute.
  */
 import { act, createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -27,6 +29,7 @@ import type { ContributionsResponse } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
 import { SystemAppPage } from "@prismshadow/penguin-library-workbench/web/app-center/system-app-page";
+import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { useLocale } from "../src/state/locale";
@@ -333,4 +336,24 @@ it("writes the interface language and the Project on the frame's root, and follo
   await click(button("Switch language"));
   await waitFor(() => plain.getAttribute("lang") === "zh-CN");
   await waitFor(() => root.getAttribute("lang") === "zh-CN");
+});
+
+it("wears its page's sound on its sidebar row, and tells its page the app's mute and unmute", async () => {
+  await open();
+  const app = await openWindow();
+  const told = vi.spyOn(app.contentWindow!, "postMessage");
+  const speaker = () =>
+    document
+      .querySelector(`[data-app-row="${KEY}"]`)
+      ?.closest("li")
+      ?.querySelector<HTMLButtonElement>("button[data-audio]") ?? null;
+  expect(speaker()).toBeNull();
+  await post(app, { type: AUDIO_REPORT_MESSAGE, audible: true });
+  expect(speaker()!.dataset.audio).toBe("playing");
+  await click(speaker()!);
+  expect(speaker()!.dataset.audio).toBe("muted");
+  expect(told).toHaveBeenLastCalledWith({ type: AUDIO_MUTE_MESSAGE, muted: true }, ORIGIN);
+  await click(speaker()!);
+  expect(speaker()!.dataset.audio).toBe("playing");
+  expect(told).toHaveBeenLastCalledWith({ type: AUDIO_MUTE_MESSAGE, muted: false }, ORIGIN);
 });

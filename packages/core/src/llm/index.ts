@@ -37,6 +37,7 @@ export type {
   ProjectModelRequest,
   ProjectModelRequestEnd,
   ProjectModelRequestOptions,
+  ProjectModelUsage,
 } from "./project-model-request.js";
 export type { ListEndpointModelsOptions } from "./list-models.js";
 export { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
@@ -54,3 +55,24 @@ export {
   effectiveMaxOutputTokens,
   effectiveMaxContextLength,
 } from "./context-limits.js";
+export {
+  OPT_IN_THINKING_CLIENTS,
+  modelDefaultThinkingLevel,
+  modelThinkingInfo,
+  registryThinkingRow,
+  thinkingClientFor,
+  thinkingLevelOnModel,
+  thinkingOptedIn,
+  withholdsThinking,
+} from "./thinking-registry.js";
+export type {
+  MmspThinkingInfo,
+  ModelThinkingInfo,
+  RegistryThinkingRow,
+} from "./thinking-registry.js";
+export {
+  entryDefaultThinkingLevel,
+  entryThinkingLevel,
+  SEED_THINKING_LEVEL,
+  seedThinkingLevel,
+} from "./entry-thinking-level.js";
