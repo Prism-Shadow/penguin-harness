@@ -41,6 +41,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  fadeIn,
 } from "@prismshadow/penguin-kit"
 
 import { sessionChanges, sessions, uploadStory } from "../blocks/demo-data"
@@ -159,6 +160,12 @@ export function MessageScrollerPreviousContext() {
   const chat = useScriptedChat(script, 2)
   const [demoKey, setDemoKey] = React.useState(0)
   const [peek, setPeek] = React.useState(DEFAULT_PEEK)
+  // A reset remounts the conversation: its new transcript fades in where the old one was
+  // (DESIGN.md §Motion). The ref follows the remount to the new box.
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (demoKey > 0 && contentRef.current) fadeIn(contentRef.current)
+  }, [demoKey])
   const busy = chat.status !== "ready"
 
   return (
@@ -190,7 +197,7 @@ export function MessageScrollerPreviousContext() {
               </Tooltip>
             </CardAction>
           </CardHeader>
-          <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
+          <CardContent ref={contentRef} className="min-h-0 flex-1 overflow-hidden p-0">
             <MessageScroller>
               <MessageScrollerViewport aria-label="Messages, previous context example">
                 <MessageScrollerContent
@@ -269,7 +276,7 @@ function Composer({
         {/* The demo is read only: the box shows the next scripted message. */}
         <div className="h-14 w-full px-3 py-2.5 text-sm">
           <span
-            className="line-clamp-2 opacity-60 data-[status=ready]:opacity-100"
+            className="line-clamp-2 opacity-60 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) data-[status=ready]:opacity-100"
             data-status={status}
           >
             {next ? next.text : <span className="text-muted-foreground">{emptyText}</span>}

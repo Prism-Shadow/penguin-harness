@@ -15,6 +15,7 @@ import {
   ConfirmationRequest,
   ConfirmationTitle,
   type ToolState,
+  usePresence,
 } from "@prismshadow/penguin-kit"
 
 import { sessions, testRun } from "../blocks/demo-data"
@@ -29,6 +30,9 @@ const calls = [
 export function ConfirmationQueueDemo() {
   const [states, setStates] = React.useState<Record<string, ToolState>>({})
   const decide = (id: string, state: ToolState) => setStates((s) => ({ ...s, [id]: state }))
+  // "Ask again" fades in after the first answer and out once the queue is back to its start.
+  const again = React.useRef<HTMLButtonElement>(null)
+  const askAgain = usePresence(again, Object.keys(states).length > 0)
 
   return (
     <ConfirmationQueue className="flex w-full max-w-md flex-col gap-3">
@@ -58,8 +62,9 @@ export function ConfirmationQueueDemo() {
       <div className="flex justify-end">
         <ConfirmationQueueNext />
       </div>
-      {Object.keys(states).length > 0 && (
+      {askAgain && (
         <button
+          ref={again}
           type="button"
           className="text-muted-foreground self-start text-xs underline-offset-4 hover:underline"
           onClick={() => setStates({})}

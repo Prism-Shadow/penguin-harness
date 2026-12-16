@@ -27,6 +27,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit"
 
 import { person } from "../blocks/demo-data"
@@ -91,6 +92,10 @@ type GroupChatItem =
 
 export function MessageScrollerGroupChat() {
   const [demoKey, setDemoKey] = React.useState(0)
+  // A reset starts the conversation over in a new scroller: it fades in where the old one was
+  // (DESIGN.md §Motion), on the box that stays.
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  useSwapAnimation(contentRef, demoKey)
   const [leoTurn, setLeoTurn] = React.useState<
     "idle" | "marker" | "message"
   >("idle")
@@ -135,7 +140,7 @@ export function MessageScrollerGroupChat() {
               </Tooltip>
             </CardAction>
           </CardHeader>
-          <CardContent className="min-h-0 flex-1 p-0">
+          <CardContent ref={contentRef} className="min-h-0 flex-1 p-0">
             <MessageScrollerProvider>
               <MessageScroller key={demoKey}>
                 <MessageScrollerViewport aria-label="Group chat messages">

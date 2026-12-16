@@ -17,7 +17,7 @@ export function TypographyDemo() {
         An agent now says what a command will touch before it asks to run it, and the approval
         card shows the exact command. Policies live in the project, next to the code, as <a
           href="#"
-          className="rounded-xs font-medium text-primary underline underline-offset-4 outline-none focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2"
+          className="rounded-xs font-medium text-primary underline underline-offset-4 outline-none transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2"
         >
           described in the guide.
         </a>

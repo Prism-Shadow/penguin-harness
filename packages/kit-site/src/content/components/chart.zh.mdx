@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3980bd4c112c */}
+{/* en: sha256:b42c36e5dd79 */}
 
 <ComponentPreview
   name="chart-demo"
@@ -53,7 +53,7 @@ export function MyChart() {
 
 组件库没有封装 Recharts，所以 Recharts 的文档可以直接照用。
 
-像这里的示例一样，给每个系列传入 `isAnimationActive={false}`，页面加载时图表就不会有入场动画。要给某个系列的数据更新加动画，就为它保留动画，并设置 `animationDuration={200}` 和 `animationEasing="ease-out"`；它在加载时也会有入场动画。
+像这里的示例一样，给每个系列传入 `isAnimationActive={false}`，页面加载时图表就不会有入场动画。如果系列显示的内容之后会变化（切换系列、新的数据），改为在它上面展开 `useChartTween(key)`：加载时保持稳定，`key` 每次变化时用组件库的进入时长从旧图形补间过去，顶部的交互式柱状图就是这样做的。
 
 ## 安装 \{#installation\}
 

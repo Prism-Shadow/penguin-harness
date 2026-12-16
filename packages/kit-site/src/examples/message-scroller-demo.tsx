@@ -46,6 +46,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit"
 
 import { sessionChanges, sessions, uploadStory } from "../blocks/demo-data"
@@ -162,6 +163,11 @@ const script: ChatMessage[] = [
 export function MessageScrollerDemo() {
   // Opens two turns in, so the scroller shows a conversation before anyone presses send.
   const chat = useScriptedChat(script, 4)
+  // A reset starts the conversation over: the new transcript fades in where the old one was
+  // (DESIGN.md §Motion), on the box that stays.
+  const [resets, setResets] = React.useState(0)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  useSwapAnimation(contentRef, resets)
   const busy = chat.status !== "ready"
 
   return (
@@ -181,6 +187,7 @@ export function MessageScrollerDemo() {
                       aria-label="Reset session"
                       onClick={() => {
                         chat.reset()
+                        setResets((count) => count + 1)
                       }}
                       disabled={busy}
                     />
@@ -192,7 +199,7 @@ export function MessageScrollerDemo() {
               </Tooltip>
             </CardAction>
           </CardHeader>
-          <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
+          <CardContent ref={contentRef} className="min-h-0 flex-1 overflow-hidden p-0">
             {chat.messages.length === 0 ? (
               <Empty className="h-full">
                 <EmptyHeader>
@@ -264,7 +271,7 @@ function Composer({
         {/* The demo is read only: the box shows the next scripted message. */}
         <div className="h-14 w-full px-3 py-2.5 text-sm">
           <span
-            className="line-clamp-2 opacity-60 data-[status=ready]:opacity-100"
+            className="line-clamp-2 opacity-60 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) data-[status=ready]:opacity-100"
             data-status={status}
           >
             {next ? next.text : <span className="text-muted-foreground">{emptyText}</span>}

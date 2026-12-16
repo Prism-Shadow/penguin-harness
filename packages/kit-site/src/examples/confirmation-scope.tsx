@@ -15,6 +15,7 @@ import {
   ConfirmationScopeItem,
   ConfirmationTitle,
   type ToolState,
+  usePresence,
 } from "@prismshadow/penguin-kit"
 
 import { testRun } from "../blocks/demo-data"
@@ -30,6 +31,9 @@ const outcomes: Record<string, string> = {
 export function ConfirmationScopeDemo() {
   const [state, setState] = React.useState<ToolState>("approval-requested")
   const [scope, setScope] = React.useState("once")
+  // "Ask again" fades in after the answer and out once the card asks again.
+  const again = React.useRef<HTMLButtonElement>(null)
+  const askAgain = usePresence(again, state !== "approval-requested")
 
   return (
     <div className="flex w-full max-w-md flex-col gap-3">
@@ -68,8 +72,9 @@ export function ConfirmationScopeDemo() {
           </ConfirmationAction>
         </ConfirmationActions>
       </Confirmation>
-      {state !== "approval-requested" && (
+      {askAgain && (
         <button
+          ref={again}
           type="button"
           className="text-muted-foreground self-start text-xs underline-offset-4 hover:underline"
           onClick={() => {

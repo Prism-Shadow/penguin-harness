@@ -187,7 +187,7 @@ export function DataTableDemo() {
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody swapKey={`${sort?.key}-${sort?.desc}-${current}`}>
             {rows.length ? (
               rows.map((row) => (
                 <TableRow key={row.id} data-state={selected.has(row.id) ? "selected" : undefined}>

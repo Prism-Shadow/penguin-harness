@@ -33,6 +33,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit"
 
 import { minutesAgo, sessions } from "../blocks/demo-data"
@@ -155,6 +156,11 @@ const script: ChatMessage[] = [
 
 export function MessageScrollerAnimation() {
   const chat = useScriptedChat(script, 2)
+  // A reset starts the conversation over: the new transcript fades in where the old one was
+  // (DESIGN.md §Motion), on the box that stays.
+  const [resets, setResets] = React.useState(0)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  useSwapAnimation(contentRef, resets)
   const [animationId, setAnimationId] = React.useState<AnimationId>("pop")
   // Remember the preset each message was sent with, so changing it never replays old rows.
   const [sentWith, setSentWith] = React.useState<Record<string, AnimationId>>({})
@@ -174,6 +180,7 @@ export function MessageScrollerAnimation() {
               disabled={chat.messages.length === 0 || busy}
               onClick={() => {
                 chat.reset()
+                setResets((count) => count + 1)
                 setSentWith({})
               }}
             >
@@ -181,7 +188,7 @@ export function MessageScrollerAnimation() {
             </Button>
           </CardAction>
         </CardHeader>
-        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
+        <CardContent ref={contentRef} className="min-h-0 flex-1 overflow-hidden p-0">
           {chat.messages.length === 0 ? (
             <Empty className="h-full">
               <EmptyHeader>

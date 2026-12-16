@@ -37,7 +37,7 @@ export default function PasswordInputNew() {
             onChange={(event) => setConfirm(event.currentTarget.value)}
             aria-invalid={mismatch || undefined}
           />
-          {mismatch ? <FieldError>The passwords do not match.</FieldError> : null}
+          <FieldError>{mismatch ? "The passwords do not match." : null}</FieldError>
         </Field>
         <Button type="submit" disabled={next.length < passwordMinLength || confirm !== next}>
           Change password

@@ -31,6 +31,11 @@ import {
  *   them from `kubai-icons-react`; this map gives each its colour.
  * - Controls (chevrons, more, add, the sidebar toggle, loaders) use Kubai's line style from
  *   `kubai-icons-react/line`, in the text colour. A layered control in one ink reads as a blob.
+ *
+ * Neither plays Kubai's hover motion (`trigger="none"`, as the Web App's sidebar): its tween runs
+ * outside the kit's motion tokens, and a bound trigger makes the drawing take focus on a press and
+ * flash the browser's outline (DESIGN.md §Motion). The icon takes its control's ink, which fades
+ * with the control.
  */
 export const navAccent = new Map<KubaiIconComponent, string>([
   [MessageCircleIcon, "#3B82F6"],
@@ -76,7 +81,7 @@ export function NavIcon({
 }: { icon: KubaiIconComponent; box?: number } & KubaiIconProps) {
   const accent = color ?? navAccent.get(Icon)
   if (accent) {
-    return <Icon size={box} color={accent} style={{ width: box, height: box, flexShrink: 0, ...style }} {...props} />
+    return <Icon size={box} color={accent} style={{ width: box, height: box, flexShrink: 0, ...style }} {...props} trigger="none" />
   }
   return (
     <Icon
@@ -84,6 +89,7 @@ export function NavIcon({
       strokeWidth={STROKE}
       style={{ width: box, height: box, transform: `scale(${SCALE})`, flexShrink: 0, ...style }}
       {...props}
+      trigger="none"
     />
   )
 }

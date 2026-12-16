@@ -28,6 +28,7 @@ import {
   MessageScrollerViewport,
   ToggleGroup,
   ToggleGroupItem,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit"
 
 import { backupStory } from "../blocks/demo-data"
@@ -84,6 +85,16 @@ export function MessageScrollerAnchoring() {
   const [count, setCount] = React.useState(SEED)
   const messages = script.slice(0, count)
   const nextMessage = script[count]
+  // Going back to the first turns swaps the transcript: the shorter one fades in where the longer
+  // one was (DESIGN.md §Motion), instead of the sent turns vanishing.
+  const [round, setRound] = React.useState(0)
+  const reset = () => {
+    if (count === SEED) return
+    setCount(SEED)
+    setRound((value) => value + 1)
+  }
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  useSwapAnimation(contentRef, round)
 
   return (
     <div className="relative flex w-full flex-col gap-4">
@@ -97,13 +108,13 @@ export function MessageScrollerAnchoring() {
               size="icon"
               aria-label="Reset anchored turns"
               disabled={count === SEED}
-              onClick={() => setCount(SEED)}
+              onClick={reset}
             >
               <RotateCwIcon />
             </Button>
           </CardAction>
         </CardHeader>
-        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
+        <CardContent ref={contentRef} className="min-h-0 flex-1 overflow-hidden p-0">
           {messages.length === 0 ? (
             <Empty className="h-full">
               <EmptyHeader>
@@ -140,7 +151,7 @@ export function MessageScrollerAnchoring() {
               const next = value[0]
               if (next === "user" || next === "assistant") {
                 setAnchorRole(next)
-                setCount(SEED)
+                reset()
               }
             }}
           >

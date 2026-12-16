@@ -14,6 +14,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
   formatTokenCount,
+  useChartTween,
 } from "@prismshadow/penguin-kit"
 
 import { dailyTokensK } from "../blocks/demo-data"
@@ -52,6 +53,10 @@ export function ChartDemo() {
     }),
     []
   )
+  // Settled on load. A switch to the other series tweens the bars to their new heights while
+  // their colour fades to the new series on the effects token, so the plot is never empty mid-swap;
+  // the axis stays. Under reduced motion the heights jump and only the colour fade stays.
+  const tween = useChartTween(activeChart)
 
   return (
     <Card className="w-full py-0 pb-4">
@@ -69,7 +74,7 @@ export function ChartDemo() {
                 type="button"
                 data-active={activeChart === chart}
                 aria-pressed={activeChart === chart}
-                className="relative z-30 flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-left outline-none even:border-l focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[active=true]:bg-muted data-[active=true]:font-medium sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
+                className="relative z-30 flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-left outline-none transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) even:border-l focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[active=true]:bg-muted data-[active=true]:font-medium sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
                 onClick={() => setActiveChart(chart)}
               >
                 <span className="text-xs whitespace-nowrap text-muted-foreground">
@@ -86,7 +91,13 @@ export function ChartDemo() {
       <CardContent className="px-2 sm:p-6">
         <ChartContainer
           config={chartConfig}
-          className="aspect-auto h-[250px] w-full"
+          // The bars inherit their fill from the plot, which fades it on the effects token: Recharts
+          // redraws the bar paths on a switch, so they cannot carry a transition of their own. Under
+          // reduced motion the layers between the plot and the paths carry no transition: the global
+          // reduced-motion jump would give each a 0.01ms one, and the inherited fill would reach the
+          // paths a frame per layer, in steps, long after the plot's own fade.
+          style={{ fill: `var(--color-${activeChart})` }}
+          className="aspect-auto h-[250px] w-full transition-[fill] duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast) [&_.recharts-bar-rectangle_path]:fill-[inherit] motion-reduce:[&_:is(:has(.recharts-bar-rectangle),.recharts-bar-rectangle,.recharts-bar-rectangle_*)]:transition-none!"
         >
           <BarChart
             accessibilityLayer
@@ -125,7 +136,7 @@ export function ChartDemo() {
                 />
               }
             />
-            <Bar isAnimationActive={false} dataKey={activeChart} fill={`var(--color-${activeChart})`} />
+            <Bar {...tween} dataKey={activeChart} fill={`var(--color-${activeChart})`} />
           </BarChart>
         </ChartContainer>
       </CardContent>

@@ -57,9 +57,19 @@ export function ExampleView({ name }: { name: string }) {
   }
   return (
     <DemoBoundary name={name}>
-      <Comp />
+      {/* A demo's placeholder link (`href="#"`) and its form's submit stay on the page: following
+          either would reload or jump the docs page, which no demo means to do. `display: contents`
+          keeps the wrapper out of the layout. */}
+      <div className="contents" onClickCapture={stayOnPage} onSubmitCapture={(e) => e.preventDefault()}>
+        <Comp />
+      </div>
     </DemoBoundary>
   )
+}
+
+function stayOnPage(event: React.MouseEvent) {
+  const link = (event.target as Element).closest?.("a[href]")
+  if (link?.getAttribute("href") === "#") event.preventDefault()
 }
 
 /**
