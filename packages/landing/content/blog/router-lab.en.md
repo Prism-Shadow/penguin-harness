@@ -260,8 +260,8 @@ Both questions were among the 88 that the router assigned to Flash. Compared wit
 
 ## 5. What we learned
 
-In the AutoResearch run, the agent identified overfitting from the training curves, tried changes, compared validation results and took the selected model through testing and deployment. We had to specify what should take priority when accuracy, ranking quality and cost favored different runs.
+This experiment showed how PenguinHarness can use AutoResearch to fine-tune a model autonomously. Once the data and training environment were ready, we described the task and evaluation criteria in plain language. The agent ran the experiments and adapted its approach based on the results.
 
-Figure 11 suggests another experiment. Both models missed 57 questions. On those questions, even a perfect prediction that Flash would fail could earn no extra credit by switching to hy4. We could train the router to predict **when switching to hy4 turns a wrong answer into a right one**, then compare both targets under the same budget.
+In the autonomous experiment in section 4.1, we sent the agent a single message. It fine-tuned Qwen3.5-0.8B with LoRA, then used validation results to adjust the learning rate and later the training target. It compared all three runs, selected a model, tested it and deployed it. **About 26 minutes elapsed between our request and the final report, with no further input from us.**
 
 The [experiment repository](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) includes the data, training configurations, predictions and evaluation scripts. The [English lab manual](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-EN.pdf) covers retraining the reference model in the PenguinHarness workbench.

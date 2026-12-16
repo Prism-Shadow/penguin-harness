@@ -260,8 +260,8 @@ Agent 保留了使用四档标签的模型。只对这个版本做了一次测�
 
 ## 5. 总结
 
-这次 AutoResearch 实验中，Agent 能从训练曲线发现过拟合，提出调整方案，比较验证结果，再按给定规则选出一个版本完成测试和部署。人需要事先说清楚，当准确率、排序能力和费用给出不同答案时，优先考虑哪一项。
+本次实验验证了 PenguinHarness 在模型微调任务中的 AutoResearch 能力。数据和训练环境就绪后，我们只需用自然语言说明微调需求和评估标准，Agent 就能自主完成模型微调，并根据实验结果调整方案。
 
-还有一个问题值得继续试。图 11 中有 57 道题两个模型都没得分。即使路由器准确预测了 Flash 会错，换成 hy4 也没有多拿一分。下一轮实验可以直接训练路由器预测 **哪些题换成 hy4 能从错变对**，再用同样的答题预算比较两种训练目标。
+在第 4.1 节的自主实验中，我们只向 Agent 发送了一条消息。Agent 使用 LoRA 微调 Qwen3.5-0.8B，并根据验证结果先后调整了学习率和训练目标。对比三轮实验的表现后，Agent 选出一个版本，完成了测试和部署。**从提出需求到收到实验报告，整个过程约 26 分钟，无需人工干预。**
 
 [实验仓库](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab)提供数据、训练配置、预测结果和评估脚本。想在 PenguinHarness 工作台上重训参考模型，可以按照[中文实验手册](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-ZH-CN.pdf)操作。
