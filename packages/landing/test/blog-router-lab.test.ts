@@ -112,13 +112,26 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     for (const value of ["0.192046", "6.43", "12.20"]) expect(widget).toContain(value);
   });
 
-  it("shows the training runs, test costs and savings by source", () => {
+  it("connects only the five Pareto-efficient runs in order of increasing test cost", () => {
     const trials = html.match(/<figure[^>]*data-figure="run-tradeoffs"[^>]*>.*?<\/figure>/s)?.[0];
     expect(trials?.match(/<option\b/g)).toHaveLength(14);
-    expect(trials).toContain("s-lora16");
+    const frontier = trials?.match(/<optgroup[^>]*>(.*?)<\/optgroup>/s)?.[1];
+    expect(Array.from(frontier!.matchAll(/<option[^>]*>(.*?)<\/option>/g), (m) => m[1])).toEqual([
+      "b1-l64-lr5e5-bal",
+      "b1-l64-lr5e5-e2",
+      "base-1",
+      "b1-lora16",
+      "t-bin2",
+    ]);
+    const points = trials?.match(/<polyline[^>]*points="([^"]+)"/)?.[1]?.split(" ");
+    expect(points).toHaveLength(5);
+    expect(trials).toMatch(/<option selected="">s-lora16<\/option>/);
     expect(trials).toContain("212/300");
     expect(trials).toContain("LoRA r16");
     expect(trials).toContain("1e-4");
+  });
+
+  it("shows test costs and savings by source", () => {
     const costs = html.match(/<figure[^>]*data-figure="test-cost"[^>]*>.*?<\/figure>/s)?.[0];
     for (const amount of ["14.76", "12.20", "0.04"]) expect(costs).toContain(amount);
     const sources = html.match(/<figure[^>]*data-figure="source-savings"[^>]*>.*?<\/figure>/s)?.[0];

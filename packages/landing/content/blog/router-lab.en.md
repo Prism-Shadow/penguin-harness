@@ -67,9 +67,9 @@ The agent split the remaining 1,000 questions 80% for training and 20% for valid
 
 ### 2.1 Fine-tuning objective
 
-As requested, the agent used LoRA to fine-tune Qwen3.5-0.8B. Each training example paired the question text with the difficulty label from section 1.2.
+As requested, the agent used LoRA to fine-tune Qwen3.5-0.8B to predict how often hy4-flash would get a question wrong.
 
-For the algebra question above, the answering model has to calculate 5 ★ 1. The router learns to estimate how often hy4-flash gets it wrong. Here is the training example.
+Each training example used the question as input and its difficulty label as the target output.
 
 | Field | Content |
 | :--- | :--- |
@@ -200,7 +200,9 @@ WebInstruct accounted for about 60% of the CNY 2.56 saved. Switching 26 question
 
 The [14 training runs](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md) included nine LoRA runs and five full fine-tunes. Each run used validation to choose its own checkpoint and threshold before evaluation on the same test set.
 
-<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 9. Select a point or use the menu to inspect a run. Cheaper runs are farther left. Runs with more correct answers are higher up.</figcaption></figure>
+<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>Figure 9. The blue line connects the five runs on the Pareto frontier. For every gray point, at least one blue point costs less and answers more questions correctly. Select a point to inspect the run.</figcaption></figure>
+
+With a budget of CNY 12 for all 300 questions, `base-1` got the most answers right in Figure 9, scoring 216 for CNY 11.80. The cheapest run to get one more answer right was `b1-lora16` at CNY 14.16.
 
 Compare `b1-l64-lr5e5` and `b1-l64-lr5e5-e5`. Both predicted whether Flash made at least one mistake. They shared a rank of 64 and a learning rate of 5e-5. Increasing training from three to five epochs raised validation AUC from 0.736 to 0.741. On the test set, the five-epoch router sent 107 questions to Flash, 35 more than the three-epoch router. Savings rose from 10.2% to 20.9% at the cost of three fewer correct answers.
 

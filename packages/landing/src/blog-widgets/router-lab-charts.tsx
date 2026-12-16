@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { S, zh } from "../lib/strings";
 
 // Prices are CNY for the same 300 first attempts. Round only for display.
@@ -101,7 +101,7 @@ const trials = [
   {
     id: "s-lora16",
     correct: 212,
-    cost: 12.2,
+    cost: 12.196948,
     auc: 0.688,
     method: "LoRA r16",
     target: "strings",
@@ -112,7 +112,7 @@ const trials = [
   {
     id: "base-1",
     correct: 216,
-    cost: 11.8,
+    cost: 11.797616,
     auc: 0.683,
     method: "full",
     target: "strings",
@@ -123,7 +123,7 @@ const trials = [
   {
     id: "b1-l64-lr5e5-e5",
     correct: 212,
-    cost: 11.67,
+    cost: 11.670826,
     auc: 0.741,
     method: "LoRA r64",
     target: "binary>=1",
@@ -134,7 +134,7 @@ const trials = [
   {
     id: "b1-l64-lr5e5",
     correct: 215,
-    cost: 13.25,
+    cost: 13.250594,
     auc: 0.736,
     method: "LoRA r64",
     target: "binary>=1",
@@ -145,7 +145,7 @@ const trials = [
   {
     id: "b1-l64-lr5e5-bal",
     correct: 210,
-    cost: 9.46,
+    cost: 9.455399,
     auc: 0.736,
     method: "LoRA r64",
     target: "binary>=1",
@@ -156,7 +156,7 @@ const trials = [
   {
     id: "b1-l64-lr5e5-e2",
     correct: 214,
-    cost: 11.43,
+    cost: 11.43122,
     auc: 0.708,
     method: "LoRA r64",
     target: "binary>=1",
@@ -167,7 +167,7 @@ const trials = [
   {
     id: "b1-lora64",
     correct: 210,
-    cost: 12.4,
+    cost: 12.397599,
     auc: 0.703,
     method: "LoRA r64",
     target: "binary>=1",
@@ -178,7 +178,7 @@ const trials = [
   {
     id: "t-bin1",
     correct: 209,
-    cost: 11.47,
+    cost: 11.473591,
     auc: 0.698,
     method: "full",
     target: "binary>=1",
@@ -189,7 +189,7 @@ const trials = [
   {
     id: "b1-l64-lr5e5-e5-bal",
     correct: 211,
-    cost: 11.8,
+    cost: 11.797565,
     auc: 0.697,
     method: "LoRA r64",
     target: "binary>=1",
@@ -200,7 +200,7 @@ const trials = [
   {
     id: "bal-1",
     correct: 213,
-    cost: 11.85,
+    cost: 11.850401,
     auc: 0.677,
     method: "full",
     target: "strings",
@@ -211,7 +211,7 @@ const trials = [
   {
     id: "t-count",
     correct: 214,
-    cost: 12.97,
+    cost: 12.973672,
     auc: 0.655,
     method: "full",
     target: "count",
@@ -222,7 +222,7 @@ const trials = [
   {
     id: "b1-lora16",
     correct: 217,
-    cost: 14.16,
+    cost: 14.157476,
     auc: 0.653,
     method: "LoRA r16",
     target: "binary>=1",
@@ -233,7 +233,7 @@ const trials = [
   {
     id: "b1-l64-lr2e4",
     correct: 214,
-    cost: 13.7,
+    cost: 13.701121,
     auc: 0.632,
     method: "LoRA r64",
     target: "binary>=1",
@@ -244,7 +244,7 @@ const trials = [
   {
     id: "t-bin2",
     correct: 218,
-    cost: 14.24,
+    cost: 14.241812,
     auc: 0.599,
     method: "full",
     target: "binary>=2",
@@ -254,32 +254,153 @@ const trials = [
   },
 ] as const;
 
-const x = (cost: number) => 34 + (cost - 9) * 52;
-const y = (count: number) => 203 - (count - 208) * 17;
+// Compare test results only. Each run already has a validation-selected threshold.
+const byCost = [...trials].sort((a, b) => a.cost - b.cost);
+const frontier = byCost.filter(
+  (run) =>
+    !byCost.some(
+      (other) =>
+        other.cost <= run.cost &&
+        other.correct >= run.correct &&
+        (other.cost < run.cost || other.correct > run.correct),
+    ),
+);
+const others = byCost.filter((run) => !frontier.includes(run));
+const x = (cost: number) => 32 + (cost - 9) * 59;
+const y = (count: number) => 206 - (count - 208) * 18;
+const frontierPoints = frontier.map((run) => `${x(run.cost)},${y(run.correct)}`).join(" ");
+
+// Keep the endpoint labels inside the plot and separate the two upper-right runs.
+const offsets: Record<string, [number, number, "start" | "middle" | "end"]> = {
+  "b1-l64-lr5e5-bal": [-12, 20, "start"],
+  "b1-lora16": [0, 24, "middle"],
+  "t-bin2": [-9, -7, "end"],
+};
 
 export function RouterLabTradeoffs() {
   const isZh = S === zh;
   const [trial, setTrial] = useState<(typeof trials)[number]>(trials[0]);
   const target = {
-    strings: isZh ? "答错的比例（四档）" : "the fraction of wrong answers (four labels)",
-    count: isZh ? "答错的次数" : "the number of mistakes",
+    strings: isZh ? "的出错频率（四档）" : "how often Flash gets the answer wrong (four labels)",
+    count: isZh ? "的答错次数" : "how many times Flash gets the answer wrong",
     "binary>=1": isZh ? "是否至少错 1 次" : "whether Flash misses at least once",
     "binary>=2": isZh ? "是否至少错 2 次" : "whether Flash misses at least twice",
   }[trial.target];
   const method =
     trial.method === "full" ? (isZh ? "全参数微调" : "Full fine-tuning") : trial.method;
+  const frontierLabel = isZh ? "帕累托前沿" : "Pareto frontier";
+  const othersLabel = isZh ? "其他配置" : "Other runs";
   return (
     <div className={card}>
-      <label className="flex items-center justify-between gap-2 font-medium">
-        {isZh ? "训练配置" : "Training run"}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 sm:gap-x-4 dark:text-gray-300">
+        <span className="mr-auto font-medium text-gray-800 sm:text-sm dark:text-gray-100">
+          {isZh ? "答对题数" : "Correct"}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="flex h-0.5 w-4 items-center justify-center bg-brand-600 sm:w-6 dark:bg-brand-400">
+            <span className="size-2 rounded-full bg-inherit" />
+          </span>
+          {frontierLabel}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-gray-400 dark:bg-gray-500" />
+          {othersLabel}
+        </span>
+      </div>
+      <svg
+        {...chart}
+        viewBox="0 0 400 248"
+        role="img"
+        aria-label={
+          isZh
+            ? "14 组配置在 300 道测试题上的答题费和答对题数。下方菜单按是否位于帕累托前沿分组。"
+            : "Cost and correct answers on 300 test questions for 14 runs. The menu below groups runs by whether they lie on the Pareto frontier."
+        }
+      >
+        {[208, 210, 212, 214, 216, 218].map((n) => (
+          <g key={n}>
+            <text className="fig-tick" x="25" y={y(n) + 4} textAnchor="end">
+              {n}
+            </text>
+            <path className="stroke-gray-200 dark:stroke-gray-800" d={`M32 ${y(n)}H386`} />
+          </g>
+        ))}
+        {[9, 10, 11, 12, 13, 14, 15].map((n) => (
+          <text className="fig-tick" key={n} x={x(n)} y="223" textAnchor="middle">
+            {n}
+          </text>
+        ))}
+        <text className="fig-label" x="390" y="244" textAnchor="end">
+          {isZh ? "答题费（元）" : "Cost (CNY)"}
+        </text>
+        <polyline
+          points={frontierPoints}
+          className="fill-none stroke-brand-600 dark:stroke-brand-400"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        {byCost.map((run) => {
+          const onFrontier = frontier.includes(run);
+          const [dx, dy, anchor] = offsets[run.id] ?? [-10, -7, "end"];
+          const cost = run.cost.toFixed(2);
+          return (
+            <g
+              key={run.id}
+              transform={`translate(${x(run.cost)} ${y(run.correct)})`}
+              className="group cursor-pointer"
+              onClick={() => setTrial(run)}
+            >
+              <title>{`${run.id}, ${run.correct}/300, CNY ${cost}`}</title>
+              <circle
+                r="8"
+                strokeWidth="1.5"
+                className={`fill-transparent stroke-gray-900 dark:stroke-gray-100 ${run === trial ? "" : "opacity-0 group-hover:opacity-50"}`}
+              />
+              <circle
+                r={onFrontier ? 5 : 4}
+                strokeWidth="1.2"
+                className={`stroke-white dark:stroke-gray-950 ${onFrontier ? "fill-brand-600 dark:fill-brand-400" : "fill-gray-400 dark:fill-gray-500"}`}
+              />
+              {onFrontier && (
+                <text
+                  x={dx}
+                  y={dy}
+                  textAnchor={anchor}
+                  paintOrder="stroke"
+                  strokeWidth="6"
+                  strokeLinejoin="round"
+                  className="stroke-white font-medium text-brand-700 dark:stroke-gray-950 dark:text-brand-300"
+                  style={{ fill: "currentColor" }}
+                >
+                  {isZh ? `${cost} 元 · ${run.correct} 题` : `CNY ${cost} · ${run.correct}`}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <label className="mt-3 flex items-center justify-between gap-2 border-t border-gray-200 pt-3 font-medium dark:border-gray-800">
+        <span className="flex shrink-0 items-center gap-2 text-xs sm:text-sm">
+          <span className="size-3 rounded-full border-2 border-current" />
+          {isZh ? "当前配置" : "Selected"}
+        </span>
         <select
           value={trial.id}
-          onChange={(event) => setTrial(trials[event.target.selectedIndex] ?? trials[0])}
+          onChange={(event) =>
+            setTrial(trials.find((r) => r.id === event.target.value) ?? trials[0])
+          }
           className="min-w-0 rounded-md border border-gray-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-gray-700 dark:bg-gray-900"
         >
-          {trials.map((r) => (
-            <option key={r.id}>{r.id}</option>
-          ))}
+          <optgroup label={frontierLabel}>
+            {frontier.map((r) => (
+              <option key={r.id}>{r.id}</option>
+            ))}
+          </optgroup>
+          <optgroup label={othersLabel}>
+            {others.map((r) => (
+              <option key={r.id}>{r.id}</option>
+            ))}
+          </optgroup>
         </select>
       </label>
       <div className="mt-2 text-xs leading-relaxed text-gray-600 sm:text-sm dark:text-gray-400">
@@ -288,7 +409,7 @@ export function RouterLabTradeoffs() {
           : `${method}, learning rate ${trial.rate}, ${trial.epochs} epochs${trial.balanced ? " with oversampling" : ""}. Predicts ${target}.`}
       </div>
       <div
-        className="my-4 flex justify-between text-xs text-gray-600 sm:text-sm dark:text-gray-400"
+        className="mt-3 flex justify-between text-xs text-gray-600 sm:text-sm dark:text-gray-400"
         aria-live="polite"
         aria-atomic="true"
       >
@@ -311,56 +432,6 @@ export function RouterLabTradeoffs() {
           </div>
         </div>
       </div>
-      <svg
-        {...chart}
-        viewBox="0 0 360 245"
-        role="img"
-        aria-label={
-          isZh
-            ? "14 组训练配置的测试费用和答对题数，可用上方菜单逐一查看"
-            : "Test cost and correct answers for 14 runs. Use the menu above to inspect each run."
-        }
-      >
-        <text className="fig-label" x="2" y="13">
-          {isZh ? "答对题数" : "Correct answers"}
-        </text>
-        <text className="fig-label" x="350" y="241" textAnchor="end">
-          {isZh ? "答题费（元）" : "Cost (CNY)"}
-        </text>
-        {[208, 210, 212, 214, 216, 218].map((n) => (
-          <Fragment key={n}>
-            <text className="fig-tick" x="27" y={y(n) + 4} textAnchor="end">
-              {n}
-            </text>
-            <path className="fig-link" d={`M34 ${y(n)}H346`} />
-          </Fragment>
-        ))}
-        {[9, 10, 11, 12, 13, 14, 15].map((n) => (
-          <text className="fig-tick" key={n} x={x(n)} y="221" textAnchor="middle">
-            {n}
-          </text>
-        ))}
-        <path className="fig-axis" d="M34 25V203H346" />
-        <path
-          className="fill-none stroke-brand-500"
-          d={`M34 ${y(trial.correct)}H${x(trial.cost)}V203`}
-          strokeDasharray="5 3"
-        />
-        {trials.map((r) => (
-          <g
-            key={r.id}
-            transform={`translate(${x(r.cost)} ${y(r.correct)})`}
-            className="cursor-pointer"
-            onClick={() => setTrial(r)}
-          >
-            <title>
-              {r.id}, {r.correct}/300, CNY {r.cost.toFixed(2)}
-            </title>
-            <circle r="8" className="fill-transparent" />
-            <circle r={r === trial ? 6 : 4.5} className={r === trial ? "fig-s1" : "fig-s2"} />
-          </g>
-        ))}
-      </svg>
     </div>
   );
 }

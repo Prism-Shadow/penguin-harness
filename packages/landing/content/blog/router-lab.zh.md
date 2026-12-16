@@ -67,9 +67,9 @@ Agent 先按题目来源、hy4-flash 答对的次数以及 hy4 是否答对进�
 
 ### 2.1 微调目标
 
-Agent 按照我们的要求使用 LoRA 微调 Qwen3.5-0.8B，训练模型根据题面预测 hy4-flash 的出错频率。每条训练样本以题目内容为输入，以第 1.2 节中的难度标签为目标输出。
+按照我们的要求，Agent 使用 LoRA 微调 Qwen3.5-0.8B，让模型根据题面预测 hy4-flash 的出错频率。
 
-以上述数学题为例，题目的标准答案是 47，路由模型要学习预测的难度标签是 0.67。对应的训练样本如下（译自英文）。
+Agent 将题目内容作为输入，对应的难度标签作为目标输出。训练样本示例如下（译自英文）。
 
 | 字段 | 内容 |
 | :--- | :--- |
@@ -200,7 +200,9 @@ hy4-flash 在全部测试题上的准确率为 60.7%，在路由模型分给它�
 
 [14 组对照实验](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md)包括 9 组 LoRA 和 5 组全参数微调。每组单独在验证集上选检查点和阈值，再用同一批测试题评估。
 
-<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 9　点击散点或从菜单选择配置。越靠左，答题费越低。越靠上，答对的题越多。</figcaption></figure>
+<figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 9　蓝线连接帕累托前沿上的 5 组配置。对每个灰点，都能找到一个花费更少、答对题数更多的蓝点。点击图中的点可查看配置。</figcaption></figure>
+
+如果 300 道题的答题预算是 12 元，图 9 中表现最好的是 `base-1`，花 11.80 元答对了 216 道题。要再多答对 1 道题，费用最低的配置是 `b1-lora16`，需要 14.16 元。
 
 以 `b1-l64-lr5e5` 和 `b1-l64-lr5e5-e5` 为例。两者都预测 Flash 是否至少答错一次，LoRA 秩都是 64，学习率都是 5e-5。训练从 3 轮增加到 5 轮，验证 AUC 从 0.736 升到 0.741。测试时，5 轮的版本把 107 道题交给 Flash，比 3 轮的版本多了 35 道。节省率从 10.2% 提高到 20.9%，代价是少答对 3 道题。
 
