@@ -73,6 +73,11 @@ export interface GenerativeModelConfig {
   /** Construction-time default thinking level; a per-request `GenerativeModelParameters.thinkingLevel` overrides it for that request. */
   thinkingLevel?: ThinkingLevelName;
   /**
+   * Send no thinking level at all, whatever the default or a request names: the row is on an
+   * opt-in client and not opted in (llm/thinking-registry.ts withholdsThinking).
+   */
+  withholdThinking?: boolean;
+  /**
    * Idle budget (ms) for an LLM Request: the longest wait for the NEXT upstream event, not a
    * cap on the request's total duration — the timer runs only while awaiting upstream, resets
    * on every event, and excludes consumer-side time (yielding, approvals, Trace writes). It
@@ -206,4 +211,9 @@ export interface LLMInterface {
    * then sends and records a level only when the Session pins one.
    */
   readonly defaultThinkingLevel?: ThinkingLevelName;
+  /**
+   * True when this object sends no thinking level whatever it is handed (a row not opted in to
+   * its client's thinking parameter): the engine then records none on `request_begin` either.
+   */
+  readonly withholdsThinking?: boolean;
 }

@@ -281,7 +281,9 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * had manually expanded would collapse the moment the reply finishes.
    *
    * User messages never enter this container: they have their own footer, and including them
-   * would make hovering a user message also light up the AI's stats row.
+   * would make hovering a user message also light up the AI's stats row. A steer is one of them:
+   * it is drawn as the person's message, so the reply around it splits into two containers, and
+   * the Task's stats row surfaces with the part after it.
    */
   const nodes: ReactNode[] = [];
   let turn: { seg: Seg; i: number }[] = [];
@@ -302,6 +304,12 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     const seg = segs[i]!;
     const isUserMsg =
       seg.type === "single" && (seg.item.kind === "user_text" || seg.item.kind === "user_image");
+    if (seg.type === "single" && seg.item.kind === "user_steering") {
+      // The person's message, but no outline entry: a steer starts no Task (outline-model.ts).
+      flushTurn();
+      nodes.push(renderSeg(seg, i));
+      continue;
+    }
     if (isUserMsg) {
       flushTurn();
       // Outline jump anchor, top level only (ctx.origin is empty just for the main

@@ -20,6 +20,11 @@ export default defineConfig([
       // A row's effective connection and credential rule: no Node dependency and no catalog
       // data, so the Web App bundles the same answers the server and the CLI compute.
       "src/state/model-connection.ts",
+      // The model price formula over a usage record: pure arithmetic, so the Web App's live
+      // estimate prices a turn the way the server's usage queries do.
+      "src/state/usage-cost.ts",
+      // A row's `[models.pricing]` table read into those prices: pure, for the same reason.
+      "src/state/pricing-table.ts",
       // The CLI command contract: the data and code halves of one `penguin` command,
       // shared by the CLI's own table and the server's plugin slot.
       "src/cli/index.ts",

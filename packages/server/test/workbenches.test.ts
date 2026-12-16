@@ -106,6 +106,7 @@ import {
   apiClient,
   createTestApp,
   loginAdmin,
+  pageAsWritten,
   PRESET_WORKBENCH_HOOK_MS,
   provisionUser,
   restartTestApp,
@@ -396,7 +397,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     // No default document: a tab names its page.
     expect((await owner.get(`${BASE}/demo/ui/`)).status).toBe(404);
     expect(ui.headers.get("content-type")).toContain("text/html");
-    expect(await ui.text()).toBe("<h1>demo v1</h1>");
+    expect(pageAsWritten(await ui.text())).toBe("<h1>demo v1</h1>");
     expect((await owner.get(`${BASE}/demo/ui/../package.json`)).status).toBe(404);
     expect((await owner.get(`${BASE}/demo/ui/nope.js`)).status).toBe(404);
 
@@ -1070,7 +1071,9 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(((await back.json()) as { workbench: WorkbenchInfo }).workbench.revision).toBe(
       v1!.revision,
     );
-    expect(await (await owner.get(`${base}/demo/ui/index.html`)).text()).toBe("<h1>demo v1</h1>");
+    expect(pageAsWritten(await (await owner.get(`${base}/demo/ui/index.html`)).text())).toBe(
+      "<h1>demo v1</h1>",
+    );
     // Exactly that version: the page added since is gone, the workbench's state is not.
     await expect(fs.stat(path.join(dir, "ui", "extra.html"))).rejects.toMatchObject({
       code: "ENOENT",

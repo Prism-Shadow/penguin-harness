@@ -104,6 +104,10 @@
       "import": "./dist/observability-ports.js"
     },
     "./package.json": "./package.json",
+    "./page-audio": {
+      "types": "./dist/page-audio.d.ts",
+      "import": "./dist/page-audio.js"
+    },
     "./page-csp": {
       "types": "./dist/page-csp.d.ts",
       "import": "./dist/page-csp.js"
