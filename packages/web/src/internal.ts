@@ -78,6 +78,7 @@ export * from "./lib/system-app-notes";
 export * from "./lib/system-apps";
 export * from "./lib/todo-dismissals";
 export * from "./lib/toast-api-error";
+export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
 export * from "./lib/use-document-title";
 export * from "./lib/use-opened-in-project";
@@ -331,9 +332,8 @@ export { stripAnsi } from "./lib/strip-ansi";
 export * from "./lib/terminal-machines";
 export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
-export { versionBadgeFor } from "./lib/update-flow";
 export * from "./lib/upload-limits";
-export { useCoarsePointer } from "./lib/use-coarse-pointer";
+export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { useVersionInfo } from "./lib/use-version-info";
@@ -346,6 +346,7 @@ export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/mo
 
 // Additional leaf bindings consumed by library/organization and library/workbench:
 export { TICKET_SLUG_PATTERN, ticketCreatedDate } from "@prismshadow/penguin-server/ticket-id";
+export * from "./lib/app-audio";
 export * from "./lib/app-window-address";
 export * from "./lib/bulk-update";
 export * from "./lib/catalog-storage";
@@ -353,6 +354,7 @@ export * from "./lib/company-context";
 export * from "./lib/company-nav";
 export * from "./lib/default-agent";
 export * from "./lib/frame-address";
+export * from "./lib/frame-audio";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";

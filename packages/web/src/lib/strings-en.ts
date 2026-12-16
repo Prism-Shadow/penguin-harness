@@ -1248,6 +1248,10 @@ export const en: Strings = {
     rowName: (title: string, agent: string | null, state: string | null) =>
       [title, agent === null ? null : `from ${agent}`, state].filter((s) => s !== null).join(", "),
   },
+  appAudio: {
+    mute: "Mute app",
+    unmute: "Unmute app",
+  },
   appCenter: {
     title: "App Center",
     loading: "Loading…",
@@ -1456,27 +1460,28 @@ export const en: Strings = {
   },
   /**
    * The software-update flow (lib/update-flow.ts): the App info dialog's update section for
-   * both the server release and the desktop client, the account-menu row's status line, the
-   * version-line badge, and the toasts for outcomes that land while the dialog is closed. Null
-   * version = the backend named none.
+   * both the server release and the desktop client, the update button beside the account and
+   * its dialog, the one-time notice after an update, and the toasts for outcomes that land while
+   * the App info dialog is closed. Null version = the backend named none.
    */
   update: {
     /** Version-line date label; `date` is formatMonthDay output, e.g. "Last updated Jul 26". */
     lastUpdated: (date: string) => `Last updated ${date}`,
-    /** The version line's superscript, a button into the App info dialog; the other two follow the flow. */
-    newVersionBadge: "New version available",
-    badgeDownloading: "Downloading update",
-    badgeReady: "Restart to update",
-    /** A release offered: the row's status line and the avatar badges' sentence. */
+    // —— the update button beside the account: short state text (the sentence below is its tooltip) ——
+    buttonAvailable: "New version",
+    buttonDownloading: (percent: number | null) =>
+      percent !== null ? `Downloading ${percent}%` : "Downloading…",
+    buttonReady: "Restart to update",
+    /** A release offered: the update button's sentence and the update dialog's title. */
     newVersion: (v: string) => `New version v${v} available`,
-    /** A release downloaded / installed and waiting for the restart: the row's status line and the badges' sentence. */
+    /** A release downloaded / installed and waiting for the restart: the update button's sentence. */
     restartToUpdate: (v: string | null) =>
       v !== null ? `Restart to update to v${v}` : "Restart to finish updating",
     /** The combined wording for an anchor covering several update trails at once. */
     updatesAvailable: "Updates available",
     /** The update section's button that forces a fresh check. */
     checkNow: "Check for updates",
-    // —— the account-menu row's status line ——
+    // —— the update button's sentences while something moves ——
     checking: "Checking…",
     rowDownloading: (v: string | null, percent: number | null) =>
       `Downloading${v !== null ? ` v${v}` : " update"}${percent !== null ? ` ${percent}%` : "…"}`,
@@ -1516,7 +1521,7 @@ export const en: Strings = {
       "Restart the service to run the new version. Running tasks will be interrupted; this page reloads once the service is back.",
     /** Mirrors the shell's native restart prompt: the interruption warning must not disappear on the web path. */
     readyBodyClient:
-      "PenguinHarness will restart to finish updating. Running tasks will be interrupted.",
+      "The app closes while it updates and opens again when it is done. Running tasks will be interrupted.",
     /** Nothing supervises the server process (not started through penguin web / penguin server), so the restart is the user's. */
     readyBodyManual:
       "The new version is installed. This service is not supervised by penguin web or penguin server, so it cannot be restarted from here: re-run penguin web (or penguin server) in a terminal.",
@@ -1524,6 +1529,16 @@ export const en: Strings = {
     readyBodyManualClient:
       "PenguinHarness did not restart to finish the update. Try again, or quit PenguinHarness and open it again.",
     restartNow: "Restart and update",
+    /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
+    installAndRestart: "Install and restart",
+    /** The update dialog's title once a release waits for its restart. */
+    readyTitle: (v: string | null) =>
+      v !== null ? `New version v${v} is ready` : "The new version is ready",
+    // —— the one-time notice after the app runs a newer version ——
+    noticeTitle: (v: string) => `Updated to v${v}`,
+    noticeBody: "The new version is installed.",
+    noticeNotes: "See what's new",
+    noticeDismiss: "Got it",
     restarting: "Restarting…",
     restartingBodyRelease: "This page reloads once the service is back.",
     restartingBodyClient: "The app is about to restart.",
@@ -2638,6 +2653,10 @@ export const en: Strings = {
       return `Added ${models(added)}, updated ${models(updated)}`;
     },
     platformUpToDate: "Already up to date",
+    platformUnlisted: (n: number): string =>
+      n === 1
+        ? "1 built-in model isn't in Penguin Go's catalog, so Sync models can't add it. Add new models adds it"
+        : `${n} built-in models aren't in Penguin Go's catalog, so Sync models can't add them. Add new models adds them`,
     homepage: "Model page",
     speedTest: "Speed test",
     /** The same icon button while its group's run is going: stops after the probe in flight. */
@@ -2707,6 +2726,15 @@ export const en: Strings = {
     detectVisionOk: "This model accepts images; vision turned on",
     detectVisionNo: "This model does not accept images; vision left off",
     visionOffProxyHint: "Images are read via the vision proxy model",
+    thinkingLevels: "Thinking levels",
+    thinkingLevelsInfo:
+      "The thinking-level pickers in chat and settings list only the levels selected here. The choices are the levels this model actually tells apart on its current protocol; selecting all of them means no override. Stored levels are untouched and requests go out as before.",
+    thinkingLevelsMin: "Keep at least two levels",
+    thinkingLevelsOptIn:
+      "Tick at least two levels to send a thinking level; with none ticked, requests carry no thinking parameter",
+    thinkingLevelsOptInInfo:
+      "Many Chat Completions endpoints reject a thinking parameter (reasoning_effort), so models like this one send none by default. Tick the levels the endpoint accepts: the pickers in chat and settings then list them, and requests carry the chosen level.",
+    thinkingLevelsSaveFirst: "Save first to choose from this model's thinking levels",
     fastMode: "Fast mode",
     fastModeHint:
       "Faster output, billed at the provider's premium tier; the Cost center still counts it at the entry's standard prices",
@@ -2758,6 +2786,20 @@ export const en: Strings = {
     priceCacheWrite: "Cache write price",
     priceOutput: "Output price",
     priceBlankHint: "Empty = not costed",
+    modalityPricesToggle: "Price by modality",
+    modalityImage: "Image",
+    modalityVideo: "Video",
+    modalityAudio: "Audio",
+    modalityTool: "Tool calls",
+    bucketCacheRead: "Cache read",
+    bucketCacheWrite: "Cache write",
+    bucketOutput: "Output",
+    modalityPriceBlank: "Same as text",
+    modalityToolPriceBlank: "Not billed",
+    priceUnitPerCall: "/call",
+    modalityTag: { image: "img", video: "vid", audio: "aud", tool: "call" },
+    modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
+    modalityPricesSeparator: "; ",
     promotionPriceHint: (pct: number): string =>
       `These are list prices. A running promotion takes ${pct}% off them; changing a price cancels it`,
     currency: "Currency",
@@ -3405,6 +3447,22 @@ export const en: Strings = {
           `App ${app} (${agent}) did not load: ${why}`,
         retry: (step: string) => `Retrying: ${step}`,
         done: "Installed.",
+        cancelRequested: "Cancelling: stopping the current step and undoing the steps done.",
+        pastCommit:
+          "The server has started re-assembling, which cannot be stopped; finishing the install.",
+        serverRolledBack:
+          "The server stopped the download and install; its plugin library is as it was before.",
+        agentUndone: (name: string) => `Removed the plugin from ${name}.`,
+        agentUndoFailed: (name: string, why: string) =>
+          `Could not remove the plugin from ${name}: ${why}`,
+        dataKept: (path: string) => `Kept the data folder ${path}`,
+        newAgentUndone: (name: string) => `Deleted the agent "${name}" the install had created.`,
+        newAgentUndoFailed: (name: string, why: string) =>
+          `Could not delete the agent "${name}": ${why}`,
+        libraryUndone: "Removed the plugin from the plugin library.",
+        libraryUndoFailed: (why: string) =>
+          `Could not remove the plugin from the plugin library: ${why}`,
+        cancelled: "Cancelled",
       },
     },
     uninstallRun: {
@@ -3504,8 +3562,10 @@ export const en: Strings = {
         loading: "Starting…",
       },
       progressLabel: (name: string) => `Install progress of ${name}`,
-      noCancel:
-        "An install cannot be stopped once it starts. If you close this window, it carries on in the background.",
+      cancelling: "Cancelling…",
+      finishing: "Finishing…",
+      cancelledTitle: (name: string) => `Cancelled installing ${name}`,
+      cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
       doneAgents: (agents: string) => `Added to ${agents}.`,
@@ -3552,6 +3612,11 @@ export const en: Strings = {
         statusQueued: "Queued on target",
         statusLoading: "Loading",
         statusFailed: "Failed",
+        statusCancelled: "Cancelled",
+        statusFinishing: "Finishing…",
+        cancelAll: "Cancel all",
+        cancelItem: "Cancel this one",
+        withCancelled: (text: string, cancelled: number) => `${text}, ${cancelled} cancelled`,
         failedRecommendTitle: "Download failed. Configure plugin sources.",
         fold: "Fold download dock",
         expand: "Expand download dock",
@@ -3676,6 +3741,8 @@ export const en: Strings = {
     deploymentFailedToast: (name: string, reason: string) => `${name} failed to load: ${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
     packageUpdateFailed: (name: string, reason: string) => `Couldn’t update ${name}. ${reason}`,
+    packageUpdateCancelled: (name: string, version: string) =>
+      `Cancelled updating ${name}; it is still ${version}.`,
     packageUpdated: (name: string, version: string) =>
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
@@ -4329,9 +4396,11 @@ export const en: Strings = {
     chooseAgent: "Choose agent",
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
-    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
+    thinkingOff: "Off",
+    thinkingOn: "On",
+    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` is the one exception: it is offered only on a model that lists it, where it turns thinking off, so it reads as what it does (lowercase like the names around it; an on/off pair reads `thinkingOff` / `thinkingOn`). */
     thinkingLevelNames: {
-      none: "none",
+      none: "off",
       low: "low",
       medium: "medium",
       high: "high",
@@ -4547,7 +4616,8 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
         label: "Optimize App",
         desc: "Pick an existing workbench app to improve its design, usability or features",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
-          `Optimize <enter your requirements> of the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result.
+          `Optimize the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result. What to optimize:
+<Enter your requirements>
 
 Example: Optimize the current app's interface so complete beginners with no technical background can learn to use it right away, adding a tutorial when helpful.`,
       },
@@ -4680,6 +4750,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `[Load failed]: could not load earlier messages (${error})`,
     /** Top-of-stream marker once the loaded history reaches the very beginning (shown only after a backfill happened). */
     historyBeginning: "Beginning of conversation",
+    /** Top-of-stream action once the page holds as much history as it loads by itself: loads the previous window. */
+    loadEarlier: "Load earlier",
     /** Conversation minimap (tick rail over the stream's left gutter): rail aria-label. */
     outlineTitle: "Outline",
     /** Tick accessible name: turn number + the question (or the no-text placeholder). */
@@ -4695,13 +4767,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
     steerSend: "Send to the running agent",
-    /** Queued hint shown after a successful steer, until the steering message appears in the stream. */
+    /** The subagent panel's queued hint after a steer, until the steering message appears in the child's stream. */
     steerQueuedIndicator: "Steering queued — delivered with the next turn",
-    /** Same hint, with the queued message's content (from the server's undelivered-steering mirror; survives reloads). */
-    steerQueuedItem: (content: string) =>
-      `Steering queued — delivered with the next turn: ${content}`,
-    /** Label of the [user_steering] chip (a mid-run user message delivered between turns). */
-    userSteering: "User steering",
+    /** The status word of a steering message not delivered yet, on its row in the queued tray above the composer. */
+    steerQueued: "Queued",
+    /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
+    steerQueuedList: "Queued steering",
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",
@@ -4717,7 +4788,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     interruptSend: "Interrupt and send",
     /** The interrupting message's hint line while the run it stopped winds down. */
     interruptQueuedItem: (content: string) => `Interrupting — sent next: ${content}`,
-    /** The text link on a queued steering / follow-up line that sends it now. */
+    /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "Interrupt",
     /** Its tooltip. */
     interruptQueuedTitle: "Stop this run and send this message now",
@@ -4732,7 +4803,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
     followUpQueuedItem: (content: string) =>
       `Follow-up queued — sent when this run finishes: ${content}`,
-    /** Accessible name of the recall control on a queued steering / follow-up line — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
+    /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "Recall",
     /** Its tooltip: what the icon does, spelled out. */
     recallQueuedTitle: "Recall to the input box to edit and resend",
@@ -6501,6 +6572,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       thinkingLevelDefault: (level: string): string => `Project default (${level})`,
       thinkingLevelPinned: (level: string): string =>
         `The current desk session is pinned to "${level}" on its own; this setting reaches the desk from its next desk session.`,
+      thinkingLevelNoChoice: "The model this employee uses has no thinking levels to choose from.",
     },
     calendar: {
       title: "Calendar",
@@ -6914,6 +6986,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
     fileIssue: "File an issue on GitHub",
     crashed: "[Error]: this part of the page could not be shown",
     reload: "Reload",
+  },
+  leftovers: {
+    title: { session: "Chat deleted", project: "Project deleted" },
+    permission: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission. You can remove them by hand:`,
+    mixed: (n: number) =>
+      n === 1
+        ? "1 file could not be removed: the server lacks permission, or it is in use. You can remove it by hand:"
+        : `${n} files could not be removed: the server lacks permission, or they are in use. You can remove them by hand:`,
+    more: (n: number) => `${n} more not listed.`,
+    label: "Files not removed",
+    copy: "Copy paths",
+    copied: "Paths copied",
+    copyFailed: "Could not copy; select the paths and copy them by hand",
+    close: "OK",
   },
   errors: {
     networkError: "Network error, please check your connection",

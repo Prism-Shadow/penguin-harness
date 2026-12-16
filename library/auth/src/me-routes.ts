@@ -81,6 +81,11 @@ export interface UiPrefs {
    */
   noticesDismissed?: Record<string, string>;
   /**
+   * The version this account last ran, which the Web App's one-time "updated to" notice compares
+   * the running version against. Absent = no record (nothing is announced; the version is recorded).
+   */
+  lastSeenVersion?: string;
+  /**
    * The draft screen's user-defined shortcuts, in display order. Replaced whole on every write
    * and bounded on write by the workspace domain's draft-shortcut validator (count, title
    * length and prompt length), because this is the one known key holding user-authored text
@@ -98,6 +103,12 @@ export interface UiPrefs {
   /** The one group balance shown beside the user name (pinned on the models page); null when unpinned. */
   pinnedBalance?: PinnedBalance | null;
   /**
+   * The apps the user muted, by Project id: each an app key as the sidebar's app rows name it
+   * (`<agentId>/<workbenchId>`, a machine's prefixed `<machineId>:`, a system app's
+   * `system_agent/<page key>`). Replaced whole on every write; an unmuted app leaves the list.
+   */
+  mutedApps?: Record<string, string[]>;
+  /**
    * The browser this user's agents drive. Written only through PUT /api/builtin-browser/backend
    * (PUT /api/me/prefs refuses it): absent means built-in for an admin on the desktop, chrome
    * everywhere else.
@@ -108,6 +119,12 @@ export interface UiPrefs {
    * /api/builtin-browser/user-input (PUT /api/me/prefs refuses it).
    */
   browserAllowWhileDriving?: boolean;
+  /**
+   * Where a plain click on a web link in a conversation opens in the desktop app: the built-in
+   * browser (absent, the default) or the system's default browser. Written only through PUT
+   * /api/builtin-browser/links (PUT /api/me/prefs refuses it).
+   */
+  browserLinks?: "builtin" | "system";
   // ----- The Settings pages' preferences, which follow the account to every browser. Each is
   // the value the Web App keeps in that browser's cache (see its lib/account-sync), validated on
   // write by account-settings.ts for shape only: the Web App decides what a value means and

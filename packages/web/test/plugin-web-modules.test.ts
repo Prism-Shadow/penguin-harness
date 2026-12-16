@@ -83,6 +83,7 @@ import {
 } from "@prismshadow/penguin-library-setting/web/contributed-sections";
 import {
   linkActionRows,
+  openLinkByContributor,
   setLinkActions,
 } from "@prismshadow/penguin-library-session/web/chat/link-actions";
 import { handOverSession } from "@prismshadow/penguin-library-session/web/chat/session-handover";
@@ -275,6 +276,9 @@ describe("a plugin's web half in the booted tree", () => {
     setRunningServerModules(["SomeOtherModule"]);
     expect(dockPanelDefinition("fixture.board")).toBeUndefined();
     expect(linkActionRows(HREF)).toEqual([]);
+    // Nor is it asked to open a clicked link.
+    expect(openLinkByContributor(HREF)).toBe(false);
+    expect(seen.opened).toEqual([]);
   });
 
   it("draws all of it once the server lists the module, and takes it away when it stops", () => {
@@ -286,6 +290,9 @@ describe("a plugin's web half in the booted tree", () => {
     expect(rows.map((r) => r.label)).toEqual(["Pin to board"]);
     rows[0]!.onSelect();
     expect(seen.pinned).toEqual([HREF]);
+    // A plain click on the link goes to it first, and it opened the link.
+    expect(openLinkByContributor(HREF)).toBe(true);
+    expect(seen.opened).toEqual([HREF]);
     // By its order (75): after the account page (60).
     const keys = railKeys();
     expect(keys.slice(keys.indexOf("account"))).toEqual(["account", "fixtureBoard"]);
@@ -458,5 +465,29 @@ describe("contributions that collide", () => {
     expect(first).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+});
+
+describe("a plain click on a web link", () => {
+  it("goes to the first contributor that takes it, in order, and to none when all decline", () => {
+    const asked: string[] = [];
+    const action = (name: string, takes: boolean) => ({
+      row: () => null,
+      subscribe: () => () => {},
+      open: (href: string) => {
+        asked.push(`${name} ${href}`);
+        return takes;
+      },
+    });
+    setLinkActions([
+      { action: { row: () => null, subscribe: () => () => {} }, from: "RowsOnlyModule" },
+      { action: action("declines", false), from: "DecliningModule" },
+      { action: action("takes", true), from: "TakingModule" },
+      { action: action("later", true), from: "LaterModule" },
+    ]);
+    expect(openLinkByContributor(HREF)).toBe(true);
+    expect(asked).toEqual([`declines ${HREF}`, `takes ${HREF}`]);
+    setLinkActions([{ action: action("declines", false), from: "DecliningModule" }]);
+    expect(openLinkByContributor(HREF)).toBe(false);
   });
 });

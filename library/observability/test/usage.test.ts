@@ -16,7 +16,9 @@
  *
  * Querying:
  * - A scheduled model is priced per record by the tier its request ran in, each seller by its
- *   own windows, so a finished period's total never moves with the clock.
+ *   own windows, so a finished period's total never moves with the clock; a row a platform
+ *   prices on its own schedule (Penguin Go's sync stores it) is split by that schedule, the
+ *   catalog's or none notwithstanding.
  * - The summary cards cover today, the last 7 days and everything; a model without pricing is
  *   flagged, and a price added later prices past records at once; only the references the
  *   response prices are looked up.
@@ -46,6 +48,7 @@ import {
   sessionMeta,
   tokenUsage,
   withOrigin,
+  tokenCountsOf,
 } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload, TokenCounts } from "@prismshadow/penguin-core";
 import { ORIGIN_MODELS_MAX, UsageRecorder } from "../src/usage-recorder.js";
@@ -124,6 +127,23 @@ describe("usage-recorder", () => {
     expect(row.model_id).toBe("main-model");
     expect(row.total).toBe(115); // taken from request.total
     expect(row.cache_read).toBe(100);
+  });
+
+  it("a request with media or billed tool calls keeps its split by modality; a text-only one stores none", async () => {
+    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const media = tokenCountsOf({
+      cache_read: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+      cache_write: { text: 40, image: 1000, video: 0, audio: 0, tool: 0 },
+      output: { text: 7, image: 0, video: 0, audio: 0, tool: 2 },
+    });
+    await rec.record(CTX, tokenUsage(media, media));
+    await rec.record(CTX, tokenUsage(counts(115), counts(115)));
+    const rows = db
+      .prepare("SELECT cache_write, output, modalities FROM usage_records ORDER BY id")
+      .all() as { cache_write: number; output: number; modalities: string | null }[];
+    expect(rows[0]).toMatchObject({ cache_write: 1040, output: 7 });
+    expect(JSON.parse(rows[0]!.modalities!)).toEqual(media.modalities);
+    expect(rows[1]!.modalities).toBeNull();
   });
 
   it("a request cut off at its output cap is metered by its token_usage and adds no failure row; a failed one adds a 0-token row", async () => {
@@ -334,6 +354,57 @@ describe("usage-service (cost computed on the fly)", () => {
     }
   });
 
+  it("prices media at its modality's price and tool calls per call, beside rows recorded before the split as text, in each tier", async () => {
+    // 2026-08-31 is a Monday: 01:30Z is peak in Beijing, 12:00Z off-peak.
+    const REF = { provider: "deepseek", modelId: "deepseek-flash" };
+    const peak = {
+      cacheRead: 1,
+      cacheWrite: 2,
+      output: 4,
+      image: { cacheWrite: 10 },
+      tool: { output: 0.01 },
+    };
+    const tiered = async () => ({
+      peak,
+      offPeak: {
+        ...peak,
+        cacheRead: 0.5,
+        cacheWrite: 1,
+        output: 2,
+        image: { cacheWrite: 5 },
+        tool: { output: 0.005 },
+      },
+    });
+    // An old row: no split, so its 10 / 1 / 5 Tokens are text.
+    insert("2026-08-31", { ...REF, ts: "2026-08-31T01:30:00.000Z" });
+    // A new row in each tier: 1,000 image Tokens of input beside 40 text, and 2 billed calls.
+    const split = tokenCountsOf({
+      cache_read: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+      cache_write: { text: 40, image: 1000, video: 0, audio: 0, tool: 0 },
+      output: { text: 7, image: 0, video: 0, audio: 0, tool: 2 },
+    });
+    for (const ts of ["2026-08-31T01:30:00.000Z", "2026-08-31T12:00:00.000Z"]) {
+      insert("2026-08-31", {
+        ...REF,
+        ts,
+        cacheRead: split.cache_read,
+        cacheWrite: split.cache_write,
+        output: split.output,
+        modalities: split.modalities!,
+      });
+    }
+    const oldCost = (10 * 1 + 1 * 2 + 5 * 4) / 1e6;
+    const newPeak = (40 * 2 + 1000 * 10 + 7 * 4) / 1e6 + 2 * 0.01;
+    const svc = wire(UsageService, {
+      usage: repo,
+      errors: wire(ErrorsRepo, { db: db }),
+      lookupPricing: tiered,
+      clock: { now: () => new Date("2026-09-01T00:00:00Z") },
+    });
+    const res = await svc.query("p1", { groupBy: "date", from: "2026-08-31", to: "2026-08-31" });
+    expect(res.summary.total.cost).toBeCloseTo(oldCost + newPeak + newPeak / 2, 12);
+  });
+
   it("each scheduled reference is priced by its own seller's windows in the same query", async () => {
     // Two schedules in the catalog: Qwen's DeepSeek rows bill peak 08:00-22:00 Beijing every
     // day, DeepSeek's own rows only in weekday office hours. 2026-09-05 is a Saturday: 02:00Z
@@ -359,6 +430,55 @@ describe("usage-service (cost computed on the fly)", () => {
     const peakCost = (10 * 1 + 1 * 2 + 5 * 4) / 1e6;
     expect(costOf(QWEN)).toBeCloseTo(peakCost + peakCost / 2, 10);
     expect(costOf(DEEPSEEK)).toBeCloseTo(peakCost / 2, 10);
+  });
+
+  it("a row the platform schedules is split by the platform's windows, whatever the catalog says", async () => {
+    // Penguin Go sends a schedule with its catalog and the sync stores it per row. The id below
+    // is one the built-in catalog schedules nowhere, so only the stored schedule can split it.
+    // 2026-12-14 is a Monday: 08:00Z is 16:00 in Beijing (peak), 11:00Z is 19:00 (off-peak).
+    const REF = { provider: "penguin-go", modelId: "deepseek-future" };
+    insert("2026-12-14", { ...REF, ts: "2026-12-14T08:00:00.000Z" });
+    insert("2026-12-14", { ...REF, ts: "2026-12-14T11:00:00.000Z" });
+    const svc = wire(UsageService, {
+      usage: repo,
+      errors: wire(ErrorsRepo, { db: db }),
+      lookupPricing: async () => ({
+        peak: { cacheRead: 1, cacheWrite: 2, output: 4 },
+        offPeak: { cacheRead: 0.5, cacheWrite: 1, output: 2 },
+      }),
+      offPeakSchedules: {
+        get: () => undefined,
+        list: () => [
+          {
+            ...REF,
+            schedule: {
+              rate: 0.5,
+              utcOffsetMinutes: 480,
+              peakDays: [1, 2, 3, 4, 5],
+              peakHours: [
+                [9, 12],
+                [14, 18],
+              ] as const,
+            },
+          },
+        ],
+        replaceAll: () => {},
+        replaceProvider: () => {},
+      },
+      clock: { now: () => new Date("2026-12-14T12:00:00Z") },
+    });
+    const res = await svc.query("p1", { groupBy: "date", from: "2026-12-14", to: "2026-12-14" });
+    const peakCost = (10 * 1 + 1 * 2 + 5 * 4) / 1e6;
+    expect(res.summary.total.cost).toBeCloseTo(peakCost + peakCost / 2, 10);
+    const sessions = await svc.costBySession(
+      "p1",
+      ["s1"],
+      "2026-12-14T00:00:00.000Z",
+      "2026-12-15T00:00:00.000Z",
+    );
+    expect(sessions.bySession.get("s1")).toBeCloseTo(peakCost + peakCost / 2, 10);
+    // The chat header's own read of the Session prices it the same way.
+    expect((await svc.sessionUsage("p1", "s1"))?.cost).toBeCloseTo(peakCost + peakCost / 2, 10);
   });
 
   it("summary cards: today / last 7 days / cumulative; Models without pricing flag hasUncosted", async () => {

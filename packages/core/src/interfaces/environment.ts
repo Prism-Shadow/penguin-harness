@@ -175,12 +175,12 @@ export const THINKING_LEVEL_NAMES: readonly ThinkingLevelName[] = [
 
 /**
  * Thinking levels the model may request for a spawned child Session (`run_subagent`'s
- * `thinking_level` argument): the selectable tiers only — never `"none"`, mirroring the
- * user-facing pickers (many models cannot disable thinking; see the web picker's
- * SELECTABLE_THINKING_LEVELS and project-config's DEFAULT_CHAT_THINKING_LEVELS). Omitting the
+ * `thinking_level` argument): the generic tiers only — never `"none"`, because the model
+ * choosing a child's level knows nothing of whether the child's model can turn thinking off
+ * (the user-facing pickers know, and offer `"none"` only for a model that can). Omitting the
  * argument inherits the parent Session's effective level, so a parent genuinely running
  * without a level still passes that down. The element type keeps `"none"` out at compile time.
- * This is the one selectable ladder: project-config's DEFAULT_CHAT_THINKING_LEVELS is this list.
+ * The list is part of the tool's schema, so changing it changes every request's prefix.
  */
 export const SUBAGENT_THINKING_LEVELS: readonly Exclude<ThinkingLevelName, "none">[] = [
   "low",

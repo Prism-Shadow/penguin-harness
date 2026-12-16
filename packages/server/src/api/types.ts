@@ -173,6 +173,7 @@ import type {
   ProviderConnectionResponse,
   ProviderConnectionUpdate,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   CredentialInfo,
 } from "@prismshadow/penguin-library-model";
 import type {
@@ -491,6 +492,11 @@ export interface UiPrefs {
    */
   noticesDismissed?: Record<string, string>;
   /**
+   * The version this account last ran, which the Web App's one-time "updated to" notice compares
+   * the running version against. Absent = no record (nothing is announced; the version is recorded).
+   */
+  lastSeenVersion?: string;
+  /**
    * The draft screen's user-defined shortcuts, in display order. Replaced whole on every write
    * (the merge is shallow, so the array is one field like any other) and bounded on write by
    * services/draft-shortcuts.ts — count, title length and prompt length — because this is the one
@@ -508,6 +514,12 @@ export interface UiPrefs {
   /** The one group balance shown beside the user name (pinned on the models page); null when unpinned. */
   pinnedBalance?: PinnedBalance | null;
   /**
+   * The apps the user muted, by Project id: each an app key as the sidebar's app rows name it
+   * (`<agentId>/<workbenchId>`, a machine's prefixed `<machineId>:`, a system app's
+   * `system_agent/<page key>`). Replaced whole on every write; an unmuted app leaves the list.
+   */
+  mutedApps?: Record<string, string[]>;
+  /**
    * The browser this user's agents drive. Written only through PUT /api/builtin-browser/backend
    * (PUT /api/me/prefs refuses it): absent means built-in for an admin on the desktop, chrome
    * everywhere else.
@@ -519,6 +531,12 @@ export interface UiPrefs {
    * agent's token cannot lift the block on the user's input or take it away.
    */
   browserAllowWhileDriving?: boolean;
+  /**
+   * Where a plain click on a web link in a conversation opens in the desktop app: the built-in
+   * browser (absent, the default) or the system's default browser. Written only through PUT
+   * /api/builtin-browser/links (PUT /api/me/prefs refuses it).
+   */
+  browserLinks?: "builtin" | "system";
   // ----- The Settings pages' preferences, which follow the account to every browser. Each is
   // the value the Web App keeps in that browser's cache (see its lib/account-sync), validated on
   // write by services/account-settings.ts for shape only: the Web App decides what a value
@@ -821,6 +839,7 @@ export type {
   ProviderConnectionResponse,
   ProviderConnectionUpdate,
   ModelEffectiveConnection,
+  ModelThinkingDto,
   CredentialInfo,
 };
 
@@ -1002,6 +1021,8 @@ export type {
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
   BrowserLinkCapabilities,
+  BrowserLinks,
+  BrowserLinksResponse,
   BrowserUserInputResponse,
   BuiltinBrowserControl,
   BuiltinBrowserCookieSkip,
@@ -1071,6 +1092,7 @@ export type {
   SessionContextResponse,
   SessionCreateRequest,
   SessionCreateResponse,
+  SessionDeleteResponse,
   SessionForkRequest,
   SessionForkResponse,
   SessionPatchRequest,
@@ -1098,6 +1120,7 @@ export type {
   AgentSkillsResponse,
   HookArchiveInstallRequest,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   SkillArchiveInstallRequest,
 } from "@prismshadow/penguin-library-plugin/types";
 
@@ -1110,6 +1133,7 @@ export type {
 export type {
   ProjectCreateRequest,
   ProjectCreateResponse,
+  ProjectDeleteResponse,
   ProjectUpdateRequest,
   ProjectUpdateResponse,
   ProjectsResponse,
@@ -1131,6 +1155,9 @@ export type {
 } from "@prismshadow/penguin-library-session/archived-sessions-service";
 
 export type { SessionResponse } from "@prismshadow/penguin-library-session/session";
+
+export type { SkippedCode, SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+export type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 
 export type { InstallResponse } from "@prismshadow/penguin-library-setting/install-routes";
 

@@ -9,6 +9,13 @@ import type { SessionSource } from "@prismshadow/amsp";
 /** The browser an agent drives: the desktop's built-in one, or the user's own Chrome. */
 export type BrowserBackend = "builtin" | "chrome";
 
+/**
+ * Where a plain click on a web link in a conversation opens, as the user chose it
+ * (`ui_prefs.browserLinks`): a new tab of the built-in browser (the default), or the system's
+ * default browser. It applies only in a desktop window that shows the built-in browser.
+ */
+export type BrowserLinks = "builtin" | "system";
+
 /** One Chrome paired to the caller's account (a row of `browser_extensions`). */
 export interface BrowserExtensionRecord {
   id: string;
@@ -157,6 +164,11 @@ export interface BuiltinBrowserTab {
   favicon?: string;
   /** The tab's fixed page size; absent while it fits the Browser panel. */
   viewport?: BuiltinBrowserViewport;
+  /**
+   * A page the user opened for themself from a link in the conversation: it is never the tab an
+   * agent's command without a tab id acts on, until an agent acts on it by its id.
+   */
+  userPage?: true;
   /**
    * Present while the page's renderer is gone, with Electron's reason (`crashed`, `oom`,
    * `killed`, …): the panel shows the crash until the page is reloaded, and an agent action on
@@ -449,6 +461,8 @@ export interface BuiltinBrowserStatus {
    * whether the user holds the browser now). Absent from an older server.
    */
   leases?: BuiltinBrowserLease[];
+  /** Where this user's link clicks open (`ui_prefs.browserLinks`, built-in when unset). */
+  links?: BrowserLinks;
 }
 
 /** GET / PUT /api/builtin-browser/user-input: the caller's "Let me use the browser while the Agent drives". */
@@ -460,6 +474,11 @@ export interface BrowserUserInputResponse {
 export interface BrowserBackendResponse {
   backend: BrowserBackend;
   choices: BrowserBackend[];
+}
+
+/** PUT /api/builtin-browser/links: where this user's link clicks open from now on. */
+export interface BrowserLinksResponse {
+  links: BrowserLinks;
 }
 
 /** GET /api/builtin-browser/extension. */

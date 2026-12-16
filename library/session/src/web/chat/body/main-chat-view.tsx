@@ -85,6 +85,9 @@ export function createMainChatView(
           cacheRead: stream.model.stats.taskCacheRead,
           cacheWrite: stream.model.stats.taskCacheWrite,
           output: stream.model.stats.taskOutput,
+          ...(stream.model.stats.taskModalities !== undefined
+            ? { modalities: stream.model.stats.taskModalities }
+            : {}),
         },
         modelPricing,
       )
@@ -138,16 +141,15 @@ export function createMainChatView(
       status={stream.taskState}
       onSend={onSend}
       onSteer={onSteer}
-      // Count of steering messages already visible in the stream: the input area keeps its
-      // "queued" indicator up until this count increases (i.e. the steering message arrived).
-      steeringDeliveredCount={stream.model.items.filter((i) => i.kind === "user_steering").length}
+      // Steering not delivered yet: the queued tray above the input, fed by the stream
+      // controller so a row leaves in the same update that adds its delivered bubble.
       pendingSteering={stream.pendingSteering}
+      onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
       onRecallSteering={onRecallSteering}
       onQueueFollowUp={onQueueFollowUp}
       onInterruptSend={onInterruptSend}
       onInterruptFollowUp={onInterruptFollowUp}
-      onInterruptSteering={onInterruptSteering}
       queuedFollowUps={stream.queuedFollowUps}
       pendingFollowUps={stream.pendingFollowUps}
       onRecallFollowUp={onRecallFollowUp}

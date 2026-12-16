@@ -1206,6 +1206,16 @@ export interface PluginArchiveImportRequest {
   dataBase64: string;
   /** Replace another installed version of the package (the 409 `plugin_exists` question). */
   overwrite?: boolean;
+  /**
+   * The install's run id, minted by the caller so it can cancel it
+   * (`DELETE …/plugins/installed/runs/:run`, 05 「中途取消」); the server mints one otherwise.
+   */
+  run?: string;
+}
+
+/** DELETE /api/projects/:p/plugins/installed/runs/:run: the install stops and is rolled back. */
+export interface PluginInstallCancelResponse {
+  state: "cancelling";
 }
 
 /** GET /api/projects/:p/agents/:a/mcp-servers: the Agent's MCP servers in config order; DELETE …/mcp-servers/:name removes one (204, 404 `unknown_mcp_server`). */

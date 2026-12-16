@@ -202,6 +202,7 @@
     "./web/chat/child-session-history": "./src/web/chat/child-session-history.ts",
     "./web/chat/compaction-banner": "./src/web/chat/compaction-banner.tsx",
     "./web/chat/compaction-handover": "./src/web/chat/compaction-handover.tsx",
+    "./web/chat/composer-focus-rule": "./src/web/chat/composer-focus-rule.ts",
     "./web/chat/composer-notice": "./src/web/chat/composer-notice.ts",
     "./web/chat/composer-send": "./src/web/chat/composer-send.ts",
     "./web/chat/context-parts": "./src/web/chat/context-parts.ts",

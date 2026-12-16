@@ -58,6 +58,7 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
+import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
 /**
@@ -280,7 +281,9 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * had manually expanded would collapse the moment the reply finishes.
    *
    * User messages never enter this container: they have their own footer, and including them
-   * would make hovering a user message also light up the AI's stats row.
+   * would make hovering a user message also light up the AI's stats row. A steer is one of them:
+   * it is drawn as the person's message, so the reply around it splits into two containers, and
+   * the Task's stats row surfaces with the part after it.
    */
   const nodes: ReactNode[] = [];
   let turn: { seg: Seg; i: number }[] = [];
@@ -301,6 +304,12 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     const seg = segs[i]!;
     const isUserMsg =
       seg.type === "single" && (seg.item.kind === "user_text" || seg.item.kind === "user_image");
+    if (seg.type === "single" && seg.item.kind === "user_steering") {
+      // The person's message, but no outline entry: a steer starts no Task (outline-model.ts).
+      flushTurn();
+      nodes.push(renderSeg(seg, i));
+      continue;
+    }
     if (isUserMsg) {
       flushTurn();
       // Outline jump anchor, top level only (ctx.origin is empty just for the main
@@ -353,6 +362,12 @@ export interface OlderHistoryControls {
    * on: only then does reaching the beginning say so. Absent = true (every window counts).
    */
   beyondTail?: boolean;
+  /**
+   * Older history no longer loads by itself (the page holds as much as it loads unasked, see
+   * HISTORY_AUTO_LOAD_BYTES): scrolling to the top loads nothing, and the row offers Load
+   * earlier, one window per press.
+   */
+  held?: boolean;
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
@@ -467,7 +482,7 @@ export function MessageStream({
   /** Near the top of loaded history: fetch the previous window (loading/error states gate re-triggering; the retry row is click-driven). */
   const maybeLoadOlder = (el: HTMLDivElement) => {
     const o = olderRef.current;
-    if (!o || !o.hasMore || o.loading || o.error !== null) return;
+    if (!o || !o.hasMore || o.loading || o.error !== null || o.held === true) return;
     if (el.scrollTop < OLDER_TRIGGER_PX) o.onLoad();
   };
 
@@ -685,13 +700,22 @@ export function MessageStream({
           syncJump();
         }}
         onTouchEnd={() => follow.touchEnd()}
-        className="anim-fade h-full overflow-y-auto px-4 py-4 md:px-6"
+        // The right padding makes room for the floating dock launcher, which publishes its
+        // gutter as --launcher-gutter on the body while it is up (launcher-geometry.ts): the
+        // padding grows only as far as it must for the column's right edge to keep that gutter
+        // — none where the centred column's own margin already does, the whole gutter where
+        // the column fills the stream — so a wide window keeps the column centred under the
+        // composer. 48rem is max-w-3xl, and 100% is the stream's width. On a phone the ball
+        // rides over the transcript's edge instead.
+        className="anim-fade h-full overflow-y-auto px-[var(--stream-pad)] py-4 [--stream-pad:1rem] sm:pr-[clamp(var(--stream-pad),calc(2*var(--launcher-gutter,0px)_+_48rem_+_var(--stream-pad)_-_100%),var(--launcher-gutter,0px))] md:[--stream-pad:1.5rem]"
       >
         <div className="mx-auto max-w-3xl">
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
-              nothing — scrolling near the top triggers the fetch by itself — but the row keeps
+              nothing — scrolling near the top triggers the fetch by itself — unless the page
+              already holds as much as it loads unasked (`held`): then Load earlier, one window
+              per press. The row keeps
               its height the moment there IS history above: a spinner that took space only
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
@@ -726,6 +750,8 @@ export function MessageStream({
                 >
                   {S.chat.loadEarlierFailed(older.error)}
                 </MessageBubble>
+              ) : older.hasMore && older.held === true ? (
+                <TextAction onClick={older.onLoad}>{S.chat.loadEarlier}</TextAction>
               ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
                 <span className="py-1 text-xs text-gray-400 dark:text-gray-500">
                   {S.chat.historyBeginning}
@@ -738,9 +764,12 @@ export function MessageStream({
           ) : (
             // Links in replies, reasoning and compaction summaries name files of this Session's
             // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
+            // A web link's plain click goes to the link actions first: in the desktop app, the
+            // built-in browser opens it beside the conversation.
             <WorkspaceLinksProvider
               workspace={ctx.workspace ?? null}
               onOpenFile={ctx.onOpenFile}
+              onOpenWeb={openLinkByContributor}
               navigate={navigate}
             >
               <FindRevealContext.Provider value={revealedForFind}>

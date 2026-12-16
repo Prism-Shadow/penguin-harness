@@ -26,6 +26,20 @@
           <legend data-label="try"></legend>
           <div id="ideas"></div>
         </fieldset>
+        <fieldset id="references">
+          <legend data-label="references"></legend>
+          <div id="reference-list">
+            <button id="add-reference" class="add-reference" type="button">+</button>
+          </div>
+          <p id="reference-hint" class="hint"></p>
+          <input
+            id="reference-file"
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            hidden
+          />
+        </fieldset>
         <label for="ratio" data-label="ratio"></label
         ><select id="ratio">
           <option value="1:1">1:1</option>

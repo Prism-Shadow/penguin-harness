@@ -50,7 +50,10 @@ import type {
   ProjectDataMigrationLedger,
 } from "./ports.js";
 import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
-import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
+import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
@@ -81,6 +84,8 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
+  /** Where a destroyed Project that left files on disk is recorded. */
+  @Use() private readonly errorRecorder!: Errors;
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
   @Use() private readonly orgCache!: OrgCache;
@@ -312,7 +317,7 @@ export class ProjectService implements ProjectLifecycle {
    * Project provisioned at signup); active runs are drained first, then the DB and
    * directory are cleared.
    */
-  async deleteProject(userId: string, projectId: string): Promise<void> {
+  async deleteProject(userId: string, projectId: string): Promise<SkippedPath[]> {
     this.requireProjectOwner(userId, projectId);
     if (projectId === DEFAULT_PROJECT_ID) {
       throw new HttpError(
@@ -328,7 +333,7 @@ export class ProjectService implements ProjectLifecycle {
         "This is the account's last Project; deleting it would leave no Project available. Create a new Project first.",
       );
     }
-    await this.destroyProject(projectId);
+    return this.destroyProject(projectId);
   }
 
   /**
@@ -337,8 +342,14 @@ export class ProjectService implements ProjectLifecycle {
    * Abort follow-up (writing the abort event to Trace, etc.) happens
    * asynchronously: waits for runs to settle (capped at 5s) before deleting the
    * directory, to avoid the Trace writer recreating the directory after deletion.
+   *
+   * The records go first and the directory after them, removed as far as the OS allows
+   * (`removeTree`): anything a Project's commands wrote may sit in it, another user's folder
+   * included, and an entry the server may not remove must not turn a deleted Project into a
+   * failed request. What stays is returned and recorded once, unattributed — the Project is gone,
+   * and only an admin can act on its leftovers.
    */
-  async destroyProject(projectId: string): Promise<void> {
+  async destroyProject(projectId: string): Promise<SkippedPath[]> {
     const runnings = this.manager.abortProject(projectId);
     if (runnings.length > 0) {
       await Promise.race([
@@ -346,7 +357,7 @@ export class ProjectService implements ProjectLifecycle {
         new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
       ]);
     }
-    this.projects.delete(projectId); // project_members, machine_project and model_promotions cascade-deleted
+    this.projects.delete(projectId); // project_members, machine_project, model_promotions and model_off_peak cascade-deleted
     this.agents.deleteByProject(projectId);
     // Reads the Session index to find the Sessions' drafts, so before its rows go.
     this.drafts.deleteByProject(projectId);
@@ -359,12 +370,18 @@ export class ProjectService implements ProjectLifecycle {
     this.agentApi.deleteByProject(projectId);
     this.orgCache.deleteProject(projectId);
     this.traceIndex.removeProject(projectId);
-    await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
+    const skipped = await removeTree(projectDir(this.root, projectId));
     // The link at its old place, from the migration or from linkOldPlace, now reaches nothing.
     await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
     // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
     // A link where a level belongs is left alone rather than followed; the deletion stands.
     await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
+    recordSkipped(this.errorRecorder, {
+      source: "project",
+      what: `Deleting Project ${projectId}`,
+      skipped,
+    });
+    return skipped;
   }
 
   // —— Member authorization ——

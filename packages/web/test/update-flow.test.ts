@@ -1,13 +1,14 @@
 /**
- * update-flow.ts unit tests: the one state machine behind the App info dialog's update section,
- * the account-menu row and the version-line badge, fed by the two backends.
+ * update-flow.ts unit tests: the one state machine behind the App info dialog's update section
+ * and the update button beside the account, fed by the two backends.
  *
  * The rules pinned here are the ones a user sees: nothing is fetched until they confirm (a
  * check ends in `available`, never `downloading`), a download that outlives the dialog still
- * reports through the row, an installed release waits for an explicit restart — and where the
- * process cannot be restarted from the page, the dialog says so instead of pretending. A
+ * reports through the update button, an installed release waits for an explicit restart — and
+ * where the process cannot be restarted from the page, the dialog says so instead of pretending. A
  * restart the shell was asked for and did not make ends the wait: the restart step comes back
- * as the user's. The row speaks under its label only while something moves or waits.
+ * as the user's. The update button shows only while there is something to do or something
+ * moving.
  *
  * Which backend: the desktop shell's own window updates through the shell, whatever started the
  * server; every other session through the server's release path.
@@ -23,9 +24,9 @@ import {
   clientFlow,
   releaseFlow,
   releaseUrlFor,
+  updateButtonBusy,
+  updateButtonModel,
   updateModeFor,
-  updateRowModel,
-  versionBadgeFor,
   type FlowLocal,
   type UpdateFlow,
 } from "../src/lib/update-flow";
@@ -261,62 +262,47 @@ describe("clientFlow (the desktop shell's own window)", () => {
   });
 });
 
-describe("updateRowModel and versionBadgeFor", () => {
-  it("spins while something moves, dots when something waits, and reads 'check' otherwise", () => {
-    expect(updateRowModel({ kind: "unknown" })).toMatchObject({
-      label: "check",
-      busy: false,
-      dot: false,
-    });
-    expect(updateRowModel({ kind: "checking" })).toMatchObject({ label: "checking", busy: true });
+describe("updateButtonModel", () => {
+  it("shows the button for a release this session can fetch, a download, a pending restart and a restart", () => {
     expect(
-      updateRowModel({ kind: "available", version: "0.3.0", releaseUrl: null, canInstall: true }),
-    ).toMatchObject({ label: "available", version: "0.3.0", dot: true, busy: false });
+      updateButtonModel({
+        kind: "available",
+        version: "0.3.0",
+        releaseUrl: null,
+        canInstall: true,
+      }),
+    ).toEqual({ kind: "available", version: "0.3.0" });
     expect(
-      updateRowModel({ kind: "downloading", version: "0.3.0", percent: 42, phase: null }),
-    ).toMatchObject({ label: "downloading", percent: 42, busy: true, dot: false });
-    expect(updateRowModel({ kind: "ready", version: "0.3.0", restart: "auto" })).toMatchObject({
-      label: "ready",
-      dot: true,
+      updateButtonModel({ kind: "downloading", version: "0.3.0", percent: 42, phase: null }),
+    ).toEqual({ kind: "downloading", version: "0.3.0", percent: 42 });
+    expect(updateButtonModel({ kind: "ready", version: "0.3.0", restart: "manual" })).toEqual({
+      kind: "ready",
+      version: "0.3.0",
     });
-    expect(updateRowModel({ kind: "restarting", version: null })).toMatchObject({
-      label: "restarting",
-      busy: true,
-    });
-    expect(updateRowModel({ kind: "unsupported", reason: { code: "dev" } })).toMatchObject({
-      label: "unsupported",
-      busy: false,
-      dot: false,
+    expect(updateButtonModel({ kind: "restarting", version: null })).toEqual({
+      kind: "restarting",
+      version: null,
     });
   });
 
-  it("the entry speaks only while something moves or waits — idle and unsupported flows put nothing under it", () => {
-    const quiet: UpdateFlow[] = [
+  it("stays away when there is nothing to do here — idle, a check, a failure, an install that cannot update, a member's offer", () => {
+    const away: UpdateFlow[] = [
       { kind: "unknown" },
-      { kind: "up-to-date", version: "0.2.9" },
+      { kind: "unlinked" },
+      { kind: "checking" },
       { kind: "disabled" },
+      { kind: "up-to-date", version: "0.2.9" },
+      { kind: "available", version: "0.3.0", releaseUrl: null, canInstall: false },
+      { kind: "error", message: "boom", detail: null, retry: "download" },
       { kind: "unsupported", reason: { code: "dev" } },
     ];
-    for (const flow of quiet) expect(updateRowModel(flow).announces, flow.kind).toBe(false);
-    const speaking: UpdateFlow[] = [
-      { kind: "checking" },
-      { kind: "available", version: "0.3.0", releaseUrl: null, canInstall: false },
-      { kind: "downloading", version: "0.3.0", percent: 42, phase: null },
-      { kind: "ready", version: "0.3.0", restart: "auto" },
-      { kind: "restarting", version: null },
-    ];
-    for (const flow of speaking) expect(updateRowModel(flow).announces, flow.kind).toBe(true);
+    for (const flow of away) expect(updateButtonModel(flow), flow.kind).toBeNull();
   });
 
-  it("badges the version line for an offer, a background download and a pending restart only", () => {
-    expect(versionBadgeFor({ kind: "unknown" })).toBeNull();
-    expect(versionBadgeFor({ kind: "up-to-date", version: "0.2.9" })).toBeNull();
-    expect(
-      versionBadgeFor({ kind: "available", version: "0.3.0", releaseUrl: null, canInstall: true }),
-    ).toBe("available");
-    expect(
-      versionBadgeFor({ kind: "downloading", version: "0.3.0", percent: null, phase: null }),
-    ).toBe("downloading");
-    expect(versionBadgeFor({ kind: "ready", version: "0.3.0", restart: "manual" })).toBe("ready");
+  it("spins only while something moves, not while it waits for the user", () => {
+    expect(updateButtonBusy({ kind: "downloading", version: null, percent: null })).toBe(true);
+    expect(updateButtonBusy({ kind: "restarting", version: "0.3.0" })).toBe(true);
+    expect(updateButtonBusy({ kind: "available", version: "0.3.0" })).toBe(false);
+    expect(updateButtonBusy({ kind: "ready", version: "0.3.0" })).toBe(false);
   });
 });
