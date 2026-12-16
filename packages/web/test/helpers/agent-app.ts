@@ -1550,9 +1550,9 @@ class SilentEventSource {
   }
 }
 
-/** A media query that answers `matches`, and never changes. */
-const mediaQuery = (media: string, matches: boolean) => ({
-  matches,
+/** A media query that never matches, and never changes. */
+const unmatchedQuery = (media: string) => ({
+  matches: false,
   media,
   onchange: null,
   addEventListener: () => {},
@@ -1570,7 +1570,6 @@ export async function mountAgentApp(
     extra = [],
     pages = [],
     layers = [],
-    media = () => false,
   }: {
     route?: string;
     at: string;
@@ -1583,8 +1582,6 @@ export async function mountAgentApp(
     pages?: readonly WebAppPage[];
     /** What the shell mounts beside every page, as its layers are: kept across navigation. */
     layers?: ReactElement[];
-    /** Which media queries the window matches (by default none). */
-    media?: (query: string) => boolean;
   },
 ) {
   const router = createMemoryRouter(
@@ -1622,7 +1619,7 @@ export async function mountAgentApp(
     { initialEntries: ["/chat", at] },
   );
   vi.stubGlobal("EventSource", SilentEventSource);
-  vi.stubGlobal("matchMedia", (query: string) => mediaQuery(query, media(query)));
+  vi.stubGlobal("matchMedia", unmatchedQuery);
   const table = { pages, pending: false, quickStarts: [], refresh: async () => null };
   await mount(
     h(

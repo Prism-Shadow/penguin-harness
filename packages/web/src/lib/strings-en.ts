@@ -1625,7 +1625,6 @@ export const en: Strings = {
         .join(", "),
     list: "Downloads",
     close: "Close downloads panel",
-    resize: "Resize downloads panel",
     clearFinished: "Clear finished",
     waiting: "Waiting",
     starting: "Starting…",
@@ -1644,6 +1643,7 @@ export const en: Strings = {
     open: "Open",
     showInFolder: "Show in folder",
     remove: "Remove from list",
+    menuEntry: "Downloads",
     showPanel: "Show downloads",
   },
 
