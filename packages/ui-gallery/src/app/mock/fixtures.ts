@@ -72,6 +72,7 @@ import {
   presetProviderTable,
 } from "../../../../server/dist/model-catalog.js";
 import { effectiveConnection } from "../../../../core/dist/state/model-connection.js";
+import { pricingRatesOf } from "../../../../core/dist/state/pricing-table.js";
 import type {
   BenchmarkCaseSummary,
   BenchmarkEvaluation,
@@ -625,7 +626,8 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   });
 
   // Every preset the catalog seeds a Project with, in catalog order, each row exactly as the
-  // server serves a fresh table — name, context window, vision, list price and the running
+  // server serves a fresh table — name, context window, vision, list price (modality and
+  // per-call prices included) and the running
   // promotion, and a protocol or endpoint only where it differs from its group's table (an
   // OpenCode Go Messages row, Penguin Go's pins, Atria in custom) — beside the group tables a new
   // Project writes, so every gateway row follows its group and the app's catalog check finds
@@ -653,6 +655,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   const rows: Array<Omit<ModelInfo, "effective">> = presetModelEntries().map((entry) => {
     const catalog = catalogEntryFor(entry.provider, entry.model_id);
     const discount = promotions.get(`${entry.provider}\0${entry.model_id}`);
+    const pricing = entry.pricing ? pricingRatesOf(entry.pricing) : undefined;
     return {
       provider: entry.provider,
       modelId: entry.model_id,
@@ -661,15 +664,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       ...(entry.client_type !== undefined ? { clientType: entry.client_type } : {}),
       ...(entry.base_url !== undefined ? { credential: { baseUrl: entry.base_url } } : {}),
       ...(entry.vision === false ? { vision: false } : {}),
-      ...(entry.pricing
-        ? {
-            pricing: {
-              cacheRead: entry.pricing.cache_read,
-              cacheWrite: entry.pricing.cache_write,
-              output: entry.pricing.output,
-            },
-          }
-        : {}),
+      ...(pricing ? { pricing } : {}),
       ...(discount !== undefined && entry.provider !== PENGUIN_GO_PROVIDER_ID ? { discount } : {}),
       ...(envKeys[entry.provider] ?? {}),
       isDefault:

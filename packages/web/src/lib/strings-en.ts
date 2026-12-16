@@ -2790,7 +2790,7 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
-    modalityTag: { image: "img", video: "vid", audio: "aud", tool: "call" },
+    modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",
     promotionPriceHint: (pct: number): string =>
