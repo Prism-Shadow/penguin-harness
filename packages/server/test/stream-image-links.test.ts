@@ -6,8 +6,10 @@
  * - Given a photo sent in a Task and a tool output with a screenshot (read_file on a PNG), the
  *   HTTP stream writes both as `/api/sessions/<id>/stream-image/<sha256>` links and carries no
  *   image bytes; each link answers its image's bytes, typed and immutable; the cookie door's AMSP
- *   stream of the same channel still carries both inline; and each link's hint finds its image in
- *   the Session's Trace, where it is found once the channel has let it go.
+ *   stream of the same channel still carries both inline; and the screenshot link's hint finds
+ *   its image in the Session's Trace, where it is found once the channel has let it go. The
+ *   photo's does not: the Trace records a sent image as a `penguin-file:` reference to the
+ *   Session scratchpad (PRFC-0040), with no inline copy to find.
  * - Given photos sent while the stream is read over the API socket, the socket's event frames
  *   carry the same links and no image bytes.
  * - Given the hub has reclaimed the idle channel, a link answers 404 `stream_image_not_found`,
@@ -218,7 +220,8 @@ describe("images on the Web App's stream go as links", { timeout: 60_000 }, () =
     expect(inline).toEqual({ sent: [dataUrl(photo)], tool: [dataUrl(shot)] });
 
     // What the table keeps once it lets an image go — the complete record's timestamp — finds
-    // that image in the Trace.
+    // the screenshot in the Trace. The sent photo is recorded there as a scratchpad reference, so
+    // the Trace holds no copy of the bytes the link names.
     for (const link of [...written.sent, ...written.tool]) {
       const digest = LINK.exec(link)![2]!;
       const record = web.frames
@@ -235,7 +238,8 @@ describe("images on the Web App's stream go as links", { timeout: 60_000 }, () =
         { sessionId, timestamp: record.timestamp },
         digest,
       );
-      expect(found?.bytes.equals(link === written.sent[0] ? photo : shot)).toBe(true);
+      if (link === written.sent[0]) expect(found).toBeNull();
+      else expect(found?.bytes.equals(shot)).toBe(true);
     }
 
     first.sessionId = sessionId;
