@@ -269,4 +269,49 @@ This experiment showed what PenguinHarness can do with AutoResearch for model fi
 
 In the autonomous experiment in section 4.1, we sent the agent a single message. It fine-tuned Qwen3.5-0.8B with LoRA, then used validation results to adjust the learning rate and later the training target. It compared all three runs, selected a model, tested it and deployed it. **About 26 minutes elapsed between our request and the final report, with no further input from us.**
 
-The [experiment repository](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) includes the data, training configurations, predictions and evaluation scripts. The [English lab manual](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-EN.pdf) covers retraining the reference model in the PenguinHarness workbench.
+## Appendix. Running an AutoResearch experiment in PenguinHarness
+
+The experiment in section 4.1 used the [Router Lab plugin and its bundled dataset](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/c021ba236acba050068dee4cb00171d93c5f7258/plugins/router-lab/README.md#how-the-agent-runs-the-loop). Here we use the released LlamaFactory plugin and the same questions to let the agent refine its fine-tuning plan based on validation results. The repository includes both models’ answers, so evaluation requires no further calls to either one.
+
+### Step 1. Set up the agent
+
+In the [PenguinHarness desktop app](https://penguin.ooo/download), enter your API key in the model library and select the agent’s model. We used DeepSeek V4.1 Flash.
+
+Under **Agents**, create an agent manually and select a Linux machine with an NVIDIA GPU. For a remote GPU, add the server over SSH in the machine manager first.
+
+Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) as a `.tgz` file. On the **Plugins** page, select the same machine, choose **Import plugin → File**, and install the plugin on the new agent.
+
+<figure class="post-figure" data-figure="agent-plugin">
+<img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-en.webp" width="896" height="716" style="aspect-ratio:896/716;width:min(100%,448px)" loading="lazy" alt="LlamaFactory installed on the LlamaFactory Lab agent on my-gpu-server" />
+<figcaption>Figure 13. Check the server and agent names on the installation screen.</figcaption>
+</figure>
+
+### Step 2. Send the fine-tuning request
+
+Start a new chat with the agent, choose an empty folder as the workspace and send this message.
+
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Run the experiment on the published dataset">
+Fine-tune Qwen3.5-0.8B with LoRA to route questions between hy4-flash (No-Think) and hy4 based on the question alone. Use the data splits, recorded answers and evaluator at https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab
+Start with the s-lora16 configuration. Use the loss curves and validation results to decide whether to run one or two more experiments. Change one thing per run and record the reason and outcome.
+Select the model and threshold on validation alone. Minimize answer cost while keeping accuracy within one percentage point of using hy4 throughout. Evaluate the selected model and threshold once on the 300 test questions. Report each run’s validation results and explain your choice. Compare test accuracy and answer cost for hy4 alone, hy4-flash alone and the router.
+</figure>
+
+When the agent presents the checklist, verify the model, datasets and GPU, then select **Confirm and start training**. Open the task link in the chat to follow progress and inspect the loss curves.
+
+### Step 3. Read the experiment report
+
+Look at what changed in each run and whether validation results improved. In the separate learning rate experiment in Figure 14, both changes increased validation loss, so the agent kept the original rate of 1e-4.
+
+<figure class="post-figure" data-figure="learning-rate-example">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-en.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="The workbench explains two learning rate changes. The initial rate of 1e-4 gave the lowest validation loss." />
+<figcaption>Figure 14. The RSI self-evolution task records each learning rate, the best validation loss and the rationale for the next run.</figcaption>
+</figure>
+
+Finally, compare accuracy and answer cost on the test set. Retraining with the same parameters can yield a different checkpoint and threshold. In Figure 15 the retrained router sent more questions to hy4, improving accuracy but saving less money.
+
+<figure class="post-figure" data-figure="rerun-report">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-en.webp" width="1385" height="1000" style="aspect-ratio:1385/1000" loading="lazy" alt="The agent compares the router-lora-1 rerun with the published s-lora16 checkpoint, threshold, test accuracy and savings." />
+<figcaption>Figure 15. The agent’s report compares the workbench rerun with the published results from section 3.</figcaption>
+</figure>
+
+To retrain `s-lora16` with the fixed settings from section 3, see the [English lab manual](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-EN.pdf) and the [experiment repository](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab).

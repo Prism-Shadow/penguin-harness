@@ -60,11 +60,13 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
-    const [intro, data, training, results, cases, summary] = body.split(/^## \d+\. /m);
+    const [intro, data, training, results, cases, summary, appendix] = body.split(
+      /^## (?:\d+\. |附录|Appendix)/m,
+    );
     const figures = (section: string) =>
       [...section.matchAll(/data-figure="([^"]+)"/g)].map((match) => match[1]);
     expect(intro).toContain("AutoResearch");
@@ -90,7 +92,11 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(figures(comparison!)).toEqual(["answer-pairs"]);
     for (const value of ["5.59", "243", "81.0%", "42.6%"]) expect(comparison).toContain(value);
     expect(figures(thresholds!)).toEqual(["validation-sweep", "routed-answers"]);
-    expect(summary).toContain("Router-Lab-Manual-");
+    expect(summary).toContain("26");
+    expect(appendix?.match(/^### /gm)).toHaveLength(3);
+    expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
+    expect(appendix).toContain("Router-Lab-Manual-");
+    expect(appendix).toContain("use-llamafactory-v0.4.0");
   });
 
   it("selects a threshold from validation results before reporting any test costs", () => {
@@ -180,7 +186,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
 
   it("reserves the space for each localized workbench screenshot before it loads", () => {
     const images = html.match(/<img\b[^>]*>/g) ?? [];
-    expect(images).toHaveLength(2);
+    expect(images).toHaveLength(5);
     for (const tag of images) {
       expect(tag).toContain(blogAssetUrl("router-lab-"));
       expect(tag).toContain("-" + lang + '.webp"');
@@ -191,14 +197,18 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("offers the research brief as one copyable prompt", () => {
+  it("keeps the original research brief and the published-data exercise separately copyable", () => {
     const prompts =
       html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
-    expect(prompts).toHaveLength(1);
+    expect(prompts).toHaveLength(2);
     expect(prompts[0]?.split("\n\n")).toHaveLength(3);
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
       expect(prompts[0]).toContain(detail);
     }
+    for (const detail of ["<button", "router-lab-manual-v1.3.2", "s-lora16", "LoRA", "300"]) {
+      expect(prompts[1]).toContain(detail);
+    }
+    expect(prompts[1]).not.toContain("Hugging Face");
   });
 });
 

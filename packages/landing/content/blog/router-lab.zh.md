@@ -269,4 +269,49 @@ Agent 只对选中的模型做了一次测试，随后完成部署。这个版�
 
 在第 4.1 节的自主实验中，我们只向 Agent 发送了一条消息。Agent 使用 LoRA 微调 Qwen3.5-0.8B，并根据验证结果先后调整了学习率和训练目标。对比三轮实验的表现后，Agent 选出一个版本，完成了测试和部署。**从提出需求到收到实验报告，整个过程约 26 分钟，无需人工干预。**
 
-[实验仓库](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab)提供数据、训练配置、预测结果和评估脚本。想在 PenguinHarness 工作台上重训参考模型，可以按照[中文实验手册](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-ZH-CN.pdf)操作。
+## 附录：在 PenguinHarness 中开展 AutoResearch 实验
+
+第 4.1 节的实验使用了 [Router Lab 插件及其内置数据集](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/c021ba236acba050068dee4cb00171d93c5f7258/plugins/router-lab/README.md#how-the-agent-runs-the-loop)。下面用公开发布的 LlamaFactory 插件和同一批题，让 Agent 根据验证结果调整微调方案。仓库已保存两个答题模型的作答记录，评估时无需再次调用它们。
+
+### 第一步：配置 Agent
+
+打开 [PenguinHarness 桌面端](https://penguin.ooo/download)，在「模型库」中填写 API Key，选择 Agent 使用的模型。我们用的是 DeepSeek V4.1 Flash。
+
+在「智能体 → 手动创建」中，将运行位置设为配有 NVIDIA 显卡的 Linux 主机。如果显卡在远程服务器上，先到「机器管理」中通过 SSH 添加这台服务器。
+
+下载 [LlamaFactory 插件](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0)的 `.tgz` 文件。在「插件」页切换到同一台主机，选择「导入插件 → 文件」，将插件安装到刚创建的 Agent。
+
+<figure class="post-figure" data-figure="agent-plugin">
+<img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-zh.webp" width="896" height="716" style="aspect-ratio:896/716;width:min(100%,448px)" loading="lazy" alt="LlamaFactory 已安装到 my-gpu-server 上的 LlamaFactory Lab 智能体" />
+<figcaption>图 13　LlamaFactory 已添加到服务器 my-gpu-server 上的 LlamaFactory Lab。</figcaption>
+</figure>
+
+### 第二步：发送微调需求
+
+打开这个 Agent 的新对话，选择一个空文件夹作为工作区，发送下面这段话。
+
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="使用公开数据开展微调实验">
+请用 LoRA 微调 Qwen3.5-0.8B，让它根据题面在 hy4-flash（No-Think）和 hy4 之间分流。请使用 https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab 中的数据划分、作答记录和评估程序。
+先按 s-lora16 配置训练一版。根据损失曲线和验证结果，自行决定是否再做一到两轮实验。每轮只改一项，记录调整的理由和效果。
+只用验证集选择模型和分流阈值。在准确率比全用 hy4 最多低 1 个百分点的前提下，尽量降低答题费用。选定后，在 300 道测试题上评估一次。请在报告中列出各轮验证结果和选择依据，并对比全用 hy4、全用 hy4-flash 和分流三种方案的测试准确率和答题费用。
+</figure>
+
+Agent 提交训练清单后，核对模型、数据集和 GPU，点击「确认并开始训练」。点击对话中的任务链接即可查看训练进度和损失曲线。
+
+### 第三步：查看实验报告
+
+先看每轮改了什么，验证结果有没有改善。以图 14 中单独调整学习率的实验为例，Agent 尝试了两个新的学习率，验证损失都高于初始值，最终保留了原来的 1e-4。
+
+<figure class="post-figure" data-figure="learning-rate-example">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-zh.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="工作台记录两次学习率调整的依据，初始学习率 1e-4 的验证损失最低" />
+<figcaption>图 14　「RSI 自进化」任务记录了每轮的学习率、最佳验证损失和下一轮的调整理由。</figcaption>
+</figure>
+
+再看测试集上的准确率和答题费用。即使训练参数相同，重训后选出的检查点和分流阈值也可能变化。图 15 中，重训的路由器把更多题交给了 hy4，准确率更高，节省的费用也更少。
+
+<figure class="post-figure" data-figure="rerun-report">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-zh.webp" width="1440" height="799" style="aspect-ratio:1440/799" loading="lazy" alt="Agent 对比工作台重训任务 router-lora-1 和仓库中 s-lora16 的检查点、阈值、测试准确率和费用节省率" />
+<figcaption>图 15　Agent 将工作台重训任务 router-lora-1 与第 3 章的 s-lora16 结果并列对比。</figcaption>
+</figure>
+
+如需按固定参数重训第 3 章的 `s-lora16`，可参考[中文实验手册](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-ZH-CN.pdf)和[实验仓库](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab)。
