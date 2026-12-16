@@ -128,6 +128,8 @@ export interface ProductShot {
   src: string;
   /** The small rendition the row draws; absent, the row draws `src`. */
   thumb?: string;
+  /** Width candidates for a lazy preview, when the source declares its rendition sizes. */
+  srcSet?: string;
   /** What the picture shows: its alternative text, and its caption when `caption` is absent. */
   alt: string;
   caption?: string;
@@ -159,6 +161,8 @@ export function ProductGallery({
         const picture = (
           <img
             src={shot.thumb ?? shot.src}
+            srcSet={shot.srcSet}
+            sizes={shot.srcSet ? "auto, 50vw" : undefined}
             alt={shot.alt}
             loading="lazy"
             decoding="async"

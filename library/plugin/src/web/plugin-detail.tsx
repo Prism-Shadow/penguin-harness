@@ -333,7 +333,11 @@ export function PluginDetailSections({
     const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
     return {
       src: shot.url,
-      ...(shot.thumbUrl !== undefined ? { thumb: shot.thumbUrl } : {}),
+      // The market publishes a 640-pixel thumbnail and a 1600-pixel original.
+      ...(shot.thumbUrl !== undefined && {
+        thumb: shot.thumbUrl,
+        srcSet: `${shot.thumbUrl} 640w, ${shot.url} 1600w`,
+      }),
       alt: caption || title,
       ...(caption !== "" ? { caption } : {}),
     };
