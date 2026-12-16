@@ -25,10 +25,21 @@ trap 'rm -f "$log"' EXIT
 
 for attempt in 1 2; do
   start=$SECONDS
-  # timeout signals the whole process group it starts, so pnpm, Playwright's installer and the
-  # apt-get under it all stop together; -k follows up with SIGKILL for one that ignores SIGTERM.
-  if timeout -k 15 "$limit" pnpm --config.verify-deps-before-run=false --filter "$package" \
-    exec playwright install --with-deps "$@" >"$log" 2>&1; then
+  # Playwright runs apt-get through sudo. It can still hold the dpkg lock after timeout
+  # stops pnpm. Keep the wait and all retries for that lock inside the second deadline.
+  if timeout -k 15 "$limit" bash -c '
+    attempt=$1 log=$2
+    shift 2
+    busy="E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process "
+    until "$@" >"$log" 2>&1; do
+      status=$?
+      if [ "$attempt" != 2 ] || ! grep -F "$busy" "$log"; then
+        exit "$status"
+      fi
+      sleep 5
+    done
+  ' install "$attempt" "$log" pnpm --config.verify-deps-before-run=false --filter "$package" \
+    exec playwright install --with-deps "$@"; then
     echo "Playwright browsers ($*) installed in $((SECONDS - start))s on attempt $attempt."
     exit 0
   else
