@@ -16,7 +16,7 @@ import type {
  */
 import { useContext, type Context, type ReactNode } from "react";
 
-import type { ModelsResponse, SessionInfo } from "@prismshadow/penguin-server/api";
+import type { ModelsResponse, SessionInfo, TaskChanges } from "@prismshadow/penguin-server/api";
 
 import type { StreamRenderContext } from "../message-stream";
 import type { SessionStreamState } from "../use-session-stream";
@@ -55,6 +55,10 @@ export interface ChatDockState {
   parentThinkingLevel: string;
   /** Jump command: locate this Workspace file in the Files tab. */
   fileOpenRequest: { path: string } | null;
+  /** Jump command: a Task's changes, at a file of them, in the Changes tab. */
+  changesRequest: { task: string; path?: string } | null;
+  /** The Tasks that changed files, oldest first; null until they are read. */
+  taskChanges: TaskChanges[] | null;
   /** Bumped every time a Task settles on this Session: "re-read" for the Files and Trace tabs. */
   settledTurnSignal: number;
   /** Stages a file, a directory or a quoted range in this conversation's composer as a chip. */

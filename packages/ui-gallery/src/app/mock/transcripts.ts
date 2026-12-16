@@ -9,7 +9,11 @@
  * - an open `partial_text` fragment, carried the same way, is a reply streaming in;
  * - a tool call the stream has escalated with `approval_request` is waiting on a human.
  */
-import type { ApprovalReason, GoalServerEvent } from "@prismshadow/penguin-server/api";
+import type {
+  ApprovalReason,
+  GoalServerEvent,
+  WorkspaceChange,
+} from "@prismshadow/penguin-server/api";
 import { IDS } from "./ids";
 import type { Lang, AmspRecord, PayloadOf, ThinkingLevel, ToolCallMessage } from "./types";
 
@@ -160,6 +164,11 @@ const RAG_OLD = `  const files = walk(root).filter((f) => f.endsWith(".md"));`;
 const RAG_NEW = `  const files = walk(root)
     .filter((f) => f.endsWith(".md"))
     .filter((f) => fs.existsSync(f)); // a citation must open a real file`;
+const RAG_PATCH = `@@ -4,3 +4,5 @@
+ export function buildIndex(root: string): Index {
+-${RAG_OLD}
++${RAG_NEW.split("\n").join("\n+")}
+   const docs = files.map((f) => ({ source: f, text: fs.readFileSync(f, "utf8") }));`;
 
 const TEST_OUTPUT = ` RUN  v3.2.6 /home/demo/projects/docs-expert
 
@@ -520,12 +529,12 @@ export function doneTranscript(lang: Lang, now: number, ref: ModelRef): Transcri
       toolOutput(s(7.5), "call_read_rag", RAG_EXCERPT),
       requestBegin(s(7.8), "medium"),
       toolCall(s(14), "call_edit_rag", "edit_file", {
-        path: "src/rag.ts",
+        file_path: "src/rag.ts",
         old_string: RAG_OLD,
         new_string: RAG_NEW,
       }),
       requestEnd(s(14.1)),
-      toolOutput(s(14.6), "call_edit_rag", "Edited src/rag.ts (+3 -1)."),
+      toolOutput(s(14.6), "call_edit_rag", `Replaced 1 occurrence in "src/rag.ts".\n${RAG_PATCH}`),
       requestBegin(s(15), "medium"),
       toolCall(s(18), "call_test", "exec_command", {
         cmd: "pnpm vitest run test/rag.test.ts",
@@ -540,6 +549,11 @@ export function doneTranscript(lang: Lang, now: number, ref: ModelRef): Transcri
     ],
   };
 }
+
+/** What the finished Task edited. */
+export const DONE_CHANGES: WorkspaceChange[] = [
+  { path: "src/rag.ts", status: "modified", additions: 3, deletions: 1, patch: RAG_PATCH },
+];
 
 /** A Task mid-run: a command executing, its output still to come. */
 export function runningToolTranscript(lang: Lang, now: number, ref: ModelRef): Transcript {

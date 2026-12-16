@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+/**
+ * The dock's Changes panel (library/workspace/src/web/changes-panel.tsx), beside a conversation
+ * two of whose Tasks edited files.
+ *
+ * - Opened by itself it shows the latest Task, every file folded; opening one shows its diff.
+ * - Opened from a card's row it shows that Task with that file unfolded.
+ * - Picking the whole Session reads every Task's changes together.
+ * - A Task that changed a single file opens it at once.
+ * - A change the tool did not record line by line says so, and an empty file that it is empty.
+ * - With nothing edited, or no conversation yet, it says so.
+ */
+import { createElement as h } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo, TaskChanges, WorkspaceChange } from "@prismshadow/penguin-server/api";
+import { ChatSessionContext, S } from "@prismshadow/penguin-web/internal";
+import type { ChatSession } from "@prismshadow/penguin-web/internal";
+import { changesPanelDefinition } from "@prismshadow/penguin-library-workspace/web/changes-panel";
+import {
+  button,
+  click,
+  mount,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+
+const change = (path: string, text: string, over: Partial<WorkspaceChange> = {}) => ({
+  path,
+  status: "modified" as const,
+  additions: 1,
+  deletions: 0,
+  patch: `@@ -1,1 +1,2 @@\n kept\n+${text}\n`,
+  ...over,
+});
+const FIRST = "2026-01-01T00:00:00.000Z";
+const SECOND = "2026-01-01T01:00:00.000Z";
+const CHANGES: Record<string, WorkspaceChange[]> = {
+  [FIRST]: [change("a.ts", "first a"), change("b.ts", "first b")],
+  [SECOND]: [change("c.ts", "second c"), change("d.ts", "second d")],
+  session: [change("a.ts", "both a"), change("c.ts", "both c")],
+};
+const TASKS: TaskChanges[] = [FIRST, SECOND].map((id, i) => ({
+  id,
+  endedAt: id,
+  prompt: ["Add a", "Add c"][i]!,
+  files: CHANGES[id]!,
+}));
+
+let changes: Record<string, WorkspaceChange[]>;
+
+beforeEach(() => {
+  changes = { ...CHANGES };
+  stubFetch(async ({ query }) => json({ files: changes[query.get("task") ?? "session"] }));
+});
+
+afterEach(async () => {
+  await unmountAll();
+  vi.unstubAllGlobals();
+});
+
+async function show(over: Partial<ChatSession> = {}): Promise<HTMLElement> {
+  const session = {
+    selected: { sessionId: "session-1" } as SessionInfo,
+    changesRequest: null,
+    taskChanges: TASKS,
+    settledTurnSignal: 0,
+    ...over,
+  } as ChatSession;
+  const body = h(changesPanelDefinition.Body, { active: true } as never);
+  return (await mount(h(ChatSessionContext.Provider, { value: session }, body))).container;
+}
+
+const rows = (page: HTMLElement) =>
+  [...page.querySelectorAll<HTMLElement>("section button[aria-expanded]")].map((el) => ({
+    path: el.textContent,
+    open: el.getAttribute("aria-expanded") === "true",
+  }));
+
+describe("the Changes panel", () => {
+  it("shows the latest Task's files folded, and unfolds one into its diff", async () => {
+    const page = await show();
+    await waitFor(() => rows(page).length > 0);
+    expect(rows(page)).toEqual([
+      { path: "c.ts", open: false },
+      { path: "d.ts", open: false },
+    ]);
+    await click(page.querySelector("section button[aria-expanded]")!);
+    expect([...page.querySelectorAll("ins")].map((el) => el.textContent)).toEqual(["second c"]);
+  });
+
+  it("opens at the Task and file it was asked for", async () => {
+    const page = await show({ changesRequest: { task: FIRST, path: "b.ts" } });
+    await waitFor(() => rows(page).length > 0);
+    expect(rows(page)).toEqual([
+      { path: "a.ts", open: false },
+      { path: "b.ts", open: true },
+    ]);
+  });
+
+  it("shows every Task's changes together", async () => {
+    const page = await show({ changesRequest: { task: "session" } });
+    await waitFor(() => rows(page).length > 0);
+    await click(button(S.changes.openAll));
+    expect([...page.querySelectorAll("ins")].map((el) => el.textContent)).toEqual([
+      "both a",
+      "both c",
+    ]);
+  });
+
+  it("says why an opened file has no lines", async () => {
+    changes[SECOND] = [change("big.ts", "", { additions: 900, deletions: 900, patch: "" })];
+    const page = await show();
+    await waitFor(() => rows(page).length > 0);
+    expect(rows(page)).toEqual([{ path: "big.ts", open: true }]);
+    expect(page.textContent).toContain(S.changes.tooLarge);
+    await unmountAll();
+
+    changes[SECOND] = [change("new.ts", "", { status: "added", additions: 0, patch: "" })];
+    const next = await show();
+    await waitFor(() => rows(next).length > 0);
+    expect(next.textContent).toContain(S.changes.empty);
+  });
+
+  it("says when there is nothing to show", async () => {
+    changes["session"] = [];
+    const page = await show({ taskChanges: [] });
+    await waitFor(() => page.textContent === S.changes.none);
+    await unmountAll();
+    expect((await show({ selected: null })).textContent).toContain(S.dock.draftEmpty);
+  });
+});

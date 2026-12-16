@@ -59,6 +59,8 @@ import type {
   FilesStatRequest,
   FilesStatResponse,
   FilesWriteRequest,
+  SessionChangesResponse,
+  SessionTaskChangesResponse,
   GoalResponse,
   InstallResponse,
   MachinesResponse,
@@ -2110,6 +2112,16 @@ export const statSessionFiles = (sessionId: string, paths: string[]) =>
     method: "POST",
     body: { paths } satisfies FilesStatRequest,
   });
+
+/** What changed in the Session's repository: in one Task, or since the Session began. */
+export const getSessionChanges = (sessionId: string, task?: string) =>
+  apiFetch<SessionChangesResponse>(
+    `/api/sessions/${sessionId}/changes${task === undefined ? "" : `?task=${encodeURIComponent(task)}`}`,
+  );
+
+/** The files each Task of the Session changed. */
+export const getSessionTaskChanges = (sessionId: string) =>
+  apiFetch<SessionTaskChangesResponse>(`/api/sessions/${sessionId}/task-changes`);
 
 // Scheduled tasks ----------------------------------------------------------------------
 

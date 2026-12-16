@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 /**
- * MessageStream hands the links in its Markdown the conversation's Workspace and file opener
- * (react-dom/server static markup; the one press below is driven in a live DOM). Static markup
- * carries no handlers, so replyLinkBehavior is wrapped rather than replaced: every call still
- * returns the real behaviour, and the test keeps what the link adapter spread onto each rendered
- * anchor in order to click it.
+ * MessageStream draws a conversation (static markup where nothing is pressed, a live DOM where
+ * something is). What a reply's files do is reply-files.test.ts's.
  * Under the App's page table, one reply's links each go where they name (a live DOM):
  * - Given a link to a workbench page (`/app/<project>/<agent>/<workbench>/<tab>?at=…`), a click
  *   navigates the Router there in place, query kept.
@@ -52,7 +49,7 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement, type ComponentProps, type MouseEvent } from "react";
+import { act, createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -64,7 +61,6 @@ import type {
 
 import {
   type ChatItem,
-  type LinkBehavior,
   PagesContext,
   S,
   setActiveStrings,
@@ -74,78 +70,17 @@ import {
 import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
-/** The behaviour each rendered link received, by the href it was sorted from. */
-const rendered = vi.hoisted(() => new Map<string | undefined, LinkBehavior>());
-
-vi.mock("@prismshadow/penguin-web/test/reply-link", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/reply-link")>();
-  return {
-    ...actual,
-    replyLinkBehavior: (...args: Parameters<typeof actual.replyLinkBehavior>) => {
-      const behavior = actual.replyLinkBehavior(...args);
-      rendered.set(args[0], behavior);
-      return behavior;
-    },
-  };
-});
-
 const WS = "/home/user/workspaces/tmp-1";
 
 /** The stream under a Router: the links inside navigate through the Router's own history. */
 const RouterStream = (props: ComponentProps<typeof MessageStream>) =>
   createElement(MemoryRouter, { initialEntries: ["/"] }, createElement(MessageStream, props));
 
-/** All rendered <a ...> opening tags. */
-const anchors = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
 /** The names of every rendered button: its label, or its words with the tags dropped. */
 const pressNames = (html: string) =>
   [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map(
     (m) => /aria-label="([^"]*)"/.exec(m[1]!)?.[1] ?? m[2]!.replace(/<[^>]*>/g, ""),
   );
-
-describe("MessageStream links", () => {
-  it("a reply's link to a Workspace file renders without a target, and its click opens the file", () => {
-    const onOpenFile = vi.fn();
-    const ctx: StreamRenderContext = {
-      pendingApprovals: new Map(),
-      onApprove: async () => {},
-      origin: [],
-      taskRunning: false,
-      workspace: WS,
-      onOpenFile,
-    };
-    const html = renderToStaticMarkup(
-      createElement(RouterStream, {
-        items: [
-          {
-            kind: "assistant_text",
-            id: 1,
-            text: `[a](a.html) and [b](${WS}/out/b.html)`,
-            streaming: false,
-          },
-        ],
-        version: 1,
-        ctx,
-        // Every stream belongs to a conversation with a composer to stage an excerpt in.
-        onAddExcerpt: () => {},
-      }),
-    );
-    const tags = anchors(html);
-    expect(tags).toHaveLength(2);
-    for (const tag of tags) expect(tag).not.toContain("target=");
-    // The absolute href resolves only because the stream passed its Workspace along.
-    for (const [href, path] of [
-      ["a.html", "a.html"],
-      [`${WS}/out/b.html`, "out/b.html"],
-    ] as const) {
-      const preventDefault = vi.fn();
-      onOpenFile.mockClear();
-      rendered.get(href)!.onClick!({ preventDefault } as unknown as MouseEvent<HTMLAnchorElement>);
-      expect(preventDefault).toHaveBeenCalledOnce();
-      expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(path);
-    }
-  });
-});
 
 describe("MessageStream links under the page table", () => {
   /** A page as the table holds it; the stream only reads its path and frame. */
@@ -214,7 +149,7 @@ describe("MessageStream links under the page table", () => {
       ),
     );
     const link = (name: string) =>
-      [...document.querySelectorAll("a")].find((a) => a.textContent === name)!;
+      [...document.querySelectorAll("a, button")].find((el) => el.textContent === name)!;
     // What the page was left to do with each click once every handler ran.
     let prevented: boolean | null = null;
     const record = (event: Event) => (prevented = event.defaultPrevented);
@@ -225,7 +160,6 @@ describe("MessageStream links under the page table", () => {
       expect(seen.at(-1)).toBe("/chat/s-1");
 
       await click(link("file"));
-      expect(prevented).toBe(true);
       expect(onOpenFile).toHaveBeenCalledExactlyOnceWith("out/a.html");
 
       expect(link("docs").getAttribute("target")).toBe("_blank");

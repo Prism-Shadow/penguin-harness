@@ -1,5 +1,5 @@
 /**
- * The card at the foot of a Task that lists the files it touched — the files its reply names,
+ * The card at the foot of a Task that lists the files it touched — the files it edited,
  * the memories it wrote — one row per file (visual reference: Codex's "files changed" card).
  *
  * A header strip names the rows, counted, beside the card's glyph, with room for one text action
@@ -38,6 +38,23 @@ export function PathLabel({ path }: { path: string }) {
   );
 }
 
+export interface LineCounts {
+  additions: number;
+  deletions: number;
+}
+
+/** Lines added and removed: `+12 −3`. */
+export function LineCountsLabel({ counts }: { counts: LineCounts }) {
+  return (
+    <span className="flex shrink-0 gap-1 whitespace-nowrap font-mono text-xs tabular-nums">
+      {(counts.additions > 0 || counts.deletions === 0) && (
+        <span className="text-tone-success-fg">+{counts.additions}</span>
+      )}
+      {counts.deletions > 0 && <span className="text-tone-danger-fg">−{counts.deletions}</span>}
+    </span>
+  );
+}
+
 export interface ChangesCardRow {
   /** Unique within the card. */
   id: string;
@@ -52,6 +69,8 @@ export interface ChangesCardRow {
   glyphLabel?: string;
   /** A mark at the row's end for what happened to the file, named by its label. */
   mark?: { glyph: string; label: string };
+  /** Lines added and removed in the file. */
+  counts?: LineCounts;
   /** A row that opens: its tooltip — its full path, or what a click on it does. */
   tooltip?: string;
   /** Opens the row's file; a row without it is plain text. */
@@ -63,11 +82,13 @@ export interface ChangesCardProps {
   glyph: string;
   /** What the rows are, counted ("3 files"). */
   title: string;
+  /** Lines added and removed in all of them. */
+  counts?: LineCounts;
   /** A text action at the header's end. */
   action?: { label: string; onClick: () => void };
   rows: readonly ChangesCardRow[];
   /** What a click on a row does, in the words the row shows at its end ("Preview"). */
-  openHint: string;
+  openHint?: string;
   /** The fold row's words while rows are folded away, given how many. */
   showMore: (hidden: number) => string;
   /** The fold row's words once the card is unfolded. */
@@ -78,11 +99,12 @@ export interface ChangesCardProps {
 
 /** A file row's box, and the hover fill of a row that opens. */
 const ROW = "flex w-full items-center gap-2 px-3 py-2 text-left";
-const ROW_HOVER = "transition-colors duration-150 hover:bg-surface-muted";
+const ROW_HOVER = "transition-colors duration-150 hover:bg-control-hover";
 
 export function ChangesCard({
   glyph,
   title,
+  counts,
   action,
   rows,
   openHint,
@@ -113,6 +135,7 @@ export function ChangesCard({
           <GlyphIcon d={row.mark.glyph} size={ICON_SIZE.inlineGlyph} />
         </span>
       )}
+      {row.counts !== undefined && <LineCountsLabel counts={row.counts} />}
     </>
   );
 
@@ -126,13 +149,15 @@ export function ChangesCard({
         className={`group ${ROW} ${ROW_HOVER}`}
       >
         {rowInner(row)}
-        {/* A span, not a nested button: the row itself is the button. */}
-        <span
-          aria-hidden
-          className="shrink-0 text-xs text-fg-subtle transition-colors duration-150 group-hover:text-fg-muted"
-        >
-          {openHint}
-        </span>
+        {openHint !== undefined && (
+          // A span, not a nested button: the row itself is the button.
+          <span
+            aria-hidden
+            className="shrink-0 text-xs text-fg-subtle transition-colors duration-150 group-hover:text-fg-muted"
+          >
+            {openHint}
+          </span>
+        )}
       </button>
     ) : (
       <div key={row.id} className={ROW}>
@@ -141,21 +166,29 @@ export function ChangesCard({
     );
 
   return (
-    <div className="ui-frame anim-msg my-3 overflow-hidden rounded-xl border border-line bg-surface">
+    <div
+      data-wallpaper-surface="panel"
+      className="ui-frame anim-msg my-3 overflow-hidden rounded-xl border border-line bg-surface"
+    >
       <div
         data-slot="head"
         className="flex items-center gap-2 border-b border-line-muted bg-surface-muted px-3 py-2"
       >
         <GlyphIcon d={glyph} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
+        <span className="min-w-0 truncate text-sm font-medium">{title}</span>
+        {counts !== undefined && <LineCountsLabel counts={counts} />}
+        <span className="min-w-0 flex-1" />
         {action !== undefined && (
-          <button
-            type="button"
-            onClick={action.onClick}
-            className="shrink-0 text-xs text-fg-subtle transition-colors duration-150 hover:text-fg-muted"
-          >
-            {action.label}
-          </button>
+          // Not the head's own child: a head holding a button outright lights up as one.
+          <span className="flex shrink-0">
+            <button
+              type="button"
+              onClick={action.onClick}
+              className="shrink-0 text-xs text-fg-subtle transition-colors duration-150 hover:text-fg-muted"
+            >
+              {action.label}
+            </button>
+          </span>
         )}
       </div>
       <div data-slot="body" className="divide-y divide-line-muted">

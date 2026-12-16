@@ -36,6 +36,10 @@
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js"
     },
+    "./task-changes": {
+      "types": "./dist/task-changes.d.ts",
+      "import": "./dist/task-changes.js"
+    },
     "./workspace-group": {
       "types": "./dist/workspace-group.d.ts",
       "import": "./dist/workspace-group.js"

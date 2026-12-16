@@ -6,5 +6,6 @@
 export { WorkspaceBrowser } from "./workspace-browser";
 export { DirBrowser } from "./dir-browser";
 export { WorkspaceSelect, pillClass } from "./workspace-select";
+export { WorkspaceCodeProvider } from "./workspace-code";
 export { WorkspaceLinksProvider } from "./workspace-links";
 export { WorkspaceModule } from "./module";

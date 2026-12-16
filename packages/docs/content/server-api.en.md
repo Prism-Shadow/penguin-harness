@@ -1145,6 +1145,8 @@ There are two ways to change model. The in-session switch is `POST /switch-model
 | DELETE | `/files/content?path=&ifVersion=` | Deletes one file → 204 |
 | POST | `/files/reveal?path=` | Shows the file in the machine's own file manager → 204 |
 | GET | `/files/search?q=` | Searches the whole Workspace by entry name |
+| GET | `/task-changes` | Lists the Tasks that edited files, with each file's added and removed lines |
+| GET | `/changes?task=` | Reads those edits line by line: one Task's, or the whole Session's combined |
 | GET | `/scratchpad/:fileName` | Reads a scratch file of the Session, such as an input image or file attachment |
 
 - `GET /files/preview-redirect` backs **Open in new tab** and the rendered HTML view of the **Files** panel; see [Preview on a separate origin](#preview-on-a-separate-origin).

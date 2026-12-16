@@ -26,9 +26,8 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { Components, Options } from "react-markdown";
 import {
   CopiedStatus,
-  GlyphIcon,
+  FileCapsule,
   ICONS,
-  ICON_SIZE,
   Md,
   MdExtensionsProvider,
   useCopied,
@@ -74,25 +73,16 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
   const hint = opens ? S.company.pathCapsule.openHint(path) : S.company.pathCapsule.hint(path);
   return (
     <>
-      <button
-        type="button"
-        data-tooltip={copied ? S.common.copied : hint}
-        data-tooltip-extra
-        aria-label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)}
+      <FileCapsule
+        glyph={glyph}
+        hint={copied ? S.common.copied : hint}
+        label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)}
         onClick={() =>
           opens ? open({ path, ...(label !== undefined ? { label } : {}) }) : flash(path)
         }
-        // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
-        // centres itself instead of dragging the baseline down to its own bottom edge.
-        className="inline-flex max-w-full items-baseline gap-1 rounded bg-gray-100 px-1 text-gray-700 transition-colors duration-150 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400/40 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
       >
-        <GlyphIcon
-          d={glyph}
-          size={ICON_SIZE.inlineGlyph}
-          className="self-center text-gray-500 dark:text-gray-400"
-        />
-        <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>
-      </button>
+        {label ?? pathLabel(path)}
+      </FileCapsule>
       <CopiedStatus copied={copied} />
     </>
   );

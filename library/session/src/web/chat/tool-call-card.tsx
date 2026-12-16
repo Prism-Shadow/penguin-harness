@@ -36,6 +36,7 @@ import {
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
+import { finishedEdit, pendingEdit } from "./file-edit";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { toolActivity } from "./tool-activity";
 import { SessionSubagentChip } from "./subagent-chip";
@@ -336,6 +337,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // What is approved is what the approval itself carries: the whole call, never a history
   // window's folded copy of it.
   const approvalArguments = pending?.toolCall.payload.arguments ?? item.argumentsText;
+  const approvalPreview = previewArguments(item.name, approvalArguments);
   // Escape sequences are stripped at render time only (the stored stream/trace data keeps its
   // raw bytes): hardened child envs should no longer produce any, but historical traces and
   // force-color programs still can (#102). Memoized — the aggregated output can be large and
@@ -412,8 +414,10 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       pending={
         pending
           ? {
-              preview: previewArguments(item.name, approvalArguments),
-              payload: pendingFilePayload(item.name, approvalArguments),
+              preview: approvalPreview,
+              payload:
+                pendingEdit(item.name, approvalArguments, approvalPreview) ??
+                pendingFilePayload(item.name, approvalArguments),
               // A command-policy rule asked, not the approval mode: the block says which one,
               // or a person who allowed everything would not know why this call stopped.
               ...(pending.reason?.kind === "policy"
@@ -429,6 +433,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
             }
           : undefined
       }
+      body={finishedEdit(item)}
       argumentsText={elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n")}
       output={output}
       outputStreaming={item.outputStreaming}

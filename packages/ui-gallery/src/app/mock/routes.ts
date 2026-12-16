@@ -76,6 +76,7 @@ import type {
   SessionBatchResult,
   SessionCategory,
   SessionCategoryCounts,
+  SessionChangesResponse,
   SessionContextResponse,
   SessionCreateResponse,
   SessionForkResponse,
@@ -106,6 +107,7 @@ import type {
   VersionResponse,
   WorkbenchesResponse,
   WorkbenchSidebarResponse,
+  SessionTaskChangesResponse,
 } from "@prismshadow/penguin-server/api";
 import type {
   AgentConfigResponse,
@@ -183,6 +185,7 @@ import { amspTryStream, dayKey, effectiveOf } from "./fixtures";
 import type { ApprovalsResponse } from "../../../../amsp/src/types";
 import type { UsageDay } from "./fixtures";
 import { IDS } from "./ids";
+import { DONE_CHANGES } from "./transcripts";
 import { landInstall } from "./install-stream";
 import { empty, fail, json, raw, Router } from "./router";
 import type { RequestContext } from "./router";
@@ -1818,7 +1821,25 @@ router
     if (!session) notFound("Session");
     return { session };
   })
-  .get("/api/sessions/:sessionId/context", ({ store }): SessionContextResponse => store.f.context);
+  .get("/api/sessions/:sessionId/context", ({ store }): SessionContextResponse => store.f.context)
+  .get("/api/sessions/:sessionId/task-changes", (ctx): SessionTaskChangesResponse => {
+    const { history } = transcriptOf(ctx);
+    const prompt = history.find((m) => "role" in m.payload && m.payload.role === "user");
+    if (ctx.params.sessionId !== IDS.sessions.done || prompt === undefined) return { tasks: [] };
+    return {
+      tasks: [
+        {
+          id: prompt.timestamp,
+          endedAt: history.at(-1)!.timestamp,
+          prompt: "text" in prompt.payload ? String(prompt.payload.text) : "",
+          files: DONE_CHANGES.map(({ patch: _patch, ...file }) => file),
+        },
+      ],
+    };
+  })
+  .get("/api/sessions/:sessionId/changes", ({ params }): SessionChangesResponse => ({
+    files: params.sessionId === IDS.sessions.done ? DONE_CHANGES : [],
+  }));
 
 // ---------------------------------------------------------------------------------------------
 // Traces

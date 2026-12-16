@@ -5349,10 +5349,8 @@ export const zh = {
     },
     statsLabel: "统计信息",
     removeImage: "移除图片",
-    /** File summary card at the end of a message (Codex-style): title, inline preview action, and collapsed row. */
     filesInMessage: (n: number) => `${n} 个文件`,
     imagesInMessage: (n: number) => `${n} 张图片`,
-    openPreview: "点击预览",
     showMoreFiles: (n: number) => `显示其余 ${n} 个文件`,
     showLess: "收起",
     /** Memory-change card below the file summary and the Memory side panel: titles, scope/op tooltips, collapsed row. */
@@ -6213,6 +6211,23 @@ export const zh = {
     subagentGone: "该子会话已不存在，无法恢复",
   },
 
+  changes: {
+    title: "改动",
+    files: (n: number): string => `${n} 个文件`,
+    changed: (n: number): string => `编辑了 ${n} 个文件`,
+    view: "查看改动",
+    scope: "看哪一轮的改动",
+    wholeSession: "整个会话",
+    openAll: "全部展开",
+    foldAll: "全部收起",
+    split: "左右对照",
+    hidden: (n: number): string => `${n} 行没有改动`,
+    added: "新增",
+    empty: "这个文件是空的。",
+    tooLarge: "改动太多，没有逐行记录。",
+    loading: "正在读取改动",
+    none: "还没有改动",
+  },
   files: {
     title: "文件",
     upload: "上传",

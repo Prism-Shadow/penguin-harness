@@ -96,6 +96,39 @@ export interface WorkspaceSearchResponse {
   truncated: boolean;
 }
 
+/** One file the editing tools changed. */
+export interface WorkspaceChange {
+  /** Relative to the Workspace, with `/`. */
+  path: string;
+  status: "added" | "modified";
+  additions: number;
+  deletions: number;
+  /** The unified hunks; empty for an empty file, or a change too large for the tool to show. */
+  patch: string;
+}
+
+export type ChangedFile = Omit<WorkspaceChange, "patch">;
+
+/** What one Task of a Session changed. */
+export interface TaskChanges {
+  /** When the Task began, as its Trace has it. */
+  id: string;
+  endedAt: string;
+  /** The first line of what was asked. */
+  prompt: string;
+  files: ChangedFile[];
+}
+
+/** GET /api/sessions/:sessionId/task-changes: the Tasks that changed files, oldest first. */
+export interface SessionTaskChangesResponse {
+  tasks: TaskChanges[];
+}
+
+/** GET /api/sessions/:sessionId/changes: every Task's together, or one's with `?task=<id>`. */
+export interface SessionChangesResponse {
+  files: WorkspaceChange[];
+}
+
 /** Batch file existence check (message file cards only list files that actually exist). */
 export interface FilesStatRequest {
   /** Paths relative to the Workspace root (≤100 items, each ≤512 characters). */

@@ -151,6 +151,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.changes.split",
+    scope: "browser",
+    why: "Whether a changed file's diff shows side by side: a reading preference of this display.",
+  },
+  {
+    kind: "exact",
     key: "penguin.fontScale",
     scope: "browser",
     why: "The three-step text size of earlier releases; read once, migrated to penguin.textSize and removed.",

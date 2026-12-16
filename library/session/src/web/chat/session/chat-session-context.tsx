@@ -26,6 +26,8 @@ export function ChatSessionProvider({
     draft: controller.draft,
     draftWorkspace: controller.draftWorkspace,
     fileOpenRequest: controller.fileOpenRequest,
+    changesRequest: controller.changesRequest,
+    taskChanges: controller.taskChanges,
     settledTurnSignal: controller.settledTurnSignal,
     addComposerReference: controller.addComposerReference,
     prefillComposer: controller.prefillComposer,

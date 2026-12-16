@@ -240,8 +240,8 @@ describe("DiffViewer", () => {
     expect(html).toContain(
       `<ins>const total = price * <span class="${DIFF_WORD_CLASS}">quantity</span>;</ins>`,
     );
-    expect(html).toMatch(/<tr data-kind="del" class="bg-\[var\(--ui-diff-del-bg\)\]">/);
-    expect(html).toMatch(/<tr data-kind="add" class="bg-\[var\(--ui-diff-add-bg\)\]">/);
+    expect(html).toMatch(/<tr data-kind="del" class="bg-[^"]*--ui-diff-del-bg/);
+    expect(html).toMatch(/<tr data-kind="add" class="bg-[^"]*--ui-diff-add-bg/);
     expect(html).toMatch(/<tr data-kind="context"/);
   });
 
@@ -265,6 +265,26 @@ describe("DiffViewer", () => {
     expect(html).toContain("@@ -1 +1 @@");
     expect(html).toContain("<del>old</del>");
     expect(html).toContain("<ins>new</ins>");
+  });
+
+  it("says how many lines lie before and between the hunks when given the words", () => {
+    const html = renderStatic(
+      createElement(DiffViewer, {
+        patch: "@@ -5,2 +5,2 @@\n a\n-b\n+c\n@@ -20,1 +20,2 @@\n d\n+e\n",
+        gapLabel: (hidden: number) => `${hidden} unchanged`,
+      }),
+    );
+    expect(html.match(/\d+ unchanged/g)).toEqual(["4 unchanged", "13 unchanged"]);
+    expect(html).not.toContain("@@");
+  });
+
+  it("leaves a piece of a file without line numbers", () => {
+    const cells = (excerpt: boolean) =>
+      renderStatic(createElement(DiffViewer, { before: BEFORE, after: AFTER, excerpt })).match(
+        /<td[^>]*>\d+<\/td>/g,
+      );
+    expect(cells(false)).not.toBeNull();
+    expect(cells(true)).toBeNull();
   });
 
   it("draws on the code-diff hook", () => {

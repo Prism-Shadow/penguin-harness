@@ -53,7 +53,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // Keeps the terminal list fresh while a conversation is on screen — which is also how the
   // page learns whether this server serves terminals at all (the terminal panel's `offered`).
   useSyncExternalStore(subscribeTerminals, terminalApiSupported);
-  /** Workspace tab: locate this file in the tree (a message file card's click, or a reply's link to a file). */
+  /** Workspace tab: locate this file in the tree (a file name or a link in a reply). */
   const [fileOpenRequest, setFileOpenRequest] = useState<{ path: string } | null>(null);
   /**
    * Brings the Workspace tab up on a Workspace-relative path. Both callers have already
@@ -64,6 +64,14 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   const openWorkspaceFile = useCallback((path: string) => {
     openPanel("workspace");
     setFileOpenRequest({ path });
+  }, []);
+  /** Changes tab: this Task's changes, at this file of it (the card under a reply). */
+  const [changesRequest, setChangesRequest] = useState<{ task: string; path?: string } | null>(
+    null,
+  );
+  const openChanges = useCallback((task: string, path?: string) => {
+    openPanel("changes");
+    setChangesRequest({ task, ...(path !== undefined ? { path } : {}) });
   }, []);
   /** Memory tab: land on this memory's detail (a card row), or the list (null target). */
   const [memoryRequest, setMemoryRequest] = useState<{
@@ -84,6 +92,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   } | null>(null);
   useEffect(() => {
     setFileOpenRequest(null);
+    setChangesRequest(null);
     setMemoryRequest(null);
     setSubagentFocus(null);
     setSubagentTaskScope(null);
@@ -93,11 +102,15 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // reopening the Workspace would re-locate a long-clicked file, and reopening the agents
   // tab would come back pinned to an old Task instead of the latest.
   const workspaceTabExists = isPanelOpen("workspace");
+  const changesTabExists = isPanelOpen("changes");
   const memoryTabExists = isPanelOpen("memory");
   const agentsTabExists = isPanelOpen("agents");
   useEffect(() => {
     if (!workspaceTabExists) setFileOpenRequest(null);
   }, [workspaceTabExists]);
+  useEffect(() => {
+    if (!changesTabExists) setChangesRequest(null);
+  }, [changesTabExists]);
   useEffect(() => {
     if (!memoryTabExists) setMemoryRequest(null);
   }, [memoryTabExists]);
@@ -272,6 +285,8 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     fileOpenRequest,
     setFileOpenRequest,
     openWorkspaceFile,
+    changesRequest,
+    openChanges,
     memoryRequest,
     setMemoryRequest,
     subagentFocus,

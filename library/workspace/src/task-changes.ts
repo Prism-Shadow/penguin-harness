@@ -1,0 +1,179 @@
+/**
+ * The files each Task of a Session changed, read from the Trace: what its editing tools reported,
+ * its subagents' included, so every change here is also a step in the conversation. A file that a
+ * command changed is not among them.
+ */
+import path from "node:path";
+import { buildLineDiffHunks } from "@prismshadow/penguin-core";
+import type { AmspRecord, DiffHunk } from "@prismshadow/penguin-core";
+import { FileEdits, parseHunks } from "./file-edits.js";
+import type { TaskChanges, WorkspaceChange } from "./types.js";
+
+interface Payload {
+  type?: string;
+  role?: string;
+  sender?: string;
+  text?: string;
+  name?: string;
+  arguments?: string;
+  output?: string;
+  status?: string;
+  tool_call_id?: string;
+}
+
+interface Edit {
+  path: string;
+  created: boolean;
+  hunks: DiffHunk[];
+  /** Changed lines the tool counted but did not show: there were too many. */
+  hidden: { additions: number; deletions: number } | null;
+}
+
+interface EditedTask {
+  startedAt: string;
+  endedAt: string;
+  prompt: string;
+  edits: Edit[];
+}
+
+const PROMPT_LENGTH = 80;
+
+/** What a finished editing call did; null when it changed no file of the Workspace. */
+function readEdit(call: Payload, output: string, workspace: string): Edit | null {
+  let args: { file_path?: unknown; content?: unknown };
+  try {
+    args = JSON.parse(call.arguments ?? "") as typeof args;
+  } catch {
+    return null;
+  }
+  if (typeof args.file_path !== "string") return null;
+  const file = path.relative(workspace, path.resolve(workspace, args.file_path));
+  if (file === "" || file.startsWith("..") || path.isAbsolute(file)) return null;
+  const shown = file.split(path.sep).join("/");
+  if (output.startsWith("Created ")) {
+    const diff = buildLineDiffHunks("", typeof args.content === "string" ? args.content : "");
+    const hunks = diff.kind === "hunks" ? diff.hunks : [];
+    return { path: shown, created: true, hunks, hidden: null };
+  }
+  const at = output.search(/^@@ /m);
+  const hunks = at < 0 ? [] : parseHunks(output.slice(at));
+  const summary = at < 0 ? /^\+(\d+)\/−(\d+) lines/m.exec(output) : null;
+  const cut = summary !== null || /^…and \d+ more replacement/m.test(output);
+  if (hunks.length === 0 && !cut) return null;
+  return {
+    path: shown,
+    created: false,
+    hunks,
+    hidden: cut
+      ? { additions: Number(summary?.[1] ?? 0), deletions: Number(summary?.[2] ?? 0) }
+      : null,
+  };
+}
+
+function editedTasks(records: readonly AmspRecord[], workspace: string): EditedTask[] {
+  const tasks: EditedTask[] = [];
+  let open: EditedTask | null = null;
+  const calls = new Map<string, Payload>();
+  // A subagent's records are there once for every call that talked to it.
+  const read = new Set<string>();
+  for (const { timestamp, payload, origin } of records) {
+    const p = payload as Payload;
+    const own = origin === undefined || origin.length === 0;
+    if (own && p.type === "task_begin") {
+      open = { startedAt: timestamp, endedAt: timestamp, prompt: "", edits: [] };
+    } else if (open === null) {
+      continue;
+    } else if (own && p.type === "task_end") {
+      tasks.push({ ...open, endedAt: timestamp });
+      open = null;
+    } else if (own && p.type === "text" && p.role === "user") {
+      if (open.prompt !== "" || p.sender === "harness") continue;
+      const line = (p.text ?? "").trim().split("\n", 1)[0]!;
+      open.prompt = line.length > PROMPT_LENGTH ? `${line.slice(0, PROMPT_LENGTH)}…` : line;
+    } else if (p.type === "tool_call" && (p.name === "edit_file" || p.name === "write_file")) {
+      calls.set([...(origin ?? []), p.tool_call_id].join("/"), p);
+    } else if (p.type === "tool_call_output" && p.status === "completed") {
+      const id = [...(origin ?? []), p.tool_call_id].join("/");
+      const call = calls.get(id);
+      if (call === undefined || read.has(`${timestamp} ${id}`)) continue;
+      read.add(`${timestamp} ${id}`);
+      const edit = readEdit(call, p.output ?? "", workspace);
+      if (edit !== null) open.edits.push(edit);
+    }
+  }
+  return tasks;
+}
+
+/** What `edits` come to, one entry per file, in the order the files were first edited. */
+function combine(edits: readonly Edit[]): WorkspaceChange[] {
+  const files = new Map<
+    string,
+    { added: boolean; parts: FileEdits[]; hidden: Edit["hidden"]; lost: boolean }
+  >();
+  for (const { path: file, created, hunks, hidden } of edits) {
+    let entry = files.get(file);
+    if (entry === undefined) {
+      entry = { added: created, parts: [new FileEdits(created)], hidden: null, lost: false };
+      files.set(file, entry);
+    } else if (created) {
+      // It was gone in between: what was done to it before went with it.
+      entry.parts = [new FileEdits(true)];
+      entry.hidden = null;
+      entry.lost = false;
+    }
+    // Something else changed the file since, or an edit was not shown whole: from here on anew.
+    if (entry.lost || !entry.parts.at(-1)!.apply(hunks)) {
+      const part = new FileEdits(false);
+      part.apply(hunks);
+      entry.parts.push(part);
+      entry.lost = false;
+    }
+    if (hidden !== null) {
+      entry.lost = true;
+      entry.hidden = {
+        additions: (entry.hidden?.additions ?? 0) + hidden.additions,
+        deletions: (entry.hidden?.deletions ?? 0) + hidden.deletions,
+      };
+    }
+  }
+  return [...files].flatMap(([file, { added, parts, hidden }]) => {
+    const patch = parts.map((part) => part.patch()).join("");
+    if (patch === "" && hidden === null && !added) return [];
+    const count = (sign: string) =>
+      patch.split("\n").filter((line) => line.startsWith(sign)).length;
+    return [
+      {
+        path: file,
+        status: added ? "added" : "modified",
+        additions: count("+") + (hidden?.additions ?? 0),
+        deletions: count("-") + (hidden?.deletions ?? 0),
+        patch,
+      },
+    ];
+  });
+}
+
+/** The Tasks that changed files, oldest first. */
+export function listTaskChanges(records: readonly AmspRecord[], workspace: string): TaskChanges[] {
+  return editedTasks(records, workspace)
+    .map(({ startedAt, endedAt, prompt, edits }) => ({
+      id: startedAt,
+      endedAt,
+      prompt,
+      files: combine(edits).map(({ patch: _patch, ...file }) => file),
+    }))
+    .filter((task) => task.files.length > 0);
+}
+
+/** The changes with their hunks: one Task's, or without an id what all of them come to. */
+export function readChanges(
+  records: readonly AmspRecord[],
+  workspace: string,
+  id?: string,
+): WorkspaceChange[] {
+  return combine(
+    editedTasks(records, workspace)
+      .filter((task) => id === undefined || task.startedAt === id)
+      .flatMap((task) => task.edits),
+  );
+}

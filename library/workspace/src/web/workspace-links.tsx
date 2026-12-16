@@ -18,7 +18,12 @@ import { useMemo, type ReactNode } from "react";
 
 import { ProseLinksProvider, type ProseLinkResolver } from "@prismshadow/penguin-ui";
 
-import { replyLinkBehavior, useAppRouteTest } from "@prismshadow/penguin-web/internal";
+import {
+  replyLinkBehavior,
+  resolveReplyLink,
+  S,
+  useAppRouteTest,
+} from "@prismshadow/penguin-web/internal";
 
 /** The page's origin in a browser; absent elsewhere (tests), where no host-bearing URL is claimed. */
 const pageOrigin: string | null = typeof location === "undefined" ? null : location.origin;
@@ -39,8 +44,22 @@ export function WorkspaceLinksProvider({
 }) {
   const isRoute = useAppRouteTest();
   const resolve = useMemo<ProseLinkResolver | null>(
-    () => (href) =>
-      replyLinkBehavior(href, {
+    () => (href) => {
+      const file = onOpenFile && resolveReplyLink(href, workspace, pageOrigin, isRoute);
+      if (file?.kind === "file") {
+        return {
+          file: {
+            hint: S.company.pathCapsule.openHint(file.path),
+            label: S.company.pathCapsule.open(file.path),
+            open: () => onOpenFile!(file.path),
+          },
+          onClick: (event) => {
+            event.preventDefault();
+            onOpenFile!(file.path);
+          },
+        };
+      }
+      return replyLinkBehavior(href, {
         workspace,
         // A URL carrying its own host is a route only on exactly this origin, so another
         // deployment on this machine (another port on localhost) keeps its own new tab.
@@ -49,7 +68,8 @@ export function WorkspaceLinksProvider({
         openFile: onOpenFile,
         openRoute: navigate,
         ...(onOpenWeb === undefined ? {} : { openWeb: onOpenWeb }),
-      }),
+      });
+    },
     [workspace, onOpenFile, onOpenWeb, navigate, isRoute],
   );
   return <ProseLinksProvider resolve={resolve}>{children}</ProseLinksProvider>;

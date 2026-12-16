@@ -20,7 +20,7 @@ import {
 import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
+import type { SessionInfo, SessionStatus, TaskChanges } from "@prismshadow/penguin-server/api";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
@@ -553,6 +553,25 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     }
   }, [stream.taskState, selectedSessionId, projectId, reloadSessions, reloadAgents]);
 
+  /** What each Task changed, read again when one settles; kept on screen meanwhile. */
+  const [taskChanges, setTaskChanges] = useState<{ of: string; tasks: TaskChanges[] } | null>(null);
+  useEffect(() => {
+    if (selectedSessionId === null) return;
+    let alive = true;
+    api.getSessionTaskChanges(selectedSessionId).then(
+      ({ tasks }) => alive && setTaskChanges({ of: selectedSessionId, tasks }),
+      // The conversation reads without its cards; the next Task to settle asks again.
+      () =>
+        alive &&
+        setTaskChanges((was) =>
+          was?.of === selectedSessionId ? was : { of: selectedSessionId, tasks: [] },
+        ),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [selectedSessionId, settledTurnSignal]);
+
   // Looking at a settled Session is what marks it read (session-seen.ts): stamped on open, and
   // again when a run finishes under the user's eyes, so the sidebar row left behind is not
   // flagged unread. Depending on lastActiveAt is what keeps the marker honest across clock skew
@@ -881,6 +900,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     prevTaskRef,
     settledTurnSignal,
     setSettledTurnSignal,
+    taskChanges: taskChanges?.of === selectedSessionId ? taskChanges.tasks : null,
     selectedLastActiveAt,
     statCacheRef,
     statFiles,

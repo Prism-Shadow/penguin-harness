@@ -439,6 +439,8 @@ export const ICONS = {
   panelRight: "M4 5h16v14H4zM14 5v14",
   /** A window with a left pane: the mirror of `panelRight`. */
   panelLeft: "M4 5h16v14H4zM10 5v14",
+  /** Two panes side by side: a text beside its other version. */
+  columns: "M4 5h16v14H4zM12 5v14",
   /** A rounded window with a left pane, and two lines of text in the space beside it. */
   panelLeftText:
     "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm4 0v16M12 9h5m-5 4h5",

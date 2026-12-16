@@ -179,6 +179,8 @@ export { modelVisiblePath } from "./internal/model-visible-path.js";
 // both sides of the same file (core's saveProjectConfig, the server's writeRaw) replace it the
 // same way.
 export { atomicWriteFile, atomicWriteStream } from "./internal/atomic-write.js";
+export { buildLineDiffHunks, DIFF_CONTEXT_LINES, renderHunk } from "./environment/tools/diff.js";
+export type { DiffHunk } from "./environment/tools/diff.js";
 export type {
   AtomicStreamOptions,
   AtomicStreamWriter,
