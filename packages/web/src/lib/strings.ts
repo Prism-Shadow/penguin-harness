@@ -3667,6 +3667,17 @@ export const zh = {
           cjk`应用 ${app}（${agent}）加载失败：${why}`,
         retry: (step: string) => `重试：${step}`,
         done: "安装完成。",
+        cancelRequested: "取消安装：停下当前步骤，撤销已完成的步骤。",
+        pastCommit: "服务端已开始重新装配，这一步无法取消，继续完成。",
+        serverRolledBack: "服务端已停下下载与安装，插件库恢复到安装之前的样子。",
+        agentUndone: (name: string) => `已从「${name}」移除插件。`,
+        agentUndoFailed: (name: string, why: string) => `未能从「${name}」移除插件：${why}`,
+        dataKept: (path: string) => cjk`保留数据文件夹：${path}`,
+        newAgentUndone: (name: string) => `已删除随安装新建的智能体「${name}」。`,
+        newAgentUndoFailed: (name: string, why: string) => `未能删除智能体「${name}」：${why}`,
+        libraryUndone: "已把插件从插件库移除。",
+        libraryUndoFailed: (why: string) => `未能把插件从插件库移除：${why}`,
+        cancelled: "已取消",
       },
     },
     uninstallRun: {
@@ -3773,7 +3784,11 @@ export const zh = {
         loading: "启动中…",
       },
       progressLabel: (name: string) => cjk`${name} 的安装进度`,
-      noCancel: "安装开始后不能中途取消。关掉这个窗口，安装会在后台继续。",
+      /** The install sheet's cancel (05 「中途取消」): under way, and past the point where it can stop. */
+      cancelling: "正在取消…",
+      finishing: "正在完成…",
+      cancelledTitle: (name: string) => cjk`已取消安装 ${name}`,
+      cancelledBody: "这次安装已做的步骤都已撤销，一切回到安装之前的样子。",
       background: "在后台继续",
       /** The sheet once everything it started is complete. */
       doneTitle: (name: string) => cjk`${name} 可以用了`,
@@ -3814,6 +3829,11 @@ export const zh = {
         statusQueued: "已派发",
         statusLoading: "加载中",
         statusFailed: "失败",
+        statusCancelled: "已取消",
+        statusFinishing: "正在完成…",
+        cancelAll: "全部取消",
+        cancelItem: "取消这一项",
+        withCancelled: (text: string, cancelled: number) => cjk`${text}，已取消 ${cancelled}`,
         failedRecommendTitle: "下载失败，建议配置插件源",
         fold: "折叠下载面板",
         expand: "展开下载面板",
@@ -3928,6 +3948,8 @@ export const zh = {
     deploymentFailedToast: (name: string, reason: string) => cjk`${name} 加载失败：${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
     packageUpdateFailed: (name: string, reason: string) => cjk`${name} 更新失败。${reason}`,
+    packageUpdateCancelled: (name: string, version: string) =>
+      cjk`已取消更新 ${name}，仍是 ${version}。`,
     packageUpdated: (name: string, version: string) =>
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
