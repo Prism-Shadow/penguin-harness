@@ -343,6 +343,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.uploadOriginalImages",
+    scope: "browser",
+    why: "Whether the composer sends picked images at original quality — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server.",
+  },
+  {
+    kind: "exact",
     key: "penguin.notifications",
     scope: "browser",
     why: "Whether task-completion notifications were asked for; it pairs with an OS permission that belongs to this browser rather than to any data root, and clearing it would silently stop notifications the user opted into.",

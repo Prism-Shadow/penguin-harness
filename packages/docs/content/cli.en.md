@@ -185,7 +185,7 @@ penguin session log [session_id] [options]
 | `--timeout <duration>` | Stops following after this long (soft yield, exit 0). Only meaningful with `-f`. | — |
 | `--project-id <id>` | Scope of the fragment search. | `PENGUIN_PROJECT_ID`, else `default_project` |
 | `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
-| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. | — |
+| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. A followed message carries its images as links to the server (`/api/sessions/<id>/stream-image/<sha256>`, see [Server API](/server-api#wire-format)), not as `data:` URLs. | — |
 
 ```bash
 penguin session log                    # the agent's most recent session

@@ -228,6 +228,19 @@ hint that repeats the visible words, or only names the glyph a figure sits besid
 is never marked and never shows; a data row's detail goes unmarked when it is one click away (the
 dialog its title opens).
 
+**A title on screen gets no hint that restates it** (owner, 2026-12-11: 「应用左侧的侧边栏标题不要加悬浮
+tooltip,应用中心也是,这种tooltip滥用不好」). A row, tile or nav entry whose visible text is its title
+carries no marked hint built from that title plus its Agent, its state or the click's verb ("Board,
+from Helper. Running; a click brings its window back"), nor one repeating a count its previews
+already show. Those words go in the accessible name, which starts with the visible title, for a
+screen reader. A marked hint stays only for what the eye cannot get: why a building tile does not
+open, what a failed tile's mark means, what a dot is waiting on (then the hint is that sentence
+alone, not the title again). The collapsed rail and icon-only controls keep their names as hints,
+and a cut-off title still shows whole through `TooltipLayer`'s truncation rule with nothing
+written. So `AppRow` takes no hint at all; the App Center's tiles, folders and the remote-machine
+folder carry one only for those states; the column's nav rows carry one only for a dot. Test it
+with `test/helpers/hover-hint.ts`, which hovers through the real `TooltipLayer`.
+
 A total's breakdown is never a marked hint: the token total's and the cost's three usage parts and
 the elapsed time's API / tool components go behind a circled "?" right of the total (`StatHint` in
 `components/ui/stat-hint.tsx`, whose rows the Trace overview and the chat details card share), and

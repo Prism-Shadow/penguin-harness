@@ -8,7 +8,9 @@
  *   fetched from that machine, and only as it nears the viewport.
  * - Given a Session on this server, the reference is fetched here, as written.
  * - Given a steering message's image on a machine's Session, it is fetched from that machine.
- * - An image that arrived inline (live, or a subagent's) renders from its own bytes.
+ * - Given a photo the live stream wrote as a link (`/api/sessions/<id>/stream-image/<sha256>`)
+ *   on a machine's Session, it is fetched from that machine, lazily.
+ * - An image that arrived inline (a subagent's, an open fragment's) renders from its own bytes.
  * - Given a prompt (or a steering message) whose text names its image by an `[attached image: …]`
  *   line and whose image record follows it — what every image looks like since the Trace keeps
  *   only references — the picture is drawn once, from the line.
@@ -95,6 +97,15 @@ describe("transcript images", () => {
     ]);
     expect(tags).toHaveLength(1);
     expect(tags[0]).toContain(`src="/server/M1${ref("s-remote")}"`);
+  });
+
+  it("a photo the live stream linked, on a machine's Session, is fetched from that machine, lazily", () => {
+    rememberSessionMachine("s-remote", "M1");
+    const link = `/api/sessions/s-remote/stream-image/${"ef".repeat(32)}`;
+    const tags = imgTags([{ kind: "user_image", id: 1, imageUrl: link }]);
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toContain(`src="/server/M1${link}"`);
+    expect(tags[0]).toContain('loading="lazy"');
   });
 
   it("an image named by its path line and followed by its record is drawn once, from the line", () => {

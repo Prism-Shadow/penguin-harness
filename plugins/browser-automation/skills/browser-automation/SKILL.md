@@ -1,7 +1,7 @@
 ---
 name: browser-automation
 description: "Operate websites as a person would, in the PenguinHarness agent browser — the desktop app's built-in browser or the user's own Chrome — from the shell with `penguin browser`: open pages, click, type and fill in forms, run JavaScript in the page and pull structured data out of it, signed in with the user's own accounts. Use it only when the user asks for the browser or for actions on a site (sign in and click through, fill in a form, download from their account, scrape pages that need a session or clicking through, drive their Chrome or the built-in browser), or when the task cannot be done without their signed-in session, such as finding their Amazon order. Not for looking things up, research or reading a public page or URL: those go to web search and page fetch (multimodal-tools)."
-version: 2026.12.14.1
+version: 2026.12.15.1
 ---
 
 # Browser automation

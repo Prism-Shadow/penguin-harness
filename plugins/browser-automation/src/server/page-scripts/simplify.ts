@@ -3,16 +3,18 @@
  * web_scan's page side: the simplified DOM a model reads instead of the page's raw HTML.
  *
  * These are JavaScript SOURCE STRINGS, run in the page through the driver (which wraps them in
- * an async function), never functions serialized with toString(): the bundler rewrites a
- * function's body (it injects `__name` helpers), and the page has none of them.
+ * an async function, in an isolated world: see driver.ts's evaluateLibrary), never functions
+ * serialized with toString(): the bundler rewrites a function's body (it injects `__name`
+ * helpers), and the page has none of them. They read the page and never write to it.
  *
  * - `optHTML(text_only)` and `findMainList` are GenericAgent's page JS verbatim, except that
  *   their console logging is gone (it kept a reference to every analyzed node in the page's
  *   console for the life of the page), a page with nothing visible yields nothing instead of a
  *   TypeError, optHTML leaves the tree it serialized on `optHTML.lastRoot`, the copy is made in
  *   an inert document (upstream clones into the page's own, where a copied <img> fetches the
- *   `__url__` the post-processing writes into its src), and their comments and one visible
- *   string are in English. As upstream, `nodeInfo` is never filled, so the
+ *   `__url__` the post-processing writes into its src), findMainList names a list's container
+ *   by its path instead of writing an id into the page (upstream's `_ljq<n>`, which the page
+ *   could see and kept), and their comments and one visible string are in English. As upstream, `nodeInfo` is never filled, so the
  *   layout analysis after the copy (partition / overlay marks, dialog hoisting) returns at once;
  *   it is kept as it is, since parity with GenericAgent's output is the point.
  * - The rest ports what simphtml.py did to that output in Python — optimize_html_for_tokens,
@@ -30,6 +32,8 @@ function createEnhancedDOMCopy() {
   // The copy lives in a document with no browsing context: nothing in it loads, whatever the
   // post-processing writes into an image's src (added: see the header).
   const inert = document.implementation.createHTMLDocument('');
+  // Each kept page element's copy, for the cutlist to find a list in the copy (added: see the header).
+  const cloneOf = optHTML.cloneOf = new WeakMap();
   function cloneNode(sourceNode, keep=false) {
     if (sourceNode.nodeType === 8 ||
         (sourceNode.nodeType === 1 && (
@@ -135,6 +139,7 @@ function createEnhancedDOMCopy() {
     }
     if (info.isVisible || hasValidChildren || keep) {
       childNodes.forEach(child => clone.appendChild(child));
+      cloneOf.set(sourceNode, clone);
       return clone;
     }
     return null;
@@ -396,8 +401,18 @@ const FIND_MAIN_LIST = String.raw`function findMainList(startElement = null) {
             if (!dominated) kept.push(cand);
         }
 
+        // The path to an element from its nearest ancestor with an id (or from body), by position.
+        function pathTo(el) {
+            const steps = [];
+            for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+                if (node.id) { steps.unshift('#' + CSS.escape(node.id)); break; }
+                if (node === document.body || !node.parentElement) { steps.unshift(node.localName); break; }
+                steps.unshift(node.localName + ':nth-child(' + (Array.prototype.indexOf.call(node.parentElement.children, node) + 1) + ')');
+            }
+            return steps.join(' > ');
+        }
+
         function describeResult(container, items, selector, score) {
-            if(container&&!container.id)container.id='_ljq'+(window._lci=(window._lci||0)+1);
             const cTag = container ? container.tagName : null;
             const cId = container ? (container.id || '') : '';
             const cClass = container ? (String(container.className || '').trim()) : '';
@@ -405,9 +420,12 @@ const FIND_MAIN_LIST = String.raw`function findMainList(startElement = null) {
                 containerTag: cTag, containerId: cId, containerClass: cClass,
                 itemCount: items.length,
             };
-            let prefix = '';
-            if (cId) prefix = '#' + CSS.escape(cId);
+            // Upstream gave a container without an id one ('_ljq' + n) in the page itself; the page
+            // is left untouched here, and the container is named by its path instead (added).
+            const prefix = container ? pathTo(container) : '';
             if (selector) result.selector = prefix ? (prefix + ' > ' + selector) : selector;
+            result.container = container;
+            result.itemSelector = selector;
             if (score !== undefined) result.score = score;
             if (items.length > 0) {
                 result.firstItemPreview = items[0].outerHTML.substring(0, 200);
@@ -716,9 +734,12 @@ function __penguinIsHint(el) {
 function __penguinCutlist(root, lists, instruction) {
   for (const entry of lists) {
     const sel = entry && typeof entry === 'object' ? entry.selector : null;
-    if (!sel) continue;
+    if (!sel || !entry.itemSelector) continue;
+    // The list's items in the copy: the children of its container's copy that the selector matches.
+    const container = entry.container && optHTML.cloneOf && optHTML.cloneOf.get(entry.container);
+    if (!container || !root.contains(container)) continue;
     let items;
-    try { items = Array.from(root.querySelectorAll(sel)); } catch (e) { continue; }
+    try { items = Array.from(container.querySelectorAll(':scope > ' + entry.itemSelector)); } catch (e) { continue; }
     if (items.length < 5) continue;
     const total = items.reduce((n, it) => n + it.outerHTML.length, 0);
     const avg = total / items.length;

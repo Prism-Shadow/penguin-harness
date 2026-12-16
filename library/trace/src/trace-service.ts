@@ -43,9 +43,11 @@ import type {
   Traces,
   OwnedSubagent,
 } from "./trace.js";
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
 import {
   attachedFileLine,
   attachedImageLine,
@@ -113,7 +115,11 @@ import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
 import { fileIdentityOf } from "./history-wire.js";
-import { traceRecordImage, withImagesByReference } from "./trace-images.js";
+import {
+  traceRecordImage,
+  traceRecordImageByDigest,
+  withImagesByReference,
+} from "./trace-images.js";
 import { SubtreeFacts } from "./subtree-facts.js";
 import type { ServedForm, SubtreeFact } from "./subtree-facts.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -1764,6 +1770,58 @@ export class TraceService implements Traces {
     const read = await readImageReference(scratchpad, reference);
     if (read === null) throw notFound();
     return read;
+  }
+
+  /**
+   * The image a link on `sessionId`'s live stream names, once the channel has let its bytes go
+   * (the session library's stream-images.ts): the record of `hint.sessionId` — the stream's own
+   * Session, or a subagent's of the same Project — stamped `hint.timestamp` whose `image_url`, or
+   * one of whose tool output's `images`, is the data URL with `digest`. Files are read newest first,
+   * line by line as text, and only a line that carries the timestamp is parsed. Null when no record
+   * holds it — a model without vision keeps an input image in the scratchpad instead.
+   */
+  async findStreamImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    hint: { sessionId: string; timestamp: string },
+    digest: string,
+  ): Promise<{ mime: string; bytes: Buffer } | null> {
+    const { timestamp } = hint;
+    // A subagent's record: its Trace is found by the Project's own index, never outside it.
+    const owner =
+      hint.sessionId === sessionId
+        ? agentId
+        : await this.resolveChildAgent(projectId, hint.sessionId, { projectScanned: false });
+    if (owner === null) return null;
+    const files = await this.locateAll(projectId, owner, hint.sessionId);
+    // The timestamp as a line spells it: a JSON string.
+    const needle = JSON.stringify(timestamp);
+    for (const file of [...files].sort((a, b) => b.index - a.index)) {
+      const lines = createInterface({
+        input: createReadStream(file.path, { encoding: "utf8" }),
+        crlfDelay: Infinity,
+      });
+      try {
+        for await (const line of lines) {
+          if (!line.includes(needle)) continue;
+          let record: AmspRecord;
+          try {
+            record = JSON.parse(line) as AmspRecord;
+          } catch {
+            continue; // A torn or malformed line is no record (readTraceTolerant's rule).
+          }
+          if (record.timestamp !== timestamp) continue;
+          const image = traceRecordImageByDigest(record, digest);
+          if (image !== null) return image;
+        }
+      } catch {
+        // Gone mid-walk: an older file may still hold it.
+      } finally {
+        lines.close();
+      }
+    }
+    return null;
   }
 
   /**

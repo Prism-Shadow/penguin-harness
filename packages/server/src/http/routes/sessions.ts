@@ -66,6 +66,11 @@ import {
   sessionMessages,
   sessionTraceImage,
 } from "@prismshadow/penguin-library-trace/session-history";
+import { sessionStreamImage } from "@prismshadow/penguin-library-trace/stream-image";
+import {
+  heldStreamImages,
+  streamImagesOf,
+} from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { amspSessionStream } from "../../amsp/session-stream.js";
@@ -1144,6 +1149,19 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // inline data URL; the Agent API serves the same handler (services/session-history.ts).
   app.get("/:sessionId/trace-image", async (c) => sessionTraceImage(c, deps, resolveSession(c)));
 
+  // One image a link on `/stream` names (stream-images.ts): from the channel, else its Trace.
+  app.get("/:sessionId/stream-image/:digest", async (c) =>
+    sessionStreamImage(
+      c,
+      {
+        images: (sessionId) => heldStreamImages(deps.channels.peek(sessionId)),
+        traceService: deps.traceService,
+      },
+      resolveSession(c),
+      c.req.param("digest"),
+    ),
+  );
+
   // History, windowed or whole, with the live tail while the Session runs; the Agent API serves
   // the same handler, its image references pointing at its own trace-image route.
   app.get("/:sessionId/messages", async (c) =>
@@ -1207,6 +1225,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     ];
     return sseEndpoint(c, channel, {
       initialEvents,
+      // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
+      imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);

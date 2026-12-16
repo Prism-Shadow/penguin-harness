@@ -20,7 +20,12 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
-export { LAUNCHER_HIDDEN_KEY, PLUGINS_LAYOUT_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
+export {
+  LAUNCHER_HIDDEN_KEY,
+  PLUGINS_LAYOUT_KEY,
+  STEER_MODE_KEY,
+  UPLOAD_ORIGINAL_KEY,
+} from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
@@ -208,7 +213,13 @@ export {
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export { AttachmentTray } from "./lib/attachment-tray";
-export type { IntakeRefusal, TrayFile, TrayImage, TraySnapshot } from "./lib/attachment-tray";
+export type {
+  ImageQuality,
+  IntakeRefusal,
+  TrayFile,
+  TrayImage,
+  TraySnapshot,
+} from "./lib/attachment-tray";
 export {
   dropRegionAction,
   isFileDrag,

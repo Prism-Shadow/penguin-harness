@@ -1076,6 +1076,13 @@ export abstract class Traces {
     sessionId: string,
     name: string,
   ): Promise<{ mime: string; bytes: Buffer }>;
+  abstract findStreamImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    hint: { sessionId: string; timestamp: string },
+    digest: string,
+  ): Promise<{ mime: string; bytes: Buffer } | null>;
   abstract analyze(
     projectId: string,
     agentId: string,

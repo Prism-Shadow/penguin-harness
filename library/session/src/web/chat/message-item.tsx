@@ -342,7 +342,10 @@ export function SentMessage({
   animate = true,
 }: {
   body: string;
-  /** Images that arrived as their own items: inline bytes, or a history page's Trace references. */
+  /**
+   * Images that arrived as their own items: the live stream's links, a history page's Trace
+   * references, or inline bytes.
+   */
   images?: readonly string[];
   /** When it was sent. */
   atMs?: number | undefined;
@@ -392,8 +395,9 @@ export function MessageItem({
   stopped?: StoppedMessage;
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
-   * drawn with it, in one row above its text. Inline bytes live, or a windowed history page's
-   * reference to the Trace record, fetched from the machine the Session lives on.
+   * drawn with it, in one row above its text. The live stream's link or a windowed history page's
+   * reference to the Trace record, fetched from the machine the Session lives on; inline bytes
+   * otherwise.
    */
   images?: readonly string[];
 }) {
@@ -453,11 +457,11 @@ export function MessageItem({
       // person's message, drawn exactly as a prompt is, where the agent received it — it starts
       // no Task, which the stream's grouping and the outline already know (the Trace page still
       // shows the raw marker text as-is). Its images are path lines in the text, like a
-      // prompt's; a Trace written before every image got one, on a vision model, has them only
-      // as image messages right behind the text (`item.images`, possibly a history page's Trace
-      // references). SentMessage draws the lines when there are any. A delivery that took
-      // the place of its queued row is drawn at once, in the same update the row leaves, with no
-      // entrance.
+      // prompt's; on a vision model they also came as image messages right behind the text
+      // (`item.images`: the live stream's links or a history page's Trace references), which a
+      // Trace written before every image got a line has alone. SentMessage draws the lines when
+      // there are any. A delivery that took the place of its queued row is drawn at once, in
+      // the same update the row leaves, with no entrance.
       return (
         <SentMessage
           body={item.text}
@@ -467,10 +471,10 @@ export function MessageItem({
         />
       );
     case "user_image":
-      // A prompt with no text: its first image, with the ones behind it. Inline bytes live, or
-      // a windowed history page's reference to the Trace record
-      // (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from the machine the
-      // Session lives on.
+      // A prompt with no text: its first image, with the ones behind it. The live stream's link
+      // (`/api/sessions/<id>/stream-image/<sha256>`) or a windowed history page's reference to
+      // the Trace record (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from
+      // the machine the Session lives on; inline bytes otherwise.
       return (
         <MessageRow>
           <SentAttachments images={[item.imageUrl, ...followingImages].map(routedUrl)} files={[]} />

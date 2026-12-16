@@ -63,6 +63,8 @@ Press Enter to send, and Shift+Enter for a new line. In an empty composer, the u
 
 An attachment can be any type. Selected images and files show as removable tiles at the top of the composer, in the order you picked them: the images first, each at its own shape, then the files with their name, type and size. A message with attachments and no text can be sent.
 
+Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** at the bottom of the + menu (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
+
 Limits apply at two moments:
 
 - When you pick or drop a file: a file over the per-file size (100MB by default) or an image over 20MB is refused before anything is read, and the message names the limit in force.

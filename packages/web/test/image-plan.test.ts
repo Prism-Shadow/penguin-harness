@@ -11,11 +11,22 @@
  * Given a small picture, nothing is ever enlarged.
  * Given a source that may be transparent, PNG is tried before a flattened JPEG; a photo goes
  *   straight to JPEG.
+ *
+ * With "Upload original images" on (original quality):
+ * Given a phone photo within what every vision API takes, it is sent byte for byte, where the
+ *   normalized plan would have shrunk it.
+ * Given a photo its EXIF turns, or a HEIC, it is still re-encoded, however small.
+ * Given a photo past the byte ceiling, it is first tried at full size and high quality, and only
+ *   then smaller, step by step, never below the size the normalized plan sends.
+ * Given a picture wider than any vision API takes, its first try is fitted to the pixel ceiling.
  */
 import { describe, expect, it } from "vitest";
 import {
   IMAGE_MAX_EDGE,
+  ORIGINAL_MAX_BYTES,
+  ORIGINAL_MAX_EDGE,
   encodeAttempts,
+  encodePlan,
   fitWithin,
   needsReencode,
 } from "../src/lib/attachment-tray";
@@ -58,5 +69,43 @@ describe("image plan", () => {
   it("tries PNG first for a source that may be transparent, JPEG straight away for a photo", () => {
     expect(encodeAttempts("image/png")[0]).toEqual({ type: "image/png" });
     expect(encodeAttempts("image/jpeg").every((a) => a.type === "image/jpeg")).toBe(true);
+  });
+});
+
+describe("image plan at original quality", () => {
+  const photo = { type: "image/jpeg", size: 3 * MB, width: 4032, height: 3024 };
+
+  it("sends a photo within every vision API's ceilings byte for byte", () => {
+    expect(needsReencode(photo, "original")).toBe(false);
+    expect(needsReencode(photo)).toBe(true);
+  });
+
+  it("still re-encodes a photo its EXIF turns, and a HEIC, however small", () => {
+    expect(needsReencode({ ...photo, orientation: 6 }, "original")).toBe(true);
+    expect(needsReencode({ ...photo, type: "image/heic", size: 300 * 1024 }, "original")).toBe(
+      true,
+    );
+  });
+
+  it("re-encodes a photo past the byte ceiling at full size first, then smaller, never below normalized", () => {
+    const heavy = { ...photo, size: ORIGINAL_MAX_BYTES + 1 };
+    expect(needsReencode(heavy, "original")).toBe(true);
+    const plan = encodePlan(heavy, "original");
+    expect(plan[0]).toMatchObject({ type: "image/jpeg", width: 4032, height: 3024 });
+    expect(plan[0]!.quality).toBeGreaterThan(0.85);
+    const edges = plan.map((step) => Math.max(step.width, step.height));
+    // Sizes only ever go down, and the last ones are what the normalized plan would send.
+    expect(edges).toEqual([...edges].sort((a, b) => b - a));
+    expect(edges.at(-1)).toBe(IMAGE_MAX_EDGE);
+    expect(plan.slice(-encodeAttempts(photo.type).length)).toEqual(encodePlan(heavy, "normalized"));
+  });
+
+  it("fits a picture wider than any vision API takes to the pixel ceiling on its first try", () => {
+    const panorama = { type: "image/jpeg", size: 2 * MB, width: 12000, height: 3000 };
+    expect(needsReencode(panorama, "original")).toBe(true);
+    expect(encodePlan(panorama, "original")[0]).toMatchObject({
+      width: ORIGINAL_MAX_EDGE,
+      height: 2000,
+    });
   });
 });
