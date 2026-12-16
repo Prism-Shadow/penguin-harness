@@ -27,8 +27,11 @@ import { api, S, toastApiError } from "@prismshadow/penguin-web/internal";
 
 import { appKeyOf, type LocatedShortcut } from "./arrangement";
 import { useAppCenter } from "./use-app-center";
+import type { DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 export function HiddenWorkbenchesDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   agentIds,
   titleOf,
@@ -40,7 +43,7 @@ export function HiddenWorkbenchesDialog({
   titleOf: (shortcut: AppCenterShortcut) => string;
   onRestored: (machineId?: string) => void;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   const { shortcuts, error, reload, refreshMachine, unavailableMachines, retryFailures } =
     useAppCenter(projectId, agentIds, true);
   const [saving, setSaving] = useState<string | null>(null);
@@ -64,7 +67,8 @@ export function HiddenWorkbenchesDialog({
   }
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

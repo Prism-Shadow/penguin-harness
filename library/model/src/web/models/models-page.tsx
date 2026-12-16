@@ -343,6 +343,10 @@ import { isPinned, usePinnedBalance } from "./balance";
 import { TOKENDANCE_PROVIDER_ID, TokenDanceBanner } from "./tokendance-banner";
 import { ConnectDefaultOfferConfirm } from "./connect-default-offer";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
+import {
+  type DialogPresenceProps,
+  DialogPresence,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 /**
  * The authorization flows a group's Connect dialog can run, keyed by the flow named in that
  * group's catalog descriptor. Everything the two differ in lives here — the four
@@ -1733,7 +1737,7 @@ export function ModelsPage() {
                 <span className="sr-only">{S.models.modelCount(group.rows.length)}</span>
                 <ChevronRightIcon
                   data-icon="inline-end"
-                  className={`text-muted-foreground ${open ? "rotate-90" : ""}`}
+                  className={`motion-chevron text-muted-foreground ${open ? "rotate-90" : ""}`}
                 />
               </CollapsibleTrigger>
               {group.provider.recommended && (
@@ -1779,7 +1783,9 @@ export function ModelsPage() {
                     />
                   }
                 >
-                  <StarIcon className={pinned ? "fill-current" : undefined} />
+                  <StarIcon
+                    className={`transition-[fill] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${pinned ? "fill-current" : "fill-transparent"}`}
+                  />
                 </TooltipTrigger>
                 <TooltipContent>{pinVerb}</TooltipContent>
               </Tooltip>
@@ -1862,7 +1868,8 @@ export function ModelsPage() {
       <div ref={setHeaderSentinel} aria-hidden className="-mt-px -mb-6 h-px" />
       <PageHeader
         data-stuck={headerStuck ? "" : undefined}
-        className={`bg-background z-sticky -my-3 border-b py-3 @min-[40rem]/page-frame:sticky @min-[40rem]/page-frame:top-0 ${
+        // The rule under the header fades in as it sticks and out as it settles.
+        className={`bg-background z-sticky -my-3 border-b py-3 transition-[border-color] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) @min-[40rem]/page-frame:sticky @min-[40rem]/page-frame:top-0 ${
           headerStuck ? "border-border" : "border-transparent"
         }`}
       >
@@ -2111,7 +2118,7 @@ export function ModelsPage() {
                 {S.models.foldedGroups(layout.fold.groups.length)}
                 <ChevronDownIcon
                   data-icon="inline-end"
-                  className={layout.fold.folded ? undefined : "rotate-180"}
+                  className={`motion-chevron ${layout.fold.folded ? "" : "rotate-180"}`}
                 />
               </CollapsibleTrigger>
               <CollapsibleContent keepMounted>
@@ -2122,30 +2129,36 @@ export function ModelsPage() {
         </div>
       )}
 
-      {disconnectFor !== null && (
-        <DisconnectConfirm
-          host={{ projectId, adopt, setBusy }}
-          provider={providerInfo(disconnectFor) ?? userProviderInfo(disconnectFor)}
-          busy={busy}
-          onClose={() => setDisconnectFor(null)}
-        />
-      )}
+      <DialogPresence when={disconnectFor}>
+        {(disconnectFor, presence) => (
+          <DisconnectConfirm
+            host={{ projectId, adopt, setBusy }}
+            provider={providerInfo(disconnectFor) ?? userProviderInfo(disconnectFor)}
+            busy={busy}
+            onClose={() => setDisconnectFor(null)}
+            {...presence}
+          />
+        )}
+      </DialogPresence>
 
-      {rows && settingsFor !== null && (
-        <ProviderSettingsDialog
-          projectId={projectId}
-          provider={providerInfo(settingsFor) ?? userProviderInfo(settingsFor)}
-          group={providers[settingsFor]}
-          rows={rows.filter((r) => r.provider === settingsFor)}
-          detectedEnvKeys={envKeysDetected}
-          onClose={() => setSettingsFor(null)}
-          onSaved={(res) => {
-            adopt(res);
-            setSettingsFor(null);
-            if (res.defaultOffer !== undefined) offerDefault(res.defaultOffer);
-          }}
-        />
-      )}
+      <DialogPresence when={rows && settingsFor !== null ? { rows, settingsFor } : null}>
+        {({ rows, settingsFor }, presence) => (
+          <ProviderSettingsDialog
+            projectId={projectId}
+            provider={providerInfo(settingsFor) ?? userProviderInfo(settingsFor)}
+            group={providers[settingsFor]}
+            rows={rows.filter((r) => r.provider === settingsFor)}
+            detectedEnvKeys={envKeysDetected}
+            onClose={() => setSettingsFor(null)}
+            onSaved={(res) => {
+              adopt(res);
+              setSettingsFor(null);
+              if (res.defaultOffer !== undefined) offerDefault(res.defaultOffer);
+            }}
+            {...presence}
+          />
+        )}
+      </DialogPresence>
 
       {/* NOT gated on `rows`, unlike its neighbours. This dialog outlives a table reload: it
           stays open after the key lands to report the outcome, and `load()` blanks `rows` on
@@ -2202,88 +2215,105 @@ export function ModelsPage() {
 
       {/* Waits for `rows`: a connect flow's dismissal reloads the table, and the question names
           its models from it. */}
-      {projectId && rows && defaultOffer !== null && (
-        <ConnectDefaultOfferConfirm
-          projectId={projectId}
-          offer={defaultOffer}
-          rows={rows}
-          onClose={() => setDefaultOffer(null)}
-          onAccepted={(ref) => {
-            setDefaultModel(ref);
-            // As after any default change here: the draft chat drops its stored model pick and
-            // follows the new default.
-            if (userId) clearDraftModelRef(userId, projectId);
-          }}
-        />
-      )}
+      <DialogPresence
+        when={projectId && rows && defaultOffer !== null ? { projectId, rows, defaultOffer } : null}
+      >
+        {({ projectId, rows, defaultOffer }, presence) => (
+          <ConnectDefaultOfferConfirm
+            {...presence}
+            projectId={projectId}
+            offer={defaultOffer}
+            rows={rows}
+            onClose={() => setDefaultOffer(null)}
+            onAccepted={(ref) => {
+              setDefaultModel(ref);
+              // As after any default change here: the draft chat drops its stored model pick and
+              // follows the new default.
+              if (userId) clearDraftModelRef(userId, projectId);
+            }}
+          />
+        )}
+      </DialogPresence>
 
-      {rows && deleteGroupFor !== null && (
-        <GroupConfirm
-          title={S.models.deleteGroupTitle}
-          confirmLabel={S.common.delete}
-          destructive
-          onClose={() => setDeleteGroupFor(null)}
-          onConfirm={() => {
-            const target = deleteGroupFor;
-            setDeleteGroupFor(null);
-            const removed = rows.filter((r) => r.provider === target);
-            if (removed.length === 0) return;
-            // Same pointer rule as single-model delete: a default/vision reference into the
-            // deleted group is dropped, otherwise the server rejects the dangling pair.
-            void persist(
-              rows.filter((r) => r.provider !== target),
-              defaultModel?.provider === target ? undefined : defaultModel,
-              visionModel?.provider === target ? undefined : visionModel,
-              S.models.groupDeleted(removed.length),
-            );
-          }}
-        >
-          {/* Offered on user-defined groups only, whose display info is always synthesized. */}
-          {S.models.deleteGroupConfirm(
-            userProviderInfo(deleteGroupFor).label,
-            rows.filter((r) => r.provider === deleteGroupFor).length,
-          )}
-        </GroupConfirm>
-      )}
+      <DialogPresence when={rows && deleteGroupFor !== null ? { rows, deleteGroupFor } : null}>
+        {({ rows, deleteGroupFor }, presence) => (
+          <GroupConfirm
+            {...presence}
+            title={S.models.deleteGroupTitle}
+            confirmLabel={S.common.delete}
+            destructive
+            onClose={() => setDeleteGroupFor(null)}
+            onConfirm={() => {
+              const target = deleteGroupFor;
+              setDeleteGroupFor(null);
+              const removed = rows.filter((r) => r.provider === target);
+              if (removed.length === 0) return;
+              // Same pointer rule as single-model delete: a default/vision reference into the
+              // deleted group is dropped, otherwise the server rejects the dangling pair.
+              void persist(
+                rows.filter((r) => r.provider !== target),
+                defaultModel?.provider === target ? undefined : defaultModel,
+                visionModel?.provider === target ? undefined : visionModel,
+                S.models.groupDeleted(removed.length),
+              );
+            }}
+          >
+            {/* Offered on user-defined groups only, whose display info is always synthesized. */}
+            {S.models.deleteGroupConfirm(
+              userProviderInfo(deleteGroupFor).label,
+              rows.filter((r) => r.provider === deleteGroupFor).length,
+            )}
+          </GroupConfirm>
+        )}
+      </DialogPresence>
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      {todo && syncConfirmOpen && presetHost && (
-        <AddNewModelsConfirm
-          host={presetHost}
-          title={S.todo.modelsConfirmTitle(todo.count)}
-          items={todo.items}
-          busy={syncing}
-          setSyncing={setSyncing}
-          onClose={() => setSyncConfirmOpen(false)}
-        />
-      )}
+      <DialogPresence when={todo && syncConfirmOpen && presetHost ? { todo, presetHost } : null}>
+        {({ todo, presetHost }, presence) => (
+          <AddNewModelsConfirm
+            {...presence}
+            host={presetHost}
+            title={S.todo.modelsConfirmTitle(todo.count)}
+            items={todo.items}
+            busy={syncing}
+            setSyncing={setSyncing}
+            onClose={() => setSyncConfirmOpen(false)}
+          />
+        )}
+      </DialogPresence>
 
       {/* Restore defaults: it rewrites every built-in model, so the body says, item by item,
           what goes back to the catalog and what is kept, and that it is final. */}
-      {restoreOpen && presetHost && (
-        <RestoreDefaultsConfirm
-          host={presetHost}
-          busy={syncing}
-          setSyncing={setSyncing}
-          onClose={() => setRestoreOpen(false)}
-        />
-      )}
+      <DialogPresence when={restoreOpen && presetHost}>
+        {(presetHost, presence) => (
+          <RestoreDefaultsConfirm
+            {...presence}
+            host={presetHost}
+            busy={syncing}
+            setSyncing={setSyncing}
+            onClose={() => setRestoreOpen(false)}
+          />
+        )}
+      </DialogPresence>
 
-      {speedFor !== null && (
-        <GroupConfirm
-          title={S.models.speedTestTitle}
-          confirmLabel={S.models.speedTestStart}
-          onClose={() => setSpeedFor(null)}
-          onConfirm={() => {
-            const id = speedFor;
-            setSpeedFor(null);
-            void runSpeedTest(id);
-          }}
-        >
-          {S.models.speedTestConfirm(rows?.filter((r) => r.provider === speedFor).length ?? 0)}
-        </GroupConfirm>
-      )}
+      <DialogPresence when={speedFor}>
+        {(speedFor, presence) => (
+          <GroupConfirm
+            {...presence}
+            title={S.models.speedTestTitle}
+            confirmLabel={S.models.speedTestStart}
+            onClose={() => setSpeedFor(null)}
+            onConfirm={() => {
+              const id = speedFor;
+              setSpeedFor(null);
+              void runSpeedTest(id);
+            }}
+          >
+            {S.models.speedTestConfirm(rows?.filter((r) => r.provider === speedFor).length ?? 0)}
+          </GroupConfirm>
+        )}
+      </DialogPresence>
       {/* The AI path for what the group import cannot read: a listing page that is not an
           OpenAI-compatible /models endpoint, or a service described in words. The table reloads
           on every mount, so the group the agent adds is there when the page is next visited. */}
@@ -2300,73 +2330,83 @@ export function ModelsPage() {
         />
       )}
 
-      {rows && addGroupOpen && (
-        <AddGroupDialog
-          projectId={projectId}
-          rows={rows}
-          onClose={() => setAddGroupOpen(false)}
-          onManual={(name) => {
-            setAddGroupOpen(false);
-            setAddingTo(name);
-          }}
-          onImport={importGroup}
-        />
-      )}
+      <DialogPresence when={rows && addGroupOpen ? rows : null}>
+        {(rows, presence) => (
+          <AddGroupDialog
+            projectId={projectId}
+            rows={rows}
+            onClose={() => setAddGroupOpen(false)}
+            onManual={(name) => {
+              setAddGroupOpen(false);
+              setAddingTo(name);
+            }}
+            onImport={importGroup}
+            {...presence}
+          />
+        )}
+      </DialogPresence>
 
-      {rows && (addingTo !== null || editingRow) && (
-        <ModelDialog
-          projectId={projectId}
-          row={addingTo !== null ? null : (editingRow ?? null)}
-          addProvider={addingTo ?? "custom"}
-          movedToCustom={editingMovedToCustom}
-          existingRefs={rows.map(rowRef)}
-          providers={providers}
-          detectedEnvKeys={envKeysDetected}
-          currency={currency}
-          canEdit={isOwner}
-          isDefault={editingRow !== undefined && sameModelRef(rowRef(editingRow), defaultModel)}
-          isVisionModel={editingRow !== undefined && sameModelRef(rowRef(editingRow), visionModel)}
-          usage={usageOf(editingRow)}
-          usageBusy={toolBindings.busy}
-          onClose={closeModelDialog}
-          // The dialog stays open, its draft intact, until the write answers; it closes only
-          // once the table holds what it sent.
-          onSubmit={async (next, action) => {
-            const isNew = addingTo !== null;
-            let ok: boolean;
-            if (action === "use") {
-              ok = await useModel(rowRef(next));
-            } else if (action === "stopUsing") {
-              ok = await stopUsingModel(rowRef(next));
-            } else if (action === "remove") {
-              // Filter by the **identity as loaded**: rows / pointers are both keyed by the
-              // paired reference as loaded. If the user edited identity fields before
-              // deleting, next's current reference wouldn't match any row -> nothing gets
-              // deleted while it still reports "saved".
-              const removed = next.original;
-              ok = await persist(
-                rows.filter((r) => !sameModelRef(rowRef(r), removed)),
-                sameModelRef(removed, defaultModel) ? undefined : defaultModel,
-                sameModelRef(removed, visionModel) ? undefined : visionModel,
-              );
-            } else {
-              const nextRows = isNew
-                ? [...rows, next]
-                : rows.map((r) => (sameModelRef(rowRef(r), editing) ? next : r));
-              const ptr = nextPointers({
-                editing: isNew ? null : editing,
-                ref: rowRef(next),
-                action,
-                defaultModel,
-                visionModel,
-              });
-              ok = await persist(nextRows, ptr.defaultModel, ptr.visionModel);
+      <DialogPresence
+        when={rows && (addingTo !== null || editingRow) ? { rows, addingTo, editingRow } : null}
+      >
+        {({ rows, addingTo, editingRow }, presence) => (
+          <ModelDialog
+            projectId={projectId}
+            row={addingTo !== null ? null : (editingRow ?? null)}
+            addProvider={addingTo ?? "custom"}
+            movedToCustom={editingMovedToCustom}
+            existingRefs={rows.map(rowRef)}
+            providers={providers}
+            detectedEnvKeys={envKeysDetected}
+            currency={currency}
+            canEdit={isOwner}
+            isDefault={editingRow !== undefined && sameModelRef(rowRef(editingRow), defaultModel)}
+            isVisionModel={
+              editingRow !== undefined && sameModelRef(rowRef(editingRow), visionModel)
             }
-            if (ok) closeModelDialog();
-            return ok;
-          }}
-        />
-      )}
+            usage={usageOf(editingRow)}
+            usageBusy={toolBindings.busy}
+            onClose={closeModelDialog}
+            // The dialog stays open, its draft intact, until the write answers; it closes only
+            // once the table holds what it sent.
+            onSubmit={async (next, action) => {
+              const isNew = addingTo !== null;
+              let ok: boolean;
+              if (action === "use") {
+                ok = await useModel(rowRef(next));
+              } else if (action === "stopUsing") {
+                ok = await stopUsingModel(rowRef(next));
+              } else if (action === "remove") {
+                // Filter by the **identity as loaded**: rows / pointers are both keyed by the
+                // paired reference as loaded. If the user edited identity fields before
+                // deleting, next's current reference wouldn't match any row -> nothing gets
+                // deleted while it still reports "saved".
+                const removed = next.original;
+                ok = await persist(
+                  rows.filter((r) => !sameModelRef(rowRef(r), removed)),
+                  sameModelRef(removed, defaultModel) ? undefined : defaultModel,
+                  sameModelRef(removed, visionModel) ? undefined : visionModel,
+                );
+              } else {
+                const nextRows = isNew
+                  ? [...rows, next]
+                  : rows.map((r) => (sameModelRef(rowRef(r), editing) ? next : r));
+                const ptr = nextPointers({
+                  editing: isNew ? null : editing,
+                  ref: rowRef(next),
+                  action,
+                  defaultModel,
+                  visionModel,
+                });
+                ok = await persist(nextRows, ptr.defaultModel, ptr.visionModel);
+              }
+              if (ok) closeModelDialog();
+              return ok;
+            }}
+            {...presence}
+          />
+        )}
+      </DialogPresence>
     </PageFrame>
   );
 }
@@ -2403,6 +2443,8 @@ export function ModelsPage() {
  * the dialog with anything typed asks first; nothing closes it while an import is running.
  */
 function AddGroupDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   rows,
   onClose,
@@ -2422,7 +2464,7 @@ function AddGroupDialog({
     added: number,
     skipped: number,
   ) => Promise<boolean>;
-}) {
+} & DialogPresenceProps) {
   /**
    * What is typed or found: the name, and for an import the key, the base URL and the protocol
    * the import will speak (null until a detection lands or the user picks one). The mode is how
@@ -2657,7 +2699,8 @@ function AddGroupDialog({
 
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(next) => {
         if (!next) requestClose();
       }}
@@ -2810,7 +2853,7 @@ function AddGroupDialog({
                       onChange={(picked) => setListing({ ...list, picked })}
                     />
                   )}
-                  {pickError !== null && <FieldError>{pickError}</FieldError>}
+                  <FieldError>{pickError}</FieldError>
                   {importing !== null && (
                     <p role="status" className="flex items-center gap-2 text-muted-foreground">
                       <Spinner />
@@ -3180,6 +3223,8 @@ const trimmedRow = (row: RowState): RowState =>
   ) as unknown as RowState;
 
 function ModelDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   row,
   addProvider,
@@ -3218,7 +3263,7 @@ function ModelDialog({
   onClose: () => void;
   /** Writes the row; resolves with whether it landed (the host closes the dialog when it did). */
   onSubmit: (row: RowState, action: DialogAction) => Promise<boolean>;
-}) {
+} & DialogPresenceProps) {
   // What the dialog opens on, and what a close compares the draft with: the stored row, the row
   // already moved into the custom group when the dialog was opened to make that move, or a blank
   // model. Pricing input is displayed/entered in the current currency; converted back to USD
@@ -4239,7 +4284,7 @@ function ModelDialog({
             )}
           </InputGroupAddon>
         </InputGroup>
-        {shownErrors.baseUrl && <FieldError>{shownErrors.baseUrl}</FieldError>}
+        <FieldError>{shownErrors.baseUrl}</FieldError>
       </Field>
     ),
     // The context window and the max output tokens side by side, the "Token" unit at the end of
@@ -4334,7 +4379,7 @@ function ModelDialog({
                   <InputGroupText>{S.models.priceUnitShort}</InputGroupText>
                 </InputGroupAddon>
               </InputGroup>
-              {shownErrors[key] && <FieldError>{shownErrors[key]}</FieldError>}
+              <FieldError>{shownErrors[key]}</FieldError>
             </Field>
           ))}
         </div>
@@ -4434,7 +4479,8 @@ function ModelDialog({
 
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(next) => {
         if (!next) requestClose();
       }}
@@ -4616,46 +4662,46 @@ function ModelDialog({
         {/* The confirmation before an action that writes config (set default, use, delete), or a
             save that cancels a running promotion, over the config dialog. Losing the promotion
             or the row is what the destructive action marks. */}
-        <AlertDialog
-          open={confirming !== null}
-          onOpenChange={(next) => {
-            if (!next) setConfirming(null);
-          }}
-        >
-          {confirming !== null && (
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{CONFIRM_TITLE[confirming]()}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {CONFIRM_BODY[confirming](
-                    modelLabel,
-                    Math.round((promotion ?? 0) * 100),
-                    pendingUse.map((target) => target.title),
-                  )}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
-                <AlertDialogAction
-                  variant={
-                    confirming === "remove" || confirming === "save" ? "destructive" : "default"
-                  }
-                  onClick={() => {
-                    const action = confirming;
-                    setConfirming(null);
-                    void submit(action);
-                  }}
-                >
-                  {confirming === "remove"
-                    ? S.models.remove
-                    : confirming === "save"
-                      ? S.common.save
-                      : S.common.confirm}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
+        <DialogPresence when={confirming}>
+          {(held, presence) => (
+            <AlertDialog
+              {...presence}
+              onOpenChange={(next) => {
+                if (!next) setConfirming(null);
+              }}
+            >
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{CONFIRM_TITLE[held]()}</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {CONFIRM_BODY[held](
+                      modelLabel,
+                      Math.round((promotion ?? 0) * 100),
+                      pendingUse.map((target) => target.title),
+                    )}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+                  <AlertDialogAction
+                    variant={held === "remove" || held === "save" ? "destructive" : "default"}
+                    onClick={() => {
+                      const action = held;
+                      setConfirming(null);
+                      void submit(action);
+                    }}
+                  >
+                    {held === "remove"
+                      ? S.models.remove
+                      : held === "save"
+                        ? S.common.save
+                        : S.common.confirm}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
-        </AlertDialog>
+        </DialogPresence>
       </DialogContent>
     </Dialog>
   );
@@ -4908,7 +4954,7 @@ function ModelOAuthDialog({
                 autoComplete="off"
               />
               <FieldDescription>{S.models.oauthManualHint}</FieldDescription>
-              {codeMissing && <FieldError>{S.models.oauthCodeRequired}</FieldError>}
+              <FieldError>{codeMissing ? S.models.oauthCodeRequired : null}</FieldError>
             </Field>
           </FieldGroup>
         )}

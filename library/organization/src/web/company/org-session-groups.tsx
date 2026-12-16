@@ -34,7 +34,7 @@
  * Built from the kit's Sidebar parts with Kubai line marks (sidebar-glyph.tsx); the row menus are
  * the kit's ContextMenu and DropdownMenu.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
   Alert,
@@ -90,6 +90,7 @@ import {
 
 import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 
+import { usePresence } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany } from "./company-state";
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
@@ -154,10 +155,21 @@ function useOpenDesk(projectId: string, orgId: string, onNavigate?: () => void) 
   return { openDesk, openSession, opening };
 }
 
-/** A run in progress: the kit's spinner in the muted text colour (running is quiet), its state in words. */
-function RunMark({ label }: { label: string }) {
+/**
+ * A run in progress: the kit's spinner in the muted text colour (running is quiet), its state in
+ * words. It fades in when a run starts and out when it ends (DESIGN.md §Motion, presence).
+ */
+function RunMark({ label }: { label: string | null }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const last = useRef(label ?? "");
+  if (label !== null) last.current = label;
+  if (!usePresence(ref, label !== null)) return null;
   return (
-    <Spinner aria-label={label} className="ms-auto size-3.5 shrink-0 text-muted-foreground" />
+    <Spinner
+      ref={ref}
+      aria-label={last.current}
+      className="ms-auto size-3.5 shrink-0 text-muted-foreground"
+    />
   );
 }
 
@@ -264,7 +276,7 @@ function DeskRow({
           <span className="sr-only">{S.messaging.enabledIndicator[messagingChannel]}</span>
         </span>
       )}
-      {activity !== null && <RunMark label={sessionActivityLabel(activity)} />}
+      <RunMark label={activity !== null ? sessionActivityLabel(activity) : null} />
     </>
   );
   // The name and title are cut in a narrow column; a messaging binding is a mark only.
@@ -394,7 +406,7 @@ function TempRow({
         >
           <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
           <span className="min-w-0 flex-1 truncate">{row.title}</span>
-          {row.activity !== null && <RunMark label={sessionActivityLabel(row.activity)} />}
+          <RunMark label={row.activity !== null ? sessionActivityLabel(row.activity) : null} />
         </TooltipTrigger>
         <TooltipContent side="right">{`${row.name} · ${row.title}`}</TooltipContent>
       </Tooltip>
@@ -548,7 +560,7 @@ export function OrgSessionGroups({
             </SidebarMenu>
           ) : chartFailed && desks.length === 0 ? (
             <Alert variant="destructive">
-              <CircleAlertIcon />
+              <CircleAlertIcon trigger="none" />
               <AlertDescription>{company.orgChartError}</AlertDescription>
               <AlertAction>
                 <Button size="xs" variant="outline" onClick={() => void company.reloadOrgChart()}>

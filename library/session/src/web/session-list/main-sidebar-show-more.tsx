@@ -1,5 +1,5 @@
 import { S, SIDEBAR_PAGE_SIZE, revealStep } from "@prismshadow/penguin-web/internal";
-import { SidebarMenu } from "@prismshadow/penguin-kit";
+import { MotionList, SidebarMenu } from "@prismshadow/penguin-kit";
 import { ListMoreRow } from "./list-parts";
 
 import type { useMainSidebarRenderRows } from "./main-sidebar-render-rows";
@@ -27,20 +27,32 @@ export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRe
     listKey: string,
     plan: { hidden: number; canCollapse: boolean },
     onMore: () => void,
-  ) =>
-    plan.hidden > 0 || plan.canCollapse ? (
-      <SidebarMenu>
+    /** What the rows above show (their ids, the group's state): the reveal rows move only when it changes. */
+    layoutDependency: string,
+  ) => (
+    // Always there, so "Show less" fading in under the revealed rows (and the last "Show more"
+    // fading out) animates in a list that stays.
+    <SidebarMenu className="relative empty:hidden">
+      <MotionList>
         {plan.hidden > 0 && (
           <ListMoreRow
+            key="more"
             label={S.chat.expandRestSessions(plan.hidden)}
             pending={pendingLoads.has(listKey)}
+            layoutDependency={layoutDependency}
             onClick={onMore}
           />
         )}
         {plan.canCollapse && (
-          <ListMoreRow label={S.chat.showLess} onClick={() => collapseRows(listKey)} />
+          <ListMoreRow
+            key="less"
+            label={S.chat.showLess}
+            layoutDependency={layoutDependency}
+            onClick={() => collapseRows(listKey)}
+          />
         )}
-      </SidebarMenu>
-    ) : null;
+      </MotionList>
+    </SidebarMenu>
+  );
   return { ...scope, showMore, collapseRows, renderRevealRows };
 }

@@ -24,7 +24,7 @@
  * The page's state and every request live in archived-sessions-state.ts; this renders it, on the
  * kit's parts.
  */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ArchivedSessionGroup, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   Alert,
@@ -97,6 +97,8 @@ import {
   type ArchiveTarget,
   type GroupRows,
 } from "./archived-sessions-state";
+import { Presence } from "./lib/presence";
+import { useSwapFade } from "./lib/swap-fade";
 import { ChoiceSelect, ConfirmDialog } from "./settings-kit";
 
 /** How long typing in the search box rests before the page reads again. */
@@ -166,6 +168,13 @@ export function ArchivedSessionsSection() {
     state.filters.source !== null ||
     state.filters.projectId !== null;
 
+  // The list fades in what replaces the waiting rows, the empty state or the groups.
+  const listRef = useRef<HTMLDivElement>(null);
+  useSwapFade(
+    [listRef],
+    state.groups === null ? "waiting" : state.groups.length === 0 ? "empty" : "groups",
+  );
+
   const askDelete = (target: ArchiveTarget, title?: string) =>
     setPendingDelete({
       target,
@@ -227,7 +236,8 @@ export function ArchivedSessionsSection() {
           </div>
         </div>
 
-        {choosing && (
+        {/* The batch bar comes and goes as rows are chosen and cleared. */}
+        <Presence show={choosing}>
           <Item variant="muted" size="sm" className="flex-wrap">
             <ItemContent>
               <ItemTitle>{S.archivedSessions.selected(chosen)}</ItemTitle>
@@ -254,18 +264,19 @@ export function ArchivedSessionsSection() {
               </Button>
             </ItemActions>
           </Item>
-        )}
+        </Presence>
 
-        {state.unreachable.length > 0 && (
+        <Presence show={state.unreachable.length > 0}>
           <Alert variant="warning">
             <AlertDescription>{S.archivedSessions.unreachable(state.unreachable)}</AlertDescription>
           </Alert>
-        )}
+        </Presence>
       </div>
 
       {/* The list runs to the pane's bottom edge and fades out there; its top edge is whichever
           group head is stuck, so no row is cut through its text at either end. */}
       <div
+        ref={listRef}
         data-slot="archived-list"
         className="scroll-fade-b -mx-1 -mb-5 min-h-0 flex-1 overflow-y-auto px-1 pb-5 [--scroll-fade-size:--spacing(8)] sm:-mb-6 sm:pb-6"
       >
@@ -383,6 +394,10 @@ function ArchiveGroup({
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
   const turning = rows?.turning === true;
+  const waiting = rows === undefined || (rows.loading && shown.length === 0);
+  // The rows fade in over the waiting rows they replace, and over the page they turn from.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useSwapFade([bodyRef], waiting ? "waiting" : page);
   const heading = (
     // One line at every width, and the workspace is what it keeps: the Project's name (the same
     // in many heads) gives up its room first and drops, with its ›, once the head is narrow; the
@@ -437,27 +452,29 @@ function ArchiveGroup({
           {allChosen ? S.archivedSessions.deselectAll : S.archivedSessions.selectAll}
         </Button>
       </div>
-      {rows === undefined || (rows.loading && shown.length === 0) ? (
-        <WaitingRows rows={Math.min(group.count, 3)} />
-      ) : (
-        <ItemGroup>
-          {shown.map((s, i) => (
-            <Fragment key={s.sessionId}>
-              {i > 0 && <ItemSeparator />}
-              <ArchiveRow
-                s={s}
-                selected={chosen(s.sessionId)}
-                busy={busy}
-                onToggle={() => onToggle(s.sessionId)}
-                onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-                onDelete={() =>
-                  onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
-                }
-              />
-            </Fragment>
-          ))}
-        </ItemGroup>
-      )}
+      <div ref={bodyRef}>
+        {waiting ? (
+          <WaitingRows rows={Math.min(group.count, 3)} />
+        ) : (
+          <ItemGroup>
+            {shown.map((s, i) => (
+              <Fragment key={s.sessionId}>
+                {i > 0 && <ItemSeparator />}
+                <ArchiveRow
+                  s={s}
+                  selected={chosen(s.sessionId)}
+                  busy={busy}
+                  onToggle={() => onToggle(s.sessionId)}
+                  onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
+                  onDelete={() =>
+                    onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
+                  }
+                />
+              </Fragment>
+            ))}
+          </ItemGroup>
+        )}
+      </div>
       {pageCount > 1 && (
         // Steps and position only: a group's pages are turned one at a time, and both steps wait
         // while the next page loads.

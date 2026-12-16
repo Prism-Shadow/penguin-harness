@@ -25,10 +25,16 @@ export function AccountAvatar({
     <Avatar size={size} aria-hidden>
       {user?.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
       <AvatarFallback />
-      {dot && <AvatarBadge data-update-dot className="bg-info ring-sidebar" />}
+      {dot && <AvatarBadge data-update-dot className={`bg-info ring-sidebar ${DOT_ARRIVES}`} />}
     </Avatar>
   );
 }
+
+/**
+ * A reminder that arrives fades in, opacity only, on the kit's effects.fast spring (the UI
+ * package's `anim-fade`, which stays a fade under reduced motion).
+ */
+const DOT_ARRIVES = "anim-fade";
 
 /** The update reminder on a sidebar row: a small dot in the info colour, its meaning in the row's name. */
 export function UpdateDot({ className = "" }: { className?: string }) {
@@ -36,7 +42,7 @@ export function UpdateDot({ className = "" }: { className?: string }) {
     <span
       aria-hidden
       data-update-dot
-      className={`inline-block size-2 shrink-0 rounded-full bg-info ${className}`}
+      className={`inline-block size-2 shrink-0 rounded-full bg-info ${DOT_ARRIVES} ${className}`}
     />
   );
 }

@@ -135,6 +135,7 @@ import {
 import { outOfDate, readMachine, socketReading } from "./machines-view";
 import { MachineStatus, machineName, retryStatus } from "./machine-card";
 import { RetryRow } from "./retry-row";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /**
  * Everything the sheet can ask its page to do for the machine. `use` is the whole pipeline —
@@ -841,12 +842,14 @@ export function MachineDetailDialog({
   projectId,
   hostEpoch,
   onClose,
+  open = true,
+  onOpenChangeComplete,
   ...body
 }: Omit<MachineDetailBodyProps, "host"> & {
   projectId: string;
   hostEpoch: number;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   const { alias, local } = body.machine;
   const [host, setHost] = useState<SshHostResponse | null>(null);
   // The "keys from this server's environment" notice, closed per account and per machine over
@@ -884,7 +887,8 @@ export function MachineDetailDialog({
   const d = S.machines.detail;
   return (
     <Sheet
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

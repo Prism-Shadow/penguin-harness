@@ -565,11 +565,19 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   };
   function fullScreen(page: OpenPage) {
     if (contextualDockPage(page.path)) {
-      void navigate(page.path, { state: { fullScreenSessionTool: page.id } });
+      void navigate(page.path, {
+        state: { fullScreenSessionTool: page.id },
+        viewTransition: true,
+      });
       return;
     }
+    // Going full screen keeps the page and drops the shell around it: the theme's page
+    // transition plays it (web-app/page-transitions.ts), and the way back plays it in reverse.
     if (page.kind === "system") {
-      void navigate(page.path, { state: { nativeAppFullScreen: page.id, returnTo: path } });
+      void navigate(page.path, {
+        state: { nativeAppFullScreen: page.id, returnTo: path },
+        viewTransition: true,
+      });
       return;
     }
     const record = apps.find((entry) => "app:" + entry.key === page.id);
@@ -587,6 +595,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       void navigate(currentId === page.id ? path : page.path, {
         mask: target,
         state: { dockedFullScreen: page.id, returnTo: path },
+        viewTransition: true,
       });
       return;
     }

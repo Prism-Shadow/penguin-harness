@@ -85,6 +85,7 @@ import {
 
 import type { RowState } from "./models-page";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** A group's row as this dialog reads it: what it stores of its own. */
 type GroupRow = Pick<RowState, "clientType" | "originalBaseUrl">;
@@ -310,6 +311,8 @@ export function groupEnvKey(
 }
 
 export function ProviderSettingsDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   provider,
   group,
@@ -330,7 +333,7 @@ export function ProviderSettingsDialog({
   onClose: () => void;
   /** The table the server answered with, once the group's connection is written, and the default model a first key offers, if any. */
   onSaved: (res: ProviderConnectionResponse) => void;
-}) {
+} & DialogPresenceProps) {
   // Dirty means a Save would send something: the draft is compared as the update it makes.
   const form = useFormDraft(initialDraft(group), {
     normalize: (value) => providerSettingsUpdate(group, value),
@@ -481,7 +484,8 @@ export function ProviderSettingsDialog({
       : null;
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(next) => {
         if (!next) requestClose();
       }}

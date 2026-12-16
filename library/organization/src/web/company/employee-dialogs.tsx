@@ -107,6 +107,10 @@ import {
 } from "@prismshadow/penguin-library-agent/web/skills";
 import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plugin/web";
 
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { useCompany } from "./company-state";
 
 import { MoneyPerMonthInput } from "./shared";
@@ -259,7 +263,7 @@ function SelectField({
           ))}
         </SelectContent>
       </Select>
-      {invalid && <FieldError id={under}>{error}</FieldError>}
+      <FieldError id={under}>{invalid ? error : null}</FieldError>
     </Field>
   );
 }
@@ -318,7 +322,7 @@ function AgentField({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
-      {error !== undefined && <FieldError id={under}>{error}</FieldError>}
+      <FieldError id={under}>{error}</FieldError>
     </Field>
   );
 }
@@ -330,6 +334,7 @@ function AgentField({
  */
 function FormDialog({
   open = true,
+  onOpenChangeComplete,
   title,
   description,
   onRequestClose,
@@ -341,6 +346,8 @@ function FormDialog({
   children,
 }: {
   open?: boolean;
+  /** The root's: a caller that keeps the dialog mounted through its exit hears it end here. */
+  onOpenChangeComplete?: ((open: boolean) => void) | undefined;
   title: string;
   /** The line under the title: what the value is now, in an edit. */
   description?: ReactNode;
@@ -358,6 +365,7 @@ function FormDialog({
       onOpenChange={(next) => {
         if (!next) onRequestClose();
       }}
+      {...(onOpenChangeComplete ? { onOpenChangeComplete } : {})}
     >
       <DialogContent
         className={wide ? "sm:max-w-lg" : "sm:max-w-md"}
@@ -393,6 +401,36 @@ function FormDialog({
 /** A library plugin as a picker row, keeping what the hire confirmation reads: its title and its MCP servers. */
 type HirePluginItem = PickableItem & Pick<PluginItem, "title" | "titleZh" | "mcpServers">;
 
+/**
+ * A personnel dialog's form, mounted while the dialog is open and kept through its exit
+ * (`DialogPresence`), so every opening starts from a fresh form and every close plays the kit's
+ * modal exit. The caller's own `onOpenChangeComplete`, when it keeps the dialog mounted as well,
+ * hears the same end.
+ */
+function FormPresence({
+  open,
+  onOpenChangeComplete,
+  children,
+}: {
+  open: boolean;
+  onOpenChangeComplete?: ((open: boolean) => void) | undefined;
+  children: (presence: Required<DialogPresenceProps>) => ReactNode;
+}) {
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) =>
+        children({
+          open: presence.open,
+          onOpenChangeComplete: (next) => {
+            presence.onOpenChangeComplete(next);
+            onOpenChangeComplete?.(next);
+          },
+        })
+      }
+    </DialogPresence>
+  );
+}
+
 /** The hire form's fields, as typed. */
 interface HireDraft {
   source: "existing" | "new";
@@ -409,7 +447,7 @@ interface HireDraft {
   budget: string;
 }
 
-interface HireDialogProps {
+interface HireDialogProps extends DialogPresenceProps {
   open: boolean;
   projectId: string;
   orgId: string;
@@ -420,7 +458,7 @@ interface HireDialogProps {
   onHired: () => void;
 }
 
-export function HireDialog({ open, ...props }: HireDialogProps) {
+export function HireDialog({ open, onOpenChangeComplete, ...props }: HireDialogProps) {
   const [library, setLibrary] = useState<HirePluginItem[] | null>(null);
 
   // The plugin library is fetched the first time the dialog opens, for the picker.
@@ -443,8 +481,13 @@ export function HireDialog({ open, ...props }: HireDialogProps) {
     };
   }, [open, library]);
 
-  // The form is mounted only while the dialog is open, so every opening starts blank.
-  return open ? <HireForm {...props} library={library} /> : null;
+  // The form is mounted only while the dialog is open (and through its exit), so every opening
+  // starts blank.
+  return (
+    <FormPresence open={open} onOpenChangeComplete={onOpenChangeComplete}>
+      {(presence) => <HireForm {...props} {...presence} library={library} />}
+    </FormPresence>
+  );
 }
 
 function HireForm({
@@ -455,7 +498,10 @@ function HireForm({
   onClose,
   onHired,
   library,
-}: Omit<HireDialogProps, "open"> & { library: HirePluginItem[] | null }) {
+  open,
+  onOpenChangeComplete,
+}: Omit<HireDialogProps, "open"> &
+  Required<DialogPresenceProps> & { library: HirePluginItem[] | null }) {
   const { agents, reloadAgents } = useProject();
   const { currency } = useTheme();
   const company = useCompany();
@@ -595,6 +641,8 @@ function HireForm({
   return (
     <>
       <FormDialog
+        open={open}
+        onOpenChangeComplete={onOpenChangeComplete}
         title={S.company.chart.hireTitle(manager.name)}
         onRequestClose={requestClose}
         action={S.company.chart.hire}
@@ -827,7 +875,9 @@ export function EmployeeEditDialog({
   employees,
   onClose,
   onSaved,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresenceProps & {
   /** Null closes the dialog. */
   edit: EmployeeEdit | null;
   projectId: string;
@@ -968,7 +1018,8 @@ export function EmployeeEditDialog({
 
   return (
     <FormDialog
-      open={edit !== null}
+      open={open && edit !== null}
+      onOpenChangeComplete={onOpenChangeComplete}
       title={title}
       description={S.company.chart.currentValue(
         edit === "budget"
@@ -1062,7 +1113,7 @@ export function EmployeeEditDialog({
  * closing with an unsaved name asks first, and nothing closes the dialog while a write is in
  * flight.
  */
-interface EmployeeProfileDialogProps {
+interface EmployeeProfileDialogProps extends DialogPresenceProps {
   open: boolean;
   projectId: string;
   orgId: string;
@@ -1072,10 +1123,18 @@ interface EmployeeProfileDialogProps {
   onChanged: () => void;
 }
 
-export function EmployeeProfileDialog({ open, ...props }: EmployeeProfileDialogProps) {
-  // Mounted only while open, so every opening starts from the stored name; a re-read of the
-  // chart, which a picture write triggers, leaves a name still being typed alone.
-  return open ? <EmployeeProfileForm key={props.employee.agentId} {...props} /> : null;
+export function EmployeeProfileDialog({
+  open,
+  onOpenChangeComplete,
+  ...props
+}: EmployeeProfileDialogProps) {
+  // Mounted only while open (and through its exit), so every opening starts from the stored name;
+  // a re-read of the chart, which a picture write triggers, leaves a name still being typed alone.
+  return (
+    <FormPresence open={open} onOpenChangeComplete={onOpenChangeComplete}>
+      {(presence) => <EmployeeProfileForm key={props.employee.agentId} {...props} {...presence} />}
+    </FormPresence>
+  );
 }
 
 function EmployeeProfileForm({
@@ -1084,7 +1143,9 @@ function EmployeeProfileForm({
   employee,
   onClose,
   onChanged,
-}: Omit<EmployeeProfileDialogProps, "open">) {
+  open,
+  onOpenChangeComplete,
+}: Omit<EmployeeProfileDialogProps, "open"> & Required<DialogPresenceProps>) {
   /** The typed name against the stored one; trimmed before comparing, as Save stores it. */
   const form = useFormDraft(employee.givenName ?? "", { normalize: (value) => value.trim() });
   const name = form.draft;
@@ -1122,6 +1183,8 @@ function EmployeeProfileForm({
 
   return (
     <FormDialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       title={S.company.chart.profileTitle(employee.name)}
       onRequestClose={requestClose}
       action={S.common.save}
@@ -1173,7 +1236,7 @@ function EmployeeProfileForm({
  * that fails after the chart was already rewritten keeps the dialog open and asks the page to
  * reload, so what is on screen never disagrees with the file.
  */
-interface DeskRenewDialogProps {
+interface DeskRenewDialogProps extends DialogPresenceProps {
   open: boolean;
   projectId: string;
   orgId: string;
@@ -1185,9 +1248,14 @@ interface DeskRenewDialogProps {
   onRenewed: (sessionId: string) => void;
 }
 
-export function DeskRenewDialog({ open, ...props }: DeskRenewDialogProps) {
-  // Mounted only while open, so the field starts from the current spec every time.
-  return open ? <DeskRenewForm {...props} /> : null;
+export function DeskRenewDialog({ open, onOpenChangeComplete, ...props }: DeskRenewDialogProps) {
+  // Mounted only while open (and through its exit), so the field starts from the current spec
+  // every time.
+  return (
+    <FormPresence open={open} onOpenChangeComplete={onOpenChangeComplete}>
+      {(presence) => <DeskRenewForm {...props} {...presence} />}
+    </FormPresence>
+  );
 }
 
 /**
@@ -1202,7 +1270,9 @@ function DeskRenewForm({
   onClose,
   onChartChanged,
   onRenewed,
-}: Omit<DeskRenewDialogProps, "open">) {
+  open,
+  onOpenChangeComplete,
+}: Omit<DeskRenewDialogProps, "open"> & Required<DialogPresenceProps>) {
   const form = useFormDraft(employee.workspace, { normalize: (value) => value.trim() });
   const workspace = form.draft;
   /** What the server refused about the workspace; cleared by the next keystroke. */
@@ -1254,6 +1324,8 @@ function DeskRenewForm({
 
   return (
     <FormDialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       title={S.company.chart.renewDeskTitle(employee.name)}
       onRequestClose={requestClose}
       action={S.company.chart.renewDesk}

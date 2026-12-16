@@ -15,7 +15,7 @@
  * stays on the agent-settings tab — the list header links there — so this view never
  * duplicates the bridge-modal flows.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type { MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
 import {
@@ -62,6 +62,7 @@ import {
   type MemoryNavMode,
   type ScopeFiles,
 } from "./memory-nav";
+import { useSwapFade } from "./presence";
 
 /** The scope marks: the folder for the Workspace scope, the person for the User scope. */
 const ScopeIcon = { user: UserIcon, workspace: FolderIcon } as const;
@@ -243,6 +244,27 @@ export function ChatMemoryView({
   }, [active, detailKey, session.projectId, session.agentId, machineId, changes]);
 
   const groups = buildMemoryList(scopes, changes);
+  const empty = groups.length === 0;
+  const listPhase =
+    listingError !== null && empty
+      ? "error"
+      : scopes === null && empty
+        ? "waiting"
+        : groups.every((g) => g.rows.length === 0 && g.orphanRows.length === 0)
+          ? "empty"
+          : "list";
+  const detailPhase =
+    detail === null || detail.key !== detailKey || (!detail.failed && detail.content === null)
+      ? "waiting"
+      : detail.failed
+        ? "failed"
+        : "body";
+  // The skeleton gives way to what it stood for with a fade (DESIGN.md §Motion: skeleton →
+  // content), in the list and in a memory's own page.
+  const listRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  useSwapFade(listRef, listPhase);
+  useSwapFade(detailRef, `${detailKey ?? ""}|${detailPhase}`);
 
   // ---- detail level ----
   if (mode.kind === "detail") {
@@ -293,52 +315,54 @@ export function ChatMemoryView({
           {listedRow?.description !== undefined && (
             <p className="text-xs text-muted-foreground">{listedRow.description}</p>
           )}
-          {!loaded || (!detail.failed && detail.content === null) ? (
-            <Waiting />
-          ) : detail.failed ? (
-            <p className="text-xs text-muted-foreground">{detail.failure}</p>
-          ) : isFile ? (
-            <MemoryFileCode file={target.file} code={detail.content ?? ""} />
-          ) : (
-            <>
-              <Markdown className="text-sm">
-                {bodyWithoutFrontmatter(detail.content ?? "")}
-              </Markdown>
-              {detail.files.length > 0 && (
-                // The files the topic keeps, ruled off below its text: each opens as code.
-                <section className="border-t pt-2">
-                  <p className="py-1 text-xs text-muted-foreground">{S.memory.keptFiles}</p>
-                  <ul>
-                    {detail.files.map((file) => (
-                      <li key={file.path}>
-                        <Item
-                          size="xs"
-                          className="-mx-2.5 flex-nowrap gap-3 text-start hover:bg-muted"
-                          render={
-                            // kit-native: the kit's Item as a button, the way the kit's own examples render one
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setMode({ kind: "detail", target: { ...target, file: file.path } })
-                              }
-                            />
-                          }
-                        >
-                          <Truncate position="middle" className="min-w-0 flex-1 font-mono text-xs">
-                            {file.path}
-                          </Truncate>
-                          <span className="flex shrink-0 gap-2 text-xs text-muted-foreground">
-                            <span>{formatBytes(file.size)}</span>
-                            <span>{memoryDate(file, locale)}</span>
-                          </span>
-                        </Item>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </>
-          )}
+          <div ref={detailRef} className="space-y-3">
+            {!loaded || (!detail.failed && detail.content === null) ? (
+              <Waiting />
+            ) : detail.failed ? (
+              <p className="text-xs text-muted-foreground">{detail.failure}</p>
+            ) : isFile ? (
+              <MemoryFileCode file={target.file} code={detail.content ?? ""} />
+            ) : (
+              <>
+                <Markdown className="text-sm">
+                  {bodyWithoutFrontmatter(detail.content ?? "")}
+                </Markdown>
+                {detail.files.length > 0 && (
+                  // The files the topic keeps, ruled off below its text: each opens as code.
+                  <section className="border-t pt-2">
+                    <p className="py-1 text-xs text-muted-foreground">{S.memory.keptFiles}</p>
+                    <ul>
+                      {detail.files.map((file) => (
+                        <li key={file.path}>
+                          <Item
+                            size="xs"
+                            className="-mx-2.5 flex-nowrap gap-3 text-start hover:bg-muted"
+                            render={
+                              // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMode({ kind: "detail", target: { ...target, file: file.path } })
+                                }
+                              />
+                            }
+                          >
+                            <Truncate position="middle" className="min-w-0 flex-1 font-mono text-xs">
+                              {file.path}
+                            </Truncate>
+                            <span className="flex shrink-0 gap-2 text-xs text-muted-foreground">
+                              <span>{formatBytes(file.size)}</span>
+                              <span>{memoryDate(file, locale)}</span>
+                            </span>
+                          </Item>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -416,38 +440,40 @@ export function ChatMemoryView({
           </Button>
         )}
       </div>
-      {listingError !== null && groups.length === 0 ? (
-        <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">{listingError}</p>
-      ) : scopes === null && groups.length === 0 ? (
-        <div className="px-(--dock-gutter) py-2">
-          <Waiting />
-        </div>
-      ) : groups.every((g) => g.rows.length === 0 && g.orphanRows.length === 0) ? (
-        <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">{S.chat.memoryEmptyAll}</p>
-      ) : (
-        groups.map((group) =>
-          group.rows.length === 0 && group.orphanRows.length === 0 ? null : (
-            <div key={`${group.scope} ${group.scopeKey}`} className="pb-2">
-              <div className="flex items-center gap-2 px-(--dock-gutter) py-1.5">
-                <ScopeGlyph scope={group.scope} />
-                <GroupTitle title={groupTitle(group)} path={group.workspacePath} />
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {S.memory.itemCount(group.rows.filter((r) => r.kind === "topic").length)}
-                </span>
+      <div ref={listRef}>
+        {listPhase === "error" ? (
+          <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">{listingError}</p>
+        ) : listPhase === "waiting" ? (
+          <div className="px-(--dock-gutter) py-2">
+            <Waiting />
+          </div>
+        ) : listPhase === "empty" ? (
+          <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">{S.chat.memoryEmptyAll}</p>
+        ) : (
+          groups.map((group) =>
+            group.rows.length === 0 && group.orphanRows.length === 0 ? null : (
+              <div key={`${group.scope} ${group.scopeKey}`} className="pb-2">
+                <div className="flex items-center gap-2 px-(--dock-gutter) py-1.5">
+                  <ScopeGlyph scope={group.scope} />
+                  <GroupTitle title={groupTitle(group)} path={group.workspacePath} />
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {S.memory.itemCount(group.rows.filter((r) => r.kind === "topic").length)}
+                  </span>
+                </div>
+                <ul>{group.rows.map((row) => listRow(row, row.kind === "file"))}</ul>
+                {group.orphanRows.length > 0 && (
+                  <>
+                    <p className="px-(--dock-gutter) pb-1 pt-2 text-xs text-muted-foreground">
+                      {S.memory.orphanFiles}
+                    </p>
+                    <ul>{group.orphanRows.map((row) => listRow(row, false))}</ul>
+                  </>
+                )}
               </div>
-              <ul>{group.rows.map((row) => listRow(row, row.kind === "file"))}</ul>
-              {group.orphanRows.length > 0 && (
-                <>
-                  <p className="px-(--dock-gutter) pb-1 pt-2 text-xs text-muted-foreground">
-                    {S.memory.orphanFiles}
-                  </p>
-                  <ul>{group.orphanRows.map((row) => listRow(row, false))}</ul>
-                </>
-              )}
-            </div>
-          ),
-        )
-      )}
+            ),
+          )
+        )}
+      </div>
     </div>
   );
 }

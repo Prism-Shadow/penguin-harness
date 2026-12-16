@@ -27,6 +27,7 @@ import {
   useContext,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -34,6 +35,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
+import { fadeIn, fadeOut, useFillFade } from "./lib/swap-fade";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -156,7 +158,9 @@ export function pageIcon(name: string | undefined): PageIcon {
 export function PageIconMark({ name, box = 16 }: { name: string | undefined; box?: number }) {
   const { icon: Icon, color } = pageIcon(name);
   const style: CSSProperties = { width: box, height: box, flexShrink: 0 };
-  return <Icon aria-hidden size={box} color={color} style={style} />;
+  // No Kubai hover motion (ML6): its tween runs outside the kit's motion tokens. The row's own
+  // fill fades on effects.fast instead.
+  return <Icon aria-hidden size={box} color={color} style={style} trigger="none" />;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -494,12 +498,61 @@ export function PagedDialog<K extends string>({
   children: ReactNode;
 }) {
   const showGroupHeadings = groups.length > 1;
-  const activeItem = groups.flatMap((g) => g.items).find((item) => item.key === active);
-  const activeLabel = activeItem?.label ?? title;
   const [rail, setRail] = useState<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const [actionsRow, setActionsRow] = useState<HTMLElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // DESIGN.md §Motion, presence: a page switch is a fade-through. The rail marks the new page at
+  // once; the old page (its heading, body and action row) fades out on effects.fast and stays
+  // drawn until it has, then the new page fades in where it was. Under reduced motion both fades
+  // stay (they never move anything). While the dialog is closed, or once the old page has gone,
+  // the page drawn is simply the active one.
+  const shown = useRef<{ key: K; body: ReactNode }>({ key: active, body: children });
+  const released = useRef<K | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  if (!open || shown.current.key === active || released.current === active) {
+    shown.current = { key: active, body: children };
+  }
+  const page = shown.current.key;
+  const switching = page !== active;
+  const leaving = useRef<Animation[]>([]);
+  useLayoutEffect(() => {
+    if (!switching) {
+      // The old page has gone (or the person came back to it mid-fade): end the held fades and
+      // bring the page drawn now in from transparent.
+      if (leaving.current.length === 0) return;
+      for (const a of leaving.current) a.cancel();
+      leaving.current = [];
+      released.current = null;
+      for (const el of [headingRef.current, paneRef.current, actionsRow]) if (el) fadeIn(el);
+      return;
+    }
+    const fading = leaving.current;
+    // Each fade starts from where the page is now, so a second switch mid-fade carries on.
+    const next = [headingRef.current, paneRef.current, actionsRow].flatMap((el) => {
+      const a = el ? fadeOut(el) : undefined;
+      return a ? [a] : [];
+    });
+    for (const a of fading) a.cancel();
+    leaving.current = next;
+    let current = true;
+    const release = () => {
+      if (!current) return;
+      released.current = active;
+      redraw();
+    };
+    if (next.length === 0) release();
+    else void Promise.all(next.map((a) => a.finished)).then(release, () => {});
+    return () => {
+      current = false;
+    };
+  }, [switching, active, actionsRow]);
+  useFillFade(actionsRow);
+
+  const pageItem = groups.flatMap((g) => g.items).find((item) => item.key === page);
+  const pageLabel = pageItem?.label ?? title;
 
   // At phone width the rail is a strip: keep the active page's entry in the visible safe area.
   useLayoutEffect(() => {
@@ -571,11 +624,11 @@ export function PagedDialog<K extends string>({
   // If a section swap unmounts the focused control (e.g. a lazy section replacing the fallback
   // page), focus drops to the dialog root or body; move it to the new page's first control
   // without touching focus that is already on the rail or any other control.
-  const prevPageRef = useRef({ open, active });
+  const prevPageRef = useRef({ open, page });
   useLayoutEffect(() => {
     const prev = prevPageRef.current;
-    prevPageRef.current = { open, active };
-    if (!open || !prev.open || prev.active === active) return;
+    prevPageRef.current = { open, page };
+    if (!open || !prev.open || prev.page === page) return;
     const content = contentRef.current;
     if (!content) return;
     const focused = document.activeElement;
@@ -583,7 +636,7 @@ export function PagedDialog<K extends string>({
       const target = resolvePageFocus(paneRef.current, focusWatchRef);
       if (target instanceof HTMLElement) target.focus();
     }
-  }, [open, active]);
+  }, [open, page]);
 
   return (
     <Dialog
@@ -653,29 +706,30 @@ export function PagedDialog<K extends string>({
               no page draws it there; what a heading says besides the label (a plugin page's
               version) moves into the About fold below. */}
           <header className="flex min-h-14 shrink-0 items-center border-b px-4 py-2 pe-14 sm:px-6 sm:pe-14 max-md:hidden">
-            <h2 className="flex min-w-0 items-center gap-2 font-heading text-lg font-semibold">
-              {activeItem?.heading ?? activeLabel}
-              {activeItem?.info !== undefined && (
-                <InfoPopover subject={activeLabel}>{activeItem.info}</InfoPopover>
+            <h2
+              ref={headingRef}
+              className="flex min-w-0 items-center gap-2 font-heading text-lg font-semibold"
+            >
+              {pageItem?.heading ?? pageLabel}
+              {pageItem?.info !== undefined && (
+                <InfoPopover subject={pageLabel}>{pageItem.info}</InfoPopover>
               )}
             </h2>
           </header>
           {/* With the heading gone at phone width, its "?" has no title to stand beside: the
               explanation is a fold that names itself, above the page's scroll region so a page
               that fills the region keeps its full height. */}
-          {(activeItem?.info !== undefined || activeItem?.aboutMeta !== undefined) && (
+          {(pageItem?.info !== undefined || pageItem?.aboutMeta !== undefined) && (
             <Fold className="shrink-0 px-4 pt-3 md:hidden">
-              <FoldTrigger size="sm">{aboutLabel?.(activeLabel) ?? activeLabel}</FoldTrigger>
+              <FoldTrigger size="sm">{aboutLabel?.(pageLabel) ?? pageLabel}</FoldTrigger>
               <FoldContent>
-                {activeItem.aboutMeta !== undefined && (
+                {pageItem.aboutMeta !== undefined && (
                   <p className="pt-1 font-mono text-sm text-muted-foreground tabular-nums">
-                    {activeItem.aboutMeta}
+                    {pageItem.aboutMeta}
                   </p>
                 )}
-                {activeItem.info !== undefined && (
-                  <p className="pt-1 text-sm text-pretty text-muted-foreground">
-                    {activeItem.info}
-                  </p>
+                {pageItem.info !== undefined && (
+                  <p className="pt-1 text-sm text-pretty text-muted-foreground">{pageItem.info}</p>
                 )}
               </FoldContent>
             </Fold>
@@ -684,11 +738,11 @@ export function PagedDialog<K extends string>({
             ref={paneRef}
             tabIndex={0}
             role="region"
-            aria-label={activeLabel}
+            aria-label={pageLabel}
             data-slot="paged-dialog-pane"
             className="scroll-fade-y min-h-0 flex-1 overflow-y-auto px-4 py-5 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:px-6 sm:py-6"
           >
-            <ActionsSlot.Provider value={actionsRow}>{children}</ActionsSlot.Provider>
+            <ActionsSlot.Provider value={actionsRow}>{shown.current.body}</ActionsSlot.Provider>
           </div>
           {/* The fixed action row: drawn as nothing unless the page fills it. */}
           <div

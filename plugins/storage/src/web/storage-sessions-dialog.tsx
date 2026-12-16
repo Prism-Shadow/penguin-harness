@@ -207,6 +207,15 @@ export function StorageSessionsFlow({
         title={title}
         busy={state.busy}
         onBack={onClose}
+        view={
+          list === null
+            ? state.error !== null
+              ? "failed"
+              : "waiting"
+            : group === null
+              ? "empty"
+              : "list"
+        }
         controls={
           <div className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">

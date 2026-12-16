@@ -884,7 +884,9 @@ export function FinancePage() {
                                 onClick={() => toggleTicket(ticket.ticketId)}
                                 className="shrink-0 text-muted-foreground"
                               >
-                                <ChevronRightIcon className={open ? "rotate-90" : ""} />
+                                <ChevronRightIcon
+                                  className={`motion-chevron ${open ? "rotate-90" : ""}`}
+                                />
                               </Button>
                             ) : (
                               // Room for a chevron only where some row has one: a flat list starts at the edge.

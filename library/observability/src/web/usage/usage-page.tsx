@@ -30,7 +30,16 @@
  * of them is what keeps an entity's history from sliding onto the wrong
  * intervals. Each chart marks the skipped intervals on its own axis.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useSearchParams } from "react-router";
 import type {
   ModelRefDto,
@@ -115,6 +124,7 @@ import {
 import { TrendChart } from "./trend-chart";
 import { RequestsChart, TokenBarChart } from "./usage-charts";
 import { ErrorsPanel } from "./errors-panel";
+import { SettledHeight } from "./chart-parts";
 
 /**
  * One period's reading (today / the last 7 days / all time) as a kit Stat: its cost, then its
@@ -643,35 +653,38 @@ export function UsagePage() {
         </Alert>
       )}
 
-      {/* The three periods: today, the last 7 days, all time. */}
-      {data ? (
-        <StatGroup columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
-          <SummaryStat
-            title={S.usage.today}
-            bucket={data.summary.today}
-            currency={currency}
-            showTools={showTools}
-          />
-          <SummaryStat
-            title={S.usage.last7d}
-            bucket={data.summary.last7d}
-            currency={currency}
-            showTools={showTools}
-          />
-          <SummaryStat
-            title={S.usage.total}
-            bucket={data.summary.total}
-            currency={currency}
-            showTools={showTools}
-          />
-        </StatGroup>
-      ) : (
-        <StatGroup aria-busy columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-        </StatGroup>
-      )}
+      {/* The three periods: today, the last 7 days, all time. Their descriptions rewrap as the page
+          widens or narrows (a sidebar fold): the block follows its height so the charts glide. */}
+      <SettledHeight swapKey={data ? "data" : "loading"}>
+        {data ? (
+          <StatGroup columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
+            <SummaryStat
+              title={S.usage.today}
+              bucket={data.summary.today}
+              currency={currency}
+              showTools={showTools}
+            />
+            <SummaryStat
+              title={S.usage.last7d}
+              bucket={data.summary.last7d}
+              currency={currency}
+              showTools={showTools}
+            />
+            <SummaryStat
+              title={S.usage.total}
+              bucket={data.summary.total}
+              currency={currency}
+              showTools={showTools}
+            />
+          </StatGroup>
+        ) : (
+          <StatGroup aria-busy columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
+            <Skeleton className="h-28" />
+            <Skeleton className="h-28" />
+            <Skeleton className="h-28" />
+          </StatGroup>
+        )}
+      </SettledHeight>
 
       {/* Time-series charts over the shared range and precision: requests and success rate by
           Agent and by model, then Tokens with the cache hit rate, and cost. */}

@@ -22,6 +22,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
 import { Dock, cn } from "@prismshadow/penguin-kit";
+import { useSwapFade } from "./dock-motion";
+import { readToken } from "../lib/motion-token";
+import { dockTransitionMs } from "./use-dock-mount";
 
 export type DockEdge = "right" | "bottom";
 
@@ -81,16 +84,7 @@ function dockedRect(root: HTMLElement): Rect {
 
 /** A kit motion token's value off the root (`--duration-…` in ms, `--ease-…` as written). */
 function motionToken(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-/** The lift's duration in ms: the kit's spatial spring, or 0 for a reader who asked for less motion. */
-function liftMs(): number {
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return 0;
-  const value = motionToken("--duration-spring-spatial-default");
-  const number = parseFloat(value);
-  if (!Number.isFinite(number)) return 300;
-  return value.endsWith("ms") ? number : number * 1000;
+  return readToken(name);
 }
 
 function rectFrame(rect: Rect): Keyframe {
@@ -204,7 +198,7 @@ function useFullscreenPhase(
         ? { top: drawn.top, left: drawn.left, width: drawn.width, height: drawn.height }
         : lastBox.current;
     for (const animation of running) animation.cancel();
-    const ms = liftMs();
+    const ms = dockTransitionMs();
     if (ms === 0 || from === null || sameRect(from, target)) {
       settle();
       return;
@@ -237,9 +231,7 @@ function useFullscreenPhase(
     if (phase !== "full") return;
     const follow = () => {
       const target = host();
-      setState((s) =>
-        s.phase === "full" && !sameRect(s.box, target) ? { ...s, box: target } : s,
-      );
+      setState((s) => (s.phase === "full" && !sameRect(s.box, target) ? { ...s, box: target } : s));
     };
     const element = hostRef.current?.() ?? null;
     const observer = element === null ? null : new ResizeObserver(follow);
@@ -312,6 +304,11 @@ export interface DockFrameProps {
   fullscreenHost?: () => HTMLElement | null;
   /** Each change of the fullscreen phase, once it is in the DOM; null back in the flow. */
   onFullscreenPhase?: (phase: DockFullscreenPhase | null) => void;
+  /**
+   * What the surface is showing as a whole (its start page or its tabs): a change swaps the
+   * header and body together, and the box fades its new contents in.
+   */
+  swapKey?: unknown;
 }
 
 export function DockFrame({
@@ -331,6 +328,7 @@ export function DockFrame({
   fullscreen = false,
   fullscreenHost,
   onFullscreenPhase,
+  swapKey,
 }: DockFrameProps) {
   const ownRoot = useRef<HTMLDivElement | null>(null);
   const setRoot = useCallback(
@@ -351,6 +349,7 @@ export function DockFrame({
     onFullscreenPhase,
   );
   const lifted = phase !== "docked";
+  useSwapFade(boxRef, swapKey);
 
   // Lifted: a fixed box at the rect the phase machine gives it (it paints over the page that comes
   // before it, and the kit's popups still open over it), moved along the kit's spatial spring
@@ -413,7 +412,7 @@ export function DockFrame({
               ? // Its own layer above the window's content: a stuck chat head or a floating
                 // control is positioned too, and with no z-index the lifted box would paint under it.
                 "fixed z-dock flex flex-col overflow-hidden bg-background"
-              : "flex min-h-0 flex-1 flex-col overflow-hidden"
+              : "relative flex min-h-0 flex-1 flex-col overflow-hidden"
           }
         >
           {header}

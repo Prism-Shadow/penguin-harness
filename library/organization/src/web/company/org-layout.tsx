@@ -23,7 +23,7 @@
  * shares one frame and one header row instead of each drawing its own; a page's sections are
  * the kit's `Section`.
  */
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Navigate, Outlet, useNavigate, useParams } from "react-router";
 import type { OrganizationSummary } from "@prismshadow/penguin-library-organization/types";
@@ -56,6 +56,7 @@ import {
   orgPagePath,
   resolveOrgLanding,
 } from "@prismshadow/penguin-web/internal";
+import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany } from "./company-state";
 
 import { CreateOrganizationDialog, useOrganizationCreated } from "./org-dialogs";
@@ -159,7 +160,9 @@ function OrgEmptyLanding() {
           <EmptyMedia variant="icon">
             <Building2Icon />
           </EmptyMedia>
-          <EmptyTitle role="heading" aria-level={1}>{S.company.landingTitle}</EmptyTitle>
+          <EmptyTitle role="heading" aria-level={1}>
+            {S.company.landingTitle}
+          </EmptyTitle>
           <EmptyDescription>{S.company.landingBody}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-2xl">
@@ -308,6 +311,7 @@ export function OrgPage({
   actions,
   wide = false,
   fill = false,
+  state,
   children,
 }: {
   title: string;
@@ -316,8 +320,21 @@ export function OrgPage({
   /** Board-shaped pages take the whole width; the rest read better in a column. */
   wide?: boolean;
   fill?: boolean;
+  /**
+   * What the body shows (`loading`, `error`, `ready`): when it changes, the body fades its new
+   * contents in under the header that stays, so a skeleton gives way to the page without a cut.
+   */
+  state?: string;
   children: ReactNode;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  useSwapFade(body, state);
+  // The header's actions arrive with the data they act on (the chart's zoom): they fade in, and
+  // fade out with the last ones they had.
+  const actionsBox = useRef<HTMLDivElement>(null);
+  const lastActions = useRef(actions);
+  if (actions !== undefined) lastActions.current = actions;
+  const showActions = usePresence(actionsBox, actions !== undefined);
   return (
     <PageFrame
       width={wide ? "full" : "default"}
@@ -330,10 +347,14 @@ export function OrgPage({
             {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
           </PageHeaderTitle>
         </PageHeaderContent>
-        {actions !== undefined && <PageHeaderActions>{actions}</PageHeaderActions>}
+        {showActions && (
+          <PageHeaderActions ref={actionsBox}>{actions ?? lastActions.current}</PageHeaderActions>
+        )}
       </PageHeader>
       {/* One child of the frame's column: a page's own blocks keep their own spacing. */}
-      <div className={fill ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0"}>{children}</div>
+      <div ref={body} className={fill ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0"}>
+        {children}
+      </div>
     </PageFrame>
   );
 }

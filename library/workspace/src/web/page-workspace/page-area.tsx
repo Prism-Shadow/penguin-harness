@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
@@ -12,6 +12,7 @@ import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
+import { fadeIn, leaveInPlace, usePresence, useSwapFade } from "../motion";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
  * distinguish an explicit New chat from resuming the already-open draft. */
@@ -74,6 +75,47 @@ export function PageArea({
     return () => window.removeEventListener("blur", onBlur);
   }, [workspace, layout]);
   const here = location.pathname + location.search + location.hash;
+  // A page that is not a workspace page renders through the Outlet: a change of route fades the
+  // new page in on its box (DESIGN.md §Motion, ML5), unless a view transition is already playing.
+  const routeBox = useRef<HTMLDivElement>(null);
+  const routeBoxRef = useCallback((el: HTMLDivElement | null) => {
+    routeBox.current = el;
+    if (el === null) return;
+    return () => {
+      routeBox.current = null;
+      leaveInPlace(el);
+    };
+  }, []);
+  useSwapFade(routeBox, current ? null : location.pathname);
+  // Between such a page and a workspace page (a conversation, an app) the whole area fades, once:
+  // a slot that fades itself in as it is shown (PageSlot) gives its fade to the area's, so the
+  // page arriving is not faded twice and the page leaving goes under the same fade.
+  const mainRef = useRef<HTMLElement>(null);
+  const routeShown = useRef(current === null);
+  useLayoutEffect(() => {
+    const route = current === null;
+    if (route === routeShown.current) return;
+    routeShown.current = route;
+    // Towards a workspace page the route's page fades out where it stood (the route box's ref
+    // cleanup) while the slot fades itself in: a cross-fade, so the area is not faded as well.
+    if (!route) return;
+    const el = mainRef.current;
+    if (el === null || typeof el.getAnimations !== "function") return;
+    for (const slot of el.querySelectorAll(":scope > [data-workspace-page]")) {
+      for (const a of slot.getAnimations()) {
+        const frames = a.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : [];
+        if (frames.some((frame) => "opacity" in frame)) a.cancel();
+      }
+    }
+    fadeIn(el);
+  });
+  // The full-page exit fades in with the full page and out when it ends; it keeps its last way
+  // out while it leaves.
+  const ballBox = useRef<HTMLDivElement>(null);
+  const exitFullScreen = workspace.exitFullScreen;
+  const lastExit = useRef(exitFullScreen);
+  if (exitFullScreen) lastExit.current = exitFullScreen;
+  const ballShown = usePresence(ballBox, !!exitFullScreen);
   const pages = layout.pages.filter(
     (page) =>
       page.kind !== "window" ||
@@ -81,6 +123,7 @@ export function PageArea({
   );
   return (
     <main
+      ref={mainRef}
       id={PAGE_MAIN_ID}
       // The shell's skip link lands here; a container that holds focus, not a stop in the Tab order.
       tabIndex={-1}
@@ -89,9 +132,14 @@ export function PageArea({
       className={`relative min-h-0 min-w-0 flex-1 overflow-hidden outline-none ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
-        <ErrorBoundary key={location.pathname} fallback={(error) => <RescuePanel error={error} />}>
-          <Outlet />
-        </ErrorBoundary>
+        <div ref={routeBoxRef} data-page-route="" className="h-full">
+          <ErrorBoundary
+            key={location.pathname}
+            fallback={(error) => <RescuePanel error={error} />}
+          >
+            <Outlet />
+          </ErrorBoundary>
+        </div>
       )}
       {pages.map((page) => (
         <PageSlot
@@ -119,11 +167,15 @@ export function PageArea({
       ))}
       {layers}
       {appDrop.indicator}
-      {workspace.exitFullScreen && (
-        <WorkbenchExitBall
-          label={S.workbenches.exitFullPageButton}
-          onExit={workspace.exitFullScreen}
-        />
+      {ballShown && lastExit.current && (
+        <div
+          ref={ballBox}
+          inert={!exitFullScreen}
+          // Leaving, the ball fades where it stands: the page resizing under it does not slide it.
+          className={`pointer-events-none absolute inset-0 ${exitFullScreen ? "" : "[&_*]:transition-none!"}`}
+        >
+          <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={lastExit.current} />
+        </div>
       )}
     </main>
   );

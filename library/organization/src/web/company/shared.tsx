@@ -346,7 +346,7 @@ export function MoneyPerMonthInput({
         </InputGroup>
         {trailing}
       </div>
-      {error !== undefined && <FieldError id={errorId}>{error}</FieldError>}
+      <FieldError id={errorId}>{error}</FieldError>
       <StoredUsdNote usd={toStoredUsd(value, currency)} currency={currency} />
     </Field>
   );

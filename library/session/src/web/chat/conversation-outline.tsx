@@ -61,7 +61,7 @@ import {
   railWindowHalf,
   windowOutline,
 } from "./outline-model";
-import { tokenMs } from "./motion-token";
+import { tokenMs } from "../lib/motion-token";
 
 /** Distance of the scrollspy "reading line" below the scrollport top: the entry whose anchor last crossed it counts as active. */
 const READING_LINE_PX = 96;

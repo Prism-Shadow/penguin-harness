@@ -140,10 +140,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
               ) : (
                 // Keyed by Session: a switch starts the block fresh, painted settled (switching
                 // is frequent; a fade on each would flash the transcript).
-                <div
-                  key={routed?.sessionId ?? "empty"}
-                  className="flex min-h-0 flex-1 flex-col"
-                >
+                <div key={routed?.sessionId ?? "empty"} className="flex min-h-0 flex-1 flex-col">
                   {archivedRow ? (
                     <ArchivedSessionStub
                       session={archivedRow}
@@ -252,7 +249,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
+                          <DockLauncher
+                            agentsPending={anySubagentPending}
+                            active={scope.paneFocused}
+                          />
                           <RequestFailureDialog
                             failure={failureShown}
                             sessionId={selected?.sessionId ?? null}
@@ -276,18 +276,18 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {/* The page's foot, the home's too (ComposerFooter): the goal bar,
                               notices and composer on the transcript's centred column. */}
                           <ComposerFooter>
-                              {/* Goal banner docked above the composer: an in-flight goal's progress
+                            {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
                                 regular stop (one abort ends the whole goal loop). */}
-                              {/* A conversation on a machine whose server needs a restart: its live
+                            {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
                                 stream retrying in silence. */}
-                              {!draft && pageMachineId !== null && (
-                                <MachineRestartNotice machineId={pageMachineId} />
-                              )}
-                              {stream.goal && <GoalStatusBanner goal={stream.goal} />}
-                              {input}
+                            {!draft && pageMachineId !== null && (
+                              <MachineRestartNotice machineId={pageMachineId} />
+                            )}
+                            {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                            {input}
                           </ComposerFooter>
                         </div>
                       </Activity>

@@ -62,8 +62,9 @@ import {
   sourceOf,
   type MigrationSource,
 } from "./agent-migration";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
-export interface AgentImportDialogProps {
+export interface AgentImportDialogProps extends DialogPresenceProps {
   projectId: string;
   /** Replace mode: the Agent whose State the file replaces. Absent, the dialog creates an Agent. */
   replace?: { agentId: string; name: string };
@@ -205,7 +206,8 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
     : importPressed && file === null
       ? S.agent.importFileRequired
       : undefined;
-  const idError = importPressed && file !== null && !replace && !idValid ? S.agent.idHint : undefined;
+  const idError =
+    importPressed && file !== null && !replace && !idValid ? S.agent.idHint : undefined;
 
   const pressChat = () => {
     setChatPressed(true);
@@ -222,7 +224,8 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
   return (
     <>
       <Dialog
-        open
+        open={props.open ?? true}
+        onOpenChangeComplete={props.onOpenChangeComplete}
         onOpenChange={(open) => {
           if (!open) requestClose();
         }}

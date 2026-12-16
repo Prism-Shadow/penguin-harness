@@ -358,6 +358,8 @@ export function ConfigTable({
                     : undefined
                 }
                 className={cn(
+                  // The lift fades in and out; the row's travel follows the pointer untimed.
+                  "transition-[background-color,box-shadow]",
                   dragging ? "bg-popover shadow-lg hover:bg-popover" : "hover:bg-muted/50",
                   lineAbove && "[&>td]:border-t-2 [&>td]:border-t-primary",
                   lineBelow && "[&>td]:border-b-2 [&>td]:border-b-primary",

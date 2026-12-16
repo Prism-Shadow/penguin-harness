@@ -52,7 +52,8 @@ import {
   Segmented,
   SegmentedItem,
 } from "@prismshadow/penguin-kit";
-import { CircleAlertIcon, PlayIcon } from "lucide-react";
+import { CircleAlertIcon, PlayIcon, SquareIcon } from "lucide-react";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { formatBytes, S, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
 import { Tip } from "./kit-parts";
 import { TryApproval, TryCaret } from "./api-try-parts";
@@ -361,7 +362,7 @@ export function ApiTryView(p: ApiTryViewProps) {
                 aria-label={p.running ? S.agent.apiTryStop : S.agent.apiTryRun}
                 {...(reason !== undefined ? { "aria-describedby": TRY_REASON_ID } : {})}
               >
-                {p.running ? undefined : <PlayIcon aria-hidden />}
+                <RunGlyph running={p.running} />
               </PromptInputSubmit>
             </Tip>
             {reason !== undefined && (
@@ -527,5 +528,16 @@ export function ApiTryPanel({
         desk.current?.answer(toolCallId, decision);
       }}
     />
+  );
+}
+
+/** Run and Stop share one cell: the next glyph fades in where the last one stood. */
+function RunGlyph({ running }: { running: boolean }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useSwapFade(box, running);
+  return (
+    <span ref={box} aria-hidden className="inline-flex">
+      {running ? <SquareIcon className="fill-current" /> : <PlayIcon />}
+    </span>
   );
 }

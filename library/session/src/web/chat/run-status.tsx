@@ -12,10 +12,13 @@
  * own way. The label is the mark's own accessible name in words, so a theme never makes the
  * mark the only carrier.
  */
+import { useRef } from "react";
 import { HourglassIcon } from "lucide-react";
 import { Spinner } from "@prismshadow/penguin-kit";
 import { S, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
+
+import { Presence, useSwapFade } from "./presence";
 
 export function RunStatus({
   activity,
@@ -25,14 +28,30 @@ export function RunStatus({
   /** A tool call of this run waits for the person's approval. */
   waiting?: boolean;
 }) {
-  if (activity !== "running") return null;
-  const label = waiting ? S.chat.runWaiting : sessionActivityLabel(activity);
+  // It fades in when a run starts and out when it ends (DESIGN.md §Motion, presence), holding
+  // its last state while it leaves.
+  const running = activity === "running";
   return (
-    <span
+    <Presence
+      show={running}
+      height={false}
+      inline
       data-state={waiting ? "waiting" : "running"}
       className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
-      <span data-slot="mark" className="flex shrink-0">
+      {running && <RunParts waiting={waiting} />}
+    </Presence>
+  );
+}
+
+function RunParts({ waiting }: { waiting: boolean }) {
+  const markRef = useRef<HTMLSpanElement>(null);
+  // Running → waiting and back swaps the mark in place: the new one fades in.
+  useSwapFade(markRef, waiting);
+  const label = waiting ? S.chat.runWaiting : sessionActivityLabel("running");
+  return (
+    <>
+      <span ref={markRef} data-slot="mark" className="flex shrink-0">
         {waiting ? (
           <span role="status" aria-label={label} className="flex text-warning">
             <HourglassIcon aria-hidden className="size-3.5" />
@@ -44,6 +63,6 @@ export function RunStatus({
       <span data-slot="label" className="hidden @xl/session-toolbar:inline">
         {label}
       </span>
-    </span>
+    </>
   );
 }

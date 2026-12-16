@@ -20,7 +20,7 @@
  *
  * The kit renders source and reading views from the shared worker and outline controllers.
  */
-import type { Key, ReactNode, Ref } from "react";
+import { useRef, type Key, type ReactNode, type Ref } from "react";
 import type { Components } from "react-markdown";
 import {
   Button,
@@ -38,6 +38,7 @@ import {
 import { FileIcon } from "lucide-react";
 import { FileSource } from "./source";
 import { FileDocument } from "./reader-tools";
+import { useSwapFade } from "../motion";
 import { type MarkdownReaderState } from "@prismshadow/penguin-ui";
 
 import { TreeSkeleton } from "./tree-pane";
@@ -157,6 +158,13 @@ export function PreviewPane({
   reader,
   wrapBody = (body) => body,
 }: PreviewPaneProps) {
+  // What the pane shows next (the placeholder giving way to the file, the file to its editor)
+  // fades in where the last one stood.
+  const box = useRef<HTMLDivElement>(null);
+  useSwapFade(
+    box,
+    given(editor) ? "editor" : view.kind === "markdown" ? `markdown:${String(view.docKey)}` : view.kind,
+  );
   // The file's text is a code block filling the pane flat (the kit's file-browser block).
   const codeFrame = "min-h-0 flex-1 rounded-none bg-transparent ring-0";
 
@@ -215,5 +223,9 @@ export function PreviewPane({
     );
   }
 
-  return <div className="flex min-h-0 min-w-0 flex-1 flex-col">{content}</div>;
+  return (
+    <div ref={box} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {content}
+    </div>
+  );
 }

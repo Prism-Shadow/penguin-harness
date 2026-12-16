@@ -79,11 +79,16 @@ import { ReadReply } from "./voice/voice-scope";
  * One reading of the line: its mark and its value, named by its tooltip and to a screen reader;
  * `compactValue` below `sm`. `from` is the footer width from which the reading has room.
  */
+// A reading that loses its room closes its width (and the row's gap after it) as it fades out,
+// so the readings after it glide over instead of jumping when it leaves; it fades back in where
+// it lands as the footer widens (DESIGN.md §Motion, `motion-fit` with the width on a spatial spring).
+const FIT =
+  "min-w-0 overflow-clip [interpolate-size:allow-keywords] starting:opacity-0 [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete]";
 const FROM = {
   always: "inline-flex",
-  sm: "hidden @sm/reply-footer:inline-flex",
-  lg: "hidden @lg/reply-footer:inline-flex",
-  xl: "hidden @xl/reply-footer:inline-flex",
+  sm: `inline-flex ${FIT} @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
+  lg: `inline-flex ${FIT} @max-lg/reply-footer:hidden @max-lg/reply-footer:w-0 @max-lg/reply-footer:-me-2 @max-lg/reply-footer:opacity-0 sm:@max-lg/reply-footer:-me-3`,
+  xl: `inline-flex ${FIT} @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
 } as const;
 
 function Stat({
@@ -202,7 +207,12 @@ export function TaskStatsLine({
       {/* Pulled back by the buttons' own inset, so the first glyph stands on the text edge. */}
       <span className="-ms-1.5 flex shrink-0 items-center gap-1">
         {readAloudText && <ReadReply text={readAloudText} />}
-        <CopyButton value={copyText} aria-label={S.chat.copyReply} size="icon-xs" className="shrink-0" />
+        <CopyButton
+          value={copyText}
+          aria-label={S.chat.copyReply}
+          size="icon-xs"
+          className="shrink-0"
+        />
       </span>
       {/* Fork follows copy; the press only opens the confirmation, the fork runs on Confirm. */}
       {onFork && assistantText?.trim() && (
@@ -293,38 +303,41 @@ export function TaskStatsLine({
         )}
       </span>
       {readings.length > 0 && (
-        <Popover>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <PopoverTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={S.chat.statsMore}
-                      className="shrink-0 @xl/reply-footer:hidden"
-                    />
-                  }
-                />
-              }
-            >
-              <EllipsisIcon />
-            </TooltipTrigger>
-            <TooltipContent>{S.chat.statsMore}</TooltipContent>
-          </Tooltip>
-          <PopoverContent align="start" className="w-auto min-w-44 p-3 text-xs">
-            <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
-              {readings.map(([label, value]) => (
-                <div key={label} className="col-span-2 grid grid-cols-subgrid">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="text-end tabular-nums">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </PopoverContent>
-        </Popover>
+        // At the row's end, so it holds its place while it fades out as the footer widens.
+        <span className="flex shrink-0 motion-fit @xl/reply-footer:hidden @xl/reply-footer:opacity-0">
+          <Popover>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={S.chat.statsMore}
+                        className="shrink-0"
+                      />
+                    }
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.chat.statsMore}</TooltipContent>
+            </Tooltip>
+            <PopoverContent align="start" className="w-auto min-w-44 p-3 text-xs">
+              <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
+                {readings.map(([label, value]) => (
+                  <div key={label} className="col-span-2 grid grid-cols-subgrid">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="text-end tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </PopoverContent>
+          </Popover>
+        </span>
       )}
     </MessageFooter>
   );

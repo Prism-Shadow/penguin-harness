@@ -61,6 +61,10 @@ export function SavedPrompts({
   const [readAttempt, setReadAttempt] = useState(0);
   const [managing, setManaging] = useState(false);
   const [draft, setDraft] = useState<ShortcutDraft | null>(null);
+  // The dialog stays mounted on the draft it last opened with until its close animation ends;
+  // each opening is a new mount (`seq`), so it starts from what it was opened with.
+  const [shown, setShown] = useState<{ draft: ShortcutDraft; seq: number } | null>(null);
+  if (draft !== null && shown?.draft !== draft) setShown({ draft, seq: (shown?.seq ?? 0) + 1 });
   const [deleting, setDeleting] = useState<UserShortcut | null>(null);
 
   useEffect(() => {
@@ -208,9 +212,16 @@ export function SavedPrompts({
       </Dialog>
       {/* Create and edit share one dialog — the fields and the rules are identical, and only the
           dialog's name says which one is happening. Mounted per opening, so it starts from what
-          it was opened with. */}
-      {draft !== null && (
-        <ShortcutDialog opening={draft} onClose={() => setDraft(null)} onSave={saveDraft} />
+          it was opened with, and kept until its close animation ends. */}
+      {shown !== null && (
+        <ShortcutDialog
+          key={shown.seq}
+          open={draft === shown.draft}
+          opening={shown.draft}
+          onClose={() => setDraft(null)}
+          onClosed={() => setShown((current) => (current === shown ? null : current))}
+          onSave={saveDraft}
+        />
       )}
 
       <AlertDialog

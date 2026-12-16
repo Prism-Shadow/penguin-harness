@@ -31,6 +31,7 @@ import {
   pluginIndex,
   pluginLibrary,
 } from "./plugin-reads";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The registry selected this release and checked that it can update this installed package. */
 export function packageUpdate(entry: PluginIndexEntry | undefined) {
@@ -48,6 +49,8 @@ export type PackageUpdate = NonNullable<ReturnType<typeof packageUpdate>>;
 
 /** Updates the downloaded package on this server; Agent copies have their own overwrite confirmation. */
 export function PackageUpdateDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   title,
   release,
@@ -59,7 +62,7 @@ export function PackageUpdateDialog({
   release: PackageUpdate;
   onClose: () => void;
   onUpdated?: () => void;
-}) {
+} & DialogPresenceProps) {
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
@@ -120,7 +123,8 @@ export function PackageUpdateDialog({
   });
   return (
     <AlertDialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open && !writing.current) onClose();
       }}

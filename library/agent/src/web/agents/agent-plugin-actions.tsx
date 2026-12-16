@@ -56,6 +56,7 @@ import {
   PackageUpdateDialog,
   PackageUpdate,
 } from "@prismshadow/penguin-web/internal-hub";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 /** What a plugin is called on this page: the library's display name, else its name. */
 export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): string {
   return entry.plugin === null
@@ -65,8 +66,14 @@ export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): 
 
 /** The parts an uninstall removes, as its confirmation lists them: each kind's icon and line. */
 const partLines = (entry: AgentPluginGroup): Array<{ icon: IconComponent; line: string }> => [
-  ...entry.parts.skills.map((s) => ({ icon: BookOpenIcon, line: S.agentPlugins.partSkill(s.name) })),
-  ...entry.parts.hooks.map((h) => ({ icon: FishingHookIcon, line: S.agentPlugins.partHook(h.name) })),
+  ...entry.parts.skills.map((s) => ({
+    icon: BookOpenIcon,
+    line: S.agentPlugins.partSkill(s.name),
+  })),
+  ...entry.parts.hooks.map((h) => ({
+    icon: FishingHookIcon,
+    line: S.agentPlugins.partHook(h.name),
+  })),
   ...entry.parts.mcpServers.map((m) => ({ icon: PlugIcon, line: S.agentPlugins.partMcp(m.name) })),
   ...entry.parts.workbenches.map((w) => ({
     icon: AnvilIcon,
@@ -206,90 +213,107 @@ export function useAgentPluginActions({
 
   const modals = (
     <>
-      {packageChoice && target.machineId === null && (
-        <PackageUpdateDialog
-          projectId={target.projectId}
-          title={packageChoice.title}
-          release={packageChoice.release}
-          onClose={() => setPackageChoice(null)}
-        />
-      )}
-      {pending?.verb === "install" && plugin !== null && (
-        <ConfirmDialog
-          open
-          title={S.plugins.installStdioTitle(title, agentName)}
-          tone="primary"
-          icon={SquareTerminalIcon}
-          confirmLabel={S.skills.install}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runInstall(pending.entry, "install")}
-        >
-          <StdioInstallBody
-            plugin={plugin}
-            lead={S.plugins.installStdioTitle(title, agentName)}
-            machine={machineLabel}
+      <DialogPresence when={packageChoice && target.machineId === null ? packageChoice : null}>
+        {(packageChoice, presence) => (
+          <PackageUpdateDialog
+            {...presence}
+            projectId={target.projectId}
+            title={packageChoice.title}
+            release={packageChoice.release}
+            onClose={() => setPackageChoice(null)}
           />
-        </ConfirmDialog>
-      )}
-
-      {pending?.verb === "update" && plugin !== null && (
-        <ConfirmDialog
-          open
-          title={S.plugins.updateConfirmTitle(title)}
-          tone="primary"
-          // Wide enough for a Skill's name beside its `old → new` versions, read whole.
-          className="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runInstall(pending.entry, "update")}
-        >
-          <div className="flex flex-col gap-3">
-            <p>{S.plugins.updateConfirmWarning(title)}</p>
-            <PluginUpdateParts
+        )}
+      </DialogPresence>
+      <DialogPresence
+        when={pending?.verb === "install" && plugin !== null ? { pending, plugin, title } : null}
+      >
+        {({ pending, plugin, title }, presence) => (
+          <ConfirmDialog
+            {...presence}
+            title={S.plugins.installStdioTitle(title, agentName)}
+            tone="primary"
+            icon={SquareTerminalIcon}
+            confirmLabel={S.skills.install}
+            cancelLabel={S.common.cancel}
+            busy={busy}
+            onClose={close}
+            onConfirm={() => void runInstall(pending.entry, "install")}
+          >
+            <StdioInstallBody
               plugin={plugin}
-              agents={[{ key: target.agentId, name: agentName, installs }]}
+              lead={S.plugins.installStdioTitle(title, agentName)}
+              machine={machineLabel}
             />
-            {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
-            {stdioServers(plugin).length > 0 && (
-              <StdioInstallBody plugin={plugin} machine={machineLabel} />
-            )}
-          </div>
-        </ConfirmDialog>
-      )}
+          </ConfirmDialog>
+        )}
+      </DialogPresence>
 
-      {pending?.verb === "uninstall" && entry !== undefined && (
-        <ConfirmDialog
-          open
-          title={S.plugins.uninstallConfirmTitle(title)}
-          confirmLabel={S.skills.uninstall}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runUninstall(pending.entry)}
-        >
-          <div className="flex flex-col gap-3">
-            <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
-            {/* What goes, as the kit's delete-impact block lists it. */}
-            <ItemGroup aria-label={title} className="rounded-lg border bg-muted/50 p-1">
-              {partLines(entry).map(({ icon: Icon, line }) => (
-                <Item key={line} size="xs" className="px-2">
-                  <ItemMedia variant="icon">
-                    <Icon aria-hidden />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle className="font-normal">{line}</ItemTitle>
-                  </ItemContent>
-                </Item>
-              ))}
-            </ItemGroup>
-            {entry.parts.workbenches.length > 0 && <p>{S.agentPlugins.uninstallWorkbenchData}</p>}
-          </div>
-        </ConfirmDialog>
-      )}
+      <DialogPresence
+        when={pending?.verb === "update" && plugin !== null ? { pending, plugin, title } : null}
+      >
+        {({ pending, plugin, title }, presence) => (
+          <ConfirmDialog
+            {...presence}
+            title={S.plugins.updateConfirmTitle(title)}
+            tone="primary"
+            // Wide enough for a Skill's name beside its `old → new` versions, read whole.
+            className="sm:max-w-lg"
+            confirmLabel={S.skills.updateAction}
+            cancelLabel={S.common.cancel}
+            busy={busy}
+            onClose={close}
+            onConfirm={() => void runInstall(pending.entry, "update")}
+          >
+            <div className="flex flex-col gap-3">
+              <p>{S.plugins.updateConfirmWarning(title)}</p>
+              <PluginUpdateParts
+                plugin={plugin}
+                agents={[{ key: target.agentId, name: agentName, installs }]}
+              />
+              {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
+              {stdioServers(plugin).length > 0 && (
+                <StdioInstallBody plugin={plugin} machine={machineLabel} />
+              )}
+            </div>
+          </ConfirmDialog>
+        )}
+      </DialogPresence>
+
+      <DialogPresence
+        when={
+          pending?.verb === "uninstall" && entry !== undefined ? { pending, entry, title } : null
+        }
+      >
+        {({ pending, entry, title }, presence) => (
+          <ConfirmDialog
+            {...presence}
+            title={S.plugins.uninstallConfirmTitle(title)}
+            confirmLabel={S.skills.uninstall}
+            cancelLabel={S.common.cancel}
+            busy={busy}
+            onClose={close}
+            onConfirm={() => void runUninstall(pending.entry)}
+          >
+            <div className="flex flex-col gap-3">
+              <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
+              {/* What goes, as the kit's delete-impact block lists it. */}
+              <ItemGroup aria-label={title} className="rounded-lg border bg-muted/50 p-1">
+                {partLines(entry).map(({ icon: Icon, line }) => (
+                  <Item key={line} size="xs" className="px-2">
+                    <ItemMedia variant="icon">
+                      <Icon aria-hidden />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle className="font-normal">{line}</ItemTitle>
+                    </ItemContent>
+                  </Item>
+                ))}
+              </ItemGroup>
+              {entry.parts.workbenches.length > 0 && <p>{S.agentPlugins.uninstallWorkbenchData}</p>}
+            </div>
+          </ConfirmDialog>
+        )}
+      </DialogPresence>
     </>
   );
 

@@ -20,7 +20,7 @@
  * (lib/frame-address.ts): it starts there, its moves replace it, and its `penguin:navigate` goes
  * where it says. The exit to the window lands at the place the page is now.
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
 import { AlertBanner, AlertDescription } from "@prismshadow/penguin-kit";
@@ -45,6 +45,7 @@ import {
   useDocumentTitle,
   useWorkbenchPaletteActions,
 } from "@prismshadow/penguin-web/internal";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { WorkbenchExitBall } from "./exit-ball";
 import { useAppPageTab } from "./use-app-page-tab";
 import { WorkbenchFrame } from "./workbench-frame";
@@ -137,6 +138,10 @@ export function WorkbenchAppPage() {
 
   usePaletteActions(exit);
 
+  // The status (loading, off, failed) gives way to the app's frame under a fade, not a cut.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useSwapFade(bodyRef, tab ? "frame" : "status");
+
   if (safe) return <div role="status">{S.rescue.marker}</div>;
 
   return (
@@ -157,7 +162,7 @@ export function WorkbenchAppPage() {
           <AlertDescription>{failure}</AlertDescription>
         </AlertBanner>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div ref={bodyRef} className="relative min-h-0 flex-1">
         {tab ? (
           <WorkbenchFrame
             projectId={projectId}

@@ -23,6 +23,7 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { S } from "./strings";
+import { useSwapFade } from "./swap-fade";
 
 export function ReviewFlow({
   title,
@@ -30,6 +31,7 @@ export function ReviewFlow({
   onBack,
   controls,
   foot,
+  view,
   children,
 }: {
   /** The flow's name: the trail's last step, and the region's name. */
@@ -41,9 +43,13 @@ export function ReviewFlow({
   controls: ReactNode;
   /** The count and Delete, fixed under the list. */
   foot: ReactNode;
+  /** What the review shows (waiting, failed, empty, the list): a change fades the new one in. */
+  view: string;
   children: ReactNode;
 }) {
   const back = useRef<HTMLButtonElement>(null);
+  const region = useRef<HTMLDivElement>(null);
+  useSwapFade([region], view);
   // The button that opened the flow is gone with the page: the keyboard continues from the way back.
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
   return (
@@ -79,6 +85,7 @@ export function ReviewFlow({
       <div className="shrink-0">{controls}</div>
       {/* The 4px inset keeps the focus rings of the list's edge controls inside the box that clips it. */}
       <div
+        ref={region}
         role="region"
         aria-label={title}
         tabIndex={0}

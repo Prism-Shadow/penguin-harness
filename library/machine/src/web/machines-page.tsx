@@ -112,6 +112,10 @@ import { MachineCard } from "./machine-card";
 import { MachineDetailDialog, type MachineVerb } from "./machine-detail-dialog";
 
 import { programDirOf } from "./machine-detail-view";
+import {
+  type DialogPresenceProps,
+  DialogPresence,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** While a job is on its way, the page reads the list this often too: a net under the server's word. */
 const FALLBACK_POLL_MS = 5_000;
@@ -584,78 +588,102 @@ export function MachinesPage() {
           )}
         </div>
       </PageFrame>
-      {projectId !== null && state !== null && adding && (
-        <AddMachineDialog
-          projectId={projectId}
-          state={state}
-          onClose={() => setAdding(false)}
-          onAdded={added}
-        />
-      )}
-      {projectId !== null && hostForm !== null && (
-        <SshHostDialog
-          key={hostForm.alias}
-          host={hostForm}
-          projectId={projectId}
-          onClose={() => setHostForm(null)}
-          onSaved={(next) => {
-            accept(next);
-            setError(null);
-            setHostEpoch((epoch) => epoch + 1);
-          }}
-        />
-      )}
+      <DialogPresence
+        when={projectId !== null && state !== null && adding ? { projectId, state } : null}
+      >
+        {({ projectId, state }, presence) => (
+          <AddMachineDialog
+            {...presence}
+            projectId={projectId}
+            state={state}
+            onClose={() => setAdding(false)}
+            onAdded={added}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence
+        when={projectId !== null && hostForm !== null ? { projectId, hostForm } : null}
+      >
+        {({ projectId, hostForm }, presence) => (
+          <SshHostDialog
+            {...presence}
+            key={hostForm.alias}
+            host={hostForm}
+            projectId={projectId}
+            onClose={() => setHostForm(null)}
+            onSaved={(next) => {
+              accept(next);
+              setError(null);
+              setHostEpoch((epoch) => epoch + 1);
+            }}
+          />
+        )}
+      </DialogPresence>
       {/* No modal over a modal: while the ssh host's form is open the sheet steps aside, and it
             comes back when the form closes. */}
-      {projectId !== null && openMachine !== null && hostForm === null && (
-        <MachineDetailDialog
-          projectId={projectId}
-          hostEpoch={hostEpoch}
-          machine={openMachine}
-          job={jobFor(jobs, openMachine.id)}
-          imageVersion={imageVersion}
-          locale={locale}
-          error={shownError}
-          busy={posting}
-          noImage={noImage}
-          onAct={(verb) => act(openMachine, verb)}
-          onClose={() => setOpenId(null)}
-        />
-      )}
+      <DialogPresence
+        when={
+          projectId !== null && openMachine !== null && hostForm === null
+            ? { projectId, openMachine }
+            : null
+        }
+      >
+        {({ projectId, openMachine }, presence) => (
+          <MachineDetailDialog
+            {...presence}
+            projectId={projectId}
+            hostEpoch={hostEpoch}
+            machine={openMachine}
+            job={jobFor(jobs, openMachine.id)}
+            imageVersion={imageVersion}
+            locale={locale}
+            error={shownError}
+            busy={posting}
+            noImage={noImage}
+            onAct={(verb) => act(openMachine, verb)}
+            onClose={() => setOpenId(null)}
+          />
+        )}
+      </DialogPresence>
       {/* Every verb that asks first — the notice's update of all of them included — opens this
             one confirmation by setting `pendingVerb`, and only its confirm runs the verb. */}
-      {pendingVerb !== null && verbPrompt !== null && (
-        <VerbConfirm
-          title={verbPrompt.title}
-          body={verbPrompt.body}
-          label={verbPrompt.label}
-          tone={verbPrompt.tone}
-          onClose={() => setPendingVerb(null)}
-          onConfirm={runPendingVerb}
-        >
-          {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
-          {pendingVerb.kind === "uninstall" && (
-            <Field orientation="horizontal" data-field="removeData">
-              <Checkbox
-                id="machine-remove-data"
-                checked={removeData}
-                onCheckedChange={(on) => setRemoveData(on)}
-              />
-              <FieldContent>
-                <FieldLabel htmlFor="machine-remove-data">
-                  {S.machines.confirm.removeData}
-                </FieldLabel>
-                <FieldDescription>
-                  <span className={`block break-all ${MONO}`}>
-                    {machineOf(pendingVerb.id)?.root ?? ""}
-                  </span>
-                  <span className="block">{S.machines.confirm.removeDataWarning}</span>
-                </FieldDescription>
-              </FieldContent>
-            </Field>
-          )}
-        </VerbConfirm>
-      )}
+      <DialogPresence
+        when={pendingVerb !== null && verbPrompt !== null ? { pendingVerb, verbPrompt } : null}
+      >
+        {({ pendingVerb, verbPrompt }, presence) => (
+          <VerbConfirm
+            {...presence}
+            title={verbPrompt.title}
+            body={verbPrompt.body}
+            label={verbPrompt.label}
+            tone={verbPrompt.tone}
+            onClose={() => setPendingVerb(null)}
+            onConfirm={runPendingVerb}
+          >
+            {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
+            {pendingVerb.kind === "uninstall" && (
+              <Field orientation="horizontal" data-field="removeData">
+                <Checkbox
+                  id="machine-remove-data"
+                  checked={removeData}
+                  onCheckedChange={(on) => setRemoveData(on)}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="machine-remove-data">
+                    {S.machines.confirm.removeData}
+                  </FieldLabel>
+                  <FieldDescription>
+                    <span className={`block break-all ${MONO}`}>
+                      {machineOf(pendingVerb.id)?.root ?? ""}
+                    </span>
+                    <span className="block">{S.machines.confirm.removeDataWarning}</span>
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
+            )}
+          </VerbConfirm>
+        )}
+      </DialogPresence>
     </div>
   );
 }
@@ -694,6 +722,8 @@ function MachineListLoading() {
  * default look for an update. Only `onConfirm` runs the verb.
  */
 function VerbConfirm({
+  open = true,
+  onOpenChangeComplete,
   title,
   body,
   label,
@@ -709,10 +739,11 @@ function VerbConfirm({
   onClose: () => void;
   onConfirm: () => void;
   children?: ReactNode;
-}) {
+} & DialogPresenceProps) {
   return (
     <AlertDialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

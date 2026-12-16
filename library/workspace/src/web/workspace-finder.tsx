@@ -311,6 +311,10 @@ export function WorkspaceFinder({
   clearTitle?: string;
 }) {
   const f = S.chat.finder;
+  // The finder stays drawn from the moment it opens until its close has played out: the dialog's
+  // root is always there, so it opens and closes with the kit's modal motion.
+  const [present, setPresent] = useState(open);
+  if (open && !present) setPresent(true);
   const isMac = useMemo(isMacPlatform, []);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
@@ -627,7 +631,7 @@ export function WorkspaceFinder({
   }, [menuArea]);
   useEffect(() => () => cancelAnimationFrame(menuFirstFrame.current), []);
 
-  if (!open) return null;
+  if (!present) return <Dialog open={false} />;
 
   /*
    * Relative moves (back, forward, parent, open) wait for the folder on screen to be the one
@@ -1942,11 +1946,18 @@ export function WorkspaceFinder({
                 data-finder-here=""
                 aria-label={crumbs[crumbs.length - 1]?.label || title}
                 aria-busy={loading}
-                className={cn("h-full max-h-none", loading && "opacity-60")}
+                className={cn(
+                  "h-full max-h-none transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+                  loading && "opacity-60",
+                )}
               >
-                <CommandEmpty>
-                  {filter.trim() !== "" ? f.noMatch(filter.trim()) : f.empty}
-                </CommandEmpty>
+                {/* Only when the folder (or the filter) leaves no rows: mounted beside rows, cmdk
+                    would draw it for the frame before they register, a flash on every open. */}
+                {rows.length === 0 && (
+                  <CommandEmpty>
+                    {filter.trim() !== "" ? f.noMatch(filter.trim()) : f.empty}
+                  </CommandEmpty>
+                )}
                 {rows.length > 0 && <CommandGroup>{rows}</CommandGroup>}
               </CommandList>
             ),
@@ -1956,7 +1967,13 @@ export function WorkspaceFinder({
   );
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      onOpenChangeComplete={(next) => {
+        if (!next) setPresent(false);
+      }}
+    >
       <DialogContent
         showCloseButton={false}
         initialFocus={filterRef}

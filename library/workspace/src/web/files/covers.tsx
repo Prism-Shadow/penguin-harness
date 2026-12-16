@@ -13,6 +13,7 @@
 import { useLayoutEffect, useRef, type FocusEvent, type ReactNode, type RefObject } from "react";
 import { Badge, cn } from "@prismshadow/penguin-kit";
 import { PaperclipIcon } from "lucide-react";
+import { useSwapFade } from "../motion";
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -93,8 +94,12 @@ export function CoveredPane({
   const paneRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
   const focus = useCoverFocus(covered, paneRef, coverRef);
+  // A cover arriving or lifting swaps what the pane shows: the next view fades in.
+  const boxRef = useRef<HTMLDivElement>(null);
+  useSwapFade(boxRef, covered);
   return (
     <div
+      ref={boxRef}
       data-slot="covered-pane"
       {...(covered ? { "data-covered": "" } : {})}
       className={cn("relative rounded-[inherit]", className)}

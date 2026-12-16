@@ -23,7 +23,7 @@
  *
  * Closing a card whose line has scrolled out of view lands the view back on the card.
  */
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Key, ReactNode } from "react";
 import {
   TraceCollapsible,
@@ -35,6 +35,8 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit";
 
+import { tokenEase, tokenMs } from "../../lib/motion-token";
+import { Presence, usePresence, useSwapFade } from "../presence";
 import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
 
 export const DEFAULT_ACTIVITY_DISPLAY_MODE = "standard";
@@ -97,7 +99,8 @@ export interface ActivityGroupProps {
   pending?: boolean;
   rows?: readonly ActivityGroupRow[];
   displayMode?: ActivityDisplayMode;
-  terminal?: { state: "done" | "failed" | "stopped"; label: string; durationMs?: number } | undefined;
+  terminal?:
+    { state: "done" | "failed" | "stopped"; label: string; durationMs?: number } | undefined;
   stepNavigation?: ActivityStepNavigation;
   children?: ReactNode;
   actions?: ReactNode;
@@ -135,9 +138,9 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
 
 export function ActivityGroup({
   kind,
-  state,
-  stepRunning,
-  title,
+  state: stateProp,
+  stepRunning: stepRunningProp,
+  title: titleProp,
   stateLabel,
   mark,
   attention = false,
@@ -150,16 +153,68 @@ export function ActivityGroup({
   rows,
   stepNavigation,
   displayMode: preference = DEFAULT_ACTIVITY_DISPLAY_MODE,
-  terminal,
+  terminal: terminalProp,
   children,
   actions,
 }: ActivityGroupProps) {
+  // A run that settles does so once the page is idle again, not in the frame that settled it:
+  // that frame also mounts the reply and its footer, and motion started under it would be over
+  // before it painted (the body would seem to vanish). Until then the line keeps its running
+  // look and the body stays open; then the line settles and the body folds, together. The hold
+  // also lets a body that was still opening finish first.
+  const propRunning = stateProp === "running";
+  const propInFlight = stepRunningProp ?? propRunning;
+  const [settling, setSettling] = useState({
+    running: propRunning,
+    hold: false,
+    title: titleProp,
+    inFlight: propInFlight,
+  });
+  if (settling.running !== propRunning)
+    setSettling({ ...settling, running: propRunning, hold: settling.running && !propRunning });
+  else if (!settling.hold && (settling.title !== titleProp || settling.inFlight !== propInFlight))
+    setSettling({ ...settling, title: titleProp, inFlight: propInFlight });
+  const holdOpen = settling.hold;
+  const state: RunState = holdOpen ? "running" : stateProp;
+  const title = holdOpen ? settling.title : titleProp;
+  const terminal = holdOpen ? undefined : terminalProp;
   const running = state === "running";
-  const inFlight = stepRunning ?? running;
+  const inFlight = holdOpen ? settling.inFlight : propInFlight;
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!holdOpen) return;
+    let cancelled = false;
+    let idle: number | undefined;
+    const release = () => {
+      if (!cancelled) setSettling((prior) => ({ ...prior, hold: false }));
+    };
+    // Two frames on, a body that has just mounted is past its starting style and its opening
+    // transitions are running: the fold waits for them to end, then for an idle moment.
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const body = rootRef.current?.querySelector<HTMLElement>("[data-slot=body]");
+        // A host without Web Animations (no `getAnimations`) has nothing opening to wait for.
+        const opening =
+          typeof body?.getAnimations === "function"
+            ? body.getAnimations().map((a) => a.finished)
+            : [];
+        void Promise.allSettled(opening).then(() => {
+          if (cancelled) return;
+          if (typeof window.requestIdleCallback === "function")
+            idle = window.requestIdleCallback(release);
+          else release();
+        });
+      }),
+    );
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
+  }, [holdOpen]);
   const displayMode = stepNavigation ? preference : DEFAULT_ACTIVITY_DISPLAY_MODE;
   const [view, setView] = useState(() => initialReading(displayMode));
   if (view.mode !== displayMode) setView(initialReading(displayMode));
-  const rootRef = useRef<HTMLDivElement>(null);
   const hasChildren = children !== undefined && children !== null;
   const expandable = rows !== undefined || hasChildren;
   const hasActions = actions !== undefined && actions !== null;
@@ -237,6 +292,51 @@ export function ActivityGroup({
     "data-step-terminal": terminal ? "" : undefined,
   };
 
+  // The title doubles as the state ("Running" → "Done"): new words fade in over the old place.
+  // The running shimmer stopping under the same words (a step done, the run going on) eases out
+  // as a short dip of the words instead, since a gradient cannot transition and the same words
+  // should not blink. The shimmer starting is its own motion.
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const lineRunning = inFlight && !terminal;
+  const [titleSwap, setTitleSwap] = useState({
+    label: summary.label,
+    running: lineRunning,
+    words: 0,
+    calm: 0,
+  });
+  if (titleSwap.label !== summary.label || titleSwap.running !== lineRunning) {
+    const words = titleSwap.label !== summary.label;
+    const calm = !words && titleSwap.running && !lineRunning;
+    setTitleSwap({
+      label: summary.label,
+      running: lineRunning,
+      words: titleSwap.words + (words ? 1 : 0),
+      calm: titleSwap.calm + (calm ? 1 : 0),
+    });
+  }
+  useSwapFade(titleRef, titleSwap.words);
+  const calmed = useRef(titleSwap.calm);
+  useLayoutEffect(() => {
+    const el = titleRef.current;
+    if (calmed.current === titleSwap.calm) return;
+    calmed.current = titleSwap.calm;
+    if (!el || typeof el.animate !== "function") return;
+    const duration = tokenMs("--duration-spring-effects-fast");
+    if (duration > 0)
+      el.animate(
+        { opacity: [0.6, 1] },
+        { duration, easing: tokenEase("--ease-spring-effects-fast") },
+      );
+  }, [titleSwap.calm]);
+
+  // The line's metrics come and go with a fade (a count arriving once the first step lands, the
+  // clock once it runs), not a pop; the whole box goes when both have.
+  const metaShown = count !== undefined || showDuration;
+  const metaRef = useRef<HTMLSpanElement | null>(null);
+  const metaMounted = usePresence(metaRef, metaShown, false);
+  const lastCount = useRef(count);
+  if (count !== undefined) lastCount.current = count;
+
   // The Compact line's words arrive under `data-reveal` when the current step changes.
   const reveal = {
     "data-reveal": (currentRow !== undefined && captionArrived) || undefined,
@@ -244,14 +344,18 @@ export function ActivityGroup({
   };
   const line = (
     <TraceLine
-      {...(inFlight && !terminal ? { status: "running" as const } : failed ? { status: "error" as const } : {})}
+      {...(lineRunning
+        ? { status: "running" as const }
+        : failed
+          ? { status: "error" as const }
+          : {})}
     >
       {currentRow === undefined && mark !== undefined ? (
         mark
       ) : (
         <RunMark state={summary.state} label={summary.stateLabel ?? stateLabel} />
       )}
-      <TraceTitle key={caption} data-step-summary="" {...reveal}>
+      <TraceTitle key={caption} ref={titleRef} data-step-summary="" {...reveal}>
         {summary.label}
       </TraceTitle>
       {summary.description !== undefined && (
@@ -274,25 +378,27 @@ export function ActivityGroup({
           {detail}
         </TraceTarget>
       )}
-      {(count !== undefined || showDuration) && (
-        <TraceMeta data-step-metrics="">
-          {count !== undefined && (
-            <span data-step-count="" className="hidden sm:inline">
-              {count}
-            </span>
-          )}
-          {showDuration && (
-            <span data-step-elapsed="">
-              {stepNavigation && <span className="sr-only">{stepNavigation.elapsed}</span>}
-              <DurationText
-                duration={
-                  clockRunning
-                    ? { live: true, ...(startMs !== undefined ? { sinceMs: startMs } : {}) }
-                    : { live: false, ms: shownDuration ?? 0 }
-                }
-              />
-            </span>
-          )}
+      {metaMounted && (
+        <TraceMeta ref={metaRef} data-step-metrics="">
+          <Presence
+            show={count !== undefined}
+            inline
+            height={false}
+            data-step-count=""
+            className="hidden sm:inline"
+          >
+            {count ?? lastCount.current}
+          </Presence>
+          <Presence show={showDuration} inline height={false} data-step-elapsed="">
+            {stepNavigation && <span className="sr-only">{stepNavigation.elapsed}</span>}
+            <DurationText
+              duration={
+                clockRunning
+                  ? { live: true, ...(startMs !== undefined ? { sinceMs: startMs } : {}) }
+                  : { live: false, ms: shownDuration ?? 0 }
+              }
+            />
+          </Presence>
         </TraceMeta>
       )}
     </TraceLine>
@@ -334,11 +440,7 @@ export function ActivityGroup({
         open={shown}
         onOpenChange={() => toggle()}
       >
-        <TraceCollapsibleTrigger
-          data-group-header=""
-          data-slot="head"
-          {...hooks}
-        >
+        <TraceCollapsibleTrigger data-group-header="" data-slot="head" {...hooks}>
           {line}
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent data-slot="body">

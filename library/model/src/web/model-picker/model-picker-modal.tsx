@@ -71,6 +71,7 @@ import {
   type ModelTag,
 } from "@prismshadow/penguin-web/internal";
 import { ProviderMark } from "../brand-mark";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import {
   entryRow,
   groupShortcutIndex,
@@ -375,7 +376,7 @@ export function ModelPickerBody({
                 // Models without a key: listed on request. It turns back off too, since the list
                 // grows by every key-less group while it is on.
                 <CommandItem value={TOGGLE_ITEM} onSelect={() => picker.setShowAll(!showAll)}>
-                  {showAll ? <EyeOffIcon /> : <EyeIcon />}
+                  <ShowAllGlyph showAll={showAll} />
                   {showAll
                     ? S.modelPicker.hideModelsWithoutKey
                     : S.models.showModelsWithoutKey(hidden)}
@@ -495,5 +496,16 @@ export function ModelPickerModal({
         <ModelPickerBody picker={picker} {...options} onClose={onClose} />
       </Command>
     </ModelSelectorDialog>
+  );
+}
+
+/** Show or hide the models without a key: the next eye fades in where the last one stood. */
+function ShowAllGlyph({ showAll }: { showAll: boolean }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useSwapFade(box, showAll);
+  return (
+    <span ref={box} aria-hidden className="inline-flex shrink-0">
+      {showAll ? <EyeOffIcon /> : <EyeIcon />}
+    </span>
   );
 }

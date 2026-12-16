@@ -82,6 +82,8 @@ import {
 import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
 import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
 
+import { useSwapFade } from "../presence";
+
 // ---------------------------------------------------------------------------------------------
 // Clocks
 
@@ -166,6 +168,9 @@ export type RunState = "running" | "waiting" | "done" | "failed" | "stopped";
  * without one it is decoration beside words that already say the state.
  */
 export function RunMark({ state, label }: { state: RunState; label?: string | undefined }) {
+  // A new state's mark (the spinner settling into a check) fades in over the old one's place.
+  const markRef = useRef<HTMLSpanElement>(null);
+  useSwapFade(markRef, state);
   const icon =
     state === "running" ? (
       <Spinner />
@@ -178,13 +183,13 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
     ) : (
       <CircleCheckIcon />
     );
-  if (label === undefined || label === "") return <TraceIcon>{icon}</TraceIcon>;
+  if (label === undefined || label === "") return <TraceIcon ref={markRef}>{icon}</TraceIcon>;
   return (
     <Tooltip>
       <TooltipTrigger
         render={<span role="img" aria-label={label} className="flex shrink-0 items-center" />}
       >
-        <TraceIcon>{icon}</TraceIcon>
+        <TraceIcon ref={markRef}>{icon}</TraceIcon>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>

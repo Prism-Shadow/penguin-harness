@@ -17,6 +17,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DockSubBar, SearchInput, Skeleton, cn } from "@prismshadow/penguin-kit";
 import { SearchIcon } from "lucide-react";
 import { FILES_GUTTER, FilesAction } from "./frame";
+import { useSwapFade } from "../motion";
 
 export interface TreePaneSearch {
   value: string;
@@ -48,6 +49,8 @@ export interface TreePaneProps {
   pending?: string | null;
   /** Small print under the tree. */
   note?: string | null;
+  /** The tree has no rows, so a note stands in their place (no match, an empty folder). */
+  empty?: boolean;
   /**
    * Wraps the scroller that holds the tree: the caller's context-menu trigger, which then hears a
    * gesture on the rows and on the blank space under them, and nothing on the search row.
@@ -78,6 +81,7 @@ export function TreePane({
   loading = false,
   pending = null,
   note = null,
+  empty = false,
   wrapBody,
   children,
 }: TreePaneProps) {
@@ -90,6 +94,20 @@ export function TreePane({
     if (searchOpen) searchRef.current?.focus();
   }, [searchOpen]);
   const tight = compactActions !== undefined;
+  // The placeholder rows, a failure or a note and the tree take turns in one box: each fades in.
+  const bodyBox = useRef<HTMLDivElement>(null);
+  useSwapFade(
+    bodyBox,
+    error !== null
+      ? "error"
+      : loading
+        ? "loading"
+        : pending !== null
+          ? "pending"
+          : empty
+            ? "none"
+            : "tree",
+  );
 
   const body =
     error !== null ? (
@@ -157,7 +175,7 @@ export function TreePane({
         )}
       </div>
       {(wrapBody ?? ((node: ReactNode) => node))(
-        <div data-tree-scroll className="min-h-0 flex-1 overflow-y-auto p-1">
+        <div ref={bodyBox} data-tree-scroll className="min-h-0 flex-1 overflow-y-auto p-1">
           {body}
         </div>,
       )}

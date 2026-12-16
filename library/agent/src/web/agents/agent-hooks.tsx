@@ -44,6 +44,10 @@ import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildHookImportPrompt } from "./hook-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
+import {
+  type DialogPresenceProps,
+  DialogPresence,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /**
  * The rows of an Agent's hook packages and the one uninstall confirmation they share. `agentName`
@@ -148,26 +152,29 @@ export function useHookRows({
     );
   };
 
-  /** The plugin the package being uninstalled came from: the confirmation says where to get it back. */
-  const removingSource = removing !== null ? sourceOf(removing) : undefined;
   // The uninstall confirmation (the shared confirm dialog, the Skill rows' pattern).
   const modals = (
-    <ConfirmDialog
-      open={removing !== null}
-      title={removing !== null ? S.hooks.uninstallConfirmTitle(removing) : ""}
-      busy={busy}
-      onClose={() => setRemoving(null)}
-      onConfirm={() => void confirmRemove()}
-      confirmLabel={S.skills.uninstall}
-      cancelLabel={S.common.cancel}
-    >
-      <div className="flex flex-col gap-2">
-        <p>{removing !== null ? S.hooks.uninstallConfirmBody(removing, agentName) : ""}</p>
-        {removingSource !== undefined && (
-          <p>{S.agentPlugins.partFromPluginNote(removingSource.title)}</p>
-        )}
-      </div>
-    </ConfirmDialog>
+    <DialogPresence when={removing}>
+      {(name, presence) => {
+        const source = sourceOf(name);
+        return (
+          <ConfirmDialog
+            {...presence}
+            title={S.hooks.uninstallConfirmTitle(name)}
+            busy={busy}
+            onClose={() => setRemoving(null)}
+            onConfirm={() => void confirmRemove()}
+            confirmLabel={S.skills.uninstall}
+            cancelLabel={S.common.cancel}
+          >
+            <div className="flex flex-col gap-2">
+              <p>{S.hooks.uninstallConfirmBody(name, agentName)}</p>
+              {source !== undefined && <p>{S.agentPlugins.partFromPluginNote(source.title)}</p>}
+            </div>
+          </ConfirmDialog>
+        );
+      }}
+    </DialogPresence>
   );
 
   return { row, modals };
@@ -184,16 +191,18 @@ export function HookImportDialog({
   agentId,
   onClose,
   onImported,
+  ...presence
 }: {
   projectId: string;
   agentId: string;
   onClose: () => void;
   /** A zip landed: the sub-page closes the dialog and reads the lists again. */
   onImported: () => void;
-}) {
+} & DialogPresenceProps) {
   const machineId = useAgentLocation();
   return (
     <ChatOrZipImportDialog
+      {...presence}
       title={S.hooks.importHook}
       strings={S.hooks}
       multilineSource

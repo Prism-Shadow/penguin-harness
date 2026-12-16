@@ -16,7 +16,7 @@
  * Built from the kit's Sidebar parts, as the shell's own nav is, with Kubai line marks in the
  * text colour (sidebar-glyph.tsx).
  */
-import { useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import { NavLink, useMatch, useNavigate } from "react-router";
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
@@ -49,6 +49,7 @@ import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { api, S, useAuth, orgChannelPath, toastApiError } from "@prismshadow/penguin-web/internal";
 
+import { usePresence } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany } from "./company-state";
 
 import { JoinChannelConfirm, NewChannelDialog } from "./channel-dialogs";
@@ -129,6 +130,39 @@ function NewChannelButton({
   );
 }
 
+/**
+ * Marks that come and go as messages are read keep their place while they fade out, and fade in
+ * when a message arrives (DESIGN.md §Motion, presence); a leaving count keeps its last number.
+ */
+function useLastWhile<T>(value: T, show: boolean): T {
+  const last = useRef(value);
+  if (show) last.current = value;
+  return last.current;
+}
+
+/** The "@me" badge on a row whose channel names the reader. */
+function MentionBadge({ show }: { show: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  if (!usePresence(ref, show)) return null;
+  return (
+    <Badge ref={ref} variant="secondary" className="h-4 px-1.5">
+      {S.company.channels.mentionChip}
+    </Badge>
+  );
+}
+
+/** The row's unread count. */
+function UnreadBadge({ show, count }: { show: boolean; count: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = useLastWhile(count, show);
+  if (!usePresence(ref, show)) return null;
+  return (
+    <SidebarMenuBadge ref={ref} aria-hidden>
+      {shown > 99 ? "99+" : shown}
+    </SidebarMenuBadge>
+  );
+}
+
 /** One row: the channel's mark and label, its unread count, and the "@me" badge when a message names the reader. */
 function ChannelRow({
   projectId,
@@ -161,11 +195,7 @@ function ChannelRow({
     <>
       <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {channel.mentionsMe > 0 && (
-        <Badge variant="secondary" className="h-4 px-1.5">
-          {S.company.channels.mentionChip}
-        </Badge>
-      )}
+      <MentionBadge show={channel.mentionsMe > 0} />
     </>
   );
   return (
@@ -187,9 +217,7 @@ function ChannelRow({
           {content}
         </SidebarMenuButton>
       )}
-      {unread && join === undefined && (
-        <SidebarMenuBadge aria-hidden>{channel.unread > 99 ? "99+" : channel.unread}</SidebarMenuBadge>
-      )}
+      <UnreadBadge show={unread && join === undefined} count={channel.unread} />
       {join !== undefined && (
         /* Shown on hover and on focus, so a keyboard reaches it; the row's label keeps its
            width at rest. */
@@ -356,10 +384,27 @@ export function ChannelSidebar({
  * it just to look. A mention takes the warning hue; the entry's name says it in words.
  */
 function RailCount({ count, mention }: { count: number; mention: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const show = count > 0;
+  const last = useLastWhile({ count, mention }, show);
+  if (!usePresence(ref, show)) return null;
+  return <RailCountMark ref={ref} count={last.count} mention={last.mention} />;
+}
+
+function RailCountMark({
+  ref,
+  count,
+  mention,
+}: {
+  ref: Ref<HTMLSpanElement>;
+  count: number;
+  mention: boolean;
+}) {
   return (
     <span
+      ref={ref}
       aria-hidden
-      className={`pointer-events-none absolute -end-0.5 -top-0.5 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums ${
+      className={`pointer-events-none absolute -end-0.5 -top-0.5 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${
         mention ? "bg-warning text-background" : "bg-muted-foreground/25 text-foreground"
       }`}
     >
@@ -391,7 +436,7 @@ function ChannelRailRow({
       className={`relative overflow-visible ${RAIL_ITEM}`}
     >
       <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
-      {channel.unread > 0 && <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />}
+      <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
     </SidebarMenuButton>
   );
 }

@@ -106,6 +106,7 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import {
   AnchorIcon,
+  ArrowUpIcon,
   Clock3Icon,
   BookOpenIcon,
   CheckIcon,
@@ -114,6 +115,7 @@ import {
   ImageIcon,
   PaperclipIcon,
   SlidersHorizontalIcon,
+  SquareIcon,
   TriangleAlertIcon,
   Undo2Icon,
   XIcon,
@@ -166,6 +168,8 @@ import {
   ItemDescription,
   ItemMedia,
   Kbd,
+  MotionItem,
+  MotionList,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -257,6 +261,7 @@ import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
+import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
@@ -2736,8 +2741,9 @@ export function ChatInput({
           Dismissible, because keeping the threshold high on purpose is a legitimate answer and a
           notice with no way down stops being read. Its buttons keep their labels whole and drop
           under the words on a narrow composer. */}
+      <Presence show={attention !== null} className="flow-root">
       {attention !== null && (
-        <Alert variant="warning" className="mb-2 animate-in fade-in">
+        <Alert variant="warning" className="mb-2">
           <TriangleAlertIcon />
           {/* The cause as the title, so it is read first; the words and the fix under it. */}
           <AlertTitle>
@@ -2778,12 +2784,16 @@ export function ChatInput({
           </AlertAction>
         </Alert>
       )}
+      </Presence>
 
       {/* Goal mode on an Agent without the goal plugin: the goal could not start, so Send is held
           and the plugin is offered right here — installed on the Agent this composer sends to.
           A warning, like the threshold notice above: it waits on the user. */}
-      {goalOn && (goalGate.status === "missing" || goalGate.status === "installing") && (
-        <Alert variant="warning" role="status" className="mb-2 animate-in fade-in">
+      <Presence
+        show={goalOn && (goalGate.status === "missing" || goalGate.status === "installing")}
+        className="flow-root"
+      >
+        <Alert variant="warning" role="status" className="mb-2">
           <GoalIcon />
           <AlertDescription>{S.chat.goalPluginMissing}</AlertDescription>
           <AlertAction>
@@ -2798,27 +2808,23 @@ export function ChatInput({
             </Button>
           </AlertAction>
         </Alert>
-      )}
+      </Presence>
 
       {/* When the model doesn't support viewing images directly: images still upload as usual,
           and on send the server writes them to the session's scratchpad and appends the file
           path into the message text (the model views them via read_file). A small note is
           shown while images are attached. */}
-      {!vision && images.length > 0 && (
-        <p className="mb-1 px-1 text-xs text-muted-foreground animate-in fade-in">
-          {S.chat.imagesAsPathHint}
-        </p>
-      )}
+      <Presence show={!vision && images.length > 0} className="flow-root">
+        <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.imagesAsPathHint}</p>
+      </Presence>
 
       {/* A staged /model fork that has to wait for this Session to go idle (a run started from
           outside the composer, or a compaction): the Send button is disabled either way, and
           this is the line that says why — the chip stays staged and goes out on the next Enter
           once the Session settles. */}
-      {stagedRoute === "blocked" && (
-        <p className="mb-1 px-1 text-xs text-muted-foreground animate-in fade-in">
-          {S.chat.modelSwitchBusyHint}
-        </p>
-      )}
+      <Presence show={stagedRoute === "blocked"} className="flow-root">
+        <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.modelSwitchBusyHint}</p>
+      </Presence>
 
       {/* Mid-run steering queued: the server's undelivered-steering mirror, one line per
           queued message with its content — task_state-fed, so it survives reloads (#136,
@@ -2826,62 +2832,64 @@ export function ChatInput({
           editing and resending (#287), and an Interrupt link that sends it now. The local
           steerPending flag only bridges the gap between the 202 and the first task_state
           that carries the mirror. */}
-      {pendingSteering.length > 0 ? (
-        <div className="mb-2 flex flex-col gap-1 animate-in fade-in">
-          {pendingSteering.map((p, i) => (
-            <QueuedMessageLine
-              key={p.id ?? i}
-              label={S.chat.steerQueuedItem(steeringSummary(p))}
-              disabled={recallingId !== null || busy}
-              {...(onRecallSteering && p.id
-                ? { onRecall: () => void recallQueued(p.id, onRecallSteering) }
-                : {})}
-              {...(onInterruptSteering && p.id
-                ? { onInterrupt: () => void interruptQueued(p.id, onInterruptSteering) }
-                : {})}
-            />
-          ))}
+      <Presence show={pendingSteering.length > 0} className="flow-root">
+        <div className="relative mb-2 flex flex-col gap-1">
+          <MotionList>
+            {pendingSteering.map((p, i) => (
+              <MotionItem key={p.id ?? i}>
+                <QueuedMessageLine
+                  label={S.chat.steerQueuedItem(steeringSummary(p))}
+                  disabled={recallingId !== null || busy}
+                  {...(onRecallSteering && p.id
+                    ? { onRecall: () => void recallQueued(p.id, onRecallSteering) }
+                    : {})}
+                  {...(onInterruptSteering && p.id
+                    ? { onInterrupt: () => void interruptQueued(p.id, onInterruptSteering) }
+                    : {})}
+                />
+              </MotionItem>
+            ))}
+          </MotionList>
         </div>
-      ) : (
-        steerPending && (
-          <p className="mb-1 px-1 text-xs text-muted-foreground animate-in fade-in">
-            {S.chat.steerQueuedIndicator}
-          </p>
-        )
-      )}
+      </Presence>
+      <Presence show={pendingSteering.length === 0 && steerPending} className="flow-root">
+        <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.steerQueuedIndicator}</p>
+      </Presence>
 
       {/* Queued follow-ups (server-side, auto-sent once this run finishes): one line per
           queued message with its content, an Interrupt link and a recall button (#287) —
           task_state-fed, so it survives reloads; the bare count stays as the fallback for a
           server that predates the per-entry list. An interrupt waiting for the run it stopped
           to settle says so and has no link: it is already going out first. */}
-      {pendingFollowUps.length > 0 ? (
-        <div className="mb-2 flex flex-col gap-1 animate-in fade-in">
-          {pendingFollowUps.map((p) => (
-            <QueuedMessageLine
-              key={p.id}
-              label={
-                p.interrupt
-                  ? S.chat.interruptQueuedItem(steeringSummary(p))
-                  : S.chat.followUpQueuedItem(steeringSummary(p))
-              }
-              disabled={recallingId !== null || busy}
-              {...(onRecallFollowUp
-                ? { onRecall: () => void recallQueued(p.id, onRecallFollowUp) }
-                : {})}
-              {...(onInterruptFollowUp && !p.interrupt
-                ? { onInterrupt: () => void interruptQueued(p.id, onInterruptFollowUp) }
-                : {})}
-            />
-          ))}
+      <Presence show={pendingFollowUps.length > 0} className="flow-root">
+        <div className="relative mb-2 flex flex-col gap-1">
+          <MotionList>
+            {pendingFollowUps.map((p) => (
+              <MotionItem key={p.id}>
+                <QueuedMessageLine
+                  label={
+                    p.interrupt
+                      ? S.chat.interruptQueuedItem(steeringSummary(p))
+                      : S.chat.followUpQueuedItem(steeringSummary(p))
+                  }
+                  disabled={recallingId !== null || busy}
+                  {...(onRecallFollowUp
+                    ? { onRecall: () => void recallQueued(p.id, onRecallFollowUp) }
+                    : {})}
+                  {...(onInterruptFollowUp && !p.interrupt
+                    ? { onInterrupt: () => void interruptQueued(p.id, onInterruptFollowUp) }
+                    : {})}
+                />
+              </MotionItem>
+            ))}
+          </MotionList>
         </div>
-      ) : (
-        queuedFollowUps > 0 && (
-          <p className="mb-1 px-1 text-xs text-muted-foreground animate-in fade-in">
-            {S.chat.followUpQueuedChip(queuedFollowUps)}
-          </p>
-        )
-      )}
+      </Presence>
+      <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
+        <p className="mb-1 px-1 text-xs text-muted-foreground">
+          {S.chat.followUpQueuedChip(queuedFollowUps)}
+        </p>
+      </Presence>
 
       {/* The hidden inputs behind the "+" menu's upload entries: kept mounted here (outside the
           menu, which unmounts its items on select) and clicked by those entries. The file picker
@@ -2938,13 +2946,18 @@ export function ChatInput({
               </PromptInputHeader>
             )}
             {commandLists}
-            {(images.length > 0 || attachments.length > 0 || chipRowShown) && (
-              <PromptInputHeader>
+            {/* The band is always there and hides while empty (the kit's `empty:hidden`); its two
+                rows open and close on their height, so its top inset rides inside each row
+                (`mt-2`, the band's own inset and gap) and closes with it. */}
+            <PromptInputHeader className="gap-0 pt-0">
                 {/* The staged images, then the staged files, as one row of tiles: the same
                     tiles the message shows once sent. A file's name is the picked file's — the
                     server sanitizes it when writing to the scratchpad. */}
-                {(images.length > 0 || attachments.length > 0) && (
-                  <AttachmentGroup className="w-full">
+                <Presence
+                  show={images.length > 0 || attachments.length > 0}
+                  className="flow-root w-full"
+                >
+                  <AttachmentGroup className="mt-2 w-full">
                     {images.map((url, i) => (
                       <Attachment key={`image-${i}`} size="sm" className="max-w-60">
                         <AttachmentMedia variant="image">
@@ -2982,13 +2995,13 @@ export function ChatInput({
                       </Attachment>
                     ))}
                   </AttachmentGroup>
-                )}
+                </Presence>
                 {/* Chip row above the text body: the goal chip (or the composer modes that are
                     on), the staged switch target (an /agent handoff or a /model fork — never
                     both), the selected skills, and whatever the Files panel or the
                     conversation's selection menu contributed. */}
-                {chipRowShown && (
-                  <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                <Presence show={chipRowShown} className="flow-root w-full min-w-0">
+                  <div className="mt-2 flex w-full min-w-0 flex-wrap items-center gap-1.5">
                     {goalOn ? (
                       <ComposerChip
                         chip={{
@@ -3031,9 +3044,8 @@ export function ChatInput({
                       />
                     ))}
                   </div>
-                )}
-              </PromptInputHeader>
-            )}
+                </Presence>
+            </PromptInputHeader>
             <PromptInputBody>
               <PromptInputTextarea
                 ref={textareaRef}
@@ -3239,6 +3251,12 @@ export function ChatInput({
                     model the Session will be created on; in session state it switches this
                     conversation's model (the parent confirms, then compacts on the current
                     model first), so it is disabled whenever a compaction could not start. */}
+                {/* One slot that stays: the display-only name gives way to the picker once the
+                    model list loads, by a fade in place. */}
+                <FadeSwap
+                  swapKey={Boolean(models && (onChangeModel || (onPickSessionModel && variant === "session")))}
+                  className="flex min-w-0 shrink items-center"
+                >
                 {models && onChangeModel ? (
                   <ModelCatalogSelect
                     models={models}
@@ -3277,6 +3295,7 @@ export function ChatInput({
                     <TooltipContent>{modelRef?.modelId ?? lockedModelLabel}</TooltipContent>
                   </Tooltip>
                 )}
+                </FadeSwap>
                 {/* The record button keeps this slot for the whole dictation, and Send holds
                     still beside it, disabled until the text is in the draft. */}
                 {dictation.trigger}
@@ -3298,7 +3317,12 @@ export function ChatInput({
                       e.preventDefault();
                       void send();
                     }}
-                  />
+                  >
+                    {/* Send ↔ Stop swaps the mark in place: the new one fades in. */}
+                    <FadeSwap swapKey={stopAction} className="flex">
+                      {stopAction ? <SquareIcon className="fill-current" /> : <ArrowUpIcon />}
+                    </FadeSwap>
+                  </PromptInputSubmit>
                 </ToolbarTip>
               </div>
             </PromptInputFooter>

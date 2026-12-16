@@ -6,6 +6,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { GroupBlock } from "./main-group-block";
 import { ListNote, ListWaiting } from "./list-parts";
+import { rowSet } from "./list-motion";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 
@@ -81,12 +82,19 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
           ) : null)}
 
         {!searching &&
-          renderRevealRows(TIME_LIST_KEY, timeWindow, () =>
-            showMore(TIME_LIST_KEY, timeMoreAgents, {
-              shown: timeWindow.shown,
-              loaded: timeWindow.reachable,
-              canFetch: timeMoreAgents.length > 0,
-            }),
+          renderRevealRows(
+            TIME_LIST_KEY,
+            timeWindow,
+            () =>
+              showMore(TIME_LIST_KEY, timeMoreAgents, {
+                shown: timeWindow.shown,
+                loaded: timeWindow.reachable,
+                canFetch: timeMoreAgents.length > 0,
+              }),
+            // The groups drawn and their rows; a group folding moves it on its own collapse.
+            timeGroups
+              .map((group, i) => `${group.key}:${rowSet((shown[i] ?? []).map((s) => s.sessionId))}`)
+              .join("\n"),
           )}
       </>
     );

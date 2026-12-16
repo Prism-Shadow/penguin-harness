@@ -3,7 +3,8 @@
  * conversation's composer, prefilled, for the user to read, edit and send. The dialog never
  * sends anything itself, so no surface has to weigh whether its prompt is safe to submit unread.
  * It owns the draft and the agent pick, and mounts its body fresh on every open, so a reopened
- * dialog starts from `initialValue` again.
+ * dialog starts from `initialValue` again. The dialog itself stays mounted, so it opens and closes
+ * with the kit's modal motion instead of appearing and vanishing.
  */
 import { useState } from "react";
 import {
@@ -45,12 +46,29 @@ export interface AiCreateModalProps extends Omit<
 }
 
 export function AiCreateModal(props: AiCreateModalProps) {
-  // Mounted only while open, so the body's state (draft, agent pick) starts fresh every time.
-  return props.open ? <AiCreateDialog {...props} /> : null;
+  // A new body on every open, so its state (draft, agent pick) starts fresh every time.
+  const [opens, setOpens] = useState(0);
+  const [wasOpen, setWasOpen] = useState(props.open);
+  if (props.open !== wasOpen) {
+    setWasOpen(props.open);
+    if (props.open) setOpens((n) => n + 1);
+  }
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={(next) => {
+        if (!next) props.onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-xl">
+        <AiCreateBody key={opens} {...props} />
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-function AiCreateDialog({
-  open,
+function AiCreateBody({
+  open: _open,
   onClose,
   title,
   description,
@@ -78,9 +96,7 @@ function AiCreateDialog({
     if (agentId === null) return;
     if (value.trim() === "") {
       setTried(true);
-      document
-        .querySelector<HTMLTextAreaElement>('[data-slot="dialog-content"] textarea')
-        ?.focus();
+      document.querySelector<HTMLTextAreaElement>('[data-slot="dialog-content"] textarea')?.focus();
       return;
     }
     openAiChat({
@@ -94,18 +110,12 @@ function AiCreateDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description !== undefined && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-        <DialogBody>
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        {description !== undefined && <DialogDescription>{description}</DialogDescription>}
+      </DialogHeader>
+      <DialogBody>
         <AiCreatePanel
           {...panel}
           agents={agents}
@@ -116,23 +126,22 @@ function AiCreateDialog({
           {...(tail !== undefined ? { tail } : {})}
           {...(promptError !== undefined ? { error: promptError } : {})}
         />
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {S.common.cancel}
-          </Button>
-          {/*
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          {S.common.cancel}
+        </Button>
+        {/*
             One exit, and its label says where the prompt goes rather than what happens to it:
             the wand marks it as the AI path, and pressing Send is still the user's own move on
             the next screen. Pressing it with no prompt says so under the box; it waits only
             for an Agent to take it, which the lead line above says is missing.
           */}
-          <Button disabled={agentId === null} onClick={go}>
-            <WandSparklesIcon aria-hidden />
-            {S.aiCreate.editInChat}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <Button disabled={agentId === null} onClick={go}>
+          <WandSparklesIcon aria-hidden />
+          {S.aiCreate.editInChat}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

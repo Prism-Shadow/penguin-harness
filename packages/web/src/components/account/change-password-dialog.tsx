@@ -12,6 +12,11 @@
  */
 import { useId, useState, type ReactNode } from "react";
 import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
+import {
   Button,
   Dialog,
   DialogContent,
@@ -36,12 +41,21 @@ import { omitsOldPassword } from "../../lib/account-menu";
 import { failureNode } from "../../lib/failure";
 
 export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <ChangePasswordForm onClose={onClose} /> : null;
+  // Mounted only while open (and through its exit, DialogPresence), so every opening starts blank.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <ChangePasswordForm onClose={onClose} {...presence} />}
+    </DialogPresence>
+  );
 }
 
 const EMPTY = { oldPassword: "", newPassword: "", confirmPassword: "" };
 
-function ChangePasswordForm({ onClose }: { onClose: () => void }) {
+function ChangePasswordForm({
+  onClose,
+  open,
+  onOpenChangeComplete,
+}: { onClose: () => void } & Required<DialogPresenceProps>) {
   const { refresh, desktopMode, sessionVia } = useAuth();
   // The shell's own window and a first-login session set the password without the old one —
   // for them the current password is random and was never shown (see omitsOldPassword). Both
@@ -111,10 +125,11 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) requestClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

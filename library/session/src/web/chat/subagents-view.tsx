@@ -36,6 +36,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
 } from "@prismshadow/penguin-kit";
 import {
   BotIcon,
@@ -477,7 +478,10 @@ function IconPress({
             aria-label={label}
             disabled={disabled}
             onClick={onClick}
-            className={hidden ? "invisible" : undefined}
+            // Hidden by fading out (the Button's own opacity fade), inert so it is gone for focus
+            // and touch as well.
+            className={hidden ? "pointer-events-none opacity-0" : undefined}
+            inert={hidden}
             {...rest}
           />
         }
@@ -538,7 +542,13 @@ function TurnPager({
             render={<button type="button" />}
           />
         </PaginationItem>
-        <PaginationItem className={atEnd ? "invisible" : undefined}>
+        <PaginationItem
+          inert={atEnd}
+          className={cn(
+            "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+            atEnd && "pointer-events-none opacity-0",
+          )}
+        >
           <PaginationLink
             size="icon-sm"
             aria-label={S.subagentPanel.latestTurn}

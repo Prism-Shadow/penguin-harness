@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Skeleton } from "@prismshadow/penguin-kit";
 import { publishPageAgent, usePaneFocus } from "@prismshadow/penguin-web/internal";
 
@@ -6,6 +6,7 @@ import { useChatController } from "./session/use-chat-controller";
 import { createMainChatView } from "./body/main-chat-view";
 import { renderMainChatToolbar } from "./toolbar/main-chat-toolbar";
 import { VoiceScope } from "./voice/voice-scope";
+import { useSwapFade } from "./presence";
 import { renderMainChatBody } from "./body/main-chat-body";
 import { renderMainChatDialogs } from "./session/main-chat-dialogs";
 
@@ -23,13 +24,34 @@ export function ChatPage() {
         : undefined,
     [focused, projectId, pageAgentId, pageMachineId],
   );
-  if (!projectId || (!controller.draft && !pageAgentId)) {
-    return (
-      <div className="p-6">
-        <Skeleton className="h-6 w-64" />
-      </div>
-    );
-  }
+  const ready = Boolean(projectId && (controller.draft || pageAgentId));
+  // Skeleton → page cross-fades in one box that stays (DESIGN.md §Motion): the page fades in
+  // where the skeleton was.
+  const boxRef = useRef<HTMLDivElement>(null);
+  useSwapFade(boxRef, ready);
+  return (
+    <div ref={boxRef} className="h-full">
+      {ready && projectId ? (
+        <ChatPageBody controller={controller} projectId={projectId} focused={focused} />
+      ) : (
+        <div className="p-6">
+          <Skeleton className="h-6 w-64" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChatPageBody({
+  controller,
+  projectId,
+  focused,
+}: {
+  controller: ReturnType<typeof useChatController>;
+  projectId: string;
+  focused: boolean;
+}) {
+  const { pageAgentId, pageMachineId } = controller;
   const view = createMainChatView({
     ...controller,
     projectId,

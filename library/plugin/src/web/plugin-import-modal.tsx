@@ -356,11 +356,9 @@ export function ImportPluginTabs({
                 aria-invalid={error !== null || undefined}
                 {...(error !== null ? { "aria-describedby": `${fieldId}-${from}-error` } : {})}
               />
-              {error !== null && (
-                <FieldError id={`${fieldId}-${from}-error`} className="mt-1.5">
-                  {error}
-                </FieldError>
-              )}
+              <FieldError id={`${fieldId}-${from}-error`} className="mt-1.5">
+                {error}
+              </FieldError>
               {fault === "subpath" && (
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span>{S.plugins.importLinkSubpath}</span>
@@ -380,7 +378,7 @@ export function ImportPluginTabs({
           <FieldDescription>{S.plugins.importCost}</FieldDescription>
           <FieldDescription>{S.plugins.importScriptsRun}</FieldDescription>
         </Field>
-        {directError !== null && <FieldError className="mt-2">{directError}</FieldError>}
+        <FieldError className="mt-2">{directError}</FieldError>
       </>
     );
   };
@@ -407,7 +405,7 @@ export function ImportPluginTabs({
       </FileUpload>
       <FieldDescription>{S.plugins.importUploadDesc}</FieldDescription>
       <FieldDescription>{S.plugins.importScriptsRun}</FieldDescription>
-      {uploadError !== null && <FieldError>{uploadError}</FieldError>}
+      <FieldError>{uploadError}</FieldError>
     </Field>
   );
 
@@ -426,7 +424,7 @@ export function ImportPluginTabs({
             placeholder={S.plugins.importSourcePlaceholder}
             autoComplete="off"
           />
-          {sourceError && <FieldError>{S.plugins.importSourceRequired}</FieldError>}
+          <FieldError>{sourceError ? S.plugins.importSourceRequired : null}</FieldError>
         </Field>
         <AiExamples
           examples={S.plugins.importExamples.map((example) => ({

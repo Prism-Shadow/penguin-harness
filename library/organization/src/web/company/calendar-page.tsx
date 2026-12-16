@@ -23,6 +23,11 @@
  * hint, so a day that already has events still says what its empty space does.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 import { useNavigate } from "react-router";
 import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
@@ -352,6 +357,10 @@ export function CalendarPage() {
   const names = new Map(employees.map((e) => [e.agentId, e.name]));
 
   const range = viewRange(anchor, view);
+  // Month / Week / Day and the period's previous / today / next swap the whole grid: the box that
+  // holds it stays and fades its new grid in (as does the skeleton giving way to the first one).
+  const gridBox = useRef<HTMLDivElement>(null);
+  useSwapFade(gridBox, `${view}:${range.startMs}:${events === null ? "loading" : "ready"}`);
   const instances = useMemo(() => {
     const list = (events ?? []).filter(
       (e) => employeeFilter === "" || e.agentId === employeeFilter,
@@ -935,10 +944,11 @@ export function CalendarPage() {
       timeGrid([{ key: dayKey(anchor), dayStartMs: range.startMs, inMonth: true }])
     );
 
-  const editingEvent =
-    opened?.editing != null
+  /** The stored event a form edits; undefined when it creates one. */
+  const editedEvent = (form: FormState) =>
+    form.editing != null
       ? (events ?? []).find(
-          (e) => e.agentId === opened.editing?.agentId && e.name === opened.editing?.name,
+          (e) => e.agentId === form.editing?.agentId && e.name === form.editing?.name,
         )
       : undefined;
 
@@ -1046,7 +1056,7 @@ export function CalendarPage() {
                       <EmployeeAvatar
                         id={e.agentId}
                         size={FACE}
-                        className={`shrink-0 rounded-md ${struck ? "opacity-40 grayscale" : ""}`}
+                        className={`shrink-0 rounded-md transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${struck ? "opacity-40 grayscale" : ""}`}
                       />
                       {/* The name and the schedule in two weights; both give way before the
                           toggle leaves the screen (the hint holds the whole). */}
@@ -1130,23 +1140,27 @@ export function CalendarPage() {
 
       {/* Not a clip: the week grid bleeds over the gutters (min-h-64 already stops the flex
           item growing to its content). */}
-      <div className="min-h-64 flex-1">
+      <div ref={gridBox} className="min-h-64 flex-1">
         {events === null && error === null ? <CalendarSkeleton view={view} /> : grid}
       </div>
 
       {/* The event editor: the scheduled-task form minus its target, beside the calendar. */}
-      {opened !== null && (
-        <CalendarEventDialog
-          opening={opened}
-          event={editingEvent}
-          employees={employees}
-          busy={busy}
-          onClose={() => setOpened(null)}
-          onSave={save}
-          onDelete={setDeleting}
-          onOpenDesk={(agentId) => void openDesk(agentId)}
-        />
-      )}
+      {/* It stays mounted through its exit, with the form it was opened on. */}
+      <DialogPresence when={opened}>
+        {(opening, presence) => (
+          <CalendarEventDialog
+            {...presence}
+            opening={opening}
+            event={editedEvent(opening)}
+            employees={employees}
+            busy={busy}
+            onClose={() => setOpened(null)}
+            onSave={save}
+            onDelete={setDeleting}
+            onOpenDesk={(agentId) => void openDesk(agentId)}
+          />
+        )}
+      </DialogPresence>
       <AlertDialog
         open={deleting !== null}
         onOpenChange={(open) => {
@@ -1219,7 +1233,9 @@ export function CalendarEventDialog({
   onSave,
   onDelete,
   onOpenDesk,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresenceProps & {
   opening: FormState;
   /** The stored event being edited, for its run facts; undefined when creating. */
   event: OrgCalendarItem | undefined;
@@ -1269,10 +1285,11 @@ export function CalendarEventDialog({
 
   return (
     <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open) requestClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
       }}
+      {...(onOpenChangeComplete ? { onOpenChangeComplete } : {})}
     >
       <SheetContent className="sm:max-w-md">
         <SheetHeader>

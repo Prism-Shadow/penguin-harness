@@ -7,7 +7,7 @@
  *   figures end on the header's edge.
  * - The permission chip's built-in "workspace-write-ask" preset reads "Write with ask" in
  *   English (whole beside the model's name at 1440); its name still truncates as the safety net
- *   d3 gave it, and it hides below a full-width composer (48rem, d5; 47rem since its card stands on the tray, E4), before the select values
+ *   d3 gave it, and it hides below a full-width composer (48rem, d5; 47rem since its card stands on the tray, E4), fading out on `motion-fit`, before the select values
  *   (45rem) and the model name (30.5rem).
  * - The call graph's node times use the app's duration notation ("1m5s"), not the kit's
  *   default ("1m 05s" / "1 分 05 秒").
@@ -47,9 +47,22 @@ describe("permission chip name", () => {
   // 47rem since E4: a full-width composer's card stands 0.5rem inside its tray (47.5rem).
   it("keeps d3's truncate as the safety net and hides below the composer's 47rem step", () => {
     const select = source("../chat/permission-select.tsx");
-    expect(select).toContain(
-      '<span className="hidden max-w-36 min-w-0 truncate @[47rem]/prompt-input:block" aria-hidden>',
-    );
+    // The name: truncating at max-w-36, gone below 47rem. Since the motion pass it leaves the
+    // row at once (lifted out, so the icon centres) and fades out past the icon (`motion-fit`).
+    const at = select.indexOf("{levelName}", select.indexOf("max-w-36"));
+    expect(at).toBeGreaterThanOrEqual(0);
+    const name = select.slice(select.lastIndexOf("<span", at), at);
+    for (const token of [
+      "max-w-36",
+      "min-w-0",
+      "truncate",
+      "motion-fit",
+      "@max-[47rem]/prompt-input:hidden",
+      "@max-[47rem]/prompt-input:absolute",
+      "@max-[47rem]/prompt-input:opacity-0",
+      "aria-hidden",
+    ])
+      expect(name).toContain(token);
     expect(select).toContain("@max-[47rem]/prompt-input:w-8");
     expect(select).not.toContain("45rem");
     expect(select).not.toMatch(/@max-2xl|@2xl:/);

@@ -16,7 +16,7 @@ import { backgroundStyle, useBackground } from "../state/background";
  * The sidebar's one fold control is the kit's `SidebarTrigger`: in the window's title band, else
  * at the top of the column (and of the rail). The app's keymap owns its shortcut.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Location } from "react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
@@ -59,6 +59,7 @@ import { AppInfoDialog } from "../components/account/app-info-dialog";
 
 import { FindBar } from "../components/find/find-bar";
 import { windowBridge } from "../lib/window-bridge";
+import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
 import { AppTitleBar } from "./window-chrome";
 import { UpdateDot } from "./sidebar/account-avatar";
 import { ControlIcon } from "./sidebar/nav-icon";
@@ -120,8 +121,46 @@ export function AppLayout(props: LayoutProps) {
     </PageWorkspace>
   );
 }
+/** Whether the router's view transition is photographing the change right now. */
+function viewTransitionPlaying(): boolean {
+  try {
+    return document.documentElement.matches(":active-view-transition");
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a shell has left the document before: the next one to mount fades in. */
+let shellLeft = false;
+
 function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
+  // Going full screen (or back) drops or restores the shell around the page. The router plays
+  // the theme's page transition for it (lib/page-workspace.tsx); where none is playing (a router
+  // with no window to run one in), the shell fades through instead, on effects.default.
+  const shellRef = useRef<HTMLDivElement>(null);
+  const wasFullScreen = useRef(fullScreen);
+  useLayoutEffect(() => {
+    if (wasFullScreen.current === fullScreen) return;
+    wasFullScreen.current = fullScreen;
+    const shell = shellRef.current;
+    if (shell === null || viewTransitionPlaying()) return;
+    const fading = fadeIn(shell);
+    return () => fading?.cancel();
+  }, [fullScreen]);
+  // A page outside the shell (an app's own full page, the sign-in screen) replaces it whole: the
+  // shell fades out where it stood over the page arriving, instead of vanishing under its fade.
+  // Coming back (from such a page, or a language switch remounting the tree) fades it in; the
+  // first shell of the page's life does not, the boot layer hands over to it.
+  useLayoutEffect(() => {
+    const root = shellRef.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]') ?? null;
+    const fading = shellLeft && root !== null ? fadeIn(root) : null;
+    return () => {
+      fading?.cancel();
+      shellLeft = true;
+      leaveInPlace(root);
+    };
+  }, []);
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   const background = useBackground();
@@ -161,6 +200,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       cancelled = true;
     };
   }, [passwordBannerRelevant]);
+  const showPasswordBanner = passwordBannerRelevant && passwordBannerDismissed === false;
+  // It closes on its height as it fades, so the page below moves up with it (lib/swap-fade.ts).
+  const passwordBannerRef = useRef<HTMLDivElement>(null);
+  const passwordBannerMounted = usePresence(passwordBannerRef, showPasswordBanner);
   const dismissPasswordBanner = () => {
     setPasswordBannerDismissed(true);
     // Fire-and-forget: PUT /me/prefs merges shallowly; a lost write only costs persistence,
@@ -237,6 +280,51 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // In the desktop window the band's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
   const menuName = column.listName;
+  // Unfolding mounts the whole column (the session list) in the commit that opens the sidebar. Its
+  // width is a main-thread transition, so a long mount would eat its front-loaded part and the
+  // edge would jump most of the way in one frame. So the sidebar's gap and container keep the
+  // rail's width until the work that commit set off has run, and only then widen; the column
+  // is laid out at its full width meanwhile, clipped behind the rail as it fades. The hold is an
+  // inline width on those two boxes alone, so neither holding nor letting go restyles the page.
+  const lastShownCollapsed = useRef(shownCollapsed);
+  useLayoutEffect(() => {
+    const was = lastShownCollapsed.current;
+    lastShownCollapsed.current = shownCollapsed;
+    if (shownCollapsed || !was) return;
+    const sidebar = shellRef.current?.querySelector<HTMLElement>(
+      ':scope > [data-slot="app-shell-body"] > [data-slot="sidebar"]',
+    );
+    const boxes = sidebar
+      ? [
+          ...sidebar.querySelectorAll<HTMLElement>(
+            ':scope > [data-slot="sidebar-gap"], :scope > [data-slot="sidebar-container"]',
+          ),
+        ]
+      : [];
+    const [measured] = boxes;
+    if (measured === undefined) return;
+    const HELD = "var(--sidebar-width-icon)";
+    for (const box of boxes) box.style.width = HELD;
+    const release = () => {
+      for (const box of boxes) if (box.style.width === HELD) box.style.removeProperty("width");
+    };
+    // Let go once the mount's own follow-up work (its passive effects, its first measures) has run:
+    // when the page is next idle, and at the latest one effects.fast beat after the next frame.
+    let idle = 0;
+    const frame = requestAnimationFrame(() => {
+      const most = springMs(measured, "effects-fast");
+      idle =
+        typeof requestIdleCallback === "function"
+          ? requestIdleCallback(release, { timeout: most })
+          : window.setTimeout(release, most);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
+      else clearTimeout(idle);
+      release();
+    };
+  }, [shownCollapsed]);
   return (
     <SidebarProvider
       open={!shownCollapsed}
@@ -264,6 +352,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       {/* The window is the chrome plane and the page a sheet laid on it (DESIGN.md §Elevation);
           over a wallpaper the image is the window, so the page stays flat on it. */}
       <AppShell
+        ref={shellRef}
         className="ui-shell"
         variant={background.image === null ? "sheet" : "flat"}
         {...(background.image === null ? {} : { "data-wallpaper": "" })}
@@ -326,8 +415,13 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 seed password there is random and never shown, so "change it" is meaningless
                 nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
                 prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
-            {passwordBannerRelevant && passwordBannerDismissed === false && (
-              <AlertBanner variant="warning" data-banner>
+            {passwordBannerMounted && (
+              <AlertBanner
+                ref={passwordBannerRef}
+                variant="warning"
+                data-banner
+                inert={!showPasswordBanner}
+              >
                 <TriangleAlertIcon />
                 <AlertDescription className="flex flex-wrap items-center gap-x-3">
                   {S.account.initialPasswordBanner}
@@ -386,8 +480,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
  *
  * Folding keeps the column on screen until the container's width has closed over it, and the
  * column keeps its full width meanwhile, so it is clipped by the closing edge rather than
- * emptied first and squeezed (p4-r1-motion-002). Unfolding shows the column at once, revealed
- * as the width grows.
+ * emptied first and squeezed (p4-r1-motion-002). Then the rail fades in where the column's
+ * leading edge fades out. Unfolding shows the column at once, revealed as the width grows, while
+ * the rail fades out over its leading edge. Every fade is opacity only, on the kit's effects.fast
+ * spring (the UI package's `anim-fade` / `anim-fade-out`, which stay fades under reduced motion).
  */
 function SidebarColumn({
   collapsed,
@@ -404,22 +500,132 @@ function SidebarColumn({
   const { isMobile, setOpenMobile } = useSidebar();
   const folded = useFoldedOnceClosed(collapsed);
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
-  return folded ? (
-    <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
-  ) : (
-    <div className="flex min-h-0 w-(--sidebar-width) flex-1 shrink-0 flex-col">
-      <sidebar.Column
-        {...(band ? {} : { onCollapse: onFold })}
-        initialSearchOpen={initialSearchOpen}
-      />
+  return (
+    <>
+      <FoldPane
+        shown={!folded}
+        className="flex min-h-0 w-(--sidebar-width) flex-1 shrink-0 flex-col"
+        leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex min-h-0 w-(--sidebar-width) flex-col"
+      >
+        <sidebar.Column
+          {...(band ? {} : { onCollapse: onFold })}
+          initialSearchOpen={initialSearchOpen}
+        />
+      </FoldPane>
+      <FoldPane
+        shown={folded}
+        className="anim-fade flex min-h-0 flex-1 flex-col"
+        leavingClassName="anim-fade-out pointer-events-none absolute inset-y-0 start-0 flex w-(--sidebar-width-icon) min-w-0! flex-col bg-sidebar"
+      >
+        <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
+      </FoldPane>
+    </>
+  );
+}
+
+/**
+ * One side of the fold, the column or the rail. While shown it is laid out in the column; when it
+ * goes, the same element (never remounted) turns into an inert overlay pinned at the leading edge
+ * that fades out, and it is removed once its fade and the container's width change have both
+ * settled. Its state is its own, so removing it re-renders only this box.
+ */
+function FoldPane({
+  shown,
+  className,
+  leavingClassName,
+  children,
+}: {
+  shown: boolean;
+  className: string;
+  leavingClassName: string;
+  children: ReactNode;
+}) {
+  const [leaving, setLeaving] = useState(false);
+  const [wasShown, setWasShown] = useState(shown);
+  // A pane that comes back after the first render fades in (effects.fast), under the other pane's
+  // fade out: its edge cross-fades with it while the width is still to grow.
+  const [returned, setReturned] = useState(false);
+  if (wasShown !== shown) {
+    setWasShown(shown);
+    setLeaving(!shown);
+    if (shown) setReturned(true);
+  }
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const pane = ref.current;
+    return whenWidthSettled(pane, () => setLeaving(false));
+  }, [leaving]);
+  if (!shown && !leaving) return null;
+  // A leaving pane rests at opacity 0 at the end of its fade, which fills both ways, so the time it
+  // waits for the width after the fade has ended never shows it again, and its removal cuts nothing.
+  // No inline `opacity: 0` under it: the fade's keyframes name only their end, so an inline zero
+  // would be its start too, and the pane would drop out on the first frame instead of fading.
+  return (
+    <div
+      ref={ref}
+      inert={!shown}
+      className={shown ? (returned ? `anim-fade ${className}` : className) : leavingClassName}
+    >
+      {children}
     </div>
   );
 }
 
 /**
+ * Calls `done` once nothing runs on `pane` or on the sidebar container holding it, and once the
+ * container's latest width change has had its whole duration counted from its `transitionrun`.
+ * That event can trail the transition's own start by frames on a busy page, and the width reads
+ * as moving until then. A widening retargeted mid-way starts a new transition: it is waited on
+ * again. With nothing running (a hidden document) `done` runs at once. Returns a cancel.
+ */
+function whenWidthSettled(pane: HTMLElement | null, done: () => void): () => void {
+  const container = pane?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null;
+  let live = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let due = 0;
+  const onRun = (event: TransitionEvent) => {
+    if (event.target !== container || event.propertyName !== "width") return;
+    const width =
+      typeof CSSTransition === "function" && typeof container?.getAnimations === "function"
+        ? container
+            .getAnimations()
+            .find((a) => a instanceof CSSTransition && a.transitionProperty === "width")
+        : undefined;
+    const total = width?.effect?.getComputedTiming().endTime;
+    due = performance.now() + (typeof total === "number" ? total : 0);
+  };
+  container?.addEventListener("transitionrun", onRun);
+  const running = () =>
+    [pane, container]
+      .flatMap((el) => (typeof el?.getAnimations === "function" ? el.getAnimations() : []))
+      .filter((a) => a.playState === "running" || a.pending);
+  const settle = () => {
+    if (!live) return;
+    const now = running();
+    if (now.length > 0) {
+      void Promise.allSettled(now.map((a) => a.finished)).then(settle);
+      return;
+    }
+    const left = due - performance.now();
+    if (left > 0) {
+      timer = setTimeout(settle, left + 16);
+      return;
+    }
+    done();
+  };
+  settle();
+  return () => {
+    live = false;
+    clearTimeout(timer);
+    container?.removeEventListener("transitionrun", onRun);
+  };
+}
+
+/**
  * `collapsed`, except that a fold turns true only once the sidebar container's width transition
- * has run (its `transitionend`, or its computed duration when that never comes: reduced motion,
- * a hidden tab).
+ * has run (its `transitionend`, or the time the running transition has left when that never
+ * comes: reduced motion, a hidden tab).
  */
 function useFoldedOnceClosed(collapsed: boolean): boolean {
   const [closed, setClosed] = useState(collapsed);
@@ -436,8 +642,22 @@ function useFoldedOnceClosed(collapsed: boolean): boolean {
           .split(",")
           .map((part) => parseFloat(part) * (part.includes("ms") ? 0.001 : 1) || 0),
       );
+    // The width transition itself says how long it has left; the computed lists can still be
+    // the open state's (a shorter pair) when this runs, which cut the column mid-fold.
+    const running =
+      typeof CSSTransition === "function" && typeof container?.getAnimations === "function"
+        ? container
+            .getAnimations()
+            .find((a) => a instanceof CSSTransition && a.transitionProperty === "width")
+        : undefined;
+    const left = running?.effect?.getComputedTiming();
     const style = container ? getComputedStyle(container) : null;
-    const wait = style ? seconds(style.transitionDuration) + seconds(style.transitionDelay) : 0;
+    const wait =
+      left && typeof left.endTime === "number" && typeof left.localTime === "number"
+        ? Math.max(0, left.endTime - left.localTime) / 1000
+        : style
+          ? seconds(style.transitionDuration) + seconds(style.transitionDelay)
+          : 0;
     if (container === null || wait === 0) {
       setClosed(true);
       return;
@@ -475,7 +695,9 @@ function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
         <ControlIcon icon={PanelLeftOpenIcon} />
         {dot && <UpdateDot className="absolute end-1 top-1" />}
       </SidebarTrigger>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:hidden">
+      {/* The name fades out as a page's own header takes the bar's place, and back in when it
+          goes (`display` waits for the fade: allow-discrete). */}
+      <span className="min-w-0 flex-1 truncate text-sm font-medium transition-[opacity,display] transition-discrete duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0 in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:hidden in-[[data-slot=sidebar-inset]:has([data-phone-bar]):not(:has([data-banner]))]:opacity-0">
         {S.appName}
       </span>
     </AppShellHeader>

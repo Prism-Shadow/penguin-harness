@@ -105,6 +105,10 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import { BotIcon, InfoIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -901,9 +905,14 @@ function DeleteImpact({ plan }: { plan: OrgDeletePlan }) {
   );
 }
 
-export function OrganizationSettingsDialog(props: OrganizationSettingsProps) {
-  // Mounted only while open, so every opening reads the stored settings afresh.
-  return props.open ? <OrganizationSettingsForm {...props} /> : null;
+export function OrganizationSettingsDialog({ open, ...props }: OrganizationSettingsProps) {
+  // Mounted only while open (and through its exit, DialogPresence), so every opening reads the
+  // stored settings afresh.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <OrganizationSettingsForm {...props} {...presence} />}
+    </DialogPresence>
+  );
 }
 
 function OrganizationSettingsForm({
@@ -912,7 +921,9 @@ function OrganizationSettingsForm({
   onClose,
   onChanged,
   onDeleted,
-}: OrganizationSettingsProps) {
+  open,
+  onOpenChangeComplete,
+}: Omit<OrganizationSettingsProps, "open"> & Required<DialogPresenceProps>) {
   /** Stored settings as loaded on open (null until then) — the form's baseline. */
   const [settings, setSettings] = useState<OrganizationSettings | null>(null);
   const [loadError, setLoadError] = useState<ReactNode>(null);
@@ -1158,10 +1169,11 @@ function OrganizationSettingsForm({
   const sections = S.company.settingsSections;
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(next) => {
         if (!next) requestClose();
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>

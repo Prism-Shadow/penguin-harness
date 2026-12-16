@@ -370,9 +370,9 @@ export function WeChatScanConnect({
               {verifying ? S.wechat.verifySubmitting : S.wechat.verifySubmit}
             </Button>
           </div>
-          {codeMissing && (
-            <FieldError id={`${verifyId}-error`}>{S.wechat.verifyRequired}</FieldError>
-          )}
+          <FieldError id={`${verifyId}-error`}>
+            {codeMissing ? S.wechat.verifyRequired : null}
+          </FieldError>
         </form>
       )}
     </ScanCard>

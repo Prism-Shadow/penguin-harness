@@ -438,6 +438,45 @@
   :root:has([data-page-viewport])::view-transition {
     pointer-events: none;
   }
+  /* The pinned sidebar and the title bar are photographed too, so a transition that drops or
+     restores the shell around the page (going full screen and back) fades them out or in on the
+     page's own duration instead of cutting them. On a page change they are the same before and
+     after. */
+  :root:active-view-transition .ui-shell > [data-slot="app-shell-body"] > [data-slot="sidebar"] {
+    view-transition-name: penguin-sidebar;
+  }
+  :root:active-view-transition .ui-shell > [data-slot="title-bar"] {
+    view-transition-name: penguin-title-bar;
+  }
+  ::view-transition-group(penguin-sidebar),
+  ::view-transition-group(penguin-title-bar),
+  ::view-transition-old(penguin-sidebar),
+  ::view-transition-new(penguin-sidebar),
+  ::view-transition-old(penguin-title-bar),
+  ::view-transition-new(penguin-title-bar) {
+    animation-duration: var(--ui-page-duration);
+    animation-timing-function: var(--ease-spring-effects-default, ease-in-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(penguin-sidebar),
+    ::view-transition-group(penguin-title-bar),
+    ::view-transition-old(penguin-sidebar),
+    ::view-transition-new(penguin-sidebar),
+    ::view-transition-old(penguin-title-bar),
+    ::view-transition-new(penguin-title-bar) {
+      animation-duration: var(--duration-spring-effects-fast);
+      animation-timing-function: var(--ease-spring-effects-fast, ease-in-out);
+    }
+  }
+  :root[data-motion="reduced"]::view-transition-group(penguin-sidebar),
+  :root[data-motion="reduced"]::view-transition-group(penguin-title-bar),
+  :root[data-motion="reduced"]::view-transition-old(penguin-sidebar),
+  :root[data-motion="reduced"]::view-transition-new(penguin-sidebar),
+  :root[data-motion="reduced"]::view-transition-old(penguin-title-bar),
+  :root[data-motion="reduced"]::view-transition-new(penguin-title-bar) {
+    animation-duration: var(--duration-spring-effects-fast);
+    animation-timing-function: var(--ease-spring-effects-fast, ease-in-out);
+  }
   ::view-transition-group(penguin-page) {
     overflow: clip;
     animation-duration: var(--ui-page-duration);
@@ -456,15 +495,44 @@
     mix-blend-mode: plus-lighter;
   }
   ::view-transition-old(penguin-page) {
-    animation: var(--ui-page-exit) var(--ui-page-duration) ease-in-out both;
+    animation: var(--ui-page-exit) var(--ui-page-duration)
+      var(--ease-spring-effects-default, ease-in-out) both;
   }
   ::view-transition-new(penguin-page) {
-    animation: var(--ui-page-enter) var(--ui-page-duration) ease-in-out both;
+    animation: var(--ui-page-enter) var(--ui-page-duration)
+      var(--ease-spring-effects-default, ease-in-out) both;
+  }
+  /* Reduced motion (the system's, or the app's own setting): a page that a pack moves only
+     cross-fades, on the kit's effects.fast spring. */
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(penguin-page) {
+      animation-duration: var(--duration-spring-effects-fast);
+    }
+    ::view-transition-old(penguin-page) {
+      animation: ui-page-fade-out var(--duration-spring-effects-fast)
+        var(--ease-spring-effects-fast) both;
+    }
+    ::view-transition-new(penguin-page) {
+      animation: ui-page-fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
+        both;
+    }
+  }
+  :root[data-motion="reduced"]::view-transition-group(penguin-page) {
+    animation-duration: var(--duration-spring-effects-fast);
+  }
+  :root[data-motion="reduced"]::view-transition-old(penguin-page) {
+    animation: ui-page-fade-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
+      both;
+  }
+  :root[data-motion="reduced"]::view-transition-new(penguin-page) {
+    animation: ui-page-fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
+      both;
   }
 
-  /* The neutral page pair a pack may name for --ui-page-enter / --ui-page-exit. No built-in
-     theme moves a page (each sets --ui-page-duration to 0); a pack's own page motion is a
-     keyframe in its recipes, so an exported pack carries it. */
+  /* The neutral page pair a pack may name for --ui-page-enter / --ui-page-exit. Every built-in
+     theme cross-fades a page with it for the kit's effects.default duration (--ui-page-duration),
+     on that spring's curve; a pack's own page motion is a keyframe in its recipes, so an exported
+     pack carries it. */
   @keyframes ui-page-fade-in {
     from {
       opacity: 0;
@@ -480,6 +548,55 @@
     to {
       opacity: 0;
     }
+  }
+
+  /* A change between light and dark (the app's lib/theme-cross-fade.ts) is one cross-fade of the
+     whole window: the root alone is photographed, nothing in it is named, and it fades on the
+     effects spring, effects.fast under reduced motion (a fade, so it stays). While the new colours
+     land, every transition's duration is zero, so no element also fades its own colour. */
+  :root:active-view-transition-type(penguin-theme):active-view-transition {
+    view-transition-name: root;
+  }
+  :root:active-view-transition-type(penguin-theme):active-view-transition [data-page-viewport],
+  :root:active-view-transition-type(penguin-theme)
+    .ui-shell
+    > [data-slot="app-shell-body"]
+    > [data-slot="sidebar"],
+  :root:active-view-transition-type(penguin-theme) .ui-shell > [data-slot="title-bar"] {
+    view-transition-name: none;
+  }
+  :root:active-view-transition-type(penguin-theme)::view-transition-group(root),
+  :root:active-view-transition-type(penguin-theme)::view-transition-old(root),
+  :root:active-view-transition-type(penguin-theme)::view-transition-new(root) {
+    animation-duration: var(--duration-spring-effects-default);
+    animation-timing-function: var(--ease-spring-effects-default);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root:active-view-transition-type(penguin-theme)::view-transition-group(root),
+    :root:active-view-transition-type(penguin-theme)::view-transition-old(root),
+    :root:active-view-transition-type(penguin-theme)::view-transition-new(root) {
+      animation-duration: var(--duration-spring-effects-fast);
+      animation-timing-function: var(--ease-spring-effects-fast);
+    }
+  }
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-group(
+      root
+    ),
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-old(
+      root
+    ),
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-new(
+      root
+    ) {
+    animation-duration: var(--duration-spring-effects-fast);
+    animation-timing-function: var(--ease-spring-effects-fast);
+  }
+  :root[data-theme-switching],
+  :root[data-theme-switching] *,
+  :root[data-theme-switching] *::before,
+  :root[data-theme-switching] *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 
   /* The waiting state (`Waiting`, the `ui-waiting` hook). While `pending` the host is laid out but
@@ -690,18 +807,9 @@
   animation: none;
   transition: none;
 }
-/* Back/Forward can recall a routed transition after the reader has turned motion off. */
-:root[data-motion="reduced"]::view-transition-group(penguin-page),
-:root[data-motion="reduced"]::view-transition-old(penguin-page),
-:root[data-motion="reduced"]::view-transition-new(penguin-page) {
-  animation-duration: 0s;
-}
+/* A routed transition under reduced motion (Back/Forward included) is the page rules' plain
+   cross-fade on effects.fast, above: no rule here may zero it (ML5, ML7). */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(penguin-page),
-  ::view-transition-old(penguin-page),
-  ::view-transition-new(penguin-page) {
-    animation-duration: 0s;
-  }
   :is([data-presence], [data-backdrop], [data-reveal], .ui-live) {
     animation: none;
   }

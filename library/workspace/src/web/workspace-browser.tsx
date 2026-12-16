@@ -2037,6 +2037,7 @@ export function WorkspaceBrowser({
         note={
           searchResult?.truncated === true ? S.files.searchTruncated(searchResult.hits.length) : null
         }
+        empty={rows.length === 0}
         wrapBody={(body) => (
           <ContextMenuTrigger render={<div className="flex min-h-0 flex-1 flex-col" />}>
             {body}

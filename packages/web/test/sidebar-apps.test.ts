@@ -33,7 +33,7 @@ import {
   mountAgentApp,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, menuItem, run, unmountAll } from "./helpers/dom";
+import { button, click, menuItem, run, unmountAll, waitForMotion } from "./helpers/dom";
 
 const page = (id: string, key: string, title: string) => ({
   id: `${id}.${key}`,
@@ -402,6 +402,8 @@ it("keeps remote and local pages with the same Agent and workbench ID distinct",
   expect(rows()).toHaveLength(2);
   await openMenu(remote);
   await click(menuItem(en.common.close));
+  // A closed row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => row(remote) === null);
   expect(row(remote)).toBeNull();
   expect(row(key("board"))).not.toBeNull();
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
@@ -433,6 +435,8 @@ it("keeps an app hidden from the App Center running through a visit there, and e
   await news();
   await until(() => frameOf("Board") === null);
   expect(desk.isConnected).toBe(true);
+  // The ended app's row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => rows().length === 1);
   expect(rows()).toEqual([running("Desk")]);
 });
 
@@ -476,6 +480,8 @@ it("lists each opened native app once in Apps and restores its last address", as
   expect(whereIs(router)).toBe("/plugins?tab=installed");
   await openMenu(app);
   await click(menuItem(en.common.close));
+  // A closed row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => row(app) === null);
   expect(row(app)).toBeNull();
   await run(() => router.navigate("/apps"));
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();

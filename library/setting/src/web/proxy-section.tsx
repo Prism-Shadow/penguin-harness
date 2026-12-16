@@ -359,7 +359,7 @@ export function ProxySection() {
                   </ItemContent>
                   <ItemActions>
                     <span
-                      className={`text-sm tabular-nums ${
+                      className={`text-sm tabular-nums transition-colors ${
                         probe === undefined
                           ? // No verdict yet: secondary text, not a status tone — an absence
                             // is not a judgement about the target.

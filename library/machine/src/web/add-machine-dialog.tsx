@@ -80,6 +80,7 @@ import {
   type HostForm,
   type SignIn,
 } from "./ssh-host-dialog";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 export interface AddMachineBodyProps {
   tab: AddTab;
@@ -214,7 +215,7 @@ function ConfigPanel({
           ))}
         </FieldGroup>
       )}
-      {pickError !== undefined && <FieldError>{pickError}</FieldError>}
+      <FieldError>{pickError}</FieldError>
     </div>
   );
 }
@@ -326,6 +327,8 @@ export interface AddedMachines {
 }
 
 export function AddMachineDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   state,
   onClose,
@@ -336,7 +339,7 @@ export function AddMachineDialog({
   state: MachinesResponse;
   onClose: () => void;
   onAdded: (added: AddedMachines) => void;
-}) {
+} & DialogPresenceProps) {
   const a = S.machines.addDialog;
   const [tab, setTab] = useState<AddTab>(ADD_TABS[0]);
   const [hosts, setHosts] = useState<SshHostSummary[]>([]);
@@ -451,7 +454,8 @@ export function AddMachineDialog({
   const count = tab === "config" ? picked.size : 1;
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}

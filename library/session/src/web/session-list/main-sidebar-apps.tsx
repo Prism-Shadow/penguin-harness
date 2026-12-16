@@ -10,7 +10,7 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   AppWindowIcon,
   ChevronDownIcon,
@@ -27,6 +27,8 @@ import {
 import {
   Collapsible,
   CollapsibleContent,
+  MotionItem,
+  MotionList,
   CollapsibleTrigger,
   ContextMenu,
   ContextMenuContent,
@@ -51,6 +53,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  usePresence,
 } from "@prismshadow/penguin-kit";
 import {
   GlyphPath,
@@ -68,6 +71,7 @@ import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import { TileIcon, useWorkbenchActions } from "@prismshadow/penguin-web/internal-hub";
 
 import { ListNote } from "./list-parts";
+import { CrossFade, FadeMark } from "./list-motion";
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
 
 /** The menu entries the row also offers as hover buttons, left of "more", with their place. */
@@ -138,9 +142,47 @@ function WorkbenchRowActions({
   );
 }
 
+/**
+ * The Apps group comes and goes with the window's open apps: the first app opening grows it in
+ * (fade and height), and the last one closing folds it away the same way, with the rows it last
+ * held, before it unmounts, so the sessions below glide up instead of jumping (DESIGN.md §Motion,
+ * presence).
+ */
 export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
   const workspace = usePageWorkspace();
   const { rows } = useSidebarApps(workspace?.layout.pages);
+  const present = workspace !== null && workspace !== undefined && rows.length > 0;
+  const kept = useRef(rows);
+  if (present) kept.current = rows;
+  // Typed as the Collapsible root (a `div` it renders as `nav` here).
+  const group = useRef<HTMLDivElement>(null);
+  const mounted = usePresence(group, present, { height: true });
+  if (!workspace || !mounted) return null;
+  return (
+    <AppsGroup
+      ref={group}
+      workspace={workspace}
+      rows={present ? rows : kept.current}
+      leaving={!present}
+      {...(onNavigate ? { onNavigate } : {})}
+    />
+  );
+}
+
+function AppsGroup({
+  ref,
+  workspace,
+  rows,
+  leaving,
+  onNavigate,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  workspace: NonNullable<ReturnType<typeof usePageWorkspace>>;
+  rows: readonly SidebarAppRow[];
+  /** The last app just closed: the group folds away, inert, with the rows it last held. */
+  leaving: boolean;
+  onNavigate?: () => void;
+}) {
   const navigate = useNavigate();
   const [folded, setFolded] = useState(readFolded);
   const [searching, setSearching] = useState(false);
@@ -153,7 +195,6 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
     // Reveal a newly selected app in the sidebar, including when it opens from the App Center.
     list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [activeAppKey]);
-  if (!workspace || rows.length === 0) return null;
   const visible = rows.filter((row) =>
     row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   );
@@ -259,47 +300,60 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
   };
   const shown = !folded || searching;
   return (
-    <Collapsible open={shown} onOpenChange={toggleFold} render={<nav aria-label={S.sidebarApps.title} />}>
+    <Collapsible
+      ref={ref}
+      open={shown}
+      onOpenChange={toggleFold}
+      inert={leaving}
+      render={<nav aria-label={S.sidebarApps.title} />}
+    >
       <SidebarGroup className="py-1">
         <div className="flex h-8 min-w-0 items-center gap-1">
-          {searching ? (
-            <SearchInput
-              autoFocus
-              className="h-7 min-w-0 flex-1"
-              aria-label={S.sidebarApps.search}
-              placeholder={S.sidebarApps.search}
-              value={query}
-              onValueChange={setQuery}
-              onClear={endSearch}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && !e.nativeEvent.isComposing && query === "") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  endSearch();
-                }
-              }}
-              onBlur={() => {
-                if (query === "") endSearch();
-              }}
-            />
-          ) : (
-            <>
-              <SidebarGroupLabel
-                render={<CollapsibleTrigger />}
-                className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-              >
-                <span className="truncate">{S.sidebarApps.title}</span>
-                <LineIcon
-                  icon={ChevronDownIcon}
-                  box={14}
-                  className={cn("motion-chevron", !shown && "-rotate-90")}
-                />
-              </SidebarGroupLabel>
-              <ListIconButton label={S.sidebarApps.search} onClick={() => setSearching(true)}>
-                <LineIcon icon={SearchIcon} />
-              </ListIconButton>
-            </>
-          )}
+          {/* The label and the search field trade places in one spot, cross-fading. */}
+          <CrossFade
+            swapKey={searching}
+            className="min-w-0 flex-1"
+            layerClassName="flex items-center gap-1"
+          >
+            {searching ? (
+              <SearchInput
+                autoFocus
+                className="h-7 min-w-0 flex-1"
+                aria-label={S.sidebarApps.search}
+                placeholder={S.sidebarApps.search}
+                value={query}
+                onValueChange={setQuery}
+                onClear={endSearch}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing && query === "") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    endSearch();
+                  }
+                }}
+                onBlur={() => {
+                  if (query === "") endSearch();
+                }}
+              />
+            ) : (
+              <>
+                <SidebarGroupLabel
+                  render={<CollapsibleTrigger />}
+                  className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                >
+                  <span className="truncate">{S.sidebarApps.title}</span>
+                  <LineIcon
+                    icon={ChevronDownIcon}
+                    box={14}
+                    className={cn("motion-chevron", !shown && "-rotate-90")}
+                  />
+                </SidebarGroupLabel>
+                <ListIconButton label={S.sidebarApps.search} onClick={() => setSearching(true)}>
+                  <LineIcon icon={SearchIcon} />
+                </ListIconButton>
+              </>
+            )}
+          </CrossFade>
           <DropdownMenu>
             <DropdownMenuTrigger render={<ListIconButton label={S.sidebarApps.sort} />}>
               <LineIcon icon={SlidersIcon} />
@@ -327,34 +381,38 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
         <CollapsibleContent>
           <SidebarGroupContent ref={list}>
             {visible.length === 0 && <ListNote>{S.sidebarApps.noMatches}</ListNote>}
-            <SidebarMenu aria-label={S.sidebarApps.title}>
-              {visible.map((row) => {
-                const render = (manage: readonly RowActionItem[]) => (
-                  <AppMenuRow
-                    key={row.key}
-                    row={row}
-                    active={activeAppKey === row.key}
-                    menu={menuOf(row, manage)}
-                    canReorder={sort === "default"}
-                    onOpen={() => open(row)}
-                    onReorder={(id) => {
-                      if (rows.some((item) => item.page.id === id)) {
-                        workspace.reorder(id, row.page.id);
-                        return true;
-                      }
-                      return false;
-                    }}
-                  />
-                );
-                // A system app has no versions and is never removed: its row manages the window only.
-                return row.system ? (
-                  render([])
-                ) : (
-                  <WorkbenchRowActions key={row.key} row={row}>
-                    {render}
-                  </WorkbenchRowActions>
-                );
-              })}
+            {/* An app opening adds its row: it fades in where it lands, and the rows below make
+                room; one closing fades out while they close up. A search filters at once. */}
+            <SidebarMenu aria-label={S.sidebarApps.title} className="relative">
+              <MotionList animate={query === ""}>
+                {visible.map((row) => {
+                  const render = (manage: readonly RowActionItem[]) => (
+                    <AppMenuRow
+                      key={row.key}
+                      row={row}
+                      active={activeAppKey === row.key}
+                      menu={menuOf(row, manage)}
+                      canReorder={sort === "default"}
+                      onOpen={() => open(row)}
+                      onReorder={(id) => {
+                        if (rows.some((item) => item.page.id === id)) {
+                          workspace.reorder(id, row.page.id);
+                          return true;
+                        }
+                        return false;
+                      }}
+                    />
+                  );
+                  // A system app has no versions and is never removed: its row manages the window only.
+                  return row.system ? (
+                    render([])
+                  ) : (
+                    <WorkbenchRowActions key={row.key} row={row}>
+                      {render}
+                    </WorkbenchRowActions>
+                  );
+                })}
+              </MotionList>
             </SidebarMenu>
           </SidebarGroupContent>
         </CollapsibleContent>
@@ -408,7 +466,12 @@ function AppMenuRow({
       onClick={onOpen}
     >
       <span aria-hidden className="relative flex size-4 shrink-0 items-center justify-center">
-        <span className={cn("flex", (building || failed) && "opacity-50")}>
+        <span
+          className={cn(
+            "flex transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+            (building || failed) && "opacity-50",
+          )}
+        >
           <TileIcon
             shortcut={{
               workbenchId: row.workbenchId,
@@ -419,23 +482,28 @@ function AppMenuRow({
             size={TILE_PX}
           />
         </span>
-        {building && <Spinner className="absolute size-3" />}
-        {failed && (
+        {/* The build's marks fade in and out over the tile. */}
+        <FadeMark show={building} className="absolute flex">
+          <Spinner className="size-3" />
+        </FadeMark>
+        <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
           <LineIcon
             icon={TriangleAlertIcon}
             box={10}
-            className="absolute -end-1 -top-1 rounded-full bg-sidebar text-warning"
+            className="rounded-full bg-sidebar text-warning"
           />
-        )}
+        </FadeMark>
       </span>
       <span className="min-w-0 flex-1 truncate">{row.title}</span>
     </SidebarMenuButton>
   );
   return (
     <ContextMenu>
-      <SidebarMenuItem
+      <MotionItem
+        render={<SidebarMenuItem />}
         onDragOver={(event) => {
-          if (canReorder && event.dataTransfer.types.includes(PAGE_DRAG_TYPE)) event.preventDefault();
+          if (canReorder && event.dataTransfer.types.includes(PAGE_DRAG_TYPE))
+            event.preventDefault();
         }}
         onDrop={(event) => {
           if (canReorder && onReorder(event.dataTransfer.getData(PAGE_DRAG_TYPE))) {
@@ -470,7 +538,7 @@ function AppMenuRow({
           </Tooltip>
         ))}
         <RowActionsMenu items={menu} />
-      </SidebarMenuItem>
+      </MotionItem>
       <ContextMenuContent className="min-w-48">
         <RowMenuItems items={menu} kind="context" />
       </ContextMenuContent>

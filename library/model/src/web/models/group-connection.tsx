@@ -16,6 +16,7 @@
  * `AlertDialog`, and the table the server answers with is adopted, so the status turns back to
  * "Not connected" without a reload.
  */
+import { useRef } from "react";
 import type * as React from "react";
 import { ChevronDownIcon, CircleCheckIcon, CircleDashedIcon } from "lucide-react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
@@ -44,6 +45,8 @@ import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { connectedMenuItems } from "./group-header";
 import type { ConnectedMenuItem } from "./group-header";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 /** What a menu row runs; the page supplies each. */
 export interface ConnectionActions {
   /** Starts the group's connect flow (the Not connected button, and Reconnect from the menu). */
@@ -132,13 +135,7 @@ export function NotConnectedButton({
   );
 }
 
-export function GroupConnection({
-  provider,
-  connected,
-  isOwner,
-  busy,
-  actions,
-}: {
+interface GroupConnectionProps {
   provider: ModelProviderInfo;
   /** The group holds a key of its own (groupKeyStored). */
   connected: boolean;
@@ -146,7 +143,20 @@ export function GroupConnection({
   /** The page is writing: the controls wait. */
   busy: boolean;
   actions: ConnectionActions;
-}) {
+}
+
+/** Connecting or disconnecting swaps the control: the next one fades in where the last stood. */
+export function GroupConnection(props: GroupConnectionProps) {
+  const box = useRef<HTMLSpanElement>(null);
+  useSwapFade(box, props.connected);
+  return (
+    <span ref={box} className="inline-flex shrink-0">
+      <ConnectionControl {...props} />
+    </span>
+  );
+}
+
+function ConnectionControl({ provider, connected, isOwner, busy, actions }: GroupConnectionProps) {
   // A member reads the state; only the owner can act on it.
   if (!isOwner) {
     return (
@@ -207,6 +217,8 @@ export function GroupConnection({
  * Delete group.
  */
 export function GroupConfirm({
+  open = true,
+  onOpenChangeComplete,
   title,
   confirmLabel,
   destructive = false,
@@ -223,10 +235,11 @@ export function GroupConfirm({
   onConfirm: () => void;
   /** The body: what the action does, in a sentence. */
   children: React.ReactNode;
-}) {
+} & DialogPresenceProps) {
   return (
     <AlertDialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -292,14 +305,16 @@ export function DisconnectConfirm({
   provider,
   busy,
   onClose,
+  ...presence
 }: {
   host: DisconnectHost;
   provider: ModelProviderInfo;
   busy: boolean;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   return (
     <GroupConfirm
+      {...presence}
       title={S.models.disconnect}
       confirmLabel={S.models.disconnect}
       destructive

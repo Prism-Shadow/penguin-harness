@@ -26,7 +26,7 @@ import {
   useLocale,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
-import { Empty, TooltipItem, axisBreaks, closeOnEscape } from "./chart-parts";
+import { Empty, SettledWidth, TooltipItem, axisBreaks, closeOnEscape } from "./chart-parts";
 import { CHART_CLASS, bucketAxis } from "./usage-charts";
 
 const COST_COLOR = "var(--chart-1)";
@@ -84,67 +84,69 @@ export function TrendChart({
   const dotted = series.length <= MAX_DOTTED_POINTS;
 
   return (
-    <ChartContainer
-      config={config}
-      className={CHART_CLASS}
-      aria-label={label}
-      role="group"
-      onKeyDown={closeOnEscape}
-    >
-      <ComposedChart
-        accessibilityLayer
+    <SettledWidth>
+      <ChartContainer
+        config={config}
+        className={CHART_CLASS}
         aria-label={label}
-        data={rows}
-        // right 32 + the 56px money axis = the siblings' 44 + 44 (count axis + rate axis), so
-        // two charts in one row share their plot width and their date ticks.
-        margin={{ top: 8, right: 32, bottom: 0, left: 0 }}
+        role="group"
+        onKeyDown={closeOnEscape}
       >
-        <CartesianGrid vertical={false} />
-        {bucketAxis(granularity, locale)}
-        <YAxis
-          tickFormatter={(v: number) => money(v)}
-          tickLine={false}
-          axisLine={false}
-          width={56}
-        />
-        {axisBreaks(buckets, breaks)}
-        <ChartTooltip
-          cursor={{ stroke: "var(--border)" }}
-          content={
-            <ChartTooltipContent
-              labelFormatter={(_, payload) =>
-                bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
-              }
-              formatter={(value) => (
-                <TooltipItem color={COST_COLOR} label={label} values={[money(Number(value))]} />
-              )}
-            />
-          }
-        />
-        <defs>
-          <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor={COST_COLOR} stopOpacity={0.4} />
-            <stop offset="95%" stopColor={COST_COLOR} stopOpacity={0.05} />
-          </linearGradient>
-        </defs>
-        <Area
-          dataKey="cost"
-          type="linear"
-          stroke={COST_COLOR}
-          strokeWidth={1.5}
-          fill={`url(#${fillId})`}
-          isAnimationActive={false}
-          dot={
-            dotted
-              ? { r: 2.5, fill: COST_COLOR, fillOpacity: 1, stroke: COST_COLOR, strokeWidth: 0 }
-              : false
-          }
-          activeDot={{ r: 4, fill: COST_COLOR, stroke: "var(--background)", strokeWidth: 1 }}
-        />
-        {/* One series needs no key; beside a neighbour the band its legend takes stays reserved
+        <ComposedChart
+          accessibilityLayer
+          aria-label={label}
+          data={rows}
+          // right 32 + the 56px money axis = the siblings' 44 + 44 (count axis + rate axis), so
+          // two charts in one row share their plot width and their date ticks.
+          margin={{ top: 8, right: 32, bottom: 0, left: 0 }}
+        >
+          <CartesianGrid vertical={false} />
+          {bucketAxis(granularity, locale)}
+          <YAxis
+            tickFormatter={(v: number) => money(v)}
+            tickLine={false}
+            axisLine={false}
+            width={56}
+          />
+          {axisBreaks(buckets, breaks)}
+          <ChartTooltip
+            cursor={{ stroke: "var(--border)" }}
+            content={
+              <ChartTooltipContent
+                labelFormatter={(_, payload) =>
+                  bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
+                }
+                formatter={(value) => (
+                  <TooltipItem color={COST_COLOR} label={label} values={[money(Number(value))]} />
+                )}
+              />
+            }
+          />
+          <defs>
+            <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={COST_COLOR} stopOpacity={0.4} />
+              <stop offset="95%" stopColor={COST_COLOR} stopOpacity={0.05} />
+            </linearGradient>
+          </defs>
+          <Area
+            dataKey="cost"
+            type="linear"
+            stroke={COST_COLOR}
+            strokeWidth={1.5}
+            fill={`url(#${fillId})`}
+            isAnimationActive={false}
+            dot={
+              dotted
+                ? { r: 2.5, fill: COST_COLOR, fillOpacity: 1, stroke: COST_COLOR, strokeWidth: 0 }
+                : false
+            }
+            activeDot={{ r: 4, fill: COST_COLOR, stroke: "var(--background)", strokeWidth: 1 }}
+          />
+          {/* One series needs no key; beside a neighbour the band its legend takes stays reserved
             (NoLegend), so the two plots share their zero line and date labels. */}
-        {paired && <ChartLegend content={NoLegend} />}
-      </ComposedChart>
-    </ChartContainer>
+          {paired && <ChartLegend content={NoLegend} />}
+        </ComposedChart>
+      </ChartContainer>
+    </SettledWidth>
   );
 }

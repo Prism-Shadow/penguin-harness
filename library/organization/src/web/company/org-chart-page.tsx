@@ -31,6 +31,7 @@
  * view themselves; from then on it is theirs, and only the percent button gives it back.
  * The arithmetic is the host's lib/canvas-view.ts, reached through the internal seam.
  */
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
   useCallback,
   useEffect,
@@ -209,6 +210,12 @@ export function OrgChartPage() {
   /** The view the reader moved to; null follows the fit, which is what the chart opens at. */
   const [view, setView] = useState<CanvasView | null>(null);
   /**
+   * Whether the last move of the view was a step (−, +, the percent button, a key): a step
+   * glides to its new view on spatial.default (DESIGN.md §Motion). The wheel, a pinch and a
+   * drag follow the hand, so they move the layer at once, as typing moves the caret.
+   */
+  const [gliding, setGliding] = useState(false);
+  /**
    * Bumped by every move of the view. A card's menu is anchored at a viewport point, and a
    * pan or a zoom slides the card out from under it — neither a scroll nor a resize, so the
    * panel cannot notice on its own; the cards close theirs when this moves.
@@ -279,9 +286,16 @@ export function OrgChartPage() {
   live.current = { view: current, frame, drawing };
 
   /** Every move of the view goes through here, so none of them can push the drawing off the frame. */
-  const applyView = useCallback((next: CanvasView) => {
+  const applyView = useCallback((next: CanvasView, glide = false) => {
     setViewEpoch((n) => n + 1);
+    setGliding(glide);
     setView(clampView(next, live.current.frame, live.current.drawing));
+  }, []);
+  /** Back to the opening view, as a step. */
+  const resetView = useCallback(() => {
+    setViewEpoch((n) => n + 1);
+    setGliding(true);
+    setView(null);
   }, []);
 
   /** −/+ and their keys step around the frame's centre: what the reader is looking at is what stays put. */
@@ -290,7 +304,7 @@ export function OrgChartPage() {
       const { view: from, frame: box } = live.current;
       const centre = { x: box.width / 2, y: box.height / 2 };
       const factor = direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP;
-      applyView(zoomAt(from, centre, readableZoomFactor(from.scale, factor)));
+      applyView(zoomAt(from, centre, readableZoomFactor(from.scale, factor)), true);
     },
     [applyView],
   );
@@ -402,20 +416,19 @@ export function OrgChartPage() {
         zoomStep(-1);
         break;
       case "0":
-        setViewEpoch((n) => n + 1);
-        setView(null);
+        resetView();
         break;
       case "ArrowLeft":
-        applyView(panBy(from, CANVAS_KEY_PAN, 0));
+        applyView(panBy(from, CANVAS_KEY_PAN, 0), true);
         break;
       case "ArrowRight":
-        applyView(panBy(from, -CANVAS_KEY_PAN, 0));
+        applyView(panBy(from, -CANVAS_KEY_PAN, 0), true);
         break;
       case "ArrowUp":
-        applyView(panBy(from, 0, CANVAS_KEY_PAN));
+        applyView(panBy(from, 0, CANVAS_KEY_PAN), true);
         break;
       case "ArrowDown":
-        applyView(panBy(from, 0, -CANVAS_KEY_PAN));
+        applyView(panBy(from, 0, -CANVAS_KEY_PAN), true);
         break;
       default:
         return;
@@ -463,7 +476,7 @@ export function OrgChartPage() {
 
   if (error !== null && chart === null) {
     return (
-      <OrgPage title={S.nav.org.chart}>
+      <OrgPage title={S.nav.org.chart} state="error">
         <Empty>
           <EmptyHeader>
             <EmptyTitle>{error.first}</EmptyTitle>
@@ -479,7 +492,7 @@ export function OrgChartPage() {
   }
   if (chart === null || layout === null) {
     return (
-      <OrgPage title={S.nav.org.chart}>
+      <OrgPage title={S.nav.org.chart} state="loading">
         <OrgPageSkeleton />
       </OrgPage>
     );
@@ -550,10 +563,7 @@ export function OrgChartPage() {
             <Button
               variant="outline"
               aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
-              onClick={() => {
-                setViewEpoch((n) => n + 1);
-                setView(null);
-              }}
+              onClick={resetView}
               className="min-w-14 tabular-nums"
             >
               {percent}%
@@ -584,6 +594,7 @@ export function OrgChartPage() {
   return (
     <OrgPage
       title={S.nav.org.chart}
+      state="ready"
       wide
       {...(layout.nodes.length > 0 ? { actions: zoomControl } : {})}
     >
@@ -670,6 +681,12 @@ export function OrgChartPage() {
                   width: layout.width,
                   height: layout.height,
                   transform: viewTransform(current),
+                  transition: gliding
+                    ? "transform var(--duration-spring-spatial-default) var(--ease-spring-spatial-default)"
+                    : "none",
+                }}
+                onTransitionEnd={(event) => {
+                  if (event.target === event.currentTarget) setGliding(false);
                 }}
               >
                 <svg
@@ -720,66 +737,76 @@ export function OrgChartPage() {
         </>
       )}
 
-      {hireFor !== null && (
-        <HireDialog
-          open
-          projectId={projectId}
-          orgId={orgId}
-          manager={hireFor}
-          employees={chart.employees}
-          onClose={() => setHireFor(null)}
-          onHired={() => {
-            setHireFor(null);
-            void load();
-            void company.reloadOrganizations();
-          }}
-        />
-      )}
-      {profileFor !== null && (
-        <EmployeeProfileDialog
-          open
-          projectId={projectId}
-          orgId={orgId}
-          // The chart's own row, so the dialog shows the picture it just wrote.
-          employee={chart.employees.find((e) => e.agentId === profileFor.agentId) ?? profileFor}
-          onClose={() => setProfileFor(null)}
-          onChanged={() => {
-            void load();
-            void company.reloadOrgChart();
-            void company.reloadOrgSessions();
-          }}
-        />
-      )}
-      {editFor !== null && (
-        <EmployeeEditDialog
-          edit={editFor.edit}
-          projectId={projectId}
-          orgId={orgId}
-          employee={editFor.employee}
-          employees={chart.employees}
-          onClose={() => setEditFor(null)}
-          onSaved={() => {
-            setEditFor(null);
-            void load();
-          }}
-        />
-      )}
-      {renewFor !== null && (
-        <DeskRenewDialog
-          open
-          projectId={projectId}
-          orgId={orgId}
-          employee={renewFor}
-          onClose={() => setRenewFor(null)}
-          onChartChanged={() => void load()}
-          onRenewed={(sessionId) => {
-            setRenewFor(null);
-            void company.reloadOrgChart();
-            void company.reloadOrgSessions();
-            navigate(`/chat/${sessionId}`);
-          }}
-        />
-      )}
+      {/* Each dialog stays mounted through its exit, with the employee it was opened on. */}
+      <DialogPresence when={hireFor}>
+        {(manager, presence) => (
+          <HireDialog
+            {...presence}
+            projectId={projectId}
+            orgId={orgId}
+            manager={manager}
+            employees={chart.employees}
+            onClose={() => setHireFor(null)}
+            onHired={() => {
+              setHireFor(null);
+              void load();
+              void company.reloadOrganizations();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={profileFor}>
+        {(profiled, presence) => (
+          <EmployeeProfileDialog
+            {...presence}
+            projectId={projectId}
+            orgId={orgId}
+            // The chart's own row, so the dialog shows the picture it just wrote.
+            employee={chart.employees.find((e) => e.agentId === profiled.agentId) ?? profiled}
+            onClose={() => setProfileFor(null)}
+            onChanged={() => {
+              void load();
+              void company.reloadOrgChart();
+              void company.reloadOrgSessions();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={editFor}>
+        {(editing, presence) => (
+          <EmployeeEditDialog
+            {...presence}
+            edit={editing.edit}
+            projectId={projectId}
+            orgId={orgId}
+            employee={editing.employee}
+            employees={chart.employees}
+            onClose={() => setEditFor(null)}
+            onSaved={() => {
+              setEditFor(null);
+              void load();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={renewFor}>
+        {(renewing, presence) => (
+          <DeskRenewDialog
+            {...presence}
+            projectId={projectId}
+            orgId={orgId}
+            employee={renewing}
+            onClose={() => setRenewFor(null)}
+            onChartChanged={() => void load()}
+            onRenewed={(sessionId) => {
+              setRenewFor(null);
+              void company.reloadOrgChart();
+              void company.reloadOrgSessions();
+              navigate(`/chat/${sessionId}`);
+            }}
+          />
+        )}
+      </DialogPresence>
       <AlertDialog
         open={leaveFor !== null}
         onOpenChange={(open) => {

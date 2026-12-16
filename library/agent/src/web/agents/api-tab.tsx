@@ -554,7 +554,7 @@ export function ApiTabView(p: ApiTabViewProps) {
                         {S.common.cancel}
                       </Button>
                     </div>
-                    {p.draftError && <FieldError>{p.draftError}</FieldError>}
+                    <FieldError>{p.draftError}</FieldError>
                   </Field>
                 </form>
               )}

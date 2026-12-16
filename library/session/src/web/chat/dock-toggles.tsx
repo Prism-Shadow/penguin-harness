@@ -73,7 +73,8 @@ function PanelToggle({
             onPressedChange={() => {
               if (!unavailable) onToggle();
             }}
-            className={`relative shrink-0 ${unavailable ? "opacity-50" : ""}`}
+            // Turning unavailable fades it back, with the press fills (DESIGN.md §Motion).
+            className={`relative shrink-0 transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${unavailable ? "opacity-50" : ""}`}
           />
         }
       >
@@ -180,17 +181,18 @@ export function FilesPanelToggle({ available }: { available: boolean }) {
         if (available) toggle();
       }}
       aria-label={label}
-      className={`shrink-0 ${available ? "" : "opacity-50"}`}
+      className={`shrink-0 transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${available ? "" : "opacity-50"}`}
     >
       <PanelRightOpenIcon aria-hidden />
       <span className="@max-[26rem]/tray:hidden">{label}</span>
     </Toggle>
   );
-  if (available) return pill;
+  // One element either way, so turning available fades it rather than swapping the button; the
+  // tooltip only has words while there is nothing to open.
   return (
     <Tooltip>
       <TooltipTrigger render={pill} />
-      <TooltipContent>{S.files.draftTemporary}</TooltipContent>
+      {!available && <TooltipContent>{S.files.draftTemporary}</TooltipContent>}
     </Tooltip>
   );
 }

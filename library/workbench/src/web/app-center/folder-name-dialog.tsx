@@ -20,6 +20,10 @@ import {
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The layout's bound on a folder name, in characters (code points). */
 export const FOLDER_NAME_MAX = 40;
@@ -34,10 +38,18 @@ export function FolderNameDialog({
   onSave: (name: string) => void;
   onClose: () => void;
 }) {
-  return name === null ? null : <FolderNameForm name={name} onSave={onSave} onClose={onClose} />;
+  return (
+    <DialogPresence when={name}>
+      {(current, presence) => (
+        <FolderNameForm name={current} onSave={onSave} onClose={onClose} {...presence} />
+      )}
+    </DialogPresence>
+  );
 }
 
 function FolderNameForm({
+  open = true,
+  onOpenChangeComplete,
   name,
   onSave,
   onClose,
@@ -45,7 +57,7 @@ function FolderNameForm({
   name: string;
   onSave: (name: string) => void;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   const form = useFormDraft(name, { normalize: (value) => value.trim() });
   const requestClose = useGuardedClose(onClose, form.scope);
   const next = form.draft.trim();
@@ -71,7 +83,8 @@ function FolderNameForm({
   const id = useId();
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}

@@ -19,6 +19,7 @@
  */
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -55,35 +56,79 @@ import {
   writeLauncherRatio,
 } from "./dock-launcher-state";
 import { LAUNCHER_COLUMN_CLEARANCE } from "./launcher-geometry";
+import { useFadePresence } from "./dock-motion";
+import { dockTransitionMs } from "./use-dock-mount";
 
 export interface DockLauncherProps {
   /** A pending approval inside a subagent: the warning dot rides the ball and the agents entry. */
   agentsPending: boolean;
+  /**
+   * The pane holding it has the focus (default true). An unfocused pane's ball fades out instead
+   * of being cut, and its Session's panels are not opened from here.
+   */
+  active?: boolean;
+}
+
+/** The Session's panel opener, only while the ball's pane has the focus. */
+function PanelOpener(): null {
+  useSessionPanelOpener();
+  return null;
 }
 
 /** Renders the ball while no dock surface holds its room and the user has not put it away. */
-export function DockLauncher({ agentsPending }: DockLauncherProps) {
-  useSessionPanelOpener();
+export function DockLauncher({ agentsPending, active = true }: DockLauncherProps) {
   useSyncExternalStore(subscribeDock, dockVersion);
   useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
   const narrow = isNarrow();
-  const visible = shouldShowLauncher({
-    rightDockVisible: isDockVisible("right"),
-    bottomDockVisible: isDockVisible("bottom"),
-    narrow,
-    hidden: readLauncherHidden(),
-  });
-  if (!visible) return null;
-  return <FloatingLauncher agentsPending={agentsPending} narrow={narrow} />;
+  const visible =
+    active &&
+    shouldShowLauncher({
+      rightDockVisible: isDockVisible("right"),
+      bottomDockVisible: isDockVisible("bottom"),
+      narrow,
+      hidden: readLauncherHidden(),
+    });
+  // The ball comes and goes with a fade (a dock opening over its room, the user putting it away),
+  // kept mounted while it leaves. It comes back once a closing dock has given its room up: while
+  // the dock still slides away the column is narrow, and the ball would arrive tucked only to
+  // spring out a moment later.
+  const [shown, setShown] = useState(visible);
+  if (!visible && shown) setShown(false);
+  useEffect(() => {
+    if (!visible || shown) return;
+    const timer = window.setTimeout(() => setShown(true), dockTransitionMs());
+    return () => window.clearTimeout(timer);
+  }, [visible, shown]);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const mounted = useFadePresence(wrapRef, visible && shown, true);
+  return (
+    <>
+      {active && <PanelOpener />}
+      {mounted && (
+        <FloatingLauncher
+          agentsPending={agentsPending}
+          narrow={narrow}
+          wrapRef={wrapRef}
+          leaving={!(visible && shown)}
+        />
+      )}
+    </>
+  );
 }
 
 function FloatingLauncher({
   agentsPending,
   narrow,
+  wrapRef,
+  leaving,
 }: {
   agentsPending: boolean;
+  /** The launcher's wrapper (`display: contents`), whose ball fades as it comes and goes. */
+  wrapRef: RefObject<HTMLDivElement | null>;
   /** Below the breakpoint the docks merge, so an entry names no dock and lets the store pick. */
   narrow: boolean;
+  /** Fading out on its way away: out of reach while it goes. */
+  leaving: boolean;
 }) {
   // The panels offered here, in registry order (the built-in browser only in the desktop app's
   // own window): one menu row each, then the row that puts the launcher away.
@@ -104,8 +149,21 @@ function FloatingLauncher({
   // Between the phone and a wide window the transcript's column can reach the pane's edge (about
   // 900-1200px, or a wide sidebar): a resting ball would cover its end. Wherever the margin beside
   // the column is narrower than the ball and its gap, the ball waits tucked, as on a phone.
-  const wrapRef = useRef<HTMLDivElement>(null);
   const crowded = useColumnCrowding(wrapRef, ball.side);
+  // A leaving ball fades out where it is: its area keeps the size it had, so the column a dock is
+  // narrowing does not slide the ball (and start motion of its own) under the fade.
+  useLayoutEffect(() => {
+    const area = wrapRef.current?.firstElementChild;
+    if (!(area instanceof HTMLElement)) return;
+    if (!leaving) {
+      area.style.width = "";
+      area.style.height = "";
+      return;
+    }
+    const { width, height } = area.getBoundingClientRect();
+    area.style.width = `${width}px`;
+    area.style.height = `${height}px`;
+  }, [leaving, wrapRef]);
   const forced = narrow || crowded;
   const [prevForced, setPrevForced] = useState(forced);
   const [desktopTucked, setDesktopTucked] = useState(false);
@@ -141,6 +199,7 @@ function FloatingLauncher({
   return (
     <div
       ref={wrapRef}
+      inert={leaving || undefined}
       data-testid="dock-launcher"
       data-fan={open ? "open" : "closed"}
       data-crowded={crowded ? "" : undefined}
@@ -238,8 +297,7 @@ function useColumnCrowding(
   useLayoutEffect(() => {
     const host = wrapRef.current?.parentElement;
     if (!host || typeof ResizeObserver === "undefined") return;
-    const column = () =>
-      host.querySelector<HTMLElement>('[data-slot="message-scroller-content"]');
+    const column = () => host.querySelector<HTMLElement>('[data-slot="message-scroller-content"]');
     const measure = () => {
       const content = column();
       if (!content) {

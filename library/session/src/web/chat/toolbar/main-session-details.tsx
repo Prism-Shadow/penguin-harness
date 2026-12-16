@@ -40,6 +40,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
+import { Presence } from "../presence";
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
 
@@ -49,23 +50,24 @@ function StatChip({
   value,
   label,
   className = "",
+  valueClassName = "",
 }: {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   value: ReactNode;
   label: string;
   className?: string;
+  /** On the figure: a reading that ticks reserves its width here (see the elapsed chip). */
+  valueClassName?: string;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={
-          <span className={`flex shrink-0 items-center gap-1 tabular-nums ${className}`} />
-        }
+        render={<span className={`flex shrink-0 items-center gap-1 tabular-nums ${className}`} />}
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
         {/* The figure as shown, then what it counts for a screen reader: the button's name
             starts with the words on it (label in name). */}
-        <span>{value}</span>
+        <span className={valueClassName}>{value}</span>
         <span className="sr-only"> {label} </span>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
@@ -150,40 +152,58 @@ export function renderMainSessionDetails(scope: MainChatView) {
           <Button
             variant="ghost"
             size="sm"
-            className="shrink-0 px-1.5 text-muted-foreground aria-expanded:bg-accent"
+            // Narrow, a square that clips the chips fading out over the info icon to its icon's box.
+            className="relative shrink-0 px-1.5 text-muted-foreground aria-expanded:bg-accent @max-lg/session-toolbar:overflow-clip @max-lg/session-toolbar:[overflow-clip-margin:content-box]"
           />
         }
       >
         {/* Wide: the chip row. When there's no cost (the Model has no pricing configured) the
-            cost chip is left out rather than showing a "—" that reads as zero or broken. */}
-        <span className="hidden items-center gap-3 whitespace-nowrap px-0.5 text-xs @lg/session-toolbar:flex">
+            cost chip is left out rather than showing a "—" that reads as zero or broken. The
+            row and the info icon swap by the toolbar's width: the one leaving is lifted out of
+            the row and fades out over the one coming in (`motion-fit`), so the first chip's
+            icon and the info icon cross-fade in one cell. */}
+        <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
           <StatChip
             icon={DatabaseIcon}
             value={hs.tokensText}
             label={`${S.chat.statTokens}（Token）`}
           />
-          {hs.costText != null && (
+          {/* A chip that arrives with the run (the first cost, background work starting) fades
+              in where it sits, and fades out when it goes. */}
+          <Presence inline show={hs.costText != null} height={false} className="flex">
             <StatChip
               icon={CircleDollarSignIcon}
               value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
               label={`${S.common.cost}（${currency}）`}
             />
-          )}
-          <StatChip icon={ClockIcon} value={hs.elapsedNode} label={S.chat.statElapsed} />
+          </Presence>
+          {/* The elapsed time ticks every second while a run is live. Its digits are tabular, and
+              the figure keeps the width of the next unit (5.5ch fits `9m59s`, `12.3s`, `350ms`),
+              so `58s` → `1m0s` does not push the chips and the panel toggles sideways. */}
+          <StatChip
+            icon={ClockIcon}
+            value={hs.elapsedNode}
+            label={S.chat.statElapsed}
+            valueClassName="min-w-[5.5ch] text-start"
+          />
           {/* Only while the conversation still owns background work (processes past their
               yield window, background subagents mid-round): their count, in the neutral
               stat tone; the tooltip names it in words. */}
-          {backgroundCount > 0 && (
+          <Presence inline show={backgroundCount > 0} height={false} className="flex">
             <StatChip
               icon={ActivityIcon}
               value={backgroundCount}
               label={S.chat.backgroundTasks(backgroundCount)}
             />
-          )}
+          </Presence>
         </span>
         {/* Narrow: the info icon alone (the chips would crowd the title out). */}
         <Tooltip>
-          <TooltipTrigger render={<span className="flex @lg/session-toolbar:hidden" />}>
+          <TooltipTrigger
+            render={
+              <span className="flex motion-fit @lg/session-toolbar:absolute @lg/session-toolbar:start-2 @lg/session-toolbar:hidden @lg/session-toolbar:opacity-0" />
+            }
+          >
             <InfoIcon aria-hidden />
           </TooltipTrigger>
           <TooltipContent>{S.chat.infoPanel}</TooltipContent>

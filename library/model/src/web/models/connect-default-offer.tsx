@@ -27,6 +27,7 @@ import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { setPinnedBalance } from "./balance";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 /** A row as far as naming it goes. */
 interface NamedRow {
   provider: string;
@@ -42,6 +43,8 @@ function displayName(ref: ModelRefDto, rows: readonly NamedRow[]): string {
 }
 
 export function ConnectDefaultOfferConfirm({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   offer,
   rows,
@@ -54,7 +57,7 @@ export function ConnectDefaultOfferConfirm({
   onClose: () => void;
   /** The default now stored: the page's pointer, and whatever follows it (a draft chat's model pick). */
   onAccepted: (ref: ModelRefDto) => void;
-}) {
+} & DialogPresenceProps) {
   const [busy, setBusy] = useState(false);
   const group = groupLabel(offer.model.provider);
   const model = S.models.modelInGroup(displayName(offer.model, rows), group);
@@ -76,7 +79,8 @@ export function ConnectDefaultOfferConfirm({
   };
   return (
     <AlertDialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}

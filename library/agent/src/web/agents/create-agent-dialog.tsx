@@ -79,6 +79,7 @@ import {
   StdioDisclosure,
   stdioServers,
 } from "@prismshadow/penguin-web/internal-hub";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 /** A library plugin as a picker row, keeping what the create confirmation reads: its title and its MCP servers. */
 export type PluginPickItem = PickableItem &
   Pick<PluginItem, "title" | "titleZh" | "mcpServers" | "defaultInstall">;
@@ -152,6 +153,8 @@ const normalizeCreate = (defaults: readonly string[]) => (draft: CreateAgentDraf
 
 export interface CreateAgentDialogProps {
   open: boolean;
+  /** Its close has played out (a host that keeps it mounted until then). */
+  onOpenChangeComplete?: (open: boolean) => void;
   projectId: string | null;
   /** This server's plugin library as picker rows; null until the page's fetch succeeds. */
   library: PluginPickItem[] | null;
@@ -173,10 +176,26 @@ export interface CreateAgentDialogProps {
 }
 
 export function CreateAgentDialog(props: CreateAgentDialogProps) {
-  return props.open ? <CreateAgentForm {...props} /> : null;
+  // Mounted from the open until its close has played out (the kit's modal enter and exit).
+  return (
+    <DialogPresence when={props.open ? props : null}>
+      {(held, presence) => (
+        <CreateAgentForm
+          {...held}
+          open={presence.open}
+          onOpenChangeComplete={(open) => {
+            presence.onOpenChangeComplete(open);
+            props.onOpenChangeComplete?.(open);
+          }}
+        />
+      )}
+    </DialogPresence>
+  );
 }
 
 function CreateAgentForm({
+  open,
+  onOpenChangeComplete,
   projectId,
   library: libraryHere,
   libraryError: libraryErrorHere,
@@ -374,7 +393,8 @@ function CreateAgentForm({
   return (
     <>
       <Dialog
-        open
+        open={open}
+        onOpenChangeComplete={onOpenChangeComplete}
         onOpenChange={(open) => {
           if (!open) requestClose();
         }}
@@ -484,7 +504,9 @@ function CreateAgentForm({
               {/* Seed plugins: a picker field over the shared multi-select list, so a dialog field
                   and the composer's dropdown offer one list with one set of row semantics. */}
               <Field data-invalid={libraryError ? true : undefined}>
-                <FieldLabel htmlFor={`${fieldId}-plugins`} optional>{S.agent.createPlugins}</FieldLabel>
+                <FieldLabel htmlFor={`${fieldId}-plugins`} optional>
+                  {S.agent.createPlugins}
+                </FieldLabel>
                 <PickerField
                   id={`${fieldId}-plugins`}
                   open={pluginsOpen}

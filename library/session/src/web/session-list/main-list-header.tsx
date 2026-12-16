@@ -46,6 +46,7 @@ import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { LIST_HEAD_STICKY } from "./sticky-heads";
+import { CrossFade } from "./list-motion";
 
 export function renderMainListHeader(scope: MainSidebarState) {
   const {
@@ -115,50 +116,60 @@ export function renderMainListHeader(scope: MainSidebarState) {
   return (
     // h-9 pt-1: the controls sit in the lower row (h-8) and the 1 unit above holds the search
     // field's focus ring, which the sidebar's scroller would otherwise clip at its top edge.
-    <div data-session-list-head className={cn("flex h-9 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY)}>
-      {searchOpen ? (
-        <SearchInput
-          ref={searchInputRef}
-          autoFocus
-          className="h-7 min-w-0 flex-1"
-          value={searchQuery}
-          onValueChange={setSearchQuery}
-          onClear={closeSearch}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !e.nativeEvent.isComposing && searchQuery === "") {
-              e.preventDefault();
-              e.stopPropagation();
-              closeSearch();
-            }
-          }}
-          onBlur={() => {
-            if (searchQuery === "") closeSearch();
-          }}
-          placeholder={S.chat.searchSessionsPlaceholder}
-          aria-label={S.chat.searchSessions}
-        />
-      ) : (
-        <>
-          <SidebarGroupLabel
-            render={<CollapsibleTrigger />}
-            className="-ms-2 min-w-0 flex-1 gap-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          >
-            <span className="truncate">{S.chat.sessionListByMode[groupMode]}</span>
-            <LineIcon
-              icon={ChevronDownIcon}
-              box={14}
-              className={cn("motion-chevron", !open && "-rotate-90")}
-            />
-          </SidebarGroupLabel>
-          <ListIconButton
-            label={S.chat.searchSessions}
-            tooltip={searchTitle}
-            onClick={() => setSearchOpen(true)}
-          >
-            <LineIcon icon={SearchIcon} />
-          </ListIconButton>
-        </>
-      )}
+    <div
+      data-session-list-head
+      className={cn("flex h-9 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY)}
+    >
+      {/* The label and the search field trade places in one spot, cross-fading. */}
+      <CrossFade
+        swapKey={searchOpen}
+        className="min-w-0 flex-1"
+        layerClassName="flex items-center gap-1"
+      >
+        {searchOpen ? (
+          <SearchInput
+            ref={searchInputRef}
+            autoFocus
+            className="h-7 min-w-0 flex-1"
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            onClear={closeSearch}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !e.nativeEvent.isComposing && searchQuery === "") {
+                e.preventDefault();
+                e.stopPropagation();
+                closeSearch();
+              }
+            }}
+            onBlur={() => {
+              if (searchQuery === "") closeSearch();
+            }}
+            placeholder={S.chat.searchSessionsPlaceholder}
+            aria-label={S.chat.searchSessions}
+          />
+        ) : (
+          <>
+            <SidebarGroupLabel
+              render={<CollapsibleTrigger />}
+              className="-ms-2 min-w-0 flex-1 gap-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            >
+              <span className="truncate">{S.chat.sessionListByMode[groupMode]}</span>
+              <LineIcon
+                icon={ChevronDownIcon}
+                box={14}
+                className={cn("motion-chevron", !open && "-rotate-90")}
+              />
+            </SidebarGroupLabel>
+            <ListIconButton
+              label={S.chat.searchSessions}
+              tooltip={searchTitle}
+              onClick={() => setSearchOpen(true)}
+            >
+              <LineIcon icon={SearchIcon} />
+            </ListIconButton>
+          </>
+        )}
+      </CrossFade>
       <DropdownMenu open={listSettingsOpen} onOpenChange={setListSettingsOpen}>
         <DropdownMenuTrigger render={<ListIconButton label={S.chat.listSettings} />}>
           <LineIcon icon={SlidersIcon} />

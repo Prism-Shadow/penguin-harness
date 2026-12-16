@@ -58,6 +58,7 @@ import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/pengui
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useLocale, localizedText, failureNode } from "@prismshadow/penguin-web/internal";
 import { stdioServers } from "./plugin-status";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** One mark: an icon in its tone, the sentence on hover and focus and as its accessible name. */
 function Mark({
@@ -303,6 +304,8 @@ const givenValues = (values: Readonly<Record<string, string>>): Record<string, s
  * Agent's servers. Mount it only while it is open: its draft starts empty with every mount.
  */
 export function McpSetUpModal({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   agentId,
   machineId = null,
@@ -322,7 +325,7 @@ export function McpSetUpModal({
   plugin: Pick<PluginItem, "mcpServers">;
   onClose: () => void;
   onSaved: () => void;
-}) {
+} & DialogPresenceProps) {
   const { locale } = useLocale();
   const keys = pluginSetupKeys(plugin);
   /** The vault's key names (never a value), once read. */
@@ -375,7 +378,8 @@ export function McpSetUpModal({
 
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}

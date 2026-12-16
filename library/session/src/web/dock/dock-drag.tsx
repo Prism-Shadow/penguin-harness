@@ -117,7 +117,9 @@ export function DockDragOverlay({
 
   return createPortal(
     <>
-      {/* Live preview of the exact region the dock would occupy after the move.
+      {/* Both fade in on effects.fast (the kit's `animate-in` default); they leave at once on the
+          drop, where the dock's own move is what the eye follows.
+          Live preview of the exact region the dock would occupy after the move.
           pointer-events-none so hit-testing underneath (elementFromPoint) keeps seeing the
           drop targets, not the preview. */}
       {candidate && (
@@ -125,7 +127,7 @@ export function DockDragOverlay({
           data-testid="dock-layout-preview"
           data-pos={candidate}
           aria-hidden
-          className="pointer-events-none fixed z-drag-preview rounded-sm border border-primary/70 bg-primary/15"
+          className="pointer-events-none fixed z-drag-preview animate-in rounded-sm border border-primary/70 bg-primary/15 fade-in-0 duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)"
           style={previewStyle(element, candidate)}
         />
       )}
@@ -133,7 +135,7 @@ export function DockDragOverlay({
       {/* Drop-target widget, kept a comfortable margin off the host's corner. */}
       <div
         data-testid="dock-layout-widget"
-        className="fixed z-drag-preview flex items-center gap-1.5 rounded-lg bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
+        className="fixed z-drag-preview flex animate-in items-center gap-1.5 rounded-lg bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/10 fade-in-0 duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)"
         style={{ left: host.right - 108, top: host.bottom - 96 }}
       >
         <DropTarget position="bottom" candidate={candidate} shape="h-4 w-9" />

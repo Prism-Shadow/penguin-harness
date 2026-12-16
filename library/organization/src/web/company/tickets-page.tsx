@@ -25,6 +25,12 @@
  * shell state, not a route.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
+
 import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router";
 import type {
@@ -377,6 +383,11 @@ export function TicketsPage() {
   const noneMatch =
     narrowed && columns !== null && lifted === null && columns.every((c) => c.tickets.length === 0);
   const invalids = board === null ? [] : invalidTickets(board);
+  // "Blocked only" swaps every column's cards (or the one Empty for none) at once: the board's
+  // box stays and fades the new board in, as it does when the skeleton gives way. The search
+  // filters as it is typed, so it is not a swap and does not fade.
+  const boardBox = useRef<HTMLDivElement>(null);
+  useSwapFade(boardBox, `${blockedOnly}:${board === null ? "loading" : "ready"}`);
 
   return (
     <OrgPage
@@ -409,7 +420,7 @@ export function TicketsPage() {
         </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div ref={boardBox} className="flex flex-col gap-4">
         {error !== null && <ErrorLine message={error} onRetry={() => void load()} />}
 
         {board !== null &&
@@ -645,8 +656,12 @@ interface CreateTicketDialogProps {
 
 /** The create form, mounted per opening. Exported for test/company-dialogs-guard.test.ts. */
 export function CreateTicketDialog({ open, ...props }: CreateTicketDialogProps) {
-  // Mounted only while open, so every opening starts blank.
-  return open ? <CreateTicketForm {...props} /> : null;
+  // Mounted only while open (and through its exit, DialogPresence), so every opening starts blank.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <CreateTicketForm {...props} {...presence} />}
+    </DialogPresence>
+  );
 }
 
 function CreateTicketForm({
@@ -656,7 +671,9 @@ function CreateTicketForm({
   tickets,
   onClose,
   onCreated,
-}: Omit<CreateTicketDialogProps, "open">) {
+  open,
+  onOpenChangeComplete,
+}: Omit<CreateTicketDialogProps, "open"> & Required<DialogPresenceProps>) {
   const form = useFormDraft(
     {
       title: "",
@@ -729,10 +746,11 @@ function CreateTicketForm({
 
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) requestClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
       {/* The kit's scrolling-body dialog: the header and the footer stay, the fields scroll
           between them (DialogBody), so Create is always whole however tall the textareas grow. */}

@@ -43,6 +43,10 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "./app-tile";
 import type { GridApp, GridFolder, GridItem } from "./arrangement";
 import { FOLDER_NAME_MAX } from "./folder-name-dialog";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 interface Draft {
   name: string;
@@ -65,18 +69,25 @@ export function NewFolderDialog({
   onCreate: (name: string, apps: string[]) => void;
   onClose: () => void;
 }) {
-  return picked === null ? null : (
-    <NewFolderForm
-      picked={picked}
-      grid={grid}
-      titleOf={titleOf}
-      onCreate={onCreate}
-      onClose={onClose}
-    />
+  return (
+    <DialogPresence when={picked}>
+      {(apps, presence) => (
+        <NewFolderForm
+          picked={apps}
+          grid={grid}
+          titleOf={titleOf}
+          onCreate={onCreate}
+          onClose={onClose}
+          {...presence}
+        />
+      )}
+    </DialogPresence>
   );
 }
 
 function NewFolderForm({
+  open = true,
+  onOpenChangeComplete,
   picked,
   grid,
   titleOf,
@@ -88,7 +99,7 @@ function NewFolderForm({
   titleOf: (shortcut: AppCenterShortcut) => string;
   onCreate: (name: string, apps: string[]) => void;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   const form = useFormDraft<Draft>(
     { name: S.appCenter.newFolder, apps: [...picked] },
     { normalize: (draft) => ({ name: draft.name.trim(), apps: [...draft.apps].sort() }) },
@@ -144,7 +155,8 @@ function NewFolderForm({
   const id = useId();
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}
@@ -162,73 +174,73 @@ function NewFolderForm({
           }}
         >
           <DialogBody className="flex flex-col gap-6">
-          <Field data-invalid={nameError !== undefined || undefined}>
-            <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
-            <Input
-              id={id}
-              aria-invalid={nameError !== undefined || undefined}
-              value={form.draft.name}
-              maxLength={FOLDER_NAME_MAX * 2}
-              autoFocus
-              aria-describedby={`${id}-hint`}
-              onFocus={(e) => {
-                if (!unselected.current) return;
-                unselected.current = false;
-                e.currentTarget.select();
-              }}
-              onChange={(e) => {
-                const value = e.target.value;
-                form.setDraft((draft) => ({ ...draft, name: value }));
-              }}
-            />
-            <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
-            {nameError !== undefined && <FieldError>{nameError}</FieldError>}
-          </Field>
-          <FieldSet className="min-w-0" data-invalid={appsError !== undefined || undefined}>
-            <FieldLegend variant="label">{S.appCenter.newFolderApps}</FieldLegend>
-            {groups.map((group) => (
-              <FieldGroup
-                key={group.machineId ?? ""}
-                className="gap-3"
-                {...(group.machineId !== null && {
-                  role: "group",
-                  "aria-label": group.label,
-                })}
-              >
-                {group.machineId !== null && (
-                  <div className="flex items-center gap-2 pt-2 text-sm font-medium text-muted-foreground">
-                    <ServerIcon className="size-4" />
-                    {group.label}
-                  </div>
-                )}
-                {group.rows.map(({ app, folder }) => {
-                  const title = titleOf(app.shortcut);
-                  const box = `${id}-${app.id}`;
-                  return (
-                    <Field key={app.id} orientation="horizontal">
-                      <Checkbox
-                        id={box}
-                        checked={form.draft.apps.includes(app.id)}
-                        onCheckedChange={(on) => toggle(app.id, on === true)}
-                      />
-                      <FieldContent className="min-w-0">
-                        <FieldLabel htmlFor={box} className="min-w-0 font-normal">
-                          <TileIcon shortcut={app.shortcut} size={20} />
-                          <span className="min-w-0 break-words">{title}</span>
-                        </FieldLabel>
-                        {folder !== null && (
-                          <FieldDescription>
-                            {S.appCenter.newFolderInFolder(folder.name)}
-                          </FieldDescription>
-                        )}
-                      </FieldContent>
-                    </Field>
-                  );
-                })}
-              </FieldGroup>
-            ))}
-            {appsError !== undefined && <FieldError>{appsError}</FieldError>}
-          </FieldSet>
+            <Field data-invalid={nameError !== undefined || undefined}>
+              <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
+              <Input
+                id={id}
+                aria-invalid={nameError !== undefined || undefined}
+                value={form.draft.name}
+                maxLength={FOLDER_NAME_MAX * 2}
+                autoFocus
+                aria-describedby={`${id}-hint`}
+                onFocus={(e) => {
+                  if (!unselected.current) return;
+                  unselected.current = false;
+                  e.currentTarget.select();
+                }}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  form.setDraft((draft) => ({ ...draft, name: value }));
+                }}
+              />
+              <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
+              {nameError !== undefined && <FieldError>{nameError}</FieldError>}
+            </Field>
+            <FieldSet className="min-w-0" data-invalid={appsError !== undefined || undefined}>
+              <FieldLegend variant="label">{S.appCenter.newFolderApps}</FieldLegend>
+              {groups.map((group) => (
+                <FieldGroup
+                  key={group.machineId ?? ""}
+                  className="gap-3"
+                  {...(group.machineId !== null && {
+                    role: "group",
+                    "aria-label": group.label,
+                  })}
+                >
+                  {group.machineId !== null && (
+                    <div className="flex items-center gap-2 pt-2 text-sm font-medium text-muted-foreground">
+                      <ServerIcon className="size-4" />
+                      {group.label}
+                    </div>
+                  )}
+                  {group.rows.map(({ app, folder }) => {
+                    const title = titleOf(app.shortcut);
+                    const box = `${id}-${app.id}`;
+                    return (
+                      <Field key={app.id} orientation="horizontal">
+                        <Checkbox
+                          id={box}
+                          checked={form.draft.apps.includes(app.id)}
+                          onCheckedChange={(on) => toggle(app.id, on === true)}
+                        />
+                        <FieldContent className="min-w-0">
+                          <FieldLabel htmlFor={box} className="min-w-0 font-normal">
+                            <TileIcon shortcut={app.shortcut} size={20} />
+                            <span className="min-w-0 break-words">{title}</span>
+                          </FieldLabel>
+                          {folder !== null && (
+                            <FieldDescription>
+                              {S.appCenter.newFolderInFolder(folder.name)}
+                            </FieldDescription>
+                          )}
+                        </FieldContent>
+                      </Field>
+                    );
+                  })}
+                </FieldGroup>
+              ))}
+              {appsError !== undefined && <FieldError>{appsError}</FieldError>}
+            </FieldSet>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose}>

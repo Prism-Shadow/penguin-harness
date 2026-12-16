@@ -94,6 +94,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany, useCompanyEvents } from "./company-state";
 
 import { EmployeeAvatar, FACE_PX, PersonAvatar, personAvatarKind } from "./employee-avatar";
@@ -623,6 +624,19 @@ export function ChannelView() {
   };
 
   const canPost = detail !== null && detail.isMember && !detail.archived;
+  // The placeholder bubbles, the empty note, the failure and the stream take turns in one box:
+  // each arrives with a fade instead of a cut.
+  const streamBox = useRef<HTMLDivElement>(null);
+  useSwapFade(
+    streamBox,
+    days === null
+      ? error !== null
+        ? "error"
+        : "loading"
+      : messageCount(days) === 0 && earlier === null
+        ? "empty"
+        : `stream:${myKey}:${channelId}`,
+  );
 
   return (
     <ChannelReaderProvider reader={reader}>
@@ -649,7 +663,10 @@ export function ChannelView() {
           </Alert>
         )}
         <div ref={gutter.column} className="flex min-h-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4">
-          <div className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
+          <div
+            ref={streamBox}
+            className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"
+          >
             {days === null && error !== null ? (
               <Empty>
                 <EmptyHeader>

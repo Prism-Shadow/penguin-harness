@@ -29,12 +29,18 @@ import { SHORTCUT_PROMPT_MAX, SHORTCUT_TITLE_MAX, type ShortcutDraft } from "./u
  * and the caret goes to the first; after that, a field is rechecked as it changes.
  */
 export function ShortcutDialog({
+  open = true,
   opening,
   onClose,
+  onClosed,
   onSave,
 }: {
+  /** False once it is closing: it stays mounted until `onClosed`, so its exit can run. */
+  open?: boolean;
   opening: ShortcutDraft;
   onClose: () => void;
+  /** The close animation ended: the host can unmount it. */
+  onClosed?: () => void;
   onSave: (draft: ShortcutDraft) => Promise<boolean>;
 }) {
   const form = useFormDraft(opening, {
@@ -88,9 +94,12 @@ export function ShortcutDialog({
 
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) requestClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) onClosed?.();
       }}
     >
       <DialogContent className="sm:max-w-lg">

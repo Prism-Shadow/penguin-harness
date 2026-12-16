@@ -52,6 +52,7 @@ import {
 import { TriangleAlertIcon } from "lucide-react";
 import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** A hint whose `command` spans are set in the code face, as UI text sets a command. */
 function codeSpans(text: string): ReactNode {
@@ -258,7 +259,7 @@ export function HostFields({
       </FieldLabel>
       {control}
       {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
-      {errors[name] !== undefined && <FieldError>{errors[name]}</FieldError>}
+      <FieldError>{errors[name]}</FieldError>
     </Field>
   );
   return (
@@ -349,6 +350,8 @@ export function HostFields({
  * a `key` of the host's name, so it starts from that host's block each time it opens.
  */
 export function SshHostDialog({
+  open = true,
+  onOpenChangeComplete,
   host,
   projectId,
   onClose,
@@ -359,7 +362,7 @@ export function SshHostDialog({
   onClose: () => void;
   /** The machines list as the server answered it after the write. */
   onSaved: (state: MachinesResponse) => void;
-}) {
+} & DialogPresenceProps) {
   const m = S.machines.host;
   const locked = !host.editable;
   const saved = host.passwordSaved === true;
@@ -422,7 +425,8 @@ export function SshHostDialog({
 
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}

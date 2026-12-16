@@ -110,6 +110,9 @@ export function LineIcon({
       strokeWidth={LINE_STROKE}
       style={{ width: size, height: size, margin: inset, flexShrink: 0, ...style }}
       {...props}
+      // Still: Kubai's hover tween runs far outside the kit's motion tokens (ML6); the icon
+      // takes its control's ink, which fades with the control (lib/kubai-runtime.js).
+      trigger="none"
     />
   );
 }

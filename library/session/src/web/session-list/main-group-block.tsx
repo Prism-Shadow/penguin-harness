@@ -4,7 +4,7 @@
  * `SidebarGroupLabel` is the fold toggle (leading icon, name, the machine that tells two of the
  * same name apart, the count, a pin mark while pinned, the chevron), the group's actions after
  * it — shown on hover and focus, and always on a touch screen — and its rows in the
- * `CollapsibleContent`, rendered only while open.
+ * `CollapsibleContent`, rendered only while open or closing.
  *
  * The header sticks under the list's own head while its rows scroll past (sticky-heads.tsx), so
  * the rows on screen always say which group they belong to.
@@ -12,7 +12,7 @@
  * The header doubles as the drag handle when the caller makes it draggable (a manual group
  * order): the header itself, not an added grip, so the row costs no width.
  */
-import type { DragEvent as ReactDragEvent, ReactNode } from "react";
+import type { DragEvent as ReactDragEvent, ReactNode, Ref } from "react";
 import { ChevronDownIcon, PinIcon } from "kubai-icons-react/line";
 import {
   Collapsible,
@@ -29,6 +29,7 @@ import {
 import { LineIcon, S } from "@prismshadow/penguin-web/internal";
 
 import { GROUP_HEAD_STICKY } from "./sticky-heads";
+import { FadeMark } from "./list-motion";
 
 /** The drag wiring `groupDragProps` hands a group's header. */
 export interface GroupHeaderDrag {
@@ -40,7 +41,17 @@ export interface GroupHeaderDrag {
   onDrop?: (e: ReactDragEvent) => void;
 }
 
+/**
+ * The group's rows, built only while the panel is mounted: the kit's `CollapsibleContent` keeps
+ * them through its closing animation and drops them after, so the fold animates whole rows and a
+ * closed group costs nothing.
+ */
+function GroupRows({ children }: { children: () => ReactNode }) {
+  return children();
+}
+
 export function GroupBlock({
+  ref,
   open,
   onToggle,
   icon,
@@ -54,6 +65,8 @@ export function GroupBlock({
   dropEdge = null,
   children,
 }: {
+  /** The group's root, for a caller that fades the whole group in and out. */
+  ref?: Ref<HTMLDivElement>;
   open: boolean;
   onToggle: () => void;
   /** The leading visual: an avatar, or a line icon. */
@@ -72,7 +85,7 @@ export function GroupBlock({
   header?: GroupHeaderDrag;
   /** Which edge of this group a drop would land on while a group drag hovers it. */
   dropEdge?: "above" | "below" | null;
-  /** The rows, rendered only while the group is open. */
+  /** The rows, rendered only while the group is open (and while it closes). */
   children: () => ReactNode;
 }) {
   const labelPart = (
@@ -93,12 +106,10 @@ export function GroupBlock({
       {count !== undefined && (
         <span className="shrink-0 tabular-nums @max-[17rem]/session-list:hidden">{count}</span>
       )}
-      {pinned && (
-        <>
-          <LineIcon icon={PinIcon} box={12} />
-          <span className="sr-only">{S.chat.pinnedSession}</span>
-        </>
-      )}
+      <FadeMark show={pinned} className="flex shrink-0 items-center">
+        <LineIcon icon={PinIcon} box={12} />
+        <span className="sr-only">{S.chat.pinnedSession}</span>
+      </FadeMark>
       <LineIcon
         icon={ChevronDownIcon}
         box={14}
@@ -108,7 +119,7 @@ export function GroupBlock({
   );
   const draggable = header?.draggable === true;
   return (
-    <Collapsible open={open} onOpenChange={() => onToggle()}>
+    <Collapsible ref={ref} open={open} onOpenChange={() => onToggle()}>
       <SidebarGroup className="relative py-1">
         {dropEdge !== null && (
           <span
@@ -126,7 +137,7 @@ export function GroupBlock({
           className={cn(GROUP_HEAD_STICKY, draggable && "cursor-grab")}
           {...(draggable ? header : {})}
         >
-          <div className="group/header flex min-w-0 items-center gap-1 rounded-md pe-1 hover:bg-sidebar-accent">
+          <div className="group/header flex min-w-0 items-center gap-1 rounded-md pe-1 transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) hover:bg-sidebar-accent">
             {title !== undefined ? (
               <Tooltip>
                 <TooltipTrigger render={labelPart} />
@@ -147,7 +158,9 @@ export function GroupBlock({
           </div>
         </div>
         <CollapsibleContent>
-          <SidebarGroupContent>{open && children()}</SidebarGroupContent>
+          <SidebarGroupContent>
+            <GroupRows>{children}</GroupRows>
+          </SidebarGroupContent>
         </CollapsibleContent>
       </SidebarGroup>
     </Collapsible>

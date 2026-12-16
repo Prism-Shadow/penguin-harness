@@ -61,6 +61,7 @@ import { S, useSystemApps } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 import { systemAppIcon } from "./system-app-icon";
+import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 /** Edge of a tile's icon, in px. */
 const ICON_PX = 48;
@@ -162,18 +163,29 @@ function DropLine({ side }: { side: Side }) {
 
 /**
  * The one mark on an icon's top-right corner: a puck on the page's fill holding what the tile has
- * to say. A failed load outranks a build, and a build the update dot (the sidebar's dot).
+ * to say. A failed load outranks a build, and a build the update dot (the sidebar's dot). It fades
+ * in and out, and one mark gives way to the next with a fade (DESIGN.md §Motion, presence).
  */
-function TileBadge({ kind }: { kind: "failed" | "building" | "update" }) {
+type TileBadgeKind = "failed" | "building" | "update";
+
+function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef<TileBadgeKind>(kind ?? "update");
+  if (kind !== null) last.current = kind;
+  const shown = last.current;
+  const mounted = usePresence(ref, kind !== null);
+  useSwapFade(ref, shown);
+  if (!mounted) return null;
   return (
     <span
+      ref={ref}
       aria-hidden
-      data-tile-badge={kind}
+      data-tile-badge={shown}
       className="pointer-events-none absolute -top-1.5 -right-1.5 flex size-4.5 items-center justify-center rounded-full bg-background [&_svg]:size-3.5"
     >
-      {kind === "failed" ? (
+      {shown === "failed" ? (
         <TriangleAlertIcon className="text-warning" />
-      ) : kind === "building" ? (
+      ) : shown === "building" ? (
         <StatusIcon status="running" />
       ) : (
         <span data-update-dot className="size-2.5 rounded-full bg-info" />
@@ -187,7 +199,10 @@ function RunningMark({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={cn("size-1 rounded-full", on ? "bg-muted-foreground" : "bg-transparent")}
+      className={cn(
+        "size-1 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        on ? "bg-muted-foreground" : "bg-transparent",
+      )}
     />
   );
 }
@@ -201,7 +216,7 @@ export const appTriggerId = (id: string) => `app-center-app-${id}`;
 
 /** The launcher tile's button: icon over a two-line name. */
 const TILE =
-  "flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2 pb-1 text-center outline-none transition-colors select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
+  "flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2 pb-1 text-center outline-none transition-[color,background-color,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * A long press that opened the menu must not also open the tile: a menu that opens while a
@@ -343,28 +358,25 @@ export function AppTile({
           >
             <span
               className={cn(
-                "relative rounded-[22%]",
-                mark === "into" && "outline-2 outline-offset-4 outline-ring",
+                // The drop target's ring rests transparent, so it fades in and out.
+                "relative rounded-[22%] outline-2 outline-offset-4 outline-transparent transition-[outline-color] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+                mark === "into" && "outline-ring",
               )}
             >
               {/* A failed or unavailable app dims its icon only: the tile stays pressable, so
                   its name keeps full ink (the warning mark says what is wrong). */}
               <span
                 className={cn(
-                  "block",
+                  "block transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
                   building && "opacity-50",
                   (failed || shortcut.unavailable) && "opacity-60",
                 )}
               >
                 <TileIcon shortcut={shortcut} owner={tileOwner} />
               </span>
-              {failed ? (
-                <TileBadge kind="failed" />
-              ) : building ? (
-                <TileBadge kind="building" />
-              ) : (
-                note !== null && <TileBadge kind="update" />
-              )}
+              <TileBadge
+                kind={failed ? "failed" : building ? "building" : note !== null ? "update" : null}
+              />
             </span>
             <span className="line-clamp-2 w-full text-sm leading-snug break-words">{title}</span>
             {showMachine && shortcut.machineLabel && (
@@ -479,8 +491,8 @@ export function FolderTile({
               <span className="relative">
                 <span
                   className={cn(
-                    "grid grid-cols-2 content-start gap-1 rounded-[22%] border border-border p-1.5",
-                    mark === "into" && "outline-2 outline-offset-4 outline-ring",
+                    "grid grid-cols-2 content-start gap-1 rounded-[22%] border border-border p-1.5 outline-2 outline-offset-4 outline-transparent transition-[outline-color] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+                    mark === "into" && "outline-ring",
                   )}
                   style={{ width: ICON_PX, height: ICON_PX }}
                 >
@@ -490,7 +502,7 @@ export function FolderTile({
                     </span>
                   ))}
                 </span>
-                {notes.length > 0 && <TileBadge kind="update" />}
+                <TileBadge kind={notes.length > 0 ? "update" : null} />
               </span>
               <span className="line-clamp-2 w-full text-sm leading-snug break-words">
                 {folder.name}

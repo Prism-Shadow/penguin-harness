@@ -171,6 +171,7 @@ import { ApiTab } from "./api-tab";
 import { McpServersSection } from "./mcp-servers-section";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 type TabKey =
   | "overview"
   | "prompt"
@@ -473,11 +474,7 @@ export function AgentSettingsPage() {
         {back}
         <PageHeader>
           <PageHeaderMedia>
-            <AgentAvatar
-              id={agentId}
-              size={AGENT_AVATAR_PREVIEW_SIZE}
-              src={picture}
-            />
+            <AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
           </PageHeaderMedia>
           <PageHeaderContent>
             <PageHeaderTitle>
@@ -570,9 +567,7 @@ type SaveFn = (update: AgentConfigUpdateRequest) => Promise<AgentConfigResponse 
 
 /** After a Save that found errors: the caret goes to the first field that now says so. */
 function focusFirstInvalid(root: HTMLElement | null) {
-  requestAnimationFrame(() =>
-    root?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-  );
+  requestAnimationFrame(() => root?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 }
 
 /**
@@ -953,24 +948,30 @@ function OverviewTab({
         )}
       </Card>
 
-      {projectId && exportOpen && (
-        <AgentExportDialog
-          projectId={projectId}
-          agentId={agentId}
-          agentName={data.config.name || agentId}
-          machineId={machineId}
-          onClose={() => setExportOpen(false)}
-        />
-      )}
-      {projectId && replaceOpen && (
-        <AgentImportDialog
-          projectId={projectId}
-          replace={{ agentId, name: data.config.name || agentId }}
-          machineId={machineId}
-          onClose={() => setReplaceOpen(false)}
-          onImported={onImported}
-        />
-      )}
+      <DialogPresence when={projectId && exportOpen ? projectId : null}>
+        {(projectId, presence) => (
+          <AgentExportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            agentName={data.config.name || agentId}
+            machineId={machineId}
+            onClose={() => setExportOpen(false)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={projectId && replaceOpen ? projectId : null}>
+        {(projectId, presence) => (
+          <AgentImportDialog
+            {...presence}
+            projectId={projectId}
+            replace={{ agentId, name: data.config.name || agentId }}
+            machineId={machineId}
+            onClose={() => setReplaceOpen(false)}
+            onImported={onImported}
+          />
+        )}
+      </DialogPresence>
 
       {/* Kernel update confirmation: lossless by design, but it still rewrites config fields —
           confirm-first like the sibling reset, with the primary (overwrite) tone. */}
@@ -1616,7 +1617,9 @@ function ToolsTab({ data, onSave }: FormTabProps) {
                         config schema actually declares the description argument. */}
                     {tool !== undefined && hasDescriptionProperty(tool) ? (
                       <Switch
-                        checked={flip?.name === row.name ? flip.on : tool.call_description !== false}
+                        checked={
+                          flip?.name === row.name ? flip.on : tool.call_description !== false
+                        }
                         disabled={writing}
                         onCheckedChange={(on) => void flipCallDescription(row.name, on)}
                         aria-label={`${row.name} ${S.agent.toolCallDescription}`}

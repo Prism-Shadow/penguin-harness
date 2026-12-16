@@ -162,6 +162,7 @@ import {
 } from "./plugin-status";
 import { PluginUpdateParts } from "./plugin-update-parts";
 import { BlankAgentDialog, BlankAgentRow, type BlankAgentSource } from "./blank-agent";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The same target names the selected action and its confirmation. */
 function installTargetLabel(name: string, id: string | null, machine: string | null): string {
@@ -902,299 +903,341 @@ export function PluginCard(props: PluginCardProps) {
         </span>
       )}
 
-      {detailOpen && (
-        <PluginDetailModal
-          machineId={row.origin?.machineId}
-          row={row}
-          head={{
-            // Said once: the badge beside the name, when it is the status's own word.
-            status:
-              stateBadge?.label === S.plugins.status[status] ? null : (
-                <PluginStatusMark status={status} hint={hint} />
-              ),
-            // The count of Agents is the facts line's "used by"; the other states sit by the name.
-            ...(stateBadge !== null &&
-            stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
-              ? { badge: <StateBadge {...stateBadge} /> }
-              : {}),
-            categoryTitle,
-            usedBy: usage === null ? null : usage.usedBy.length,
-          }}
-          art={props.art ?? null}
-          selected={selected}
-          {...(heroActions.length > 0 ? { actions: <>{heroActions}</> } : {})}
-          quickStart={
-            plugin === undefined || quickStart === null
-              ? null
-              : {
-                  item: quickStart,
-                  onStart: () => props.onQuickStart(plugin),
-                  disabled: !props.canQuickStart,
+      <DialogPresence when={detailOpen}>
+        {(_, presence) => (
+          <PluginDetailModal
+            {...presence}
+            machineId={row.origin?.machineId}
+            row={row}
+            head={{
+              // Said once: the badge beside the name, when it is the status's own word.
+              status:
+                stateBadge?.label === S.plugins.status[status] ? null : (
+                  <PluginStatusMark status={status} hint={hint} />
+                ),
+              // The count of Agents is the facts line's "used by"; the other states sit by the name.
+              ...(stateBadge !== null &&
+              stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
+                ? { badge: <StateBadge {...stateBadge} /> }
+                : {}),
+              categoryTitle,
+              usedBy: usage === null ? null : usage.usedBy.length,
+            }}
+            art={props.art ?? null}
+            selected={selected}
+            {...(heroActions.length > 0 ? { actions: <>{heroActions}</> } : {})}
+            quickStart={
+              plugin === undefined || quickStart === null
+                ? null
+                : {
+                    item: quickStart,
+                    onStart: () => props.onQuickStart(plugin),
+                    disabled: !props.canQuickStart,
+                  }
+            }
+            openWorkbench={openWorkbench}
+            footer={footerActions.length > 0 ? <>{footerActions}</> : null}
+            onClose={() => setDetailOpen(false)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={installOpen}>
+        {(_, presence) => (
+          <InstallFlow
+            {...presence}
+            title={title}
+            icon={<PluginTile row={row} size={FLOW_ICON_PX} glyph={24} />}
+            iconSize={FLOW_ICON_PX}
+            {...(description !== S.plugins.noDescription && description !== S.plugins.shippedNoEntry
+              ? { description }
+              : {})}
+            {...(version !== undefined ? { version } : {})}
+            steps={agentContent ? 2 : 1}
+            plan={plan}
+            remote={props.remoteInstall === true}
+            added={addedKeys.map(nameOf)}
+            next={flowNext()}
+            contentsKnown={contentsKnown}
+            server={serverStep}
+            {...(shippedHybrid
+              ? {
+                  agentPackageAvailable: true,
+                  moduleStatus:
+                    row.module?.state === "none" ? S.plugins.installModel.projectServiceOff : hint,
                 }
-          }
-          openWorkbench={openWorkbench}
-          footer={footerActions.length > 0 ? <>{footerActions}</> : null}
-          onClose={() => setDetailOpen(false)}
-        />
-      )}
-      {installOpen && (
-        <InstallFlow
-          title={title}
-          icon={<PluginTile row={row} size={FLOW_ICON_PX} glyph={24} />}
-          iconSize={FLOW_ICON_PX}
-          {...(description !== S.plugins.noDescription && description !== S.plugins.shippedNoEntry
-            ? { description }
-            : {})}
-          {...(version !== undefined ? { version } : {})}
-          steps={agentContent ? 2 : 1}
-          plan={plan}
-          remote={props.remoteInstall === true}
-          added={addedKeys.map(nameOf)}
-          next={flowNext()}
-          contentsKnown={contentsKnown}
-          server={serverStep}
-          {...(shippedHybrid
-            ? {
-                agentPackageAvailable: true,
-                moduleStatus:
-                  row.module?.state === "none" ? S.plugins.installModel.projectServiceOff : hint,
-              }
-            : {})}
-          {...(row.origin?.label ? { machineLabel: row.origin.label } : {})}
-          {...(onServer && props.isAdmin && props.onServerUninstall
-            ? { onRemoveServer: props.onServerUninstall }
-            : {})}
-          busy={props.busy}
-          blocked={props.blocked}
-          progress={props.progress ?? null}
-          stage={props.stage ?? null}
-          failure={props.failure ?? null}
-          {...(props.onDismissFailure !== undefined
-            ? { onDismissFailure: props.onDismissFailure }
-            : {})}
-          {...(props.onOpenSources !== undefined ? { onOpenSources: props.onOpenSources } : {})}
-          {...(props.onConfigureWithAi !== undefined
-            ? { onConfigureWithAi: props.onConfigureWithAi }
-            : {})}
-          {...(props.isAdmin && props.onImportFile !== undefined
-            ? { onImportFile: props.onImportFile }
-            : {})}
-          onServer={() => props.onInstallServer?.()}
-          onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
-          agents={
-            plugin === undefined ? null : (
-              <div className="flex flex-col gap-4">
-                {machineSections(targets).map((section, index) => {
-                  const headingId = `${sharedId}-machine-${index}`;
-                  const blank = section.machine === null && props.blankAgent != null;
-                  const waiting = section.machine === null && targets.length === 0;
-                  if (section.targets.length === 0 && !blank && !waiting) return null;
-                  return (
-                    <section key={section.machine?.machineId ?? ""} className="flex flex-col gap-2">
-                      {/* The machine, said once over its Agents: never after each name. */}
-                      <h4
-                        id={headingId}
-                        className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+              : {})}
+            {...(row.origin?.label ? { machineLabel: row.origin.label } : {})}
+            {...(onServer && props.isAdmin && props.onServerUninstall
+              ? { onRemoveServer: props.onServerUninstall }
+              : {})}
+            busy={props.busy}
+            blocked={props.blocked}
+            progress={props.progress ?? null}
+            stage={props.stage ?? null}
+            failure={props.failure ?? null}
+            {...(props.onDismissFailure !== undefined
+              ? { onDismissFailure: props.onDismissFailure }
+              : {})}
+            {...(props.onOpenSources !== undefined ? { onOpenSources: props.onOpenSources } : {})}
+            {...(props.onConfigureWithAi !== undefined
+              ? { onConfigureWithAi: props.onConfigureWithAi }
+              : {})}
+            {...(props.isAdmin && props.onImportFile !== undefined
+              ? { onImportFile: props.onImportFile }
+              : {})}
+            onServer={() => props.onInstallServer?.()}
+            onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
+            agents={
+              plugin === undefined ? null : (
+                <div className="flex flex-col gap-4">
+                  {machineSections(targets).map((section, index) => {
+                    const headingId = `${sharedId}-machine-${index}`;
+                    const blank = section.machine === null && props.blankAgent != null;
+                    const waiting = section.machine === null && targets.length === 0;
+                    if (section.targets.length === 0 && !blank && !waiting) return null;
+                    return (
+                      <section
+                        key={section.machine?.machineId ?? ""}
+                        className="flex flex-col gap-2"
                       >
-                        <ServerIcon aria-hidden className="size-3.5" />
-                        {section.machine?.label ?? S.plugins.installModel.thisServer}
-                      </h4>
-                      <ItemGroup aria-labelledby={headingId} className="gap-0 rounded-lg border">
-                        {/* This server's first row: a new blank Agent, created with the plugin on it. */}
-                        {blank && (
-                          <BlankAgentRow
-                            disabled={props.projectId === null}
-                            onOpen={() => setBlankOpen(true)}
-                          />
-                        )}
-                        {waiting && (
-                          <Item size="sm">
-                            <ItemContent>
-                              <ItemDescription className="flex items-center gap-2">
-                                <Spinner />
-                                {S.common.loading}
-                              </ItemDescription>
-                            </ItemContent>
-                          </Item>
-                        )}
-                        {section.targets.map((t) => (
-                          <InstallRow
-                            key={t.key}
-                            agentId={t.agent.agentId}
-                            targetKey={t.key}
-                            name={agentDisplayName(t.agent)}
-                            showId={duplicateNames.has(sectionName(t))}
-                            avatarSrc={avatarSrc(t.agent.agentId, t.machine?.machineId ?? null)}
-                            machine={t.machine?.label ?? null}
-                            installed={usage?.usedBy.includes(t.key) ?? false}
-                            outdated={behind.includes(t.key)}
-                            mcp={pluginMcpState(plugin, installed.get(t.key))}
-                            held={heldRow(t, props.unknown, props.failed)}
-                            isOwner={props.isOwner}
-                            onToggle={(on) => {
-                              // Install runs directly, unless it brings a stdio server: that runs a
-                              // command on the Agent's server, so it confirms first. Uninstall deletes
-                              // the installed files, so it confirms too.
-                              if (!on) setPendingUninstall(t.key);
-                              else if (installNeedsConfirm(plugin, installed.get(t.key))) {
-                                setPendingStdio(t.key);
-                              } else void addTo(t.key, plugin);
-                            }}
-                            onUpdate={() => setPendingUpdate([t.key])}
-                            onSetUp={() => setSetUpAgent(t.key)}
-                          />
-                        ))}
-                      </ItemGroup>
-                    </section>
-                  );
-                })}
-              </div>
-            )
-          }
-          onClose={closeInstall}
-        />
-      )}
+                        {/* The machine, said once over its Agents: never after each name. */}
+                        <h4
+                          id={headingId}
+                          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                        >
+                          <ServerIcon aria-hidden className="size-3.5" />
+                          {section.machine?.label ?? S.plugins.installModel.thisServer}
+                        </h4>
+                        <ItemGroup aria-labelledby={headingId} className="gap-0 rounded-lg border">
+                          {/* This server's first row: a new blank Agent, created with the plugin on it. */}
+                          {blank && (
+                            <BlankAgentRow
+                              disabled={props.projectId === null}
+                              onOpen={() => setBlankOpen(true)}
+                            />
+                          )}
+                          {waiting && (
+                            <Item size="sm">
+                              <ItemContent>
+                                <ItemDescription className="flex items-center gap-2">
+                                  <Spinner />
+                                  {S.common.loading}
+                                </ItemDescription>
+                              </ItemContent>
+                            </Item>
+                          )}
+                          {section.targets.map((t) => (
+                            <InstallRow
+                              key={t.key}
+                              agentId={t.agent.agentId}
+                              targetKey={t.key}
+                              name={agentDisplayName(t.agent)}
+                              showId={duplicateNames.has(sectionName(t))}
+                              avatarSrc={avatarSrc(t.agent.agentId, t.machine?.machineId ?? null)}
+                              machine={t.machine?.label ?? null}
+                              installed={usage?.usedBy.includes(t.key) ?? false}
+                              outdated={behind.includes(t.key)}
+                              mcp={pluginMcpState(plugin, installed.get(t.key))}
+                              held={heldRow(t, props.unknown, props.failed)}
+                              isOwner={props.isOwner}
+                              onToggle={(on) => {
+                                // Install runs directly, unless it brings a stdio server: that runs a
+                                // command on the Agent's server, so it confirms first. Uninstall deletes
+                                // the installed files, so it confirms too.
+                                if (!on) setPendingUninstall(t.key);
+                                else if (installNeedsConfirm(plugin, installed.get(t.key))) {
+                                  setPendingStdio(t.key);
+                                } else void addTo(t.key, plugin);
+                              }}
+                              onUpdate={() => setPendingUpdate([t.key])}
+                              onSetUp={() => setSetUpAgent(t.key)}
+                            />
+                          ))}
+                        </ItemGroup>
+                      </section>
+                    );
+                  })}
+                </div>
+              )
+            }
+            onClose={closeInstall}
+          />
+        )}
+      </DialogPresence>
       {/* A sibling of the list's dialog rather than inside it, so the list's panel never handles
           the create dialog's keys; opened later, it sits on top and takes the first Escape. */}
-      {plugin !== undefined && installOpen && blankOpen && props.blankAgent != null && (
-        <BlankAgentDialog
-          plugin={plugin}
-          title={title}
-          projectId={props.projectId}
-          source={props.blankAgent}
-          onClose={() => setBlankOpen(false)}
-        />
-      )}
-      {plugin !== undefined && pendingUpdate !== null && (
-        <AlertDialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !updating) setPendingUpdate(null);
-          }}
-        >
-          {/* Wide enough for a Skill's name beside its `old → new` versions, read whole. */}
-          <AlertDialogContent className="sm:max-w-lg">
-            <AlertDialogHeader>
-              <AlertDialogMedia>
-                <PenLineIcon />
-              </AlertDialogMedia>
-              <AlertDialogTitle>{S.plugins.updateConfirmTitle(title)}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {S.plugins.updateConfirmWarning(title)}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <div className="min-w-0 space-y-3">
-              {/* Per Agent, the parts the reinstall rewrites, old → new, so it is clear exactly what gets overwritten. */}
-              <PluginUpdateParts
-                plugin={plugin}
-                agents={pendingUpdate.map((key) => ({
-                  key,
-                  name: nameOf(key),
-                  installs: installed.get(key),
-                }))}
-              />
-              {/* The reinstall writes the plugin's stdio servers again — perhaps one the Agent did
-                not carry, or a changed command: what each runs here is said before it does. */}
-              {stdioServers(plugin).length > 0 && (
-                <StdioInstallBody plugin={plugin} machine={machineOf(pendingUpdate)} />
-              )}
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel variant="outline" disabled={updating}>
-                {S.common.cancel}
-              </AlertDialogCancel>
-              <AlertDialogAction disabled={updating} onClick={() => void confirmUpdate()}>
-                {updating && <Spinner />}
-                {S.skills.updateAction}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
-      {plugin !== undefined && pendingUninstall !== null && (
-        <AlertDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setPendingUninstall(null);
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogMedia className="text-destructive">
-                <TriangleAlertIcon />
-              </AlertDialogMedia>
-              <AlertDialogTitle>{S.plugins.uninstallConfirmTitle(title)}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {S.plugins.uninstallConfirmBody(
-                  title,
-                  nameOf(pendingUninstall),
-                  plugin.mcpServers.length > 0,
+      <DialogPresence
+        when={
+          plugin !== undefined && installOpen && blankOpen && props.blankAgent != null
+            ? { plugin, blankAgent: props.blankAgent }
+            : null
+        }
+      >
+        {({ plugin, blankAgent }, presence) => (
+          <BlankAgentDialog
+            {...presence}
+            plugin={plugin}
+            title={title}
+            projectId={props.projectId}
+            source={blankAgent}
+            onClose={() => setBlankOpen(false)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence
+        when={plugin !== undefined && pendingUpdate !== null ? { plugin, pendingUpdate } : null}
+      >
+        {({ plugin, pendingUpdate }, presence) => (
+          <AlertDialog
+            {...presence}
+            onOpenChange={(open) => {
+              if (!open && !updating) setPendingUpdate(null);
+            }}
+          >
+            {/* Wide enough for a Skill's name beside its `old → new` versions, read whole. */}
+            <AlertDialogContent className="sm:max-w-lg">
+              <AlertDialogHeader>
+                <AlertDialogMedia>
+                  <PenLineIcon />
+                </AlertDialogMedia>
+                <AlertDialogTitle>{S.plugins.updateConfirmTitle(title)}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {S.plugins.updateConfirmWarning(title)}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="min-w-0 space-y-3">
+                {/* Per Agent, the parts the reinstall rewrites, old → new, so it is clear exactly what gets overwritten. */}
+                <PluginUpdateParts
+                  plugin={plugin}
+                  agents={pendingUpdate.map((key) => ({
+                    key,
+                    name: nameOf(key),
+                    installs: installed.get(key),
+                  }))}
+                />
+                {/* The reinstall writes the plugin's stdio servers again — perhaps one the Agent did
+                  not carry, or a changed command: what each runs here is said before it does. */}
+                {stdioServers(plugin).length > 0 && (
+                  <StdioInstallBody plugin={plugin} machine={machineOf(pendingUpdate)} />
                 )}
-                {(plugin.workbenches?.length ?? 0) > 0 && ` ${S.plugins.uninstallWorkbenchRecords}`}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={() => {
-                  const key = pendingUninstall;
-                  setPendingUninstall(null);
-                  void props.onToggleInstall(key, plugin, false);
-                }}
-              >
-                {S.skills.uninstall}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
-      {plugin !== undefined && pendingStdio !== null && (
-        <AlertDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setPendingStdio(null);
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogMedia>
-                <SquareTerminalIcon />
-              </AlertDialogMedia>
-              <AlertDialogTitle>
-                {S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
-              </AlertDialogTitle>
-            </AlertDialogHeader>
-            <div className="min-w-0">
-              <StdioInstallBody plugin={plugin} machine={machineOf([pendingStdio])} />
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  const key = pendingStdio;
-                  setPendingStdio(null);
-                  void addTo(key, plugin);
-                }}
-              >
-                {S.skills.install}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
-      {plugin !== undefined && setUpAgent !== null && props.projectId !== null && (
-        <McpSetUpModal
-          projectId={props.projectId}
-          agentId={targetOf(setUpAgent)?.agent.agentId ?? setUpAgent}
-          machineId={targetOf(setUpAgent)?.machine?.machineId ?? null}
-          agentName={nameOf(setUpAgent)}
-          title={title}
-          plugin={plugin}
-          onClose={() => setSetUpAgent(null)}
-          onSaved={() => props.onMcpChanged(setUpAgent)}
-        />
-      )}
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel variant="outline" disabled={updating}>
+                  {S.common.cancel}
+                </AlertDialogCancel>
+                <AlertDialogAction disabled={updating} onClick={() => void confirmUpdate()}>
+                  {updating && <Spinner />}
+                  {S.skills.updateAction}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </DialogPresence>
+      <DialogPresence
+        when={
+          plugin !== undefined && pendingUninstall !== null ? { plugin, pendingUninstall } : null
+        }
+      >
+        {({ plugin, pendingUninstall }, presence) => (
+          <AlertDialog
+            {...presence}
+            onOpenChange={(open) => {
+              if (!open) setPendingUninstall(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogMedia className="text-destructive">
+                  <TriangleAlertIcon />
+                </AlertDialogMedia>
+                <AlertDialogTitle>{S.plugins.uninstallConfirmTitle(title)}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {S.plugins.uninstallConfirmBody(
+                    title,
+                    nameOf(pendingUninstall),
+                    plugin.mcpServers.length > 0,
+                  )}
+                  {(plugin.workbenches?.length ?? 0) > 0 &&
+                    ` ${S.plugins.uninstallWorkbenchRecords}`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  onClick={() => {
+                    const key = pendingUninstall;
+                    setPendingUninstall(null);
+                    void props.onToggleInstall(key, plugin, false);
+                  }}
+                >
+                  {S.skills.uninstall}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </DialogPresence>
+      <DialogPresence
+        when={plugin !== undefined && pendingStdio !== null ? { plugin, pendingStdio } : null}
+      >
+        {({ plugin, pendingStdio }, presence) => (
+          <AlertDialog
+            {...presence}
+            onOpenChange={(open) => {
+              if (!open) setPendingStdio(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogMedia>
+                  <SquareTerminalIcon />
+                </AlertDialogMedia>
+                <AlertDialogTitle>
+                  {S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
+                </AlertDialogTitle>
+              </AlertDialogHeader>
+              <div className="min-w-0">
+                <StdioInstallBody plugin={plugin} machine={machineOf([pendingStdio])} />
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    const key = pendingStdio;
+                    setPendingStdio(null);
+                    void addTo(key, plugin);
+                  }}
+                >
+                  {S.skills.install}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </DialogPresence>
+      <DialogPresence
+        when={
+          plugin !== undefined && setUpAgent !== null && props.projectId !== null
+            ? { plugin, setUpAgent, projectId: props.projectId }
+            : null
+        }
+      >
+        {({ plugin, setUpAgent, projectId }, presence) => (
+          <McpSetUpModal
+            {...presence}
+            projectId={projectId}
+            agentId={targetOf(setUpAgent)?.agent.agentId ?? setUpAgent}
+            machineId={targetOf(setUpAgent)?.machine?.machineId ?? null}
+            agentName={nameOf(setUpAgent)}
+            title={title}
+            plugin={plugin}
+            onClose={() => setSetUpAgent(null)}
+            onSaved={() => props.onMcpChanged(setUpAgent)}
+          />
+        )}
+      </DialogPresence>
     </>
   );
 

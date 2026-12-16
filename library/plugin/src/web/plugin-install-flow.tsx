@@ -14,7 +14,7 @@
  * bar at its own size, and reopening the sheet shows where it stands. A server install cannot be
  * cancelled, which the running step says.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   Alert,
@@ -43,6 +43,7 @@ import type { Failure } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { S, failureWords } from "@prismshadow/penguin-web/internal";
 import { InstallProgress } from "./install-bar";
+import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import {
   installAmount,
   installStepWords,
@@ -50,6 +51,7 @@ import {
   type InstallPhase,
   type InstallStep,
 } from "./install-progress";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** What the server step is for this plugin and this reader. */
 export type ServerStep =
@@ -74,7 +76,7 @@ export interface InstallFailure {
   progress: DownloadProgress | null;
 }
 
-export interface InstallFlowProps {
+export interface InstallFlowProps extends DialogPresenceProps {
   /** The plugin's display name. */
   title: string;
   icon: ReactNode;
@@ -183,7 +185,8 @@ export function InstallFlow(props: InstallFlowProps) {
 
   return (
     <Dialog
-      open
+      open={props.open ?? true}
+      onOpenChangeComplete={props.onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
@@ -201,9 +204,7 @@ export function InstallFlow(props: InstallFlowProps) {
                 {props.version !== undefined && (
                   <MetaLineItem className="font-mono">v{props.version}</MetaLineItem>
                 )}
-                <MetaLineItem>
-                  {props.machineLabel ?? words.thisServer}
-                </MetaLineItem>
+                <MetaLineItem>{props.machineLabel ?? words.thisServer}</MetaLineItem>
               </MetaLine>
             </DialogDescription>
           </div>
@@ -269,9 +270,7 @@ export function InstallFlow(props: InstallFlowProps) {
                 <TriangleAlertIcon />
                 <AlertTitle>{words.failedTitle(props.title)}</AlertTitle>
                 <AlertDescription className="flex flex-col gap-1.5">
-                  <p className="break-words">
-                    {failureWords(props.failure!.failure)}
-                  </p>
+                  <p className="break-words">{failureWords(props.failure!.failure)}</p>
                   <p>{words.failedHelp}</p>
                   <span className="flex flex-wrap gap-x-3 gap-y-1">
                     {props.onOpenSources !== undefined && (
@@ -452,15 +451,34 @@ function InstallIcon({
 }) {
   return (
     <span className="relative flex shrink-0" style={{ width: size, height: size }}>
-      <span className={cn("flex", mark === "running" && "opacity-50")}>{icon}</span>
-      {mark !== null && (
-        <span className="absolute -start-1.5 -top-1.5 flex rounded-full bg-background">
-          <StatusIcon
-            status={mark === "running" ? "running" : mark === "failed" ? "warning" : "success"}
-            className="size-4"
-          />
-        </span>
-      )}
+      <span
+        className={cn(
+          "flex transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+          mark === "running" && "opacity-50",
+        )}
+      >
+        {icon}
+      </span>
+      <InstallMark mark={mark} />
+    </span>
+  );
+}
+
+/** The corner mark fades in, one state gives way to the next with a fade, and it fades out. */
+function InstallMark({ mark }: { mark: "running" | "failed" | "done" | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(mark ?? "running");
+  if (mark !== null) last.current = mark;
+  const shown = last.current;
+  const mounted = usePresence(ref, mark !== null);
+  useSwapFade(ref, shown);
+  if (!mounted) return null;
+  return (
+    <span ref={ref} className="absolute -start-1.5 -top-1.5 flex rounded-full bg-background">
+      <StatusIcon
+        status={shown === "running" ? "running" : shown === "failed" ? "warning" : "success"}
+        className="size-4"
+      />
     </span>
   );
 }

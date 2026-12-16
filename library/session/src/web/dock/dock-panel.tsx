@@ -97,6 +97,7 @@ import { CoveredPane, useDockCover } from "./dock-cover";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { usePointerDrag } from "./gesture";
+import { fade, useSwapFade } from "./dock-motion";
 
 import {
   DockPanelArea,
@@ -105,7 +106,8 @@ import {
   useDockAreaWidth,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
-import type { ComponentProps } from "react";
+import type { ComponentProps, CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import { DOCK_MIN_HEIGHT_PX, bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
 import {
   dockPanelDefinition,
@@ -516,22 +518,16 @@ export function DockPanel({
 
   // ------------------------------------------------------------------------------- render
 
-  // First paint happens at size 0; `entered` flips a frame later so the expand really
-  // transitions — a node that MOUNTS at its target size has no transition to run. Double
-  // rAF: the first can land in the same frame as the initial paint, and a 0→size set
-  // within one frame is not a transition either. An instant mount (scope switch, a moved
-  // tab's target dock) starts entered instead and paints at full size straight away.
+  // The box mounts at size 0 and `entered` flips before the first paint: the layout effect reads
+  // the box at 0 (so the browser has a style to transition from), then the re-render, still in
+  // the same frame, sets the target size and the expand starts with the mount rather than frames
+  // later — a node that MOUNTS at its target size has no transition to run. An instant mount
+  // (scope switch, a moved tab's target dock) starts entered and paints at full size at once.
   const [entered, setEntered] = useState(!animateEntrance);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (entered) return;
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setEntered(true));
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
-    };
+    rootRef.current?.getBoundingClientRect();
+    setEntered(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -579,6 +575,30 @@ export function DockPanel({
       badge: panelBadges?.[tab.panel] === true,
     };
   });
+  // A tab that joins the strip fades in where it lands, and so does its body when it mounts
+  // shown into a pane already on screen (the kit's cross-fade covers only a switch between
+  // mounted panels; the first tab's body comes with the pane, which fades in whole — below). Its
+  // neighbours make room at once. Nothing fades in a dock that is away.
+  const shownKeys = useRef<ReadonlySet<string> | null>(null);
+  useLayoutEffect(() => {
+    const keys = new Set(stripTabs.map((tab) => tab.key));
+    const before = shownKeys.current;
+    shownKeys.current = keys;
+    if (before === null || !open) return;
+    for (const key of keys) {
+      if (before.has(key)) continue;
+      const tab = stripRef.current
+        ?.querySelector(`[data-tab-id="${CSS.escape(key)}"]`)
+        ?.closest<HTMLElement>("[data-slot='dock-tab']");
+      // The first tab takes the start page's header label's place: it waits for the label to go.
+      if (tab) fade(tab, false, before.size === 0);
+      if (before.size === 0) continue;
+      const body = rootRef.current?.querySelector<HTMLElement>(
+        `[data-dock-panel="${CSS.escape(key)}"]:not([hidden])`,
+      );
+      if (body) fade(body);
+    }
+  });
   const closeByKey = (key: string): void => {
     const tab = tabs.find((t) => tabKey(t) === key);
     if (tab) closeTab(tab);
@@ -599,15 +619,66 @@ export function DockPanel({
   }));
 
   // The start page that takes the place of the last tab, in a dock already on screen, is content
-  // swapped into a settled surface: it fades in, and it takes the focus the closed tab's × had,
-  // never focus that is somewhere else (the composer).
+  // swapped into a settled surface: it fades in (the frame's `swapKey`), and it takes the focus
+  // the closed tab's × had, never focus that is somewhere else (the composer).
+  //
+  // The other way, a pick on the start page fades through: the page and its header label stay
+  // where they were, lifted out of the flow and out of reach, and fade out on effects.fast; the
+  // tabs and the pane fade in where they were once they have gone; then they go.
   const startRef = useRef<HTMLDivElement | null>(null);
+  const startLabelRef = useRef<HTMLSpanElement | null>(null);
   const [hadTabs, setHadTabs] = useState(tabs.length > 0);
   const [swappedIn, setSwappedIn] = useState(false);
+  const [startEntries, setStartEntries] = useState(0);
+  const [tabEntries, setTabEntries] = useState(0);
+  const [startLeaving, setStartLeaving] = useState<CSSProperties | null>(null);
   if (hadTabs !== tabs.length > 0) {
     setHadTabs(tabs.length > 0);
     setSwappedIn(tabs.length === 0 && open);
+    if (tabs.length === 0) {
+      setStartLeaving(null);
+      if (open) setStartEntries((n) => n + 1);
+    } else {
+      if (open) setTabEntries((n) => n + 1);
+      // Read while the page still sits in the flow: this render comes before the commit that
+      // shows the tabs.
+      const page = startRef.current;
+      setStartLeaving(
+        open && page !== null
+          ? { top: page.offsetTop, height: page.offsetHeight, width: page.offsetWidth }
+          : null,
+      );
+    }
   }
+  const coveredPaneRef = useRef<HTMLDivElement | null>(null);
+  const leaving = startLeaving !== null;
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    // A fade-through: the pane comes in once the start page has gone, never drawn over it.
+    const pane = coveredPaneRef.current;
+    if (pane) fade(pane, false, true);
+    const outs = [startRef.current, startLabelRef.current]
+      .map((el) => (el ? fade(el, true) : undefined))
+      .filter((animation): animation is Animation => animation !== undefined);
+    let done = false;
+    void Promise.all(outs.map((animation) => animation.finished)).then(
+      () => {
+        // Gone in the frame its fade ends, not a render later.
+        if (!done) flushSync(() => setStartLeaving(null));
+      },
+      () => {},
+    );
+    return () => {
+      done = true;
+      for (const animation of outs) animation.cancel();
+    };
+  }, [leaving]);
+
+  // The bar's actions change with fullscreen (the move button goes, the toggle's corners turn
+  // round) and with a first tab (the move and fullscreen buttons come): they fade their new set
+  // in. A last tab's going is the whole surface's swap, which the frame fades.
+  const actionsRef = useRef<HTMLDivElement | null>(null);
+  useSwapFade(actionsRef, `${fullscreen}:${tabEntries}`);
   useEffect(() => {
     if (!swappedIn) return;
     const focused = document.activeElement;
@@ -616,46 +687,55 @@ export function DockPanel({
     startRef.current?.querySelector<HTMLElement>("[data-launch-key]")?.focus();
   }, [swappedIn]);
 
-  const bodies =
-    tabs.length === 0 ? (
-      <DockStartPage
-        ref={startRef}
-        choices={startChoices}
-        horizontal={horizontal}
-        label={S.dock.startPage}
-        reveal={swappedIn}
-      />
-    ) : (
-      <CoveredPane cover={cover} className="min-h-0 flex-1">
-        {tabs.map((tab) => {
-          const key = tabKey(tab);
-          const native = borrowedDockPanel(key) ?? key;
-          const active = key === activeKey;
-          return (
-            <DockContent
-              key={key}
-              value={key}
-              className={active ? "flex h-full min-h-0 flex-col overflow-hidden" : "hidden"}
-            >
-              {/* A hidden dock's shown tab is no more on screen than a covered one: the
+  const bodies = (
+    <>
+      {(tabs.length === 0 || leaving) && (
+        <DockStartPage
+          key="start"
+          ref={startRef}
+          choices={startChoices}
+          horizontal={horizontal}
+          label={S.dock.startPage}
+          leaving={leaving}
+          style={startLeaving ?? undefined}
+        />
+      )}
+      {tabs.length > 0 && (
+        <CoveredPane key="tabs" ref={coveredPaneRef} cover={cover} className="min-h-0 flex-1">
+          {tabs.map((tab) => {
+            const key = tabKey(tab);
+            const native = borrowedDockPanel(key) ?? key;
+            const active = key === activeKey;
+            return (
+              // The kit's panel hides an inactive tab itself (`data-hidden`) once its cross-fade
+              // ends: a `hidden` class here would cut the leaving body before it faded.
+              <DockContent
+                key={key}
+                value={key}
+                data-dock-panel={key}
+                className="flex h-full min-h-0 flex-col overflow-hidden"
+              >
+                {/* A hidden dock's shown tab is no more on screen than a covered one: the
                   bodies gate their polling and their reload-on-return on this, and a
                   collapsed dock should cost nothing while it is away. */}
-              {nativeSlots && !native.startsWith(":") ? (
-                <NativePanelSlot id={native} />
-              ) : (
-                <PanelBody
-                  id={tab.panel}
-                  position={position}
-                  merged={merged}
-                  active={active && open}
-                  fullscreen={fullscreen}
-                />
-              )}
-            </DockContent>
-          );
-        })}
-      </CoveredPane>
-    );
+                {nativeSlots && !native.startsWith(":") ? (
+                  <NativePanelSlot id={native} />
+                ) : (
+                  <PanelBody
+                    id={tab.panel}
+                    position={position}
+                    merged={merged}
+                    active={active && open}
+                    fullscreen={fullscreen}
+                  />
+                )}
+              </DockContent>
+            );
+          })}
+        </CoveredPane>
+      )}
+    </>
+  );
 
   const handle = (
     <DockResizeHandle
@@ -721,19 +801,29 @@ export function DockPanel({
       fullscreen={fullscreen}
       fullscreenHost={coveredElement}
       onFullscreenPhase={onFullscreenPhase}
+      swapKey={startEntries}
       header={
         <DockHeader
           data-testid="dock-header"
           {...headerDragProps}
-          className={cn(!merged && !fullscreen && "cursor-grab active:cursor-grabbing")}
+          className={cn("relative", !merged && !fullscreen && "cursor-grab active:cursor-grabbing")}
         >
-          {tabs.length === 0 && (
-            <span className="min-w-0 flex-1 truncate px-1.5 text-xs font-medium text-muted-foreground">
+          {(tabs.length === 0 || leaving) && (
+            <span
+              ref={startLabelRef}
+              aria-hidden={leaving || undefined}
+              className={cn(
+                "min-w-0 flex-1 truncate px-1.5 text-xs font-medium text-muted-foreground",
+                // Leaving: over the strip's start, out of the flow, while it fades.
+                leaving &&
+                  "pointer-events-none absolute inset-y-0 start-1.5 flex items-center in-data-[side=right]:start-2",
+              )}
+            >
               {S.dock.startPage}
             </span>
           )}
           {strip}
-          <DockActions>
+          <DockActions ref={actionsRef}>
             {addMenu}
             {!merged && !fullscreen && tabs.length > 0 && (
               <ListIconButton

@@ -61,6 +61,7 @@ import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildWorkbenchImportPrompt } from "./workbench-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
 import { WorkbenchMark } from "./workbench-row";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** What a workbench row needs of the tab around it. */
 export interface WorkbenchRowsOptions {
@@ -260,6 +261,7 @@ export function WorkbenchImportDialog({
   machineId,
   onClose,
   onImported,
+  ...presence
 }: {
   projectId: string;
   agentId: string;
@@ -267,9 +269,10 @@ export function WorkbenchImportDialog({
   onClose: () => void;
   /** A zip landed, as its load left the workbench: the sub-page closes the dialog and reads the lists again. */
   onImported: (workbench: WorkbenchInfo) => void;
-}) {
+} & DialogPresenceProps) {
   return (
     <ChatOrZipImportDialog
+      {...presence}
       title={S.workbenches.importTitle}
       strings={S.workbenches}
       buildPrompt={(source) => buildWorkbenchImportPrompt(source, projectId, agentId)}

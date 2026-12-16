@@ -22,7 +22,14 @@
  * still cut ends in an ellipsis and says itself whole in the button's title (the kit's
  * `SidebarMenuButton` sets it while the label is cut). Nothing scrolls on hover.
  */
-import { useContext, useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
+import {
+  useContext,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   ActivityIcon,
   AlarmClockIcon,
@@ -37,6 +44,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
+  MotionItem,
   SidebarMenuButton,
   SidebarMenuItem,
   Spinner,
@@ -72,19 +80,37 @@ import type {
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
+import { CrossFade, useFadePresence } from "./list-motion";
+
 /**
  * A mark after the title: its icon, its tooltip, and its words for a screen reader. The words are
  * the mark's own name (`role="img"`), not hidden text: the row's button says its cut title whole
  * from the first span that overflows, and a visually hidden span always does.
  */
-function RowMark({ label, children }: { label: string; children: ReactNode }) {
+function RowMark({
+  show = true,
+  label,
+  children,
+}: {
+  /** Whether the mark is on: it fades in and out instead of popping. */
+  show?: boolean;
+  label: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  // The words it last said, so a leaving mark fades out still saying them.
+  const [said, setSaid] = useState(label);
+  if (show && label !== said) setSaid(label);
+  const mounted = useFadePresence(ref, show);
+  if (!mounted) return null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
+            ref={ref}
             role="img"
-            aria-label={label}
+            aria-label={said}
             data-row-part="mark"
             className="flex shrink-0 items-center text-muted-foreground"
           />
@@ -92,34 +118,83 @@ function RowMark({ label, children }: { label: string; children: ReactNode }) {
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>{said}</TooltipContent>
     </Tooltip>
   );
 }
 
 /**
- * The state's box, the column left of the time: one width whatever it holds, and not rendered at
- * all while there is nothing to say.
+ * The state's box, the column left of the time: one width whatever it holds. While there is
+ * nothing to say it closes to no width (the row's gap with it) and fades, so the title takes the
+ * room back by gliding instead of jumping, and a state arriving opens it the same way. It stays
+ * mounted, so a run starting and ending never pops a node in or out of the row.
  */
 function LiveMark({ activity }: { activity: SessionActivity }) {
-  if (activity === null) return null;
+  // The last state it said, so the box can close still saying it.
+  const [said, setSaid] = useState(activity);
+  if (activity !== null && activity !== said) setSaid(activity);
+  const shown = activity ?? said;
+  const idle = activity === null;
   return (
     <span
       data-row-part="state"
-      data-activity={activity}
-      {...(activity === "running"
+      {...(idle ? { "aria-hidden": true } : { "data-activity": activity })}
+      {...(idle || activity === "running"
         ? {}
         : { role: "img", "aria-label": sessionActivityLabel(activity) })}
-      className="flex size-4 shrink-0 items-center justify-center"
+      className={cn(
+        "flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden [transition:width_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),margin_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)]",
+        // No width and no gap: the row lays out as if the box were not there. The spinner it
+        // last held stops turning.
+        idle && "-ms-2 w-0 opacity-0 [&_*]:[animation-play-state:paused]",
+      )}
     >
-      {activity === "running" ? (
-        <Spinner aria-label={sessionActivityLabel(activity)} className="size-3.5" />
-      ) : activity === "compacting" ? (
-        <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />
-      ) : (
-        <span aria-hidden className="size-2 rounded-full bg-info" />
+      {/* One state turning into another (running, then an unread reply) cross-fades. */}
+      {shown !== null && (
+        <CrossFade
+          inline
+          swapKey={shown}
+          className="size-4 shrink-0"
+          layerClassName="flex items-center justify-center"
+        >
+          {shown === "running" ? (
+            <Spinner aria-label={sessionActivityLabel(shown)} className="size-3.5" />
+          ) : shown === "compacting" ? (
+            <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />
+          ) : (
+            <span aria-hidden className="size-2 rounded-full bg-info" />
+          )}
+        </CrossFade>
       )}
     </span>
+  );
+}
+
+/** The waiting approvals, in the warning ink with their count: fades in and out like the marks. */
+function ApprovalsMark({ count }: { count: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [said, setSaid] = useState(count);
+  if (count > 0 && count !== said) setSaid(count);
+  const mounted = useFadePresence(ref, count > 0);
+  if (!mounted || said <= 0) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            ref={ref}
+            role="img"
+            aria-label={S.chat.pendingApprovals(said)}
+            data-row-part="approvals"
+            className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning tabular-nums"
+          />
+        }
+      >
+        <LineIcon icon={HourglassIcon} box={14} />
+        <span aria-hidden>{said}</span>
+      </TooltipTrigger>
+      <TooltipContent>{S.chat.pendingApprovals(said)}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -130,6 +205,8 @@ function LiveMark({ activity }: { activity: SessionActivity }) {
 const TIME_COLUMN: Record<"zh" | "en", string> = { zh: "w-[4.75em]", en: "w-[3.5em]" };
 
 export function SidebarSessionRow({
+  ref,
+  layoutDependency,
   s,
   active,
   activity,
@@ -153,6 +230,13 @@ export function SidebarSessionRow({
   onDelete,
   onArchive,
 }: {
+  /** The row's element, for the list's MotionList (it lifts a leaving row out of the flow). */
+  ref?: Ref<HTMLElement>;
+  /**
+   * The list's set of rows (`rowSet`): the MotionList moves the row only when it changes, an
+   * insert or a removal. A pure reorder is GlidingRows' (it glides off the main thread).
+   */
+  layoutDependency?: string;
   s: SessionInfo;
   active: boolean;
   /** Busy / settled-read / settled-unread / never-ran, already resolved by sessionRowActivity. */
@@ -207,6 +291,9 @@ export function SidebarSessionRow({
   const { rows } = extensions;
   const contributedMarks = extensions.marks(s);
   const [openEntry, setOpenEntry] = useState<string | null>(null);
+  // The context menu counts as open until its exit ends: focus comes back to the row only then,
+  // so the time would otherwise fade back in for that moment and straight out again.
+  const [menuShown, setMenuShown] = useState(false);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
   const EntryDialog = selectedEntry?.Dialog;
   const menu: RowActionItem[] = withEntries(
@@ -257,11 +344,24 @@ export function SidebarSessionRow({
   return (
     <>
       {EntryDialog && <EntryDialog session={s} onClose={() => setOpenEntry(null)} />}
-      <ContextMenu>
-        <SidebarMenuItem
-          {...(draggable
-            ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
-            : {})}
+      <ContextMenu
+        onOpenChange={(open) => open && setMenuShown(true)}
+        onOpenChangeComplete={(open) => !open && setMenuShown(false)}
+      >
+        {/* The row's place in the list's MotionList: it fades in where it lands, out as it
+            leaves, and glides when the order changes. */}
+        <MotionItem
+          ref={ref}
+          // motion's own prop, passed through to the row's motion element.
+          {...({ layoutDependency } as object)}
+          render={
+            <SidebarMenuItem
+              data-menu-open={menuShown || undefined}
+              {...(draggable
+                ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
+                : {})}
+            />
+          }
           className={cn(draggable && "cursor-grab")}
         >
           {/* The drop line: the edge a dragged row would land on. */}
@@ -317,45 +417,23 @@ export function SidebarSessionRow({
                 <GlyphPath d={source.sourceGlyph} size={14} />
               </RowMark>
             )}
-            {pinned && (
-              <RowMark label={S.chat.pinnedSession}>
-                <LineIcon icon={PinIcon} box={14} />
-              </RowMark>
-            )}
-            {contributedMarks.relay && (
-              <RowMark label={contributedMarks.relay}>
-                <LineIcon icon={SendIcon} box={14} />
-              </RowMark>
-            )}
-            {contributedMarks.scheduled && (
-              <RowMark label={contributedMarks.scheduled}>
-                <LineIcon icon={AlarmClockIcon} box={14} />
-              </RowMark>
-            )}
-            {background > 0 && (
-              <RowMark label={S.chat.backgroundTasks(background)}>
-                <LineIcon icon={ActivityIcon} box={14} />
-              </RowMark>
-            )}
+            <RowMark show={pinned} label={S.chat.pinnedSession}>
+              <LineIcon icon={PinIcon} box={14} />
+            </RowMark>
+            <RowMark show={Boolean(contributedMarks.relay)} label={contributedMarks.relay || ""}>
+              <LineIcon icon={SendIcon} box={14} />
+            </RowMark>
+            <RowMark
+              show={Boolean(contributedMarks.scheduled)}
+              label={contributedMarks.scheduled || ""}
+            >
+              <LineIcon icon={AlarmClockIcon} box={14} />
+            </RowMark>
+            <RowMark show={background > 0} label={S.chat.backgroundTasks(background)}>
+              <LineIcon icon={ActivityIcon} box={14} />
+            </RowMark>
             {/* Approvals wait on the person: the one colour on the row, with its count. */}
-            {approvals > 0 && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <span
-                      role="img"
-                      aria-label={S.chat.pendingApprovals(approvals)}
-                      data-row-part="approvals"
-                      className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning tabular-nums"
-                    />
-                  }
-                >
-                  <LineIcon icon={HourglassIcon} box={14} />
-                  <span aria-hidden>{approvals}</span>
-                </TooltipTrigger>
-                <TooltipContent>{S.chat.pendingApprovals(approvals)}</TooltipContent>
-              </Tooltip>
-            )}
+            <ApprovalsMark count={approvals} />
             <LiveMark activity={activity} />
             {/* The time's column: one width for every row (the longest age the language writes),
                 end-aligned at the row's edge, so the states left of it line up too. On hover or
@@ -367,7 +445,7 @@ export function SidebarSessionRow({
               <span
                 data-row-part="time"
                 className={cn(
-                  "shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0",
+                  "shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0 md:group-data-menu-open/menu-item:opacity-0",
                   timeColumn,
                   marked && "max-md:hidden @max-[17rem]/session-list:hidden",
                 )}
@@ -377,7 +455,7 @@ export function SidebarSessionRow({
             )}
           </ContextMenuTrigger>
           <RowActionsMenu items={menu} />
-        </SidebarMenuItem>
+        </MotionItem>
         <ContextMenuContent className="min-w-40">
           <RowMenuItems items={menu} kind="context" />
         </ContextMenuContent>

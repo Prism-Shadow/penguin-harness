@@ -171,6 +171,8 @@ import { AgentImportDialog } from "./agent-import-dialog";
 import type { PluginPickItem } from "./create-agent-dialog";
 import { ConfirmDialog, IconAction, Loading, Tip } from "./kit-parts";
 import { FoldSection } from "./part-row";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import { usePresence } from "@prismshadow/penguin-library-workspace/web/motion";
 /**
  * The mark an Agent whose public API is on carries after its name: the plug the API wears
  * everywhere (the sidebar's Background rows included), with its meaning in the tooltip and for
@@ -315,6 +317,14 @@ export function AgentsPage() {
     });
   /** The kernel trail's raised badge, or undefined — the notice under the title acts on it or clears it. */
   const kernelTodo = useUpdateBadges().todos.agents;
+  // The kernel notice stays drawn while it fades out after Dismiss (or an update clears it).
+  const kernelNoticeRef = useRef<HTMLDivElement>(null);
+  const kernelNoticeShown = usePresence(kernelNoticeRef, kernelTodo !== undefined);
+  // The last raised badge, held in a ref so the fading notice keeps its text. The badge is a fresh
+  // object on every render, so holding it in state (set during render) never settles.
+  const heldKernelTodo = useRef(kernelTodo);
+  if (kernelTodo !== undefined) heldKernelTodo.current = kernelTodo;
+  const kernelNotice = kernelTodo ?? heldKernelTodo.current;
   /** The bulk kernel update's confirmation is open. */
   const [kernelConfirmOpen, setKernelConfirmOpen] = useState(false);
   const [kernelRunning, setKernelRunning] = useState(false);
@@ -833,11 +843,7 @@ export function AgentsPage() {
         dimmed={!reachable}
       >
         <ItemMedia>
-          <AgentAvatar
-            id={a.agentId}
-            size="sm"
-            src={avatarSrc(a.agentId, machineId)}
-          />
+          <AgentAvatar id={a.agentId} size="sm" src={avatarSrc(a.agentId, machineId)} />
         </ItemMedia>
         <ItemContent className="min-w-[min(100%,16rem)] gap-1">
           <ItemTitle className="gap-2">
@@ -1051,11 +1057,11 @@ export function AgentsPage() {
         )}
         {/* An Agent's kernel is never NEW — the Agent exists and its config is behind the
             defaults generation — so the line states the upgradable count alone. */}
-        {kernelTodo && (
-          <Alert variant="info">
+        {kernelNoticeShown && kernelNotice && (
+          <Alert ref={kernelNoticeRef} variant="info">
             <RefreshCwIcon aria-hidden />
             <AlertTitle className="font-normal">
-              {S.todo.changesUpgradable(noticeCounts(kernelTodo).updated)}
+              {S.todo.changesUpgradable(noticeCounts(kernelNotice).updated)}
             </AlertTitle>
             <AlertAction className="flex items-center gap-1">
               <Button
@@ -1072,7 +1078,7 @@ export function AgentsPage() {
                 label={S.todo.dismiss}
                 size="icon-sm"
                 disabled={kernelRunning}
-                onClick={() => dismissTodo(projectId ?? null, "agents", kernelTodo.signature)}
+                onClick={() => dismissTodo(projectId ?? null, "agents", kernelNotice.signature)}
               />
             </AlertAction>
           </Alert>
@@ -1161,22 +1167,28 @@ export function AgentsPage() {
         onCreated={onCreated}
       />
 
-      {projectId && importOpen && (
-        <AgentImportDialog
-          projectId={projectId}
-          machineId={null}
-          onClose={() => setImportOpen(false)}
-        />
-      )}
-      {projectId && exporting !== null && (
-        <AgentExportDialog
-          projectId={projectId}
-          agentId={exporting.agent.agentId}
-          agentName={agentDisplayName(exporting.agent)}
-          machineId={exporting.on?.machine.machineId ?? null}
-          onClose={() => setExporting(null)}
-        />
-      )}
+      <DialogPresence when={projectId && importOpen ? projectId : null}>
+        {(projectId, presence) => (
+          <AgentImportDialog
+            {...presence}
+            projectId={projectId}
+            machineId={null}
+            onClose={() => setImportOpen(false)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={projectId && exporting !== null ? { projectId, exporting } : null}>
+        {({ projectId, exporting }, presence) => (
+          <AgentExportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={exporting.agent.agentId}
+            agentName={agentDisplayName(exporting.agent)}
+            machineId={exporting.on?.machine.machineId ?? null}
+            onClose={() => setExporting(null)}
+          />
+        )}
+      </DialogPresence>
 
       {/* The AI path, its own dialog rather than a mode of the form above: the draft plus the
           fixed tail lands in a new conversation with the Project's default agent, which runs the

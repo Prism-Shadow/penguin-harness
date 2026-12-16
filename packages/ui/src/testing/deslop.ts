@@ -662,7 +662,10 @@ function refusedTransitionProperties(
   );
 }
 
-/** Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a `transition-[…]` list off the set. */
+/**
+ * Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a
+ * `transition-[…]` list off the set (`visibility` / `display` pass only beside `opacity`).
+ */
 const transitionToken: TokenPredicate = (token, file, policy) => {
   const u = token.utility;
   if (u === "transition-all" || u === "transition") return token.raw;
@@ -670,8 +673,13 @@ const transitionToken: TokenPredicate = (token, file, policy) => {
   if (u === "transition-transform") return transformOk ? null : token.raw;
   const list = arbitraryValues(u, "transition");
   if (list === null || list.some((p) => p.startsWith("--") || p.startsWith("var("))) return null;
+  // `visibility` and `display` beside `opacity` never animate: they hold the element shown until
+  // its fade has run (a fade-out that then hides), so they ride with the fade.
+  const fadeHolds = list.includes("opacity")
+    ? list.filter((p) => p !== "visibility" && p !== "display")
+    : list;
   const refused = refusedTransitionProperties(
-    list,
+    fadeHolds,
     transformOk,
     inPolicy(file, policy.layoutMotion ?? []),
   );

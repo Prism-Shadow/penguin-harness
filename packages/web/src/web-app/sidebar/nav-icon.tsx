@@ -12,6 +12,10 @@
  * Both styles are drawn 18/16 larger than their layout box (a line icon with its stroke scaled
  * down by as much): Kubai keeps more inner margin than Lucide, and this matches the two by eye.
  * One factor for both styles, so a destination and a control side by side are one size.
+ *
+ * Neither plays Kubai's hover motion (`trigger="none"`; lib/kubai-runtime.js stops it for every
+ * other call site too): its tween runs far outside the kit's motion tokens (DESIGN.md §Motion,
+ * the motion audit's ML6). The icon takes its control's ink, which fades with the control.
  */
 import type { CSSProperties } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
@@ -101,6 +105,7 @@ export function DestinationIcon({ name, box = 16 }: { name: string | undefined; 
       size={size}
       color={color}
       style={{ width: size, height: size, margin: inset, flexShrink: 0 }}
+      trigger="none"
     />
   );
 }
@@ -123,6 +128,7 @@ export function ControlIcon({
       size={size}
       strokeWidth={STROKE}
       style={{ width: size, height: size, margin: inset, flexShrink: 0, ...style }}
+      trigger="none"
     />
   );
 }

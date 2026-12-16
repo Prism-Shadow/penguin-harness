@@ -164,6 +164,12 @@
    toast, drawer and launcher-fan classes) live in the UI package beside its other motion rules:
    packages/ui/src/animations.css, imported by theme.css. These are the app's own. */
 
+/* A page slot's own cross-fade (lib/page-slot.tsx) stands down while the router's view
+   transition photographs the change of page, so a page never fades twice. */
+:root:active-view-transition [data-workspace-page] {
+  transition: none;
+}
+
 /* Reduced motion: nothing broader than the page's own scrolling. The kit turns its own motion
    into instant changes and keeps its overlay fades, and the UI package silences its own; a
    global `transition: none` here beat both and left a dialog's scrim to vanish while its panel

@@ -3,6 +3,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { renderMainListHeader } from "./main-list-header";
+import { CrossFade } from "./list-motion";
 import { StickyHeads } from "./sticky-heads";
 import { renderMainListDrafts } from "./main-list-drafts";
 import { renderMainGroupByAgent } from "./main-group-by-agent";
@@ -10,6 +11,10 @@ import { renderMainGroupByWorkspace } from "./main-group-by-workspace";
 import { renderMainGroupByTime } from "./main-group-by-time";
 export function renderMainSessionList(scope: MainSidebarState) {
   const { groupMode, searchOpen, groupPagerRow, searching, hasSearchMatches } = scope;
+  // What the grouped list shows: its skeleton while the first page loads, then the groups. A
+  // change of either (the groups arriving, another grouping) cross-fades the list as a whole.
+  const waiting =
+    scope.loading && (groupMode === "agent" ? scope.agents.length : scope.sessions.length) === 0;
   return (
     <Collapsible
       // The rows and group heads drop parts by the list's own width (the sidebar's edge can
@@ -30,8 +35,8 @@ export function renderMainSessionList(scope: MainSidebarState) {
         {renderMainListDrafts(scope)}
 
         {/* The grouped list, one piece per grouping: a switch of the grouping remounts it, and
-              the regrouped list arrives as a whole. */}
-        <div key={groupMode}>
+              the regrouped list cross-fades in as a whole. */}
+        <CrossFade swapKey={`${groupMode}:${waiting ? "waiting" : "groups"}`}>
           {renderMainGroupByAgent(scope)}
           {groupMode === "agent" ? groupPagerRow() : null}
           {renderMainGroupByWorkspace(scope)}
@@ -45,7 +50,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
           further rows already shown in it, while fetching the next page happens once for the
           whole Project, below. */}
           {renderMainGroupByTime(scope)}
-        </div>
+        </CrossFade>
 
         {/* Quiet no-match line: the search is live and nothing — drafts included — hit. */}
         {searching && !hasSearchMatches && (

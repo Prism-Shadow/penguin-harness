@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 /**
- * No Kubai icon is a Tab stop of its own (p4-r1-a11y-001). Kubai's default trigger, `hover`,
- * bound focus listeners on the icon's own `<svg>`, and Chromium makes such an svg
- * keyboard-focusable: each icon inside a button took a second, nameless Tab. jsdom has no such
- * rule, so the suite pins the cause instead: through the app's module graph (the
- * `kubai-icons/runtime` alias, src/lib/kubai-runtime.js) an icon's motion listens on its control,
- * and an icon outside any control binds nothing at all.
+ * No Kubai icon is a Tab stop of its own (p4-r1-a11y-001), and none plays its own hover motion
+ * (the motion audit's ML6: Kubai's tween runs far past the kit's motion tokens). Kubai's default
+ * trigger, `hover`, bound focus listeners on the icon's own `<svg>`, and Chromium makes such an
+ * svg keyboard-focusable: each icon inside a button took a second, nameless Tab. jsdom has no
+ * such rule, so the suite pins the cause instead: through the app's module graph (the
+ * `kubai-icons/runtime` alias, src/lib/kubai-runtime.js) an icon binds nothing, on its svg or on
+ * its control, whatever trigger it asks for.
  */
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
@@ -44,12 +45,17 @@ async function mountRecording(node: React.ReactNode): Promise<{ host: HTMLElemen
 it.each([
   ["a line icon", PencilIcon],
   ["a colour icon", BotIcon],
-])("%s inside a button listens on the button, never on its svg", async (_label, Icon) => {
-  const { host, bound } = await mountRecording(h("button", { type: "button" }, h(Icon, { "aria-hidden": true })));
-  const svg = host.querySelector("svg")!;
-  expect(svg).not.toBeNull();
-  expect(bound.has(svg)).toBe(false);
-  expect(bound.has(host.querySelector("button")!)).toBe(true);
+])("%s inside a button binds nothing, on its svg or on the button", async (_label, Icon) => {
+  for (const trigger of [undefined, "hover", "parent", "auto"] as const) {
+    const { host, bound } = await mountRecording(
+      h("button", { type: "button" }, h(Icon, { "aria-hidden": true, ...(trigger ? { trigger } : {}) })),
+    );
+    const svg = host.querySelector("svg")!;
+    expect(svg).not.toBeNull();
+    expect(bound.has(svg)).toBe(false);
+    expect(bound.has(host.querySelector("button")!)).toBe(false);
+    vi.restoreAllMocks();
+  }
 });
 
 it("an icon outside any control binds nothing", async () => {

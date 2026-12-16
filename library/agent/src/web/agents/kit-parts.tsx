@@ -5,7 +5,14 @@
  * dropdown field over a custom panel, and a switch row. Each is the obvious kit composition,
  * kept here so the tabs draw it one way.
  */
-import { useEffect, useId, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   Fold,
   FoldContent,
@@ -61,8 +68,11 @@ export function ConfirmDialog({
   busy = false,
   className,
   children,
+  onOpenChangeComplete,
 }: {
   open: boolean;
+  /** Base UI's close-ended callback, for a host that keeps the dialog mounted through its exit. */
+  onOpenChangeComplete?: (open: boolean) => void;
   title: ReactNode;
   onClose: () => void;
   onConfirm: () => void;
@@ -82,6 +92,7 @@ export function ConfirmDialog({
   return (
     <AlertDialog
       open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -118,7 +129,6 @@ export function ConfirmDialog({
     </AlertDialog>
   );
 }
-
 
 /**
  * A hint on a control: an icon-only control's name (equal to its accessible name), a disabled
@@ -224,7 +234,9 @@ export function PageColumn({
 }) {
   return (
     <div className={cn("relative h-full overflow-y-auto p-4 md:p-6", className)}>
-      <div className={cn("mx-auto flex flex-col gap-6", width === "sm" ? "max-w-3xl" : "max-w-5xl")}>
+      <div
+        className={cn("mx-auto flex flex-col gap-6", width === "sm" ? "max-w-3xl" : "max-w-5xl")}
+      >
         {children}
       </div>
     </div>
@@ -265,7 +277,12 @@ export function Loading({
     <div
       role="status"
       data-state={shown ? "shown" : "pending"}
-      className={cn("flex flex-col gap-2", !shown && "invisible", className)}
+      // Shown after a beat (a quick answer never flashes it), and then it fades in.
+      className={cn(
+        "flex flex-col gap-2 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        !shown && "opacity-0",
+        className,
+      )}
     >
       <span className="sr-only">{shown ? (label ?? S.common.loading) : ""}</span>
       {children ??
@@ -348,7 +365,11 @@ export function PickerField({
           <Button
             id={id}
             variant="outline"
-            aria-label={typeof label === "string" && label.trim() !== "" && label.trim() !== ariaLabel.trim() ? `${label.trim()} ${ariaLabel.trim()}`.trim() : ariaLabel}
+            aria-label={
+              typeof label === "string" && label.trim() !== "" && label.trim() !== ariaLabel.trim()
+                ? `${label.trim()} ${ariaLabel.trim()}`.trim()
+                : ariaLabel
+            }
             className="w-full justify-between font-normal"
           />
         }

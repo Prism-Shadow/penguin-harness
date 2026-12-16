@@ -13,7 +13,7 @@
  * the page, so nothing offers to add a file to one. A relative link between documents opens the
  * linked document in place, as it does for any Workspace file.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Empty,
@@ -26,6 +26,7 @@ import {
 import { api, S, useDocumentTitle, failureNode } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 import { useOrg } from "./org-layout";
 
@@ -60,36 +61,41 @@ export function HandbookPage() {
   // One request per directory: the panel opens the index the first time it is shown.
   const openIndex = useMemo(() => (dir === null ? null : { path: HANDBOOK_INDEX }), [dir]);
 
-  if (dir === null) {
-    return error !== null ? (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>{S.company.handbook.loadFailed}</EmptyTitle>
-          <EmptyDescription>{error}</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button size="sm" variant="outline" onClick={() => void load()}>
-            {S.common.retry}
-          </Button>
-        </EmptyContent>
-      </Empty>
-    ) : (
-      <div className="space-y-2 p-4" aria-busy="true">
-        {Array.from({ length: 8 }, (_, i) => (
-          <Skeleton key={i} className="h-5" />
-        ))}
-      </div>
-    );
-  }
+  // The placeholder rows give way to the browser (or to why it could not open) with a fade in
+  // the box that holds both.
+  const box = useRef<HTMLDivElement>(null);
+  useSwapFade(box, dir !== null ? "ready" : error !== null ? "error" : "loading");
 
   return (
-    <div className="h-full min-h-0">
-      <WorkspaceBrowser
-        scope={{ kind: "workspace", projectId, workspace: dir, machineId: null }}
-        openRequest={openIndex}
-        protectedPaths={PROTECTED}
-        rootLabel={S.nav.org.handbook}
-      />
+    <div ref={box} className="h-full min-h-0">
+      {dir === null ? (
+        error !== null ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{S.company.handbook.loadFailed}</EmptyTitle>
+              <EmptyDescription>{error}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button size="sm" variant="outline" onClick={() => void load()}>
+                {S.common.retry}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <div className="space-y-2 p-4" aria-busy="true">
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} className="h-5" />
+            ))}
+          </div>
+        )
+      ) : (
+        <WorkspaceBrowser
+          scope={{ kind: "workspace", projectId, workspace: dir, machineId: null }}
+          openRequest={openIndex}
+          protectedPaths={PROTECTED}
+          rootLabel={S.nav.org.handbook}
+        />
+      )}
     </div>
   );
 }

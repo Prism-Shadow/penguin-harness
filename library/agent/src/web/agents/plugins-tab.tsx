@@ -103,6 +103,7 @@ import {
 import { FeatureSwitch, usePromptInjection } from "./prompt-injection-controls";
 import { HelpFold } from "./kit-parts";
 import { ListEmpty, PartList, useMarkedRow } from "./part-row";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** Everything the sub-pages list, as the Agent's server last answered. */
 interface Lists {
@@ -562,71 +563,89 @@ export function PluginsTab({
       {skillRows.modals}
       {hookRows.modals}
 
-      {openPart !== null && lists !== null && (openPart.kind !== "workbench" || openWorkbench) && (
-        <PartFilesDialog
-          projectId={projectId}
-          machineId={machineId}
-          stateDir={lists.stateDir}
-          part={openPart}
-          actions={
-            openWorkbench ? workbenchRows.detailActions(openWorkbench, openPart.title) : undefined
-          }
-          onClose={() => setOpenPart(null)}
-        />
-      )}
+      <DialogPresence
+        when={
+          openPart !== null && lists !== null && (openPart.kind !== "workbench" || openWorkbench)
+            ? { openPart, lists, openWorkbench }
+            : null
+        }
+      >
+        {({ openPart, lists, openWorkbench }, presence) => (
+          <PartFilesDialog
+            {...presence}
+            projectId={projectId}
+            machineId={machineId}
+            stateDir={lists.stateDir}
+            part={openPart}
+            actions={
+              openWorkbench ? workbenchRows.detailActions(openWorkbench, openPart.title) : undefined
+            }
+            onClose={() => setOpenPart(null)}
+          />
+        )}
+      </DialogPresence>
 
       {workbenchRows.modals}
 
-      {importing === "skill" && (
-        <SkillImportDialog
-          projectId={projectId}
-          agentId={agentId}
-          onClose={() => setImporting(null)}
-          onImported={() => {
-            setImporting(null);
-            toastSuccess(`${S.skills.importDoneToast}${S.agent.takesEffectSuffix}`);
-            void changed();
-          }}
-        />
-      )}
-      {importing === "hook" && (
-        <HookImportDialog
-          projectId={projectId}
-          agentId={agentId}
-          onClose={() => setImporting(null)}
-          onImported={() => {
-            setImporting(null);
-            toastSuccess(S.hooks.importDoneToast);
-            void changed();
-          }}
-        />
-      )}
-      {importing === "workbench" && (
-        <WorkbenchImportDialog
-          projectId={projectId}
-          agentId={agentId}
-          machineId={machineId}
-          onClose={() => setImporting(null)}
-          onImported={(workbench) => {
-            setImporting(null);
-            // Its files are written either way; a load that failed says so instead of a success,
-            // and offers its report.
-            if (workbench.error === null) toastSuccess(S.workbenches.importDoneToast);
-            else
-              toastFailure(
-                toldFailure(
-                  S.workbenches.importLoadFailedToast(workbench.error),
-                  workbenchLoadFailure({
-                    workbenchId: workbench.id,
-                    machineId,
-                    error: workbench.error,
-                  }),
-                ),
-              );
-            void changed();
-          }}
-        />
-      )}
+      <DialogPresence when={importing === "skill"}>
+        {(_, presence) => (
+          <SkillImportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            onClose={() => setImporting(null)}
+            onImported={() => {
+              setImporting(null);
+              toastSuccess(`${S.skills.importDoneToast}${S.agent.takesEffectSuffix}`);
+              void changed();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={importing === "hook"}>
+        {(_, presence) => (
+          <HookImportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            onClose={() => setImporting(null)}
+            onImported={() => {
+              setImporting(null);
+              toastSuccess(S.hooks.importDoneToast);
+              void changed();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={importing === "workbench"}>
+        {(_, presence) => (
+          <WorkbenchImportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            machineId={machineId}
+            onClose={() => setImporting(null)}
+            onImported={(workbench) => {
+              setImporting(null);
+              // Its files are written either way; a load that failed says so instead of a success,
+              // and offers its report.
+              if (workbench.error === null) toastSuccess(S.workbenches.importDoneToast);
+              else
+                toastFailure(
+                  toldFailure(
+                    S.workbenches.importLoadFailedToast(workbench.error),
+                    workbenchLoadFailure({
+                      workbenchId: workbench.id,
+                      machineId,
+                      error: workbench.error,
+                    }),
+                  ),
+                );
+              void changed();
+            }}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

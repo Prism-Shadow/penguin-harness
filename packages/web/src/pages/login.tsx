@@ -10,7 +10,7 @@
  * It is also where a rejected sign-in link lands: the server redirects a spent or invalid claim here
  * with `?claimFailed=`, and the page raises a dialog over the form saying how to get a working link.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
   Alert,
@@ -52,6 +52,7 @@ import { useLocale, type LangPref } from "../state/locale";
 import { useTheme, type ThemeMode } from "../state/theme";
 
 import { failureNode } from "../lib/failure";
+import { usePresence } from "../lib/swap-fade";
 
 /** The docs' first sign-in steps: where the server prints the first-login link, and what it does. */
 const FIRST_LOGIN_DOCS_URL = "https://penguin.ooo/docs/web-app";
@@ -90,6 +91,13 @@ export function LoginPage() {
     {},
   );
   const [busy, setBusy] = useState(false);
+  // The form's failure opens and closes on its height as it fades (lib/swap-fade.ts), still
+  // saying what failed while it leaves; the fields' own errors do the same in the kit's
+  // FieldError, which stays mounted for it.
+  const formErrorRef = useRef<HTMLDivElement>(null);
+  const formErrorMounted = usePresence(formErrorRef, errors.form !== undefined);
+  const lastFormError = useRef<ReactNode>(null);
+  if (errors.form !== undefined) lastFormError.current = errors.form;
   const userField = useId();
   const passwordField = useId();
   const clearErrors = () => setErrors((p) => (p.userId || p.password || p.form ? {} : p));
@@ -181,7 +189,7 @@ export function LoginPage() {
                     autoComplete="username"
                     autoFocus
                   />
-                  {errors.userId && <FieldError>{errors.userId}</FieldError>}
+                  <FieldError>{errors.userId}</FieldError>
                 </Field>
                 <Field data-invalid={errors.password !== undefined || undefined}>
                   <FieldLabel htmlFor={passwordField}>{S.auth.password}</FieldLabel>
@@ -196,12 +204,12 @@ export function LoginPage() {
                     aria-invalid={errors.password !== undefined || undefined}
                     autoComplete="current-password"
                   />
-                  {errors.password && <FieldError>{errors.password}</FieldError>}
+                  <FieldError>{errors.password}</FieldError>
                 </Field>
-                {errors.form && (
-                  <Alert variant="destructive">
+                {formErrorMounted && (
+                  <Alert ref={formErrorRef} variant="destructive" inert={errors.form === undefined}>
                     <CircleAlertIcon />
-                    <AlertDescription>{errors.form}</AlertDescription>
+                    <AlertDescription>{errors.form ?? lastFormError.current}</AlertDescription>
                   </Alert>
                 )}
                 <Field>

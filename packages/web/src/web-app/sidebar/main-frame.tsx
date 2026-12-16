@@ -14,7 +14,7 @@
  * one find-in-page region (components/find/). The column paints no fill of its own: the kit's
  * Sidebar (or, on a phone, its sheet) does.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   Button,
   Segmented,
@@ -42,6 +42,30 @@ import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
 import { SidebarToggle } from "../window-chrome";
+import { useSwapFade } from "../../lib/swap-fade";
+
+/**
+ * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
+ * the root fades the new set in on that same commit, so what left goes under the incoming fade
+ * (lib/swap-fade.ts). It keys on the mode the frame renders, not on the shell's column state,
+ * which flips first while the route that swaps the sections is still loading.
+ */
+function ModeFrame({
+  rootRef,
+  modeKey,
+  children,
+}: {
+  rootRef: RefObject<HTMLDivElement | null>;
+  modeKey: string;
+  children: ReactNode;
+}) {
+  useSwapFade(rootRef, modeKey);
+  return (
+    <div ref={rootRef} className="flex min-h-0 w-full flex-1 flex-col">
+      {children}
+    </div>
+  );
+}
 
 export function renderMainSidebarFrame(scope: MainSidebarView) {
   const {
@@ -140,7 +164,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     ) : null;
 
   const frame = (
-    <div ref={rootRef} className="flex min-h-0 w-full flex-1 flex-col">
+    <ModeFrame rootRef={rootRef} modeKey={modeKey}>
       <SidebarHeader className="gap-2">
         {modeSwitch}
         <div className="flex min-w-0 items-center gap-1">
@@ -175,7 +199,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       </SidebarFooter>
       {dialogs}
       {sections.map(({ id, section: { Overlays } }) => (Overlays ? <Overlays key={id} /> : null))}
-    </div>
+    </ModeFrame>
   );
   return sections.reduceRight<ReactNode>(
     (inner, { id, mode, section: { Scope } }) =>

@@ -79,6 +79,7 @@ import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
 import { permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
 import { ConfirmDialog, Tip } from "./kit-parts";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The row's target: the spawn line for stdio, the URL for http/sse. */
 function targetOf(entry: MCPServerConfig): string {
@@ -402,18 +403,21 @@ export function McpServersSection({
       </SectionContent>
 
       {/* Mounted only while open, and keyed by the row: every opening starts from its entry. */}
-      {dialog !== null && (
-        <McpServerDialog
-          key={dialog.index ?? "new"}
-          entry={dialog.index === null ? null : (servers[dialog.index] ?? null)}
-          takenNames={servers.filter((_, i) => i !== dialog.index).map((s) => s.name)}
-          projectId={projectId}
-          agentId={agentId}
-          pluginTitle={pluginTitle}
-          onSubmit={(server) => submitEntry(dialog.index, server)}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      <DialogPresence when={dialog}>
+        {(dialog, presence) => (
+          <McpServerDialog
+            {...presence}
+            key={dialog.index ?? "new"}
+            entry={dialog.index === null ? null : (servers[dialog.index] ?? null)}
+            takenNames={servers.filter((_, i) => i !== dialog.index).map((s) => s.name)}
+            projectId={projectId}
+            agentId={agentId}
+            pluginTitle={pluginTitle}
+            onSubmit={(server) => submitEntry(dialog.index, server)}
+            onClose={() => setDialog(null)}
+          />
+        )}
+      </DialogPresence>
 
       {/* Bulk-test confirm (the group speed-test idiom): explain what will run, then go. */}
       <ConfirmDialog

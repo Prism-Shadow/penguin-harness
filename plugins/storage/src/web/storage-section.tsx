@@ -47,6 +47,7 @@ import {
   UsageBar,
   UsageBarLegend,
   UsageBarTrack,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 import { RefreshCwIcon } from "lucide-react";
 import {
@@ -63,6 +64,7 @@ import { categorySegments, formatSize } from "./storage-format";
 import { StorageSessionsFlow } from "./storage-sessions-dialog";
 import { createStorageStore, type StorageStore } from "./storage-state";
 import { S } from "./strings";
+import { useSwapFade } from "./swap-fade";
 
 /** The review that has the pane: the cleanup review, or the chats list in one of its two presets. */
 type StorageFlow = "temp" | "old" | "all";
@@ -119,12 +121,26 @@ export function StorageSection({ openPage }: SettingsPageProps) {
   const usage = state.usage;
   const load = () => void store.getState().load();
   const refresh = () => void store.getState().refresh();
+
+  // DESIGN.md §Motion, presence: what replaces the first measurement, and a review taking the pane
+  // or giving it back, fades in where the old view was. One box holds every view, so it stays.
+  const view = useRef<HTMLDivElement>(null);
+  useSwapFade(
+    [view],
+    usage === null
+      ? state.loadError
+        ? "load-failed"
+        : "loading"
+      : (flow ?? (usage.measuredAt === null ? "measuring" : "page")),
+  );
   if (usage === null) {
     return (
-      <FirstMeasurement
-        error={state.loadError && S.storage.loadFailed(state.loadError)}
-        onRetry={load}
-      />
+      <div ref={view}>
+        <FirstMeasurement
+          error={state.loadError && S.storage.loadFailed(state.loadError)}
+          onRetry={load}
+        />
+      </div>
     );
   }
 
@@ -165,7 +181,8 @@ export function StorageSection({ openPage }: SettingsPageProps) {
   ];
 
   return (
-    <>
+    // While a review has the pane it fills the pane's height; the page itself runs its own length.
+    <div ref={view} className={flow !== null ? "h-full min-h-0" : undefined}>
       {flow !== null && (
         <div className="h-full min-h-0">
           {flow === "temp" ? (
@@ -187,59 +204,59 @@ export function StorageSection({ openPage }: SettingsPageProps) {
       )}
       {/* The page stays mounted under a review, hidden, so what was opened on it is still open. */}
       <div ref={root} hidden={flow !== null} className="flex flex-col gap-10">
-      {usage.measuredAt === null ? (
-        <FirstMeasurement
-          error={
-            state.loadError
-              ? S.storage.loadFailed(state.loadError)
-              : usage.measuring || state.refreshing
-                ? null
-                : usage.error
-                  ? S.storage.measureFailed(usage.error)
-                  : S.storage.unavailable
-          }
-          onRetry={usage.measuring ? load : refresh}
-        />
-      ) : (
-        <>
-          <UsageOverview usage={usage} refreshing={state.refreshing} onRefresh={refresh} />
-          <ProjectBreakdown usage={usage} />
-          <FolderBreakdown
-            usage={usage}
-            canReveal={usage.reveal}
-            onReveal={(body) => void store.getState().reveal(body)}
+        {usage.measuredAt === null ? (
+          <FirstMeasurement
+            error={
+              state.loadError
+                ? S.storage.loadFailed(state.loadError)
+                : usage.measuring || state.refreshing
+                  ? null
+                  : usage.error
+                    ? S.storage.measureFailed(usage.error)
+                    : S.storage.unavailable
+            }
+            onRetry={usage.measuring ? load : refresh}
           />
-        </>
-      )}
-      <Section>
-        <SectionHeader>
-          <SectionTitle render={<h3 />}>{S.storage.cleanup}</SectionTitle>
-        </SectionHeader>
-        <SectionContent>
-          <ItemGroup>
-            {actions.map((action) => (
-              <Item key={action.key} size="sm" className="px-0">
-                <ItemContent>
-                  <ItemTitle>{action.title}</ItemTitle>
-                  {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    data-storage-action={action.key}
-                    onClick={action.run}
-                  >
-                    {action.label}
-                  </Button>
-                </ItemActions>
-              </Item>
-            ))}
-          </ItemGroup>
-        </SectionContent>
-      </Section>
+        ) : (
+          <>
+            <UsageOverview usage={usage} refreshing={state.refreshing} onRefresh={refresh} />
+            <ProjectBreakdown usage={usage} />
+            <FolderBreakdown
+              usage={usage}
+              canReveal={usage.reveal}
+              onReveal={(body) => void store.getState().reveal(body)}
+            />
+          </>
+        )}
+        <Section>
+          <SectionHeader>
+            <SectionTitle render={<h3 />}>{S.storage.cleanup}</SectionTitle>
+          </SectionHeader>
+          <SectionContent>
+            <ItemGroup>
+              {actions.map((action) => (
+                <Item key={action.key} size="sm" className="px-0">
+                  <ItemContent>
+                    <ItemTitle>{action.title}</ItemTitle>
+                    {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
+                  </ItemContent>
+                  <ItemActions>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-storage-action={action.key}
+                      onClick={action.run}
+                    >
+                      {action.label}
+                    </Button>
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          </SectionContent>
+        </Section>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -318,8 +335,21 @@ function UsageOverview({
   );
 }
 
-/** When the numbers were measured, or that a measurement is running. */
+/**
+ * When the numbers were measured, or that a measurement is running: one cell, where the spinner
+ * and the time cross-fade as a measurement starts and ends.
+ */
 function MeasureStatus({ usage }: { usage: StorageUsage }) {
+  const cell = useRef<HTMLSpanElement>(null);
+  useSwapAnimation(cell, usage.measuring);
+  return (
+    <span ref={cell} className="inline-flex items-baseline">
+      <MeasureStatusBody usage={usage} />
+    </span>
+  );
+}
+
+function MeasureStatusBody({ usage }: { usage: StorageUsage }) {
   if (usage.measuring) {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -331,9 +361,7 @@ function MeasureStatus({ usage }: { usage: StorageUsage }) {
   if (usage.measuredAt === null) return null;
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={<span className="text-sm whitespace-nowrap text-muted-foreground" />}
-      >
+      <TooltipTrigger render={<span className="text-sm whitespace-nowrap text-muted-foreground" />}>
         {S.storage.measuredAt(formatRelativeLong(usage.measuredAt))}
       </TooltipTrigger>
       <TooltipContent>{formatDateTime(usage.measuredAt)}</TooltipContent>

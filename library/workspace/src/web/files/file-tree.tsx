@@ -27,6 +27,7 @@ import {
   TreeItemLabel,
   cn,
 } from "@prismshadow/penguin-kit";
+import { usePresence } from "../motion";
 
 /** One row of the flat, depth-first list the tree draws (lib/workspace-tree.ts builds them). */
 export interface FileTreeRow {
@@ -72,6 +73,13 @@ export interface FileTreeProps<Row extends FileTreeRow> {
   onOpenFile: (path: string) => void;
 }
 
+/** A folder's listing on its way: the spinner fades in and, once the rows are there, out. */
+function LoadingMark({ loading }: { loading: boolean }) {
+  const ref = useRef<SVGSVGElement>(null);
+  if (!usePresence(ref, loading)) return null;
+  return <Spinner ref={ref} className="size-3.5 shrink-0 text-muted-foreground" />;
+}
+
 /** Where the row at `i` stops owning what follows it: the first later row at its depth or shallower. */
 function subtreeEnd(rows: readonly FileTreeRow[], i: number): number {
   const depth = rows[i]!.depth;
@@ -103,6 +111,8 @@ export function FileTree<Row extends FileTreeRow>({
     [rows],
   );
   const byPath = useMemo(() => new Map(rows.map((r) => [r.path, r])), [rows]);
+  // Each open folder's children as last drawn, for its group to show while it folds closed.
+  const lastChildren = useRef(new Map<string, ReactNode>());
 
   useEffect(() => {
     if (scrollTo === null) return;
@@ -147,10 +157,30 @@ export function FileTree<Row extends FileTreeRow>({
             {tip}
           </TooltipContent>
         </Tooltip>
-        {loading && <Spinner className="size-3.5 shrink-0 text-muted-foreground" />}
+        <LoadingMark loading={loading} />
         {rowTrailing?.(row)}
       </TreeItemLabel>
     );
+  };
+
+  const groupChildren = (row: Row, i: number, stop: number): ReactNode => {
+    if (!(row.expanded && row.loaded)) return lastChildren.current.get(row.path) ?? null;
+    const children = row.empty ? (
+      emptyLabel === undefined ? null : (
+        <li
+          role="none"
+          // Under the child rows' names: their indent, chevron column and gap.
+          style={{ paddingInlineStart: `calc(${row.depth + 1}rem + 1.625rem)` }}
+          className="py-1 text-xs text-muted-foreground"
+        >
+          {emptyLabel}
+        </li>
+      )
+    ) : (
+      renderRange(i + 1, stop)
+    );
+    lastChildren.current.set(row.path, children);
+    return children;
   };
 
   const renderRange = (start: number, end: number): ReactNode[] => {
@@ -162,22 +192,11 @@ export function FileTree<Row extends FileTreeRow>({
       out.push(
         <TreeItem key={row.path} value={row.path} branch={row.kind === "dir" ? true : undefined}>
           {renderRow(row)}
-          {row.kind === "dir" && row.expanded && row.loaded && (
-            <TreeGroup aria-label={row.name}>
-              {row.empty ? (
-                emptyLabel === undefined ? null : (
-                  <li
-                    role="none"
-                    // Under the child rows' names: their indent, chevron column and gap.
-                    style={{ paddingInlineStart: `calc(${row.depth + 1}rem + 1.625rem)` }}
-                    className="py-1 text-xs text-muted-foreground"
-                  >
-                    {emptyLabel}
-                  </li>
-                )
-              ) : (
-                renderRange(i + 1, stop)
-              )}
+          {row.kind === "dir" && (
+            // Open once the listing is on hand. A closing folder's rows are gone from `rows`, so
+            // the group keeps drawing the children it last had while it folds away.
+            <TreeGroup aria-label={row.name} open={row.expanded && row.loaded}>
+              {groupChildren(row, i, stop)}
             </TreeGroup>
           )}
         </TreeItem>,

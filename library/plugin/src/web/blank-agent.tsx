@@ -30,6 +30,7 @@ import { BotIcon } from "lucide-react";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { CreateAgentDialog, defaultPicks } from "@prismshadow/penguin-web/internal-hub";
 import type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-web/internal-hub";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** What the page hands a card for the row: the picker's library, and how a new Agent joins the list. */
 export interface BlankAgentSource {
@@ -99,6 +100,7 @@ export function BlankAgentDialog({
   projectId,
   source,
   onClose,
+  ...presence
 }: {
   plugin: Pick<PluginItem, "name">;
   /** The plugin's title in the UI language: the new Agent's name until the user changes it. */
@@ -106,10 +108,11 @@ export function BlankAgentDialog({
   projectId: string | null;
   source: BlankAgentSource;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   return (
     <CreateAgentDialog
       open
+      {...presence}
       projectId={projectId}
       library={source.library}
       libraryError={null}

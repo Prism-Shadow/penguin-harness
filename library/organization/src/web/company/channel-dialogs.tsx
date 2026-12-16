@@ -12,7 +12,12 @@
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask
  * different questions.
  */
-import { useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
   AlertDialog,
@@ -111,8 +116,23 @@ function TextField({
           }}
         />
       )}
-      {error !== undefined && <FieldError id={under}>{error}</FieldError>}
+      <FieldError id={under}>{error}</FieldError>
     </Field>
+  );
+}
+
+/**
+ * The open state of the dialog a form is mounted in (DialogPresence): the form stays mounted
+ * through the dialog's exit, which this hands to the kit Dialog's root.
+ */
+const FormPresence = createContext<Required<DialogPresenceProps> | null>(null);
+
+/** Mounts `form` while `open` and through its exit, so every opening starts afresh. */
+function Presence({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <FormPresence.Provider value={presence}>{children}</FormPresence.Provider>}
+    </DialogPresence>
   );
 }
 
@@ -128,12 +148,14 @@ function FormDialog({
   footer: ReactNode;
   children: ReactNode;
 }) {
+  const presence = useContext(FormPresence);
   return (
     <Dialog
-      open
+      open={presence?.open ?? true}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}
+      {...(presence ? { onOpenChangeComplete: presence.onOpenChangeComplete } : {})}
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -168,8 +190,13 @@ interface NewChannelDialogProps {
 }
 
 export function NewChannelDialog({ open, ...props }: NewChannelDialogProps) {
-  // No draft is kept: the form is mounted only while the dialog is open, so it starts empty.
-  return open ? <NewChannelForm {...props} /> : null;
+  // No draft is kept: the form is mounted only while the dialog is open (and through its exit),
+  // so it starts empty.
+  return (
+    <Presence open={open}>
+      <NewChannelForm {...props} />
+    </Presence>
+  );
 }
 
 function NewChannelForm({
@@ -302,8 +329,12 @@ interface ChannelTextDialogProps {
  * paragraph). The caller owns the request, so the same shell serves both edits.
  */
 export function ChannelTextDialog({ open, ...props }: ChannelTextDialogProps) {
-  // Mounted only while open: every opening starts from what is stored now.
-  return open ? <ChannelTextForm {...props} /> : null;
+  // Mounted only while open (and through its exit): every opening starts from what is stored now.
+  return (
+    <Presence open={open}>
+      <ChannelTextForm {...props} />
+    </Presence>
+  );
 }
 
 function ChannelTextForm({

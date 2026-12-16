@@ -335,8 +335,8 @@
   /* Motion: Sierra's cubic-bezier(.4,0,.2,1) for state changes, held to 120–200ms. Layers enter
      on a soft spring (a touch of overshoot, never a bounce) scaling up from 0.96 with a 6px
      blur-in and an 8px slide from their edge, and leave quickly on the overlay-out curve;
-     streamed text de-blurs in word by word over 360ms; the sidebar's width settles on a long
-     ease-out. A change of page has no motion: the next page is simply there. */
+     streamed text de-blurs in word by word on the kit's effects.slow spring (328ms); the sidebar's width settles on a long
+     ease-out. A change of page cross-fades on the kit's effects.default spring, as in every pack. */
   --ui-dur-fast: 120ms;
   --ui-dur-base: 200ms;
   --ui-dur-slow: 320ms;
@@ -353,10 +353,10 @@
   --ui-enter-shift: 8px;
   --ui-enter-scale: 0.96;
   --ui-enter-blur: 6px;
-  --ui-page-duration: 0ms;
-  --ui-page-enter: none;
-  --ui-page-exit: none;
-  --ui-dur-reveal: 360ms;
+  --ui-page-duration: var(--duration-spring-effects-default);
+  --ui-page-enter: ui-page-fade-in;
+  --ui-page-exit: ui-page-fade-out;
+  --ui-dur-reveal: var(--duration-spring-effects-slow);
   --ui-reveal-blur: 4px;
   --ui-dur-layout: 280ms;
   --ui-ease-layout: cubic-bezier(0.4, 0, 0.2, 1);

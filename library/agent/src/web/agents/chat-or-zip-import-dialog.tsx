@@ -53,6 +53,7 @@ import { CheckIcon, CopyIcon, UploadIcon } from "lucide-react";
 import { ConfirmDialog } from "./kit-parts";
 import { ApiError, useAgentLocation, S, failureNode } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /**
  * The dialog's words, under the names each kind's dictionary section gives them, so a caller
@@ -97,7 +98,7 @@ function nameAtMessageEnd(error: ApiError): string | undefined {
   return /:\s*([A-Za-z0-9_-]+)$/.exec(error.message)?.[1];
 }
 
-export interface ChatOrZipImportDialogProps<T> {
+export interface ChatOrZipImportDialogProps<T> extends DialogPresenceProps {
   /** The dialog's title ("Import skill" …). */
   title: string;
   strings: ChatOrZipImportStrings;
@@ -132,6 +133,8 @@ export function ChatOrZipImportDialog<T>({
   conflictName = nameAtMessageEnd,
   onClose,
   onImported,
+  open = true,
+  onOpenChangeComplete,
 }: ChatOrZipImportDialogProps<T>) {
   const { openAiChat } = useAiBridge();
   const machineId = useAgentLocation();
@@ -238,7 +241,8 @@ export function ChatOrZipImportDialog<T>({
   return (
     <>
       <Dialog
-        open
+        open={open}
+        onOpenChangeComplete={onOpenChangeComplete}
         onOpenChange={(open) => {
           if (!open) requestClose();
         }}

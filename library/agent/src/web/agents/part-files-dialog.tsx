@@ -18,12 +18,15 @@ import {
 } from "@prismshadow/penguin-kit";
 import { DirBrowser } from "@prismshadow/penguin-web/internal-hub";
 import { PART_LEAD, partDir, type PartRef } from "./plugins-subpages";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** Not listed: dot entries (the server's own `.build`, `.harness`, `.disabled`) and installed dependencies. */
 const hidden = (entry: WorkspaceFileEntry): boolean =>
   entry.name.startsWith(".") || entry.name === "node_modules";
 
 export function PartFilesDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   machineId,
   stateDir,
@@ -39,10 +42,11 @@ export function PartFilesDialog({
   part: PartRef;
   actions?: ReactNode;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

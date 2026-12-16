@@ -20,6 +20,7 @@ import {
   hasButton,
   mount,
   unmountAll,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const context: StreamRenderContext = {
@@ -142,6 +143,8 @@ describe("work display modes", () => {
     await view.rerender(
       group([think(1, "First decision"), call(2)], { ...context, taskRunning: false }),
     );
+    // It settles and folds once the page is idle again (activity-card.tsx), not in that frame.
+    await waitForMotion(() => header().getAttribute("aria-expanded") === "false");
     expect(header().getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -224,6 +227,8 @@ describe("work display modes", () => {
       const view = await mount(group([think(1, "First decision"), call(2)]));
       expect(header().textContent).toContain("Details for command 2");
       await view.rerender(finished());
+      // The line settles once the page is idle again (activity-card.tsx), not in that frame.
+      await waitForMotion(() => header().hasAttribute("data-step-terminal"));
       const label =
         state === "done"
           ? S.chat.workDone

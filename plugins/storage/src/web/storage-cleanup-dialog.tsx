@@ -184,6 +184,15 @@ export function StorageCleanupFlow({
         title={S.storage.cleanTemp}
         busy={state.busy}
         onBack={onClose}
+        view={
+          review === null
+            ? state.error !== null
+              ? "failed"
+              : "waiting"
+            : review.items.length === 0
+              ? "empty"
+              : "list"
+        }
         controls={
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>{S.storage.temp.idleBefore}</span>

@@ -364,10 +364,10 @@
   --ui-enter-shift: 4px;
   --ui-enter-scale: 1;
   --ui-enter-blur: 0px;
-  --ui-page-duration: 0ms;
-  --ui-page-enter: none;
-  --ui-page-exit: none;
-  --ui-dur-reveal: 150ms;
+  --ui-page-duration: var(--duration-spring-effects-default);
+  --ui-page-enter: ui-page-fade-in;
+  --ui-page-exit: ui-page-fade-out;
+  --ui-dur-reveal: var(--duration-spring-effects-fast);
   --ui-reveal-blur: 0px;
   --ui-dur-layout: 200ms;
   --ui-ease-layout: var(--ui-ease-in-out);

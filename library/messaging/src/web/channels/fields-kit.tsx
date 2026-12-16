@@ -74,7 +74,7 @@ export function CredentialField({
       {children}
       {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
       {link !== undefined && <FieldDescription>{link}</FieldDescription>}
-      {error !== undefined && <FieldError>{error}</FieldError>}
+      <FieldError>{error}</FieldError>
     </Field>
   );
 }

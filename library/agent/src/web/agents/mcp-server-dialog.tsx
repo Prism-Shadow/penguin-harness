@@ -49,12 +49,7 @@ import {
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, KeyRoundIcon, PlugIcon } from "lucide-react";
-import {
-  toastSuccess,
-  useFormDraft,
-  useGuardedClose,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+import { toastSuccess, useFormDraft, useGuardedClose, type Failure } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -77,6 +72,7 @@ import {
   type McpServerFormState,
   type McpTransportKind,
 } from "./mcp-servers-form";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /**
  * One labelled text field of the form: the label ("(optional)" after it when `optional`), the
@@ -124,13 +120,9 @@ function TextField({
       <FieldLabel htmlFor={id} optional={optional}>
         {label}
       </FieldLabel>
-      {multiline ? (
-        <Textarea {...shared} {...control} />
-      ) : (
-        <Input {...shared} {...control} />
-      )}
+      {multiline ? <Textarea {...shared} {...control} /> : <Input {...shared} {...control} />}
       {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
-      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+      <FieldError id={`${id}-error`}>{error}</FieldError>
     </Field>
   );
 }
@@ -180,7 +172,7 @@ function normalizeMcp(form: McpServerFormState): unknown {
 /** Where the docs say how each approval mode reads a server's permission level. */
 const MCP_PERMISSION_DOCS_URL = "https://penguin.ooo/docs/agents#add-an-mcp-server";
 
-export interface McpServerDialogProps {
+export interface McpServerDialogProps extends DialogPresenceProps {
   /** The entry being edited; null adds a new one. */
   entry: MCPServerConfig | null;
   /** The other entries' names: the entry may not take one of them. */
@@ -202,6 +194,8 @@ export function McpServerDialog({
   pluginTitle,
   onSubmit,
   onClose,
+  open = true,
+  onOpenChangeComplete,
 }: McpServerDialogProps) {
   const [initial] = useState(() => (entry === null ? emptyMcpForm() : serverToForm(entry)));
   const form = useFormDraft(initial, { normalize: normalizeMcp });
@@ -349,7 +343,8 @@ export function McpServerDialog({
 
   return (
     <Dialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}
@@ -358,7 +353,9 @@ export function McpServerDialog({
         <DialogHeader>
           <DialogTitle>{entry === null ? S.agent.mcpAdd : S.agent.mcpEditTitle}</DialogTitle>
           {draft.plugin !== undefined && (
-            <DialogDescription>{S.agent.mcpFromPlugin(pluginTitle(draft.plugin))}</DialogDescription>
+            <DialogDescription>
+              {S.agent.mcpFromPlugin(pluginTitle(draft.plugin))}
+            </DialogDescription>
           )}
         </DialogHeader>
         <DialogBody>
@@ -544,7 +541,11 @@ export function McpServerDialog({
             disabled={testing || busy || !targetFilled}
             onClick={() => void testConnection()}
           >
-            {testing ? <Spinner data-icon="inline-start" /> : <PlugIcon data-icon="inline-start" aria-hidden />}
+            {testing ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <PlugIcon data-icon="inline-start" aria-hidden />
+            )}
             {testing ? S.agent.mcpTesting : S.agent.mcpTest}
           </Button>
           <Button type="button" variant="outline" onClick={requestClose}>

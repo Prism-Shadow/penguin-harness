@@ -17,7 +17,14 @@
  * Loading discipline: the skeleton shows only until the first response or the first error;
  * a failed refresh keeps what was last read on screen under one error Alert with its retry.
  */
-import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import { useNavigate } from "react-router";
 import type {
@@ -79,6 +86,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useSwapAnimation,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import { HashIcon, SquareKanbanIcon, type LucideIcon } from "lucide-react";
@@ -103,13 +111,7 @@ import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
 import { OrgPage, OrgPageSkeleton, OrgEmptyLine, useOrg } from "./org-layout";
-import {
-  ErrorLine,
-  JumpButton,
-  OrgStatusPill,
-  PrincipalChip,
-  principalLabel,
-} from "./shared";
+import { ErrorLine, JumpButton, OrgStatusPill, PrincipalChip, principalLabel } from "./shared";
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
 import { agentPrincipal } from "./principals";
@@ -279,6 +281,10 @@ export function OverviewPage() {
   const [openingDesk, setOpeningDesk] = useState(false);
   /** The inbox filter in force; local to the visit, as a filter over one section should be. */
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>("all");
+  // A filter swaps the inbox's rows at once: the box fades the new ones in and glides from the
+  // old list's height to the new one's instead of jumping (DESIGN.md §Motion, swap presence).
+  const inboxBox = useRef<HTMLDivElement>(null);
+  useSwapAnimation(inboxBox, inboxFilter, { height: true });
 
   // Another organization's data must not linger while this one loads.
   useEffect(() => {
@@ -640,36 +646,40 @@ export function OverviewPage() {
                 </Segmented>
               }
             >
-              {visibleInbox.length === 0 ? (
-                <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
-              ) : (
-                // The kit's hover fill for a list of rows that open something (a button-rendered
-                // Item has none of its own).
-                <GlideHighlight render={<ItemGroup className="gap-1" />}>
-                  {visibleInbox.map((row) => {
-                    const Icon = INBOX_ICON[row.category];
-                    return (
-                      <OverviewRow
-                        key={row.key}
-                        // kit-native: an Item renders as its row's button, the kit's link row
-                        render={<button type="button" onClick={() => openInboxRow(row.target)} />}
-                        media={<Icon />}
-                        title={row.title}
-                        at={row.time}
-                        timeLabel={relative}
-                        meta={
-                          <>
-                            <MetaLineItem>
-                              {S.company.overview.inboxCategories[row.category]}
-                            </MetaLineItem>
-                            {row.detail !== undefined && <MetaLineItem>{row.detail}</MetaLineItem>}
-                          </>
-                        }
-                      />
-                    );
-                  })}
-                </GlideHighlight>
-              )}
+              <div ref={inboxBox}>
+                {visibleInbox.length === 0 ? (
+                  <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
+                ) : (
+                  // The kit's hover fill for a list of rows that open something (a button-rendered
+                  // Item has none of its own).
+                  <GlideHighlight render={<ItemGroup className="gap-1" />}>
+                    {visibleInbox.map((row) => {
+                      const Icon = INBOX_ICON[row.category];
+                      return (
+                        <OverviewRow
+                          key={row.key}
+                          // kit-native: an Item renders as its row's button, the kit's link row
+                          render={<button type="button" onClick={() => openInboxRow(row.target)} />}
+                          media={<Icon />}
+                          title={row.title}
+                          at={row.time}
+                          timeLabel={relative}
+                          meta={
+                            <>
+                              <MetaLineItem>
+                                {S.company.overview.inboxCategories[row.category]}
+                              </MetaLineItem>
+                              {row.detail !== undefined && (
+                                <MetaLineItem>{row.detail}</MetaLineItem>
+                              )}
+                            </>
+                          }
+                        />
+                      );
+                    })}
+                  </GlideHighlight>
+                )}
+              </div>
             </OrgSection>
 
             <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">

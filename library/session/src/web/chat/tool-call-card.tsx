@@ -73,6 +73,7 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
+import { Presence, usePresence } from "./presence";
 import { toolActivity } from "./tool-activity";
 import {
   DurationText,
@@ -613,6 +614,10 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   if (shown.target !== undefined && shown.target.key !== "cmd" && shown.target.key !== "command")
     said.add(shown.target.key);
   const payload = pending ? pendingFilePayload(item.name, approvalArguments) : null;
+  // The row's figures arrive once the call has run (its duration): they fade in where they sit,
+  // and a row that loads already settled shows them at once.
+  const metaRef = useRef<HTMLSpanElement>(null);
+  const metaMounted = usePresence(metaRef, duration !== undefined || background, false);
 
   return (
     <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
@@ -641,10 +646,10 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
               {shown.target.text}
             </ToolTarget>
           )}
-          {(duration !== undefined || background) && (
+          {metaMounted && (
             // The row's figures, in the list's column: a call made with run_in_background (or
             // moved there) says where its work went, then how long it ran.
-            <ToolMeta>
+            <ToolMeta ref={metaRef}>
               {background && S.chat.backgroundCall}
               {background && duration !== undefined && " · "}
               {duration !== undefined && <DurationText duration={duration} />}
@@ -715,63 +720,70 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           </RequestedScope>
         </ToolContent>
       </Tool>
-      {pending && (
-        // What is approved is what the approval itself carries: the whole call. Y and N answer
-        // it while the focus is in the block.
-        <Confirmation state="approval-requested" className="ms-6">
-          {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
-          <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
-          <ConfirmationRequest className="flex flex-col gap-2">
-            <CodeBlock size="sm">
-              <CodeBlockContent wrap className="max-h-24">
-                {preview}
-              </CodeBlockContent>
-            </CodeBlock>
-            {payload !== null && (
-              <CodeBlock size="sm">
-                <CodeBlockContent wrap className="max-h-72">
-                  {payload}
-                </CodeBlockContent>
-              </CodeBlock>
-            )}
-          </ConfirmationRequest>
-          {/* A command-policy rule asked, not the approval mode: the block says which one, or a
-              person who allowed everything would not know why this call stopped. */}
-          {pending.reason?.kind === "policy" && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <ConfirmationDescription className="flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0" />
-                }
-              >
-                <ShieldAlertIcon aria-hidden />
-                <span className="min-w-0">
-                  {S.chat.approvalPolicyReason[0]}
-                  <code className="font-mono">{pending.reason.rule}</code>
-                  {S.chat.approvalPolicyReason[1]}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
-            </Tooltip>
+      {/* Once answered, the block closes up under the row (fading on effects.fast, its height on
+          spatial.fast) instead of vanishing: the box takes the column's gap inside it, so the gap
+          closes with it. It takes no clicks while it leaves. */}
+      <Presence show={pending !== undefined} className="-mt-2" inert={pending === undefined}>
+        <div className="pt-2">
+          {pending && (
+            // What is approved is what the approval itself carries: the whole call. Y and N
+            // answer it while the focus is in the block.
+            <Confirmation state="approval-requested" className="ms-6">
+              {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
+              <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
+              <ConfirmationRequest className="flex flex-col gap-2">
+                <CodeBlock size="sm">
+                  <CodeBlockContent wrap className="max-h-24">
+                    {preview}
+                  </CodeBlockContent>
+                </CodeBlock>
+                {payload !== null && (
+                  <CodeBlock size="sm">
+                    <CodeBlockContent wrap className="max-h-72">
+                      {payload}
+                    </CodeBlockContent>
+                  </CodeBlock>
+                )}
+              </ConfirmationRequest>
+              {/* A command-policy rule asked, not the approval mode: the block says which one,
+                  or a person who allowed everything would not know why this call stopped. */}
+              {pending.reason?.kind === "policy" && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <ConfirmationDescription className="flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0" />
+                    }
+                  >
+                    <ShieldAlertIcon aria-hidden />
+                    <span className="min-w-0">
+                      {S.chat.approvalPolicyReason[0]}
+                      <code className="font-mono">{pending.reason.rule}</code>
+                      {S.chat.approvalPolicyReason[1]}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
+                </Tooltip>
+              )}
+              <ConfirmationActions>
+                <ConfirmationAction
+                  decision="deny"
+                  aria-label={S.chat.deny}
+                  onClick={() => ctx.onApprove(item.toolCallId, "deny", ctx.origin)}
+                >
+                  {S.chat.deny}
+                </ConfirmationAction>
+                <ConfirmationAction
+                  decision="allow"
+                  aria-label={S.chat.approve}
+                  onClick={() => ctx.onApprove(item.toolCallId, "allow", ctx.origin)}
+                >
+                  {S.chat.approve}
+                </ConfirmationAction>
+              </ConfirmationActions>
+            </Confirmation>
           )}
-          <ConfirmationActions>
-            <ConfirmationAction
-              decision="deny"
-              aria-label={S.chat.deny}
-              onClick={() => ctx.onApprove(item.toolCallId, "deny", ctx.origin)}
-            >
-              {S.chat.deny}
-            </ConfirmationAction>
-            <ConfirmationAction
-              decision="allow"
-              aria-label={S.chat.approve}
-              onClick={() => ctx.onApprove(item.toolCallId, "allow", ctx.origin)}
-            >
-              {S.chat.approve}
-            </ConfirmationAction>
-          </ConfirmationActions>
-        </Confirmation>
-      )}
+        </div>
+      </Presence>
       {/* A bound subagent: a shortcut row into the subagents panel, whatever the row's state. */}
       {item.subagent ? (
         <SessionSubagentChip

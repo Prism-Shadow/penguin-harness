@@ -4,6 +4,7 @@ import { LineIcon, ListIconButton, S, nameOnMachine } from "@prismshadow/penguin
 import { GroupBlock } from "./main-group-block";
 import { WorkspaceGroupMenu } from "./main-group-overflow-menu";
 import { ListNote, ListWaiting } from "./list-parts";
+import { CrossFade } from "./list-motion";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
 export function renderMainGroupByWorkspace(scope: MainSidebarState) {
@@ -61,13 +62,19 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState) {
           open={!collapsed}
           onToggle={() => toggleGroup(group.key)}
           // The folder opens and closes with the group.
-          icon={<LineIcon icon={collapsed ? FolderIcon : FolderOpenIcon} />}
+          icon={
+            <CrossFade inline swapKey={collapsed} layerClassName="flex items-center">
+              <LineIcon icon={collapsed ? FolderIcon : FolderOpenIcon} />
+            </CrossFade>
+          }
           label={group.temp ? S.chat.tempWorkspaces : group.label}
           // The machine stays readable however narrow the column: two machines' groups can
           // share a name, and the machine is what tells them apart.
           {...(machineName !== null ? { qualifier: S.chat.machineTag(machineName) } : {})}
           // The group's conversations: the exact server share, loaded rows win a disagreement.
-          count={searching ? groupRows.length : Math.max(counts?.totals.active ?? 0, groupRows.length)}
+          count={
+            searching ? groupRows.length : Math.max(counts?.totals.active ?? 0, groupRows.length)
+          }
           {...(qualifiedPath !== null ? { title: qualifiedPath } : {})}
           pinned={pinned}
           header={drag.header}

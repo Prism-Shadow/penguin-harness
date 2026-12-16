@@ -30,6 +30,10 @@
  * A session's live status is not drawn: a ticket reports its own work, not what a session is
  * doing this second.
  */
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type {
@@ -253,19 +257,23 @@ function sectionUpdate(
  */
 export function TicketDialogHost() {
   const company = useCompany();
-  const target = company.ticketDialog;
-  if (target === null) return null;
+  // The sheet stays mounted through its exit, on the ticket it showed (DialogPresence).
   return (
-    <TicketDialog
-      projectId={target.projectId}
-      orgId={target.orgId}
-      ticketId={target.ticketId}
-      canGoBack={company.ticketBackDepth > 0}
-      onBack={company.backTicket}
-      onClose={company.closeTicket}
-      onOpenTicket={(ticketId) => company.openTicket(target.projectId, target.orgId, ticketId)}
-      onChanged={company.ticketsChanged}
-    />
+    <DialogPresence when={company.ticketDialog}>
+      {(target, presence) => (
+        <TicketDialog
+          {...presence}
+          projectId={target.projectId}
+          orgId={target.orgId}
+          ticketId={target.ticketId}
+          canGoBack={company.ticketBackDepth > 0}
+          onBack={company.backTicket}
+          onClose={company.closeTicket}
+          onOpenTicket={(ticketId) => company.openTicket(target.projectId, target.orgId, ticketId)}
+          onChanged={company.ticketsChanged}
+        />
+      )}
+    </DialogPresence>
   );
 }
 
@@ -278,7 +286,9 @@ function TicketDialog({
   onClose,
   onChanged,
   onOpenTicket,
-}: {
+  open,
+  onOpenChangeComplete,
+}: Required<DialogPresenceProps> & {
   projectId: string;
   orgId: string;
   ticketId: string;
@@ -616,10 +626,11 @@ function TicketDialog({
 
   return (
     <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open) requestClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
       {/* The body scrolls on its own between the pinned header and footer, so the sheet's own
           scroll hint stands down. */}

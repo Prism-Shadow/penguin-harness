@@ -939,7 +939,7 @@ function SessionGroup({
             >
               <ChevronRightIcon
                 data-icon="inline-start"
-                className={cn("text-muted-foreground", open && "rotate-90")}
+                className={cn("motion-chevron text-muted-foreground", open && "rotate-90")}
               />
               <Icon className="text-muted-foreground" />
               <span className="truncate font-medium">{title}</span>
@@ -1082,7 +1082,7 @@ function SessionRows({
                       />
                     }
                   >
-                    <ChevronRightIcon className={cn(open && "rotate-90")} />
+                    <ChevronRightIcon className={cn("motion-chevron", open && "rotate-90")} />
                   </TooltipTrigger>
                   <TooltipContent>{words.toggleProcesses}</TooltipContent>
                 </Tooltip>

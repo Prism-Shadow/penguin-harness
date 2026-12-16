@@ -166,6 +166,7 @@ import {
   rowVersion,
 } from "./plugin-marks";
 import { marketIcon, rowPackage } from "./plugin-market";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** One collapsible group of installable files. */
 interface FileGroup {
@@ -1142,6 +1143,8 @@ export function PluginDetailModal({
   onClose,
   machineId = null,
   afterAbout,
+  open = true,
+  onOpenChangeComplete,
   ...extras
 }: {
   row: PluginRow;
@@ -1153,12 +1156,14 @@ export function PluginDetailModal({
   machineId?: string | null;
   /** A section of the caller's own, between About and what the package ships. */
   afterAbout?: ReactNode;
-} & PluginDetailExtras) {
+} & PluginDetailExtras &
+  DialogPresenceProps) {
   const { locale } = useLocale();
   const readme = usePluginReadme(row, machineId);
   return (
     <Sheet
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

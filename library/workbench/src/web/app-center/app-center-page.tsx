@@ -158,6 +158,7 @@ import { LegacyBenchmarkOffer } from "./legacy-benchmark-redirect";
 import { AppMenu, FolderMenu, GridMenu, type GridActions } from "./tile-menus";
 import { useTileDrag, type Drop, type Dragged } from "./tile-drag";
 import { useAppCenter } from "./use-app-center";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The Skills a "Create with AI" conversation opens with: the visual language, then the workbench's own. */
 const APP_SKILLS = ["web-design", "penguin-plugin"];
@@ -699,16 +700,19 @@ export function AppCenterPage() {
           )}
         </PageFrame>
       </AppWindow>
-      {showHidden && projectId && (
-        <HiddenWorkbenchesDialog
-          key={projectId}
-          projectId={projectId}
-          agentIds={agentIds}
-          titleOf={titleOf}
-          onRestored={refreshMachine}
-          onClose={() => setShowHidden(false)}
-        />
-      )}
+      <DialogPresence when={showHidden && projectId ? projectId : null}>
+        {(project, presence) => (
+          <HiddenWorkbenchesDialog
+            key={project}
+            projectId={project}
+            agentIds={agentIds}
+            titleOf={titleOf}
+            onRestored={refreshMachine}
+            onClose={() => setShowHidden(false)}
+            {...presence}
+          />
+        )}
+      </DialogPresence>
       <FolderNameDialog
         name={renaming?.name ?? null}
         onClose={() => setRenaming(null)}

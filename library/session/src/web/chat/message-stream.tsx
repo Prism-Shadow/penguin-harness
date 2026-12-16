@@ -64,7 +64,8 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
-import { riseIn } from "./motion-token";
+import { riseIn } from "../lib/motion-token";
+import { usePresence } from "./presence";
 import { ReplyTableRule } from "./reply-table-box";
 
 /**
@@ -226,6 +227,21 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   // Only the main conversation's top level enters; nested renders (a subagent card) have none.
   const enterRef = useContext(EnterRefContext);
   const topEnter = ctx.origin.length === 0 ? (enterRef ?? undefined) : undefined;
+  // A turn's footer enters on its own only into a turn already there: when the turn arrives with
+  // it, the turn's own rise carries both (children attach first, so this waits a microtask).
+  const footEnter = useCallback(
+    (el: HTMLElement | null) => {
+      if (el === null || topEnter === undefined) return;
+      queueMicrotask(() => {
+        // A host without Web Animations has no parent rise in flight (and topEnter no-ops).
+        const parent = el.parentElement;
+        const rising =
+          typeof parent?.getAnimations === "function" ? parent.getAnimations().length : 0;
+        if (rising === 0) topEnter(el);
+      });
+    },
+    [topEnter],
+  );
   const still =
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
   if (still !== undefined) keptActions.current = still;
@@ -256,6 +272,13 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       >
         <MessageItem item={seg.item} ctx={ctx} />
       </A2uiActionsProvider>
+    ) : seg.item.kind === "task_stats" && topEnter !== undefined ? (
+      // The turn's footer (its stats, copy and the Task's file and memory cards) lands in a turn
+      // that is already on screen: it rises in at the end like a new message, where a footer that
+      // mounts with its turn (history) does not.
+      <div key={seg.item.id} ref={footEnter}>
+        <MessageItem item={seg.item} ctx={ctx} last={seg.item === tail} />
+      </div>
     ) : (
       <MessageItem
         key={seg.item.id}
@@ -445,7 +468,7 @@ export function MessageStream({
   const revealedForFind = useRegionRevealed(scrollRef);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
   // Painted: the first frame after the conversation first showed messages. Rows that mount
-  // after it are new and rise in (motion-token.ts riseIn); the stream remounts per conversation.
+  // after it are new and rise in (lib/motion-token.ts riseIn); the stream remounts per conversation.
   const paintedRef = useRef(false);
   const hasItems = items.length > 0;
   useEffect(() => {
@@ -742,6 +765,11 @@ export function MessageStream({
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
+  // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
+  // it leaves. It stays the scroller's own child, which the kit's mask band looks for.
+  const jumpRef = useRef<HTMLButtonElement | null>(null);
+  const jumpMounted = usePresence(jumpRef, showJump, false);
+
   return (
     <MessageScrollerFrame
       aria-label={S.chat.transcriptLabel}
@@ -786,7 +814,7 @@ export function MessageStream({
           {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
               just above the composer; clicking returns to the bottom and re-enters follow, so the
               view keeps tracking the live stream. */}
-          {showJump && (
+          {jumpMounted && (
             <Tooltip>
               <TooltipTrigger
                 // The trigger stamps its own data-slot over the button's; the kit places the
@@ -798,7 +826,9 @@ export function MessageStream({
                   // (wheel-first pause, the glide back), so it is the floating button with no
                   // scroll behaviour of its own, not MessageScrollerButton.
                   <MessageScrollerFloatingButton
+                    ref={jumpRef}
                     type="button"
+                    inert={!showJump || undefined}
                     aria-label={S.chat.jumpToLatest}
                     onClick={jumpToLatest}
                   />
@@ -812,71 +842,71 @@ export function MessageStream({
         </>
       }
     >
-          {/* Top-of-history affordance: spinner while the previous window loads, a notice with
+      {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
               nothing — scrolling near the top triggers the fetch by itself — but the row keeps
               its height the moment there IS history above: a spinner that took space only
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
-          {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
-            <div className="flex min-h-7 items-center justify-center">
-              {reading ? (
-                <HistoryTransferLine
-                  loading={older.loading}
-                  older={older.transfer?.older ?? null}
-                  fill={older.transfer?.fill ?? null}
-                />
-              ) : older.error !== null ? (
-                // A notice line like the transcript's others, the error in it and Retry after it
-                // — not a red sentence that is itself the button. A press that starts no load
-                // (the stream is rebuilding after a reconnect) leaves Retry pressable.
-                <NoticeLine
-                  actions={
-                    <>
-                      <LineAction onClick={older.onLoad}>{S.common.retry}</LineAction>
-                      {isReportable(older.errorCause) && (
-                        <ReportAction
-                          report={() =>
-                            exceptionReport(older.errorCause, {
-                              what: "earlier messages of the conversation could not be loaded",
-                            })
-                          }
-                        />
-                      )}
-                    </>
-                  }
-                >
-                  {S.chat.loadEarlierFailed(older.error)}
-                </NoticeLine>
-              ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
-                <Marker variant="separator" className="w-full py-1 text-xs">
-                  <MarkerContent>{S.chat.historyBeginning}</MarkerContent>
-                </Marker>
-              ) : null}
-            </div>
-          )}
-          {items.length === 0 ? (
-            <PaneState icon={<MessageSquareDashedIcon />} title={S.chat.emptyStream} />
-          ) : (
-            // Links in replies, reasoning and compaction summaries name files of this Session's
-            // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
-            <WorkspaceLinksProvider
-              workspace={ctx.workspace ?? null}
-              onOpenFile={ctx.onOpenFile}
-              navigate={navigate}
+      {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
+        <div className="flex min-h-7 items-center justify-center">
+          {reading ? (
+            <HistoryTransferLine
+              loading={older.loading}
+              older={older.transfer?.older ?? null}
+              fill={older.transfer?.fill ?? null}
+            />
+          ) : older.error !== null ? (
+            // A notice line like the transcript's others, the error in it and Retry after it
+            // — not a red sentence that is itself the button. A press that starts no load
+            // (the stream is rebuilding after a reconnect) leaves Retry pressable.
+            <NoticeLine
+              actions={
+                <>
+                  <LineAction onClick={older.onLoad}>{S.common.retry}</LineAction>
+                  {isReportable(older.errorCause) && (
+                    <ReportAction
+                      report={() =>
+                        exceptionReport(older.errorCause, {
+                          what: "earlier messages of the conversation could not be loaded",
+                        })
+                      }
+                    />
+                  )}
+                </>
+              }
             >
-              <FindRevealContext.Provider value={revealedForFind}>
-                <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-                  <EnterRefContext.Provider value={enterRef}>
-                    <ReplyTableRule>
-                      <MessageItems items={items} ctx={ctx} />
-                    </ReplyTableRule>
-                  </EnterRefContext.Provider>
-                </ElidedBodiesContext.Provider>
-              </FindRevealContext.Provider>
-            </WorkspaceLinksProvider>
-          )}
+              {S.chat.loadEarlierFailed(older.error)}
+            </NoticeLine>
+          ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
+            <Marker variant="separator" className="w-full py-1 text-xs">
+              <MarkerContent>{S.chat.historyBeginning}</MarkerContent>
+            </Marker>
+          ) : null}
+        </div>
+      )}
+      {items.length === 0 ? (
+        <PaneState icon={<MessageSquareDashedIcon />} title={S.chat.emptyStream} />
+      ) : (
+        // Links in replies, reasoning and compaction summaries name files of this Session's
+        // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
+        <WorkspaceLinksProvider
+          workspace={ctx.workspace ?? null}
+          onOpenFile={ctx.onOpenFile}
+          navigate={navigate}
+        >
+          <FindRevealContext.Provider value={revealedForFind}>
+            <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
+              <EnterRefContext.Provider value={enterRef}>
+                <ReplyTableRule>
+                  <MessageItems items={items} ctx={ctx} />
+                </ReplyTableRule>
+              </EnterRefContext.Provider>
+            </ElidedBodiesContext.Provider>
+          </FindRevealContext.Provider>
+        </WorkspaceLinksProvider>
+      )}
     </MessageScrollerFrame>
   );
 }

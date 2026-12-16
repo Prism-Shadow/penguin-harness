@@ -19,9 +19,11 @@ import {
   useRef,
   type FocusEvent,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react";
 import { cn } from "@prismshadow/penguin-kit";
+import { useSwapFade } from "./dock-motion";
 
 /** Whether a cover slot was handed something to show. */
 export function hasCover(cover: ReactNode): boolean {
@@ -91,17 +93,29 @@ export function CoveredPane({
   cover,
   className,
   children,
+  ref,
 }: {
   cover?: ReactNode;
   className?: string;
   children: ReactNode;
+  /** The pane's own box (it fades in where a dock's first tab arrives). */
+  ref?: Ref<HTMLDivElement>;
 }) {
   const covered = hasCover(cover);
   const paneRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const setRoot = (node: HTMLDivElement | null) => {
+    rootRef.current = node;
+    if (typeof ref === "function") ref(node);
+    else if (ref) ref.current = node;
+  };
   const focus = useCoverFocus(covered, paneRef, coverRef);
+  // The cover coming or going swaps what the pane shows: the pane fades its new state in.
+  useSwapFade(rootRef, covered);
   return (
     <div
+      ref={setRoot}
       data-slot="covered-pane"
       {...(covered ? { "data-covered": "" } : {})}
       className={cn("relative", className)}

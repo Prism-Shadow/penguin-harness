@@ -181,7 +181,7 @@ export function AiCreatePanel({
         className="max-h-[40vh] resize-none"
         onChange={(e) => onChange(e.target.value)}
       />
-      {error ? <FieldError>{error}</FieldError> : null}
+      <FieldError>{error}</FieldError>
 
       <AiExamples examples={examples} value={value} onChange={onChange} disabled={disabled} />
 

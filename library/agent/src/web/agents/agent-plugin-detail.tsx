@@ -46,12 +46,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { AnvilIcon, BookOpenIcon, FishingHookIcon, PlugIcon, ServerIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  useRead,
-  S,
-  localizedText,
-  workbenchTabsOf,
-} from "@prismshadow/penguin-web/internal";
+import { useRead, S, localizedText, workbenchTabsOf } from "@prismshadow/penguin-web/internal";
 import {
   MARKET_KEY,
   McpServerMarks,
@@ -76,6 +71,7 @@ import {
 import type { PluginsSubPage } from "./plugins-subpages";
 import type { IconComponent } from "./kit-parts";
 import { PartGroup, RowTag } from "./part-row";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** Where each kind of part is managed. */
 const MANAGED_ON = {
@@ -316,18 +312,21 @@ export function AgentPartsSection({
           </PartGroup>
         )}
       </SectionContent>
-      {settingUp && keysMissing && plugin !== null && (
-        <McpSetUpModal
-          projectId={target.projectId}
-          agentId={target.agentId}
-          machineId={target.machineId}
-          agentName={agentName}
-          title={title}
-          plugin={plugin}
-          onClose={() => setSettingUp(false)}
-          onSaved={onReload}
-        />
-      )}
+      <DialogPresence when={settingUp && keysMissing && plugin !== null ? plugin : null}>
+        {(plugin, presence) => (
+          <McpSetUpModal
+            {...presence}
+            projectId={target.projectId}
+            agentId={target.agentId}
+            machineId={target.machineId}
+            agentName={agentName}
+            title={title}
+            plugin={plugin}
+            onClose={() => setSettingUp(false)}
+            onSaved={onReload}
+          />
+        )}
+      </DialogPresence>
     </Section>
   );
 }

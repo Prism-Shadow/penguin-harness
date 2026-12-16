@@ -195,6 +195,7 @@ import {
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
 import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
@@ -256,6 +257,10 @@ import {
   type LibraryUsage,
   type PluginStatus,
 } from "./plugin-status";
+import {
+  type DialogPresenceProps,
+  DialogPresence,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 const NO_INSTALLS: AgentInstalls = { skills: new Map(), hooks: new Map(), mcp: new Map() };
 
@@ -1474,6 +1479,18 @@ export function PluginsPage() {
     ...sections.map((s) => ({ key: s.id, label: s.title })),
   ];
 
+  const resultsBox = useRef<HTMLDivElement>(null);
+  useSwapFade(
+    resultsBox,
+    error && rows.length === 0
+      ? "error"
+      : groups === null && rows.length === 0
+        ? "loading"
+        : visible.length > 0
+          ? `${allMachines && visible.some((row) => row.origin !== undefined) ? "machines" : "cards"}:${layout}`
+          : "none",
+  );
+
   // The kit's page frame: the scroller with its gutter reserved (a search that shortens the page
   // moves nothing sideways), and the one column every top-level page shares.
   return (
@@ -1795,70 +1812,78 @@ export function PluginsPage() {
           )}
         </div>
 
-        {error && rows.length === 0 ? (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertTitle className="font-normal">{error}</AlertTitle>
-            <AlertAction>
-              <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
-                {S.common.retry}
-              </Button>
-            </AlertAction>
-          </Alert>
-        ) : groups === null && rows.length === 0 ? (
-          // The cards' own grid, so the placeholders stand in the columns the cards will take.
-          <div role="status" aria-busy="true">
-            <span className="sr-only">{S.common.loading}</span>
-            <MarketGrid layout={layout}>
-              {Array.from({ length: 6 }, (_, i) => (
-                <MarketCardSkeleton key={i} />
-              ))}
-            </MarketGrid>
-          </div>
-        ) : visible.length > 0 ? (
-          allMachines && visible.some((row) => row.origin !== undefined) ? (
-            // Across machines: a section per machine, this server first, each headed by the
-            // machine's name; the grouping (the tabs) applies inside each, and no card names its
-            // machine.
-            <div className="flex flex-col gap-10">
-              {machineSections(visible).map((section) => (
-                <Section
-                  key={section.machineId ?? ""}
-                  data-machine={section.machineId ?? undefined}
-                  aria-label={section.label ?? S.plugins.installModel.thisServer}
-                >
-                  <SectionHeader>
-                    <SectionTitle render={<h2 />} className="gap-2">
-                      <ServerIcon aria-hidden className="size-4 text-muted-foreground" />
-                      {section.label ?? S.plugins.installModel.thisServer}
-                    </SectionTitle>
-                  </SectionHeader>
-                  <MarketGrid layout={layout}>{section.rows.map(card)}</MarketGrid>
-                </Section>
-              ))}
+        {/* The placeholders, the failure, the cards and the empty notes take turns in one box: each
+            arrives with a fade instead of a cut. */}
+        <div ref={resultsBox}>
+          {error && rows.length === 0 ? (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertTitle className="font-normal">{error}</AlertTitle>
+              <AlertAction>
+                <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+                  {S.common.retry}
+                </Button>
+              </AlertAction>
+            </Alert>
+          ) : groups === null && rows.length === 0 ? (
+            // The cards' own grid, so the placeholders stand in the columns the cards will take.
+            <div role="status" aria-busy="true">
+              <span className="sr-only">{S.common.loading}</span>
+              <MarketGrid layout={layout}>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <MarketCardSkeleton key={i} />
+                ))}
+              </MarketGrid>
             </div>
+          ) : visible.length > 0 ? (
+            allMachines && visible.some((row) => row.origin !== undefined) ? (
+              // Across machines: a section per machine, this server first, each headed by the
+              // machine's name; the grouping (the tabs) applies inside each, and no card names its
+              // machine.
+              <div className="flex flex-col gap-10">
+                {machineSections(visible).map((section) => (
+                  <Section
+                    key={section.machineId ?? ""}
+                    data-machine={section.machineId ?? undefined}
+                    aria-label={section.label ?? S.plugins.installModel.thisServer}
+                  >
+                    <SectionHeader>
+                      <SectionTitle render={<h2 />} className="gap-2">
+                        <ServerIcon aria-hidden className="size-4 text-muted-foreground" />
+                        {section.label ?? S.plugins.installModel.thisServer}
+                      </SectionTitle>
+                    </SectionHeader>
+                    <MarketGrid layout={layout}>{section.rows.map(card)}</MarketGrid>
+                  </Section>
+                ))}
+              </div>
+            ) : (
+              <MarketGrid layout={layout}>{visible.map(card)}</MarketGrid>
+            )
+          ) : tab.elsewhere > 0 ? (
+            <NoResults
+              text={S.plugins.noMatchHere(tab.elsewhere)}
+              action={{ label: S.plugins.showAllResults, onClick: () => selectTab(ALL_TAB) }}
+            />
+          ) : compatibleOnly && hiddenMatchingHere > 0 ? (
+            <NoResults
+              text={S.plugins.hiddenByCompatibility(hiddenMatchingHere)}
+              action={{
+                label: S.plugins.showIncompatible,
+                onClick: () => setCompatibleOnly(false),
+              }}
+            />
           ) : (
-            <MarketGrid layout={layout}>{visible.map(card)}</MarketGrid>
-          )
-        ) : tab.elsewhere > 0 ? (
-          <NoResults
-            text={S.plugins.noMatchHere(tab.elsewhere)}
-            action={{ label: S.plugins.showAllResults, onClick: () => selectTab(ALL_TAB) }}
-          />
-        ) : compatibleOnly && hiddenMatchingHere > 0 ? (
-          <NoResults
-            text={S.plugins.hiddenByCompatibility(hiddenMatchingHere)}
-            action={{ label: S.plugins.showIncompatible, onClick: () => setCompatibleOnly(false) }}
-          />
-        ) : (
-          <NoResults
-            text={
-              searching && (indexPending > 0 || (registry.reading && index === null))
-                ? S.pluginRegistry.searchWhileDownloading
-                : S.plugins.noMatch
-            }
-          />
-        )}
+            <NoResults
+              text={
+                searching && (indexPending > 0 || (registry.reading && index === null))
+                  ? S.pluginRegistry.searchWhileDownloading
+                  : S.plugins.noMatch
+              }
+            />
+          )}
+        </div>
+
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && !visible.includes(openRow) && (
           <PluginCard key={`open:${openRow.key}`} {...cardProps(openRow)} surface="none" />
@@ -1866,86 +1891,107 @@ export function PluginsPage() {
 
         {/* A server module change: what it does is said before it runs, and what it costs in
           small type under it. An install is primary; a removal is danger. */}
-        {pendingApply?.release && canApply(pendingApply) && isAdmin && (
-          <PackageUpdateDialog
-            projectId={pendingApply.projectId}
-            title={pendingApply.name}
-            release={pendingApply.release}
-            onClose={() => setPendingApply(null)}
-            onUpdated={() => void reloadAgents().catch(() => undefined)}
-          />
-        )}
-        {pendingApply !== null && !pendingApply.release && canApply(pendingApply) && (
-          <ConfirmDialog
-            title={
-              pendingApply.shipped
-                ? pendingApply.install
-                  ? S.plugins.installModel.enableTitle(pendingApply.name)
-                  : S.plugins.installModel.disableTitle(pendingApply.name)
-                : pendingApply.install
-                  ? S.plugins.applyConfirmInstall(pendingApply.name)
-                  : S.plugins.applyConfirmRemove(pendingApply.name)
-            }
-            tone={pendingApply.install ? "primary" : "danger"}
-            {...(pendingApply.install ? { glyph: <ServerIcon /> } : {})}
-            confirmLabel={
-              pendingApply.shipped
-                ? pendingApply.install
-                  ? S.plugins.installModel.enableModule
-                  : S.plugins.installModel.disableModule
-                : pendingApply.install
-                  ? S.plugins.installModel.installServer
-                  : S.plugins.uninstall
-            }
-            busy={pendingSpecifier !== null}
-            onClose={() => setPendingApply(null)}
-            onConfirm={() => void runDeploymentInstall(pendingApply)}
-          >
-            <ModuleApplyBody
-              mode={
+        <DialogPresence
+          when={
+            pendingApply?.release && canApply(pendingApply) && isAdmin
+              ? { pendingApply, release: pendingApply.release }
+              : null
+          }
+        >
+          {({ pendingApply, release }, presence) => (
+            <PackageUpdateDialog
+              {...presence}
+              projectId={pendingApply.projectId}
+              title={pendingApply.name}
+              release={release}
+              onClose={() => setPendingApply(null)}
+              onUpdated={() => void reloadAgents().catch(() => undefined)}
+            />
+          )}
+        </DialogPresence>
+        <DialogPresence
+          when={
+            pendingApply !== null && !pendingApply.release && canApply(pendingApply)
+              ? pendingApply
+              : null
+          }
+        >
+          {(pendingApply, presence) => (
+            <ConfirmDialog
+              {...presence}
+              title={
                 pendingApply.shipped
                   ? pendingApply.install
-                    ? "enable"
-                    : "disable"
+                    ? S.plugins.installModel.enableTitle(pendingApply.name)
+                    : S.plugins.installModel.disableTitle(pendingApply.name)
                   : pendingApply.install
-                    ? "install"
-                    : "remove"
+                    ? S.plugins.applyConfirmInstall(pendingApply.name)
+                    : S.plugins.applyConfirmRemove(pendingApply.name)
               }
-              name={
-                pendingApply.version
-                  ? `${pendingApply.name} v${pendingApply.version}`
-                  : pendingApply.name
+              tone={pendingApply.install ? "primary" : "danger"}
+              {...(pendingApply.install ? { glyph: <ServerIcon /> } : {})}
+              confirmLabel={
+                pendingApply.shipped
+                  ? pendingApply.install
+                    ? S.plugins.installModel.enableModule
+                    : S.plugins.installModel.disableModule
+                  : pendingApply.install
+                    ? S.plugins.installModel.installServer
+                    : S.plugins.uninstall
               }
-            />
-          </ConfirmDialog>
-        )}
+              busy={pendingSpecifier !== null}
+              onClose={() => setPendingApply(null)}
+              onConfirm={() => void runDeploymentInstall(pendingApply)}
+            >
+              <ModuleApplyBody
+                mode={
+                  pendingApply.shipped
+                    ? pendingApply.install
+                      ? "enable"
+                      : "disable"
+                    : pendingApply.install
+                      ? "install"
+                      : "remove"
+                }
+                name={
+                  pendingApply.version
+                    ? `${pendingApply.name} v${pendingApply.version}`
+                    : pendingApply.name
+                }
+              />
+            </ConfirmDialog>
+          )}
+        </DialogPresence>
         {/* From the server: it leaves every Agent first, which the confirm names before it runs. */}
-        {pendingServerUninstall !== null && (
-          <ConfirmDialog
-            title={S.plugins.installModel.uninstallTitle(pendingServerUninstall.name)}
-            tone="danger"
-            confirmLabel={S.plugins.installModel.uninstallServer}
-            busy={serverUninstalling}
-            confirmDisabled={
-              pendingServerUninstall.holders === null ||
-              pendingServerUninstall.holders.shipped ||
-              pendingServerUninstall.holders.shared.length > 0
-            }
-            onClose={() => setPendingServerUninstall(null)}
-            onConfirm={() => void runServerUninstall()}
-          >
-            <ServerUninstallBody
-              target={pendingServerUninstall}
-              retry={() =>
-                askServerUninstall(
-                  pendingServerUninstall.specifier,
-                  pendingServerUninstall.name,
-                  pendingServerUninstall.machineId,
-                )
+        <DialogPresence when={pendingServerUninstall}>
+          {(pendingServerUninstall, presence) => (
+            <ConfirmDialog
+              {...presence}
+              title={S.plugins.installModel.uninstallTitle(pendingServerUninstall.name)}
+              tone="danger"
+              confirmLabel={S.plugins.installModel.uninstallServer}
+              busy={serverUninstalling}
+              confirmDisabled={
+                pendingServerUninstall.holders === null ||
+                pendingServerUninstall.holders.shipped ||
+                pendingServerUninstall.holders.shared.length > 0
               }
-            />
-          </ConfirmDialog>
-        )}
+              onClose={() => setPendingServerUninstall(null)}
+              onConfirm={() => void runServerUninstall()}
+            >
+              <ServerUninstallBody
+                target={pendingServerUninstall}
+                retry={() =>
+                  askServerUninstall(
+                    pendingServerUninstall.specifier,
+                    pendingServerUninstall.name,
+                    pendingServerUninstall.machineId,
+                  )
+                }
+              />
+            </ConfirmDialog>
+          )}
+        </DialogPresence>
         {repairModal}
         {batchModal !== null && (
           <PluginBatchInstallModal
@@ -2028,64 +2074,76 @@ export function PluginsPage() {
           />
         )}
         {/* A library plugin's quick start on an Agent that lacks it: installing comes first, and is asked. */}
-        {pendingQuickStart !== null && quickTarget && quickTarget.machine?.live !== false && (
-          <ConfirmDialog
-            title={S.plugins.quickStartInstallTitle(
-              pendingQuickStart.plugin.name,
-              [agentDisplayName(quickTarget.agent), quickTarget.machine?.label]
-                .filter(Boolean)
-                .join(" · "),
-            )}
-            tone="primary"
-            confirmLabel={S.plugins.install}
-            busy={quickStartInstalling}
-            onClose={() => setPendingQuickStart(null)}
-            onConfirm={() => void confirmQuickStartInstall()}
-          >
-            <p className="text-sm">{S.plugins.quickStartAfterInstall}</p>
-            {/* The install brings a stdio server: the command it runs here is said before it does. */}
-            {installNeedsConfirm(pendingQuickStart.plugin, installed.get(quickTarget.key)) && (
-              <div className="mt-3">
-                <StdioInstallBody plugin={pendingQuickStart.plugin} />
-              </div>
-            )}
-          </ConfirmDialog>
-        )}
+        <DialogPresence
+          when={
+            pendingQuickStart !== null && quickTarget && quickTarget.machine?.live !== false
+              ? { pendingQuickStart, quickTarget }
+              : null
+          }
+        >
+          {({ pendingQuickStart, quickTarget }, presence) => (
+            <ConfirmDialog
+              {...presence}
+              title={S.plugins.quickStartInstallTitle(
+                pendingQuickStart.plugin.name,
+                [agentDisplayName(quickTarget.agent), quickTarget.machine?.label]
+                  .filter(Boolean)
+                  .join(" · "),
+              )}
+              tone="primary"
+              confirmLabel={S.plugins.install}
+              busy={quickStartInstalling}
+              onClose={() => setPendingQuickStart(null)}
+              onConfirm={() => void confirmQuickStartInstall()}
+            >
+              <p className="text-sm">{S.plugins.quickStartAfterInstall}</p>
+              {/* The install brings a stdio server: the command it runs here is said before it does. */}
+              {installNeedsConfirm(pendingQuickStart.plugin, installed.get(quickTarget.key)) && (
+                <div className="mt-3">
+                  <StdioInstallBody plugin={pendingQuickStart.plugin} />
+                </div>
+              )}
+            </ConfirmDialog>
+          )}
+        </DialogPresence>
         {/* Bulk update confirmation. Same warning as the per-plugin confirm — an update is an
           overwriting reinstall — and the same primary (overwrite) tone, with the list naming
           every plugin the batch would rewrite. Confirm-first is the point of the button: it
           overwrites many installs in one press, and a single one already asks. */}
-        {pendingBulk !== null && (
-          <ConfirmDialog
-            title={S.todo.pluginsConfirmTitle(pendingBulk.plugins.length)}
-            tone="primary"
-            // As wide as a single plugin's update confirmation, which lists versions.
-            wide
-            confirmLabel={S.skills.updateAction}
-            busy={bulkRunning}
-            onClose={() => setPendingBulk(null)}
-            onConfirm={() => void runBulkUpdate(pendingBulk)}
-          >
-            <div className="space-y-3">
-              <p className="text-sm">{S.todo.pluginsConfirmBody}</p>
-              <p className="text-xs text-muted-foreground">{S.todo.willTouch}</p>
-              <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
-                {pendingBulk.plugins.map((name) => (
-                  <li key={name} className="px-3 py-1.5 font-mono text-xs">
-                    {name}
-                  </li>
-                ))}
-              </ul>
-              {/* The reinstalls write each plugin's stdio servers again: what they run here is
-                said before they do, as a single install says it. */}
-              <StdioDisclosure
-                plugins={(groups ?? [])
-                  .flatMap((group) => group.plugins)
-                  .filter((plugin) => pendingBulk.plugins.includes(plugin.name))}
-              />
-            </div>
-          </ConfirmDialog>
-        )}
+        <DialogPresence when={pendingBulk}>
+          {(pendingBulk, presence) => (
+            <ConfirmDialog
+              {...presence}
+              title={S.todo.pluginsConfirmTitle(pendingBulk.plugins.length)}
+              tone="primary"
+              // As wide as a single plugin's update confirmation, which lists versions.
+              wide
+              confirmLabel={S.skills.updateAction}
+              busy={bulkRunning}
+              onClose={() => setPendingBulk(null)}
+              onConfirm={() => void runBulkUpdate(pendingBulk)}
+            >
+              <div className="space-y-3">
+                <p className="text-sm">{S.todo.pluginsConfirmBody}</p>
+                <p className="text-xs text-muted-foreground">{S.todo.willTouch}</p>
+                <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
+                  {pendingBulk.plugins.map((name) => (
+                    <li key={name} className="px-3 py-1.5 font-mono text-xs">
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+                {/* The reinstalls write each plugin's stdio servers again: what they run here is
+                  said before they do, as a single install says it. */}
+                <StdioDisclosure
+                  plugins={(groups ?? [])
+                    .flatMap((group) => group.plugins)
+                    .filter((plugin) => pendingBulk.plugins.includes(plugin.name))}
+                />
+              </div>
+            </ConfirmDialog>
+          )}
+        </DialogPresence>
       </>
     </PageFrame>
   );
@@ -2435,6 +2493,8 @@ function TodoNotice({
  * destructive for a removal. While `busy` both buttons hold and the dialog stays.
  */
 function ConfirmDialog({
+  open = true,
+  onOpenChangeComplete,
   title,
   tone,
   confirmLabel,
@@ -2454,10 +2514,11 @@ function ConfirmDialog({
   onClose: () => void;
   onConfirm: () => void;
   children: ReactNode;
-}) {
+} & DialogPresenceProps) {
   return (
     <AlertDialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open && !busy) onClose();
       }}
@@ -2595,7 +2656,9 @@ function useMarketLayout(storageKey: string) {
 function MarketGrid({ layout, children }: { layout: MarketLayout; children: ReactNode }) {
   if (layout === "list") {
     return (
-      <ItemGroup className="gap-0 overflow-hidden rounded-xl border *:not-first:border-t-border">{children}</ItemGroup>
+      <ItemGroup className="gap-0 overflow-hidden rounded-xl border *:not-first:border-t-border">
+        {children}
+      </ItemGroup>
     );
   }
   return (

@@ -27,6 +27,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError, downloadArchive } from "@prismshadow/penguin-web/internal";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 /** The most Sessions "Latest N" may ask for, as the server caps it. */
 const MAX_SESSIONS = 500;
 
@@ -44,7 +45,7 @@ function tracesQuery(mode: TraceMode, count: string, from: string, to: string): 
   return from !== "" && to !== "" && from <= to ? `${from}..${to}` : null;
 }
 
-export interface AgentExportDialogProps {
+export interface AgentExportDialogProps extends DialogPresenceProps {
   projectId: string;
   agentId: string;
   /** The Agent's display name, for the title. */
@@ -97,7 +98,8 @@ export function AgentExportDialog(props: AgentExportDialogProps) {
 
   return (
     <Dialog
-      open
+      open={props.open ?? true}
+      onOpenChangeComplete={props.onOpenChangeComplete}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

@@ -58,6 +58,7 @@ import {
   isNarrowLayout,
   maxTreeWidth,
 } from "@prismshadow/penguin-web/internal";
+import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion";
 
 /**
  * The panel's inset at both ends of every row (bars, the tree's search row, captions): the dock's
@@ -241,8 +242,12 @@ export function FilesPath({
   title?: string;
   className?: string;
 }) {
+  // Opening another file fades the new path in where the old one stood.
+  const trail = useRef<HTMLElement>(null);
+  useSwapFade(trail, crumbs.join("/"));
   return (
     <BreadcrumbTrail
+      ref={trail}
       aria-label={title}
       className={cn("min-w-0 flex-1", className)}
       items={crumbs.map((label, index) => ({
@@ -301,6 +306,12 @@ export function FilesToolbar({
   const findOpen = find !== undefined && find !== null && find !== false;
   const narrowPreview = layout.narrow && previewShown;
   const hasActions = children !== undefined && children !== null && children !== false;
+  // The find bar and the path share one cell: the one that takes it fades in over the other.
+  const pathCell = useRef<HTMLDivElement>(null);
+  useSwapFade(pathCell, findOpen && !layout.narrow);
+  // The file's actions come and go with its mode (Source, Edit): each fades in and out in place.
+  const actions = useRef<HTMLDivElement>(null);
+  useChildPresence(actions, hasActions);
   return (
     <div className="@container/files-bar shrink-0 border-b">
       {/* The kit's sub-bar: the pane-header height under the dock's own header. In one column
@@ -341,14 +352,17 @@ export function FilesToolbar({
               <FolderTreeIcon />
             </FilesToggle>
           )}
-          {findOpen && !layout.narrow ? (
-            <div className="flex min-w-0 flex-1">{find}</div>
-          ) : (
-            <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
-          )}
+          <div ref={pathCell} className="flex min-w-0 flex-1 items-center">
+            {findOpen && !layout.narrow ? (
+              find
+            ) : (
+              <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
+            )}
+          </div>
         </div>
         {hasActions && (
           <div
+            ref={actions}
             className={cn(
               "flex items-center gap-1 empty:hidden",
               // On its own line in one column, still end-aligned: the shared actions keep their
@@ -434,14 +448,119 @@ function TreeSplit({
   onTreeCollapsed,
 }: Omit<FilesPanesProps, "treeAlone" | "children">): ReactElement {
   const panel = useRef<PanelHandle | null>(null);
+  const treeEl = useRef<HTMLDivElement | null>(null);
+  const previewEl = useRef<HTMLDivElement | null>(null);
+  const handleEl = useRef<HTMLDivElement | null>(null);
+  /** The tree's content: held at the open width while the pane folds, so nothing in it reflows. */
+  const treeBody = useRef<HTMLDivElement | null>(null);
   /** The width last reported while the tree was open: what a release keeps. */
   const lastWidth = useRef(layout.treeWidth);
-  // The toggle drives the panel: hidden collapses it to nothing (the tree stays mounted).
-  useEffect(() => {
+  // The divider leaves the row once the tree has folded away, not before.
+  const [dividerShown, setDividerShown] = useState(treeVisible);
+  const folding = useRef<Animation[]>([]);
+  /** While the panes spring, the sizes the panel reports are frames of the motion, not widths. */
+  const springing = useRef(false);
+  // The toggle drives the panel: hidden collapses it to nothing (the tree stays mounted). The two
+  // panes' shares spring from where they stand to where the panel put them, the tree fading as
+  // it folds and unfolds; under reduced motion nothing travels, the tree only fades.
+  useLayoutEffect(() => {
     const handle = panel.current;
     if (handle === null) return;
-    if (!treeVisible && !handle.isCollapsed()) handle.collapse();
-    else if (treeVisible && handle.isCollapsed()) handle.expand();
+    const collapse = !treeVisible && !handle.isCollapsed();
+    const expand = treeVisible && handle.isCollapsed();
+    if (!collapse && !expand) {
+      setDividerShown(treeVisible);
+      return;
+    }
+    if (treeVisible) setDividerShown(true);
+    const tree = treeEl.current;
+    const pane = previewEl.current;
+    const grow = (el: HTMLElement) => parseFloat(getComputedStyle(el).flexGrow) || 0;
+    const from = tree !== null && pane !== null ? { tree: grow(tree), pane: grow(pane) } : null;
+    for (const running of folding.current) running.cancel();
+    folding.current = [];
+    // The tree keeps the layout of its open width through the fold (as the dock lays a closing
+    // pane out at full size): the pane clips it, its header never swaps to the narrow one.
+    const body = treeBody.current;
+    const hold = (px: number) => {
+      if (body !== null && px > 0) body.style.minWidth = `${px}px`;
+    };
+    if (collapse && tree !== null) hold(tree.getBoundingClientRect().width);
+    if (collapse) handle.collapse();
+    else handle.expand();
+    const done = () => {
+      springing.current = false;
+      if (body !== null) body.style.minWidth = "";
+      if (!treeVisible) setDividerShown(false);
+    };
+    if (tree === null || pane === null || from === null || typeof tree.animate !== "function") {
+      done();
+      return;
+    }
+    const fadeTiming = timing("effects-fast");
+    const reduced = reducedMotion();
+    const moveTiming = reduced ? fadeTiming : timing("spatial-default");
+    if (!moveTiming.duration) {
+      done();
+      return;
+    }
+    springing.current = true;
+    const run = () => {
+      // The hold first: what the panel wrote shows only once it is gone.
+      for (const running of folding.current) running.cancel();
+      const to = { tree: grow(tree), pane: grow(pane) };
+      // Unfolding, the width it opens to is the one the panel just laid out.
+      if (expand) hold(tree.getBoundingClientRect().width);
+      const motions: Animation[] = [];
+      if (!reduced) {
+        // Both shares move together, so the group's sum (what the panels measure by) holds.
+        motions.push(
+          tree.animate({ flexGrow: [from.tree, to.tree], overflow: ["hidden", "hidden"] }, moveTiming),
+          pane.animate({ flexGrow: [from.pane, to.pane] }, moveTiming),
+        );
+      } else if (collapse) {
+        // Reduced: the tree fades where it stands, then the preview takes its place.
+        motions.push(
+          tree.animate({ flexGrow: [from.tree, from.tree] }, fadeTiming),
+          pane.animate({ flexGrow: [from.pane, from.pane] }, fadeTiming),
+        );
+      }
+      motions.push(
+        tree.animate(
+          { opacity: collapse ? [1, 0] : [0, 1] },
+          collapse ? { ...fadeTiming, fill: "forwards" } : moveTiming,
+        ),
+      );
+      const divider = handleEl.current;
+      if (divider !== null) {
+        motions.push(divider.animate({ opacity: collapse ? [1, 0] : [0, 1] }, { ...fadeTiming, fill: collapse ? "forwards" : "none" }));
+      }
+      folding.current = motions;
+      void Promise.all(motions.map((m) => m.finished)).then(
+        () => {
+          // The tree's fade held it at 0 until it folded away: it rests visible (and collapsed).
+          for (const m of motions) m.cancel();
+          folding.current = [];
+          done();
+        },
+        () => {},
+      );
+    };
+    // The panel writes its new shares in a render of its own: start once they land.
+    if (grow(tree) !== from.tree) {
+      run();
+      return;
+    }
+    folding.current = [
+      tree.animate({ flexGrow: [from.tree, from.tree] }, { duration: moveTiming.duration }),
+      pane.animate({ flexGrow: [from.pane, from.pane] }, { duration: moveTiming.duration }),
+    ];
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      run();
+    });
+    observer.observe(tree, { attributes: true, attributeFilter: ["style"] });
+    return () => observer.disconnect();
   }, [treeVisible]);
   // A width the caller clamps afresh (the panel grew narrower) is put back on the panel.
   useEffect(() => {
@@ -460,12 +579,14 @@ function TreeSplit({
       <ResizablePanel
         id="files-tree"
         panelRef={panel}
+        elementRef={treeEl}
         defaultSize={treeVisible ? layout.treeWidth : 0}
         minSize={TREE_MIN_WIDTH}
         maxSize={layout.maxTreeWidth}
         collapsible
         collapsedSize={0}
         onResize={(size) => {
+          if (springing.current) return;
           const px = Math.round(size.inPixels);
           if (px <= 0) {
             if (treeVisible) onTreeCollapsed?.();
@@ -479,14 +600,22 @@ function TreeSplit({
         aria-hidden={!treeVisible || undefined}
         className="flex min-h-0 flex-col"
       >
-        {tree}
+        <div ref={treeBody} className="flex min-h-0 flex-1 flex-col">
+          {tree}
+        </div>
       </ResizablePanel>
       <ResizableHandle
         withHandle
+        elementRef={handleEl}
         aria-label={dividerLabel}
-        className={treeVisible ? "" : "hidden"}
+        className={dividerShown ? "" : "hidden"}
       />
-      <ResizablePanel id="files-preview" minSize={0} className="flex min-h-0 min-w-0 flex-col">
+      <ResizablePanel
+        id="files-preview"
+        elementRef={previewEl}
+        minSize={0}
+        className="flex min-h-0 min-w-0 flex-col"
+      >
         {preview}
       </ResizablePanel>
     </ResizablePanelGroup>

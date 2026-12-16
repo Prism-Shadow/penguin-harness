@@ -5,10 +5,11 @@
  * each icon over its name and the bottom band setting them side by side in rows. Each tile is the
  * kit's ghost `Button`, its icon on a card-coloured square.
  *
- * The arrow keys, Home and End walk the tiles as they are laid out. `reveal` fades the page in
- * when it is swapped into a dock already on screen (its last tab just closed).
+ * The arrow keys, Home and End walk the tiles as they are laid out. Swapped into a dock already on
+ * screen (its last tab just closed), the page fades in with the rest of the surface (dock-frame's
+ * `swapKey`).
  */
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from "react";
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 
 export interface DockStartChoice {
@@ -49,7 +50,8 @@ export function DockStartPage({
   choices,
   horizontal,
   label,
-  reveal = false,
+  leaving = false,
+  style,
   ref,
 }: {
   choices: readonly DockStartChoice[];
@@ -57,7 +59,12 @@ export function DockStartPage({
   horizontal: boolean;
   /** The list's accessible name. */
   label: string;
-  reveal?: boolean;
+  /**
+   * On its way out (a tile was picked and the tabs are coming in): lifted out of the flow at the
+   * place `style` gives, out of reach and out of the accessibility tree while it fades.
+   */
+  leaving?: boolean;
+  style?: CSSProperties;
   ref?: Ref<HTMLDivElement>;
 }) {
   const onKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
@@ -70,7 +77,17 @@ export function DockStartPage({
     tiles[to]?.focus();
   };
   return (
-    <div ref={ref} data-testid="dock-picker" className="flex min-h-0 flex-1 overflow-y-auto">
+    <div
+      ref={ref}
+      data-testid="dock-picker"
+      inert={leaving || undefined}
+      aria-hidden={leaving || undefined}
+      style={style}
+      className={cn(
+        "flex min-h-0 flex-1 overflow-y-auto",
+        leaving && "pointer-events-none absolute inset-x-0",
+      )}
+    >
       <ul
         aria-label={label}
         onKeyDown={onKeyDown}
@@ -79,7 +96,6 @@ export function DockStartPage({
           horizontal
             ? "grid-cols-2 px-(--dock-gutter) py-3 sm:grid-cols-3"
             : "max-w-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] px-(--dock-gutter) py-6",
-          reveal && "motion-safe:animate-in motion-safe:fade-in-0",
         )}
       >
         {choices.map((choice) => {

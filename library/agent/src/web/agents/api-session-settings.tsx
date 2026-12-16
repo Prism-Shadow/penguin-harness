@@ -142,7 +142,7 @@ export function ApiConcurrencySettings({
             </>
           )}
         </div>
-        {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+        <FieldError id={`${id}-error`}>{error}</FieldError>
       </Field>
     </form>
   );
@@ -233,7 +233,7 @@ export function ApiSessionSettings({
               </Button>
             )}
           </div>
-          {loadError !== null && <FieldError>{loadError}</FieldError>}
+          <FieldError>{loadError}</FieldError>
         </Field>
         <Field>
           <FieldTitle>{S.chat.thinkingLevel}</FieldTitle>

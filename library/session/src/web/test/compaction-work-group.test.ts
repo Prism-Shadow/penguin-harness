@@ -50,7 +50,7 @@ import {
   type ChatItem,
 } from "@prismshadow/penguin-web/internal";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
-import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, unmountAll, waitForMotion } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const HANDOFF = "/data/agents/a1/scratchpad/s1/handoff/s1-record.md";
 
@@ -224,6 +224,8 @@ describe.each([
 
     pushMessages(model, [...summarize(), end("completed")]);
     await view.rerender(transcript([...model.items]));
+    // The line settles and the body folds together once the page is idle again (activity-card.tsx).
+    await waitForMotion(() => groups().at(-1)!.open === "false");
     compaction = groups().at(-1)!;
     expect(compaction.title).toBe(dict.chat.compactionDone("summarize"));
     expect(compaction.open).toBe("false");

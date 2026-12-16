@@ -12,7 +12,17 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
-import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
+import {
+  button,
+  click,
+  field,
+  mount,
+  run,
+  type,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "./helpers/dom";
 
 const fixture = vi.hoisted(() => {
   const agent = { agentId: "author" };
@@ -137,12 +147,13 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
   await waitFor(
     () => document.body.textContent?.includes("Studio (shared): close_failed") === true,
   );
-  await waitFor(() => checkbox("This machine") === null);
+  // A closed row fades out (the list's presence) before it leaves.
+  await waitForMotion(() => checkbox("This machine") === null);
   expect(checkbox("Studio").getAttribute("aria-checked")).toBe("true");
   retry = true;
   await click(button("Close selected resources (1)"));
   await click(button("Close"));
-  await waitFor(() => checkbox("Studio") === null);
+  await waitForMotion(() => checkbox("Studio") === null);
   const targets = fixture.close.mock.calls.map((call) => call[2]);
   expect(targets.slice(0, 2)).toEqual(expect.arrayContaining([null, "remote-a"]));
   expect(targets.slice(2)).toEqual(["remote-a"]);
@@ -173,6 +184,8 @@ it("removes the Session when its last page closes and can open that empty Sessio
   pages = 0;
   await run(() => window.dispatchEvent(new Event("focus")));
   await waitFor(() => document.body.textContent?.includes("No open browser pages") === true);
+  // The Session's row fades out (the list's presence) before it leaves.
+  await waitForMotion(() => document.querySelector("li") === null);
   expect(document.querySelector("li")).toBeNull();
   expect(fixture.open).not.toHaveBeenCalled();
   await unmountAll();

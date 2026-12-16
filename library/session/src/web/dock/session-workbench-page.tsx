@@ -29,12 +29,15 @@ import {
   ItemContent,
   ItemDescription,
   ItemTitle,
+  MotionItem,
+  MotionList,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderTitle,
   SearchInput,
   Spinner,
+  cn,
 } from "@prismshadow/penguin-kit";
 import {
   S,
@@ -55,8 +58,12 @@ import {
 import type { SessionWorkbenchKind } from "@prismshadow/penguin-web/internal";
 
 import { useSessionWorkbenchPanels } from "./panel-registry";
+import { useFadePresence } from "./dock-motion";
 
 const PAGE_SIZE = 32;
+/** A part that comes into the page fades in on the kit's effects.default spring. */
+const ENTER =
+  "animate-in fade-in-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default)";
 const RESOURCE_REFRESH_MS = 5_000;
 type Row = { session: SessionInfo; machineId: string | null; host: string; count: number | null };
 const idOf = (row: Row) => JSON.stringify([row.machineId, row.session.sessionId]);
@@ -434,6 +441,11 @@ function SessionPicker({
   const labels = resource ? resourceLabels[resource] : undefined;
   const searchLabel = labels?.search ?? S.dock.searchSessions;
   const chosen = rows.filter((row) => selected.includes(idOf(row)) && (row.count ?? 0) > 0);
+  const closeWanted = resource !== null && chosen.length > 0;
+  const closeRef = useRef<HTMLDivElement>(null);
+  const closeShown = useFadePresence(closeRef, closeWanted);
+  const [shownCount, setShownCount] = useState(chosen.length);
+  if (closeWanted && shownCount !== chosen.length) setShownCount(chosen.length);
   function open(row: Row) {
     workspace?.openBesideSession(
       row.session.sessionId,
@@ -498,10 +510,12 @@ function SessionPicker({
         <PageHeaderContent>
           <PageHeaderTitle>{title}</PageHeaderTitle>
         </PageHeaderContent>
-        {resource && chosen.length > 0 && (
-          <PageHeaderActions>
+        {/* Comes with the first row picked and fades out after the last, still naming the
+            count it had. */}
+        {closeShown && (
+          <PageHeaderActions ref={closeRef} inert={!closeWanted || undefined}>
             <Button variant="destructive" onClick={() => setConfirm(chosen)}>
-              {S.dock.closeSelected} ({chosen.length})
+              {S.dock.closeSelected} ({shownCount})
             </Button>
           </PageHeaderActions>
         )}
@@ -524,19 +538,24 @@ function SessionPicker({
       {lists
         .filter((l) => !l.live)
         .map((l) => (
-          <Alert key={l.machine.machineId} variant="warning" role="status">
+          <Alert
+            key={l.machine.machineId}
+            variant="warning"
+            role="status"
+            className={ENTER}
+          >
             <AlertTitle>
               {l.machine.label} ({S.dock.unavailableMachine})
             </AlertTitle>
           </Alert>
         ))}
       {closed !== null && (
-        <Alert variant="success" role="status">
+        <Alert variant="success" role="status" className={ENTER}>
           <AlertTitle>{S.dock.closedResources(closed)}</AlertTitle>
         </Alert>
       )}
       {[...errors, ...result].map((msg, index) => (
-        <Alert variant="destructive" key={index}>
+        <Alert variant="destructive" key={index} className={ENTER}>
           <AlertDescription>{msg}</AlertDescription>
           {index === 0 && errors.length > 0 && (
             <AlertAction>
@@ -547,73 +566,82 @@ function SessionPicker({
           )}
         </Alert>
       ))}
-      <ul className="flex flex-col gap-1">
-        {rows.map((row) => {
-          const { session, count } = row;
-          const name = session.title || session.sessionId;
-          return (
-            <li key={idOf(row)} className="flex min-w-0 items-center gap-2 ps-2">
-              {resource && (
-                <Checkbox
-                  aria-label={S.dock.selectSession(name, row.host)}
-                  disabled={!count || busy}
-                  checked={selected.includes(idOf(row))}
-                  onCheckedChange={(checked) =>
-                    setSelected((previous) =>
-                      checked
-                        ? [...previous, idOf(row)]
-                        : previous.filter((id) => id !== idOf(row)),
-                    )
-                  }
-                />
-              )}
-              <Item
-                size="sm"
-                className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
-                // kit-native: the kit's Item as a button, the way the kit's own examples render one
-                render={<button type="button" onClick={() => open(row)} />}
+      {/* Rows fade in as a page of them arrives and out as they go (a search, a close). */}
+      <ul className="relative flex flex-col gap-1">
+        <MotionList>
+          {rows.map((row) => {
+            const { session, count } = row;
+            const name = session.title || session.sessionId;
+            return (
+              <MotionItem
+                key={idOf(row)}
+                render={<li className="flex min-w-0 items-center gap-2 ps-2" />}
               >
-                <ItemContent className="min-w-0">
-                  <ItemTitle className="wrap-anywhere">{name}</ItemTitle>
-                  <ItemDescription className="flex flex-wrap gap-x-2 wrap-anywhere">
-                    {[
-                      row.host,
-                      session.agentId,
-                      session.archived ? S.dock.archivedSession : null,
-                      session.source === "subagent" ? S.dock.childSession : null,
-                      session.source === "subagent" && session.title ? session.sessionId : null,
-                    ]
-                      .filter((label): label is string => Boolean(label))
-                      .map((label, index) => (
-                        <span key={index}>{label}</span>
-                      ))}
-                  </ItemDescription>
-                  {kind === "workspace" && session.workspace && (
-                    <ItemDescription dir="auto" className="font-mono wrap-anywhere">
-                      {session.workspace}
-                    </ItemDescription>
-                  )}
-                </ItemContent>
                 {resource && (
-                  <ItemActions>
-                    <Badge variant={count ? "info" : "secondary"}>
-                      {count === null ? S.dock.unavailableMachine : countLabel(count)}
-                    </Badge>
-                  </ItemActions>
+                  <Checkbox
+                    aria-label={S.dock.selectSession(name, row.host)}
+                    disabled={!count || busy}
+                    checked={selected.includes(idOf(row))}
+                    onCheckedChange={(checked) =>
+                      setSelected((previous) =>
+                        checked
+                          ? [...previous, idOf(row)]
+                          : previous.filter((id) => id !== idOf(row)),
+                      )
+                    }
+                  />
                 )}
-              </Item>
-            </li>
-          );
-        })}
+                <Item
+                  size="sm"
+                  className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
+                  // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                  render={<button type="button" onClick={() => open(row)} />}
+                >
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="wrap-anywhere">{name}</ItemTitle>
+                    <ItemDescription className="flex flex-wrap gap-x-2 wrap-anywhere">
+                      {[
+                        row.host,
+                        session.agentId,
+                        session.archived ? S.dock.archivedSession : null,
+                        session.source === "subagent" ? S.dock.childSession : null,
+                        session.source === "subagent" && session.title ? session.sessionId : null,
+                      ]
+                        .filter((label): label is string => Boolean(label))
+                        .map((label, index) => (
+                          <span key={index}>{label}</span>
+                        ))}
+                    </ItemDescription>
+                    {kind === "workspace" && session.workspace && (
+                      <ItemDescription dir="auto" className="font-mono wrap-anywhere">
+                        {session.workspace}
+                      </ItemDescription>
+                    )}
+                  </ItemContent>
+                  {resource && (
+                    <ItemActions>
+                      <Badge variant={count ? "info" : "secondary"}>
+                        {count === null ? S.dock.unavailableMachine : countLabel(count)}
+                      </Badge>
+                    </ItemActions>
+                  )}
+                </Item>
+              </MotionItem>
+            );
+          })}
+        </MotionList>
       </ul>
       {loading && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <p
+          role="status"
+          className={cn("flex items-center gap-2 text-sm text-muted-foreground", ENTER)}
+        >
           <Spinner aria-hidden />
           {S.common.loading}
         </p>
       )}
       {!loading && !rows.length && !errors.length && (
-        <Empty className="border border-dashed">
+        <Empty className={cn("border border-dashed", ENTER)}>
           <EmptyHeader>
             <EmptyTitle>{!needle && labels ? labels.empty : S.dock.emptySessions}</EmptyTitle>
             {!needle && labels?.start !== undefined && (

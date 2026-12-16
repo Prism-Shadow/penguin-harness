@@ -4,7 +4,7 @@
  * guard); deleting a conversation, a Workspace or a parked draft is an `AlertDialog` that names
  * what goes and stays open, locked, while the request is out.
  */
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -34,9 +34,33 @@ import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 import { draftSessionTitle } from "../chat";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
+/**
+ * Keeps a dialog mounted through its closing motion: `children` gets the last value it was
+ * opened with, whether it is open, and `closed` for the dialog's `onOpenChangeComplete`, which
+ * unmounts it once the exit has played (DESIGN.md §Motion, presence).
+ */
+function Linger<T>({
+  value,
+  children,
+}: {
+  value: T | null;
+  children: (value: T, open: boolean, closed: () => void) => ReactNode;
+}) {
+  const [kept, setKept] = useState<T | null>(value);
+  if (value !== null && value !== kept) setKept(value);
+  const shown = value ?? kept;
+  if (shown === null) return null;
+  return children(shown, value !== null, () => {
+    if (value === null) setKept(null);
+  });
+}
+
 /** The rename chat dialog: its draft is the dialog's own, so closing with typed
     text runs the unsaved-changes guard instead of dropping it silently. */
 function RenameSessionDialog(props: {
+  open: boolean;
+  /** The closing motion ended: the host unmounts the dialog. */
+  onClosed: () => void;
   session: SessionInfo;
   busy: boolean;
   /** Why the last rename did not land, with 「[报告问题]」 for a failure. */
@@ -46,15 +70,18 @@ function RenameSessionDialog(props: {
   onEdit: () => void;
   onClose: () => void;
 }) {
-  const { session, busy, error, onRename, onEdit, onClose } = props;
+  const { open, onClosed, session, busy, error, onRename, onEdit, onClose } = props;
   const form = useFormDraft(session.title ?? "");
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const blank = !form.draft.trim();
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) requestClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) onClosed();
       }}
     >
       <DialogContent className="sm:max-w-md">
@@ -102,19 +129,25 @@ function RenameSessionDialog(props: {
 /** The workspace alias editor: same dialog-owned draft; a blank save is valid
     (the alias reverts to the directory basename). */
 function RenameWorkspaceDialog(props: {
+  open: boolean;
+  /** The closing motion ended: the host unmounts the dialog. */
+  onClosed: () => void;
   path: string;
   initialAlias: string;
   onRename: (alias: string) => void;
   onClose: () => void;
 }) {
-  const { path, initialAlias, onRename, onClose } = props;
+  const { open, onClosed, path, initialAlias, onRename, onClose } = props;
   const form = useFormDraft(initialAlias);
   const requestClose = useGuardedClose(onClose, form.scope);
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) requestClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) onClosed();
       }}
     >
       <DialogContent className="sm:max-w-md">
@@ -230,16 +263,21 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
   return (
     <>
       {/* Rename chat */}
-      {renamingSession !== null && (
-        <RenameSessionDialog
-          session={renamingSession}
-          busy={renameBusy}
-          error={renameError}
-          onRename={(title) => void confirmRename(title)}
-          onEdit={() => setRenameError(null)}
-          onClose={() => setRenamingSession(null)}
-        />
-      )}
+      <Linger value={renamingSession}>
+        {(session, open, closed) => (
+          <RenameSessionDialog
+            key={session.sessionId}
+            open={open}
+            onClosed={closed}
+            session={session}
+            busy={renameBusy}
+            error={renameError}
+            onRename={(title) => void confirmRename(title)}
+            onEdit={() => setRenameError(null)}
+            onClose={() => setRenamingSession(null)}
+          />
+        )}
+      </Linger>
 
       {/* Messaging binding dialog (row menu "Messaging binding…"): the row indicator
           updates in place from the dialog's own save/unbind outcome. */}
@@ -261,14 +299,19 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
       {/* Rename workspace (alias edit, the same dialog as rename chat): the alias
           replaces the directory basename as the group label; leaving it blank reverts to
           the basename — so an empty save is valid here, unlike the chat rename. */}
-      {renamingWorkspace !== null && (
-        <RenameWorkspaceDialog
-          path={renamingWorkspace.path}
-          initialAlias={workspaceAliasText}
-          onRename={(alias) => confirmRenameWorkspace(alias)}
-          onClose={() => setRenamingWorkspace(null)}
-        />
-      )}
+      <Linger value={renamingWorkspace}>
+        {(workspace, open, closed) => (
+          <RenameWorkspaceDialog
+            key={workspace.path}
+            open={open}
+            onClosed={closed}
+            path={workspace.path}
+            initialAlias={workspaceAliasText}
+            onRename={(alias) => confirmRenameWorkspace(alias)}
+            onClose={() => setRenamingWorkspace(null)}
+          />
+        )}
+      </Linger>
 
       {/* Delete chat */}
       <ConfirmDelete

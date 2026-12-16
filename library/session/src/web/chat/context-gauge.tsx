@@ -496,12 +496,12 @@ function ContextPanel({
           </div>
           {/* The bar's scale, spelled out: the header's ratio is measured against the compaction
               threshold, so without this the number the bar actually runs to appears nowhere. It
-              goes invisible — not away, so nothing shifts — while a threshold gesture is running,
+              fades out — not away, so nothing shifts — while a threshold gesture is running,
               because the cutter's pending value hangs into exactly this row. */}
           <p
             className={cn(
-              "mt-1 text-right text-muted-foreground tabular-nums",
-              pendingThreshold !== null && "invisible",
+              "mt-1 text-right text-muted-foreground tabular-nums transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+              pendingThreshold !== null && "opacity-0",
             )}
           >
             {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
@@ -760,7 +760,7 @@ function ThresholdCutter({
     <span
       aria-hidden
       className={cn(
-        "h-full border-l border-dashed",
+        "h-full border-l border-dashed transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
         active || focused ? "border-foreground" : "border-muted-foreground",
       )}
     />

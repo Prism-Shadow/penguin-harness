@@ -30,6 +30,7 @@ import {
 import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 /** What a catalog action needs from the page. */
 export interface PresetSyncHost {
   projectId: string;
@@ -98,6 +99,8 @@ export function AddNewModelsButton({
  * out) until the request settles and then closes it.
  */
 function PresetSyncConfirm({
+  open = true,
+  onOpenChangeComplete,
   title,
   description,
   confirmLabel,
@@ -115,10 +118,11 @@ function PresetSyncConfirm({
   onClose: () => void;
   onConfirm: () => void;
   children?: React.ReactNode;
-}) {
+} & DialogPresenceProps) {
   return (
     <AlertDialog
-      open
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
       onOpenChange={(next) => {
         if (!next && !busy) onClose();
       }}
@@ -157,6 +161,7 @@ export function AddNewModelsConfirm({
   busy,
   setSyncing,
   onClose,
+  ...presence
 }: {
   host: PresetSyncHost;
   title: string;
@@ -165,9 +170,10 @@ export function AddNewModelsConfirm({
   busy: boolean;
   setSyncing: (syncing: boolean) => void;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   return (
     <PresetSyncConfirm
+      {...presence}
       title={title}
       description={S.models.syncNewPresetsHint}
       confirmLabel={S.models.syncNewPresets}
@@ -206,15 +212,17 @@ export function RestoreDefaultsConfirm({
   busy,
   setSyncing,
   onClose,
+  ...presence
 }: {
   host: PresetSyncHost;
   /** A catalog action is in flight: the confirm button spins and the dialog stays. */
   busy: boolean;
   setSyncing: (syncing: boolean) => void;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   return (
     <PresetSyncConfirm
+      {...presence}
       title={S.models.restoreDefaultsTitle}
       description={S.models.restoreDefaultsBody}
       confirmLabel={S.models.restoreDefaults}

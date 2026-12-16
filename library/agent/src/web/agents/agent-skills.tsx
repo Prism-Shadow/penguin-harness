@@ -43,6 +43,10 @@ import { ConfirmDialog, Tip } from "./kit-parts";
 import { PartRow, RowMenu, SourceMark } from "./part-row";
 import { buildImportPrompt } from "./skill-import-source";
 import type { PartRef, PartSource } from "./plugins-subpages";
+import {
+  type DialogPresenceProps,
+  DialogPresence,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /**
  * The rows of an Agent's Skills and the one uninstall confirmation they share. `agentName` names
@@ -121,7 +125,11 @@ export function useSkillRows({
         }
         description={
           // The full description on hover, when the short line is not all of it.
-          <Tip label={skill.description !== localizedShortText(locale, skill) ? skill.description : null}>
+          <Tip
+            label={
+              skill.description !== localizedShortText(locale, skill) ? skill.description : null
+            }
+          >
             <span>{localizedShortText(locale, skill)}</span>
           </Tip>
         }
@@ -148,26 +156,29 @@ export function useSkillRows({
     );
   };
 
-  /** The plugin the Skill being uninstalled came from: the confirmation says where to get it back. */
-  const removingSource = removing !== null ? sourceOf(removing) : undefined;
   // The uninstall confirmation (the shared confirm dialog, same copy as the skill library page).
   const modals = (
-    <ConfirmDialog
-      open={removing !== null}
-      title={removing !== null ? S.skills.uninstallConfirmTitle(removing) : ""}
-      busy={busy}
-      onClose={() => setRemoving(null)}
-      onConfirm={() => void confirmRemove()}
-      confirmLabel={S.skills.uninstall}
-      cancelLabel={S.common.cancel}
-    >
-      <div className="flex flex-col gap-2">
-        <p>{removing !== null ? S.skills.uninstallConfirmBody(removing, agentName) : ""}</p>
-        {removingSource !== undefined && (
-          <p>{S.agentPlugins.partFromPluginNote(removingSource.title)}</p>
-        )}
-      </div>
-    </ConfirmDialog>
+    <DialogPresence when={removing}>
+      {(name, presence) => {
+        const source = sourceOf(name);
+        return (
+          <ConfirmDialog
+            {...presence}
+            title={S.skills.uninstallConfirmTitle(name)}
+            busy={busy}
+            onClose={() => setRemoving(null)}
+            onConfirm={() => void confirmRemove()}
+            confirmLabel={S.skills.uninstall}
+            cancelLabel={S.common.cancel}
+          >
+            <div className="flex flex-col gap-2">
+              <p>{S.skills.uninstallConfirmBody(name, agentName)}</p>
+              {source !== undefined && <p>{S.agentPlugins.partFromPluginNote(source.title)}</p>}
+            </div>
+          </ConfirmDialog>
+        );
+      }}
+    </DialogPresence>
   );
 
   return { row, modals };
@@ -184,16 +195,18 @@ export function SkillImportDialog({
   agentId,
   onClose,
   onImported,
+  ...presence
 }: {
   projectId: string;
   agentId: string;
   onClose: () => void;
   /** A zip landed: the sub-page closes the dialog and reads the lists again. */
   onImported: () => void;
-}) {
+} & DialogPresenceProps) {
   const machineId = useAgentLocation();
   return (
     <ChatOrZipImportDialog
+      {...presence}
       title={S.skills.importSkill}
       strings={S.skills}
       buildPrompt={buildImportPrompt}
