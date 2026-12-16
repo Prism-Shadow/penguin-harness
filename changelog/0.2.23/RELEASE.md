@@ -98,6 +98,7 @@ The Task Manager collects CPU and memory only when **Collect CPU and memory** is
 
 ### Upgrading
 
+- If an app is missing images or music, reinstall it on the same agent after upgrading PenguinHarness. This restores the bundled files and keeps your saved progress. Back up any edits to the bundled files first, as reinstalling overwrites them.
 - Public npm packages and the plugin catalogue now try mirrors by default. If GitHub is slow or unreachable, the official index tries the project’s GitHub Pages copy before a download proxy. If the npm registry is unreachable, public packages can use npmmirror. Saved lists keep their order. A list cleared in an earlier version follows the new defaults. To use only the original sources, clear the mirrors in **Settings › Plugins › Plugin Sources** and save.
 - **Task Manager**: CPU and memory are no longer collected until an administrator turns them on, so a Linux server whose Task Manager showed them shows none after the update. Press **Turn on** on the Task Manager page, or turn on **Collect CPU and memory** under Settings › Plugins › Task Manager.
 - **API clients of the desktop app**: `GET /api/me` no longer carries `desktopMode`; read `sessionVia === "desktop"` instead. `PENGUIN_DESKTOP_TOKEN` is ignored, and `/api/auth/claim` no longer redeems it: a script that drove the desktop endpoints signs in with a `desktop` session.

@@ -64,6 +64,7 @@ The first launch asks for no administrator password: on a Mac that needs one to 
 
 ## Upgrading
 
+- If an app is missing images or music, reinstall it on the same agent after upgrading PenguinHarness. This restores the bundled files and keeps your saved progress. Back up any edits to the bundled files first, as reinstalling overwrites them.
 - Public npm packages and the plugin catalogue now try mirrors by default. If GitHub is slow or unreachable, the official index tries the project’s GitHub Pages copy before a download proxy. If the npm registry is unreachable, public packages can use npmmirror. Saved lists keep their order. A list cleared in an earlier version follows the new defaults. To use only the original sources, clear the mirrors in **Settings › Plugins › Plugin Sources** and save.
 - **Task Manager.** CPU and memory are collected only when an administrator turns collection on, so a Linux server that showed them shows none after the update. Press **Turn on** on the Task Manager page.
 - **Existing agents.** An agent created earlier keeps its stored output ceiling. **Update kernel** on its Overview tab raises it to 128000 while its runtime settings are still the old defaults.
