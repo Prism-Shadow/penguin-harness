@@ -2822,9 +2822,10 @@ function callArguments(argumentsText: string): Record<string, unknown> | null {
 const IMAGE_IN_KEY = "<image>";
 
 /**
- * An image slot's value as the dedup key sees it: inline bytes (`data:`) and a history page's
- * reference to the same Trace record (`/api/sessions/<id>/trace-image?…`) are one image; any
- * other address (a web URL) is kept, since it is the same string in both copies anyway.
+ * An image slot's value as the dedup key sees it: inline bytes (`data:`), a history page's
+ * reference to the same Trace record (`/api/sessions/<id>/trace-image?…`) and the live stream's
+ * link to it (`/api/sessions/<id>/stream-image/<sha256>`) are one image; any other address (a web
+ * URL) is kept, since it is the same string in both copies anyway.
  */
 function imageInKey(value: unknown): unknown {
   if (typeof value !== "string") return value;
@@ -2832,7 +2833,8 @@ function imageInKey(value: unknown): unknown {
   // carried by reference, so its large image is elided whole): the same picture as its bytes.
   return value === "" ||
     value.startsWith("data:") ||
-    /^\/api\/sessions\/[^/?#]+\/trace-image\?/.test(value)
+    /^\/api\/sessions\/[^/?#]+\/trace-image\?/.test(value) ||
+    /^\/api\/sessions\/[^/?#]+\/stream-image\/[0-9a-f]{64}$/.test(value)
     ? IMAGE_IN_KEY
     : value;
 }
