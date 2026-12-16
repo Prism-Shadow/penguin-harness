@@ -2903,7 +2903,7 @@ describe("preset sync: add new models / restore defaults", () => {
       apiKeyMasked: "sk-o…0012",
       createdAt: "2026-09-05T00:00:00.000Z",
     });
-    for (const modelId of ["anthropic/claude-opus-4.8", "openai/gpt-5.5", "xiaomi/mimo-v2.5"]) {
+    for (const modelId of ["anthropic/claude-opus-4.8", "openai/gpt-5.5", "xiaomi/mimo-v2.6-pro"]) {
       const row = pick(body, "openrouter", modelId);
       expect(row.credential, modelId).toBeUndefined();
       expect(row.effective, modelId).toMatchObject({
