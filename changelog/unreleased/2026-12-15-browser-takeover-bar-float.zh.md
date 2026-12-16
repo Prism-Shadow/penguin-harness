@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** fix
 - **Scope:** `plugins/browser-automation`, `ui`, `ui-gallery`
+- **PR:** [#2263](https://github.com/Prism-Shadow/penguin-harness/pull/2263)
 
 [English](2026-12-15-browser-takeover-bar-float.md)
 
