@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `plugins`, `web`
+- **PR:** [#2269](https://github.com/Prism-Shadow/penguin-harness/pull/2269)
 
 [中文版](2026-12-16-backup-feedback.zh.md)
 
