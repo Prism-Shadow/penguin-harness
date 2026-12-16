@@ -9,7 +9,7 @@ import {
   needsThinkingSwitchConfirm,
   sameModelRef,
   sessionThinkingLevel,
-  thinkingLevelLabel,
+  thinkingLevelName,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
 
@@ -76,15 +76,17 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
   }, [runCompaction]);
 
   // Session picker pick: pinned directly while it cannot hurt (empty transcript, a re-pick
-  // of the displayed level, or right after a successful compaction), staged behind the
+  // of the displayed level, a pick that sends what was sent before, or right after a
+  // successful compaction), staged behind the
   // confirm dialog otherwise — switching the level mid-chat costs prompt-cache hits over
   // the whole history (issue #310), so the dialog offers compact-then-switch (recommended),
   // switch anyway, or cancel. The transcript is always loaded when the picker is clickable
   // (the composer only mounts once history load settles), so the live tail items are
   // authoritative here.
   const onPickTurnThinkingLevel = useCallback(
-    (level: string) => {
+    (level: string, sameUpstream = false) => {
       if (
+        !sameUpstream &&
         needsThinkingSwitchConfirm(
           stream.model.items,
           sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel),
@@ -138,11 +140,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     setThinkingSwitch(null);
     applyTurnThinkingLevel(next.level);
     if (next.notice === "compacted") {
-      toastSuccess(
-        S.chat.thinkingSwitchApplied(
-          thinkingLevelLabel(S.chat.thinkingLevelNames, next.level) ?? next.level,
-        ),
-      );
+      toastSuccess(S.chat.thinkingSwitchApplied(sessionLevelName(next.level)));
     } else if (next.notice === "compaction-failed") {
       toastError(S.chat.thinkingSwitchCompactFailed);
     }
@@ -150,6 +148,16 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     // The items are read from the model per run; `version` is the change signal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.version, stream.model, thinkingSwitch, applyTurnThinkingLevel]);
+
+  /** A level's name on the conversation's model, as its picker shows it (Off / On on an on/off model). */
+  const sessionLevelName = useCallback(
+    (level: string): string =>
+      thinkingLevelName(
+        selected ? models?.models.find((x) => sameModelRef(x, selected)) : undefined,
+        level,
+      ),
+    [models, selected],
+  );
 
   /** A model's display label for the switch dialog and its toasts: the configured name, else the id. */
   const modelDisplay = useCallback(
@@ -252,6 +260,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     onPickTurnThinkingLevel,
     compactThenThinkingSwitch,
     modelDisplay,
+    sessionLevelName,
     onPickSessionModel,
     confirmModelSwitch,
   };

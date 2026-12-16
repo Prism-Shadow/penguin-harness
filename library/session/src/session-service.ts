@@ -916,7 +916,9 @@ export class SessionService {
       provider: session.provider,
       modelId: session.modelId,
       workspace: session.workspaceDir,
-      ...(args.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
+      // The level core pinned at creation — the one asked for, else the config's, as it applies
+      // on this model — stored so every surface shows what the Session sends.
+      ...(session.thinkingLevel !== undefined ? { thinkingLevel: session.thinkingLevel } : {}),
       approvalMode: this.startApproval(args.approvalMode, args.client),
       sandbox,
       title: null,

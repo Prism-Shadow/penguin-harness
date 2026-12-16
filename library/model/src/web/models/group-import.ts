@@ -69,6 +69,7 @@ function importedRow(provider: string, modelId: string): RowState {
     contextWindow: String(CUSTOM_CONTEXT_DEFAULT),
     maxTokens: "",
     fastMode: false,
+    thinkingLevels: null,
     clientType: "",
     cacheRead: "",
     cacheWrite: "",

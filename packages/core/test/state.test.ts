@@ -933,6 +933,30 @@ describe("project-config round trip", () => {
     );
   });
 
+  it("keeps a row's thinking_levels override through an upsert that does not name it", async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      [
+        "[[models]]",
+        'provider = "deepseek"',
+        'model_id = "deepseek-v4-pro"',
+        'thinking_levels = ["none", "max"]',
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "deepseek",
+      model_id: "deepseek-v4-pro",
+      api_key: "sk-row",
+    });
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(
+      getModel(loaded, { provider: "deepseek", model_id: "deepseek-v4-pro" })?.thinking_levels,
+    ).toEqual(["none", "max"]);
+  });
+
   it('keeps a stored client_type = "gemini-official" as written, and it still reaches Google\'s official client', async () => {
     // MMSP 0.5.2 named the official Gemini client google-official and kept its earlier name
     // as an alias. A Project that stores the earlier name is neither migrated nor rewritten:
@@ -2044,12 +2068,21 @@ describe("default_chat (new-chat defaults block)", () => {
         'agent_id = "default_agent"',
         "workspace = 3", // wrong type -> dropped
         'approval_mode = "yolo"', // unknown enum -> dropped
-        'thinking_level = "none"', // "none" is never a project default -> dropped
+        'thinking_level = "extreme"', // not a level -> dropped
       ].join("\n") + "\n",
       "utf8",
     );
     const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     expect(loaded.default_chat).toEqual({ agent_id: "default_agent" });
+  });
+
+  it('keeps thinking_level = "none": a model that can turn thinking off offers it as a default', async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '[default_chat]\nthinking_level = "none"\n', "utf8");
+    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toEqual({
+      thinking_level: "none",
+    });
   });
 
   it("drops the block entirely when it is not a table or nothing valid remains", async () => {

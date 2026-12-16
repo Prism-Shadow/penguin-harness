@@ -70,7 +70,13 @@ import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { StreamRenderer, dim, renderHistory } from "../render.js";
 import { composerModeCommand } from "../composer-mode-command.js";
 import { parseGoalCommand } from "../goal-command.js";
-import { parseThinkingCommand, resolveThinkingLevel } from "../thinking-command.js";
+import {
+  appliedOnModel,
+  parseThinkingCommand,
+  resolveThinkingLevel,
+  thinkingChoices,
+  type ModelThinkingFacts,
+} from "../thinking-command.js";
 import {
   formatModelLabel,
   parseSwitchModelCommand,
@@ -295,6 +301,27 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       const sessionThinkingLevel = (): string =>
         (session !== null ? session.thinkingLevel : pending?.thinkingLevel) ??
         t.chatThinkingConfigured();
+      /**
+       * The thinking levels of the model the conversation is on (or will be created on), read
+       * from GET models now; undefined where the server reports none (an older server).
+       */
+      const modelThinking = async (): Promise<ModelThinkingFacts | undefined> => {
+        const listed = await projectModels(client, projectId);
+        const ref =
+          session !== null
+            ? { provider: session.provider, modelId: session.modelId }
+            : pending?.modelId !== undefined
+              ? { provider: pending.provider ?? "", modelId: pending.modelId }
+              : listed?.defaultModel;
+        if (listed === undefined || ref === undefined) return undefined;
+        return listed.models.find((m) => m.provider === ref.provider && m.modelId === ref.modelId)
+          ?.thinking;
+      };
+      /** The line naming what a level applies as on the conversation's model, where it does not list it. */
+      const appliedNote = (thinking: ModelThinkingFacts | undefined, level: string): string => {
+        const applied = appliedOnModel(thinking, level);
+        return applied !== undefined ? `${t.thinkingApplied(level, applied)}\n` : "";
+      };
 
       // The chat follows runs it did not start, whose input nobody typed here: echo it.
       const newRenderer = (): StreamRenderer =>
@@ -982,16 +1009,28 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             if (!parsed.ok) {
               out.write(`${t.error(t.thinkingInvalid(parsed.value))}\n`);
             } else if (parsed.level === null) {
-              out.write(`${t.thinkingCurrent(sessionThinkingLevel())}\n`);
+              const thinking = await modelThinking();
+              const level = sessionThinkingLevel();
+              const choices = thinkingChoices(thinking);
+              out.write(
+                `${choices !== undefined ? t.thinkingCurrent(level, choices) : t.thinkingCurrent(level)}\n` +
+                  appliedNote(thinking, level),
+              );
             } else if (session === null) {
               if (pending !== null) pending.thinkingLevel = parsed.level;
-              out.write(`${t.thinkingHeld(parsed.level)}\n`);
+              out.write(
+                `${t.thinkingHeld(parsed.level)}\n` +
+                  appliedNote(await modelThinking(), parsed.level),
+              );
             } else {
               try {
                 await pinThinkingLevel(client, session.sessionId, parsed.level);
                 session = { ...session, thinkingLevel: parsed.level };
                 pinAfterCreate = null;
-                out.write(`${t.thinkingSet(parsed.level)}\n`);
+                out.write(
+                  `${t.thinkingSet(parsed.level)}\n` +
+                    appliedNote(await modelThinking(), parsed.level),
+                );
               } catch (err) {
                 out.write(`${t.error(err instanceof Error ? err.message : String(err))}\n`);
               }

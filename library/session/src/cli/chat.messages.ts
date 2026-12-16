@@ -66,8 +66,15 @@ export interface ChatText {
   /** `/goal` usage error (missing objective / malformed command). */
   goalUsage(): string;
 
-  /** `/thinking` with no argument: the level this Session is pinned to (by `--thinking` or `/thinking`), else the Agent's configured level. */
-  thinkingCurrent(level: string): string;
+  /**
+   * `/thinking` with no argument: the level this Session is pinned to (by `--thinking` or
+   * `/thinking`), else the Agent's configured level, and the levels to change it to — the
+   * model's own where the server reports them, else every level.
+   */
+  thinkingCurrent(level: string, choices?: readonly string[]): string;
+
+  /** A level the conversation's model does not list: the level a request at it applies as there (the request itself is unchanged). */
+  thinkingApplied(level: string, applied: string): string;
 
   /** `/thinking <level>` accepted: the Session is pinned to it, effective from the next request; the reply advises compacting first — a mid-context change invalidates the provider's cached context (never written to the Agent config). */
   thinkingSet(level: string): string;
@@ -163,8 +170,11 @@ export const chatEn: ChatText = {
 
   goalUsage: () => "Usage: /goal[:<budget>] <objective>  (e.g. /goal:500k fix all failing tests)",
 
-  thinkingCurrent: (level) =>
-    `[thinking] level: ${level} (this Session's) — change with /thinking <${LEVEL_CHOICES}>`,
+  thinkingCurrent: (level, choices) =>
+    `[thinking] level: ${level} (this Session's) — change with /thinking <${choices?.join("|") ?? LEVEL_CHOICES}>`,
+
+  thinkingApplied: (level, applied) =>
+    `[thinking] this model does not tell ${level} apart: it applies as ${applied}`,
 
   thinkingSet: (level) =>
     `[thinking] level pinned to ${level} for this Session, effective from the next request — changing it invalidates the model's cached context, so /compact first is recommended (the Agent config is unchanged)`,
@@ -253,8 +263,10 @@ export const chatZh: ChatText = {
 
   goalUsage: () => "用法：/goal[:<预算>] <目标>（例如 /goal:500k 修复所有失败的测试）",
 
-  thinkingCurrent: (level) =>
-    `[思考] 当前等级：${level}（本 Session）——用 /thinking <${LEVEL_CHOICES}> 修改`,
+  thinkingCurrent: (level, choices) =>
+    `[思考] 当前等级：${level}（本 Session）——用 /thinking <${choices?.join("|") ?? LEVEL_CHOICES}> 修改`,
+
+  thinkingApplied: (level, applied) => `[思考] 该模型不区分 ${level}，实际按 ${applied} 生效`,
 
   thinkingSet: (level) =>
     `[思考] 本 Session 的等级已钉为 ${level}，下一轮请求起生效——更换思考等级会使模型缓存失效，建议先 /compact 压缩上下文（不改动 Agent 配置）`,
