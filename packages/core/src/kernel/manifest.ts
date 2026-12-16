@@ -62,16 +62,19 @@ export interface Manifest {
   readonly kind?: "module" | "component";
 }
 
-const ManifestType = type({
-  name: "string > 0",
-  "requires?": { "[string]": { iface: "string > 0", "from?": "string > 0" } },
-  "provides?": { "[string]": "string > 0" },
-  "contributes?": { "[string]": type({ id: "string > 0", "[string]": "unknown" }).array() },
-  "context?": { version: "number.integer >= 1", "schema?": "unknown" },
-  "children?": type("string").or({ keyed: "string" }).array(),
-  "exports?": "string[]",
-  "kind?": "'module' | 'component'",
-});
+let cachedManifestType: ReturnType<typeof buildManifestType> | null = null;
+function buildManifestType() {
+  return type({
+    name: "string > 0",
+    "requires?": { "[string]": { iface: "string > 0", "from?": "string > 0" } },
+    "provides?": { "[string]": "string > 0" },
+    "contributes?": { "[string]": type({ id: "string > 0", "[string]": "unknown" }).array() },
+    "context?": { version: "number.integer >= 1", "schema?": "unknown" },
+    "children?": type("string").or({ keyed: "string" }).array(),
+    "exports?": "string[]",
+    "kind?": "'module' | 'component'",
+  });
+}
 
 /**
  * Strict parse of a manifest document; throws with the arktype summary on failure. An empty
@@ -79,6 +82,7 @@ const ManifestType = type({
  * plugin that only contributes writes its name and its contributions — and reads as empty.
  */
 export function parseManifest(doc: unknown, where = "manifest"): Manifest {
+  const ManifestType = (cachedManifestType ??= buildManifestType());
   const out = ManifestType(doc);
   if (out instanceof type.errors) throw new Error(`${where}: ${out.summary}`);
   return {
