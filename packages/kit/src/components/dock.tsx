@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
+import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
 import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
@@ -89,7 +90,7 @@ function Dock({
             opens from, so its content is uncovered rather than reflowed. */}
         <div
           data-slot="dock-inner"
-          className="pk-dock-inner flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size)"
+          className="pk-dock-inner relative flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size)"
         >
           {children}
         </div>
@@ -201,8 +202,50 @@ function DockTab({
   const self = React.useRef<HTMLDivElement>(null)
   const label = closeLabel ?? (text ? t.closeItem.replace("{label}", () => text) : t.closeTab)
 
-  /** Closes the tab, then focuses the tab after it (or before it, for the last one). */
-  const close = () => {
+  const closing = React.useRef(false)
+  /**
+   * Closes the tab, then focuses the tab after it (or before it, for the last one). From the
+   * pointer the tab first fades out on effects.fast while its width closes on spatial.fast, so
+   * its neighbours slide in instead of jumping; Delete closes it at once (no motion on frequent
+   * keyboard actions).
+   */
+  const close = (animate = false) => {
+    if (!onClose || closing.current) return
+    const el = self.current
+    if (animate && el && typeof el.animate === "function") {
+      const reduce = el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches
+      const fade = timingOf(el, "effects-fast")
+      const size = timingOf(el, "spatial-fast")
+      const out: Animation[] = []
+      let release: (() => void) | undefined
+      if (fade.duration) out.push(el.animate({ opacity: [1, 0] }, { ...fade, fill: "forwards" }))
+      if (!reduce && size.duration) {
+        release = holdClip(el)
+        // The list's gap closes with it, so the neighbours land where they stay.
+        const gap = parseFloat(getComputedStyle(el.parentElement ?? el).columnGap) || 0
+        out.push(el.animate({ width: [`${el.offsetWidth}px`, "0px"], minWidth: ["0px", "0px"], marginInlineEnd: ["0px", `${-gap}px`] }, { ...size, fill: "forwards" }))
+      }
+      if (out.length) {
+        closing.current = true
+        void Promise.all(out.map((a) => a.finished)).then(() => {
+          closing.current = false
+          closeNow()
+          // Kept by its owner (a close it refused): it comes back.
+          requestAnimationFrame(() => {
+            if (!el.isConnected) return
+            for (const a of out) a.cancel()
+            release?.()
+          })
+        }, () => {
+          closing.current = false
+          release?.()
+        })
+        return
+      }
+    }
+    closeNow()
+  }
+  const closeNow = () => {
     if (!onClose) return
     const tabs = Array.from(
       self.current?.closest("[role=tablist]")?.querySelectorAll<HTMLElement>("[role=tab]") ?? []
@@ -236,7 +279,7 @@ function DockTab({
         onAuxClick={(event) => {
           if (onClose && event.button === 1) {
             event.preventDefault()
-            close()
+            close(true)
           }
         }}
         {...props}
@@ -254,7 +297,7 @@ function DockTab({
           aria-label={label}
           title={label}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={close}
+          onClick={() => close(true)}
           className="pk-dock-tab-close flex shrink-0 items-center justify-center"
         >
           <XIcon />
@@ -308,15 +351,23 @@ function DockSubBar({
 }
 
 /** One tab's body. It stays mounted while another tab or the dock itself is hidden. */
-function DockContent({ className, keepMounted = true, ...props }: TabsPrimitive.Panel.Props) {
+function DockContent({ className, keepMounted = true, style, ref, ...props }: TabsPrimitive.Panel.Props) {
+  // Switching tabs fades through, as Tabs does: the old body fades out, lifted out of the flow at
+  // its last place, and the new one fades in where it was once the old one has nearly gone.
+  const panelRef = React.useRef<HTMLDivElement>(null)
+  const placeStyle = useLeavePlace(panelRef, style)
+  const composedRef = useComposedRefs(ref, panelRef)
   return (
     <TabsPrimitive.Panel
+      ref={composedRef}
       data-slot="dock-content"
       keepMounted={keepMounted}
       className={cn(
         "pk-dock-content min-h-0 flex-1 overflow-auto outline-none data-hidden:hidden",
+        panelFadeThrough,
         className
       )}
+      style={placeStyle}
       {...props}
     />
   )

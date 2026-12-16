@@ -140,9 +140,9 @@ describe("Composer popups share the composer's footprint on a phone (d4 K3-04, D
 
 describe("Composer toolbar order of giving way (d4 K3-05)", () => {
   it("keeps the model name down to 30.5rem (d5 K2-01, moved from 30rem by d7 K2) while the selects and context collapse at 45rem", () => {
-    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) :is\(\.pk-model-selector-name, \.pk-model-selector-caret\) \{\s*@apply @max-\[30\.5rem\]\/prompt-input:hidden;/)
-    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) \{\s*@apply @max-\[30\.5rem\]\/prompt-input:w-8 @max-\[30\.5rem\]\/prompt-input:px-0;/)
-    expect(css).toMatch(/> \.pk-select-trigger-icon \{\s*@apply @max-\[45rem\]\/prompt-input:hidden;/)
+    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) :is\(\.pk-model-selector-name, \.pk-model-selector-caret\) \{\s*@apply motion-fit @max-\[30\.5rem\]\/prompt-input:hidden @max-\[30\.5rem\]\/prompt-input:absolute @max-\[30\.5rem\]\/prompt-input:start-\[calc\(50%\+--spacing\(3\)\)\] @max-\[30\.5rem\]\/prompt-input:opacity-0;/)
+    expect(css).toMatch(/\.pk-model-selector-trigger:has\(\.pk-model-selector-logo\) \{\s*@apply @max-\[30\.5rem\]\/prompt-input:w-8 @max-\[30\.5rem\]\/prompt-input:px-0 @max-\[30\.5rem\]\/prompt-input:relative @max-\[30\.5rem\]\/prompt-input:overflow-clip;/)
+    expect(css).toMatch(/> \.pk-select-trigger-icon \{\s*@apply motion-fit @max-\[45rem\]\/prompt-input:hidden @max-\[45rem\]\/prompt-input:absolute @max-\[45rem\]\/prompt-input:start-\[calc\(50%\+--spacing\(3\)\)\] @max-\[45rem\]\/prompt-input:opacity-0;/)
     // d3 W1-05: the pill may still shrink (its name truncates) before it becomes a square.
     expect(css).toMatch(/\.pk-prompt-input-footer \.pk-model-selector-trigger \{\s*@apply shrink!;/)
   })

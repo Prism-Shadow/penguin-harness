@@ -84,15 +84,23 @@ function SortableList({
     const p = pointer.current
     const el = p && rowOf(p.id)
     if (!p || !el) return
-    el.style.transition = "none"
+    // The row follows the pointer at once; its lift (shadow, ring) still fades in.
+    el.style.transition = "box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)"
     el.style.transform = `translateY(${p.startTop + (p.y - p.startY) - el.offsetTop}px)`
   }
   const settle = (id: string) => {
     const el = rowOf(id)
     if (!el) return
-    el.style.transition = "transform var(--duration-enter) var(--ease-out)"
+    el.style.transition =
+      "transform var(--duration-enter) var(--ease-out), box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)"
     el.style.transform = ""
-    el.addEventListener("transitionend", () => (el.style.transition = ""), { once: true })
+    const done = () => {
+      if (el.getAnimations?.().length) return
+      el.style.transition = ""
+      el.removeEventListener("transitionend", done)
+    }
+    el.addEventListener("transitionend", done)
+    requestAnimationFrame(done)
   }
 
   React.useLayoutEffect(() => {

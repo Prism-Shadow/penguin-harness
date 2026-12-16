@@ -273,7 +273,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 状态文本不是控件，因此永远不会像禁用那样变暗。禁用的 InputGroup 会逐个让其控件和附加件变暗，但报告状态的附加件（内含 Spinner 或其他 `role="status"` 元素，如“Validating…”）保持完整对比度。
 
 ## 动效
-<!-- en: "Motion" sha256:0bc83659c7cd -->
+<!-- en: "Motion" sha256:feca27b3705b -->
 
 产品界面里的动效是**生产型**的（Carbon 的说法）：快、安静，作用是让人不迷失方向，从不为了表演。**表现型**动效（看得见的回弹、更长的位移）只用于落地页和首次启动的那一刻，绝不用于每天都会用到的控件。
 
@@ -339,12 +339,14 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 | Slider | 点击轨道时滑块滑到该处 | `spatial.fast`，只用于点击：拖拽时跟随指针，方向键立即步进 |
 | Progress、StagedProgress、上下文圆环 | 填充移动到新值 | `spatial.default` |
 | 侧边栏、Dock | 打开和关闭 | 宽度（Dock 为高度）用 `spatial.default`；拖动边缘不做动画 |
+| 树 | 分支的子项长出并淡入；收起时先折叠淡出，再卸载 | 带高度的 `usePresence`：高度用 `spatial.default`，不透明度用 `effects.default`；收起时用 `fast` 这一对；V 形箭头随之转动 |
+| 命令面板、模型选择器对话框 | 打开和关闭 | 只做不透明度，进出都用 `effects.fast`，遮罩同步；不缩放，不位移 |
 
 ### 规则
 
 - **退出比进入快。** 浮层的每个属性都以各自的快速弹簧离开（`effects.fast`、`spatial.fast`）；离开的列表行以 `effects.fast`（153ms）淡出，同时周围的行以 `spatial.default` 合拢空位。
 - **可打断。** 浮层在退出途中被重新打开，会从当前状态反向播放（CSS 过渡，加上 Base UI 让弹出层保持挂载）。离开途中又回来的行从当前不透明度恢复（`AnimatePresence`）。凡是用户可以反复触发的动效都不用关键帧；消息进入之所以用关键帧，只是因为一条消息只会进入一次。
-- **高频键盘操作不加动效。** 命令面板（以及模型选择器对话框，它就是一个命令面板）的出现和离开都是瞬间完成的。从键盘打开的菜单、弹出层或悬停卡片立即出现，按 Escape 也立即关闭（Base UI 的 `data-instant`）。上下文菜单打开时仍有动画：Base UI 把右键点击报告为键盘点击。用方向键在分段控件或菜单中移动时，选中状态直接切换，没有位移。方向键让滑块立即步进，树的行立即显示其子项；只有它的 V 形箭头会转动。
+- **高频键盘操作不加动效。** 只有方向键在列表（菜单、选择框、组合框或命令列表）里移动的高亮是瞬间的。命令面板（以及模型选择器对话框，它就是一个命令面板）一天要打开很多次，所以只做淡入淡出，进出都用 `effects.fast`，不缩放，不位移。从键盘打开的菜单、弹出层或悬停卡片立即出现，按 Escape 也立即关闭（Base UI 的 `data-instant`）。上下文菜单打开时仍有动画：Base UI 把右键点击报告为键盘点击。用方向键在分段控件或菜单中移动时，选中状态直接切换，没有位移。方向键让滑块立即步进。树的行无论由键盘还是点击展开，子项都会长出并淡入（见上表的“树”）；焦点立即移动。
 - **过渡要写明属性。** 不使用 `transition-all`：它会给所有变化的属性加动画，包括布局。
 - **只对 `transform` 和 `opacity` 做动画。** 例外都是有意为之：手风琴、可折叠面板和 Toast 堆叠高度用测得的高度；侧边栏收起为图标时的宽度（旁边的页面必须跟着移动）；点击轨道后滑块的滑钮和填充（Base UI 用 `inset-inline-start` 和 `width` 定位它们）；Dock 打开和关闭时的高度（底部）或宽度（右侧），理由相同，其内部按完整尺寸布局，因此不会重排（拖动它的边缘不做动画）；导航菜单在不同触发器之间切换时弹出层的尺寸和位置（面板之间尺寸跳变观感更差）；线条标签页的指示条在宽度不同的标签页之间滑动时的宽度（Base UI 只以 px 给出标签页尺寸，无法用无单位的缩放，而且指示条只有 2px 高）。`layout` 动画本质是 transform：`motion` 先测量，再缩放和平移。侧边栏收起为图标时，分组标签淡出；它占的空间立即收拢，所以图标不会滑动。进度条的填充用 `translate` 滑动，而不是改宽度。
 - **组件里不写字面量时长。** `src/components` 或 `style-penguin.css` 中的时长或曲线必须是 Token（`duration-(--duration-enter)`、`ease-(--ease-spring-spatial-fast)`）或预设（`spring.effects.fast`）。`scripts/check-motion-literals.mjs` 是 `test` 的一部分，会拒绝 `duration-[…ms]`、`duration-200`、`ease-[cubic-bezier…]`、`transition`/`animation` 值里的 `ms`/`s` 时间，以及 `motion` `transition` 属性里的数字。
@@ -367,7 +369,7 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 - 流式输出的消息在固定于末尾的对话底部增长：滚动容器在消息增长时保持末尾可见，上方内容都不移动。新消息只进入一次，从下方 8px 处进入，用 `spatial.default`；流式写入其中的回复不对高度做动画。
 - 会变化的数字（`AnimatedNumber`）以 `effects.default` 滚动到新值。滚动途中来了新值，会带着当前速度重新指向新目标，所以在计数器里连续输入不会让它从头开始。
 - 页面加载时除了唯一一个有意设计的时刻，什么都不做动画；除了实时指示器，什么都不循环。列表首次渲染时各行直接处于稳定状态（`AnimatePresence initial={false}`）。
-- 图表渲染即为稳定状态：每个 Recharts 系列（`<Area>`、`<Bar>`、`<Line>`、`<Pie>`、`<Radar>`、`<RadialBar>`）都设置 `isAnimationActive={false}`，否则 Recharts 会在挂载时以及每次数据变化时，用 1.5s 把每个系列重新画一遍。如果某次数据更新确实需要补间，只在那个系列上设置 `animationDuration={200}` 和 `animationEasing="ease-out"`，挂载时绝不动画。
+- 图表挂载时即为稳定状态：否则 Recharts 会用 1.5s 把每个系列（`<Area>`、`<Bar>`、`<Line>`、`<Pie>`、`<Radar>`、`<RadialBar>`）画出来。之后系列显示内容的变化（切换系列、新的数据）从旧图形补间过去，用 `--duration-enter` 和 `ease-out`：在系列上展开 `useChartTween(key)`，它在 `key` 第一次变化之前以及减少动态效果时都不开动画。如果切换同时改变颜色，就在补间的同时让颜色渐变，而不是让图形淡入：绘图区（`ChartContainer`）把当前系列的颜色设为自己的 `fill`，并在 effects.default 上做 `transition-[fill]`（减少动态效果时用 effects.fast，并加 `!` 以免被减少动态效果的瞬跳规则覆盖），图形设置 `fill: inherit`。减少动态效果时，绘图区与图形之间的各层不带过渡（`transition-none!`），继承来的填充色就不会被逐层推迟：瞬跳规则会给 Recharts 的每一层各自一个 0.01ms 的过渡，颜色便每层晚一帧、分几步才到达图形。Recharts 每一帧都会重绘全部图形，单个图形无法带自己的过渡；而让图形淡入会让绘图区空上几帧。没有任何变化的系列设置 `isAnimationActive={false}`。
 - **减弱动效**（`prefers-reduced-motion: reduce`）把动效变为瞬间变化：每个 CSS 动画和过渡都直接跳到终态，只跳一次，浮层除外：它们去掉缩放或滑动，只以 `effects.fast` 淡变；`motion` 组件使用零时长过渡，所以一行离开后其余各行立即合拢。循环动画在一次迭代后停止（骨架屏是静态的）；加载指示器是唯一表示「仍在处理」的循环，它改为在 2s 内以不透明度呼吸，而不是旋转。
 
 ## 图标

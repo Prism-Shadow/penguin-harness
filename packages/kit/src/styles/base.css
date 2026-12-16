@@ -630,7 +630,7 @@
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: var(--shimmer-text-fill, transparent);
-  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+  animation: tw-shimmer var(--shimmer-duration, var(--duration-shimmer)) linear infinite;
 
   @variant dark {
     --_highlight: var(

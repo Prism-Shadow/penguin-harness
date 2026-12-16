@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { PencilIcon } from "lucide-react"
+import { useSwapAnimation } from "../lib/presence"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -25,6 +27,7 @@ function EditableText({
   allowEmpty,
   maxLength,
   "aria-label": ariaLabel,
+  ref,
   ...props
 }: Omit<React.ComponentProps<"div">, "defaultValue" | "onChange"> & {
   value?: string
@@ -52,6 +55,10 @@ function EditableText({
   const input = React.useRef<HTMLInputElement>(null)
   const preview = React.useRef<HTMLButtonElement>(null)
   const returnFocus = React.useRef(false)
+  // The text and its box swap with a fade.
+  const root = React.useRef<HTMLDivElement>(null)
+  useSwapAnimation(root, isEditing)
+  const composedRoot = useComposedRefs(root, ref)
 
   const setEditing = (next: boolean) => {
     if (editing === undefined) setInnerEditing(next)
@@ -87,6 +94,7 @@ function EditableText({
 
   return (
     <div
+      ref={composedRoot}
       data-slot="editable-text"
       data-editing={isEditing || undefined}
       data-disabled={disabled || undefined}

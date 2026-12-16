@@ -2,6 +2,7 @@
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
+import { useSwapAnimation } from "../lib/presence"
 import { cn } from "../lib/utils"
 import {
   DateLib,
@@ -75,6 +76,68 @@ function Calendar({
             calendarDayLabel("en", date, modifiers),
         }
       : undefined
+
+  // Whether the last input was the pointer: a month changed by a click fades in, one moved to with
+  // the arrow keys appears at once (no motion on frequent keyboard actions).
+  const pointerDown = React.useRef(false)
+  // Stable part components: an inline component is a new type on every render, and React would
+  // remount the whole month (every day button) on each selection.
+  const parts = React.useMemo<React.ComponentProps<typeof DayPicker>["components"]>(
+    () => ({
+      Root: ({ className, rootRef, ...props }) => {
+        return (
+          <div
+            data-slot="calendar"
+            ref={rootRef}
+            onPointerDownCapture={() => {
+              pointerDown.current = true
+            }}
+            onKeyDownCapture={() => {
+              pointerDown.current = false
+            }}
+            className={cn(className)}
+            {...props}
+          />
+        )
+      },
+      Chevron: ({ className, orientation, ...props }) => {
+        if (orientation === "left") {
+          return (
+            <ChevronLeftIcon className={cn("pk-rtl-flip size-4", className)} {...props} />
+          )
+        }
+
+        if (orientation === "right") {
+          return (
+            <ChevronRightIcon className={cn("pk-rtl-flip size-4", className)} {...props} />
+          )
+        }
+
+        return (
+          <ChevronDownIcon className={cn("size-4", className)} {...props} />
+        )
+      },
+      DayButton: ({ ...props }) => (
+        <CalendarDayButton locale={locale} {...props} />
+      ),
+      Nav: CalendarNav,
+      MonthGrid: (gridProps: React.ComponentProps<"table">) => <CalendarMonthGrid pointer={pointerDown} {...gridProps} />,
+      WeekNumber: ({ children, week: _week, ...props }) => {
+        // A row header, as react-day-picker's own: the `week` object is not an attribute.
+        return (
+          // The digits are a quiet reference column: 12px regular, tabular, muted (a th is bold
+          // by default, so the cell resets the weight and the type sits on the inner box).
+          <th scope="row" {...props}>
+            <div className="flex size-(--cell-size) items-center justify-center text-center text-xs font-normal text-muted-foreground tabular-nums">
+              {children}
+            </div>
+          </th>
+        )
+      },
+      ...components,
+    }),
+    [locale, components]
+  )
 
   return (
     <DayPicker
@@ -189,55 +252,29 @@ function Calendar({
         hidden: cn("invisible", defaultClassNames.hidden),
         ...classNames,
       }}
-      components={{
-        Root: ({ className, rootRef, ...props }) => {
-          return (
-            <div
-              data-slot="calendar"
-              ref={rootRef}
-              className={cn(className)}
-              {...props}
-            />
-          )
-        },
-        Chevron: ({ className, orientation, ...props }) => {
-          if (orientation === "left") {
-            return (
-              <ChevronLeftIcon className={cn("pk-rtl-flip size-4", className)} {...props} />
-            )
-          }
-
-          if (orientation === "right") {
-            return (
-              <ChevronRightIcon className={cn("pk-rtl-flip size-4", className)} {...props} />
-            )
-          }
-
-          return (
-            <ChevronDownIcon className={cn("size-4", className)} {...props} />
-          )
-        },
-        DayButton: ({ ...props }) => (
-          <CalendarDayButton locale={locale} {...props} />
-        ),
-        Nav: CalendarNav,
-        WeekNumber: ({ children, week: _week, ...props }) => {
-          // A row header, as react-day-picker's own: the `week` object is not an attribute.
-          return (
-            // The digits are a quiet reference column: 12px regular, tabular, muted (a th is bold
-            // by default, so the cell resets the weight and the type sits on the inner box).
-            <th scope="row" {...props}>
-              <div className="flex size-(--cell-size) items-center justify-center text-center text-xs font-normal text-muted-foreground tabular-nums">
-                {children}
-              </div>
-            </th>
-          )
-        },
-        ...components,
-      }}
+      components={parts}
       {...props}
     />
   )
+}
+
+/**
+ * One month's table. When the month changes from a click (the arrows, a day of the next month, a
+ * dropdown), the new weeks fade in on effects.default where the old ones were, instead of
+ * cutting; arrow keys across a month edge change it at once.
+ */
+function CalendarMonthGrid({ pointer, ...props }: React.ComponentProps<"table"> & { pointer: React.RefObject<boolean> }) {
+  const { months } = useDayPicker()
+  const ref = React.useRef<HTMLTableElement>(null)
+  const month = months[0]?.date.getTime()
+  const shown = React.useRef(month)
+  const key = React.useRef(0)
+  if (shown.current !== month) {
+    shown.current = month
+    if (pointer.current) key.current += 1
+  }
+  useSwapAnimation(ref, key.current)
+  return <table ref={ref} {...props} />
 }
 
 /**

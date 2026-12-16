@@ -78,7 +78,7 @@ function GroupedItemSeparator({
 }
 
 const itemVariants = cva(
-  "pk-item group/item flex w-full flex-wrap items-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring [a]:transition-colors",
+  "pk-item group/item flex w-full flex-wrap items-center outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring",
   {
     variants: {
       variant: {

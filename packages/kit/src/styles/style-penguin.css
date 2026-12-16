@@ -1,4 +1,20 @@
 .style-penguin {
+  /* MARK: Scroll edges */
+  /* The scroll-fade and scroll-hint utilities (base.css), applied once for every recipe that uses
+     them: an @apply in each recipe repeated the whole utility, its focus and @supports branches
+     included, per recipe. First in the file, so a recipe's own rules still override it. */
+  :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-sidebar-content, .pk-floating-panel-body) {
+    @apply scroll-fade-y;
+  }
+
+  :is(.pk-table-container, .pk-segmented, .pk-page-frame-bleed) {
+    @apply scroll-fade-x;
+  }
+
+  :is(.pk-alert-dialog-content, .pk-combobox-list, .pk-command-list, .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dialog-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content, .pk-sheet-content, .pk-model-selector-list) {
+    @apply scroll-hint-b;
+  }
+
   /* MARK: Accordion */
   .pk-accordion-item {
     @apply not-last:border-b;
@@ -176,7 +192,7 @@
   }
 
   .pk-alert-dialog-content {
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   .pk-alert-dialog-header {
@@ -244,7 +260,7 @@
 
   /* MARK: Badge */
   .pk-badge {
-    @apply h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium transition-[color,background-color,border-color,box-shadow] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3!;
+    @apply h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3!;
   }
 
   .pk-badge-variant-default {
@@ -301,7 +317,7 @@
   .pk-breadcrumb-link {
     /* The ring sits on a 4px pad (cancelled by a negative margin, so the trail does not move)
        instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. */
-    @apply hover:text-foreground -mx-1 rounded-sm px-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring;
+    @apply hover:text-foreground -mx-1 rounded-sm px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring;
   }
 
   .pk-breadcrumb-page {
@@ -320,7 +336,7 @@
  /* A label never overflows or truncates: a button stops at its container's width and its label
      wraps there, so the button grows taller (sizes set a minimum height, not a height). */
   .pk-button {
-    @apply text-center text-pretty wrap-break-word focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
+    @apply text-center text-pretty wrap-break-word focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-button-variant-default {
@@ -491,11 +507,11 @@
 
   /* An interactive card (one target as a whole: a stretched link or button inside) is Fluent's
      filled card: shadow-4 at rest; under the pointer shadow-8 and the hover wash over the fill;
-     pressed, back to shadow-4 with the pressed wash. The change is instant, as Fluent's Card. A flat
-     card keeps the ring alone. An EntityCard with a stretched title and an interactive Item are
-     interactive cards too. */
+     pressed, back to shadow-4 with the pressed wash. The change fades on effects.fast (the wash is an
+     inset shadow, MOTION below). A flat card keeps the ring alone. An EntityCard with a stretched
+     title and an interactive Item are interactive cards too. */
   .pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive] {
-    @apply relative shadow-4 hover:shadow-8 hover:bg-[image:linear-gradient(var(--accent),var(--accent))] active:shadow-4 active:bg-[image:linear-gradient(var(--accent-pressed),var(--accent-pressed))] has-focus-visible:ring-2 has-focus-visible:ring-ring;
+    @apply relative shadow-4 hover:shadow-8 active:shadow-4 has-focus-visible:ring-2 has-focus-visible:ring-ring;
   }
 
   .pk-card-header {
@@ -555,13 +571,14 @@
 
   /* MARK: Checkbox */
   .pk-checkbox {
-    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary data-indeterminate:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-[4px] border transition-colors group-has-disabled/field:opacity-50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:not-data-checked:not-data-indeterminate:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary group-has-[:focus-visible]/field-label:data-indeterminate:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary data-indeterminate:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-[4px] border group-has-disabled/field:opacity-50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:not-data-checked:not-data-indeterminate:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary group-has-[:focus-visible]/field-label:data-indeterminate:border-primary;
   }
 
   /* The check draws in from its start (a clip-path wipe on the fast spatial spring) and fades out
-     on the fast effects spring as the box empties. */
+     on the fast effects spring as the box empties. The resting clip is inset(0), not none, so the
+     wipe has two insets to interpolate between. */
   .pk-checkbox-indicator {
-    @apply [&>svg]:size-3.5 [transition:clip-path_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)] data-starting-style:[clip-path:inset(0_100%_0_0)] data-ending-style:opacity-0;
+    @apply [&>svg]:size-3.5 [clip-path:inset(0)] [transition:clip-path_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)] data-starting-style:[clip-path:inset(0_100%_0_0)] data-ending-style:opacity-0;
   }
 
   /* Indeterminate (some of a set selected) is the checked fill with a dash, never a check in a
@@ -626,10 +643,9 @@
   }
 
   .pk-combobox-list {
-    @apply no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto p-1 data-empty:p-0 scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto p-1 data-empty:p-0 [--scroll-hint-pad:--spacing(1)];
   }
 
-  .pk-combobox-item-text,
   .pk-select-item-text {
     @apply flex flex-1 gap-2;
   }
@@ -670,15 +686,18 @@
     @apply bg-popover text-popover-foreground rounded-xl! p-1;
   }
 
-  /* The command palette is a keyboard toggle opened many times a day: it and its scrim appear
-     and leave at once, with no animation (review-animations: never animate keyboard actions). */
+  /* The command palette (and the model selector dialog) is opened many times a day: it and its
+     scrim only fade, on effects.fast both ways, with no scale or travel. The list highlight under
+     the arrow keys stays instant. */
   .pk-command-dialog {
     @apply rounded-xl!;
   }
 
   [data-slot=dialog-content].pk-command-dialog,
   [data-slot=dialog-portal]:has(> .pk-command-dialog) > .pk-dialog-overlay {
-    @apply transition-none!;
+    --motion-from-scale: 1;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
   }
 
   .pk-command-input-wrapper {
@@ -688,7 +707,7 @@
   /* The palette's search field is a quiet well, not a bordered control: the control-edge token
      would make it read as a disabled field. */
   .pk-command-input-group {
-    @apply bg-input-fill/30! border-input-fill/30! has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-inset has-[[data-slot=command-input]:focus-visible]:ring-ring h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
+    @apply bg-input-fill/30! border-input-fill/30! ring-0 ring-inset has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-ring h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
   }
 
   .pk-command-input-icon {
@@ -700,7 +719,7 @@
   }
 
   .pk-command-list {
-    @apply no-scrollbar max-h-72 scroll-py-1 outline-none scroll-hint-b;
+    @apply no-scrollbar max-h-72 scroll-py-1 outline-none;
   }
 
   .pk-command-empty {
@@ -728,7 +747,7 @@
      data-instant="click" as if it came from the keyboard. The menu still grows from the pointer:
      only Escape (data-instant="dismiss") closes it at once. */
   .pk-context-menu-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
     &[data-instant="click"] {
       transition-property: opacity, scale;
       @media (prefers-reduced-motion: reduce) {
@@ -768,7 +787,7 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-16 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-16 [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Dialog */
@@ -777,7 +796,7 @@
   }
 
   .pk-dialog-content {
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   /* A dialog under a dialog (Base UI marks the parent `data-nested-dialog-open`): the child draws
@@ -935,7 +954,7 @@
   }
 
   .pk-dialog-body {
-    @apply -mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1 outline-none scroll-fade-y [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply -mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1 outline-none [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   /* The fade is for a body that hides content. One that scrolls by no more than its own end
@@ -970,10 +989,6 @@
     @apply after:block after:shrink-0 after:rounded-full after:bg-muted group-data-[swipe-axis=y]/drawer-popup:h-3 group-data-[swipe-axis=y]/drawer-popup:w-full group-data-[swipe-axis=y]/drawer-popup:justify-center group-data-[swipe-axis=y]/drawer-popup:after:h-1 group-data-[swipe-axis=y]/drawer-popup:after:w-24 group-data-[swipe-direction=down]/drawer-popup:items-end group-data-[swipe-direction=up]/drawer-popup:items-start group-data-[swipe-axis=x]/drawer-popup:h-full group-data-[swipe-axis=x]/drawer-popup:w-3 group-data-[swipe-axis=x]/drawer-popup:items-center group-data-[swipe-axis=x]/drawer-popup:after:h-24 group-data-[swipe-axis=x]/drawer-popup:after:w-1 group-data-[swipe-direction=left]/drawer-popup:justify-start group-data-[swipe-direction=right]/drawer-popup:justify-end;
   }
 
-  .pk-drawer-header {
-    @apply gap-1.5 p-4 md:gap-1.5 md:text-left;
-  }
-
   .pk-drawer-header-base {
     @apply gap-1.5 p-4 pb-0 md:gap-1.5 md:text-left;
   }
@@ -986,10 +1001,6 @@
     @apply text-muted-foreground text-sm;
   }
 
-  .pk-drawer-footer {
-    @apply gap-2 p-4;
-  }
-
   .pk-drawer-footer-base {
     @apply gap-2 p-4 pt-0;
   }
@@ -998,7 +1009,7 @@
      the one part that scrolls. A line cut at an edge fades out over 32px; the tab-stop ring is
      drawn inside. */
   .pk-drawer-body {
-    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 outline-none scroll-fade-y [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 outline-none [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   /* A footer straight after the header (a prompt with nothing between: a title, a line, the
@@ -1010,7 +1021,7 @@
 
   /* MARK: Dropdown Menu */
   .pk-dropdown-menu-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground rounded-lg p-1 shadow-16 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground rounded-lg p-1 shadow-16 [--scroll-hint-pad:--spacing(1)] motion-popup;
 
     /* At least 11rem, and never narrower than its trigger. */
     min-width: max(var(--anchor-width, 0px), calc(var(--spacing) * 44));
@@ -1051,7 +1062,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Empty */
@@ -1219,7 +1230,7 @@
 
   /* MARK: Input */
    .pk-input {
-    @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base transition-[color,background-color,border-color,box-shadow] file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
+    @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
   }
 
   /* A placeholder is a hint in the UI's voice: it keeps the UI face even when the value is set in
@@ -1373,7 +1384,7 @@
   }
 
   .pk-menubar-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-44 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
 
@@ -1414,7 +1425,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Navigation Menu */
@@ -1436,10 +1447,6 @@
 
   .pk-navigation-menu-trigger-icon {
     @apply relative top-px ml-1 size-3 transition-transform duration-(--duration-state) group-data-open/navigation-menu-trigger:rotate-180 group-data-popup-open/navigation-menu-trigger:rotate-180;
-  }
-
-  .pk-navigation-menu-viewport {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground rounded-lg shadow motion-popup;
   }
 
   .pk-navigation-menu-indicator {
@@ -1575,7 +1582,7 @@
   /* In dark a flyout sits one step above the card and the dialog it opens over (ΔL ≈ 0.035), a
      submenu one more; dialogs and sheets keep `popover`. Its fill, sticky parts and scroll hint
      all read `--popover`. */
-  :is(.pk-popover-content, .pk-hover-card-content, .pk-dropdown-menu-content, .pk-context-menu-content, .pk-menubar-content, .pk-select-content, .pk-combobox-content, .pk-info-popover-content, .pk-chart-tooltip, .pk-navigation-menu-viewport, .pk-navigation-menu-popup):is(.dark *) {
+  :is(.pk-popover-content, .pk-hover-card-content, .pk-dropdown-menu-content, .pk-context-menu-content, .pk-menubar-content, .pk-select-content, .pk-combobox-content, .pk-info-popover-content, .pk-chart-tooltip, .pk-navigation-menu-popup):is(.dark *) {
     --popover: var(--flyout);
   }
 
@@ -1617,10 +1624,6 @@
   }
 
   /* MARK: Progress */
-  .pk-progress {
-    @apply bg-input-fill h-1 rounded-full;
-  }
-
   .pk-progress-track {
     @apply bg-muted h-1 rounded-full;
   }
@@ -1695,13 +1698,13 @@
   }
 
   .pk-radio-group-item {
-    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full data-checked:transition-[color,background-color,border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:not-data-checked:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:not-data-checked:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary;
   }
 
-  /* The chosen circle fills (--duration-state) as its dot grows from half size (fast spatial
-     spring); the one it replaces empties at once, so two half-filled circles never show together. */
+  /* The chosen circle fills on effects.fast (MOTION) as its dot grows from half size (fast spatial
+     spring); the one it replaces empties on the same spring as its dot fades. */
   .pk-radio-group-indicator {
-    @apply flex size-4 items-center justify-center [transition:scale_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)] data-starting-style:scale-50 data-starting-style:opacity-0;
+    @apply flex size-4 items-center justify-center [transition:scale_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)] data-starting-style:scale-50 data-starting-style:opacity-0 data-ending-style:opacity-0;
   }
 
   .pk-radio-group-indicator-icon {
@@ -1727,7 +1730,7 @@
      default size is a form field and reads as an Input does: 14px regular, 16px under md (the
      Input's size there, which keeps iOS from zooming on focus), so a form row has one type size. */
    .pk-select-trigger {
-    @apply border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent py-2 pr-2 pl-2.5 text-sm transition-colors select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=default]:h-8 data-[size=default]:text-base data-[size=default]:md:text-sm data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-[0.8125rem] data-[size=sm]:font-medium [&_svg:not([class*='size-'])]:size-4;
+    @apply border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent py-2 pr-2 pl-2.5 text-sm select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=default]:h-8 data-[size=default]:text-base data-[size=default]:md:text-sm data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-[0.8125rem] data-[size=sm]:font-medium [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* One line ending in an ellipsis (with a title while cut); an icon in the value sits inline. */
@@ -1793,14 +1796,6 @@
     }
   }
 
-  .pk-separator-horizontal {
-    @apply h-px w-full;
-  }
-
-  .pk-separator-vertical {
-    @apply h-full w-px;
-  }
-
   /* MARK: Sheet */
   .pk-sheet-overlay {
     @apply bg-overlay motion-scrim;
@@ -1812,7 +1807,7 @@
      dialogs"). The ramp has no negative spread, so its halo shows along the open edge of a
      full-height panel without being turned toward the page. */
   .pk-sheet-content {
-    @apply bg-popover text-popover-foreground shadow-28 dark:shadow-64 fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm motion-sheet data-[side=right]:[--motion-sheet-from:100%_0] data-[side=left]:[--motion-sheet-from:-100%_0] data-[side=top]:[--motion-sheet-from:0_-100%] data-[side=bottom]:[--motion-sheet-from:0_100%] data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm scroll-hint-b [--scroll-hint-gap:--spacing(4)];
+    @apply bg-popover text-popover-foreground shadow-28 dark:shadow-64 fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm motion-sheet data-[side=right]:[--motion-sheet-from:100%_0] data-[side=left]:[--motion-sheet-from:-100%_0] data-[side=top]:[--motion-sheet-from:0_-100%] data-[side=bottom]:[--motion-sheet-from:0_100%] data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm [--scroll-hint-gap:--spacing(4)];
   }
 
   /* Under a dialog opened from it the sheet steps back, as a dialog does (MARK: Dialog). */
@@ -1847,7 +1842,7 @@
   }
 
   .pk-sheet-body {
-    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none scroll-fade-y [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-sheet-title {
@@ -1906,7 +1901,7 @@
   /* The list has no scrollbar, so both edges fade while the list can scroll that way; a list with
      sticky heads keeps its top solid, so a stuck head is never dimmed. */
   .pk-sidebar-content {
-    @apply no-scrollbar gap-0 scroll-fade-y;
+    @apply no-scrollbar gap-0;
   }
 
   .pk-sidebar-content:has(.sticky) {
@@ -1934,7 +1929,7 @@
   }
 
   .pk-sidebar-group-label {
-    @apply in-[[data-sidebar=group]:has(>[data-sidebar=group-action])]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium transition-opacity group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply in-[[data-sidebar=group]:has(>[data-sidebar=group-action])]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-group-action {
@@ -2096,7 +2091,7 @@
 
   /* MARK: Table */
   .pk-table-container {
-    @apply relative w-full overflow-x-auto scroll-fade-x [--scroll-fade-reveal:--spacing(4)] rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply relative w-full overflow-x-auto [--scroll-fade-reveal:--spacing(4)] rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-table {
@@ -2113,7 +2108,7 @@
   }
 
   .pk-table-body {
-    @apply [&_tr:last-child>*]:shadow-none;
+    @apply [&_tr:last-child>*]:shadow-[inset_0_-1px_0_transparent];
   }
 
   /* A footer row carries its rule on top: the last body row has none. */
@@ -2122,7 +2117,7 @@
   }
 
   .pk-table-row {
-    @apply hover:bg-muted/50 data-[state=selected]:bg-muted transition-colors *:shadow-[inset_0_-1px_0_var(--border)];
+    @apply hover:bg-muted/50 data-[state=selected]:bg-muted *:shadow-[inset_0_-1px_0_var(--border)];
   }
 
   /* A header cell reads as a label, not as data: 13px in muted ink over 14px body cells, so the
@@ -2237,7 +2232,7 @@
 
   /* MARK: Input Group */
   .pk-input-group {
-    @apply border-input dark:bg-input-fill/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-destructive/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-offset-destructive has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:border-destructive has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/25 dark:has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/40 has-[>[data-slot=input-group-control]:disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border transition-[color,background-color,border-color,box-shadow] in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:border-ring has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-ring/30 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-1 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-ring;
+    @apply border-input dark:bg-input-fill/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-destructive/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-offset-destructive has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:border-destructive has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/25 dark:has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/40 has-[>[data-slot=input-group-control]:disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:border-ring has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-ring/30 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-1 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-ring;
   }
 
   .pk-input-group[data-size="sm"] {
@@ -2798,6 +2793,12 @@
     @apply gap-6;
   }
 
+  /* The transcript scrolls by keyboard too, so it takes focus: its ring is the kit's inset outline
+     (as MessageScrollerFrame's), never the browser's own. */
+  .pk-message-scroller-viewport {
+    @apply outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+  }
+
   /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head
      must stay readable there. */
   .pk-message-scroller-viewport:has([data-stuck]) {
@@ -2890,7 +2891,7 @@
      even those minimums do not fit the row, the well scrolls sideways, fading out at the edge where
      options continue, rather than pushing options out of it. */
   .pk-segmented {
-    @apply bg-muted no-scrollbar scroll-fade-x overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
+    @apply bg-muted no-scrollbar overflow-x-auto overscroll-x-contain rounded-lg p-[3px] gap-[3px];
   }
 
   .pk-segmented-size-sm {
@@ -2906,7 +2907,7 @@
   }
 
   .pk-segmented-item {
-    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium transition-[color,background-color,border-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-2 dark:data-checked:bg-input-fill/30 dark:data-checked:border-input [&_svg:not([class*='size-'])]:size-4;
+    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-2 dark:data-checked:bg-input-fill/30 dark:data-checked:border-input [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-segmented-item[data-size=sm] {
@@ -2956,7 +2957,7 @@
   /* MARK: Tag Input */
   /* The box is the multiple combobox's chips box; a tag is its chip. */
   .pk-tag-input {
-    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors min-h-8 gap-1 px-1 py-[3px] text-sm has-aria-invalid:border-destructive data-disabled:bg-input-fill/50 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-offset-1 focus-within:ring-offset-ring focus-within:has-aria-invalid:border-destructive focus-within:has-aria-invalid:ring-destructive/30 focus-within:has-aria-invalid:ring-offset-destructive;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent min-h-8 gap-1 px-1 py-[3px] text-sm has-aria-invalid:border-destructive data-disabled:bg-input-fill/50 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-offset-1 focus-within:ring-offset-ring focus-within:has-aria-invalid:border-destructive focus-within:has-aria-invalid:ring-destructive/30 focus-within:has-aria-invalid:ring-offset-destructive;
   }
 
   .pk-tag-input-item {
@@ -3227,7 +3228,7 @@
 
   /* MARK: Link */
   .pk-link {
-    @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;
+    @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 outline-none hover:decoration-foreground;
   }
 
   /* In running text: underlined at rest; focus turns the underline glacier over a tint (DESIGN.md
@@ -3330,11 +3331,13 @@
   /* On a narrow composer (below 45rem: a phone, a tablet, a narrow window) the toolbar's selects
      and the context gauge show their icon alone (no value, no caret), so the whole row fits and
      the submit button never leaves it. Each trigger keeps its accessible name; a select or model
-     pill with no icon of its own (a bare value, nothing chosen yet) keeps its words. */
+     pill with no icon of its own (a bare value, nothing chosen yet) keeps its words. The words leave the
+     row at once, so the icon centres in its square, and fade out past its end, clipped to the
+     pill; they fade back in as the composer widens (`motion-fit`, DESIGN.md §Motion). */
   .pk-prompt-input-footer .pk-context-trigger[data-tone=default] .pk-context-trigger-percent,
   .pk-prompt-input-footer .pk-prompt-input-select-trigger > svg ~ [data-slot=prompt-input-select-value],
   .pk-prompt-input-footer .pk-prompt-input-select-trigger:has(> svg + [data-slot=prompt-input-select-value]) > .pk-select-trigger-icon {
-    @apply @max-[45rem]/prompt-input:hidden;
+    @apply motion-fit @max-[45rem]/prompt-input:hidden @max-[45rem]/prompt-input:absolute @max-[45rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[45rem]/prompt-input:opacity-0;
   }
 
   /* The model's name gives way last: the pill keeps it whole down to 30.5rem and shows its logo
@@ -3343,23 +3346,23 @@
      giving way on a narrowing composer is the permission name (the app's chip, at 48rem), the
      select values and the context share (45rem), then the model name (30.5rem). */
   .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) :is(.pk-model-selector-name, .pk-model-selector-caret) {
-    @apply @max-[30.5rem]/prompt-input:hidden;
+    @apply motion-fit @max-[30.5rem]/prompt-input:hidden @max-[30.5rem]/prompt-input:absolute @max-[30.5rem]/prompt-input:start-[calc(50%+--spacing(3))] @max-[30.5rem]/prompt-input:opacity-0;
   }
 
   /* Shown as an icon alone, a select or model pill is a square, as an icon button beside it. The
      select is sized by its padding, less its 1px edge (its own `w-fit` and `justify-between` are
      utilities, which a width here could not beat). */
   .pk-prompt-input-footer .pk-prompt-input-select-trigger:has(> svg + [data-slot=prompt-input-select-value]) {
-    @apply @max-[45rem]/prompt-input:px-1.75;
+    @apply @max-[45rem]/prompt-input:px-1.75 @max-[45rem]/prompt-input:relative @max-[45rem]/prompt-input:overflow-clip;
   }
 
   .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) {
-    @apply @max-[30.5rem]/prompt-input:w-8 @max-[30.5rem]/prompt-input:px-0;
+    @apply @max-[30.5rem]/prompt-input:w-8 @max-[30.5rem]/prompt-input:px-0 @max-[30.5rem]/prompt-input:relative @max-[30.5rem]/prompt-input:overflow-clip;
   }
 
   /* So is the context gauge while its share is hidden (below the warning tone). */
   .pk-prompt-input-footer .pk-context-trigger[data-tone=default] {
-    @apply @max-[45rem]/prompt-input:w-8 @max-[45rem]/prompt-input:px-0;
+    @apply @max-[45rem]/prompt-input:w-8 @max-[45rem]/prompt-input:px-0 @max-[45rem]/prompt-input:relative @max-[45rem]/prompt-input:overflow-clip;
   }
 
   .pk-prompt-input-submit {
@@ -3457,7 +3460,7 @@
   }
 
   .pk-model-selector-list {
-    @apply max-h-72 scroll-hint-b;
+    @apply max-h-72;
   }
 
   .pk-model-selector-logo {
@@ -3960,7 +3963,7 @@
 
   .pk-changes-item {
     --changes-row-fill: var(--card);
-    @apply relative gap-2 px-3 py-2 transition-colors [button,a]:hover:bg-(--changes-row-fill) [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-inset [button,a]:focus-visible:ring-ring;
+    @apply relative gap-2 px-3 py-2 [button,a]:hover:bg-(--changes-row-fill) [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-inset [button,a]:focus-visible:ring-ring;
   }
 
   .pk-changes-item:is(button, a):hover {
@@ -4281,7 +4284,7 @@
   }
 
   .pk-dock-tab {
-    @apply text-muted-foreground hover:bg-muted hover:text-foreground has-data-active:bg-accent has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs transition-colors has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+    @apply text-muted-foreground hover:bg-muted hover:text-foreground has-data-active:bg-accent has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
   }
 
   .pk-dock-tab-trigger {
@@ -4324,7 +4327,7 @@
      A unit of padding above and below (taken back by the margin) keeps the items' rings and focus
      rings out of the scroller's clip. */
   .pk-page-frame-bleed {
-    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -mx-4 px-4 scroll-px-4 @3xl/page-frame:-mx-6 @3xl/page-frame:px-6 @3xl/page-frame:scroll-px-6 scroll-fade-x [--scroll-fade-size:1.5rem];
+    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -mx-4 px-4 scroll-px-4 @3xl/page-frame:-mx-6 @3xl/page-frame:px-6 @3xl/page-frame:scroll-px-6 [--scroll-fade-size:1.5rem];
   }
 
   .pk-page-header {
@@ -4502,7 +4505,7 @@
 
   /* A long body fades the edge it can scroll toward (32px), as DialogBody does. */
   .pk-floating-panel-body {
-    @apply p-4 scroll-fade-y [--scroll-fade-size:--spacing(8)] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply p-4 [--scroll-fade-size:--spacing(8)] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-floating-panel-footer {
@@ -4527,11 +4530,11 @@
   .pk-floating-ball-trigger {
     /* Raised and neutral, never a filled primary: the ball stays over every page, and the page's
        own primary (Send, a create button) is the one filled action in view (DESIGN.md). */
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
   }
 
   .pk-floating-ball-tuck {
-    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none transition-opacity group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
+    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
   /* The handle appears once the ball has left (it fades in after the exit). It is a tab of the
@@ -4826,7 +4829,7 @@
      its own row as an inset ring. The selected row takes the accent fill and medium weight of a
      selected nav item, with no marker. */
   .pk-tree-item-label {
-    @apply relative h-7 gap-1.5 rounded-md pe-2 ps-[calc(var(--tree-depth)*1rem+0.25rem)] select-none transition-colors hover:bg-muted [&_svg:not([class*='size-'])]:size-4;
+    @apply relative h-7 gap-1.5 rounded-md pe-2 ps-[calc(var(--tree-depth)*1rem+0.25rem)] select-none hover:bg-muted [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-tree-item:focus-visible > .pk-tree-item-label {
@@ -4990,7 +4993,7 @@
      their step (DN). Pressed, the card's darker wash already leaves them above it. */
   @media (hover: hover) {
     .pk-entity-card:has(.pk-entity-card-link):hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
-      background-image: linear-gradient(var(--accent), var(--accent));
+      box-shadow: inset 0 0 0 100vmax var(--accent);
     }
   }
 
@@ -6077,6 +6080,64 @@
     animation:
       pk-message-rise var(--duration-spring-spatial-default) var(--ease-spring-spatial-default) both,
       pk-message-fade var(--duration-spring-effects-default) var(--ease-spring-effects-default) both;
+  }
+
+  /* State fades. A hover, press or selection fill, an ink, edge or ring change, and a reveal
+     (opacity) fade on effects.fast, there and back. One list instead of a transition per recipe;
+     a Button keeps its own (it adds the press scale), and so does a recipe with its own motion.
+     The keyboard-highlighted row of a menu, select, combobox or command list is left out on
+     purpose: it follows the arrow keys at once (DESIGN.md §Motion). A keyboard focus ring on the
+     element itself still appears at once. */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button, .pk-sidebar-group-label, .pk-sidebar-menu-badge, .pk-link, .pk-breadcrumb-link, .pk-badge, .pk-citation-trigger, .pk-citation-source, .pk-clamped-text-trigger, .pk-marker, .pk-field-label, .pk-field-title, .pk-field-label-row, .pk-label, .pk-radio-group-item, .pk-checkbox, .pk-switch, .pk-slider, .pk-questionnaire-choice, .pk-questionnaire-choice-indicator, .pk-markdown-task-box, .pk-sortable-item, .pk-sortable-item-handle, .pk-table-row, .pk-table-cell, .pk-tree-item-label, .pk-dock-tab, .pk-tag-input, .pk-tag-input-item, .pk-tag-input-item-remove, .pk-combobox-chip-remove, .pk-select-trigger, .pk-input, .pk-input-group, .pk-input-group-addon, .pk-changes-item, .pk-attachment, .pk-attachment-media-variant-image, .pk-code-editor, .pk-html-preview-content, .pk-app-shell-header, .pk-menubar-trigger, .pk-calendar-dropdown-root, .pk-calendar .rdp-day, .pk-emoji-picker-skin-tone, .pk-emoji-picker-search, .pk-entity-card-media-variant-icon, .pk-item, .pk-segmented-item, .pk-confirmation, .pk-tool-status-icon, .pk-context-ring, .pk-find-bar-count, .pk-floating-ball-tuck, .pk-input-otp-group, [data-slot=motion-item], .pk-code-editor :is(.cm-line, .cm-gutterElement), .pk-empty-description > a, .pk-field-description > a, .pk-toggle > svg, .pk-typography a):not(.pk-button) {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
+
+    &:focus-visible {
+      transition-property: color, background-color, text-decoration-color, opacity;
+    }
+  }
+
+  /* SidebarMenuAction, SidebarGroupAction, Attachment and the Questionnaire's choice and input
+     carry a transition utility from their component, which would outrank the list above; the
+     fade and the hover reveal are stated over it. The input's own keyboard ring (its edge and
+     ring) still appears at once. */
+  :is(.pk-sidebar-menu-action, .pk-sidebar-group-action, .pk-attachment, .pk-questionnaire-choice, .pk-questionnaire-input) {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+
+  .pk-questionnaire-input:focus-visible {
+    transition-property: color, background-color, opacity !important;
+  }
+
+  /* An outline icon in a Toggle that fills when pressed (fill-current on aria-pressed) rests at a
+     transparent fill rather than none, so the fill can fade in. */
+  .pk-toggle > svg[fill="none"] {
+    fill: transparent;
+  }
+
+  /* The jump-to-end button's component transition moves and fades it; its hover fill fades too,
+     except on the first paint (data-initial), which stays instant. */
+  .pk-message-scroller-button.pk-button:not([data-initial]) {
+    transition-property: translate, scale, opacity, background-color, color !important;
+  }
+
+  /* An interactive card's hover and press: shadow-4 to shadow-8 and the wash over its fill, drawn
+     as an inset shadow so both are one interpolable box-shadow (a background-image wash cannot
+     fade). The muted shapes in it take the same wash (MARK: Entity Card). */
+  :is(.pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive]) {
+    --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
+    transition: box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+
+    &:hover {
+      --pk-wash: var(--accent);
+    }
+
+    &:active {
+      --pk-wash: var(--accent-pressed);
+    }
   }
 }
 

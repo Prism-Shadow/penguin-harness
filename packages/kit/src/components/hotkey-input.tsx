@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { XIcon } from "lucide-react"
+import { useSwapAnimation } from "../lib/presence"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -106,6 +108,10 @@ function HotkeyInput({
   }
 
   const shown = recording && held.length > 0 ? held : recording ? [] : current ? current.split("+") : []
+  // The keys and the prompt ("Press keys") swap with a fade, not a cut.
+  const swapRef = React.useRef<HTMLButtonElement>(null)
+  useSwapAnimation(swapRef, shown.length > 0 ? "keys" : recording ? "recording" : "idle")
+  const composedBox = useComposedRefs(box, swapRef)
   const keys = formatHotkey(shown.join("+"), { apple })
   const readable = formatHotkey(current, { apple }).join(apple ? "" : "+")
 
@@ -119,7 +125,7 @@ function HotkeyInput({
       {...props}
     >
       <button
-        ref={box}
+        ref={composedBox}
         id={id}
         type="button"
         disabled={disabled}

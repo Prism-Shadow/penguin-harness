@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { encode } from "uqr"
+import { useSwapAnimation } from "../lib/presence"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -16,6 +18,7 @@ function QRCode({
   level,
   children,
   "aria-label": ariaLabel,
+  ref,
   ...props
 }: React.ComponentProps<"div"> & {
   /** The text to encode, usually a URL. */
@@ -27,6 +30,16 @@ function QRCode({
   const hasIcon = React.Children.toArray(children).some(
     (child) => React.isValidElement(child) && child.type === QRCodeIcon
   )
+  // Which overlay shows, by its place among the children (expired, loading, none).
+  const overlayKey = React.Children.toArray(children)
+    .filter((child) => React.isValidElement(child) && child.type === QRCodeOverlay)
+    .map((child) => (child as React.ReactElement).key)
+    .join()
+  // An overlay coming, going or giving way to another (expired, refreshing, refreshed) fades the
+  // code in its new state.
+  const root = React.useRef<HTMLDivElement>(null)
+  useSwapAnimation(root, overlayKey)
+  const composedRef = useComposedRefs(root, ref)
   const ecc = level ?? (hasIcon ? "H" : "M")
   const path = React.useMemo(() => {
     const { data } = encode(value, { ecc, border: 0 })
@@ -49,6 +62,7 @@ function QRCode({
 
   return (
     <div
+      ref={composedRef}
       data-slot="qr-code"
       className={cn("pk-qr-code relative inline-grid size-40 shrink-0 place-items-center overflow-hidden", className)}
       {...props}

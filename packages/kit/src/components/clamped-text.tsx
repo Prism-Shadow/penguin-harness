@@ -4,6 +4,7 @@ import * as React from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useControllableState } from "../lib/controlled"
+import { useSwapAnimation } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -79,18 +80,24 @@ function ClampedTextContent({
     const el = ref.current
     if (!el) return
     const measure = () => {
-      if (expanded) {
-        // Measure as it would be collapsed: the toggle stays once the text is open.
-        el.dataset.measuring = ""
-        setOverflowing(el.scrollHeight > el.clientHeight + 1)
-        delete el.dataset.measuring
-      } else setOverflowing(el.scrollHeight > el.clientHeight + 1)
+      // Measure as it would be collapsed, so the toggle stays once the text is open. An
+      // `!important` height outranks the Show more / less height tween, which would otherwise
+      // be measured in its place and hide the toggle mid-tween.
+      const height = el.style.getPropertyValue("height")
+      const priority = el.style.getPropertyPriority("height")
+      el.style.setProperty("height", "auto", "important")
+      if (expanded) el.dataset.measuring = ""
+      setOverflowing(el.scrollHeight > el.clientHeight + 1)
+      delete el.dataset.measuring
+      el.style.setProperty("height", height, priority)
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
   }, [expanded, setOverflowing])
+  // Show more / less: the text eases to its new height instead of jumping.
+  useSwapAnimation(ref, expanded, { height: true, fade: false })
   return useRender({
     defaultTagName: "div",
     render,

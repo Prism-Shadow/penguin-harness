@@ -3,6 +3,7 @@
 import * as React from "react"
 import { XIcon } from "lucide-react"
 import { textOf, truncateText } from "../lib/text"
+import { MotionItem, MotionList } from "./motion-list"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -30,14 +31,16 @@ function TagInputItem({
   const t = useKitStrings()
   const label = textOf(children)
   return (
+    // The props go first: in TagInput the tag is its own motion item, whose generic slot must
+    // not replace this one.
     <span
+      {...props}
       data-slot="tag-input-item"
       data-disabled={disabled || undefined}
       className={cn(
         "pk-tag-input-item inline-flex max-w-full min-w-0 items-center data-disabled:opacity-50 [&>svg]:shrink-0",
         className
       )}
-      {...props}
     >
       {truncateText(children, undefined, { titled: props.title == null })}
       {onRemove ? (
@@ -109,8 +112,11 @@ function TagInput({
   const pendingFocus = React.useRef<number | null>(null)
   const full = max !== undefined && tags.length >= max
 
+  // A tag that was just taken back stays in the DOM while it fades out: skip it.
   const removeButtons = () =>
-    Array.from(root.current?.querySelectorAll<HTMLButtonElement>("[data-slot=tag-input-item-remove]") ?? [])
+    Array.from(root.current?.querySelectorAll<HTMLButtonElement>("[data-slot=tag-input-item-remove]") ?? []).filter(
+      (button) => tags.includes(button.closest<HTMLElement>("[data-slot=tag-input-item]")?.dataset.value ?? "")
+    )
   const focusTag = (index: number) => {
     const buttons = removeButtons()
     if (index < 0 || index >= buttons.length) input.current?.focus()
@@ -163,7 +169,7 @@ function TagInput({
       data-slot="tag-input"
       data-disabled={disabled || undefined}
       className={cn(
-        "pk-tag-input flex w-full min-w-0 flex-wrap items-center has-disabled:cursor-not-allowed data-disabled:opacity-50",
+        "pk-tag-input relative flex w-full min-w-0 flex-wrap items-center has-disabled:cursor-not-allowed data-disabled:opacity-50",
         className
       )}
       onMouseDown={(event) => {
@@ -174,9 +180,14 @@ function TagInput({
         }
       }}
     >
+      {/* A tag added or taken back fades in or out while its neighbours slide into place. */}
+      <MotionList>
       {tags.map((tag, index) => (
-        <TagInputItem
+        <MotionItem
           key={tag}
+          render={
+        <TagInputItem
+          data-value={tag}
           disabled={disabled}
           onRemove={() => remove(index)}
           onKeyDown={(event) => {
@@ -203,7 +214,10 @@ function TagInput({
         >
           {tag}
         </TagInputItem>
+          }
+        />
       ))}
+      </MotionList>
       <span role="status" aria-live="polite" className="sr-only">
         {announcement}
       </span>

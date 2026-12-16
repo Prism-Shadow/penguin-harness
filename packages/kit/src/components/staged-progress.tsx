@@ -91,15 +91,16 @@ function StagedProgressStage({
       style={{ flex: `${weight} 1 0`, ...style }}
       {...props}
     >
-      {live ? (
-        <div data-slot="staged-progress-fill" className="pk-staged-progress-fill pk-staged-progress-fill-live absolute inset-y-0 start-0 w-1/3 animate-pulse" />
-      ) : fill ? (
-        <div
-          data-slot="staged-progress-fill"
-          className="pk-staged-progress-fill absolute inset-0 origin-left transition-transform duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) rtl:origin-right"
-          style={{ transform: `scaleX(${fill ?? 0})` }}
-        />
-      ) : null}
+      {/* One fill, always there: a reset slides it back to 0, and the live third (a running
+          stage with no amount yet) is the same bar at a third, so going live slides too. */}
+      <div
+        data-slot="staged-progress-fill"
+        className={cn(
+          "pk-staged-progress-fill absolute inset-0 origin-left transition-transform duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) rtl:origin-right",
+          live && "pk-staged-progress-fill-live animate-pulse"
+        )}
+        style={{ transform: `scaleX(${live ? 1 / 3 : (fill ?? 0)})` }}
+      />
     </div>
   )
 }

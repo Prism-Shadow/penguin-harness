@@ -1,7 +1,9 @@
 "use client"
 
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { usePresence } from "../lib/presence"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { InfoPopover } from "./info-popover"
@@ -218,6 +220,7 @@ function FieldError({
   className,
   children,
   errors,
+  ref,
   ...props
 }: React.ComponentProps<"div"> & {
   errors?: Array<{ message?: string } | undefined>
@@ -249,18 +252,27 @@ function FieldError({
     )
   }, [children, errors])
 
-  if (!content) {
+  // The message opens on its height and fades in, and closes the same way once fixed, still
+  // showing its last words while it leaves.
+  const presenceRef = useRef<HTMLDivElement>(null)
+  const mounted = usePresence(presenceRef, !!content, { height: true })
+  const composedRef = useComposedRefs(ref, presenceRef)
+  const last = useRef(content)
+  if (content) last.current = content
+
+  if (!mounted) {
     return null
   }
 
   return (
     <div
+      ref={composedRef}
       role="alert"
       data-slot="field-error"
       className={cn("pk-field-error font-normal", className)}
       {...props}
     >
-      {content}
+      {content || last.current}
     </div>
   )
 }

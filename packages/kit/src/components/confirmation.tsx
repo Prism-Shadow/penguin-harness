@@ -3,6 +3,7 @@
 import * as React from "react"
 import { CircleCheckIcon, CircleSlashIcon, ShieldAlertIcon } from "lucide-react"
 import { fill } from "../lib/duration"
+import { usePresence, useSwapAnimation } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -67,6 +68,9 @@ function Confirmation({
   const requested = state === "approval-requested"
   const rootRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(ref, rootRef)
+  // Deciding swaps the request, scope and buttons for the outcome line: the block closes to its
+  // new height while the outcome fades in, instead of jumping.
+  useSwapAnimation(rootRef, requested, { height: true })
   // A decision made from the keyboard replaces the buttons with the outcome. Focus would fall to
   // <body> with the button; it goes to the outcome instead (or the block, when no outcome part is
   // rendered), so the next Tab carries on from here and the outcome is read out.
@@ -451,14 +455,23 @@ function ConfirmationQueueNext({
   variant = "secondary",
   children,
   onClick,
+  ref,
   ...props
 }: React.ComponentProps<typeof Button>) {
   const queue = React.useContext(QueueContext)
   const t = useKitStrings()
   if (!queue) throw new Error("ConfirmationQueueNext must be used within a ConfirmationQueue.")
-  if (queue.count === 0) return null
+  // It fades in when the first confirmation starts waiting and out after the last is decided,
+  // still showing the last count while it leaves.
+  const presenceRef = React.useRef<HTMLButtonElement>(null)
+  const mounted = usePresence(presenceRef, queue.count > 0)
+  const composedRef = useComposedRefs(ref, presenceRef)
+  const lastCount = React.useRef(queue.count)
+  if (queue.count > 0) lastCount.current = queue.count
+  if (!mounted) return null
   return (
     <Button
+      ref={composedRef}
       data-slot="confirmation-queue-next"
       size={size}
       variant={variant}
@@ -469,7 +482,7 @@ function ConfirmationQueueNext({
       }}
       {...props}
     >
-      {children ?? fill(t.approvalsWaiting, { count: queue.count })}
+      {children ?? fill(t.approvalsWaiting, { count: lastCount.current })}
       <Kbd aria-hidden="true" className="pk-confirmation-action-key">
         J
       </Kbd>

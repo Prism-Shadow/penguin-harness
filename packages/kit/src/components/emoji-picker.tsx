@@ -12,6 +12,7 @@ import {
   useActiveEmoji,
 } from "frimousse"
 import { SearchIcon } from "lucide-react"
+import { useSwapAnimation } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { useKitLocale, useKitStrings } from "./kit-provider"
 
@@ -256,6 +257,29 @@ function EmojiPickerContent({
   )
 }
 
+/**
+ * The active emoji and its name. The pair sits in a box that stays, so the preview fades in when
+ * the pointer or the keyboard first lands on an emoji and when it leaves, instead of popping.
+ */
+function EmojiPickerPreview({ emoji }: { emoji?: { emoji: string; label: string } }) {
+  const ref = React.useRef<HTMLSpanElement>(null)
+  useSwapAnimation(ref, !!emoji)
+  return (
+    <span ref={ref} className="flex min-w-0 items-center gap-[inherit]">
+      {emoji ? (
+        <>
+          <span className="pk-emoji-picker-footer-emoji flex size-7 shrink-0 items-center justify-center text-lg">
+            {emoji.emoji}
+          </span>
+          <span className="pk-emoji-picker-footer-label min-w-0 truncate" title={emoji.label}>
+            {emoji.label}
+          </span>
+        </>
+      ) : null}
+    </span>
+  )
+}
+
 /** The emoji under the pointer or keyboard, and the skin tone selector. */
 function EmojiPickerFooter({ className, ...props }: React.ComponentProps<"div">) {
   const t = useKitStrings()
@@ -266,18 +290,7 @@ function EmojiPickerFooter({ className, ...props }: React.ComponentProps<"div">)
       {...props}
     >
       <EmojiPickerPrimitive.ActiveEmoji>
-        {({ emoji }) =>
-          emoji ? (
-            <>
-              <span className="pk-emoji-picker-footer-emoji flex size-7 shrink-0 items-center justify-center text-lg">
-                {emoji.emoji}
-              </span>
-              <span className="pk-emoji-picker-footer-label min-w-0 truncate" title={emoji.label}>
-                {emoji.label}
-              </span>
-            </>
-          ) : null
-        }
+        {({ emoji }) => <EmojiPickerPreview emoji={emoji} />}
       </EmojiPickerPrimitive.ActiveEmoji>
       <EmojiPickerPrimitive.SkinToneSelector
         data-slot="emoji-picker-skin-tone"

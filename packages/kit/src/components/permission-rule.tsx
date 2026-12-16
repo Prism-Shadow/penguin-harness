@@ -3,6 +3,7 @@
 import * as React from "react"
 import { BanIcon, CheckIcon, CircleHelpIcon, XIcon } from "lucide-react"
 import { useComposedRefs } from "../lib/text"
+import { MotionChildren } from "../lib/motion-children"
 import { cn } from "../lib/utils"
 
 import { Badge } from "./badge"
@@ -17,16 +18,19 @@ const PermissionRuleContext = React.createContext<PermissionEffect>("allow")
  * it came from, and the actions to edit or remove it. Also the preview of a rule an "always"
  * approval would save, with commands it would and would not match.
  */
-function PermissionRuleList({ className, ref, ...props }: React.ComponentProps<"ul">) {
+function PermissionRuleList({ className, ref, children, ...props }: React.ComponentProps<"ul">) {
   const listRef = React.useRef<HTMLUListElement>(null)
   useEffectColumnWidth(listRef)
   return (
     <ul
       ref={useComposedRefs(listRef, ref)}
       data-slot="permission-rule-list"
-      className={cn("pk-permission-rule-list flex w-full min-w-0 flex-col", className)}
+      className={cn("pk-permission-rule-list relative flex w-full min-w-0 flex-col", className)}
       {...props}
-    />
+    >
+      {/* A rule added or removed fades in or out while the rows around it close up (keyed rows). */}
+      <MotionChildren wrap={false}>{children}</MotionChildren>
+    </ul>
   )
 }
 
@@ -80,11 +84,13 @@ function PermissionRule({
 }: React.ComponentProps<"li"> & { effect?: PermissionEffect }) {
   return (
     <PermissionRuleContext.Provider value={effect}>
+      {/* The props go first: inside a PermissionRuleList the row is its own motion item, and the
+          item's generic slot must not replace this one. */}
       <li
+        {...props}
         data-slot="permission-rule"
         data-effect={effect}
         className={cn("pk-permission-rule flex min-w-0 flex-wrap items-center", className)}
-        {...props}
       />
     </PermissionRuleContext.Provider>
   )

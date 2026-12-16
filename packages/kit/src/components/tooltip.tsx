@@ -114,6 +114,18 @@ interface TooltipHint {
 }
 
 /**
+ * The hint's anchor: the element's box while it is in the document, its last box once a re-render
+ * has removed it, so a hint fading out stays where it was instead of jumping to the page corner.
+ */
+function heldAnchor(el: Element) {
+  let last = el.getBoundingClientRect()
+  return {
+    contextElement: el,
+    getBoundingClientRect: () => (el.isConnected ? (last = el.getBoundingClientRect()) : last),
+  }
+}
+
+/**
  * A single delayed hint for clipped labels and content generated outside React. Ordinary
  * TooltipTrigger elements own their own popup. Measuring after the delay avoids layout work
  * for every line the pointer crosses.
@@ -149,6 +161,12 @@ function TooltipHints({ resolve, delay = 500 }: {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") close()
     }
+    // A re-render that replaces the hovered element (a route's content arriving under a still
+    // pointer) takes the hint with it; the pointer is over something new.
+    const detached = new MutationObserver(() => {
+      if (target && !target.isConnected) close()
+    })
+    detached.observe(document.body, { childList: true, subtree: true })
     document.addEventListener("pointerover", show)
     document.addEventListener("pointerout", leave)
     document.addEventListener("pointerdown", close, true)
@@ -159,6 +177,7 @@ function TooltipHints({ resolve, delay = 500 }: {
     window.addEventListener("scroll", close, true)
     return () => {
       clearTimeout(timer)
+      detached.disconnect()
       document.removeEventListener("pointerover", show)
       document.removeEventListener("pointerout", leave)
       document.removeEventListener("pointerdown", close, true)
@@ -169,16 +188,22 @@ function TooltipHints({ resolve, delay = 500 }: {
       window.removeEventListener("scroll", close, true)
     }
   }, [resolve, delay])
-  if (!hint) return null
+  // The root stays mounted, so the hint opens and closes on the tooltip's own fade; the last hint
+  // is held while it fades out.
+  const [shown, setShown] = React.useState<TooltipHint | null>(null)
+  if (hint && hint !== shown) setShown(hint)
+  const anchor = React.useMemo(() => shown && heldAnchor(shown.anchor), [shown])
   return (
-    <Tooltip open>
-      <TooltipContent
-        anchor={hint.anchor}
-        side={hint.side ?? "bottom"}
-        className={cn("pointer-events-none whitespace-pre-wrap wrap-anywhere", hint.code && "font-mono")}
-      >
-        {hint.label}
-      </TooltipContent>
+    <Tooltip open={hint !== null} onOpenChangeComplete={(open) => !open && !hint && setShown(null)}>
+      {shown && anchor && (
+        <TooltipContent
+          anchor={anchor}
+          side={shown.side ?? "bottom"}
+          className={cn("pointer-events-none whitespace-pre-wrap wrap-anywhere", shown.code && "font-mono")}
+        >
+          {shown.label}
+        </TooltipContent>
+      )}
     </Tooltip>
   )
 }

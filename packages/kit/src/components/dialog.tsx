@@ -10,9 +10,11 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
+import { useOpenAfterMount } from "../lib/presence"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  const open = useOpenAfterMount(props.open)
+  return <DialogPrimitive.Root data-slot="dialog" {...props} open={open} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {

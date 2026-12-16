@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
+import { panelFadeThrough, useLeavePlace } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -16,7 +17,7 @@ function Tabs({
       data-slot="tabs"
       data-orientation={orientation}
       className={cn(
-        "pk-tabs group/tabs flex data-horizontal:flex-col",
+        "pk-tabs group/tabs relative flex data-horizontal:flex-col",
         className
       )}
       {...props}
@@ -102,7 +103,8 @@ function TabsList({
   )
 }
 
-function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
+function TabsTrigger(p: TabsPrimitive.Tab.Props) {
+  const { className, ...props } = p
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
@@ -117,11 +119,22 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   )
 }
 
-function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
+/*
+ * Switching tabs fades through: the old panel, held by Base UI until its fade ends, is lifted out
+ * of the flow at the place it last had (so the two never stack) and fades out on effects.fast; the
+ * new one fades in on effects.default where it was, once the old one has nearly gone.
+ */
+function TabsContent(p: TabsPrimitive.Panel.Props) {
+  const { className, style, ref, ...props } = p
+  const panelRef = React.useRef<HTMLDivElement>(null)
+  const placeStyle = useLeavePlace(panelRef, style)
+  const composedRef = useComposedRefs(ref, panelRef)
   return (
     <TabsPrimitive.Panel
+      ref={composedRef}
       data-slot="tabs-content"
-      className={cn("pk-tabs-content flex-1 outline-none", className)}
+      className={cn("pk-tabs-content flex-1 outline-none", panelFadeThrough, className)}
+      style={placeStyle}
       {...props}
     />
   )

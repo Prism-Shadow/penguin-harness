@@ -10,9 +10,11 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
+import { useOpenAfterMount } from "../lib/presence"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+  const open = useOpenAfterMount(props.open)
+  return <SheetPrimitive.Root data-slot="sheet" {...props} open={open} />
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

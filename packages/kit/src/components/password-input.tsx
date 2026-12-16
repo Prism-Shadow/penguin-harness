@@ -17,6 +17,9 @@ import { useKitStrings } from "./kit-provider"
  * Other props reach the `<input>` (`autoComplete`, `aria-invalid`, `name`…), and so does a `ref`.
  * Leading addons (a key icon) compose as in any InputGroup: pass them as `children`.
  */
+const swapIcon = "col-start-1 row-start-1 transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out)"
+const swapIconOut = "scale-50 opacity-0"
+
 function PasswordInput({
   className,
   visible,
@@ -73,7 +76,11 @@ function PasswordInput({
           onClick={toggle}
           className="pk-password-input-toggle"
         >
-          {shown ? <EyeOffIcon /> : <EyeIcon />}
+          {/* Both eyes share one cell and cross-fade as the password shows or hides. */}
+          <span aria-hidden className="grid place-items-center">
+            <EyeIcon className={cn(swapIcon, shown && swapIconOut)} />
+            <EyeOffIcon className={cn(swapIcon, !shown && swapIconOut)} />
+          </span>
         </InputGroupButton>
       </InputGroupAddon>
     </InputGroup>

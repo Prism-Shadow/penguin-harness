@@ -3,6 +3,7 @@
 import * as React from "react"
 import { ChevronRightIcon } from "lucide-react"
 import { useControllableState } from "../lib/controlled"
+import { useOpenAfterMount, usePresence } from "../lib/presence"
 import { cn } from "../lib/utils"
 
 interface TreeContextValue {
@@ -12,6 +13,8 @@ interface TreeContextValue {
   setExpanded: (value: string, open: boolean) => void
   active: string | null
   setActive: (value: string) => void
+  /** Whether the tree has painted: a group mounted after that (children that loaded) grows in. */
+  painted: React.RefObject<boolean>
 }
 
 const TreeContext = React.createContext<TreeContextValue | null>(null)
@@ -35,18 +38,17 @@ function useTree() {
 
 const ITEM = '[role="treeitem"]'
 
-/** The tree items on screen, in order (collapsed groups are not rendered). */
+/** The tree items on screen, in order (collapsed groups are not rendered; a closing one is skipped). */
 function visibleItems(tree: HTMLElement) {
-  return Array.from(tree.querySelectorAll<HTMLElement>(ITEM))
+  return Array.from(tree.querySelectorAll<HTMLElement>(ITEM)).filter((el) => !el.closest('[data-slot="tree-group"][data-closing]'))
 }
 
-/**
- * A hierarchy people walk with the keyboard, such as a file tree: the WAI-ARIA tree pattern with
- * one tab stop. Up and Down move between visible items, Right opens a branch or moves into it,
- * Left closes it or moves to its parent, Home and End jump to the ends, `*` opens every sibling,
- * typing a letter moves to the next item that starts with it, and Enter or Space selects (and
- * opens or closes a branch).
- */
+// A hierarchy people walk with the keyboard, such as a file tree: the WAI-ARIA tree pattern with
+// one tab stop. Up and Down move between visible items, Right opens a branch or moves into it,
+// Left closes it or moves to its parent, Home and End jump to the ends, `*` opens every sibling,
+// typing a letter moves to the next item that starts with it, and Enter or Space selects (and
+// opens or closes a branch).
+/** A keyboard-walked hierarchy such as a file tree (WAI-ARIA tree, one tab stop). */
 function Tree({
   value: valueProp,
   defaultValue = null,
@@ -73,6 +75,10 @@ function Tree({
   const [active, setActive] = React.useState<string | null>(null)
   const rootRef = React.useRef<HTMLUListElement>(null)
   const typeahead = React.useRef({ text: "", at: 0 })
+  const painted = React.useRef(false)
+  React.useEffect(() => {
+    painted.current = true
+  }, [])
 
   const expandedSet = React.useMemo(() => new Set(expanded), [expanded])
   const select = React.useCallback(
@@ -111,6 +117,7 @@ function Tree({
       setExpanded,
       active,
       setActive,
+      painted,
     }),
     [selected, select, expandedSet, setExpanded, active]
   )
@@ -315,14 +322,46 @@ function TreeItemLabel({
   )
 }
 
-/** A branch's children. Rendered only while the branch is open. */
-function TreeGroup({ className, ...props }: React.ComponentProps<"ul">) {
+// A branch's children, shown while the branch is open (or while `open`, for children that arrive
+// later, such as a listing that loads). They grow to their height as they fade in, and when the
+// branch closes they fold and fade out before they unmount (DESIGN.md §Motion: height on
+// spatial.default and opacity on effects.default in, the fast pair out; under reduced motion they
+// only fade). While they leave they are inert, so the keyboard walk already skips them.
+/** A branch's children: they grow in when it opens and fold away when it closes. */
+function TreeGroup(
+  allProps: React.ComponentProps<"ul"> & {
+    /** Overrides the branch's open state (children still loading). */
+    open?: boolean
+  }
+) {
+  const { open: openProp, className, ref, ...props } = allProps
+  const tree = React.useContext(TreeContext)
   const item = React.useContext(TreeItemContext)
   const depth = React.useContext(DepthContext)
-  if (item && !item.expanded) return null
+  const requested = openProp ?? (item ? item.expanded : true)
+  // A group that mounts open after the tree painted (children that just loaded) opens a moment
+  // after it mounts, so it grows in like any other; groups there on load draw settled.
+  const [late] = React.useState(() => tree?.painted.current ?? false)
+  const deferred = useOpenAfterMount(requested)
+  const open = late ? deferred === true : requested
+  const groupRef = React.useRef<HTMLUListElement>(null)
+  const mounted = usePresence(groupRef, open, { height: true })
+  if (!mounted) return null
   return (
     <DepthContext.Provider value={depth + 1}>
-      <ul role="group" data-slot="tree-group" className={cn("pk-tree-group flex flex-col", className)} {...props} />
+      <ul
+        ref={(node) => {
+          groupRef.current = node
+          if (typeof ref === "function") ref(node)
+          else if (ref) ref.current = node
+        }}
+        role="group"
+        data-slot="tree-group"
+        data-closing={open ? undefined : ""}
+        inert={!open || undefined}
+        className={cn("pk-tree-group flex flex-col", className)}
+        {...props}
+      />
     </DepthContext.Provider>
   )
 }

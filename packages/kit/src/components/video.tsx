@@ -236,6 +236,18 @@ function VideoControls({ className, children, ...props }: React.ComponentProps<"
   )
 }
 
+const swapIcon = "col-start-1 row-start-1 flex transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)"
+
+/** Two marks in one cell that cross-fade: `a` shows while `on`, `b` otherwise. */
+function SwapIcons({ on, a, b }: { on: boolean; a: React.ReactElement; b: React.ReactElement }) {
+  return (
+    <span aria-hidden className="grid place-items-center">
+      <span className={cn(swapIcon, !on && "opacity-0")}>{a}</span>
+      <span className={cn(swapIcon, on && "opacity-0")}>{b}</span>
+    </span>
+  )
+}
+
 function VideoPlayButton({ className, ...props }: React.ComponentProps<typeof Button>) {
   const t = useKitStrings()
   const { paused, toggle } = useVideo()
@@ -249,7 +261,7 @@ function VideoPlayButton({ className, ...props }: React.ComponentProps<typeof Bu
       onClick={toggle}
       {...props}
     >
-      {paused ? <PlayIcon /> : <PauseIcon />}
+      <SwapIcons on={paused} a={<PlayIcon />} b={<PauseIcon />} />
     </Button>
   )
 }
@@ -267,7 +279,7 @@ function VideoMuteButton({ className, ...props }: React.ComponentProps<typeof Bu
       onClick={toggleMute}
       {...props}
     >
-      {muted ? <VolumeXIcon /> : <Volume2Icon />}
+      <SwapIcons on={muted} a={<VolumeXIcon />} b={<Volume2Icon />} />
     </Button>
   )
 }
@@ -285,7 +297,7 @@ function VideoFullscreenButton({ className, ...props }: React.ComponentProps<typ
       onClick={toggleFullscreen}
       {...props}
     >
-      {fullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
+      <SwapIcons on={fullscreen} a={<MinimizeIcon />} b={<MaximizeIcon />} />
     </Button>
   )
 }

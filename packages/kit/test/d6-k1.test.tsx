@@ -16,7 +16,8 @@ describe("SidebarContent scroll fade (d6 K1-01, d5 K1-06)", () => {
   it("fades both edges by default, so a row scrolled under the header is not cut", () => {
     const base = rule(".pk-sidebar-content")
     expect(base).not.toBeNull()
-    expect(base).toContain("scroll-fade-y")
+    // The utility is applied once for every scroller (MARK: Scroll edges), not in the recipe.
+    expect(css).toMatch(/:is\([^)]*\.pk-sidebar-content[^)]*\) \{\n\s*@apply scroll-fade-y;/)
     expect(base).toContain("no-scrollbar")
     expect(base).not.toContain("--scroll-fade-t-size")
   })

@@ -8,9 +8,11 @@ import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
+import { useOpenAfterMount } from "../lib/presence"
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  const open = useOpenAfterMount(props.open)
+  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} open={open} />
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {

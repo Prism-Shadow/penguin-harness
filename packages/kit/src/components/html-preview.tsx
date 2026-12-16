@@ -4,6 +4,7 @@ import * as React from "react"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { pathTitleRow, usePathTitle } from "../lib/path-title"
+import { useSwapAnimation } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { useKitLocale, useKitStrings } from "./kit-provider"
 
@@ -265,6 +266,8 @@ function HtmlPreviewContent({
     return sandbox.split(/\s+/).includes("allow-scripts") ? page + MEASURE : page
   }, [html, sandbox, locale, name, theme])
   const showSource = mode === "source" || streaming
+  // Page and source swap with a fade, the box easing to the new height.
+  useSwapAnimation(wrapper, showSource, { height: true })
   // A page that streamed in mounts its frame as the reader watches it finish: load it at once. A
   // lazy frame that mounts after the page settled can stay blank until it is scrolled again.
   const streamed = React.useRef(streaming)

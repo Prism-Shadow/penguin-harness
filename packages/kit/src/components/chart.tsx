@@ -407,6 +407,32 @@ function getPayloadConfigFromPayload(
   return config[getPayloadConfigKey(config, payload, key)]
 }
 
+// Props for a Recharts series that draws settled on mount and tweens a later change of what it
+// shows (DESIGN.md §Motion: a series toggle, new figures). Pass the value that changes (the active
+// series' key, a range) and spread the result on the series: `<Bar {...useChartTween(key)} />`.
+// Until `key` first changes the series does not animate, so the chart never draws itself in on
+// load; from then on a change tweens from the old marks over `--duration-enter`. Under reduced
+// motion it never animates.
+/** Spread on a series: settled on mount, it tweens each later change of `key`. */
+function useChartTween(key: unknown): {
+  isAnimationActive: boolean
+  animationDuration: number
+  animationEasing: "ease-out"
+} {
+  const first = React.useRef(key)
+  const [changed, setChanged] = React.useState(false)
+  if (!changed && !Object.is(first.current, key)) setChanged(true)
+  const duration = React.useMemo(() => {
+    if (!changed || typeof window === "undefined") return 0
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return 0
+    const value = getComputedStyle(document.documentElement).getPropertyValue("--duration-enter").trim()
+    const n = parseFloat(value)
+    if (Number.isNaN(n)) return 0
+    return value.endsWith("ms") ? n : n * 1000
+  }, [changed])
+  return { isAnimationActive: duration > 0, animationDuration: duration, animationEasing: "ease-out" }
+}
+
 export {
   ChartContainer,
   ChartTooltip,
@@ -414,4 +440,5 @@ export {
   ChartLegend,
   ChartLegendContent,
   ChartStyle,
+  useChartTween,
 }

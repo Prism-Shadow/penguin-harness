@@ -3,6 +3,7 @@
 import * as React from "react"
 import { ArrowUpIcon, CheckIcon, FileTextIcon, Loader2Icon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react"
 import { useComposedRefs } from "../lib/text"
+import { usePresence } from "../lib/presence"
 import { cn } from "../lib/utils"
 
 import {
@@ -578,10 +579,18 @@ function PromptInputAttachments({
 }: Omit<React.ComponentProps<typeof AttachmentGroup>, "children"> & {
   children?: (file: PromptInputFile) => React.ReactNode
 }) {
-  const { files } = usePromptInput()
-  if (files.length === 0) return null
+  const { files: current } = usePromptInput()
+  // Sending clears the staged files: the row closes on its height and fades, still showing them,
+  // instead of vanishing (and the first file staged opens it the same way).
+  const presenceRef = React.useRef<HTMLDivElement>(null)
+  const mounted = usePresence(presenceRef, current.length > 0, { height: true })
+  const last = React.useRef(current)
+  if (current.length > 0) last.current = current
+  const files = current.length > 0 ? current : last.current
+  if (!mounted) return null
   return (
     <AttachmentGroup
+      ref={presenceRef}
       data-slot="prompt-input-attachments"
       className={cn("pk-prompt-input-attachments w-full", className)}
       {...props}

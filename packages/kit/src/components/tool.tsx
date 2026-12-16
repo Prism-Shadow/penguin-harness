@@ -9,6 +9,8 @@ import {
   Loader2Icon,
   ShieldQuestionIcon,
 } from "lucide-react"
+import { useSwapAnimation } from "../lib/presence"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import {
@@ -100,7 +102,7 @@ function toolLineStatus(state: ToolState) {
  * waits on a person, a check, a cross, a slash or a stop mark once settled. Use it in a header of
  * your own.
  */
-function ToolStatusIcon({ className, ...props }: React.ComponentProps<"span">) {
+function ToolStatusIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
   const t = useKitStrings()
   const state = useToolState()
   const [icon, label] = (() => {
@@ -123,9 +125,14 @@ function ToolStatusIcon({ className, ...props }: React.ComponentProps<"span">) {
         return [<CircleCheckIcon key="i" />, t.toolCompleted]
     }
   })()
+  // A new state's mark (the spinner settling into a check, say) fades in over the old one's place.
+  const iconRef = React.useRef<HTMLSpanElement>(null)
+  useSwapAnimation(iconRef, icon.type)
+  const composedRef = useComposedRefs(iconRef, ref)
   return (
     <>
       <TraceIcon
+        ref={composedRef}
         data-slot="tool-status-icon"
         data-state={state}
         className={cn("pk-tool-status-icon", className)}

@@ -4,6 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
+import { usePresence } from "../lib/presence"
 
 /**
  * A round button that floats over a page and that the reader can move: drag it anywhere and it
@@ -117,6 +118,8 @@ function FloatingBall({
     if (fromKeyboard) requestAnimationFrame(() => handleRef.current?.focus())
   }
 
+  // The edge handle fades in as the ball tucks away and out as it comes back.
+  const handleShown = usePresence(handleRef, shown && value.tucked)
   return (
     <FloatingBallContext.Provider value={context}>
       <div
@@ -150,9 +153,10 @@ function FloatingBall({
             </button>
           </div>
         )}
-        {shown && value.tucked && (
+        {handleShown && (
           <button
             ref={handleRef}
+            inert={!(shown && value.tucked)}
             type="button"
             data-slot="floating-ball-handle"
             data-side={value.side}

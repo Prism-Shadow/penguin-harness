@@ -1,7 +1,9 @@
 "use client"
 
 import * as React from "react"
+import { useSwapAnimation } from "../lib/presence"
 import { useScrollFocusable } from "../lib/scroll"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 function Table({ className, getScrollLabel, ...props }: React.ComponentProps<"table"> & {
@@ -21,7 +23,8 @@ function Table({ className, getScrollLabel, ...props }: React.ComponentProps<"ta
   )
 }
 
-function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+function TableHeader(p: React.ComponentProps<"thead">) {
+  const { className, ...props } = p
   return (
     <thead
       data-slot="table-header"
@@ -31,9 +34,16 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   )
 }
 
-function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+function TableBody(p: React.ComponentProps<"tbody"> & {
+  /** Change it with a new sort, page or filter: the new rows fade in where the old ones were. */
+  swapKey?: unknown
+}) {
+  const { className, swapKey, ref, ...props } = p
+  const own = React.useRef<HTMLTableSectionElement>(null)
+  useSwapAnimation(own, swapKey)
   return (
     <tbody
+      ref={useComposedRefs(ref, own)}
       data-slot="table-body"
       className={cn("pk-table-body", className)}
       {...props}
@@ -41,7 +51,8 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   )
 }
 
-function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
+function TableFooter(p: React.ComponentProps<"tfoot">) {
+  const { className, ...props } = p
   return (
     <tfoot
       data-slot="table-footer"
@@ -51,7 +62,8 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   )
 }
 
-function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+function TableRow(p: React.ComponentProps<"tr">) {
+  const { className, ...props } = p
   return (
     <tr
       data-slot="table-row"
@@ -61,7 +73,8 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   )
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead(p: React.ComponentProps<"th">) {
+  const { className, ...props } = p
   return (
     <th
       data-slot="table-head"
@@ -71,7 +84,8 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell(p: React.ComponentProps<"td">) {
+  const { className, ...props } = p
   return (
     <td
       data-slot="table-cell"

@@ -99,7 +99,10 @@ function SearchInput({
           data-slot="search-input-clear"
           disabled={disabled}
           onClick={clear}
-          className={cn("pk-search-input-clear", current === "" && "invisible")}
+          // It fades in with the first character and out when the field empties (the button's own
+          // opacity transition); while hidden it is inert, out of the tab order and the a11y tree.
+          inert={current === "" || undefined}
+          className={cn("pk-search-input-clear", current === "" && "pointer-events-none opacity-0")}
         >
           <XIcon />
         </InputGroupButton>

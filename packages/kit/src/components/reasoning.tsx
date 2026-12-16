@@ -3,6 +3,7 @@
 import * as React from "react"
 import { BrainIcon } from "lucide-react"
 import { fill, formatDuration, useElapsed } from "../lib/duration"
+import { usePresence } from "../lib/presence"
 import { cn } from "../lib/utils"
 
 import { useKitLocale, useKitStrings } from "./kit-provider"
@@ -131,6 +132,22 @@ function ReasoningTrigger({
   const { isStreaming, duration, startedAt } = useReasoning()
   const elapsed = useElapsed(startedAt, isStreaming)
   const title = isStreaming ? t.thinking : t.thought
+  // A live clock counts whole seconds from 0s (never "0ms" before its first tick), then the total.
+  // Between the two (the render the thinking ends in, before the total is measured) the clock's
+  // last reading stays, so the figure is one element that changes, not one that leaves and comes
+  // back; it fades in when it first appears and out if it goes.
+  const time =
+    elapsed !== undefined && (isStreaming || duration === undefined)
+      ? elapsed < 1000 && isStreaming
+        ? locale === "zh" ? "0 秒" : "0s"
+        : formatDuration(Math.floor(elapsed / 1000) * 1000, locale)
+      : duration !== undefined && !isStreaming
+        ? formatDuration(duration, locale)
+        : undefined
+  const lastTime = React.useRef(time)
+  if (time !== undefined) lastTime.current = time
+  const metaRef = React.useRef<HTMLSpanElement>(null)
+  const shown = usePresence(metaRef, time !== undefined)
   return (
     <TraceCollapsibleTrigger
       data-slot="reasoning-trigger"
@@ -145,14 +162,11 @@ function ReasoningTrigger({
         <TraceTitle title={!isStreaming && duration !== undefined ? fill(t.thoughtFor, { duration: formatDuration(duration, locale) }) : undefined}>
           {children ?? title}
         </TraceTitle>
-        {isStreaming && elapsed !== undefined ? (
-          <TraceMeta data-slot="reasoning-duration">
-            {/* A live clock counts whole seconds from 0s; it never shows "0ms" before its first tick. */}
-            {elapsed < 1000 ? (locale === "zh" ? "0 秒" : "0s") : formatDuration(Math.floor(elapsed / 1000) * 1000, locale)}
+        {shown && (
+          <TraceMeta ref={metaRef} data-slot="reasoning-duration">
+            {time ?? lastTime.current}
           </TraceMeta>
-        ) : !isStreaming && duration !== undefined ? (
-          <TraceMeta data-slot="reasoning-duration">{formatDuration(duration, locale)}</TraceMeta>
-        ) : null}
+        )}
       </TraceLine>
     </TraceCollapsibleTrigger>
   )

@@ -3,6 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useSwapAnimation } from "../lib/presence"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { pathTitleRow, usePathTitle } from "../lib/path-title"
@@ -119,11 +120,12 @@ function CodeBlockCopyButton({
         }}
         {...props}
       >
-        {copied ? (
-          <CheckIcon />
-        ) : (
-          <CopyIcon />
-        )}
+        {/* Both icons share one cell and cross-fade, as CopyButton's: the check scales in as the
+            copy icon leaves. */}
+        <span aria-hidden className="grid shrink-0 place-items-center">
+          <CopyIcon className="col-start-1 row-start-1 transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out) group-data-copied/button:scale-50 group-data-copied/button:opacity-0" />
+          <CheckIcon className="col-start-1 row-start-1 scale-50 opacity-0 transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out) group-data-copied/button:scale-100 group-data-copied/button:opacity-100" />
+        </span>
       </Button>
       <span aria-live="polite" className="sr-only">
         {copied ? t.copied : ""}
@@ -153,7 +155,11 @@ function CodeBlockContent({
   startLine?: number
 }) {
   const scrollRef = useScrollFocusable<HTMLPreElement>(tabIndex)
-  const composedRef = useComposedRefs(scrollRef, ref)
+  const swapRef = React.useRef<HTMLPreElement>(null)
+  // Turning wrapping on or off re-flows every line at once: the well eases to its new height and
+  // the re-flowed code fades in, instead of the lines jumping.
+  useSwapAnimation(swapRef, wrap, { height: true })
+  const composedRef = useComposedRefs(scrollRef, swapRef, ref)
   return (
     <pre
       ref={composedRef}
