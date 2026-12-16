@@ -124,8 +124,6 @@ function RenameLabel({ from, to }: { from: string; to: string }) {
 
 export interface FileDiffProps {
   path: string;
-  /** The whole path, shown on hover. */
-  fullPath?: string | undefined;
   /** What a renamed file was called. */
   previousPath?: string | undefined;
   /** What happened to the file, marked before its path. One that is all new or gone
@@ -137,6 +135,8 @@ export interface FileDiffProps {
   /** The file's unified hunks; empty when there are none to show. With no `note` either, the row
    *  does not open. */
   patch: string;
+  /** Says that a last line has no line break. */
+  noNewline: string;
   /** What the hunks leave out, or why there are none, below them. */
   note?: string | undefined;
   mode: DiffMode;
@@ -147,12 +147,12 @@ export interface FileDiffProps {
 
 export function FileDiff({
   path,
-  fullPath,
   previousPath,
   kind,
   kindLabel,
   counts,
   patch,
+  noNewline,
   note,
   mode,
   open,
@@ -174,8 +174,8 @@ export function FileDiff({
     <section ref={ref} className="border-b border-line-muted">
       <div
         data-wallpaper-pinned
-        data-tooltip={fullPath}
-        data-tooltip-extra
+        data-tooltip={previousPath === undefined ? path : `${previousPath} → ${path}`}
+        data-tooltip-content="code"
         className={`sticky top-0 z-sticky flex h-9 items-center gap-3 pe-3 transition-colors duration-150 ${
           open && opens ? "bg-surface-muted" : "bg-canvas"
         } ${opens ? "hover:bg-surface-muted" : ""}`}
@@ -214,6 +214,7 @@ export function FileDiff({
                 mode={kind === "added" || kind === "deleted" ? "unified" : mode}
                 language={languageForFileName(path)}
                 plainHunks
+                noNewline={noNewline}
                 label={path}
               />
             )}

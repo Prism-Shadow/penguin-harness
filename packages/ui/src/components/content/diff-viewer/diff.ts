@@ -29,7 +29,12 @@ export interface DiffLine {
   at: number;
   /** The words that changed against the paired line on the other side; empty when unpaired. */
   words: readonly WordRange[];
+  /** How the line ends, where that is all that tells it from the line it is paired with. */
+  end?: LineEnd;
 }
+
+/** `none` is a last line without a line break. */
+export type LineEnd = "LF" | "CRLF" | "none";
 
 export interface DiffHunk {
   /** The `@@ -a,b +c,d @@` line, with any section heading a patch carried after it. */
@@ -206,8 +211,11 @@ export function changedWords(
   return { removed, added };
 }
 
-/** Pairs each run of removed lines with the run of added lines right after it, and marks their words. */
-function markWords(lines: DiffLine[]): void {
+/**
+ * Pairs each run of removed lines with the run of added lines right after it, and marks their
+ * words, or, where the two read the same, how each of them ends (`ends`, one per line).
+ */
+function markWords(lines: DiffLine[], ends: readonly LineEnd[] = []): void {
   let i = 0;
   while (i < lines.length) {
     if (lines[i]!.kind !== "del") {
@@ -222,6 +230,14 @@ function markWords(lines: DiffLine[]): void {
     for (let p = 0; p < pairs; p++) {
       const del = lines[delStart + p]!;
       const add = lines[addStart + p]!;
+      if (del.text === add.text) {
+        const [was, is] = [ends[delStart + p], ends[addStart + p]];
+        if (was === undefined || is === undefined || was === is) continue;
+        // A missing line break says it all; the side that has one goes without a mark.
+        if (is !== "none") lines[delStart + p] = { ...del, end: was };
+        if (was !== "none") lines[addStart + p] = { ...add, end: is };
+        continue;
+      }
       const words = changedWords(del.text, add.text);
       lines[delStart + p] = { ...del, words: words.removed };
       lines[addStart + p] = { ...add, words: words.added };
@@ -316,20 +332,21 @@ export function diffTexts(before: string, after: string, context = 3): DiffModel
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 /**
- * A unified patch read as given: its hunks, their headers verbatim, and the file headers and
- * `\ No newline at end of file` notes around them dropped. Several files' hunks run on in order.
+ * A unified patch read as given: its hunks, their headers verbatim, and the file headers around
+ * them dropped. Several files' hunks run on in order.
  */
 export function parsePatch(patch: string): DiffModel {
-  const hunks: { header: string; lines: DiffLine[] }[] = [];
-  let current: { header: string; lines: DiffLine[] } | null = null;
+  const hunks: { header: string; lines: DiffLine[]; ends: LineEnd[] }[] = [];
+  let current: (typeof hunks)[number] | null = null;
   let oldNo = 0;
   let newNo = 0;
   let oldLeft = 0;
   let newLeft = 0;
-  for (const raw of patch.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const line of patch.split("\n")) {
+    const raw = line.replace(/\r$/, "");
     const header = HUNK_HEADER.exec(raw);
     if (header !== null) {
-      current = { header: raw, lines: [] };
+      current = { header: raw, lines: [], ends: [] };
       hunks.push(current);
       oldNo = Number(header[1]);
       newNo = Number(header[3]);
@@ -337,9 +354,15 @@ export function parsePatch(patch: string): DiffModel {
       newLeft = header[4] === undefined ? 1 : Number(header[4]);
       continue;
     }
-    // Outside a hunk, or past the lines its header counted: file headers and trailing text.
-    if (current === null || (oldLeft <= 0 && newLeft <= 0)) continue;
-    if (raw.startsWith("\\")) continue;
+    if (current === null) continue;
+    // `\ No newline at end of file`, of the line above, which may be the hunk's last.
+    if (raw.startsWith("\\")) {
+      if (current.ends.length > 0) current.ends[current.ends.length - 1] = "none";
+      continue;
+    }
+    // Past the lines the header counted: the next file's headers, and trailing text.
+    if (oldLeft <= 0 && newLeft <= 0) continue;
+    current.ends.push(raw === line ? "LF" : "CRLF");
     const sign = raw[0];
     const text = raw.slice(1);
     if (sign === "+") {
@@ -359,7 +382,7 @@ export function parsePatch(patch: string): DiffModel {
       newLeft--;
     }
   }
-  for (const hunk of hunks) markWords(hunk.lines);
+  for (const hunk of hunks) markWords(hunk.lines, hunk.ends);
   return withSides(hunks);
 }
 

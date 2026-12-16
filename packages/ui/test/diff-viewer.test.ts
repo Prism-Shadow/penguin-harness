@@ -191,6 +191,28 @@ describe("a patch", () => {
     expect(hunks[0]!.lines[1]!.words).toEqual([[12, 14]]);
   });
 
+  it("marks how a line ends where its pair reads the same, and nowhere else", () => {
+    const ends = (patch: string) =>
+      parsePatch(patch).hunks[0]!.lines.map((line) => [line.text, line.end]);
+    expect(ends("@@ -1,2 +1,2 @@\n-a\r\n-b\r\n+a\n+c\r\n")).toEqual([
+      ["a", "CRLF"],
+      ["b", undefined],
+      ["a", "LF"],
+      ["c", undefined],
+    ]);
+    const last = "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n";
+    expect(ends(last)).toEqual([
+      ["a", undefined],
+      ["b", "none"],
+      ["b", undefined],
+    ]);
+    const added = last.replace(
+      "-b\n\\ No newline at end of file\n+b\n",
+      "-b\n+b\n\\ No newline at end of file\n",
+    );
+    expect(ends(added).at(-1)).toEqual(["b", "none"]);
+  });
+
   it("pairs removed and added runs side by side, the shorter padded", () => {
     const rows = splitRows(parsePatch(PATCH).hunks[0]!.lines);
     expect(rows.map((row) => [row.left?.kind ?? null, row.right?.kind ?? null])).toEqual([

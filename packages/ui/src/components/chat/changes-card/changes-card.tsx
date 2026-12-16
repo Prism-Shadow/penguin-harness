@@ -72,7 +72,7 @@ export interface ChangesCardRow {
   mark?: { glyph: string; label: string };
   /** Lines added and removed in the file. */
   counts?: LineCounts;
-  /** A row that opens: its tooltip — its full path, or what a click on it does. */
+  /** A row that opens: its tooltip, shown where the path is cut off. */
   tooltip?: string;
   /** Opens the row's file; a row without it is plain text. */
   onOpen?: () => void;
@@ -148,7 +148,6 @@ export function ChangesCard({
         key={row.id}
         type="button"
         data-tooltip={row.tooltip}
-        data-tooltip-extra={row.tooltip !== row.path || undefined}
         onClick={row.onOpen}
         className={`group ${ROW} ${ROW_HOVER}`}
       >

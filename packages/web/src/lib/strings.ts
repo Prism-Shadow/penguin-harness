@@ -6230,7 +6230,7 @@ export const zh = {
     empty: "这个文件是空的。",
     binary: "这不是文本文件，无法逐行对比。",
     modeOnly: "只改了文件权限。",
-    lineBreaks: "只有换行符不同，文字没有变。",
+    noNewline: "末尾没有换行",
     tooLarge: "改动太多，没有全部逐行显示。",
     loading: "正在读取改动",
     none: "还没有改动",

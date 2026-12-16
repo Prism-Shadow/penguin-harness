@@ -21,43 +21,18 @@ import {
   Waiting,
 } from "@prismshadow/penguin-ui";
 import type { DiffMode, LineCounts, MenuItemProps } from "@prismshadow/penguin-ui";
-import {
-  api,
-  apiErrorText,
-  S,
-  useChatSession,
-  workspaceFilePath,
-} from "@prismshadow/penguin-web/internal";
+import { api, apiErrorText, S, useChatSession } from "@prismshadow/penguin-web/internal";
 import type { DockPanelBodyProps } from "@prismshadow/penguin-library-session/web";
 import type { ChangedFile, TaskChanges, WorkspaceChange } from "../types";
 
-/** Whether a patch leaves the text as it was and changes only how its lines end. */
-function sameText(patch: string): boolean {
-  const lines = patch.split("\n").filter((line) => /^[ +-]/.test(line));
-  // Each side with its context, so that a line which only moved counts as a change.
-  const without = (sign: string) =>
-    lines
-      .filter((line) => !line.startsWith(sign))
-      .map((line) => line.slice(1).replace(/\r$/, ""))
-      .join("\n");
-  return lines.length > 0 && without("+") === without("-");
-}
-
-/** What a file's hunks do not say, or say wrongly; nothing when they tell it all. */
+/** Why a file's diff shows less than its counts say; nothing when it shows it all. */
 function noteFor(file: WorkspaceChange): string | undefined {
   if (file.binary) return S.changes.binary;
   const changed = file.additions + file.deletions;
   if (changed === 0 && file.status === "renamed") return undefined;
   if (changed === 0) return file.status === "modified" ? S.changes.modeOnly : S.changes.empty;
   const shown = file.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
-  if (shown < changed) return S.changes.tooLarge;
-  return sameText(file.patch) ? S.changes.lineBreaks : undefined;
-}
-
-/** What a file's row opens into: its hunks, unless both sides of them would read the same. */
-function contentOf(file: WorkspaceChange): { patch: string; note: string | undefined } {
-  const note = noteFor(file);
-  return { patch: note === S.changes.lineBreaks ? "" : file.patch, note };
+  return shown < changed ? S.changes.tooLarge : undefined;
 }
 
 /** A file that was only renamed has nothing to open. */
@@ -216,14 +191,12 @@ function ScopePicker({
 /** The changed files, each opening into its diff; `target` is the one asked for, scrolled to. */
 function Files({
   files,
-  workspace,
   opened,
   onToggle,
   mode,
   target,
 }: {
   files: readonly WorkspaceChange[];
-  workspace: string;
   opened: ReadonlySet<string>;
   onToggle: (path: string) => void;
   mode: DiffMode;
@@ -246,12 +219,13 @@ function Files({
             else sections.current.delete(file.path);
           }}
           path={file.path}
-          fullPath={workspaceFilePath(workspace, file.path)}
           previousPath={file.previousPath}
           kind={file.status}
           kindLabel={S.changes[file.status]}
           counts={file}
-          {...contentOf(file)}
+          patch={file.patch}
+          noNewline={S.changes.noNewline}
+          note={noteFor(file)}
           mode={mode}
           open={opened.has(file.path)}
           onToggle={() => onToggle(file.path)}
@@ -263,12 +237,10 @@ function Files({
 
 function SessionChanges({
   sessionId,
-  workspace,
   tasks,
   active,
 }: {
   sessionId: string;
-  workspace: string;
   tasks: readonly TaskChanges[];
   active: boolean;
 }) {
@@ -348,7 +320,6 @@ function SessionChanges({
         <Files
           key={scope}
           files={files}
-          workspace={workspace}
           opened={opened}
           onToggle={toggle}
           mode={mode}
@@ -367,7 +338,6 @@ function ChangesPanel({ active }: DockPanelBodyProps) {
     <SessionChanges
       key={selected.sessionId}
       sessionId={selected.sessionId}
-      workspace={selected.workspace}
       tasks={taskChanges}
       active={active}
     />

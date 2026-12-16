@@ -5935,7 +5935,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "This file is empty.",
     binary: "This is not a text file, so it has no lines to compare.",
     modeOnly: "Only the file's permissions changed.",
-    lineBreaks: "Only the line breaks changed, not the text.",
+    noNewline: "No newline at end of file",
     tooLarge: "Too many changes to show them all line by line.",
     loading: "Loading changes",
     none: "No changes yet",

@@ -4,7 +4,7 @@
  */
 import { ChangesCard, ICONS } from "@prismshadow/penguin-ui";
 import type { TaskChanges } from "@prismshadow/penguin-server/api";
-import { S, workspaceFilePath } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 
 /** The Task that was running at `atMs`. */
 export function taskAt(
@@ -17,11 +17,9 @@ export function taskAt(
 
 export function TaskChangesCard({
   task,
-  workspace,
   onOpen,
 }: {
   task: TaskChanges;
-  workspace: string | null;
   onOpen: (task: string, path?: string) => void;
 }) {
   return (
@@ -36,7 +34,7 @@ export function TaskChangesCard({
       rows={task.files.map((file) => ({
         id: file.path,
         path: file.path,
-        tooltip: workspaceFilePath(workspace, file.path),
+        tooltip: file.path,
         counts: file,
         onOpen: () => onOpen(task.id, file.path),
       }))}

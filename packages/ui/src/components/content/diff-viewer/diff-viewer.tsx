@@ -37,6 +37,8 @@ interface DiffViewerBase {
   label?: string;
   /** Without the raw `@@` headers: a plain band between two hunks. */
   plainHunks?: boolean;
+  /** Says that a last line has no line break, where that is all that changed in it. */
+  noNewline?: string;
   /** Without its own border and corners, inside a frame that has them. */
   bare?: boolean;
   className?: string;
@@ -97,15 +99,35 @@ function sideOf(markup: SideMarkup | null, line: DiffLine) {
   return side?.[line.at];
 }
 
-/** One line's code: `<del>` / `<ins>` for a change, highlighted markup when there is some. */
-function LineCode({ line, markup }: { line: DiffLine; markup: SideMarkup | null }) {
+/**
+ * One line's code: `<del>` / `<ins>` for a change, highlighted markup when there is some, and how
+ * it ends where only that changed.
+ */
+function LineCode({
+  line,
+  markup,
+  noNewline,
+}: {
+  line: DiffLine;
+  markup: SideMarkup | null;
+  noNewline: string;
+}) {
   const html = sideOf(markup, line);
   const Tag = line.kind === "del" ? "del" : line.kind === "add" ? "ins" : "span";
-  return html === undefined ? (
-    <Tag>{plainWords(line.text, line.words)}</Tag>
-  ) : (
-    // `shiki` lets the dark palette rule reach the token spans inside.
-    <Tag className="shiki" dangerouslySetInnerHTML={html} />
+  return (
+    <>
+      {html === undefined ? (
+        <Tag>{plainWords(line.text, line.words)}</Tag>
+      ) : (
+        // `shiki` lets the dark palette rule reach the token spans inside.
+        <Tag className="shiki" dangerouslySetInnerHTML={html} />
+      )}
+      {line.end !== undefined && (
+        <span className="ms-2 inline-block select-none text-fg-subtle">
+          {line.end === "none" ? noNewline : line.end}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -118,6 +140,7 @@ export function DiffViewer(props: DiffViewerProps) {
     highlight = true,
     label,
     plainHunks = false,
+    noNewline = "No newline at end of file",
     bare = false,
     className = "",
   } = props;
@@ -212,6 +235,7 @@ export function DiffViewer(props: DiffViewerProps) {
                             line={line}
                             number={side === 0 ? line.oldNo : line.newNo}
                             markup={current}
+                            noNewline={noNewline}
                             code={code}
                           />
                         ),
@@ -228,7 +252,7 @@ export function DiffViewer(props: DiffViewerProps) {
                       )}
                       <td className={SIGN_CELL}>{SIGN[line.kind]}</td>
                       <td className={`w-full pr-3 pl-1 ${code}`}>
-                        <LineCode line={line} markup={current} />
+                        <LineCode line={line} markup={current} noNewline={noNewline} />
                       </td>
                     </tr>
                   ))}
@@ -245,11 +269,13 @@ function SplitCells({
   line,
   number,
   markup,
+  noNewline,
   code,
 }: {
   line: DiffLine;
   number: number | null;
   markup: SideMarkup | null;
+  noNewline: string;
   code: string;
 }) {
   const wash = ROW[line.kind];
@@ -262,7 +288,7 @@ function SplitCells({
         {SIGN[line.kind]}
       </td>
       <td data-kind={line.kind} className={`w-1/2 pr-3 pl-1 align-top ${code} ${wash}`}>
-        <LineCode line={line} markup={markup} />
+        <LineCode line={line} markup={markup} noNewline={noNewline} />
       </td>
     </>
   );
