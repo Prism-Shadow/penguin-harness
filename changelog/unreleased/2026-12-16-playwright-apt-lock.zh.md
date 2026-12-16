@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** process
 - **Scope:** `ci`
+- **PR:** [#2283](https://github.com/Prism-Shadow/penguin-harness/pull/2283)
 
 [English](2026-12-16-playwright-apt-lock.md)
 
