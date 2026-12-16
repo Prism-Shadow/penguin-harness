@@ -2,8 +2,8 @@
 
 Status: draft candidate for the 0.3.0 cleanup ledger.
 
-Normal live `ProjectsRepo` <-> `ScopeNodes` binding (`insert` -> `ensure`, `delete` -> one-way
-`unlink`) is part of the permanent target architecture and is **not** marked for removal in 0.3.0.
+The `/projects` registration in `ProjectsRepo.setup()` and live bindings are permanent.
+`insert` calls `ProjectsFs.create(projectId)`; `delete` calls the one-way `ScopeNodes.unlink`.
 Per-machine plugin preference selection (`machine_id` passed to `loadPluginHost`) is also **not**
 scheduled for removal without a confirmed replacement.
 
@@ -12,10 +12,12 @@ Only the time-limited 0.2.x migration / deprecation items below carry `COMPAT(0.
 ## 1. Pre-Scope 0.2.x `projects` table backfill
 
 - **Code location**: `ProjectsRepo.setup()` in `library/project/src/repos/projects.ts` (`COMPAT(0.3.0)`)
+- **Removal scope**: Remove only the legacy backfill loop and its guard after the compatibility
+  window. Keep the `this.#fs()` call that registers `/projects`.
 - **Why it exists**: Pre-Scope 0.2.x `web.db` databases contain `projects` rows without matching
-  `scope_inodes` / `scope_dentries` rows. On startup, `ProjectsRepo.setup()` ensures a Scope node
-  only for rows that have neither a live Scope dentry nor an existing tombstone, so Scope `unlink`
-  tombstones are never resurrected across restarts or reloads.
+  `scope_inodes` / `scope_dentries` rows. Startup skips backfill if `/projects` was ever detached.
+  Otherwise it creates a binding only if that name has neither a live entry nor a tombstone under
+  `/projects`. Tombstones under other parents do not block backfill.
 - **Removal owner**: L1 and Scope (`packages/server` + `library/project` + `library/scope`)
 - **Prerequisites before removal**:
   1. All supported 0.2.x installations have run through a 0.2.x release that binds every live
@@ -24,8 +26,8 @@ Only the time-limited 0.2.x migration / deprecation items below carry `COMPAT(0.
 - **Verification on removal**:
   1. Confirm `ProjectsRepo.insert` and `ProjectsRepo.delete` still maintain Scope bindings on live
      project CRUD and tombstone isolation on name reuse.
-  2. Confirm `packages/server/test/l1.test.ts` passes after updating the pre-Scope seed scenario to
-     0.3.0 baseline assumptions.
+  2. Update the pre-Scope seed scenario in `packages/server/test/l1.test.ts` (introduced in the
+     following L1 PR) to reflect the 0.3.0 baseline and confirm the test passes.
 
 ## 2. Deprecated `formatPageId()` export in `@prismshadow/penguin-core`
 

@@ -346,6 +346,7 @@ export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/mo
 
 // Additional leaf bindings consumed by library/organization and library/workbench:
 export { TICKET_SLUG_PATTERN, ticketCreatedDate } from "@prismshadow/penguin-server/ticket-id";
+export * from "./lib/app-audio";
 export * from "./lib/app-window-address";
 export * from "./lib/bulk-update";
 export * from "./lib/catalog-storage";
@@ -353,6 +354,7 @@ export * from "./lib/company-context";
 export * from "./lib/company-nav";
 export * from "./lib/default-agent";
 export * from "./lib/frame-address";
+export * from "./lib/frame-audio";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";

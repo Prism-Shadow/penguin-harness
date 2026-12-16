@@ -46,6 +46,7 @@ import {
   type AmspRecord,
   type ToolCallPayload,
 } from "@prismshadow/amsp";
+import { parseUserSteeringText } from "@prismshadow/amsp/markers";
 
 import type {
   ApprovalReason,
@@ -60,6 +61,7 @@ import type {
   SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import type { HistoryStreamQuery } from "../../api/sse";
+import { createPendingSteering } from "./pending-steering";
 import { BodyCache, foldedItems, takeHeldBodies } from "../history/folded-bodies";
 import { readBody, readHistory } from "../history/history-read";
 import type { HistoryRead, OpenBody, OpenHistory } from "../history/history-read";
@@ -105,6 +107,19 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   const seq = Number.parseInt(id.slice(sep + 1), 10);
   if (!Number.isInteger(seq) || seq < 0) return null;
   return { epoch: id.slice(0, sep), seq };
+}
+
+/** Whether the record is the main session's delivered steering message (a whole `[user_steering]` user text). */
+function isDeliveredSteering(msg: AmspRecord): boolean {
+  if (msg.origin !== undefined && msg.origin.length > 0) return false;
+  if (msg.type !== "model_msg" || isPartialPayload(msg.payload)) return false;
+  const p = msg.payload as { type?: string; role?: string; text?: unknown };
+  return (
+    p.type === "text" &&
+    p.role === "user" &&
+    typeof p.text === "string" &&
+    parseUserSteeringText(p.text) !== null
+  );
 }
 
 /**
@@ -168,8 +183,6 @@ export interface StreamControllerDeps {
   onTaskState: (state: SessionStatus) => void;
   /** Queued follow-up count carried on task_state events (absent on old servers -> 0). */
   onQueuedFollowUps?: (count: number) => void;
-  /** Undelivered steering messages carried on task_state events (absent = none): keeps the composer's "steering queued" hint alive across reloads. */
-  onPendingSteering?: (items: PendingSteeringInfo[]) => void;
   /** Steering a finished run never delivered: the composer takes it back into its draft. */
   onReturnedSteering?: (items: PendingSteeringInfo[]) => void;
   /** Queued follow-up tasks carried on task_state events (absent = none): each entry's content + recall handle, alongside the count. */
@@ -246,6 +259,14 @@ export interface StreamController {
   readonly older: OlderHistoryState;
   readonly transfer: HistoryTransfer;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
+  /**
+   * Steering sent into the running Task and not yet delivered, oldest first: the composer's
+   * queued tray lists them, each until its delivered bubble takes its place (pending-steering.ts).
+   * Changes arrive with the model's (`onModelChange`), so the two are drawn in one update.
+   */
+  readonly pendingSteering: readonly PendingSteeringInfo[];
+  /** This page took a queued steering message back (recalled or interrupted): its row leaves now. */
+  forgetSteering: (steerId: string) => void;
   /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks or HISTORY_AUTO_LOAD_BYTES. */
   load: () => Promise<void>;
   /** Retry entry point after a history load failure (keeps the buffer, refetches history). */
@@ -274,6 +295,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   const pending = new Map<string, PendingApproval>();
 
   let model = createStreamModel(localDecisions);
+  const steering = createPendingSteering();
   let disposed = false;
   let phase: "buffering" | "live" = "buffering";
   let buffer: BufferedEvent[] = [];
@@ -688,6 +710,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
 
   const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
+    // Before the dedup below: a delivery already in the history window still settles the
+    // queued row it replaces, it just draws nothing new.
+    const delivered = isDeliveredSteering(msg);
+    const replacing = steering.record(delivered);
     adoptEarlierChild(msg.origin);
     // The SDK has already produced an approval_decision: sync the pending-approvals table (keyed by the origin composite key).
     if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
@@ -702,6 +728,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
     noteChildRecord(msg);
     pushMessage(model, msg, now());
+    // The steering item the record just made (the reducer leaves it open for its images).
+    if (replacing && model.openSteering !== null) model.openSteering.replacesPending = true;
     releaseIfNew(msg);
   };
 
@@ -742,10 +770,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         streamStatus = ev.state;
         deps.onTaskState(ev.state);
         deps.onQueuedFollowUps?.(ev.queued ?? 0);
-        deps.onPendingSteering?.(ev.pendingSteering ?? []);
         deps.onReturnedSteering?.(ev.returnedSteering ?? []);
         deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
         deps.onSubagents?.(ev.subagents ?? []);
+        // In stream order with the records, unlike the input-area fields above: a queued row
+        // hands over to its record's bubble in the same update (pending-steering.ts).
+        if (steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle")) deps.onModelChange();
         if (ev.state === "idle") {
           // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
           // The main session's approvals converged server-side with the run; a subagent
@@ -1257,6 +1287,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     get pendingApprovals(): ReadonlyMap<string, PendingApproval> {
       return pending;
     },
+    get pendingSteering(): readonly PendingSteeringInfo[] {
+      return steering.shown;
+    },
+    forgetSteering: (steerId) => {
+      if (!disposed && steering.forget(steerId)) deps.onModelChange();
+    },
     load: () => {
       epoch += 1;
       return load(epoch, undefined, { query: firstPaint(true) });
@@ -1323,7 +1359,6 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           streamStatus = ev.state;
           deps.onTaskState(ev.state);
           deps.onQueuedFollowUps?.(ev.queued ?? 0);
-          deps.onPendingSteering?.(ev.pendingSteering ?? []);
           deps.onReturnedSteering?.(ev.returnedSteering ?? []);
           deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
         }

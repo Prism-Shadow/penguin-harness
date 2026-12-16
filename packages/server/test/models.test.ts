@@ -547,6 +547,39 @@ describe("models preset & catalog enrichment", () => {
     expect(noProvider.status).toBe(400);
   });
 
+  it("PUT keeps a row's prices by modality beside its text prices, on disk and back, and refuses a negative one", async () => {
+    const pricing = {
+      cacheRead: 0.5,
+      cacheWrite: 1.5,
+      output: 7.5,
+      image: { output: 30 },
+      tool: { output: 0.01 },
+    };
+    const res = await api.put(url(), {
+      models: [{ provider: "custom", modelId: "picture-model", pricing }],
+    });
+    expect(res.status).toBe(200);
+    const again = (await (await api.get(url())).json()) as ModelsResponse;
+    expect(pick(again, "custom", "picture-model").pricing).toEqual(pricing);
+    const toml = await readFile(
+      path.join(t.root, "projects", projectId, ".project_config.toml"),
+      "utf8",
+    );
+    expect(toml).toContain("[models.pricing.image]");
+    expect(toml).toContain("[models.pricing.tool]");
+
+    const negative = await api.put(url(), {
+      models: [
+        {
+          provider: "custom",
+          modelId: "picture-model",
+          pricing: { ...pricing, image: { output: -1 } },
+        },
+      ],
+    });
+    expect(negative.status).toBe(400);
+  });
+
   it("PUT refuses an id a vendor group cannot route when the request introduces it, and carries a stored one through", async () => {
     const cfgFile = path.join(t.root, "projects", projectId, ".project_config.toml");
     // A row in the shape a vendor-group add used to produce: no client_type, and an id of no

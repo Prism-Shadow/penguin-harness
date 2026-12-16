@@ -54,7 +54,7 @@ jobs:
       - name: Resolve and validate the commit under test
         id: sha
         run: |
-          for required in scripts/ci-plan.mjs scripts/check-ui-package.mjs scripts/check-plugin-versions.mjs scripts/check-external-plugins.mjs scripts/pack-own-plugins.mjs scripts/pack-carried-store.mjs; do
+          for required in scripts/ci-plan.mjs scripts/ci-build.mjs scripts/check-ui-package.mjs scripts/check-plugin-versions.mjs scripts/check-external-plugins.mjs scripts/pack-own-plugins.mjs scripts/pack-carried-store.mjs; do
             if [ ! -f "$required" ]; then
               echo "::error::Ref ${{ inputs.ref || github.sha }} lacks $required and is older than the supported Nightly CI range." >&2
               exit 1
@@ -104,7 +104,7 @@ jobs:
         run: |
           bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
           browsers=$!
-          pnpm --config.verify-deps-before-run=false --filter '@prismshadow/penguin-server...' --filter '@prismshadow/penguin-web...' --if-present build
+          node scripts/ci-build.mjs '@prismshadow/penguin-server...,@prismshadow/penguin-web...'
           status=0
           wait "$browsers" || status=$?
           cat "$RUNNER_TEMP/browsers.log"

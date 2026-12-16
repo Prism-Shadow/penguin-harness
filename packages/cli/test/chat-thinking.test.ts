@@ -94,7 +94,7 @@ describe("chat /thinking (the Session's pinned thinking level, applied per model
       "first",
       "/thinking high",
       "second",
-      "/thinking none",
+      "/thinking extreme",
       "third",
       "/thinking",
       "/exit",
@@ -102,8 +102,8 @@ describe("chat /thinking (the Session's pinned thinking level, applied per model
     expect(out).toContain(t.thinkingSet("high"));
     // Once pinned, the display shows the Session's level.
     expect(out).toContain(t.thinkingCurrent("high"));
-    // "none" is not selectable (mirrors the web picker): error + the pin stays "high".
-    expect(out).toContain(t.error(t.thinkingInvalid("none")));
+    // A word that is no level: error + the pin stays "high".
+    expect(out).toContain(t.error(t.thinkingInvalid("extreme")));
     const session = [...server.sessions.values()][0]!;
     expect(session.tasks.map((b) => (b.input as Array<{ text: string }>)[0]!.text)).toEqual([
       "first",
@@ -113,6 +113,47 @@ describe("chat /thinking (the Session's pinned thinking level, applied per model
     expect(pinnedLevels(0)).toEqual(["high"]);
     expect(session.thinkingLevel).toBe("high");
     expect(anyTaskCarriesLevel(0)).toBe(false);
+  });
+
+  it("lists the model's own levels and names what an unlisted level applies as there", async () => {
+    // The default model tells four levels apart; medium and xhigh go out as high upstream.
+    server.projectModels = [
+      {
+        provider: "prov-default",
+        modelId: "model-default",
+        isDefault: true,
+        effective: { apiKeySource: "provider", baseUrlSource: "none", clientTypeSource: "none" },
+        thinking: {
+          derived: ["none", "low", "high", "max"],
+          levels: ["none", "low", "high", "max"],
+          appliesAs: {
+            none: "none",
+            low: "low",
+            medium: "high",
+            high: "high",
+            xhigh: "high",
+            max: "max",
+          },
+        },
+      },
+    ];
+    const out = await driveChat([
+      "/thinking",
+      "/thinking medium",
+      "first",
+      "/thinking none",
+      "/exit",
+    ]);
+    expect(out).toContain(
+      t.thinkingCurrent(t.chatThinkingConfigured(), ["none", "low", "high", "max"]),
+    );
+    // Accepted as asked — the request carries "medium" — with the level it applies as.
+    expect(out).toContain(t.thinkingHeld("medium"));
+    expect(out).toContain(t.thinkingApplied("medium", "high"));
+    // "none" is a level this model lists: pinned, nothing more to say.
+    expect(out).toContain(t.thinkingSet("none"));
+    expect(out).not.toContain(t.thinkingApplied("none", "none"));
+    expect(pinnedLevels(0)).toEqual(["medium", "none"]);
   });
 
   it("--thinking pins the Session (a PATCH — sticky across tasks); tasks carry no level", async () => {

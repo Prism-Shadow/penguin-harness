@@ -100,6 +100,18 @@ export default defineConfig({
         ),
       },
       {
+        find: "@prismshadow/penguin-core/usage-cost",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/usage-cost.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/pricing-table",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/pricing-table.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core/model-connection",
         replacement: fileURLToPath(
           new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),

@@ -72,6 +72,7 @@ import { usageRecordsPurpose } from "./steps/2026-11-19-usage-records-purpose.js
 import { pluginModuleRequests } from "./steps/2026-11-19-plugin-module-requests.js";
 import { pluginModulePreinstalls } from "./steps/2026-11-19-plugin-module-preinstalls.js";
 import { projectDataMigrations } from "./steps/2026-11-26-project-data-migrations.js";
+import { usageRecordsModalities } from "./steps/2026-12-09-usage-records-modalities.js";
 import { modelOffPeak } from "./steps/2026-12-14-model-off-peak.js";
 
 export type { Migration } from "./migration.js";
@@ -111,6 +112,7 @@ export const MIGRATIONS: readonly Migration[] = [
   pluginModulePreinstalls,
   projectDataMigrations,
   modelOffPeak,
+  usageRecordsModalities,
 ];
 
 /**

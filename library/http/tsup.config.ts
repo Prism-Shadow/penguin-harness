@@ -21,6 +21,7 @@ export default defineConfig({
     "src/mask.ts",
     "src/media-type.ts",
     "src/observability-ports.ts",
+    "src/page-audio.ts",
     "src/page-csp.ts",
     "src/proxy-env.ts",
     "src/public-origin.ts",

@@ -2,8 +2,9 @@
 /**
  * - Given an owner's API tab, choosing a model, thinking tier and workspace through the shared
  *   pickers writes only that setting; reopening shows it and resets restore the defaults.
- * - Given inherited thinking settings, the concrete Agent, Project or built-in tier is shown
- *   without writing an override; a saved API tier wins and clearing it restores that fallback.
+ * - Given no API tier stored yet, the Agent's tier (or the Project's) is shown without writing;
+ *   a chosen tier is written and wins. There is no clearing to "unset": the server stores a
+ *   tier on every write.
  * - Given a refused choice, the stored value stays selected and an error reaches the screen.
  * - Given a concurrency edit, no write happens before Save; invalid input blocks Save, Reset
  *   restores the stored number, refused writes keep the draft, and successful writes persist.
@@ -49,9 +50,21 @@ const model: ModelInfo = {
   effective: { apiKeySource: "model", baseUrlSource: "none", clientTypeSource: "none" },
 };
 
+/** The Agent fixture with a stored level: every Agent is written with one. */
+function withAgentLevel(level: string | undefined): AgentConfigResponse {
+  const config = agentConfig();
+  if (level !== undefined) {
+    config.config.model = {
+      ...config.config.model,
+      thinkingLevel: level as NonNullable<AgentConfigResponse["config"]["model"]>["thinkingLevel"],
+    };
+  }
+  return config;
+}
+
 async function open(
   isOwner = true,
-  config: AgentConfigResponse = agentConfig(),
+  config: AgentConfigResponse = withAgentLevel("medium"),
   chatDefaults: ChatDefaultsDto = {},
 ) {
   const server = agentServer(config, {
@@ -115,33 +128,27 @@ describe("API Session settings", () => {
     expect(button(en.chat.workspace).textContent).toContain("work");
     expect(hasUnsaved()).toBe(false);
     await click(button(en.company.modelClear));
-    await click(
-      [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-        (el) => el.textContent === en.common.reset && !el.disabled,
-      )!,
-    );
-    expect(thinking().textContent).toContain("medium");
+    // The level is never cleared to "unset": it stays the stored one.
+    expect(thinking().textContent).toContain("high");
     await click(button(en.chat.workspace));
     await click(button(en.chat.workspaceClear));
     expect(
       server
         .writes("/api")
-        .slice(-3)
+        .slice(-2)
         .map((r) => r.body),
-    ).toEqual([{ model: null }, { thinkingLevel: null }, { workspace: null }]);
+    ).toEqual([{ model: null }, { workspace: null }]);
   });
 
   it.each([
-    [undefined, undefined, "medium"],
     [undefined, "low", "low"],
     ["xhigh", "low", "xhigh"],
-    ["none", "low", "none"],
+    // A stored `none` displays by name: off.
+    ["none", "low", "off"],
   ] as const)(
     "resolves Agent %s and Project %s to %s without writing",
     async (agent, project, expected) => {
-      const config = agentConfig();
-      if (agent !== undefined)
-        config.config.model = { ...config.config.model, thinkingLevel: agent };
+      const config = withAgentLevel(agent);
       const { server } = await open(
         true,
         config,
@@ -152,12 +159,6 @@ describe("API Session settings", () => {
       await click(thinking());
       await click(button("high"));
       expect(thinking().textContent).toContain("high");
-      await click(
-        [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-          (el) => el.textContent === en.common.reset && !el.disabled,
-        )!,
-      );
-      expect(thinking().textContent).toContain(expected);
     },
   );
 
