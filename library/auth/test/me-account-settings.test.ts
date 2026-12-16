@@ -65,6 +65,7 @@ describe("the account's Settings preferences", () => {
       activityDisplayMode: "compact",
       notifications: true,
       pluginsLayout: "cards",
+      uploadOriginalImages: true,
       background: { transparency: 40, mode: "tile", position: "center top" },
     };
     expect((await ann.put("/api/me/prefs", settings)).status).toBe(200);
@@ -73,6 +74,7 @@ describe("the account's Settings preferences", () => {
     for (const bad of [
       { themeId: "two words" },
       { toolAliases: "yes" },
+      { uploadOriginalImages: "yes" },
       { background: { transparency: 40, position: "center top" } },
     ]) {
       const res = await ann.put("/api/me/prefs", { lang: "zh", ...bad });

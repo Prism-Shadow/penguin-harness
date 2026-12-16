@@ -3,8 +3,9 @@
  *
  * A phone on mobile data drops connections as a matter of course — a lift, a tunnel, the switch
  * from Wi-Fi to the cell network, the camera app in front long enough for the system to cut the
- * page's sockets. An attachment is at most one normalized image (~1.5 MB) or one file, so it is
- * simply sent again from its first byte: there is nothing worth resuming mid-body. The tile keeps
+ * page's sockets. An attachment is at most one prepared image (~1.5 MB normalized, 3.75 MB at
+ * original quality) or one file, so it is simply sent again from its first byte: there is nothing
+ * worth resuming mid-body. The tile keeps
  * saying it is uploading while it waits, and only after UPLOAD_ATTEMPTS tries does it stop on the
  * error, where a tap retries it.
  *
