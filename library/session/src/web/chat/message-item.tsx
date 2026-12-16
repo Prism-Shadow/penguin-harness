@@ -328,10 +328,12 @@ function UserText({ text }: { text: string }) {
  * the footer under it.
  *
  * `body` is the text as sent, any origin block already taken off. Its attachment lines come out
- * as tiles: for a model without vision, images were written to disk and named by path there; a
- * vision model gets them as image items behind the text instead (`images`), and both draw the
- * same row. Uploaded files come out of the same pass, as the row of file tiles under it — the
- * pieces the composer showed.
+ * as tiles: every input image is written to the session scratchpad and named by a path line. A
+ * Trace written before that, on a vision model, delivered them only as image items behind the
+ * text (`images`). A message that has path lines has its image items too (a vision model's
+ * references to the same files), so the lines alone are drawn — once. Either way they make the
+ * same row of tiles. Uploaded files come out of the same pass, as the row of file tiles under
+ * it — the pieces the composer showed.
  */
 export function SentMessage({
   body,
@@ -352,7 +354,7 @@ export function SentMessage({
 }) {
   const skills = parseSkillsMessage(body);
   const { text, images: written, files } = splitAttachments(skills ? skills.rest : body);
-  const shown = [...written, ...images.map(routedUrl)];
+  const shown = written.length > 0 ? written : images.map(routedUrl);
   const carried = shown.length > 0 || files.length > 0;
   return (
     <>
@@ -454,11 +456,12 @@ export function MessageItem({
       // Mid-run steering ([user_steering]-wrapped user text delivered between turns): the
       // person's message, drawn exactly as a prompt is, where the agent received it — it starts
       // no Task, which the stream's grouping and the outline already know (the Trace page still
-      // shows the raw marker text as-is). Its images on a vision model came as image messages
-      // right behind the text (`item.images`: the live stream's links or a history page's Trace
-      // references); without vision they are path lines in the text, like a prompt's. A delivery
-      // that took the place of its queued row is drawn at once, in the same update the row
-      // leaves, with no entrance.
+      // shows the raw marker text as-is). Its images are path lines in the text, like a
+      // prompt's; on a vision model they also came as image messages right behind the text
+      // (`item.images`: the live stream's links or a history page's Trace references), which a
+      // Trace written before every image got a line has alone. SentMessage draws the lines when
+      // there are any. A delivery that took the place of its queued row is drawn at once, in
+      // the same update the row leaves, with no entrance.
       return (
         <SentMessage
           body={item.text}

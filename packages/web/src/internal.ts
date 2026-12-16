@@ -182,7 +182,12 @@ export {
   sessionElapsedBreakdown,
 } from "./lib/amsp/task-stats";
 export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
-export { attachedFileUrl, attachmentFileName, splitAttachments } from "./lib/attachments";
+export {
+  attachedFileUrl,
+  attachmentFileName,
+  imageRecordSrc,
+  splitAttachments,
+} from "./lib/attachments";
 export * from "./lib/brand-logo";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";

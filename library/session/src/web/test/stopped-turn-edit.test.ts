@@ -10,6 +10,9 @@
  *   while no Task runs, the marker offers Retry then Edit, and Edit hands over the text the
  *   person sent, its images, its files and its Skills — not the Skills block or the attachment
  *   lines.
+ * - Given a prompt whose image is named by a path line and also sent as a reference record to
+ *   the same file, Edit hands the image over once, from its line; given an older prompt with no
+ *   line, the image record behind it is the image.
  * - Given a run that was itself a Retry of an earlier stopped one, Edit hands over the message
  *   that opened the first: it is the input both runs held.
  * - Given a prompt of images alone, Edit hands over the images and no text.
@@ -138,14 +141,24 @@ describe("Edit on a stopped run — which message", () => {
       ["deploy", "review"],
       `Ship it to EU\n\n[attached file: ${DIR}/plan.md]\n[attached image: ${DIR}/shot.png]`,
     );
-    const items = [user(1, sent), image(2, "data:image/png;base64,AAAA"), reply(3), stop];
+    const items = [user(1, sent), image(2, "penguin-file:shot.png"), reply(3), stop];
     // The marker's presses close the transcript: Retry, then Edit.
     expect(render(items).slice(-2)).toEqual([S.chat.retryRun, S.chat.editStopped]);
     expect(await edited(items)).toEqual({
       text: "Ship it to EU",
-      images: [`/api/sessions/s1/scratchpad/shot.png`, "data:image/png;base64,AAAA"],
+      images: [`/api/sessions/s1/scratchpad/shot.png`],
       files: [`${DIR}/plan.md`],
       skills: ["deploy", "review"],
+    });
+  });
+
+  it("hands over the image record of an older prompt that names no image by line", async () => {
+    const items = [user(1, "Describe this"), image(2, "data:image/png;base64,AAAA"), stop];
+    expect(await edited(items)).toEqual({
+      text: "Describe this",
+      images: ["data:image/png;base64,AAAA"],
+      files: [],
+      skills: [],
     });
   });
 

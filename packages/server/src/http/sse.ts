@@ -92,6 +92,8 @@ export interface SseEndpointOptions {
    * the internal stream writes. Initial events and the heartbeat event do not apply.
    */
   amsp?: boolean;
+  /** AMSP only: what each record frame's `data` is written as (amsp/image-urls.ts); as published when absent. */
+  amspData?: (data: string) => string;
   /**
    * Write each record's images as links to the channel's own table (spec 05, "Images on the
    * stream go as links"; the session library's runtime/stream-images.ts): set on the Web App's
@@ -103,6 +105,7 @@ export interface SseEndpointOptions {
 
 /** A channel event's data as this stream writes it. */
 function writtenData(evt: ChannelEvent, opts: SseEndpointOptions): string {
+  if (opts.amsp === true && opts.amspData) return opts.amspData(evt.data);
   const links = opts.imageLinks;
   return links === undefined ? evt.data : links.images.linkedData(evt, links.sessionId);
 }
