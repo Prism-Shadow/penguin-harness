@@ -1283,7 +1283,7 @@ export function ChatInput({
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const initialAutoFocusRef = useRef(autoFocus);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!initialAutoFocusRef.current) return;
     const el = textareaRef.current;
     if (!el) return;
@@ -1295,7 +1295,7 @@ export function ChatInput({
       ),
     ).some((dialog) => !dialog.contains(el));
     if (hasOpenExternalDialog) return;
-    el.focus();
+    el.focus({ preventScroll: true });
   }, []);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
@@ -1965,6 +1965,30 @@ export function ChatInput({
     stageModel(null);
   };
 
+  // Cached single-line geometry for zero-layout typing fast path: when the textarea is at its
+  // default single-line height (`style.height === ""`) and the single-line text clearly fits
+  // inside its content box (measured on an offscreen 2D canvas without touching DOM layout), we
+  // skip `fitTextarea` completely. Falls back to `fitTextarea` whenever there is a newline, when
+  // text approaches the box width, when already multi-line, or when canvas is unavailable (jsdom).
+  const textareaMetricsRef = useRef<{
+    contentWidth: number;
+    font: string;
+    ctx: CanvasRenderingContext2D | null;
+  } | null>(null);
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      if (textareaMetricsRef.current) {
+        textareaMetricsRef.current.contentWidth = entry.contentRect.width;
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   /**
    * Auto-grow the textarea (caps at roughly 6 lines, scrolls internally beyond that). The
    * measurement holds the card's height (see textarea-fit.ts): the transcript above is sized by
@@ -1973,6 +1997,35 @@ export function ChatInput({
   const autoGrow = () => {
     const el = textareaRef.current;
     if (!el || resizableDraft) return;
+    if (text.length === 0) {
+      if (el.style.height !== "") el.style.height = "";
+      return;
+    }
+    if (el.style.height === "" && !text.includes("\n")) {
+      let metrics = textareaMetricsRef.current;
+      if (metrics === null) {
+        let ctx: CanvasRenderingContext2D | null = null;
+        try {
+          ctx = document.createElement("canvas").getContext?.("2d") ?? null;
+        } catch {
+          ctx = null;
+        }
+        if (ctx !== null) {
+          const st = getComputedStyle(el);
+          const pad =
+            (Number.parseFloat(st.paddingLeft) || 0) + (Number.parseFloat(st.paddingRight) || 0);
+          const contentWidth = Math.max(0, el.clientWidth - pad);
+          metrics = { contentWidth, font: st.font, ctx };
+          textareaMetricsRef.current = metrics;
+        }
+      }
+      if (metrics && metrics.ctx && metrics.font && metrics.contentWidth > 48) {
+        metrics.ctx.font = metrics.font;
+        if (metrics.ctx.measureText(text).width + 24 < metrics.contentWidth) {
+          return;
+        }
+      }
+    }
     fitTextarea(el, (box) => Math.min(box.scrollHeight, 176));
   };
 
@@ -2578,7 +2631,7 @@ export function ChatInput({
    * covers the objective typed below. A press outside saves a valid draft (an invalid one keeps
    * the editor open); Escape cancels it.
    */
-  const goalBudgetPicker = (
+  const goalBudgetPicker = goalOn ? (
     <Popover
       open={goalBudgetOpen}
       onOpenChange={(next, details) => {
@@ -2651,7 +2704,7 @@ export function ChatInput({
         </Field>
       </PopoverContent>
     </Popover>
-  );
+  ) : null;
 
   const direction = models && onChangeModel ? "down" : "up";
   const chipRowShown =
@@ -2711,20 +2764,72 @@ export function ChatInput({
     </PromptInputHeader>
   );
 
-  return (
-    <div className="relative">
-      {/* Drag-and-drop upload: mounted with the composer (chat page and draft page alike, and
-          kept while a Task runs), so dropping works exactly when there is a composer to attach
-          to — but bounded to the enclosing ChatDropRegion, so only the chat area reacts.
-          Dropped files go through addDroppedFiles into the same intake as the "+" menu. */}
-      {variant === "session" && <FileDropZone onFiles={addDroppedFiles} />}
-      {/* /model handoff picker (session state): the same model-picker dialog the draft's model
-          selector opens, on the session's model; picking it is a no-op. The /model token was
-          already consumed when the command ran, so cancelling (Escape / overlay click) keeps
-          the remaining draft and cannot re-open the slash menu, and the dialog hands focus back
-          to the textarea it was opened from. A pick only stages the chip below — the new
-          conversation opens on send. */}
-      {models && (
+  const liveRef = useRef({
+    addDroppedFiles,
+    pickSwitchModel,
+    onOpenAgentSettings,
+    onShowRefusal,
+    installGoal: () => void goalGate.install(),
+    recallQueued,
+    interruptQueued,
+    onRecallSteering,
+    onInterruptSteering,
+    onRecallFollowUp,
+    onInterruptFollowUp,
+    toggleGoal,
+    flipSwitch,
+    installSwitch,
+    setSteerMode,
+    onChangePermission,
+    toggleSkill,
+    onChangeCompactionLimit,
+    onChangeThinkingLevel,
+    onChangeTurnThinkingLevel,
+    onChangeModel,
+    onPickSessionModel,
+    onStop,
+    send,
+    applyFill,
+  });
+  liveRef.current = {
+    addDroppedFiles,
+    pickSwitchModel,
+    onOpenAgentSettings,
+    onShowRefusal,
+    installGoal: () => void goalGate.install(),
+    recallQueued,
+    interruptQueued,
+    onRecallSteering,
+    onInterruptSteering,
+    onRecallFollowUp,
+    onInterruptFollowUp,
+    toggleGoal,
+    flipSwitch,
+    installSwitch,
+    setSteerMode,
+    onChangePermission,
+    toggleSkill,
+    onChangeCompactionLimit,
+    onChangeThinkingLevel,
+    onChangeTurnThinkingLevel,
+    onChangeModel,
+    onPickSessionModel,
+    onStop,
+    send,
+    applyFill,
+  };
+
+  const dropZoneNode = useMemo(
+    () =>
+      variant === "session" ? (
+        <FileDropZone onFiles={(files) => liveRef.current.addDroppedFiles(files)} />
+      ) : null,
+    [variant],
+  );
+
+  const modelPickerNode = useMemo(
+    () =>
+      models ? (
         <ModelPickerModal
           open={modelSwitchOpen}
           onClose={() => setModelSwitchOpen(false)}
@@ -2732,164 +2837,586 @@ export function ChatInput({
           models={models}
           value={modelRef}
           {...(defaultModel !== undefined ? { defaultModel } : {})}
-          onPick={pickSwitchModel}
+          onPick={(m) => liveRef.current.pickSwitchModel(m)}
         />
-      )}
+      ) : null,
+    [models, modelSwitchOpen, modelRef, defaultModel],
+  );
 
-      {/* A setting needs changing (`composerNotice` says which): a warning, because it waits on
-          the user, where the lines below only describe what the composer is about to do.
-          Dismissible, because keeping the threshold high on purpose is a legitimate answer and a
-          notice with no way down stops being read. Its buttons keep their labels whole and drop
-          under the words on a narrow composer. */}
-      <Presence show={attention !== null} className="flow-root">
-      {attention !== null && (
-        <Alert variant="warning" className="mb-2">
-          <TriangleAlertIcon />
-          {/* The cause as the title, so it is read first; the words and the fix under it. */}
-          <AlertTitle>
-            {attention.kind === "refused"
-              ? S.chat.contextRefusedHandoff.title
-              : S.chat.contextWindowUnderThresholdTitle}
-          </AlertTitle>
-          <AlertDescription className="break-keep">
-            {attention.kind === "refused" ? (
-              <RefusedHandoffNotice />
-            ) : (
-              S.chat.contextWindowUnderThreshold(
-                humanizeTokens(attention.window),
-                humanizeTokens(attention.threshold),
-              )
-            )}
-          </AlertDescription>
-          {/* One row of presses: the fix, then (after a refusal) the provider's own words behind
-              Details, then the way down. The kit lays them out: beside the title while they fit
-              half the alert, else stacked under the words at the title's x. */}
-          <AlertAction>
-            {onOpenAgentSettings && (
-              <Button size="sm" variant="outline" onClick={onOpenAgentSettings}>
-                {S.chat.contextWindowUnderThresholdAction}
+  const hasImages = images.length > 0;
+  const hasAttachments = attachments.length > 0;
+  const hasOpenAgentSettings = onOpenAgentSettings !== undefined;
+  const hasRecallSteering = onRecallSteering !== undefined;
+  const hasInterruptSteering = onInterruptSteering !== undefined;
+  const hasRecallFollowUp = onRecallFollowUp !== undefined;
+  const hasInterruptFollowUp = onInterruptFollowUp !== undefined;
+
+  const alertsBandNode = useMemo(
+    () => (
+      <>
+        <Presence show={attention !== null} className="flow-root">
+          {attention !== null && (
+            <Alert variant="warning" className="mb-2">
+              <TriangleAlertIcon />
+              <AlertTitle>
+                {attention.kind === "refused"
+                  ? S.chat.contextRefusedHandoff.title
+                  : S.chat.contextWindowUnderThresholdTitle}
+              </AlertTitle>
+              <AlertDescription className="break-keep">
+                {attention.kind === "refused" ? (
+                  <RefusedHandoffNotice />
+                ) : (
+                  S.chat.contextWindowUnderThreshold(
+                    humanizeTokens(attention.window),
+                    humanizeTokens(attention.threshold),
+                  )
+                )}
+              </AlertDescription>
+              <AlertAction>
+                {hasOpenAgentSettings && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => liveRef.current.onOpenAgentSettings?.()}
+                  >
+                    {S.chat.contextWindowUnderThresholdAction}
+                  </Button>
+                )}
+                {attention.kind === "refused" && (
+                  <RefusedHandoffDetails onDetails={liveRef.current.onShowRefusal} />
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    dismissedNotices.add(attention.key);
+                    setDismissals((n) => n + 1);
+                  }}
+                >
+                  {S.chat.contextWindowUnderThresholdDismiss}
+                </Button>
+              </AlertAction>
+            </Alert>
+          )}
+        </Presence>
+
+        <Presence
+          show={goalOn && (goalGate.status === "missing" || goalGate.status === "installing")}
+          className="flow-root"
+        >
+          <Alert variant="warning" role="status" className="mb-2">
+            <GoalIcon />
+            <AlertDescription>{S.chat.goalPluginMissing}</AlertDescription>
+            <AlertAction>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={goalGate.status === "installing"}
+                onClick={() => liveRef.current.installGoal()}
+              >
+                {goalGate.status === "installing" && <Spinner />}
+                {S.chat.goalPluginInstall}
               </Button>
+            </AlertAction>
+          </Alert>
+        </Presence>
+
+        <Presence show={!vision && hasImages} className="flow-root">
+          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.imagesAsPathHint}</p>
+        </Presence>
+
+        <Presence show={stagedRoute === "blocked"} className="flow-root">
+          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.modelSwitchBusyHint}</p>
+        </Presence>
+
+        <Presence show={pendingSteering.length > 0} className="flow-root">
+          <div className="relative mb-2 flex flex-col gap-1">
+            <MotionList>
+              {pendingSteering.map((p, i) => (
+                <MotionItem key={p.id ?? i}>
+                  <QueuedMessageLine
+                    label={S.chat.steerQueuedItem(steeringSummary(p))}
+                    disabled={recallingId !== null || busy}
+                    {...(hasRecallSteering && p.id
+                      ? {
+                          onRecall: () => {
+                            const fn = liveRef.current.onRecallSteering;
+                            if (fn) void liveRef.current.recallQueued(p.id, fn);
+                          },
+                        }
+                      : {})}
+                    {...(hasInterruptSteering && p.id
+                      ? {
+                          onInterrupt: () => {
+                            const fn = liveRef.current.onInterruptSteering;
+                            if (fn) void liveRef.current.interruptQueued(p.id, fn);
+                          },
+                        }
+                      : {})}
+                  />
+                </MotionItem>
+              ))}
+            </MotionList>
+          </div>
+        </Presence>
+        <Presence show={pendingSteering.length === 0 && steerPending} className="flow-root">
+          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.steerQueuedIndicator}</p>
+        </Presence>
+
+        <Presence show={pendingFollowUps.length > 0} className="flow-root">
+          <div className="relative mb-2 flex flex-col gap-1">
+            <MotionList>
+              {pendingFollowUps.map((p) => (
+                <MotionItem key={p.id}>
+                  <QueuedMessageLine
+                    label={
+                      p.interrupt
+                        ? S.chat.interruptQueuedItem(steeringSummary(p))
+                        : S.chat.followUpQueuedItem(steeringSummary(p))
+                    }
+                    disabled={recallingId !== null || busy}
+                    {...(hasRecallFollowUp
+                      ? {
+                          onRecall: () => {
+                            const fn = liveRef.current.onRecallFollowUp;
+                            if (fn) void liveRef.current.recallQueued(p.id, fn);
+                          },
+                        }
+                      : {})}
+                    {...(hasInterruptFollowUp && !p.interrupt
+                      ? {
+                          onInterrupt: () => {
+                            const fn = liveRef.current.onInterruptFollowUp;
+                            if (fn) void liveRef.current.interruptQueued(p.id, fn);
+                          },
+                        }
+                      : {})}
+                  />
+                </MotionItem>
+              ))}
+            </MotionList>
+          </div>
+        </Presence>
+        <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
+          <p className="mb-1 px-1 text-xs text-muted-foreground">
+            {S.chat.followUpQueuedChip(queuedFollowUps)}
+          </p>
+        </Presence>
+      </>
+    ),
+    [
+      attention,
+      hasOpenAgentSettings,
+      goalOn,
+      goalGate.status,
+      vision,
+      hasImages,
+      stagedRoute,
+      pendingSteering,
+      recallingId,
+      busy,
+      hasRecallSteering,
+      hasInterruptSteering,
+      steerPending,
+      pendingFollowUps,
+      hasRecallFollowUp,
+      hasInterruptFollowUp,
+      queuedFollowUps,
+    ],
+  );
+
+  const headerChipsNode = useMemo(
+    () => (
+      <PromptInputHeader className="gap-0 pt-0">
+        <Presence show={images.length > 0 || attachments.length > 0} className="flow-root w-full">
+          <AttachmentGroup className="mt-2 w-full">
+            {images.map((url, i) => (
+              <Attachment key={`image-${i}`} size="sm" className="max-w-60">
+                <AttachmentMedia variant="image">
+                  <img src={url} alt={S.chat.imageAlt} />
+                </AttachmentMedia>
+                <AttachmentActions>
+                  <AttachmentAction
+                    aria-label={S.chat.removeImage}
+                    onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
+                  >
+                    <XIcon />
+                  </AttachmentAction>
+                </AttachmentActions>
+              </Attachment>
+            ))}
+            {attachments.map((file, i) => (
+              <Attachment key={`file-${i}`} size="sm" className="max-w-60">
+                <AttachmentMedia variant="icon">
+                  <FileTextIcon />
+                </AttachmentMedia>
+                <AttachmentContent>
+                  <AttachmentTitle>{file.name}</AttachmentTitle>
+                  <AttachmentDescription>{formatBytes(file.size)}</AttachmentDescription>
+                </AttachmentContent>
+                <AttachmentActions>
+                  <AttachmentAction
+                    aria-label={`${S.chat.removeFile} ${file.name}`}
+                    onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+                  >
+                    <XIcon />
+                  </AttachmentAction>
+                </AttachmentActions>
+              </Attachment>
+            ))}
+          </AttachmentGroup>
+        </Presence>
+        <Presence show={chipRowShown} className="flow-root w-full min-w-0">
+          <div className="mt-2 flex w-full min-w-0 flex-wrap items-center gap-1.5">
+            {goalOn ? (
+              <ComposerChip
+                chip={{
+                  key: "goal",
+                  label: S.chat.goalMode,
+                  icon: <GoalIcon />,
+                  tooltip: S.chat.goalModeDesc,
+                  removeLabel: S.chat.goalRemove,
+                  onRemove: () => liveRef.current.toggleGoal(false),
+                  control: goalBudgetPicker,
+                }}
+              />
+            ) : (
+              switchesOn.map((mode) => (
+                <ComposerChip
+                  key={mode.name}
+                  chip={{
+                    key: mode.name,
+                    label: mode.title,
+                    icon: modeIcon(mode.icon),
+                    tooltip: mode.description,
+                    removeLabel: S.chat.switchOff(mode.title),
+                    onRemove: () => liveRef.current.flipSwitch(mode.name),
+                  }}
+                />
+              ))
             )}
-            {attention.kind === "refused" && <RefusedHandoffDetails onDetails={onShowRefusal} />}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                dismissedNotices.add(attention.key);
-                setDismissals((n) => n + 1);
+            {switchChips.map((chip) => (
+              <ComposerChip key={chip.key} chip={chip} />
+            ))}
+            {references.map((reference, i) => (
+              <ReferenceChip
+                key={i}
+                reference={reference}
+                onRemove={() => {
+                  setReferences((prev) => prev.filter((_, j) => j !== i));
+                  textareaRef.current?.focus();
+                }}
+              />
+            ))}
+          </div>
+        </Presence>
+      </PromptInputHeader>
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- switchChips & switchesOn are derived directly from the listed state deps
+    [
+      images,
+      attachments,
+      chipRowShown,
+      goalOn,
+      goalBudgetPicker,
+      switches?.modes,
+      switches?.on,
+      target,
+      pendingModel,
+      selectedSkills,
+      skills,
+      locale,
+      agentsMachineId,
+      references,
+    ],
+  );
+
+  const actionDisabled = (!stopAction && dictation.active) || (running ? !canMidRunSend : !canSend);
+  const hasChangeCompactionLimit = onChangeCompactionLimit !== undefined;
+  const hasChangeModel = onChangeModel !== undefined;
+  const hasChangeThinkingLevel = onChangeThinkingLevel !== undefined;
+  const hasChangeTurnThinkingLevel = onChangeTurnThinkingLevel !== undefined;
+  const hasPickSessionModel = onPickSessionModel !== undefined;
+  const stableChangeModel = useCallback((ref: ModelRefDto) => {
+    liveRef.current.onChangeModel?.(ref);
+  }, []);
+  const stablePickSessionModel = useCallback((ref: ModelRefDto) => {
+    liveRef.current.onPickSessionModel?.(ref);
+  }, []);
+
+  const footerNode = useMemo(
+    () => (
+      <PromptInputFooter>
+        <PromptInputTools className="min-w-28 flex-[0_1000000_auto] overflow-x-visible">
+          {dictation.strip ?? (
+            <>
+              {variant === "session" && (
+                <PlusMenu
+                  items={[
+                    {
+                      key: "image",
+                      icon: <ImageIcon />,
+                      label: S.chat.uploadImage,
+                      ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
+                      active: hasImages,
+                      onSelect: () => imageInputRef.current?.click(),
+                    },
+                    {
+                      key: "file",
+                      icon: <PaperclipIcon />,
+                      label: S.chat.uploadFile,
+                      active: hasAttachments,
+                      disabled: goalOn,
+                      onSelect: () => attachmentInputRef.current?.click(),
+                    },
+                    {
+                      key: "goal",
+                      icon: <GoalIcon />,
+                      label: S.chat.goalMode,
+                      desc: S.chat.goalModeDesc,
+                      active: goalOn,
+                      disabled: running || compacting || busy,
+                      onSelect: () => liveRef.current.toggleGoal(!goalOn),
+                    },
+                    ...(switches?.modes ?? []).map((mode) => ({
+                      key: `switch:${mode.name}`,
+                      icon: modeIcon(mode.icon),
+                      label: mode.title,
+                      desc: mode.description,
+                      active: switches?.on.includes(mode.name) === true,
+                      disabled: goalOn,
+                      onSelect: () => liveRef.current.flipSwitch(mode.name),
+                    })),
+                    ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
+                      (mode) => ({
+                        key: `offer:${mode.name}`,
+                        icon: modeIcon(mode.icon),
+                        label: mode.title,
+                        desc: mode.description,
+                        active: false,
+                        offer: true,
+                        trailing: mode.installing ? (
+                          <span className="text-muted-foreground">{S.chat.switchInstalling}</span>
+                        ) : (
+                          <span className="font-medium text-foreground underline underline-offset-2">
+                            {S.chat.switchInstall}
+                          </span>
+                        ),
+                        disabled: goalOn || mode.installing,
+                        onSelect: () => liveRef.current.installSwitch(mode.name),
+                      }),
+                    ),
+                  ]}
+                  footer={
+                    <SteerModeMenu
+                      steerMode={steerMode}
+                      onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
+                    />
+                  }
+                  direction={direction}
+                />
+              )}
+              <PermissionSelect
+                approvalMode={approvalMode}
+                approvalModes={approvalModes}
+                sandbox={sandbox}
+                onChange={(mode) => liveRef.current.onChangePermission(mode)}
+                disabled={modeSaving}
+                direction={direction}
+                machineId={machineId}
+              />
+              <SkillSelect
+                skills={skills}
+                selected={selectedSkills}
+                onToggle={(name) => liveRef.current.toggleSkill(name)}
+                disabled={running || compacting || busy}
+                direction={direction}
+              />
+            </>
+          )}
+        </PromptInputTools>
+        <div className="ms-auto flex min-w-0 items-center gap-2">
+          {!hasChangeModel && (
+            <span className="flex shrink-0 @max-[22rem]/prompt-input:hidden">
+              <ContextGauge
+                now={contextNow}
+                unknown={contextStale}
+                {...(contextWindow !== undefined ? { window: contextWindow } : {})}
+                {...(compactionLimit !== undefined ? { compactionLimit } : {})}
+                {...(sessionId !== undefined ? { sessionId } : {})}
+                agentName={currentAgentName}
+                {...(hasChangeCompactionLimit
+                  ? {
+                      onChangeCompactionLimit: (limit: number) =>
+                        liveRef.current.onChangeCompactionLimit?.(limit) ?? Promise.resolve(),
+                    }
+                  : {})}
+              />
+            </span>
+          )}
+          {models && hasChangeModel && hasChangeThinkingLevel && (
+            <ThinkingLevelSelect
+              value={thinkingLevel ?? null}
+              onChange={(level) => liveRef.current.onChangeThinkingLevel?.(level)}
+              disabled={busy}
+            />
+          )}
+          {!hasChangeModel && hasChangeTurnThinkingLevel && (
+            <ThinkingLevelSelect
+              value={turnThinkingLevel ?? ""}
+              onChange={(level) => liveRef.current.onChangeTurnThinkingLevel?.(level)}
+              disabled={busy}
+              direction="up"
+            />
+          )}
+          <FadeSwap
+            swapKey={Boolean(models && (hasChangeModel || (hasPickSessionModel && variant === "session")))}
+            className="flex min-w-0 shrink items-center"
+          >
+            {models && hasChangeModel ? (
+              <ModelCatalogSelect
+                models={models}
+                value={modelRef}
+                {...(defaultModel !== undefined ? { defaultModel } : {})}
+                onChange={stableChangeModel}
+                disabled={busy}
+                emptyLabel={S.chat.chooseModel}
+              />
+            ) : models && hasPickSessionModel && variant === "session" ? (
+              <ModelCatalogSelect
+                models={models}
+                value={modelRef}
+                {...(defaultModel !== undefined ? { defaultModel } : {})}
+                onChange={stablePickSessionModel}
+                disabled={busy || sessionModelPickerDisabled(status)}
+              />
+            ) : (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 px-1 text-sm text-muted-foreground" />
+                  }
+                >
+                  <ProviderMark
+                    id={modelRef?.provider ?? "custom"}
+                    label={modelRef?.provider ?? "custom"}
+                    className="size-4 shrink-0"
+                  />
+                  <span className="hidden min-w-0 truncate @md:block">{lockedModelLabel}</span>
+                </TooltipTrigger>
+                <TooltipContent>{modelRef?.modelId ?? lockedModelLabel}</TooltipContent>
+              </Tooltip>
+            )}
+          </FadeSwap>
+          {dictation.trigger}
+          <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
+            <PromptInputSubmit
+              status={stopAction ? "streaming" : "ready"}
+              onStop={() => void liveRef.current.onStop()}
+              aria-label={actionLabel}
+              disabled={actionDisabled}
+              onClick={(e) => {
+                if (stopAction) return;
+                e.preventDefault();
+                void liveRef.current.send();
               }}
             >
-              {S.chat.contextWindowUnderThresholdDismiss}
-            </Button>
-          </AlertAction>
-        </Alert>
-      )}
-      </Presence>
+              <FadeSwap swapKey={stopAction} className="flex">
+                {stopAction ? <SquareIcon className="fill-current" /> : <ArrowUpIcon />}
+              </FadeSwap>
+            </PromptInputSubmit>
+          </ToolbarTip>
+        </div>
+      </PromptInputFooter>
+    ),
+    [
+      dictation.strip,
+      dictation.trigger,
+      variant,
+      vision,
+      hasImages,
+      hasAttachments,
+      goalOn,
+      running,
+      compacting,
+      busy,
+      switches,
+      steerMode,
+      direction,
+      approvalMode,
+      approvalModes,
+      sandbox,
+      modeSaving,
+      machineId,
+      skills,
+      selectedSkills,
+      hasChangeModel,
+      contextNow,
+      contextStale,
+      contextWindow,
+      compactionLimit,
+      sessionId,
+      currentAgentName,
+      hasChangeCompactionLimit,
+      models,
+      hasChangeThinkingLevel,
+      thinkingLevel,
+      hasChangeTurnThinkingLevel,
+      turnThinkingLevel,
+      hasPickSessionModel,
+      modelRef,
+      defaultModel,
+      stableChangeModel,
+      stablePickSessionModel,
+      status,
+      lockedModelLabel,
+      actionLabel,
+      stopAction,
+      actionDisabled,
+    ],
+  );
 
-      {/* Goal mode on an Agent without the goal plugin: the goal could not start, so Send is held
-          and the plugin is offered right here — installed on the Agent this composer sends to.
-          A warning, like the threshold notice above: it waits on the user. */}
-      <Presence
-        show={goalOn && (goalGate.status === "missing" || goalGate.status === "installing")}
-        className="flow-root"
+  const pendingFillDialog = useMemo(
+    () => (
+      <AlertDialog
+        open={pendingFill !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingFill(null);
+        }}
       >
-        <Alert variant="warning" role="status" className="mb-2">
-          <GoalIcon />
-          <AlertDescription>{S.chat.goalPluginMissing}</AlertDescription>
-          <AlertAction>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={goalGate.status === "installing"}
-              onClick={() => void goalGate.install()}
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {clearingFill ? S.chat.clearTypedTitle : S.chat.replaceTypedTitle}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {clearingFill ? S.chat.clearTypedBody : S.chat.replaceTypedBody}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingFill !== null)
+                  liveRef.current.applyFill(pendingFill.prompt, pendingFill.pinnedSkills);
+                setPendingFill(null);
+              }}
             >
-              {goalGate.status === "installing" && <Spinner />}
-              {S.chat.goalPluginInstall}
-            </Button>
-          </AlertAction>
-        </Alert>
-      </Presence>
+              {clearingFill ? S.chat.clearTyped : S.chat.replaceTyped}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    ),
+    [pendingFill, clearingFill],
+  );
 
-      {/* When the model doesn't support viewing images directly: images still upload as usual,
-          and on send the server writes them to the session's scratchpad and appends the file
-          path into the message text (the model views them via read_file). A small note is
-          shown while images are attached. */}
-      <Presence show={!vision && images.length > 0} className="flow-root">
-        <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.imagesAsPathHint}</p>
-      </Presence>
-
-      {/* A staged /model fork that has to wait for this Session to go idle (a run started from
-          outside the composer, or a compaction): the Send button is disabled either way, and
-          this is the line that says why — the chip stays staged and goes out on the next Enter
-          once the Session settles. */}
-      <Presence show={stagedRoute === "blocked"} className="flow-root">
-        <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.modelSwitchBusyHint}</p>
-      </Presence>
-
-      {/* Mid-run steering queued: the server's undelivered-steering mirror, one line per
-          queued message with its content — task_state-fed, so it survives reloads (#136,
-          #140) — plus a recall button that takes the message back into this input for
-          editing and resending (#287), and an Interrupt link that sends it now. The local
-          steerPending flag only bridges the gap between the 202 and the first task_state
-          that carries the mirror. */}
-      <Presence show={pendingSteering.length > 0} className="flow-root">
-        <div className="relative mb-2 flex flex-col gap-1">
-          <MotionList>
-            {pendingSteering.map((p, i) => (
-              <MotionItem key={p.id ?? i}>
-                <QueuedMessageLine
-                  label={S.chat.steerQueuedItem(steeringSummary(p))}
-                  disabled={recallingId !== null || busy}
-                  {...(onRecallSteering && p.id
-                    ? { onRecall: () => void recallQueued(p.id, onRecallSteering) }
-                    : {})}
-                  {...(onInterruptSteering && p.id
-                    ? { onInterrupt: () => void interruptQueued(p.id, onInterruptSteering) }
-                    : {})}
-                />
-              </MotionItem>
-            ))}
-          </MotionList>
-        </div>
-      </Presence>
-      <Presence show={pendingSteering.length === 0 && steerPending} className="flow-root">
-        <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.steerQueuedIndicator}</p>
-      </Presence>
-
-      {/* Queued follow-ups (server-side, auto-sent once this run finishes): one line per
-          queued message with its content, an Interrupt link and a recall button (#287) —
-          task_state-fed, so it survives reloads; the bare count stays as the fallback for a
-          server that predates the per-entry list. An interrupt waiting for the run it stopped
-          to settle says so and has no link: it is already going out first. */}
-      <Presence show={pendingFollowUps.length > 0} className="flow-root">
-        <div className="relative mb-2 flex flex-col gap-1">
-          <MotionList>
-            {pendingFollowUps.map((p) => (
-              <MotionItem key={p.id}>
-                <QueuedMessageLine
-                  label={
-                    p.interrupt
-                      ? S.chat.interruptQueuedItem(steeringSummary(p))
-                      : S.chat.followUpQueuedItem(steeringSummary(p))
-                  }
-                  disabled={recallingId !== null || busy}
-                  {...(onRecallFollowUp
-                    ? { onRecall: () => void recallQueued(p.id, onRecallFollowUp) }
-                    : {})}
-                  {...(onInterruptFollowUp && !p.interrupt
-                    ? { onInterrupt: () => void interruptQueued(p.id, onInterruptFollowUp) }
-                    : {})}
-                />
-              </MotionItem>
-            ))}
-          </MotionList>
-        </div>
-      </Presence>
-      <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
-        <p className="mb-1 px-1 text-xs text-muted-foreground">
-          {S.chat.followUpQueuedChip(queuedFollowUps)}
-        </p>
-      </Presence>
+  return (
+    <div className="relative">
+      {dropZoneNode}
+      {modelPickerNode}
+      {alertsBandNode}
 
       {/* The hidden inputs behind the "+" menu's upload entries: kept mounted here (outside the
           menu, which unmounts its items on select) and clicked by those entries. The file picker
@@ -2946,106 +3473,7 @@ export function ChatInput({
               </PromptInputHeader>
             )}
             {commandLists}
-            {/* The band is always there and hides while empty (the kit's `empty:hidden`); its two
-                rows open and close on their height, so its top inset rides inside each row
-                (`mt-2`, the band's own inset and gap) and closes with it. */}
-            <PromptInputHeader className="gap-0 pt-0">
-                {/* The staged images, then the staged files, as one row of tiles: the same
-                    tiles the message shows once sent. A file's name is the picked file's — the
-                    server sanitizes it when writing to the scratchpad. */}
-                <Presence
-                  show={images.length > 0 || attachments.length > 0}
-                  className="flow-root w-full"
-                >
-                  <AttachmentGroup className="mt-2 w-full">
-                    {images.map((url, i) => (
-                      <Attachment key={`image-${i}`} size="sm" className="max-w-60">
-                        <AttachmentMedia variant="image">
-                          <img src={url} alt={S.chat.imageAlt} />
-                        </AttachmentMedia>
-                        <AttachmentActions>
-                          <AttachmentAction
-                            aria-label={S.chat.removeImage}
-                            onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
-                          >
-                            <XIcon />
-                          </AttachmentAction>
-                        </AttachmentActions>
-                      </Attachment>
-                    ))}
-                    {attachments.map((file, i) => (
-                      <Attachment key={`file-${i}`} size="sm" className="max-w-60">
-                        <AttachmentMedia variant="icon">
-                          <FileTextIcon />
-                        </AttachmentMedia>
-                        <AttachmentContent>
-                          <AttachmentTitle>{file.name}</AttachmentTitle>
-                          <AttachmentDescription>{formatBytes(file.size)}</AttachmentDescription>
-                        </AttachmentContent>
-                        <AttachmentActions>
-                          <AttachmentAction
-                            aria-label={`${S.chat.removeFile} ${file.name}`}
-                            onClick={() =>
-                              setAttachments((prev) => prev.filter((_, j) => j !== i))
-                            }
-                          >
-                            <XIcon />
-                          </AttachmentAction>
-                        </AttachmentActions>
-                      </Attachment>
-                    ))}
-                  </AttachmentGroup>
-                </Presence>
-                {/* Chip row above the text body: the goal chip (or the composer modes that are
-                    on), the staged switch target (an /agent handoff or a /model fork — never
-                    both), the selected skills, and whatever the Files panel or the
-                    conversation's selection menu contributed. */}
-                <Presence show={chipRowShown} className="flow-root w-full min-w-0">
-                  <div className="mt-2 flex w-full min-w-0 flex-wrap items-center gap-1.5">
-                    {goalOn ? (
-                      <ComposerChip
-                        chip={{
-                          key: "goal",
-                          label: S.chat.goalMode,
-                          icon: <GoalIcon />,
-                          tooltip: S.chat.goalModeDesc,
-                          removeLabel: S.chat.goalRemove,
-                          onRemove: () => toggleGoal(false),
-                          control: goalBudgetPicker,
-                        }}
-                      />
-                    ) : (
-                      // A switch's chip stays after a send: it holds until it is removed.
-                      switchesOn.map((mode) => (
-                        <ComposerChip
-                          key={mode.name}
-                          chip={{
-                            key: mode.name,
-                            label: mode.title,
-                            icon: modeIcon(mode.icon),
-                            tooltip: mode.description,
-                            removeLabel: S.chat.switchOff(mode.title),
-                            onRemove: () => flipSwitch(mode.name),
-                          }}
-                        />
-                      ))
-                    )}
-                    {switchChips.map((chip) => (
-                      <ComposerChip key={chip.key} chip={chip} />
-                    ))}
-                    {references.map((reference, i) => (
-                      <ReferenceChip
-                        key={i}
-                        reference={reference}
-                        onRemove={() => {
-                          setReferences((prev) => prev.filter((_, j) => j !== i));
-                          textareaRef.current?.focus();
-                        }}
-                      />
-                    ))}
-                  </div>
-                </Presence>
-            </PromptInputHeader>
+            {headerChipsNode}
             <PromptInputBody>
               <PromptInputTextarea
                 ref={textareaRef}
@@ -3074,258 +3502,29 @@ export function ChatInput({
                   }
                   setText(value);
                   onTextChange?.(value);
-                  setCaret(caretNow);
-                  setSlashIndex(0);
-                  // Closing via Escape only persists for "the same token": continuing to type
-                  // within that slash command won't reopen the menu; it re-opens once the cursor
-                  // is no longer on that token (deleted, moved away, or replaced by a new one).
-                  setSlashDismissed((d) => {
-                    if (d === null) return null;
-                    const m = matchSlash(value, caretNow);
-                    return m && m.start === d ? d : null;
-                  });
+                  // Caret state only drives slash matching: skip state updates when no `/` is present.
+                  if (value.includes("/")) {
+                    setCaret(caretNow);
+                    setSlashIndex(0);
+                    setSlashDismissed((d) => {
+                      if (d === null) return null;
+                      const m = matchSlash(value, caretNow);
+                      return m && m.start === d ? d : null;
+                    });
+                  } else {
+                    setCaret((prev) => (prev === 0 ? prev : 0));
+                    setSlashDismissed((d) => (d === null ? null : null));
+                  }
                 }}
-                // Cursor movement (arrow keys/click) syncs to caret: the slash menu matches the
-                // token at the cursor.
-                onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+                // Cursor movement (arrow keys/click) syncs to caret only when `/` is present.
+                onSelect={(e) => {
+                  if (textRef.current.includes("/")) setCaret(e.currentTarget.selectionStart ?? 0);
+                }}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
               />
             </PromptInputBody>
-            {/* One row at every width, stepping down by composer width: the permission chip's
-                name goes first (below 47rem: a full-width composer's card, 47.5rem on its tray, keeps it), then the select values and
-                the context share (45rem), then the model name (30rem); the context meter is the
-                first to leave a composer too narrow for all of them. */}
-            <PromptInputFooter>
-              {/* While a dictation runs, its strip (cancel, time, level) stands in for the tools
-                  and the hint; the right group keeps every control, so Send stays where it was. */}
-              {/* The tools give way before the model group (a shrink weight so large the model
-                  group loses not even a fraction of a pixel while they can still give): the
-                  permission chip's name truncates first, down to its icon square. The floor is
-                  the three squares and their gaps, so the tools never run under the model. */}
-              <PromptInputTools className="min-w-28 flex-[0_1000000_auto] overflow-x-visible">
-                {dictation.strip ?? (
-                  <>
-                    {/* "+" extension menu, leading the row: input add-ons (image upload, file
-                        attachment, goal mode, the Agent's composer modes) plus the input
-                        settings (mid-run send mode — usable while running, which is exactly
-                        when it matters, so the button itself never disables). */}
-                    {variant === "session" && (
-                      <PlusMenu
-                        items={[
-                          {
-                            key: "image",
-                            icon: <ImageIcon />,
-                            label: S.chat.uploadImage,
-                            // Without vision the images still send — as scratchpad file paths —
-                            // so the entry stays usable and the hint says what will happen. With
-                            // vision the name says it all.
-                            ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
-                            active: images.length > 0,
-                            onSelect: () => imageInputRef.current?.click(),
-                          },
-                          {
-                            key: "file",
-                            icon: <PaperclipIcon />,
-                            label: S.chat.uploadFile,
-                            active: attachments.length > 0,
-                            // Unlike images, a file cannot ride a goal: the server refuses file
-                            // attachments on a goal request.
-                            disabled: goalOn,
-                            onSelect: () => attachmentInputRef.current?.click(),
-                          },
-                          {
-                            key: "goal",
-                            icon: <GoalIcon />,
-                            label: S.chat.goalMode,
-                            desc: S.chat.goalModeDesc,
-                            active: goalOn,
-                            disabled: running || compacting || busy,
-                            onSelect: () => toggleGoal(!goalOn),
-                          },
-                          // A switch holds for the messages that follow, so it stays reachable
-                          // mid-run.
-                          ...(switches?.modes ?? []).map((mode) => ({
-                            key: `switch:${mode.name}`,
-                            icon: modeIcon(mode.icon),
-                            label: mode.title,
-                            desc: mode.description,
-                            active: switches?.on.includes(mode.name) === true,
-                            disabled: goalOn,
-                            onSelect: () => flipSwitch(mode.name),
-                          })),
-                          // The composer modes the Agent lacks, greyed, each picked to install it.
-                          ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
-                            (mode) => ({
-                              key: `offer:${mode.name}`,
-                              icon: modeIcon(mode.icon),
-                              label: mode.title,
-                              desc: mode.description,
-                              active: false,
-                              offer: true,
-                              trailing: mode.installing ? (
-                                <span className="text-muted-foreground">
-                                  {S.chat.switchInstalling}
-                                </span>
-                              ) : (
-                                <span className="font-medium text-foreground underline underline-offset-2">
-                                  {S.chat.switchInstall}
-                                </span>
-                              ),
-                              disabled: goalOn || mode.installing,
-                              onSelect: () => installSwitch(mode.name),
-                            }),
-                          ),
-                        ]}
-                        footer={
-                          <SteerModeMenu steerMode={steerMode} onChangeSteerMode={setSteerMode} />
-                        }
-                        direction={direction}
-                      />
-                    )}
-                    <PermissionSelect
-                      approvalMode={approvalMode}
-                      approvalModes={approvalModes}
-                      sandbox={sandbox}
-                      onChange={onChangePermission}
-                      disabled={modeSaving}
-                      direction={direction}
-                      machineId={machineId}
-                    />
-                    {/* Multi-select skills (after the permission button): the selection is
-                        conveyed by the button's count. */}
-                    <SkillSelect
-                      skills={skills}
-                      selected={selectedSkills}
-                      onToggle={toggleSkill}
-                      disabled={running || compacting || busy}
-                      direction={direction}
-                    />
-                  </>
-                )}
-              </PromptInputTools>
-              {/* Never wider than the row: on a narrow composer the kit shows the selects and the
-                  gauge as icons, and the model pill truncates, so Send/Stop always stays on
-                  screen, at the row's end. */}
-              <div className="ms-auto flex min-w-0 items-center gap-2">
-                {/* Draft state (model still changeable = no session created yet) has no context
-                    usage to speak of: the ring shows once the session exists. */}
-                {!onChangeModel && (
-                  // The first to leave a composer too narrow for the row (a chat pane beside a
-                  // wide dock): the header's statistics still open the same figures.
-                  <span className="flex shrink-0 @max-[22rem]/prompt-input:hidden">
-                  <ContextGauge
-                    now={contextNow}
-                    unknown={contextStale}
-                    {...(contextWindow !== undefined ? { window: contextWindow } : {})}
-                    {...(compactionLimit !== undefined ? { compactionLimit } : {})}
-                    {...(sessionId !== undefined ? { sessionId } : {})}
-                    agentName={currentAgentName}
-                    {...(onChangeCompactionLimit ? { onChangeCompactionLimit } : {})}
-                  />
-                  </span>
-                )}
-                {/* Draft state: conversation-time thinking level (backed by Agent settings),
-                    docked left of the model selector. */}
-                {models && onChangeModel && onChangeThinkingLevel && (
-                  <ThinkingLevelSelect
-                    value={thinkingLevel ?? null}
-                    onChange={onChangeThinkingLevel}
-                    disabled={busy}
-                  />
-                )}
-                {/* Session state: the Session's pinned thinking level (editable) — the user's
-                    pick, else the Agent config's level. A pick is pinned on the Session and
-                    applies from the next LLM request; mid-chat it goes through the parent's
-                    confirm dialog (cached context, compact first), never writing through to the
-                    Agent config. */}
-                {!onChangeModel && onChangeTurnThinkingLevel && (
-                  <ThinkingLevelSelect
-                    value={turnThinkingLevel ?? ""}
-                    onChange={onChangeTurnThinkingLevel}
-                    disabled={busy}
-                    direction="up"
-                  />
-                )}
-                {/* Left of the send button: the model selector. In draft state it picks the
-                    model the Session will be created on; in session state it switches this
-                    conversation's model (the parent confirms, then compacts on the current
-                    model first), so it is disabled whenever a compaction could not start. */}
-                {/* One slot that stays: the display-only name gives way to the picker once the
-                    model list loads, by a fade in place. */}
-                <FadeSwap
-                  swapKey={Boolean(models && (onChangeModel || (onPickSessionModel && variant === "session")))}
-                  className="flex min-w-0 shrink items-center"
-                >
-                {models && onChangeModel ? (
-                  <ModelCatalogSelect
-                    models={models}
-                    value={modelRef}
-                    {...(defaultModel !== undefined ? { defaultModel } : {})}
-                    onChange={onChangeModel}
-                    disabled={busy}
-                    // A draft in a Project with no default model starts with none chosen.
-                    emptyLabel={S.chat.chooseModel}
-                  />
-                ) : models && onPickSessionModel && variant === "session" ? (
-                  <ModelCatalogSelect
-                    models={models}
-                    value={modelRef}
-                    {...(defaultModel !== undefined ? { defaultModel } : {})}
-                    onChange={onPickSessionModel}
-                    disabled={busy || sessionModelPickerDisabled(status)}
-                  />
-                ) : (
-                  /* Display-only: the subagent composer (a child runs whatever model it was
-                     spawned with and has no switch surface), and a session composer until its
-                     model list has loaded. Logo and name come from the DTO's paired fields. */
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span className="flex h-8 max-w-44 min-w-0 shrink items-center gap-1.5 px-1 text-sm text-muted-foreground" />
-                      }
-                    >
-                      <ProviderMark
-                        id={modelRef?.provider ?? "custom"}
-                        label={modelRef?.provider ?? "custom"}
-                        className="size-4 shrink-0"
-                      />
-                      <span className="hidden min-w-0 truncate @md:block">{lockedModelLabel}</span>
-                    </TooltipTrigger>
-                    <TooltipContent>{modelRef?.modelId ?? lockedModelLabel}</TooltipContent>
-                  </Tooltip>
-                )}
-                </FadeSwap>
-                {/* The record button keeps this slot for the whole dictation, and Send holds
-                    still beside it, disabled until the text is in the draft. */}
-                {dictation.trigger}
-                {/* One action button, never two: while running an empty composer means "Stop"
-                    (abort), and typing turns the very same button into "Send" — which, mid-run,
-                    steers or queues per the remembered send mode (the "+" menu's settings).
-                    While COMPACTING it is always Stop: a compaction is abortable, and neither
-                    send channel is open then. Idle keeps the ordinary send button. */}
-                <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
-                  <PromptInputSubmit
-                    status={stopAction ? "streaming" : "ready"}
-                    onStop={() => void onStop()}
-                    aria-label={actionLabel}
-                    disabled={(!stopAction && dictation.active) || (running ? !canMidRunSend : !canSend)}
-                    onClick={(e) => {
-                      if (stopAction) return;
-                      // The form's own submit would drop an attachments-only or skills-only
-                      // message: this composer decides what is sendable.
-                      e.preventDefault();
-                      void send();
-                    }}
-                  >
-                    {/* Send ↔ Stop swaps the mark in place: the new one fades in. */}
-                    <FadeSwap swapKey={stopAction} className="flex">
-                      {stopAction ? <SquareIcon className="fill-current" /> : <ArrowUpIcon />}
-                    </FadeSwap>
-                  </PromptInputSubmit>
-                </ToolbarTip>
-              </div>
-            </PromptInputFooter>
+            {footerNode}
           </PromptInput>
         </div>
         <div
@@ -3344,34 +3543,7 @@ export function ChatInput({
         </div>
       </div>
       </TrayFrame>
-      <AlertDialog
-        open={pendingFill !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingFill(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {clearingFill ? S.chat.clearTypedTitle : S.chat.replaceTypedTitle}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {clearingFill ? S.chat.clearTypedBody : S.chat.replaceTypedBody}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pendingFill !== null) applyFill(pendingFill.prompt, pendingFill.pinnedSkills);
-                setPendingFill(null);
-              }}
-            >
-              {clearingFill ? S.chat.clearTyped : S.chat.replaceTyped}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {pendingFillDialog}
     </div>
   );
 }

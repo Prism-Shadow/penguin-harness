@@ -19,7 +19,7 @@
  * and a `DropdownMenu` from the row's `SidebarMenuAction`; this module says which actions they
  * carry, in what words and with which icons.
  */
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useCallback, useState, type ReactNode } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   ArchiveIcon,
@@ -195,22 +195,67 @@ export function RowMenuItems({
  */
 export function RowActionsMenu({
   items,
+  getItems,
+  hasItems,
   label = S.chat.moreActions,
   onOpenChange,
 }: {
-  items: readonly RowActionItem[];
+  items?: readonly RowActionItem[];
+  /** Lazy menu builder: invoked only once the user opens the menu. */
+  getItems?: () => readonly RowActionItem[];
+  /** Whether any menu item exists when using `getItems`. Defaults to true. */
+  hasItems?: boolean;
   label?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
-  if (items.length === 0) return null;
+  const [engaged, setEngaged] = useState(false);
+  const [open, setOpen] = useState(false);
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      setOpen(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  const available = getItems ? (hasItems ?? true) : (items?.length ?? 0) > 0;
+  if (!available) return null;
+  // Defer mounting Base UI's DropdownMenu root/portal/menu tree until this row's ellipsis
+  // button is actually interacted with, avoiding 40+ idle dropdown instances in the sidebar.
+  if (!engaged) {
+    const openNow = () => {
+      setEngaged(true);
+      setOpen(true);
+      onOpenChange?.(true);
+    };
+    return (
+      <SidebarMenuAction
+        showOnHover
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={false}
+        onClick={openNow}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            openNow();
+          }
+        }}
+      >
+        <LineIcon icon={MoreHorizontalIcon} />
+      </SidebarMenuAction>
+    );
+  }
+  const resolved = open ? (getItems ? getItems() : (items ?? [])) : EMPTY_ITEMS;
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
+    <DropdownMenu open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={label} />}>
         <LineIcon icon={MoreHorizontalIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start">
-        <RowMenuItems items={items} kind="dropdown" />
+        <RowMenuItems items={resolved} kind="dropdown" />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
+
+const EMPTY_ITEMS: readonly RowActionItem[] = [];

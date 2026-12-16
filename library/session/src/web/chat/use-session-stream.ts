@@ -156,6 +156,37 @@ const IDLE_OLDER: OlderHistoryState = {
 };
 const NO_TRANSFER: HistoryTransfer = { window: null, older: null, fill: null };
 
+const MAX_PARKED_CONTROLLERS = 8;
+const parkedControllers = new Map<string, StreamController>();
+
+function parkController(key: string, controller: StreamController): void {
+  const existing = parkedControllers.get(key);
+  if (existing && existing !== controller) existing.dispose();
+  parkedControllers.delete(key);
+  parkedControllers.set(key, controller);
+  while (parkedControllers.size > MAX_PARKED_CONTROLLERS) {
+    const oldest = parkedControllers.keys().next().value;
+    if (oldest === undefined) break;
+    const evicted = parkedControllers.get(oldest);
+    parkedControllers.delete(oldest);
+    evicted?.dispose();
+  }
+}
+
+function takeParkedController(key: string): StreamController | null {
+  const hit = parkedControllers.get(key);
+  if (!hit) return null;
+  parkedControllers.delete(key);
+  return hit;
+}
+
+function evictParkedController(key: string): void {
+  const hit = parkedControllers.get(key);
+  if (!hit) return;
+  parkedControllers.delete(key);
+  hit.dispose();
+}
+
 export function useSessionStream(
   sessionId: string | null,
   initialStatus: SessionStatus,
@@ -235,8 +266,13 @@ export function useSessionStream(
   onTitleRef.current = onSessionTitle;
 
   const controllerRef = useRef<StreamController | null>(null);
-  /** `loading` as the controller last reported it, readable from a timer. */
+  /** `loading` as the controller last reported it, readable from a timer and cleanup. */
   const loadingRef = useRef(true);
+  const taskStateRef = useRef<SessionStatus>(initialStatus);
+  taskStateRef.current = taskState;
+  const errorRef = useRef<string | null>(null);
+  errorRef.current = error;
+  const parkKey = sessionId ? JSON.stringify([sessionId, source]) : null;
   // Empty model placeholder before the controller is established (first frame).
   const placeholderRef = useRef<StreamModel | null>(null);
   if (placeholderRef.current === null) placeholderRef.current = createStreamModel();
@@ -293,6 +329,65 @@ export function useSessionStream(
       setVersion((v) => v + 1);
       return;
     }
+    if (held) {
+      // Waiting for the machine: nothing is asked of it. The previous Session's controller went
+      // with its cleanup; the empty placeholder stands in until the hold lifts.
+      if (parkKey) evictParkedController(parkKey);
+      controllerRef.current = null;
+      return;
+    }
+
+    // Fast path for kept-alive sessions (<Activity mode="hidden" -> "visible">): reuse the
+    // already-loaded settled controller without blanking the transcript or re-fetching history,
+    // while immediately re-subscribing to the live stream for any new updates.
+    const parked =
+      connectionGeneration === 0 && initialStatus === "idle" && parkKey
+        ? takeParkedController(parkKey)
+        : null;
+    if (parked && controllerRef.current === parked) {
+      openedRef.current = openKey;
+      loadingRef.current = false;
+      let goalFetchStale = false;
+      const hydrateGoal = () => {
+        void getGoal(sessionId)
+          .then((res) => {
+            if (goalFetchStale || !res.goal || res.goal.status !== "active") return;
+            setGoal((prev) => prev ?? res.goal);
+          })
+          .catch(() => undefined);
+      };
+      const conn = openSessionStream(sessionId, {
+        onRecord: parked.handleRecord,
+        onServerEvent: parked.handleServer,
+        onOpen: () => {
+          setSubscriptionGeneration((n) => n + 1);
+          hydrateGoal();
+        },
+        onError: (closed) => {
+          if (closed) void probeSession();
+        },
+      });
+      return () => {
+        openedRef.current = null;
+        goalFetchStale = true;
+        conn.close();
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        if (throttleRef.current !== null) {
+          window.clearTimeout(throttleRef.current);
+          throttleRef.current = null;
+        }
+        if (!loadingRef.current && errorRef.current === null && taskStateRef.current === "idle" && parkKey) {
+          parkController(parkKey, parked);
+        } else {
+          parked.dispose();
+        }
+      };
+    }
+    if (parked) parked.dispose();
+
     setVersion((v) => v + 1);
     setDescribes({ sessionId, source });
     setLoading(true);
@@ -308,12 +403,6 @@ export function useSessionStream(
     setPendingFollowUps([]);
     setSubagents([]);
     setPendingTick((t) => t + 1);
-    if (held) {
-      // Waiting for the machine: nothing is asked of it. The previous Session's controller went
-      // with its cleanup; the empty placeholder stands in until the hold lifts.
-      controllerRef.current = null;
-      return;
-    }
     openedRef.current = openKey;
 
     // Restore an in-flight goal's banner (only when still active — a long-finished goal
@@ -403,7 +492,6 @@ export function useSessionStream(
       openedRef.current = null;
       goalFetchStale = true;
       window.clearTimeout(slow);
-      controller.dispose();
       conn.close();
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
@@ -413,6 +501,11 @@ export function useSessionStream(
         window.clearTimeout(throttleRef.current);
         throttleRef.current = null;
       }
+      if (!loadingRef.current && errorRef.current === null && taskStateRef.current === "idle" && parkKey) {
+        parkController(parkKey, controller);
+      } else {
+        controller.dispose();
+      }
     };
     // initialStatus only serves as the first-frame placeholder; it doesn't rebuild the connection
     // on parent re-renders. `held` lifting is what opens a held Session's reads.
@@ -420,10 +513,11 @@ export function useSessionStream(
   }, [sessionId, source, connectionGeneration, held]);
 
   const reconnect = useCallback(() => {
+    if (parkKey) evictParkedController(parkKey);
     setLoading(true);
     setError(null);
     setConnectionGeneration((current) => current + 1);
-  }, []);
+  }, [parkKey]);
 
   const markLocalDecision = useCallback((toolCallId: string) => {
     controllerRef.current?.markLocalDecision(toolCallId);

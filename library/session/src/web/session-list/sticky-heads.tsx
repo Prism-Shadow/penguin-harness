@@ -53,28 +53,42 @@ export function StickyHeads() {
     let frame = 0;
     const update = () => {
       frame = 0;
+      const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
+      if (scroller.scrollTop <= 0) {
+        for (const head of heads) {
+          if (head.hasAttribute("data-stuck")) head.removeAttribute("data-stuck");
+          if (head.hasAttribute("data-stuck-edge")) head.removeAttribute("data-stuck-edge");
+        }
+        return;
+      }
+      // Read phase: batch all geometry reads before any DOM attribute writes to prevent layout thrash.
+      const results: { head: HTMLElement; stuck: boolean; bottom: number }[] = [];
       let edge: HTMLElement | null = null;
       let edgeBottom = -Infinity;
-      for (const head of scroller.querySelectorAll<HTMLElement>(HEADS)) {
+      for (const head of heads) {
         const box = head.getBoundingClientRect();
-        // Pinned: held below where the flow would have put it. Half a pixel of tolerance, since
-        // the spacing unit is fractional under a theme pack.
         const stuck = box.height > 0 && box.top - naturalTop(head) > 0.5;
-        head.toggleAttribute("data-stuck", stuck);
+        results.push({ head, stuck, bottom: box.bottom });
         if (stuck && box.bottom > edgeBottom) {
           edge = head;
           edgeBottom = box.bottom;
         }
       }
-      for (const head of scroller.querySelectorAll<HTMLElement>("[data-stuck-edge]")) {
-        if (head !== edge) head.removeAttribute("data-stuck-edge");
+      // Write phase: mutate attributes only when state changed.
+      for (const { head, stuck } of results) {
+        if (stuck !== head.hasAttribute("data-stuck")) {
+          head.toggleAttribute("data-stuck", stuck);
+        }
+        const isEdge = head === edge;
+        if (isEdge !== head.hasAttribute("data-stuck-edge")) {
+          head.toggleAttribute("data-stuck-edge", isEdge);
+        }
       }
-      edge?.setAttribute("data-stuck-edge", "");
     };
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(update);
     };
-    update();
+    schedule();
     scroller.addEventListener("scroll", schedule, { passive: true });
     // Rows arriving, a group folding or the column resizing moves heads without a scroll.
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);

@@ -58,7 +58,7 @@ export interface ActivityStepSummary {
 /** One of the activity's steps under the line, keyed for React. */
 export interface ActivityGroupRow {
   key: Key;
-  content: ReactNode;
+  content: ReactNode | (() => ReactNode);
   summary?: ActivityStepSummary | (() => ActivityStepSummary | undefined);
   needsAction?: boolean;
   active?: boolean;
@@ -265,7 +265,7 @@ export function ActivityGroup({
               },
             }}
           >
-            {row.content}
+            {typeof row.content === "function" ? row.content() : row.content}
           </HeldRow>
         ),
       };
@@ -424,6 +424,11 @@ export function ActivityGroup({
     );
   }
 
+  // Defer instantiating collapsed step trees until this group has actually been opened once.
+  const everShownRef = useRef(shown);
+  if (shown) everShownRef.current = true;
+  const renderBody = shown || everShownRef.current;
+
   return (
     <div
       ref={rootRef}
@@ -444,23 +449,25 @@ export function ActivityGroup({
           {line}
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent data-slot="body">
-          <div data-slot="rows" className="flex min-w-0 flex-col gap-2">
-            {rows !== undefined
-              ? heldRows().map((row) => (
-                  <div key={row.key} data-depth="1" className="min-w-0">
-                    {row.content}
-                  </div>
-                ))
-              : children}
-            {hasActions && (
-              <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
-                <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
-                  {actions}
-                </span>
-              </div>
-            )}
-          </div>
+          {renderBody && (
+            <div data-slot="rows" className="flex min-w-0 flex-col gap-2">
+              {rows !== undefined
+                ? heldRows().map((row) => (
+                    <div key={row.key} data-depth="1" className="min-w-0">
+                      {typeof row.content === "function" ? row.content() : row.content}
+                    </div>
+                  ))
+                : children}
+              {hasActions && (
+                <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
+                  <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {actions}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </div>

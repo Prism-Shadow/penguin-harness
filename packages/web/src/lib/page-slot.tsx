@@ -14,15 +14,36 @@ import { usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, springMs } from "./swap-fade";
 
 const narrowQuery = "(max-width: 767px)";
+let narrowMatchMedia: typeof window.matchMedia | null = null;
+let narrowMql: MediaQueryList | null = null;
+const narrowListeners = new Set<() => void>();
+function onNarrowChange() {
+  for (const fn of narrowListeners) fn();
+}
+function getNarrowMql(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  if (narrowMatchMedia !== window.matchMedia) {
+    narrowMql?.removeEventListener("change", onNarrowChange);
+    narrowMatchMedia = window.matchMedia;
+    narrowMql = window.matchMedia(narrowQuery);
+    if (narrowListeners.size > 0) narrowMql.addEventListener("change", onNarrowChange);
+  }
+  return narrowMql;
+}
 function listen(resize: () => void) {
-  const media = window.matchMedia(narrowQuery);
-  media.addEventListener("change", resize);
-  return () => media.removeEventListener("change", resize);
+  const media = getNarrowMql();
+  if (!media) return () => {};
+  if (narrowListeners.size === 0) media.addEventListener("change", onNarrowChange);
+  narrowListeners.add(resize);
+  return () => {
+    narrowListeners.delete(resize);
+    if (narrowListeners.size === 0) narrowMql?.removeEventListener("change", onNarrowChange);
+  };
 }
 export function useNarrow() {
   return useSyncExternalStore(
     listen,
-    () => window.matchMedia(narrowQuery).matches,
+    () => getNarrowMql()?.matches ?? false,
     () => false,
   );
 }
@@ -81,13 +102,22 @@ export function PageSlot({
   useLayoutEffect(() => {
     if (!lingering) return;
     const slot = slotRef.current;
-    const fading =
-      typeof CSSTransition === "function" &&
-      typeof slot?.getAnimations === "function" &&
-      slot
-        .getAnimations()
-        .some((a) => a instanceof CSSTransition && a.transitionProperty === "opacity");
-    if (!fading) setLingering(false);
+    if (typeof CSSTransition !== "function" || typeof slot?.getAnimations !== "function") {
+      setLingering(false);
+      return;
+    }
+    // Defer getAnimations() out of the React commit task into rAF so hiding a page never forces
+    // synchronous style recalc of its whole DOM subtree inside commitLayoutEffects.
+    const raf = requestAnimationFrame(() => {
+      const live = slotRef.current;
+      const fading =
+        live !== null &&
+        live
+          .getAnimations()
+          .some((a) => a instanceof CSSTransition && a.transitionProperty === "opacity");
+      if (!fading) setLingering(false);
+    });
+    return () => cancelAnimationFrame(raf);
   }, [lingering]);
   // An app's window drawn by the page area rather than by the running app is its stand-in while
   // the app starts: the running app's own slot replaces it a moment later. It stays clear for one

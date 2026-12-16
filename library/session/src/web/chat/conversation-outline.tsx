@@ -34,7 +34,7 @@
  * fragments and later goal rounds carry anchors too, and crossing one of those must
  * highlight the entry that covers it rather than nothing.
  */
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { TableOfContentsIcon } from "lucide-react";
 import {
@@ -89,6 +89,79 @@ export interface OutlineRailFit {
   height: number;
 }
 
+let hoverMatchMedia: typeof window.matchMedia | null = null;
+let hoverMql: MediaQueryList | null = null;
+const hoverListeners = new Set<() => void>();
+function onHoverQueryChange() {
+  for (const fn of hoverListeners) fn();
+}
+function getHoverMql(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  if (hoverMatchMedia !== window.matchMedia) {
+    hoverMql?.removeEventListener("change", onHoverQueryChange);
+    hoverMatchMedia = window.matchMedia;
+    hoverMql = window.matchMedia(HOVER_QUERY);
+    if (hoverListeners.size > 0) hoverMql.addEventListener("change", onHoverQueryChange);
+  }
+  return hoverMql;
+}
+function subscribeHoverQuery(onChange: () => void): () => void {
+  const mq = getHoverMql();
+  if (!mq) return () => {};
+  if (hoverListeners.size === 0) mq.addEventListener("change", onHoverQueryChange);
+  hoverListeners.add(onChange);
+  return () => {
+    hoverListeners.delete(onChange);
+    if (hoverListeners.size === 0) hoverMql?.removeEventListener("change", onHoverQueryChange);
+  };
+}
+function matchesHoverQuery(): boolean {
+  return getHoverMql()?.matches ?? false;
+}
+
+const outlineFitCallbacks = new Map<HTMLElement, (entry?: ResizeObserverEntry) => void>();
+let sharedOutlineRO: ResizeObserver | null = null;
+let sharedOutlineROImpl: typeof ResizeObserver | null = null;
+let cachedRootRem: number | null = null;
+let remObserverStarted = false;
+
+function getRootRem(): number {
+  if (cachedRootRem !== null) return cachedRootRem;
+  if (typeof document === "undefined") return 16;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  if (!remObserverStarted && typeof MutationObserver !== "undefined") {
+    remObserverStarted = true;
+    new MutationObserver(() => {
+      cachedRootRem = null;
+    }).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "class", "data-theme"],
+    });
+  }
+  cachedRootRem = rem;
+  return rem;
+}
+
+function getSharedOutlineRO(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  if (sharedOutlineROImpl !== ResizeObserver) {
+    sharedOutlineRO?.disconnect();
+    sharedOutlineROImpl = ResizeObserver;
+    sharedOutlineRO = new ResizeObserver((entries) => {
+      if (!entries) {
+        for (const fn of outlineFitCallbacks.values()) fn();
+        return;
+      }
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const el = entry?.target;
+        if (el instanceof HTMLElement) outlineFitCallbacks.get(el)?.(entry);
+      }
+    });
+  }
+  return sharedOutlineRO;
+}
+
 /**
  * Live rail-fit measurement, owned by the page so the toolbar fallback can render exactly
  * when the rail cannot. Keyed on `version` besides the ref: the scroll container remounts
@@ -99,34 +172,42 @@ export function useOutlineRailFit(
   scrollRef: RefObject<HTMLDivElement | null>,
   version: number,
 ): OutlineRailFit {
-  const [pointerFine, setPointerFine] = useState(() => window.matchMedia(HOVER_QUERY).matches);
+  const pointerFine = useSyncExternalStore(subscribeHoverQuery, matchesHoverQuery, () => false);
   const [fit, setFit] = useState<{ gutterOk: boolean; height: number }>({
     gutterOk: false,
     height: 0,
   });
 
   useEffect(() => {
-    const mq = window.matchMedia(HOVER_QUERY);
-    const onChange = (e: MediaQueryListEvent) => setPointerFine(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const measure = () => {
-      // The column cap is rem-based: resolve it against the live root font size, so
-      // browser font scaling (which widens the real column without touching the
-      // container) can't leave the rail sitting on top of the prose.
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const gutter = (el.clientWidth - COLUMN_MAX_REM * rem) / 2;
-      setFit({ gutterOk: gutter >= GUTTER_MIN_PX, height: el.clientHeight });
+    const measure = (entry?: ResizeObserverEntry) => {
+      const width = entry?.contentRect ? entry.contentRect.width : el.clientWidth;
+      const height = entry?.contentRect ? entry.contentRect.height : el.clientHeight;
+      if (width === 0 && height === 0) return;
+      const rem = getRootRem();
+      const gutterOk = (width - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX;
+      setFit((prev) =>
+        prev.gutterOk === gutterOk && prev.height === height ? prev : { gutterOk, height },
+      );
     };
-    measure();
-    const ro = new ResizeObserver(measure);
+    const hasNativeRO =
+      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
+    if (!hasNativeRO) {
+      measure();
+      if (typeof ResizeObserver === "undefined") return;
+      const ro = new ResizeObserver((entries) => measure(entries?.[0]));
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    const ro = getSharedOutlineRO();
+    if (!ro) return;
+    outlineFitCallbacks.set(el, measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.unobserve(el);
+      outlineFitCallbacks.delete(el);
+    };
     // The element is read from the ref per run; `version` is the remount signal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollRef, version]);
@@ -184,8 +265,12 @@ function washLanded(anchor: HTMLElement): void {
 
 /** Scrolls the stream to an entry's anchor and washes the landed-on message. */
 function jumpToAnchor(container: HTMLElement | null, id: number): void {
-  const anchor = container?.querySelector<HTMLElement>(`[data-outline-anchor="${id}"]`);
-  if (!container || !anchor) return;
+  if (!container) return;
+  const anchor = container.querySelector<HTMLElement>(`[data-outline-anchor="${id}"]`);
+  if (!anchor) {
+    container.dispatchEvent(new CustomEvent("penguin:outline-jump", { detail: { id } }));
+    return;
+  }
   // Instant jump (the glide is for returning to the live bottom, not for navigation);
   // the resulting scroll event lets stream-follow exit/resume by its own rules.
   container.scrollTo({ top: Math.max(0, anchor.offsetTop - 8) });

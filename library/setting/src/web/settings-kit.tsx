@@ -24,18 +24,20 @@
  */
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useReducer,
   useRef,
-  useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
-import { fadeIn, fadeOut, useFillFade } from "./lib/swap-fade";
+import { fadeIn, fadeOut, observeFillFade } from "./lib/swap-fade";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -329,8 +331,16 @@ export function SwitchField({
 // ---------------------------------------------------------------------------------------------
 // The page frame and the dialog's fixed action row
 
+interface ActionsSlotStore {
+  get: () => HTMLElement | null;
+  set: (el: HTMLElement | null) => void;
+  subscribe: (fn: () => void) => () => void;
+}
+const NOOP_SUB = () => () => {};
+const NULL_SNAP = () => null;
+
 /** Where a page's actions go: the paged dialog's fixed row, while one is mounted. */
-const ActionsSlot = createContext<HTMLElement | null>(null);
+const ActionsSlot = createContext<ActionsSlotStore | null>(null);
 
 /**
  * A settings page's body and, for a page that saves explicitly, its actions (Reset, Save…).
@@ -347,7 +357,13 @@ export function SettingsSection({
   children: ReactNode;
   className?: string;
 }) {
-  const slot = useContext(ActionsSlot);
+  const store = useContext(ActionsSlot);
+  const active = actions !== undefined && store !== null;
+  const slot = useSyncExternalStore(
+    active ? store.subscribe : NOOP_SUB,
+    active ? store.get : NULL_SNAP,
+    NULL_SNAP,
+  );
   const row =
     actions === undefined ? null : (
       <div data-slot="settings-actions" className="flex flex-wrap items-center justify-end gap-2">
@@ -498,10 +514,52 @@ export function PagedDialog<K extends string>({
   children: ReactNode;
 }) {
   const showGroupHeadings = groups.length > 1;
-  const [rail, setRail] = useState<HTMLElement | null>(null);
+  const railRef = useRef<HTMLElement | null>(null);
+  const railCleanupRef = useRef<(() => void) | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
   const contentRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
-  const [actionsRow, setActionsRow] = useState<HTMLElement | null>(null);
+  const actionsRowRef = useRef<HTMLElement | null>(null);
+  const fillFadeCleanupRef = useRef<(() => void) | null>(null);
+  const actionsStoreRef = useRef<ActionsSlotStore | null>(null);
+  if (actionsStoreRef.current === null) {
+    let current: HTMLElement | null = null;
+    const listeners = new Set<() => void>();
+    actionsStoreRef.current = {
+      get: () => current,
+      set: (el) => {
+        if (el === current) return;
+        current = el;
+        for (const fn of listeners) fn();
+      },
+      subscribe: (fn) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    };
+  }
+  const actionsStore = actionsStoreRef.current;
+  const setActionsRow = useCallback(
+    (el: HTMLElement | null) => {
+      if (el === actionsRowRef.current) return;
+      fillFadeCleanupRef.current?.();
+      fillFadeCleanupRef.current = null;
+      actionsRowRef.current = el;
+      actionsStore.set(el);
+      if (el) fillFadeCleanupRef.current = observeFillFade(el);
+    },
+    [actionsStore],
+  );
+  useEffect(
+    () => () => {
+      fillFadeCleanupRef.current?.();
+      fillFadeCleanupRef.current = null;
+      railCleanupRef.current?.();
+      railCleanupRef.current = null;
+    },
+    [],
+  );
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // DESIGN.md §Motion, presence: a page switch is a fade-through. The rail marks the new page at
@@ -519,6 +577,7 @@ export function PagedDialog<K extends string>({
   const switching = page !== active;
   const leaving = useRef<Animation[]>([]);
   useLayoutEffect(() => {
+    const actionsRow = actionsRowRef.current;
     if (!switching) {
       // The old page has gone (or the person came back to it mid-fade): end the held fades and
       // bring the page drawn now in from transparent.
@@ -548,21 +607,24 @@ export function PagedDialog<K extends string>({
     return () => {
       current = false;
     };
-  }, [switching, active, actionsRow]);
-  useFillFade(actionsRow);
+  }, [switching, active]);
 
   const pageItem = groups.flatMap((g) => g.items).find((item) => item.key === page);
   const pageLabel = pageItem?.label ?? title;
 
   // At phone width the rail is a strip: keep the active page's entry in the visible safe area.
-  useLayoutEffect(() => {
-    if (!open || !rail) return;
+  const revealRailRef = useRef<(() => void) | null>(null);
+  const attachRail = useCallback((rail: HTMLElement | null) => {
+    railCleanupRef.current?.();
+    railCleanupRef.current = null;
+    revealRailRef.current = null;
+    railRef.current = rail;
+    if (!rail || !openRef.current) return;
     let expectedLeft = rail.scrollLeft;
     let userScrolled = false;
     let resizeObserver: ResizeObserver | null = null;
     let mutationObserver: MutationObserver | null = null;
-    // The vertical desktop rail clamps scrollLeft to zero. Keep observing so that
-    // returning to the phone strip reveals the current page again.
+    let cachedRem: number | null = null;
     const isStrip = () => {
       if (rail.scrollWidth > rail.clientWidth) return true;
       expectedLeft = rail.scrollLeft;
@@ -573,15 +635,26 @@ export function PagedDialog<K extends string>({
       if (isStrip() && Math.abs(rail.scrollLeft - expectedLeft) > 1) userScrolled = true;
     };
     rail.addEventListener("scroll", onScroll, { passive: true });
+    const ensureMutationObserver = () => {
+      if (mutationObserver || typeof MutationObserver === "undefined") return;
+      mutationObserver = new MutationObserver(() => {
+        observeTargets();
+        reveal();
+      });
+      mutationObserver.observe(rail, { childList: true, subtree: true });
+    };
     const reveal = () => {
-      if (!isStrip() || userScrolled) return;
+      if (!isStrip()) return;
+      ensureMutationObserver();
+      if (userScrolled) return;
       const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
       if (!selected) return;
       const strip = rail.getBoundingClientRect();
       const tab = selected.getBoundingClientRect();
-      // Clear of the fade at each edge the strip can scroll toward.
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const fade = Math.min(2 * rem, strip.width / 4);
+      if (cachedRem === null) {
+        cachedRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      }
+      const fade = Math.min(2 * cachedRem, strip.width / 4);
       const safeLeft = strip.left + fade;
       const safeRight = strip.right - fade;
       if (tab.left < safeLeft || tab.right > safeRight) {
@@ -589,31 +662,51 @@ export function PagedDialog<K extends string>({
         expectedLeft = rail.scrollLeft;
       }
     };
-    reveal();
     const observeTargets = () => {
       if (!resizeObserver) return;
       resizeObserver.observe(rail);
       const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
       if (selected) resizeObserver.observe(selected);
-      for (const group of Array.from(rail.children)) resizeObserver.observe(group);
     };
+    revealRailRef.current = () => {
+      userScrolled = false;
+      reveal();
+    };
+    const hasNativeRO =
+      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(reveal);
       observeTargets();
     }
-    if (typeof MutationObserver !== "undefined") {
-      mutationObserver = new MutationObserver(() => {
-        observeTargets();
-        reveal();
-      });
-      mutationObserver.observe(rail, { childList: true, subtree: true });
-    }
-    return () => {
+    if (!hasNativeRO) reveal();
+    railCleanupRef.current = () => {
       rail.removeEventListener("scroll", onScroll);
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
     };
-  }, [open, active, rail]);
+  }, []);
+
+  const setRail = useCallback(
+    (rail: HTMLElement | null) => {
+      if (rail === railRef.current) return;
+      attachRail(rail);
+    },
+    [attachRail],
+  );
+
+  useLayoutEffect(() => {
+    if (!open) {
+      railCleanupRef.current?.();
+      railCleanupRef.current = null;
+      revealRailRef.current = null;
+      return;
+    }
+    if (railRef.current && !railCleanupRef.current) {
+      attachRail(railRef.current);
+      return;
+    }
+    revealRailRef.current?.();
+  }, [open, active, attachRail]);
 
   const focusWatchRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
@@ -742,7 +835,7 @@ export function PagedDialog<K extends string>({
             data-slot="paged-dialog-pane"
             className="scroll-fade-y min-h-0 flex-1 overflow-y-auto px-4 py-5 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:px-6 sm:py-6"
           >
-            <ActionsSlot.Provider value={actionsRow}>{shown.current.body}</ActionsSlot.Provider>
+            <ActionsSlot.Provider value={actionsStore}>{shown.current.body}</ActionsSlot.Provider>
           </div>
           {/* The fixed action row: drawn as nothing unless the page fills it. */}
           <div
@@ -765,15 +858,16 @@ const TABBABLE =
  */
 function firstPageControl(pane: HTMLElement | null): HTMLElement | true {
   if (!pane) return true;
-  const visible = Array.from(pane.querySelectorAll<HTMLElement>(TABBABLE)).filter(
-    (el) =>
-      el.tabIndex >= 0 &&
-      el.getClientRects().length > 0 &&
-      !el.closest('[inert], [aria-hidden="true"]'),
-  );
-  return (
-    visible.find((el) => !el.matches('[data-slot="info-popover-trigger"]')) ?? visible[0] ?? pane
-  );
+  const candidates = pane.querySelectorAll<HTMLElement>(TABBABLE);
+  let fallbackInfo: HTMLElement | null = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const el = candidates[i]!;
+    if (el.tabIndex < 0 || el.hidden || el.closest('[inert], [aria-hidden="true"]')) continue;
+    if (el.getClientRects().length === 0) continue;
+    if (!el.matches('[data-slot="info-popover-trigger"]')) return el;
+    if (fallbackInfo === null) fallbackInfo = el;
+  }
+  return fallbackInfo ?? pane;
 }
 
 function stopPageFocusWatch(watchRef: { current: (() => void) | null }): void {

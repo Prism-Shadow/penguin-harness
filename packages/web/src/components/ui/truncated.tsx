@@ -2,21 +2,10 @@
  * Single-line truncated text: attaches a tooltip (the kit's `Tooltip`, hover or focus to see
  * the full text) **only when actually truncated**.
  *
- * The site-wide rule is "don't duplicate a tooltip when the element already shows
- * the text", but text whose tail is cut off by `truncate` isn't fully shown —
- * this is the one exception. Whether it overflows must be measured
- * (`scrollWidth > clientWidth`), and re-measured whenever the container's size
- * changes (sidebar collapse / window resize).
- *
- * A cut line never moves to show its tail: hover moves nothing, so the ellipsis stays and the
- * tooltip says the text whole. The full text always stays in the DOM, so the accessible name
- * carries it no matter how much of it is visually clipped.
- *
- * `codeTooltip` sets the panel as code, for a line that is a command rather than a name: a
- * command runs long, and reads whole only in monospace with its own line breaks. The same
- * rule decides whether the panel may open: it is held shut while the text fits.
+ * Overflow is measured lazily on pointer enter or focus so mounting lists of rows never forces
+ * synchronous layout or allocates per-row ResizeObservers/Tooltip listeners while at rest.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { revealDistancePx } from "../../lib/title-reveal";
@@ -32,29 +21,23 @@ export function Truncated({
   codeTooltip?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  /** Whether the line is measurably cut: only then does it get the tooltip. */
+  /** Whether the line is measurably cut when inspected on hover/focus: only then does it mount a Tooltip. */
   const [cut, setCut] = useState(false);
 
-  // className is also a dependency: when the caller switches to font-medium in the
-  // selected state, the font weight changes and content width (scrollWidth) changes
-  // with it, but this element is a flex child whose width is constrained by its
-  // parent, so clientWidth doesn't move -> ResizeObserver won't fire. Without
-  // re-measuring, this would under-report or over-report the overflow.
-  useLayoutEffect(() => {
+  const checkOverflow = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    // The subpixel tolerance lives in revealDistancePx (title-reveal.ts) so a 1px
-    // rounding artifact produces no spurious tooltip.
-    const measure = () => setCut(revealDistancePx(el.scrollWidth, el.clientWidth) > 0);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [text, className]);
+    const isCut = revealDistancePx(el.scrollWidth, el.clientWidth) > 0;
+    setCut((prev) => (prev === isCut ? prev : isCut));
+  }, []);
 
   const line = (
-    <span ref={ref} className={cn("truncate", className)}>
+    <span
+      ref={ref}
+      className={cn("truncate", className)}
+      onPointerEnter={checkOverflow}
+      onFocus={checkOverflow}
+    >
       {text}
     </span>
   );

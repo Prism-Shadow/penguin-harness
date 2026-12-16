@@ -9,7 +9,7 @@ import { S } from "./strings";
 import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
-import { useSessions } from "../state/sessions";
+import { useSessionsStore, useSessionTitle } from "../state/sessions";
 import {
   closePage,
   emptyLayout,
@@ -36,7 +36,12 @@ import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
 import { readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
-import { PageWorkspaceContext as Context, type SessionLocation } from "./page-workspace-context";
+import {
+  PageWorkspaceContext as Context,
+  setLatestPageWorkspace,
+  type SessionLocation,
+  type Workspace,
+} from "./page-workspace-context";
 
 interface DockOperations {
   clearDockPages(): void;
@@ -51,7 +56,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
   const navigate = useNavigate();
-  const { sessions } = useSessions();
   const apps = useRunningAppRecords();
   const systems = useSystemApps();
   const { locale } = useLocale();
@@ -68,6 +72,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const directoryAgent = params.get("workbenches");
   const win = windowInFront(location);
   const sessionId = matchPath("/chat/:sessionId", location.pathname)?.params.sessionId;
+  const hostProject = params.get("project");
+  const qualified =
+    sessionId && hostProject && params.has("machine")
+      ? scopedChatId(hostProject, params.get("machine") || null, sessionId)
+      : null;
+  const sessionsStore = useSessionsStore();
+  const activeSessionTitle = useSessionTitle(qualified ? undefined : sessionId, projectId);
   const catalog: OpenPage = {
     id: "catalog",
     kind: "catalog",
@@ -78,11 +89,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const sys = systems.find((entry) =>
     matchPath({ path: entry.path, end: false }, location.pathname),
   );
-  const hostProject = params.get("project");
-  const qualified =
-    sessionId && hostProject && params.has("machine")
-      ? scopedChatId(hostProject, params.get("machine") || null, sessionId)
-      : null;
   const hosts = useRef(new Map<string, OpenPage>());
   const resourceOwners = useRef(new Map<string, NonNullable<OpenPage["resourceHost"]>>());
   let current: OpenPage | null = null;
@@ -100,9 +106,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       id: qualified ?? "chat:" + sessionId,
       kind: "session",
       path: contentPath,
-      title:
-        (!qualified && sessions.find((row) => row.sessionId === sessionId)?.title) ||
-        S.chat.defaultSessionTitle,
+      title: activeSessionTitle || S.chat.defaultSessionTitle,
     };
   else if (location.pathname === "/apps" && directoryAgent)
     current = {
@@ -268,7 +272,10 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   function pageForDrag(id: string): OpenPage | undefined {
     const open = ref.current.pages.find((page) => page.id === id);
     if (open) return open;
-    const session = sessions.find((row) => "chat:" + row.sessionId === id);
+    const storeState = sessionsStore?.getState();
+    const list =
+      storeState && storeState.projectId === projectId ? storeState.sessions : [];
+    const session = list.find((row) => "chat:" + row.sessionId === id);
     if (session)
       return {
         id,
@@ -658,49 +665,49 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const separate = (page: OpenPage) => {
     window.open(page.path, "_blank", "noopener");
   };
-  return (
-    <Context.Provider
-      value={{
-        address: path,
-        layout,
-        scope: lifetime.scope,
-        accountScope: lifetime.accountScope,
-        current,
-        pageForDrag,
-        resumeDraft,
-        openBesideSession,
-        focus,
-        openPage,
-        canDockRunningApp,
-        dockRunningApp: (session, app) => {
-          if (!canDockRunningApp(session, app)) return;
-          if (session.sessionHost) {
-            hosts.current.set(app.id, session);
-            hosts.current.set(session.id, session);
-          }
-          // The pair outlives its tab going out of sight: the dock hidden, or another tab
-          // chosen. Docking the same app again changes no address, so show its tab here.
-          if (pair?.app.id === app.id && pair.session.id === session.id)
-            openPanel(dockPageKey(app.id), "right");
-          go(paired(ref.current, session, app));
-        },
-        close,
-        minimize,
-        fullScreen,
-        ...(dockedFullScreen || nativeFullScreen
-          ? {
-              exitFullScreen: () => {
-                returnToHostEntry(navigate, location.state?.returnTo ?? path);
-              },
-            }
-          : {}),
-        reorder,
-        openAppCenterBesideSession,
-        openFromAppCenter,
-        separate,
-      }}
-    >
-      {children}
-    </Context.Provider>
-  );
+  const value: Workspace = {
+    address: path,
+    layout,
+    scope: lifetime.scope,
+    accountScope: lifetime.accountScope,
+    current,
+    pageForDrag,
+    resumeDraft,
+    openBesideSession,
+    focus,
+    openPage,
+    canDockRunningApp,
+    dockRunningApp: (session, app) => {
+      if (!canDockRunningApp(session, app)) return;
+      if (session.sessionHost) {
+        hosts.current.set(app.id, session);
+        hosts.current.set(session.id, session);
+      }
+      // The pair outlives its tab going out of sight: the dock hidden, or another tab
+      // chosen. Docking the same app again changes no address, so show its tab here.
+      if (pair?.app.id === app.id && pair.session.id === session.id)
+        openPanel(dockPageKey(app.id), "right");
+      go(paired(ref.current, session, app));
+    },
+    close,
+    minimize,
+    fullScreen,
+    ...(dockedFullScreen || nativeFullScreen
+      ? {
+          exitFullScreen: () => {
+            returnToHostEntry(navigate, location.state?.returnTo ?? path);
+          },
+        }
+      : {}),
+    reorder,
+    openAppCenterBesideSession,
+    openFromAppCenter,
+    separate,
+  };
+  setLatestPageWorkspace(value);
+  useLayoutEffect(() => {
+    setLatestPageWorkspace(value);
+    return () => setLatestPageWorkspace(null);
+  });
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }

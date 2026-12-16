@@ -24,7 +24,7 @@
  * registers under the same scope while it is in flight (`useSaving`), and the dialog's close
  * does nothing until it answers; an instant control's write holds nothing.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@prismshadow/penguin-kit";
 import { guardLeave, useGuardedClose } from "@prismshadow/penguin-ui";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
@@ -118,36 +118,24 @@ export function SettingsDialog({
   const requestClose = useGuardedClose(onClose, SETTINGS_SCOPE);
 
   // Each opening starts on the requested page, or the viewer's first: `current` below
-  // resolves the choice against the live list. Deliberately keyed on `open` (and the
-  // request) alone — re-running on every sections identity change would yank the user off a
-  // page they navigated to.
-  useEffect(() => {
-    setSynced((prev) =>
-      prev.open === open &&
-      prev.section === section &&
-      prev.pluginFocus === pluginFocus &&
-      prev.pluginMachine === pluginMachine
-        ? prev
-        : { open, section, pluginFocus, pluginMachine },
-    );
+  // resolves the choice against the live list. Sync during render (before commit) so opening or
+  // closing never triggers a second follow-up React commit.
+  if (
+    synced.open !== open ||
+    synced.section !== section ||
+    synced.pluginFocus !== pluginFocus ||
+    synced.pluginMachine !== pluginMachine
+  ) {
+    setSynced({ open, section, pluginFocus, pluginMachine });
     if (open) {
       setActive(section ?? null);
       setFocus(pluginFocus);
       setSourcesMachine(pluginMachine);
     }
-  }, [open, section, pluginFocus, pluginMachine]);
-
-  // Apply a fresh opening's target on the opening render itself so Dialog's initialFocus lands
-  // on the requested page rather than flashing the first section and unmounting its focus.
-  const freshOpening =
-    open &&
-    (synced.open !== open ||
-      synced.section !== section ||
-      synced.pluginFocus !== pluginFocus ||
-      synced.pluginMachine !== pluginMachine);
-  const active = freshOpening ? (section ?? null) : activeState;
-  const focus = freshOpening ? pluginFocus : focusState;
-  const sourcesMachine = freshOpening ? pluginMachine : sourcesMachineState;
+  }
+  const active = activeState;
+  const focus = focusState;
+  const sourcesMachine = sourcesMachineState;
 
   // A request naming a plugin page (or a part of one) lands there; one that may name a plugin
   // page waits for the pages rather than falling back to the first page.

@@ -80,15 +80,41 @@ const SIDEBAR_MAX_WIDTH = 480;
  * query ignores the app's root size. Below it the sheet's own sidebar answers the commands while
  * it is open.
  */
+let pinnedMql: MediaQueryList | null = null;
+let pinnedMatchMedia: typeof window.matchMedia | null = null;
 function pinnedSidebarOnScreen(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  if (pinnedMatchMedia !== window.matchMedia) {
+    pinnedMatchMedia = window.matchMedia;
+    pinnedMql = window.matchMedia("(min-width: 768px)");
+  }
+  return pinnedMql?.matches ?? false;
+}
+
+let cachedRootFontPx: number | null = null;
+let rootFontObserverStarted = false;
+function rootFontPx(): number {
+  if (cachedRootFontPx !== null) return cachedRootFontPx;
+  if (typeof document === "undefined") return 16;
+  const parsed = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const px = Number.isFinite(parsed) && parsed > 0 ? parsed : 16;
+  if (!rootFontObserverStarted && typeof MutationObserver !== "undefined") {
+    rootFontObserverStarted = true;
+    new MutationObserver(() => {
+      cachedRootFontPx = null;
+    }).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "class", "data-theme"],
+    });
+  }
+  cachedRootFontPx = px;
+  return px;
 }
 
 /** The expanded column's width in px: the dragged width, else the app's own (20rem). */
 function expandedSidebarPx(dragged: number | null): number {
   if (dragged !== null) return Math.max(SIDEBAR_MIN_WIDTH, dragged);
-  const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return 20 * (Number.isFinite(root) && root > 0 ? root : 16);
+  return 20 * rootFontPx();
 }
 
 /**

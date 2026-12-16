@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -73,7 +74,19 @@ import { ReplyTableRule } from "./reply-table-box";
  * it lets the row rise in when it was added at the end after the conversation painted; rows
  * present on load, and history prepended above, stay settled. Null outside a MessageStream.
  */
-const EnterRefContext = createContext<((el: HTMLElement | null) => void) | null>(null);
+interface EnterContextValue {
+  enter: (el: HTMLElement | null) => void;
+  paintedRef: RefObject<boolean>;
+}
+const EnterRefContext = createContext<EnterContextValue | null>(null);
+const VirtualScrollContext = createContext<{
+  scrollRef: RefObject<HTMLDivElement | null>;
+  disabled: boolean;
+} | null>(null);
+
+const VIRTUALIZE_MIN_BLOCKS = 20;
+const VIRTUAL_ESTIMATE_PX = 240;
+const VIRTUAL_OVERSCAN_PX = 800;
 
 /**
  * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
@@ -225,13 +238,15 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     live !== undefined ? items[interactiveReplyIndex(items, ctx.origin)] : undefined;
   const keptActions = useRef(NO_ACTIONS);
   // Only the main conversation's top level enters; nested renders (a subagent card) have none.
-  const enterRef = useContext(EnterRefContext);
-  const topEnter = ctx.origin.length === 0 ? (enterRef ?? undefined) : undefined;
+  const enterCtx = useContext(EnterRefContext);
+  const virtualCtx = useContext(VirtualScrollContext);
+  const topEnter = ctx.origin.length === 0 ? enterCtx?.enter : undefined;
+  const paintedRef = enterCtx?.paintedRef;
   // A turn's footer enters on its own only into a turn already there: when the turn arrives with
   // it, the turn's own rise carries both (children attach first, so this waits a microtask).
   const footEnter = useCallback(
     (el: HTMLElement | null) => {
-      if (el === null || topEnter === undefined) return;
+      if (el === null || topEnter === undefined || !paintedRef?.current) return;
       queueMicrotask(() => {
         // A host without Web Animations has no parent rise in flight (and topEnter no-ops).
         const parent = el.parentElement;
@@ -240,7 +255,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         if (rising === 0) topEnter(el);
       });
     },
-    [topEnter],
+    [topEnter, paintedRef],
   );
   const still =
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
@@ -311,19 +326,23 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * User messages never enter this container: they have their own footer, and including them
    * would make hovering a user message also light up the AI's stats row.
    */
-  const nodes: ReactNode[] = [];
+  type TopBlock = { key: string; anchorId?: number; render: () => ReactNode };
+  const blocks: TopBlock[] = [];
   let turn: { seg: Seg; i: number }[] = [];
   const flushTurn = () => {
     if (turn.length === 0) return;
     const first = turn[0]!.seg;
-    const key = first.type === "group" ? first.items[0]!.id : first.item.id;
+    const key = `turn-${first.type === "group" ? first.items[0]!.id : first.item.id}`;
     const body = turn;
     turn = [];
-    nodes.push(
-      <div key={`turn-${key}`} ref={topEnter} className="group">
-        {body.map((t) => renderSeg(t.seg, t.i))}
-      </div>,
-    );
+    blocks.push({
+      key,
+      render: () => (
+        <div key={key} ref={topEnter} className="group">
+          {body.map((t) => renderSeg(t.seg, t.i))}
+        </div>
+      ),
+    });
   };
 
   for (let i = 0; i < segs.length; i++) {
@@ -332,30 +351,186 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       seg.type === "single" && (seg.item.kind === "user_text" || seg.item.kind === "user_image");
     if (isUserMsg) {
       flushTurn();
-      // Outline jump anchor, top level only (ctx.origin is empty just for the main
-      // conversation): item ids restart per model, so stamping nested renders — subagent
-      // conversations in the panel — would duplicate anchor values; the outline queries
-      // them scoped to the main stream's scroll container. The wrapper stays classless:
-      // margins collapse straight through it, and the outline's transient flash class
-      // lives outside React's managed props (className would wipe it on re-render).
-      nodes.push(
-        ctx.origin.length === 0 ? (
-          <div key={`anchor-${seg.item.id}`} ref={topEnter} data-outline-anchor={seg.item.id}>
-            {renderSeg(seg, i)}
-          </div>
-        ) : (
-          renderSeg(seg, i)
-        ),
-      );
+      const segIdx = i;
+      const key = `anchor-${seg.item.id}`;
+      blocks.push({
+        key,
+        anchorId: ctx.origin.length === 0 ? seg.item.id : undefined,
+        render: () =>
+          ctx.origin.length === 0 ? (
+            <div key={key} ref={topEnter} data-outline-anchor={seg.item.id}>
+              {renderSeg(seg, segIdx)}
+            </div>
+          ) : (
+            renderSeg(seg, segIdx)
+          ),
+      });
       continue;
     }
     turn.push({ seg, i });
     // Stats row = end of this turn; seal the container here. Anything after belongs to the next turn.
     if (seg.type === "single" && seg.item.kind === "task_stats") flushTurn();
   }
-  flushTurn(); // Turn not yet finished (stats row hasn't arrived): container already exists, subsequent content is appended directly
+  flushTurn();
 
-  return <>{nodes}</>;
+  const canVirtualize =
+    ctx.origin.length === 0 &&
+    virtualCtx !== null &&
+    !virtualCtx.disabled &&
+    blocks.length > VIRTUALIZE_MIN_BLOCKS &&
+    typeof ResizeObserver !== "undefined";
+
+  if (!canVirtualize) {
+    return <>{blocks.map((b) => b.render())}</>;
+  }
+
+  return <VirtualizedMessageBlocks blocks={blocks} scrollRef={virtualCtx.scrollRef} />;
+}
+
+function VirtualizedMessageBlocks({
+  blocks,
+  scrollRef,
+}: {
+  blocks: { key: string; anchorId?: number; render: () => ReactNode }[];
+  scrollRef: RefObject<HTMLDivElement | null>;
+}) {
+  const heightsRef = useRef(new Map<string, number>());
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+  const [range, setRange] = useState<{ start: number; end: number }>(() => ({
+    start: Math.max(0, blocks.length - 12),
+    end: blocks.length,
+  }));
+  const [jumpTarget, setJumpTarget] = useState<number | null>(null);
+  const [, bumpMeasure] = useState(0);
+
+  const computeRange = useCallback(() => {
+    const scroller = scrollRef.current;
+    const list = blocksRef.current;
+    if (!scroller || list.length === 0) return;
+    const viewport = scroller.clientHeight || 800;
+    const top = Math.max(0, scroller.scrollTop - VIRTUAL_OVERSCAN_PX);
+    const bottom = scroller.scrollTop + viewport + VIRTUAL_OVERSCAN_PX;
+    let y = 0;
+    let start = list.length;
+    let end = list.length;
+    for (let i = 0; i < list.length; i++) {
+      const h = heightsRef.current.get(list[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+      const nextY = y + h;
+      if (start === list.length && nextY >= top) start = i;
+      if (y > bottom) {
+        end = i;
+        break;
+      }
+      y = nextY;
+    }
+    if (start >= list.length) start = Math.max(0, list.length - 8);
+    if (end <= start) end = Math.min(list.length, start + 8);
+    setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, [scrollRef]);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    let raf = 0;
+    const schedule = () => {
+      if (raf === 0) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          computeRange();
+        });
+      }
+    };
+    const onJump = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: number }>).detail?.id;
+      if (typeof id !== "number") return;
+      const list = blocksRef.current;
+      const idx = list.findIndex((b) => b.anchorId === id);
+      if (idx < 0) return;
+      let offset = 0;
+      for (let i = 0; i < idx; i++) {
+        offset += heightsRef.current.get(list[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+      }
+      setJumpTarget(id);
+      setRange({ start: Math.max(0, idx - 3), end: Math.min(list.length, idx + 8) });
+      scroller.scrollTo({ top: Math.max(0, offset - 8) });
+    };
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    scroller.addEventListener("penguin:outline-jump", onJump);
+    const ro = new ResizeObserver(schedule);
+    ro.observe(scroller);
+    return () => {
+      scroller.removeEventListener("scroll", schedule);
+      scroller.removeEventListener("penguin:outline-jump", onJump);
+      ro.disconnect();
+      if (raf !== 0) cancelAnimationFrame(raf);
+    };
+  }, [scrollRef, computeRange]);
+
+  useEffect(() => {
+    if (jumpTarget === null) return;
+    const scroller = scrollRef.current;
+    const anchor = scroller?.querySelector<HTMLElement>(`[data-outline-anchor="${jumpTarget}"]`);
+    if (scroller && anchor) {
+      scroller.scrollTo({ top: Math.max(0, anchor.offsetTop - 8) });
+      setJumpTarget(null);
+    }
+  }, [jumpTarget, range, scrollRef]);
+
+  const itemRoRef = useRef<ResizeObserver | null>(null);
+  const nodeKeysRef = useRef(new WeakMap<Element, string>());
+  useEffect(() => {
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const key = nodeKeysRef.current.get(entry.target);
+        if (!key) continue;
+        const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+        if (h > 0 && heightsRef.current.get(key) !== h) {
+          heightsRef.current.set(key, h);
+          changed = true;
+        }
+      }
+      if (changed) bumpMeasure((n) => n + 1);
+    });
+    itemRoRef.current = ro;
+    return () => {
+      ro.disconnect();
+      itemRoRef.current = null;
+    };
+  }, []);
+
+  const start = Math.min(range.start, Math.max(0, blocks.length - 1));
+  const end = Math.min(blocks.length, Math.max(range.end, start + 1));
+
+  let topSpacer = 0;
+  for (let i = 0; i < start; i++) {
+    topSpacer += heightsRef.current.get(blocks[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+  }
+  let bottomSpacer = 0;
+  for (let i = end; i < blocks.length; i++) {
+    bottomSpacer += heightsRef.current.get(blocks[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+  }
+
+  return (
+    <>
+      {topSpacer > 0 && <div aria-hidden style={{ height: topSpacer }} />}
+      {blocks.slice(start, end).map((b) => (
+        <div
+          key={b.key}
+          ref={(el) => {
+            const ro = itemRoRef.current;
+            if (!el || !ro) return;
+            nodeKeysRef.current.set(el, b.key);
+            ro.observe(el);
+          }}
+        >
+          {b.render()}
+        </div>
+      ))}
+      {bottomSpacer > 0 && <div aria-hidden style={{ height: bottomSpacer }} />}
+    </>
+  );
 }
 
 /** Scroll-up backfill wiring (windowed history): state + trigger for the top-of-stream affordance. */
@@ -482,6 +657,14 @@ export function MessageStream({
     // Appended at the end only: nothing after it among the rows.
     if (el !== null && paintedRef.current && el.nextElementSibling === null) riseIn(el);
   }, []);
+  const enterContextValue = useMemo<EnterContextValue>(
+    () => ({ enter: enterRef, paintedRef }),
+    [enterRef],
+  );
+  const virtualScrollValue = useMemo(
+    () => ({ scrollRef, disabled: revealedForFind }),
+    [revealedForFind],
+  );
   // The main conversation only: a subagent's stream in its panel would repeat its approvals.
   const announcement = useTranscriptAnnouncement(
     items,
@@ -564,6 +747,10 @@ export function MessageStream({
    */
   const anchorRef = useRef<{ id: string; top: number } | null>(null);
   const recordAnchor = (el: HTMLDivElement) => {
+    if (!olderRef.current?.hasMore) {
+      anchorRef.current = null;
+      return;
+    }
     const node = el.querySelector<HTMLElement>("[data-outline-anchor]");
     anchorRef.current =
       node === null
@@ -604,39 +791,53 @@ export function MessageStream({
   // following up with whatever arrived meanwhile; the user's own scrolling during the hold still
   // decides whether it was following (see stream-follow.ts).
   const menuOpen = selectionMenu.open;
+  const prevMenuOpenRef = useRef(menuOpen);
+  const followRafRef = useRef<number | null>(null);
+  const cancelFollowRaf = () => {
+    if (followRafRef.current !== null) {
+      cancelAnimationFrame(followRafRef.current);
+      followRafRef.current = null;
+    }
+  };
+  const scheduleFollowSync = () => {
+    if (followRafRef.current !== null) return;
+    followRafRef.current = requestAnimationFrame(() => {
+      followRafRef.current = null;
+      const el = scrollRef.current;
+      if (!el) return;
+      if (olderRef.current?.hasMore) lastHeightRef.current = el.scrollHeight;
+      if (!returningRef.current) followToBottom(el, follow);
+      recordAnchor(el);
+      syncJump();
+    });
+  };
+  useEffect(() => () => cancelFollowRaf(), []);
+
   useLayoutEffect(() => {
     follow.hold(menuOpen);
-    if (menuOpen) return;
-    const el = scrollRef.current;
-    if (el && !returningRef.current) followToBottom(el, follow);
-    syncJump();
+    const changed = prevMenuOpenRef.current !== menuOpen;
+    prevMenuOpenRef.current = menuOpen;
+    if (!changed || menuOpen) return;
+    if (typeof ResizeObserver === "undefined") {
+      const el = scrollRef.current;
+      if (el && !returningRef.current) followToBottom(el, follow);
+      syncJump();
+    } else {
+      scheduleFollowSync();
+    }
     // syncJump is recreated per render; the effect keys on the menu's open state only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen, follow]);
 
-  // Layout effect (not useEffect): the stick-to-bottom snap must land before paint, otherwise
-  // fast streams show the bottom edge "catching up" by the growth of each commit. Suppressed
-  // during the animated return — the glide owns the scroll position until it arrives — and
-  // while the selection menu holds the view (follow.snaps).
-  // Every snap goes through stickToBottom, which reports the landed position to the follow
-  // model synchronously — the snap's async scroll event otherwise races late content growth
-  // and could misinitialize follow as "parked above the bottom" right after entering a
-  // conversation (see stream-follow.ts). A following view's snap goes through followToBottom,
-  // which first judges the live position, so a scroll the browser has applied but not yet
-  // reported (a key, the scrollbar, a find or outline jump) is never undone.
+  // Prepend scroll anchoring runs synchronously before paint when older history lands above the
+  // viewport while scrolled up. Ordinary mount, session switch, and streaming growth defer layout
+  // reads out of the React commit task into ResizeObserver (which runs after Blink's natural
+  // layout pass and before paint) or rAF, avoiding forced synchronous layout right after DOM writes.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    // Prepend scroll anchoring: when older windows land ABOVE the viewport, keep the
-    // message the user was reading exactly where it was by moving scrollTop by however far
-    // the recorded prompt was displaced (same pre-paint timing as the stick snap, so
-    // nothing flashes); the content growth stands in when that prompt is gone.
-    // Keyed on the prepend count — ordinary streaming growth at the bottom must not
-    // shift the view. lastHeightRef is refreshed every commit, so at the prepend commit
-    // it still holds the pre-prepend height. Skipped while the snap below owns the
-    // position (a prepend while stuck at the bottom cannot move the tail); a held view is
-    // anchored like any other, since nothing snaps it.
     const prepended = older?.prependedCount ?? 0;
-    if (el && prepended > lastPrependedRef.current && !follow.snaps && !returningRef.current) {
+    const didPrepend = prepended > lastPrependedRef.current;
+    if (el && didPrepend && !follow.snaps && !returningRef.current) {
       const a = anchorRef.current;
       const node =
         a === null
@@ -646,36 +847,67 @@ export function MessageStream({
         a !== null && node !== null
           ? node.getBoundingClientRect().top - a.top
           : el.scrollHeight - lastHeightRef.current;
+      lastHeightRef.current = el.scrollHeight;
+      recordAnchor(el);
+      syncJump();
+      lastPrependedRef.current = prepended;
+      return;
     }
     lastPrependedRef.current = prepended;
-    if (el) lastHeightRef.current = el.scrollHeight;
-    if (el && !returningRef.current) followToBottom(el, follow);
-    if (el) recordAnchor(el);
-    syncJump();
+    if (!el) return;
+    if (typeof ResizeObserver === "undefined") {
+      if (olderRef.current?.hasMore) lastHeightRef.current = el.scrollHeight;
+      if (!returningRef.current) followToBottom(el, follow);
+      recordAnchor(el);
+      syncJump();
+      return;
+    }
+    // In a real browser, ResizeObserver fires after Blink's natural layout and before paint
+    // whenever mount/stream changes content height; rAF catches same-height updates cleanly.
+    scheduleFollowSync();
     // syncJump is recreated per render; the effect intentionally keys on stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, follow, older?.prependedCount]);
 
-  // The container and the content can also resize OUTSIDE stream commits: the app shell's
-  // notice banner (initial-password reminder) mounting after /api/me resolves shrinks the
-  // scroll viewport, and a late-loading image grows the transcript. Neither fires a scroll
-  // event nor bumps `version`, so while following, the view silently ended up a banner's
-  // height above the bottom right after opening a conversation. Re-snap on any such resize
-  // under the same guards as the commit snap; lastHeightRef stays in sync so a later
-  // prepend's anchor offset isn't inflated by off-commit growth the anchor already saw.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      lastHeightRef.current = el.scrollHeight;
-      if (!returningRef.current) followToBottom(el, follow);
+    const ro = new ResizeObserver((entries) => {
+      // Cancel any queued rAF since ResizeObserver runs post-layout and pre-paint in the same frame.
+      cancelFollowRaf();
+      let contentHeight: number | null = null;
+      let viewportHeight: number | null = null;
+      for (const entry of entries) {
+        const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+        if (entry.target === el) viewportHeight = h;
+        else if (entry.target === el.firstElementChild) contentHeight = h;
+      }
+      if (olderRef.current?.hasMore) {
+        lastHeightRef.current = contentHeight ?? el.scrollHeight;
+      }
+      if (!returningRef.current && follow.snaps) {
+        if (
+          contentHeight !== null &&
+          viewportHeight !== null &&
+          contentHeight <= viewportHeight + 0.5 &&
+          el.scrollTop === 0
+        ) {
+          follow.scrolled({ scrollTop: 0, scrollHeight: contentHeight, clientHeight: viewportHeight });
+        } else {
+          followToBottom(el, follow);
+        }
+      }
+      recordAnchor(el);
       syncJump();
     });
     ro.observe(el);
     // The content wrapper is the scroll container's only child and stays mounted for this
     // component's whole lifetime, so observing it once covers all content growth.
     if (el.firstElementChild) ro.observe(el.firstElementChild);
-    return () => ro.disconnect();
+    return () => {
+      cancelFollowRaf();
+      ro.disconnect();
+    };
     // syncJump is recreated per render; the observer only needs the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow]);
@@ -898,10 +1130,12 @@ export function MessageStream({
         >
           <FindRevealContext.Provider value={revealedForFind}>
             <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-              <EnterRefContext.Provider value={enterRef}>
-                <ReplyTableRule>
-                  <MessageItems items={items} ctx={ctx} />
-                </ReplyTableRule>
+              <EnterRefContext.Provider value={enterContextValue}>
+                <VirtualScrollContext.Provider value={virtualScrollValue}>
+                  <ReplyTableRule>
+                    <MessageItems items={items} ctx={ctx} />
+                  </ReplyTableRule>
+                </VirtualScrollContext.Provider>
               </EnterRefContext.Provider>
             </ElidedBodiesContext.Provider>
           </FindRevealContext.Provider>

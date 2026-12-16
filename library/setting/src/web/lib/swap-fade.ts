@@ -13,6 +13,53 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 
 type Spring = "effects-fast" | "effects-default";
 
+const tokenCache = new Map<string, string>();
+let tokenWatching = false;
+let reducedQuery: MediaQueryList | null = null;
+
+function watchTokens(): void {
+  if (tokenWatching || typeof document === "undefined" || typeof MutationObserver === "undefined") {
+    return;
+  }
+  tokenWatching = true;
+  const clear = () => tokenCache.clear();
+  new MutationObserver(clear).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class", "style"],
+  });
+  new MutationObserver((records) => {
+    for (const r of records) {
+      for (const n of [...r.addedNodes, ...r.removedNodes]) {
+        if (
+          n instanceof HTMLStyleElement ||
+          (n instanceof HTMLLinkElement && n.rel === "stylesheet")
+        ) {
+          clear();
+          return;
+        }
+      }
+    }
+  }).observe(document.head, { childList: true });
+  try {
+    reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedQuery.addEventListener?.("change", clear);
+  } catch {
+    reducedQuery = null;
+  }
+}
+
+function readToken(el: Element, name: string): string {
+  if (typeof document !== "undefined") {
+    watchTokens();
+    const cached = tokenCache.get(name);
+    if (cached !== undefined) return cached;
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (tokenWatching) tokenCache.set(name, value);
+    return value;
+  }
+  return getComputedStyle(el).getPropertyValue(name).trim();
+}
+
 function toMs(value: string): number {
   const n = Number.parseFloat(value);
   if (Number.isNaN(n)) return 0;
@@ -20,6 +67,7 @@ function toMs(value: string): number {
 }
 
 function reduced(el: Element): boolean {
+  if (reducedQuery) return reducedQuery.matches;
   return (
     el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
   );
@@ -28,20 +76,18 @@ function reduced(el: Element): boolean {
 /** Fades `el` in from transparent on a kit effects spring; effects.fast under reduced motion. */
 export function fadeIn(el: HTMLElement, spring: Spring = "effects-default"): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  const style = getComputedStyle(el);
   const name = reduced(el) ? "effects-fast" : spring;
-  const duration = toMs(style.getPropertyValue(`--duration-spring-${name}`).trim());
+  const duration = toMs(readToken(el, `--duration-spring-${name}`));
   if (!duration) return undefined;
-  const easing = style.getPropertyValue(`--ease-spring-${name}`).trim() || "ease-out";
-  return el.animate({ opacity: ["0", style.opacity || "1"] }, { duration, easing });
+  const easing = readToken(el, `--ease-spring-${name}`) || "ease-out";
+  return el.animate({ opacity: ["0", el.style.opacity || "1"] }, { duration, easing });
 }
 
 /** The kit spring `family-speed` as Web Animations timing, from the CSS tokens. */
 function timingOf(el: Element, name: string): { duration: number; easing: string } {
-  const style = getComputedStyle(el);
   return {
-    duration: toMs(style.getPropertyValue(`--duration-spring-${name}`).trim()),
-    easing: style.getPropertyValue(`--ease-spring-${name}`).trim() || "ease-out",
+    duration: toMs(readToken(el, `--duration-spring-${name}`)),
+    easing: readToken(el, `--ease-spring-${name}`) || "ease-out",
   };
 }
 
@@ -75,12 +121,11 @@ export function heightTween(el: HTMLElement, out: boolean): Animation | undefine
  */
 export function fadeOut(el: HTMLElement): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  const style = getComputedStyle(el);
-  const duration = toMs(style.getPropertyValue("--duration-spring-effects-fast").trim());
+  const duration = toMs(readToken(el, "--duration-spring-effects-fast"));
   if (!duration) return undefined;
-  const easing = style.getPropertyValue("--ease-spring-effects-fast").trim() || "ease-out";
+  const easing = readToken(el, "--ease-spring-effects-fast") || "ease-out";
   return el.animate(
-    { opacity: [style.opacity || "1", "0"] },
+    { opacity: [el.style.opacity || "1", "0"] },
     { duration, easing, fill: "forwards" },
   );
 }
@@ -92,18 +137,38 @@ export function useSwapFade(
 ): void {
   const last = useRef(key);
   const running = useRef<Animation[]>([]);
+  const boxesRef = useRef(boxes);
+  boxesRef.current = boxes;
   useLayoutEffect(() => {
     if (Object.is(last.current, key)) return;
     last.current = key;
     for (const a of running.current) a.cancel();
     running.current = [];
-    for (const box of boxes) {
+    for (const box of boxesRef.current) {
       const el = box instanceof HTMLElement || box === null ? box : box.current;
       if (!el) continue;
       const a = fadeIn(el);
       if (a) running.current.push(a);
     }
+  }, [key]);
+}
+
+/** Attaches fill-fade observation directly to a DOM element (used with callback refs). */
+export function observeFillFade(el: HTMLElement): () => void {
+  if (typeof MutationObserver === "undefined") return () => {};
+  let filled = el.childElementCount > 0;
+  const observer = new MutationObserver(() => {
+    const now = el.childElementCount > 0;
+    if (now && !filled) {
+      const fading =
+        typeof el.getAnimations === "function" &&
+        el.getAnimations().some((a) => a.playState === "running");
+      if (!fading) fadeIn(el);
+    }
+    filled = now;
   });
+  observer.observe(el, { childList: true });
+  return () => observer.disconnect();
 }
 
 /**
@@ -112,17 +177,7 @@ export function useSwapFade(
  */
 export function useFillFade(el: HTMLElement | null): void {
   useLayoutEffect(() => {
-    if (!el || typeof MutationObserver === "undefined") return;
-    let filled = el.childElementCount > 0;
-    const observer = new MutationObserver(() => {
-      const now = el.childElementCount > 0;
-      const fading =
-        typeof el.getAnimations === "function" &&
-        el.getAnimations().some((a) => a.playState === "running");
-      if (now && !filled && !fading) fadeIn(el);
-      filled = now;
-    });
-    observer.observe(el, { childList: true });
-    return () => observer.disconnect();
+    if (!el) return;
+    return observeFillFade(el);
   }, [el]);
 }

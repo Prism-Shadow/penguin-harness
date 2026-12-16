@@ -152,12 +152,17 @@ function FloatingLauncher({
   const crowded = useColumnCrowding(wrapRef, ball.side);
   // A leaving ball fades out where it is: its area keeps the size it had, so the column a dock is
   // narrowing does not slide the ball (and start motion of its own) under the fade.
+  const prevLeavingRef = useRef(leaving);
   useLayoutEffect(() => {
     const area = wrapRef.current?.firstElementChild;
+    const wasLeaving = prevLeavingRef.current;
+    prevLeavingRef.current = leaving;
     if (!(area instanceof HTMLElement)) return;
     if (!leaving) {
-      area.style.width = "";
-      area.style.height = "";
+      if (wasLeaving) {
+        area.style.width = "";
+        area.style.height = "";
+      }
       return;
     }
     const { width, height } = area.getBoundingClientRect();
@@ -309,7 +314,6 @@ function useColumnCrowding(
       const free = side === "right" ? box.right - col.right : col.left - box.left;
       setCrowded(free < LAUNCHER_COLUMN_CLEARANCE);
     };
-    measure();
     const resize = new ResizeObserver(measure);
     resize.observe(host);
     // Until the column exists, watch for it; once it does, its own resizes are the host's.
@@ -319,7 +323,7 @@ function useColumnCrowding(
         if (!column()) return;
         appear?.disconnect();
         appear = null;
-        measure();
+        requestAnimationFrame(measure);
       });
       appear.observe(host, { childList: true, subtree: true });
     }

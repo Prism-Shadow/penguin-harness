@@ -10,7 +10,7 @@
  * blocks into banners, what a model request's retry or failure line says and offers, and the
  * Retry a failed or stopped run's last line offers.
  */
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 import {
@@ -300,7 +300,7 @@ function linkifySessionIds(text: string): ReactNode {
   return parts;
 }
 
-export function MessageItem({
+export const MessageItem = memo(function MessageItem({
   item,
   ctx,
   last = false,
@@ -583,4 +583,30 @@ export function MessageItem({
         </>
       );
   }
-}
+},
+(prev, next) => {
+  if (
+    prev.item !== next.item ||
+    prev.ctx !== next.ctx ||
+    prev.last !== next.last ||
+    prev.images !== next.images
+  ) {
+    return false;
+  }
+  const it = next.item;
+  // StreamModel mutates active/unfolding items in place: never memo-skip those.
+  if (it.kind === "assistant_text") return !it.streaming;
+  if (it.kind === "thinking") return !it.streaming && !it.elided && !it.bodyLoad;
+  if (it.kind === "tool_call") {
+    return (
+      !it.callStreaming &&
+      !it.outputStreaming &&
+      it.outputComplete &&
+      !it.elidedCall &&
+      !it.elidedOutput &&
+      !it.bodyLoad
+    );
+  }
+  if (it.kind === "subagent" || it.kind === "reconnect" || it.kind === "compaction") return false;
+  return true;
+});

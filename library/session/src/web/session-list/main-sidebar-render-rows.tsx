@@ -1,5 +1,5 @@
 import { MotionList } from "@prismshadow/penguin-kit";
-import type { DragEvent as ReactDragEvent } from "react";
+import { useCallback, type DragEvent as ReactDragEvent } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   SESSION_DRAG_MIME,
@@ -34,6 +34,27 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
     openSession,
     agentNameById,
   } = scope;
+
+  const handleTogglePin = useCallback(
+    (x: SessionInfo) => toggleSessionPin(x.sessionId),
+    [toggleSessionPin],
+  );
+  const handleRename = useCallback(
+    (x: SessionInfo) => {
+      setRenameError(null);
+      setRenamingSession(x);
+    },
+    [setRenameError, setRenamingSession],
+  );
+  const handleMessaging = useCallback(
+    (x: SessionInfo) => setMessagingSession(x),
+    [setMessagingSession],
+  );
+  const handleDelete = useCallback(
+    (x: SessionInfo) => setDeletingSession(x),
+    [setDeletingSession],
+  );
+  const handleArchive = useCallback((x: SessionInfo) => void archiveSession(x), [archiveSession]);
 
   /** Session rows shared by every mode; withAgentHint leads each row with a small Agent avatar (workspace and time modes, where the group does not name the Agent), else an empty slot of its width. */
   const renderRows = (
@@ -140,14 +161,11 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
                 {...(withAgentHint ? { agentHint: agentNameById.get(s.agentId) ?? s.agentId } : {})}
                 {...drag}
                 onOpen={openSession}
-                onTogglePin={(x) => toggleSessionPin(x.sessionId)}
-                onRename={(x) => {
-                  setRenameError(null);
-                  setRenamingSession(x);
-                }}
-                onMessaging={(x) => setMessagingSession(x)}
-                onDelete={(x) => setDeletingSession(x)}
-                onArchive={(x) => void archiveSession(x)}
+                onTogglePin={handleTogglePin}
+                onRename={handleRename}
+                onMessaging={handleMessaging}
+                onDelete={handleDelete}
+                onArchive={handleArchive}
               />
             );
           })}

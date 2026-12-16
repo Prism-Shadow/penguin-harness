@@ -13,6 +13,7 @@
  * - The group clock runs only while thinking, generating tool arguments or executing a tool.
  * - The last step of a settled Task carries how the Task ended, which the title reports.
  */
+import { memo } from "react";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
@@ -85,7 +86,7 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   };
 }
 
-export function SessionWorkGroup({
+export const SessionWorkGroup = memo(function SessionWorkGroup({
   items,
   ctx,
   isLast,
@@ -103,4 +104,29 @@ export function SessionWorkGroup({
       renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
     />
   );
-}
+},
+(prev, next) => {
+  if (prev.isLast !== next.isLast || prev.ctx !== next.ctx || prev.items.length !== next.items.length) {
+    return false;
+  }
+  if (next.isLast || next.ctx.taskRunning) return false;
+  for (let i = 0; i < next.items.length; i++) {
+    const a = prev.items[i];
+    const b = next.items[i]!;
+    if (a !== b) return false;
+    if (b.kind === "thinking" && (b.streaming || b.elided || b.bodyLoad)) return false;
+    if (
+      b.kind === "tool_call" &&
+      (b.callStreaming ||
+        b.outputStreaming ||
+        !b.outputComplete ||
+        b.elidedCall ||
+        b.elidedOutput ||
+        b.bodyLoad)
+    ) {
+      return false;
+    }
+    if (b.kind === "reconnect") return false;
+  }
+  return true;
+});

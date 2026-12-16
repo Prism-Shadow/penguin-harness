@@ -123,6 +123,18 @@ export function formatAverage(total: number, count: number): string {
  * `$0.0012`) — significant digits, not fixed decimals, so a nonzero cost is
  * never rounded down to zero; amounts ≥ 1 are already short and unchanged.
  */
+let smallMoneyFmt: Intl.NumberFormat | null = null;
+function formatSmallMoney(n: number): string {
+  smallMoneyFmt ??= new Intl.NumberFormat("en-US", {
+    maximumSignificantDigits: 4,
+    useGrouping: false,
+  });
+  return smallMoneyFmt.format(n);
+}
+
+/**
+ * Format a USD cost in USD or CNY, matching the server's 7:1 display rate.
+ */
 export function formatMoney(
   usd: number | null | undefined,
   currency: "USD" | "CNY" = "USD",
@@ -137,11 +149,7 @@ export function formatMoney(
   // Below a tenth of a cent four fixed decimals would round a real charge (one search, a second of
   // audio) to zero or to a tenth of a cent it is not: four significant digits instead.
   if (abs < 0.001) {
-    const figure = Number(v.toPrecision(4)).toLocaleString("en-US", {
-      maximumSignificantDigits: 4,
-      useGrouping: false,
-    });
-    return `${symbol}${figure}`;
+    return `${symbol}${formatSmallMoney(Number(v.toPrecision(4)))}`;
   }
   const digits = abs >= 100 ? 0 : abs >= 1 ? 2 : 4;
   return `${symbol}${v.toFixed(digits)}`;
@@ -263,12 +271,16 @@ export function formatYearMonthDay(iso: string, locale: "zh" | "en"): string {
 export function formatMessageTime(ms: number, locale: "zh" | "en"): string {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString(locale === "en" ? "en-US" : "zh-CN", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const month = d.getMonth();
+  const day = d.getDate();
+  const h = d.getHours();
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (locale === "en") {
+    const ampm = h < 12 ? "AM" : "PM";
+    const h12 = h % 12 || 12;
+    return `${EN_MONTHS[month]} ${day}, ${h12}:${mm} ${ampm}`;
+  }
+  return `${month + 1}月${day}日 ${h}:${mm}`;
 }
 
 /** Milliseconds at local calendar-day midnight (shared by relative-day calculations). */

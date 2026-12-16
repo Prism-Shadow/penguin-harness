@@ -23,6 +23,8 @@
  * `SidebarMenuButton` sets it while the label is cut). Nothing scrolls on hover.
  */
 import {
+  memo,
+  useCallback,
   useContext,
   useRef,
   useState,
@@ -64,11 +66,11 @@ import {
   RowMenuItems,
   S,
   backgroundSourceMark,
+  getLatestPageWorkspace,
   machineForSession,
   sessionActivityLabel,
   sessionRowActions,
   useAgentAvatarSrc,
-  usePageWorkspace,
   writeClipboard,
 } from "@prismshadow/penguin-web/internal";
 import type {
@@ -204,7 +206,9 @@ function ApprovalsMark({ count }: { count: number }) {
  */
 const TIME_COLUMN: Record<"zh" | "en", string> = { zh: "w-[4.75em]", en: "w-[3.5em]" };
 
-export function SidebarSessionRow({
+const EMPTY_MENU: readonly RowActionItem[] = [];
+
+export const SidebarSessionRow = memo(function SidebarSessionRow({
   ref,
   layoutDependency,
   s,
@@ -284,7 +288,7 @@ export function SidebarSessionRow({
     };
     handler[action](s);
   };
-  const rowState = { pinned };
+  // (rowState built lazily inside buildMenu)
   const avatarSrc = useAgentAvatarSrc();
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Session row mounted outside contributed list");
@@ -297,36 +301,44 @@ export function SidebarSessionRow({
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
   const EntryDialog = selectedEntry?.Dialog;
-  const menu: RowActionItem[] = withEntries(
-    sessionRowActions(CONTEXT_MENU_ACTIONS, rowState, run).filter(
-      (item) => !rows.sessionEntries.some((entry) => entry.id === item.id),
-    ),
-    rows.sessionEntries.map((entry) => ({
-      id: entry.id,
-      label: entry.label(),
-      icon: <RegistryIcon name={entry.icon} />,
-      onSelect: () => setOpenEntry(entry.id),
-    })),
-  );
-  const workspace = usePageWorkspace();
-  if (workspace) {
-    const id = "chat:" + s.sessionId;
-    const page: OpenPage = workspace.layout.pages.find((entry) => entry.id === id) ?? {
-      id,
-      kind: "session",
-      title: s.title ?? S.chat.defaultSessionTitle,
-      path: "/chat/" + encodeURIComponent(s.sessionId),
-    };
-    menu.unshift({
-      id: "separate",
-      label: S.pageWorkspace.separate,
-      icon: <LineIcon icon={ExternalLinkIcon} />,
-      onSelect: () => {
-        workspace.separate(page);
-        onNavigate?.();
-      },
-    });
-  }
+  // Build menu items lazily only while a menu is open, and read the latest PageWorkspace snapshot
+  // on demand so switching sessions never subscribes all 40+ sidebar rows to workspace changes.
+  const buildMenu = useCallback((): RowActionItem[] => {
+    const rowState = { pinned };
+    const items: RowActionItem[] = withEntries(
+      sessionRowActions(CONTEXT_MENU_ACTIONS, rowState, run).filter(
+        (item) => !rows.sessionEntries.some((entry) => entry.id === item.id),
+      ),
+      rows.sessionEntries.map((entry) => ({
+        id: entry.id,
+        label: entry.label(),
+        icon: <RegistryIcon name={entry.icon} />,
+        onSelect: () => setOpenEntry(entry.id),
+      })),
+    );
+    const workspace = getLatestPageWorkspace();
+    if (workspace) {
+      const id = "chat:" + s.sessionId;
+      const page: OpenPage = workspace.layout.pages.find((entry) => entry.id === id) ?? {
+        id,
+        kind: "session",
+        title: s.title ?? S.chat.defaultSessionTitle,
+        path: "/chat/" + encodeURIComponent(s.sessionId),
+      };
+      items.unshift({
+        id: "separate",
+        label: S.pageWorkspace.separate,
+        icon: <LineIcon icon={ExternalLinkIcon} />,
+        onSelect: () => {
+          workspace.separate(page);
+          onNavigate?.();
+        },
+      });
+    }
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinned, rows.sessionEntries, s, onNavigate, onTogglePin, onRename, onMessaging, onDelete, onArchive]);
+  const contextItems = menuShown ? buildMenu() : EMPTY_MENU;
   const title = s.title ?? S.chat.defaultSessionTitle;
   const timeColumn = TIME_COLUMN[locale];
   const source = backgroundSourceMark(s);
@@ -455,12 +467,12 @@ export function SidebarSessionRow({
               </span>
             )}
           </ContextMenuTrigger>
-          <RowActionsMenu items={menu} onOpenChange={setActionsMenuOpen} />
+          <RowActionsMenu getItems={buildMenu} onOpenChange={setActionsMenuOpen} />
         </MotionItem>
         <ContextMenuContent className="min-w-40">
-          <RowMenuItems items={menu} kind="context" />
+          <RowMenuItems items={contextItems} kind="context" />
         </ContextMenuContent>
       </ContextMenu>
     </>
   );
-}
+});

@@ -34,8 +34,8 @@ export function usePluginPagesIndex(
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setLocal(null);
-    setAnswers(new Map());
+    setLocal((prev) => (prev === null ? prev : null));
+    setAnswers((prev) => (prev.size === 0 ? prev : new Map()));
     const library = api.getPluginLibrary(null).then(
       (r) => r.groups.flatMap((g) => g.plugins),
       () => [],

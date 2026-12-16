@@ -43,24 +43,40 @@ export function useDraftHeight(
     range.current = { min, max, height };
   }, [enabled, textarea]);
 
-  useLayoutEffect(measure, [text, measure]);
   useLayoutEffect(() => {
     const box = textarea.current;
     if (!box || !enabled) return;
-    let width = box.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (width === box.clientWidth) return;
-      width = box.clientWidth;
+    // On an empty untouched draft, CSS min-height already holds the exact height: skip forced layout.
+    if (text === "" && manual.current === null && box.style.height === "") return;
+    measure();
+  }, [text, enabled, measure, textarea]);
+  useLayoutEffect(() => {
+    const box = textarea.current;
+    if (!box || !enabled) return;
+    let width: number | null = null;
+    const observer = new ResizeObserver((entries) => {
+      const next = entries[0]?.contentRect.width ?? box.clientWidth;
+      if (width === null) {
+        width = next;
+        return;
+      }
+      if (width === next) return;
+      width = next;
+      if (box.value === "" && manual.current === null && box.style.height === "") return;
       measure();
     });
     observer.observe(box);
-    window.addEventListener("resize", measure);
+    const onResize = () => {
+      if (box.value === "" && manual.current === null && box.style.height === "") return;
+      measure();
+    };
+    window.addEventListener("resize", onResize);
     const viewport = window.visualViewport;
-    viewport?.addEventListener("resize", measure);
+    viewport?.addEventListener("resize", onResize);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", measure);
-      viewport?.removeEventListener("resize", measure);
+      window.removeEventListener("resize", onResize);
+      viewport?.removeEventListener("resize", onResize);
     };
   }, [enabled, measure, textarea]);
 
@@ -74,6 +90,7 @@ export function useDraftHeight(
     const chord = chordOf(event.nativeEvent, currentPlatform());
     if (!chordEquals(chord, event.key === "ArrowDown" ? taller : shorter)) return false;
     event.preventDefault();
+    if (range.current.min === 0) measure();
     const { min, max, height } = range.current;
     manual.current = Math.max(min, Math.min(max, height + (event.key === "ArrowDown" ? 16 : -16)));
     measure();

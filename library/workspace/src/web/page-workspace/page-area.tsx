@@ -72,6 +72,8 @@ export function PageArea({
   const { current, layout } = workspace;
   // A pointer landing inside a live frame transfers focus to its browsing context, so
   // its pointer event never reaches the wrapper in this document.
+  const blurCtxRef = useRef({ workspace, layout });
+  blurCtxRef.current = { workspace, layout };
   useEffect(() => {
     const onBlur = () => {
       window.setTimeout(() => {
@@ -79,13 +81,14 @@ export function PageArea({
         if (!(target instanceof HTMLIFrameElement)) return;
         const id = target.closest<HTMLElement>("[data-pane][data-workspace-page]")?.dataset
           .workspacePage;
-        const page = layout.pages.find((item) => item.id === id);
-        if (page && page.id !== layout.focus) workspace.focus(page);
+        const { workspace: ws, layout: lo } = blurCtxRef.current;
+        const page = lo.pages.find((item) => item.id === id);
+        if (page && page.id !== lo.focus) ws.focus(page);
       }, 0);
     };
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
-  }, [workspace, layout]);
+  }, []);
   const here = location.pathname + location.search + location.hash;
   // A page that is not a workspace page renders through the Outlet: a change of route fades the
   // new page in on its box (DESIGN.md §Motion, ML5), unless a view transition is already playing.

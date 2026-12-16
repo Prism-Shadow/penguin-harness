@@ -160,8 +160,13 @@ export interface ScrollContainer {
  * survives (growth with an unchanged scrollTop never exits).
  */
 export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
-  el.scrollTop = el.scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
-  follow.scrolled(metricsOf(el));
+  const scrollHeight = el.scrollHeight;
+  const clientHeight = el.clientHeight;
+  const target = Math.max(0, scrollHeight - clientHeight);
+  if (Math.abs(el.scrollTop - target) > 0.5) {
+    el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
+  }
+  follow.scrolled({ scrollTop: el.scrollTop, scrollHeight, clientHeight });
 }
 
 /**
@@ -172,8 +177,20 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
  */
 export function followToBottom(el: ScrollContainer, follow: StreamFollow): void {
   if (!follow.snaps) return;
-  follow.observed(metricsOf(el));
-  if (follow.snaps) stickToBottom(el, follow);
+  const m = metricsOf(el);
+  follow.observed(m);
+  if (!follow.snaps) return;
+  const target = Math.max(0, m.scrollHeight - m.clientHeight);
+  if (Math.abs(m.scrollTop - target) <= 0.5) {
+    follow.scrolled(m);
+    return;
+  }
+  el.scrollTop = m.scrollHeight;
+  follow.scrolled({
+    scrollTop: el.scrollTop,
+    scrollHeight: m.scrollHeight,
+    clientHeight: m.clientHeight,
+  });
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {

@@ -12,13 +12,35 @@
 const kept = new Map<string, string>();
 let watching = false;
 
+function hasStyleSheetMutation(records: MutationRecord[]): boolean {
+  for (const r of records) {
+    for (const node of r.addedNodes) {
+      if (node instanceof HTMLStyleElement || (node instanceof HTMLLinkElement && node.rel === "stylesheet")) {
+        return true;
+      }
+    }
+    for (const node of r.removedNodes) {
+      if (node instanceof HTMLStyleElement || (node instanceof HTMLLinkElement && node.rel === "stylesheet")) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function watch(): void {
   if (watching || typeof MutationObserver === "undefined") return;
   watching = true;
   const drop = () => kept.clear();
-  const observer = new MutationObserver(drop);
-  observer.observe(document.documentElement, { attributes: true });
-  observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+  const rootObserver = new MutationObserver(drop);
+  rootObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class", "style"],
+  });
+  const headObserver = new MutationObserver((records) => {
+    if (hasStyleSheetMutation(records)) drop();
+  });
+  headObserver.observe(document.head, { childList: true });
   window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", drop);
 }
 

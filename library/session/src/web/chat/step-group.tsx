@@ -141,7 +141,7 @@ export function SessionStepGroup({
       summary: () => stepSummary(item, ctx, toolAliases),
       active: stepActive(item, ctx) || stepNeedsAction(item, ctx),
       needsAction: stepNeedsAction(item, ctx),
-      content: renderStep(item),
+      content: () => renderStep(item),
     })),
     ...after,
   ];
