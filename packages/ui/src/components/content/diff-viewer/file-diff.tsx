@@ -64,17 +64,31 @@ export function DiffModeToggle({
   );
 }
 
+/** `src/old.ts → new.ts`: the old path faded, the new one without a directory it shares. */
+function RenameLabel({ from, to }: { from: string; to: string }) {
+  const slash = to.lastIndexOf("/");
+  const same = from.slice(0, from.lastIndexOf("/") + 1) === to.slice(0, slash + 1);
+  return (
+    <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-sm text-fg-subtle">
+      <span className="min-w-0 truncate">{from}</span>→
+      <PathLabel path={same ? to.slice(slash + 1) : to} />
+    </span>
+  );
+}
+
 export interface FileDiffProps {
   path: string;
+  /** What a renamed file was called. */
+  previousPath?: string | undefined;
   counts: LineCounts;
-  /** The file's unified hunks; empty when there are none to show. */
+  /** The file's unified hunks; empty when there are none to show. With no `note` either, the row
+   *  does not open. */
   patch: string;
   /** What the hunks leave out, or why there are none, below them. */
   note?: string | undefined;
   mode: DiffMode;
   /** All new, or gone: there is nothing to put beside it, so it always reads as one text. */
   oneSided?: boolean;
-  gapLabel: (hidden: number) => string;
   open: boolean;
   onToggle: () => void;
   /** What happened to the file, after its path: a `Pill`. */
@@ -84,17 +98,24 @@ export interface FileDiffProps {
 
 export function FileDiff({
   path,
+  previousPath,
   counts,
   patch,
   note,
   mode,
   oneSided = false,
-  gapLabel,
   open,
   onToggle,
   mark,
   ref,
 }: FileDiffProps) {
+  const opens = patch !== "" || note !== undefined;
+  const name =
+    previousPath === undefined ? (
+      <PathLabel path={path} />
+    ) : (
+      <RenameLabel from={previousPath} to={path} />
+    );
   return (
     <section ref={ref} className="border-b border-line-muted">
       <div
@@ -102,19 +123,31 @@ export function FileDiff({
         className="sticky top-0 z-sticky flex h-9 items-center gap-3 border-b border-line-muted bg-surface-muted pe-3"
       >
         <WallpaperBackdrop />
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 ps-3 text-left"
-        >
-          <Chevron open={open} size={ICON_SIZE.chevronDense} className="shrink-0 text-fg-subtle" />
-          <PathLabel path={path} />
-          {mark}
-        </button>
-        <LineCountsLabel counts={counts} />
+        {opens ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className="flex h-full min-w-0 flex-1 items-center gap-2 ps-3 text-left"
+          >
+            <Chevron
+              open={open}
+              size={ICON_SIZE.chevronDense}
+              className="shrink-0 text-fg-subtle"
+            />
+            {name}
+            {mark}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2 ps-3">
+            <Chevron open={false} size={ICON_SIZE.chevronDense} className="invisible shrink-0" />
+            {name}
+            {mark}
+          </div>
+        )}
+        {counts.additions + counts.deletions > 0 && <LineCountsLabel counts={counts} />}
       </div>
-      <Fold open={open}>
+      <Fold open={open && opens}>
         {() => (
           <>
             {patch !== "" && (
@@ -124,7 +157,7 @@ export function FileDiff({
                 patch={patch}
                 mode={oneSided ? "unified" : mode}
                 language={languageForFileName(path)}
-                gapLabel={gapLabel}
+                plainHunks
                 label={path}
               />
             )}

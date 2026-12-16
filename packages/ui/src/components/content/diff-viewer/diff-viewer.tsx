@@ -20,7 +20,7 @@ import { resolveHighlighter, useCodeHighlighter } from "../code-block/code-block
 import { splitHighlightedLines } from "../code-block/code-lines";
 import type { CodeHighlighter } from "../code-block/highlight-options";
 import { DIFF_WORD_CLASS, diffTexts, parsePatch, splitRows, wordMarks } from "./diff";
-import type { DiffHunk, DiffLine, DiffModel, WordRange } from "./diff";
+import type { DiffLine, DiffModel, WordRange } from "./diff";
 import "../prose/prose.css";
 
 export type DiffMode = "unified" | "split";
@@ -35,8 +35,8 @@ interface DiffViewerBase {
   highlight?: boolean | CodeHighlighter;
   /** The table's accessible name ("Changes to app.ts"). */
   label?: string;
-  /** Words for the unchanged lines between hunks, in place of the raw `@@` header. */
-  gapLabel?: (hidden: number) => string;
+  /** Without the raw `@@` headers: a plain band between two hunks. */
+  plainHunks?: boolean;
   /** Without its own border and corners, inside a frame that has them. */
   bare?: boolean;
   className?: string;
@@ -117,7 +117,7 @@ export function DiffViewer(props: DiffViewerProps) {
     wrap = false,
     highlight = true,
     label,
-    gapLabel,
+    plainHunks = false,
     bare = false,
     className = "",
   } = props;
@@ -164,7 +164,7 @@ export function DiffViewer(props: DiffViewerProps) {
 
   const hunkRow = (h: number, span: number) => {
     const hunk = model.hunks[h]!;
-    if (gapLabel === undefined) {
+    if (!plainHunks) {
       return (
         <tr className="bg-[var(--wallpaper-diff-hunk,var(--ui-diff-hunk-bg))] text-fg-muted">
           <td colSpan={span} className="select-none px-3 py-1">
@@ -173,15 +173,10 @@ export function DiffViewer(props: DiffViewerProps) {
         </tr>
       );
     }
-    const hidden = hiddenBefore(model.hunks, h);
-    const heading = HUNK_HEADING.exec(hunk.header)?.[1]?.trim() ?? "";
-    if (hidden <= 0 && heading === "") return null;
-    return (
-      <tr className="bg-[var(--wallpaper-diff-hunk,var(--ui-diff-hunk-bg))] text-fg-subtle">
-        <td colSpan={span} className="select-none px-3 py-0.5 font-sans text-xs">
-          {hidden > 0 && gapLabel(hidden)}
-          {heading !== "" && <span className="ms-3 font-mono text-fg-muted">{heading}</span>}
-        </td>
+    // The line numbers say what is skipped; the band only keeps two places apart.
+    return h === 0 ? null : (
+      <tr aria-hidden className="bg-[var(--wallpaper-diff-hunk,var(--ui-diff-hunk-bg))]">
+        <td colSpan={span} className="h-2 p-0" />
       </tr>
     );
   };
@@ -243,26 +238,6 @@ export function DiffViewer(props: DiffViewerProps) {
       </div>
     </div>
   );
-}
-
-const HUNK_HEADING = /^@@[^@]*@@(.*)$/;
-
-function firstLine(hunk: DiffHunk): number {
-  for (const line of hunk.lines) if (line.oldNo !== null) return line.oldNo;
-  return hunk.lines[0]?.newNo ?? 1;
-}
-
-function lastLine(hunk: DiffHunk): number {
-  for (let i = hunk.lines.length - 1; i >= 0; i--) {
-    const no = hunk.lines[i]!.oldNo;
-    if (no !== null) return no;
-  }
-  return firstLine(hunk) - 1;
-}
-
-function hiddenBefore(hunks: readonly DiffHunk[], h: number): number {
-  const end = h === 0 ? 0 : lastLine(hunks[h - 1]!);
-  return firstLine(hunks[h]!) - end - 1;
 }
 
 /** One side of a split row: its number, sign and code, on its own wash. */

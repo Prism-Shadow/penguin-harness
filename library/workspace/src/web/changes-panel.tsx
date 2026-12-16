@@ -26,11 +26,11 @@ import {
 import type { DockPanelBodyProps } from "@prismshadow/penguin-library-session/web";
 import type { TaskChanges, WorkspaceChange } from "../types";
 
-/** What a file's diff does not say: why lines are missing from it, or what the file was called. */
+/** Why a file's diff shows less than its counts say; nothing when it shows it all. */
 function noteFor(file: WorkspaceChange): string | undefined {
   if (file.binary) return S.changes.binary;
   const changed = file.additions + file.deletions;
-  if (file.previousPath !== undefined) return S.changes.renamedFrom(file.previousPath);
+  if (changed === 0 && file.status === "renamed") return undefined;
   if (changed === 0) return file.status === "modified" ? S.changes.modeOnly : S.changes.empty;
   const shown = file.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
   return shown < changed ? S.changes.tooLarge : undefined;
@@ -39,7 +39,6 @@ function noteFor(file: WorkspaceChange): string | undefined {
 function StatusMark({ status }: { status: WorkspaceChange["status"] }) {
   if (status === "added") return <Pill tone="success">{S.changes.added}</Pill>;
   if (status === "deleted") return <Pill tone="danger">{S.changes.deleted}</Pill>;
-  if (status === "renamed") return <Pill>{S.changes.renamed}</Pill>;
   return null;
 }
 
@@ -100,13 +99,13 @@ function Changes({
               else sections.current.delete(file.path);
             }}
             path={file.path}
+            previousPath={file.previousPath}
             counts={file}
             patch={file.patch}
             note={noteFor(file)}
             mode={mode}
             oneSided={file.status === "added" || file.status === "deleted"}
             mark={<StatusMark status={file.status} />}
-            gapLabel={S.changes.hidden}
             open={opened.has(file.path)}
             onToggle={() => toggle(file.path)}
           />

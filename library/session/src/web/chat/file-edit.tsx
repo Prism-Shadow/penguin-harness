@@ -36,7 +36,7 @@ export function pendingEdit(name: string, argsJson: string, shownPath: string) {
         before={before}
         after={after}
         language={languageForFileName(args.file_path)}
-        gapLabel={S.changes.hidden}
+        plainHunks
         label={args.file_path}
         className="max-h-72 overflow-y-auto"
       />
@@ -61,7 +61,7 @@ export function finishedEdit(item: ToolCallItem) {
           ? { before: "", after: args.content as string }
           : { patch: item.output.slice(at) })}
         language={languageForFileName(args.file_path)}
-        gapLabel={S.changes.hidden}
+        plainHunks
         label={args.file_path}
       />
     </div>

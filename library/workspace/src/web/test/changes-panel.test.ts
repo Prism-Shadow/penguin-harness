@@ -10,7 +10,8 @@
  * - A change the tool did not record line by line says so, and an empty file that it is empty.
  * - In a git repository it also offers what is not committed, read again on every return to the
  *   page; that is what it shows when no Task edited a file. Outside one it is not offered.
- * - Deleted, renamed and binary files, and a change of permissions alone, say what they are.
+ * - Deleted and binary files, and a change of permissions alone, say what they are. A renamed file
+ *   shows both names, and does not open when nothing else changed.
  * - With nothing edited, or no conversation yet, it says so.
  */
 import { createElement as h } from "react";
@@ -175,20 +176,16 @@ describe("the Changes panel", () => {
         deletions: 1,
         patch: "@@ -1 +0,0 @@\n-x\n",
       }),
-      change("new.ts", "", { status: "renamed", previousPath: "old.ts", ...bare }),
+      change("src/new.ts", "", { status: "renamed", previousPath: "src/old.ts", ...bare }),
       change("logo.png", "", { binary: true, ...bare }),
       change("run.sh", "", bare),
     ];
     const page = await show({ taskChanges: [] });
-    await waitFor(() => rows(page).length === 4);
+    await waitFor(() => rows(page).length > 0);
+    expect(rows(page).map((row) => row.path)).not.toContain("new.ts");
+    expect(page.textContent).toContain("src/old.ts→new.ts");
     await click(button(S.changes.openAll));
-    for (const text of [
-      S.changes.deleted,
-      S.changes.renamed,
-      S.changes.renamedFrom("old.ts"),
-      S.changes.binary,
-      S.changes.modeOnly,
-    ]) {
+    for (const text of [S.changes.deleted, S.changes.binary, S.changes.modeOnly]) {
       expect(page.textContent).toContain(text);
     }
   });

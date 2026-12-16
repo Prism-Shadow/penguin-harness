@@ -267,14 +267,15 @@ describe("DiffViewer", () => {
     expect(html).toContain("<ins>new</ins>");
   });
 
-  it("says how many lines lie before and between the hunks when given the words", () => {
+  it("keeps plain hunks apart with a band, and puts none above the first", () => {
     const html = renderStatic(
       createElement(DiffViewer, {
         patch: "@@ -5,2 +5,2 @@\n a\n-b\n+c\n@@ -20,1 +20,2 @@\n d\n+e\n",
-        gapLabel: (hidden: number) => `${hidden} unchanged`,
+        plainHunks: true,
       }),
     );
-    expect(html.match(/\d+ unchanged/g)).toEqual(["4 unchanged", "13 unchanged"]);
+    expect(html.match(/<tr aria-hidden/g)).toHaveLength(1);
+    expect(html.indexOf("<tr aria-hidden")).toBeGreaterThan(html.indexOf("<ins>c</ins>"));
     expect(html).not.toContain("@@");
   });
 
