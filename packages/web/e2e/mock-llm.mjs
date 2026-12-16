@@ -25,8 +25,8 @@
  *    every 200ms for ~8s (reload-midstream.spec reloads while its output streams)
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
- *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
- *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *  - "scroll bounce test <id>" -> a three-line paragraph every 50ms until the browser has
+ *    measured the gesture (scroll-follow-bounce.spec wheels up while each reply streams)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -43,6 +43,9 @@ const PAIR_LONG_ECHO =
 const SUBAGENT_FAIL_PROMPT = "Fail the TODO count on purpose";
 
 const PORT = Number(process.env.MOCK_PORT || 8931);
+
+// Match a browser's end-of-gesture signal to its own streaming reply.
+const bounceReplies = new Map();
 
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
 let malformedTurns = 0;
@@ -102,6 +105,12 @@ function block(res, index, start, deltas, extra) {
 const server = http.createServer((req, res) => {
   if (req.method !== "POST") {
     res.writeHead(404).end();
+    return;
+  }
+  if (req.url.startsWith("/scroll-bounce/")) {
+    const reply = bounceReplies.get(req.url);
+    if (reply) reply.done = true;
+    res.writeHead(reply ? 204 : 404).end();
     return;
   }
   let body = "";
@@ -721,11 +730,15 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // Scroll-bounce test case (scroll-follow-bounce.spec): a reply that grows by a visible step
-    // on every commit — one three-line paragraph every 50ms for ~4s — so the reader can wheel up
-    // from the bottom while the transcript is still following new text. Every request of that
-    // conversation answers this way, so the spec can stream one reply per gesture.
-    if (flat.includes("scroll bounce test")) {
+    // A throttled browser can take longer than a fixed reply to finish a wheel gesture.
+    // Stream until the browser signals that the observation window has closed. Keep a
+    // ceiling in case the test stops before sending the signal.
+    const bounce = /scroll bounce test ([\w-]+)/.exec(JSON.stringify(messages.at(-1)));
+    if (bounce) {
+      const key = "/scroll-bounce/" + bounce[1];
+      const reply = { done: false };
+      bounceReplies.set(key, reply);
+      res.once("close", () => bounceReplies.delete(key));
       sse(res, "content_block_start", {
         type: "content_block_start",
         index: 0,
@@ -737,13 +750,14 @@ const server = http.createServer((req, res) => {
         "arrives below, until they scroll back down or press the button that returns them.";
       let n = 0;
       const tick = () => {
+        if (res.destroyed) return;
         n += 1;
         sse(res, "content_block_delta", {
           type: "content_block_delta",
           index: 0,
           delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
         });
-        if (n < 80) {
+        if (n < 80 || (!reply.done && n < 400)) {
           setTimeout(tick, 50);
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });

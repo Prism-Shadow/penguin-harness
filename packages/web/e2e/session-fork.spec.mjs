@@ -18,6 +18,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { login, ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -33,6 +34,7 @@ async function errorRecordCount(page, projectId) {
 
 test("fork from reply: button order + confirm gate + clean fork deletion", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "zh" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -79,12 +81,15 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   await ta.waitFor();
   await ta.fill("Fork e2e message");
   await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
-    timeout: 30_000,
-  });
+  // Both pages stay mounted after the fork. Read the reply from the intended Session.
+  const reply = (id) =>
+    page
+      .locator(`[data-workspace-page="chat:${id}"]`)
+      .getByText("Command finished; the result looks as expected.");
+  await expect(reply(sourceId)).toBeVisible({ timeout: 30_000 });
 
   // Reveal the reply footer.
-  await page.getByText("Command finished; the result looks as expected.").first().hover();
+  await reply(sourceId).hover();
   const copyBtn = page.getByRole("button", { name: "复制回复" }).first();
   const forkBtn = page.getByRole("button", { name: "从这里分叉对话" }).first();
   await expect(copyBtn).toBeVisible();
@@ -102,7 +107,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Command finished");
 
   // Fork asks first: the click opens the confirm dialog and fires NO fork request by itself.
-  await page.getByText("Command finished; the result looks as expected.").first().hover();
+  await reply(sourceId).hover();
   await forkBtn.click();
   await expect(page.getByText("将把这段对话（截至这条回复）复制为一个新对话")).toBeVisible();
   // Cancel: dialog closes, still on the source chat, and no /fork request was made.
@@ -115,17 +120,17 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   ).toHaveLength(0);
 
   // Confirm: the fork request fires and the app navigates to the new Session.
-  await page.getByText("Command finished; the result looks as expected.").first().hover();
+  await reply(sourceId).hover();
   await forkBtn.click();
   await page.getByRole("button", { name: "分叉", exact: true }).click();
   await page.waitForURL(
     (u) => /\/chat\/session-/.test(u.pathname) && !u.pathname.includes(sourceId),
     { timeout: 15_000 },
   );
-  const forkId = decodeURIComponent(page.url().split("/chat/")[1]);
+  const forkId = decodeURIComponent(new URL(page.url()).pathname.split("/chat/")[1]);
   expect(forkId).not.toBe(sourceId);
   // The fork carries the copied transcript.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  await expect(reply(forkId)).toBeVisible();
 
   // Let the fork page settle (its per-session fetches all done) so the baseline below counts a
   // quiet system, and any record that appears afterwards is attributable to the delete.
@@ -133,17 +138,20 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   const errorsBefore = await errorRecordCount(page, projectId);
 
   // Delete the fork (it is the open chat — the standard try-then-discard fork flow).
-  const sidebar = page.getByRole("complementary");
-  const forkRow = sidebar.locator("li", { hasText: "(1)" }).first();
+  const forkRow = page
+    .getByRole("complementary")
+    .locator(`[data-session-id="${forkId}"]`)
+    .locator("xpath=ancestor::li[1]");
+  await expect(forkRow).toContainText("(1)");
   await forkRow.hover();
-  await forkRow.getByRole("button", { name: "对话选项" }).click();
+  await forkRow.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("button", { name: "删除对话" }).click();
   const tDelete = Date.now();
   await page.getByRole("button", { name: "删除", exact: true }).click();
 
   // The app must land somewhere else and the fork row must be gone.
   await page.waitForURL((u) => !u.pathname.includes(forkId), { timeout: 15_000 });
-  await expect(sidebar.locator("li", { hasText: "(1)" })).toHaveCount(0);
+  await expect(forkRow).toHaveCount(0);
   // Generous window: a stray poll, an SSE reconnect or a late-settling effect all get time to
   // show themselves before the count below is taken.
   await page.waitForTimeout(5000);

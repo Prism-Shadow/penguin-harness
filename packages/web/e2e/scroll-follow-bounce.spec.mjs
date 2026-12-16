@@ -72,12 +72,15 @@ function installRecorder(selector) {
   /** Paragraph identities, so a frame can say where the same text sat in the one before. */
   const ids = new WeakMap();
   let nextId = 0;
+  let wheelEnd;
   /** [id, top] of each paragraph on screen: what the reader sees, wherever the anchor is. */
   const onScreen = () => {
     const box = el.getBoundingClientRect();
     const ps = el.querySelectorAll("p");
     const seen = [];
-    for (let i = Math.max(0, ps.length - 60); i < ps.length; i += 1) {
+    // Keep tracking the paragraphs present at the wheel, even as the stream grows below.
+    const end = wheelEnd ?? ps.length;
+    for (let i = Math.max(0, end - 60); i < Math.min(ps.length, end); i += 1) {
       const r = ps[i].getBoundingClientRect();
       if (r.bottom <= box.top || r.top >= box.bottom) continue;
       if (!ids.has(ps[i])) ids.set(ps[i], (nextId += 1));
@@ -96,28 +99,32 @@ function installRecorder(selector) {
       if (rec.on) rec.writes.push({ t: performance.now(), before, after: native.get.call(this) });
     },
   });
+  const sample = (t) => {
+    rec.frames.push({ t, top: native.get.call(el), h: el.scrollHeight, seen: onScreen() });
+  };
   window.addEventListener(
     "wheel",
     (e) => {
       if (!rec.on) return;
-      rec.wheels.push({ t: performance.now(), ts: e.timeStamp, cancelable: e.cancelable });
+      const t = performance.now();
+      if (rec.wheels.length === 0) {
+        wheelEnd = el.querySelectorAll("p").length;
+        // The first cancelable tick cannot have scrolled yet. Measure from here so that
+        // growth while the main thread was busy is not charged to the gesture.
+        if (e.cancelable) sample(t);
+      }
+      rec.wheels.push({ t, ts: e.timeStamp, cancelable: e.cancelable });
     },
     { capture: true, passive: true },
   );
   const frame = () => {
-    if (rec.on) {
-      rec.frames.push({
-        t: performance.now(),
-        top: native.get.call(el),
-        h: el.scrollHeight,
-        seen: onScreen(),
-      });
-    }
+    if (rec.on) sample(performance.now());
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
   window.__bounce = {
     start() {
+      wheelEnd = undefined;
       rec.frames = [];
       rec.wheels = [];
       rec.writes = [];
@@ -172,7 +179,7 @@ function analyze({ frames, wheels, writes }, stillFrom) {
   for (let i = 1; i < frames.length; i += 1) {
     const prev = frames[i - 1];
     const f = frames[i];
-    if (f.t < first.ts) continue;
+    if (f.t <= freeAt) continue;
     const snap = rising.filter((w) => w.t >= prev.t && w.t <= f.t).at(-1);
     if (f.top > prev.top + 0.5 && snap !== undefined && f.top < snap.after - 0.5) {
       bounces.push({
@@ -234,7 +241,8 @@ for (const [theme, name] of Object.entries(THEMES)) {
     const cdp = await page.context().newCDPSession(page);
     const results = [];
     for (let i = 1; i <= GESTURES; i += 1) {
-      await input.fill(`scroll bounce test ${i}`);
+      const key = `${sessionId}-${i}`;
+      await input.fill(`scroll bounce test ${key}`);
       await page.keyboard.press("Enter");
       await paragraphShown(page, 6, i);
       if (i === 1) {
@@ -278,6 +286,7 @@ for (const [theme, name] of Object.entries(THEMES)) {
       await page.waitForTimeout(1000);
       const recording = await page.evaluate(() => window.__bounce.stop());
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      await expect(await page.request.post(`${MOCK}/scroll-bounce/${key}`)).toBeOK();
       const r = { theme: name, gesture: i, ...analyze(recording, stillFrom) };
       results.push(r);
       console.log(`BOUNCE ${JSON.stringify(r)}`);

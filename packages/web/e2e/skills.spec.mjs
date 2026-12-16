@@ -6,8 +6,7 @@
  *   办公效率 / 软件开发 / AI 应用开发", falling back to English by default); a category tab narrows the grid and
  *   names itself in the address; a row's meta line shows the plugin's npm version and how many
  *   Agents use it, and its one action reads Open or Install; a plugin's detail opens over
- *   the market, in the address, its tile carrying the plugin's custom icon (its icon.svg, served
- *   by URL and drawn as a mask in the text colour, never inlined; not the book fallback);
+ *   the market, in the address, its tile carrying the same artwork as the plugin's list row;
  * - the install guide's location step ("Install on Agent"): an Agent that has it reads Installed,
  *   the helper is ticked and installed; the detail's 「已安装到」 then offers an owner-only,
  *   confirmed Uninstall; the step's first row, 「新建空白 Agent」, opens Create Agent over it
@@ -68,10 +67,6 @@ const SKILLS = [
   "web-design",
   "software-engineering",
 ];
-
-// The path prefix of the default book icon (used as a fallback): the group header has no icon,
-// and the card renders a custom icon.svg — neither spot should show this fallback path.
-const BOOK_PATH_PREFIX = "M2 3h6a4";
 
 test("skills: library list and cards -> manage-install Modal -> quick-invoke prefill -> dropdown filter and slash selection", async ({
   page,
@@ -145,20 +140,19 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const brief = plugins.find((item) => item.name === "data-analysis").quickStart.promptZh;
   expect(brief).toBeTruthy();
 
-  // The plugin's icon, on the tile beside its name in the detail: the DTO names the icon by URL,
-  // and a monochrome one is drawn as a mask in the text colour (an aria-hidden span over a hidden
-  // <img> of the same URL, which reports a failed load); builtin plugins each carry a custom
-  // icon, not the book fallback, and none is inlined as an <svg> of its own.
+  // Built-in plugins have their own artwork. Check the detail against the list and distinguish
+  // it from another plugin, so a shared fallback in both places can't satisfy the comparison.
+  const drawing = async (root) => {
+    const art = root.locator("[data-app-tile] svg[data-app-art]");
+    await expect(art).toBeVisible();
+    return art.locator("path").evaluateAll((paths) => paths.map((path) => path.getAttribute("d")));
+  };
+  const toolkit = await drawing(card("default-rsi-toolkit"));
+  expect(toolkit.length).toBeGreaterThan(0);
+  expect(toolkit).not.toEqual(await drawing(facts));
   await card("default-rsi-toolkit").locator("[data-store-open]").click();
   const detail = page.getByRole("dialog");
-  const tile = detail.locator(".showcase-product-heading > span").first();
-  await expect(
-    tile.locator(
-      'span[aria-hidden] > img[hidden][src*="/api/plugins/default-rsi-toolkit/icon?rev="]',
-    ),
-  ).toHaveCount(1);
-  await expect(tile.locator("span[aria-hidden] > svg")).toHaveCount(0);
-  await expect(tile.locator(`svg path[d^="${BOOK_PATH_PREFIX}"]`)).toHaveCount(0);
+  expect(await drawing(detail.locator(".showcase-product-heading"))).toEqual(toolkit);
   // The detail is in the address, and Escape closes it.
   await expect(page).toHaveURL(/\/plugins\?plugin=default-rsi-toolkit$/);
   await page.keyboard.press("Escape");
@@ -177,9 +171,9 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // The install guide, from the detail's Install on Agent: its location lists each Agent; the
   // default one already carries the plugin, so the helper is the choice.
   await facts.locator("[data-store-open]").click();
-  const detailOf = page.getByRole("dialog").first();
+  const detailOf = page.getByRole("dialog", { name: "数据分析", exact: true });
   await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
-  const guide = page.getByRole("dialog", { name: "安装 数据分析" });
+  const guide = page.getByRole("dialog", { name: "安装数据分析" });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
   await expect(defaultRow).toBeDisabled();
@@ -200,7 +194,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "卸载 数据分析" });
+  const uninstall = page.getByRole("dialog", { name: "卸载数据分析" });
   await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
@@ -218,13 +212,15 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
       return res.skills.map((s) => s.name);
     })
     .toContain("data-analysis");
-  // Deleted again, so the rest of the run sees only the Agents it set up.
+  // Close the detail, then reset the fixture for quick invocation. The API delete happens
+  // outside the market, so load the updated list before choosing the plugin's only owner.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(
     (await page.request.delete(`${BASE}/api/projects/${projectId}/agents/data_analysis`)).ok(),
   ).toBe(true);
-  // Escape closes the detail.
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await expect(facts.locator("[data-store-meta]")).toContainText("1 个 Agent 在用");
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example

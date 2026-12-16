@@ -8,6 +8,26 @@ const line = (root) => root.locator("svg.ui-glyph > [data-set=line]");
 // An app's icon, by its app id: a session tool's is its dock kind on every surface.
 const mark = (root, kind) => root.locator('[data-app-id="' + kind + '"]');
 
+// Two copies of the same picture have different local ids for each gradient and shadow.
+// Compare the full drawing (including the references), independent of those generated names.
+const artwork = (tile) =>
+  tile.locator("svg[data-app-art]").evaluate((svg) => {
+    let drawing = svg.innerHTML;
+    const ids = [...svg.querySelectorAll("defs [id]")].map((node) => node.id);
+    for (const [i, id] of ids.entries()) drawing = drawing.replaceAll(id, `paint-${i}`);
+    return drawing;
+  });
+
+// The compact sidebar icon redraws the terminal at a smaller scale, with the same colours
+// on the tile and on the strokes of the prompt.
+const terminalPalette = (tile) =>
+  tile.evaluate((el) => ({
+    hue: el.dataset.appHue,
+    strokes: [...el.querySelectorAll("svg[data-app-art] path")]
+      .map((path) => path.style.stroke)
+      .filter(Boolean),
+  }));
+
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],
   ["phone", 375, "doodle", "light"],
@@ -41,8 +61,11 @@ for (const [name, width, themeId, themeMode] of [
       for (const kind of catalogKinds) {
         const tile = mark(catalog, kind);
         await expect(tile).toBeVisible();
-        marks.set(kind, await tile.locator("svg").innerHTML());
+        marks.set(kind, await artwork(tile));
       }
+      expect(new Set(marks.values()).size).toBe(catalogKinds.length);
+      const palette = await terminalPalette(mark(catalog, "terminal"));
+      expect(palette.strokes.length).toBeGreaterThan(0);
       const filesTile = catalog.locator('li[data-app="system_agent/session-tools-workspace"]');
       await expect(filesTile).toHaveCount(0);
       const ids = [];
@@ -81,7 +104,7 @@ for (const [name, width, themeId, themeMode] of [
           await page.getByTestId("dock-launcher-open-app-center").click();
           for (const kind of catalogKinds) {
             await expect(mark(catalog, kind)).toBeVisible();
-            expect(await mark(catalog, kind).locator("svg").innerHTML()).toBe(marks.get(kind));
+            expect(await artwork(mark(catalog, kind))).toBe(marks.get(kind));
           }
           await expect(filesTile).toHaveCount(0);
           const closeCatalog = page.getByRole("button", {
@@ -97,6 +120,11 @@ for (const [name, width, themeId, themeMode] of [
           }
           await page.keyboard.press("Escape");
           await closeCatalog.click();
+          // Closing the last tab leaves the dock's start page open over Shortcuts.
+          await page
+            .locator('[data-testid="dock"][data-open="true"]')
+            .getByTestId("dock-close")
+            .click();
           await shortcuts.click();
         }
         const terminal = page.getByTestId("dock-launcher-open-terminal");
@@ -122,7 +150,8 @@ for (const [name, width, themeId, themeMode] of [
       if (name === "phone") await drawer.click();
       const terminalMark = mark(running, "terminal");
       await expect(terminalMark).toBeVisible();
-      expect(await terminalMark.locator("svg").innerHTML()).toBe(marks.get("terminal"));
+      await expect(terminalMark.locator("svg[data-app-art]")).toBeVisible();
+      expect(await terminalPalette(terminalMark)).toEqual(palette);
     });
   });
 }
