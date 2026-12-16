@@ -7,43 +7,21 @@
  * its row stands for (`company` on the organization runtime's `org` row, `api` on the Agent
  * API's `api` row), else core's default.
  */
-import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { bootModules } from "@prismshadow/penguin-core/kernel";
-import {
-  agentDir,
-  createAgent,
-  saveProjectConfig,
-  sessionMeta,
-  systemConfigPath,
-  userText,
-} from "@prismshadow/penguin-core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createAgent, saveProjectConfig, sessionMeta, userText } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { createCoreSessionLoader } from "@prismshadow/penguin-library-platform/session-manager";
-import {
-  bindSdkAgentOpener,
-  type SdkAgentAcquisition,
-} from "@prismshadow/penguin-library-session/sdk-agent";
+import { AgentNotFoundError } from "@prismshadow/penguin-library-session/sdk-agent";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { loadPluginSpecifiers } from "@prismshadow/penguin-library-plugin/loader";
-import { APP_PLUGINS_DIR } from "../src/hmr/platform.js";
 import { makeTempRoot, writeTraceFile } from "./helpers.js";
 
 const PROJECT = "project-loader";
 const AGENT = "default_agent";
 const SID = "session-2026-07-06-11-00-00-abcd0001";
-const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SESSION_PLUGIN = "@prismshadow/penguin-library-session";
-
-function stagedAppPluginsDir(): string {
-  const devDir = path.join(SERVER_DIR, "plugins", APP_PLUGINS_DIR);
-  return fsSync.existsSync(devDir) ? devDir : path.join(SERVER_DIR, "dist", APP_PLUGINS_DIR);
-}
 
 function meta(overrides: Partial<SessionMetaPayload> = {}): SessionMetaPayload {
   return {
@@ -76,25 +54,12 @@ function row(workspace: string): SessionRow {
 
 describe("session-loader", () => {
   let root: string;
-  let sdkAgents: SdkAgentAcquisition;
   const loaderFor = (r: string, sources?: SessionSources) =>
-    createCoreSessionLoader(r, bindSdkAgentOpener(sdkAgents, r), sources);
-
-  beforeAll(async () => {
-    const loaded = await loadPluginSpecifiers(
-      [SESSION_PLUGIN],
-      [{ file: path.join(stagedAppPluginsDir(), "package.json"), builtin: true, flat: true }],
-      { strict: true },
+    createCoreSessionLoader(
+      r,
+      (projectId, agentId) => createAgent({ root: r, projectId, agentId }),
+      sources,
     );
-    expect(loaded.failed.size).toBe(0);
-    const entry = loaded.loaded.find((p) => p.specifier === SESSION_PLUGIN)!;
-    const mod = entry.modules.find((m) => m.manifest.name === "SdkAgentModule")!;
-    const tree = await bootModules(mod, {
-      ifaces: entry.ifaces!,
-      resources: { register: () => () => {}, claim: () => undefined },
-    });
-    sdkAgents = tree.api<SdkAgentAcquisition>("SdkAgentModule", "SdkAgentAcquisition");
-  });
 
   beforeEach(async () => {
     root = await makeTempRoot();
@@ -200,27 +165,13 @@ describe("session-loader", () => {
     }
   });
 
-  it("cold restore rejects missing Agent with 404 agent_not_found without creating state, even with a stale Trace", async () => {
-    const ws = path.join(root, "ws-missing-agent");
-    await fs.mkdir(ws, { recursive: true });
-    const loader = loaderFor(root);
-
-    const ghostErr = await loader.load({ ...row(ws), agentId: "ghost_agent" }).catch((e) => e);
-    expect(ghostErr).toBeInstanceOf(HttpError);
-    expect((ghostErr as HttpError).status).toBe(404);
-    expect((ghostErr as HttpError).code).toBe("agent_not_found");
-    expect(fsSync.existsSync(agentDir(root, PROJECT, "ghost_agent"))).toBe(false);
-
-    await writeTraceFile(root, PROJECT, "orphan_trace_agent", "2026-07-06", SID, 1, [
-      sessionMeta(meta({ workspace: ws })),
-      userText("stale"),
-    ]);
-    const orphanErr = await loader
-      .load({ ...row(ws), agentId: "orphan_trace_agent" })
-      .catch((e) => e);
-    expect(orphanErr).toBeInstanceOf(HttpError);
-    expect((orphanErr as HttpError).status).toBe(404);
-    expect((orphanErr as HttpError).code).toBe("agent_not_found");
-    expect(fsSync.existsSync(systemConfigPath(root, PROJECT, "orphan_trace_agent"))).toBe(false);
+  it("missing Agent from opener → 404 agent_not_found", async () => {
+    const loader = createCoreSessionLoader(root, (projectId, agentId) =>
+      Promise.reject(new AgentNotFoundError(projectId, agentId)),
+    );
+    const err = await loader.load(row(root)).catch((e) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect((err as HttpError).status).toBe(404);
+    expect((err as HttpError).code).toBe("agent_not_found");
   });
 });

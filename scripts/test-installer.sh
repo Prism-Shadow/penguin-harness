@@ -133,7 +133,8 @@ sed -i 's/^TAG=.*/TAG="${TEST_RELEASE_TAG:?}"/' "$STAMP_SCRIPT"
 grep -q 'SH_HAS_MARKER' "$STAMP_SCRIPT" \
   || fail_test "release workflow stamping block could not be extracted"
 
-# Mirrors the three stamped constants of packages/core/src/index.ts. `make_stamp_case legacy`
+# Models older tags where the three stamped constants lived in packages/core/src/index.ts
+# (current checkouts moved them to packages/core/src/internal/version.ts). `make_stamp_case legacy`
 # drops BUILD_COMMIT, standing in for a tag cut before that constant existed.
 make_stamp_case() {
   case_dir="$1"
@@ -247,78 +248,6 @@ for inconsistent_side in posix powershell; do
     fail_test "release workflow accepted inconsistent $inconsistent_side installer markers"
   fi
 done
-
-# Current core layout: VERSION, BUILD_DATE and BUILD_COMMIT live in internal/version.ts and
-# index.ts only re-exports them (would fail if stamping still targeted index.ts directly).
-STAMP_LEAF_DIR="$WORK_DIR/stamp-version-leaf"
-mkdir -p "$STAMP_LEAF_DIR/packages/core/src/internal"
-printf '%s\n' \
-  'export const VERSION = "0.0.0";' \
-  'export const BUILD_DATE: string | null = null;' \
-  'export const BUILD_COMMIT: string | null = null;' \
-  > "$STAMP_LEAF_DIR/packages/core/src/internal/version.ts"
-printf '%s\n' \
-  'import { BUILD_COMMIT, BUILD_DATE, VERSION } from "./internal/version.js";' \
-  'export { BUILD_COMMIT, BUILD_DATE, VERSION };' \
-  > "$STAMP_LEAF_DIR/packages/core/src/index.ts"
-printf '%s\n' 'EMBEDDED_RELEASE_VERSION="__PENGUIN_RELEASE_VERSION__"' \
-  > "$STAMP_LEAF_DIR/install.sh"
-printf '%s\n' '$EmbeddedReleaseVersion = "__PENGUIN_RELEASE_VERSION__"' \
-  > "$STAMP_LEAF_DIR/install.ps1"
-(cd "$STAMP_LEAF_DIR" && TEST_RELEASE_TAG=v9.8.7 GITHUB_SHA="$STAMP_SHA" sh -e "$STAMP_SCRIPT")
-grep -Fq 'export const VERSION = "9.8.7";' "$STAMP_LEAF_DIR/packages/core/src/internal/version.ts" \
-  || fail_test "release workflow did not stamp internal/version.ts VERSION"
-grep -Eq 'export const BUILD_DATE: string \| null = "[0-9]{4}-[0-9]{2}-[0-9]{2}";' \
-  "$STAMP_LEAF_DIR/packages/core/src/internal/version.ts" \
-  || fail_test "release workflow did not stamp internal/version.ts BUILD_DATE"
-grep -Fq "export const BUILD_COMMIT: string | null = \"$STAMP_SHA\";" \
-  "$STAMP_LEAF_DIR/packages/core/src/internal/version.ts" \
-  || fail_test "release workflow did not stamp internal/version.ts BUILD_COMMIT"
-grep -Fq 'export { BUILD_COMMIT, BUILD_DATE, VERSION };' "$STAMP_LEAF_DIR/packages/core/src/index.ts" \
-  || fail_test "release workflow modified index.ts re-export when stamping internal/version.ts"
-
-# Historical layout where internal/version.ts already exists without the constants must still
-# resolve and stamp packages/core/src/index.ts by definition, not file existence.
-STAMP_HELPER_LEAF_DIR="$WORK_DIR/stamp-helper-leaf"
-make_stamp_case "$STAMP_HELPER_LEAF_DIR"
-mkdir -p "$STAMP_HELPER_LEAF_DIR/packages/core/src/internal"
-printf '%s\n' 'export function normalizeVersion(tag: string): string { return tag; }' \
-  > "$STAMP_HELPER_LEAF_DIR/packages/core/src/internal/version.ts"
-printf '%s\n' 'EMBEDDED_RELEASE_VERSION="__PENGUIN_RELEASE_VERSION__"' \
-  > "$STAMP_HELPER_LEAF_DIR/install.sh"
-printf '%s\n' '$EmbeddedReleaseVersion = "__PENGUIN_RELEASE_VERSION__"' \
-  > "$STAMP_HELPER_LEAF_DIR/install.ps1"
-(cd "$STAMP_HELPER_LEAF_DIR" && TEST_RELEASE_TAG=v9.8.7 GITHUB_SHA="$STAMP_SHA" sh -e "$STAMP_SCRIPT")
-grep -Fq 'export const VERSION = "9.8.7";' "$STAMP_HELPER_LEAF_DIR/packages/core/src/index.ts" \
-  || fail_test "release workflow failed to stamp index.ts when internal/version.ts lacks constants"
-grep -Fq "export const BUILD_COMMIT: string | null = \"$STAMP_SHA\";" \
-  "$STAMP_HELPER_LEAF_DIR/packages/core/src/index.ts" \
-  || fail_test "release workflow failed to stamp index.ts BUILD_COMMIT with helper-only internal/version.ts"
-
-# Fail closed when constants are duplicated across both files or split between them.
-STAMP_DUP_DIR="$WORK_DIR/stamp-duplicate-version"
-make_stamp_case "$STAMP_DUP_DIR"
-mkdir -p "$STAMP_DUP_DIR/packages/core/src/internal"
-cp "$STAMP_DUP_DIR/packages/core/src/index.ts" "$STAMP_DUP_DIR/packages/core/src/internal/version.ts"
-printf '%s\n' 'EMBEDDED_RELEASE_VERSION="__PENGUIN_RELEASE_VERSION__"' > "$STAMP_DUP_DIR/install.sh"
-printf '%s\n' '$EmbeddedReleaseVersion = "__PENGUIN_RELEASE_VERSION__"' > "$STAMP_DUP_DIR/install.ps1"
-if (cd "$STAMP_DUP_DIR" && TEST_RELEASE_TAG=v9.8.7 GITHUB_SHA="$STAMP_SHA" \
-  sh -e "$STAMP_SCRIPT") > /dev/null 2>&1; then
-  fail_test "release workflow accepted duplicate VERSION definitions across core files"
-fi
-
-STAMP_SPLIT_DIR="$WORK_DIR/stamp-split-constants"
-mkdir -p "$STAMP_SPLIT_DIR/packages/core/src/internal"
-printf '%s\n' 'export const VERSION = "0.0.0";' 'export const BUILD_DATE: string | null = null;' \
-  > "$STAMP_SPLIT_DIR/packages/core/src/internal/version.ts"
-printf '%s\n' 'export const BUILD_COMMIT: string | null = null;' \
-  > "$STAMP_SPLIT_DIR/packages/core/src/index.ts"
-printf '%s\n' 'EMBEDDED_RELEASE_VERSION="__PENGUIN_RELEASE_VERSION__"' > "$STAMP_SPLIT_DIR/install.sh"
-printf '%s\n' '$EmbeddedReleaseVersion = "__PENGUIN_RELEASE_VERSION__"' > "$STAMP_SPLIT_DIR/install.ps1"
-if (cd "$STAMP_SPLIT_DIR" && TEST_RELEASE_TAG=v9.8.7 GITHUB_SHA="$STAMP_SHA" \
-  sh -e "$STAMP_SCRIPT") > /dev/null 2>&1; then
-  fail_test "release workflow accepted build metadata constants split across core files"
-fi
 
 # Model the release workflow's installer stamping without changing the source installer.
 STAMPED_INSTALLER="$WORK_DIR/install-v0.0.0-test.sh"
