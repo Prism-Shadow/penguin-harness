@@ -3836,6 +3836,7 @@ export const en: Strings = {
     listLayout: "List view",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
+    scrollCategories: { previous: "Show earlier categories", next: "Show more categories" },
     /** The sort select: its accessible name and its options. */
     sortLabel: "Sort",
     sort: {

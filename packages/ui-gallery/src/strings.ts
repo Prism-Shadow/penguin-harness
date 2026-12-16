@@ -1025,6 +1025,8 @@ export const zh = {
     tabs: {
       basic: "标签切换",
       badged: "带更新标记",
+      scrolling: "标签栏横向滚动",
+      scrollLabels: { previous: "向左查看更多标签", next: "向右查看更多标签" },
       items: ["概览", "轨迹", "文件", "设置"] as readonly string[],
       badgeText: "有 3 个技能可更新",
       body: (tab: string) => `「${tab}」的内容。`,

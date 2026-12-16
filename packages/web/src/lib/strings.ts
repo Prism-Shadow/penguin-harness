@@ -4036,6 +4036,7 @@ export const zh = {
     listLayout: "列表视图",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
+    scrollCategories: { previous: "向左查看更多分类", next: "向右查看更多分类" },
     /** The sort select: its accessible name and its options. */
     sortLabel: "排序",
     sort: {

@@ -1029,6 +1029,8 @@ export const en: GalleryStrings = {
     tabs: {
       basic: "Tab switcher",
       badged: "With an update badge",
+      scrolling: "More tabs than fit",
+      scrollLabels: { previous: "Show earlier tabs", next: "Show more tabs" },
       items: ["Overview", "Trace", "Files", "Settings"],
       badgeText: "3 skills can be updated",
       body: (tab) => `The “${tab}” tab's content.`,

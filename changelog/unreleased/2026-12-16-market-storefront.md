@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-16
 - **Type:** feature
-- **Scope:** `library/plugin`, `ui`, `ui-gallery`
+- **Scope:** `library/plugin`, `ui`, `ui-gallery`, `web`
 - **PR:** [#2279](https://github.com/Prism-Shadow/penguin-harness/pull/2279)
 
 [中文版](2026-12-16-market-storefront.zh.md)
@@ -13,3 +13,4 @@ Moved the version below each plugin cover and placed the same Install or Open bu
 
 - Enlarged plugin icons and names in the list. Added dividers aligned with the names and switched to one column sooner to leave room for descriptions.
 - Matched the search field to the Agents page and filled the tiles in the selected view icon.
+- Added arrows where more categories lie beyond the visible tabs. The strip also supports swiping and the left and right arrow keys.

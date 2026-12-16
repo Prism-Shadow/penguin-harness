@@ -1943,7 +1943,14 @@ export function PluginsPage() {
               </div>
             );
           })()}
-        {sections.length > 0 && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
+        {sections.length > 0 && (
+          <Tabs
+            items={tabs}
+            active={activeTab}
+            onChange={selectTab}
+            scrollLabels={S.plugins.scrollCategories}
+          />
+        )}
       </div>
 
       {error && rows.length === 0 ? (

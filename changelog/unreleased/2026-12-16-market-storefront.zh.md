@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-16
 - **Type:** feature
-- **Scope:** `library/plugin`, `ui`, `ui-gallery`
+- **Scope:** `library/plugin`, `ui`, `ui-gallery`, `web`
 - **PR:** [#2279](https://github.com/Prism-Shadow/penguin-harness/pull/2279)
 
 [English](2026-12-16-market-storefront.md)
@@ -13,3 +13,4 @@
 
 - 放大了列表中的图标和插件名称，分隔线与名称左侧对齐。页面变窄时，列表更早切换为单列，给简介留出空间。
 - 搜索框与智能体页等宽，视图切换按钮用实心方块标示当前视图。
+- 分类栏放不下所有分类时，可用两侧的箭头、手指滑动或键盘左右键查看更多分类。

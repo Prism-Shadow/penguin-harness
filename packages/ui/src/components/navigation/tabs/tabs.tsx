@@ -8,6 +8,7 @@
  * A tab may carry an update badge: a sentence saying what is updatable behind it. The dot itself
  * says nothing; the sentence is folded into the tab's tooltip and accessible name.
  */
+import { TabScroll, type TabScrollLabels } from "./tab-scroll";
 import { UpdateDot } from "../../icons/update-dot/update-dot";
 
 export interface TabItem<K extends string = string> {
@@ -24,17 +25,24 @@ export function Tabs<K extends string>({
   items,
   active,
   onChange,
+  scrollLabels,
 }: {
   items: ReadonlyArray<TabItem<K>>;
   active: K;
   onChange: (key: K) => void;
+  /** Offer named scroll buttons at the edges of a long strip when more tabs lie beyond. */
+  scrollLabels?: TabScrollLabels;
 }) {
-  return (
+  const list = (
     <div
       role="tablist"
       // overflow-y-hidden: only the horizontal axis scrolls; with overflow-x-auto alone some
       // browsers reserve a vertical scrollbar gutter.
-      className="ui-underline-nav flex max-w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
+      className={
+        scrollLabels
+          ? "ui-underline-nav flex w-max gap-1"
+          : "ui-underline-nav flex max-w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
+      }
     >
       {items.map((item) => {
         const badge = item.badge ?? null;
@@ -63,5 +71,12 @@ export function Tabs<K extends string>({
         );
       })}
     </div>
+  );
+  return scrollLabels ? (
+    <TabScroll active={active} labels={scrollLabels}>
+      {list}
+    </TabScroll>
+  ) : (
+    list
   );
 }
