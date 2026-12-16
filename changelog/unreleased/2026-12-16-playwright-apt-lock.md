@@ -1,4 +1,4 @@
-# Playwright installation retries wait for the package lock
+# Playwright installation retries stalled apt downloads
 
 - **Date:** 2026-12-16
 - **Type:** process
@@ -7,4 +7,4 @@
 
 [中文版](2026-12-16-playwright-apt-lock.zh.md)
 
-The CI installer began waiting for apt to release the dpkg lock before retrying a blocked Playwright installation. The wait counts toward the existing retry timeout.
+On GitHub-hosted Linux runners, the Playwright installer configured apt to retry stalled downloads and wait for the dpkg lock. It kept the existing installation deadlines and removed the temporary settings on exit.

@@ -1,4 +1,4 @@
-# 重试安装 Playwright 时等待包管理器释放锁
+# 安装 Playwright 时重试停滞的 apt 下载
 
 - **Date:** 2026-12-16
 - **Type:** process
@@ -7,4 +7,4 @@
 
 [English](2026-12-16-playwright-apt-lock.md)
 
-CI 重试安装 Playwright 时，如果 apt 仍持有 dpkg 锁，安装脚本会稍后再试。等待时间计入原有的重试时限。
+在 GitHub 托管的 Linux 运行器上，Playwright 安装脚本让 apt 重试停滞的下载并等待 dpkg 锁释放。脚本沿用原有安装时限，退出时移除临时配置。
