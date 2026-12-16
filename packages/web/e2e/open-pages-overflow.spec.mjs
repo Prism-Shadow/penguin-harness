@@ -249,13 +249,19 @@ test.describe("touch app controls", () => {
     const more = row.getByRole("button", { name: "More actions", exact: true });
     const close = row.getByRole("button", { name: "Close", exact: true });
     await more.tap({ trial: true });
-    let right = 0;
+    // Touch controls fill the row height at the user's font scale. Check the live hit
+    // areas on both edges too: neither a neighbour nor the app underneath may take the tap.
+    const bounds = await row.boundingBox();
+    let right = bounds.x;
     for (const control of [more, close]) {
       const box = await control.boundingBox();
-      expect(box.width).toBeGreaterThanOrEqual(40);
-      expect(box.height).toBeGreaterThanOrEqual(40);
+      expect(box.width).toBeGreaterThanOrEqual(bounds.height);
+      expect(box.height).toBeGreaterThanOrEqual(bounds.height);
       expect(box.x).toBeGreaterThanOrEqual(right);
       right = box.x + box.width;
+      expect(right).toBeLessThanOrEqual(bounds.x + bounds.width);
+      await control.tap({ position: { x: 2, y: box.height / 2 }, trial: true });
+      await control.tap({ position: { x: box.width - 2, y: box.height / 2 }, trial: true });
     }
     await more.tap();
     await page.getByRole("menuitem", { name: "Full screen", exact: true }).tap();

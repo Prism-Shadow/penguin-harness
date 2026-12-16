@@ -82,6 +82,6 @@ test("a malformed tool_call settles unpaired; the retry line shows and the retry
     group.locator('[role="img"][aria-label="aborted"]'),
     "the broken tool card is settled as aborted",
   ).toHaveCount(1);
-  // A running spinner has role=status; none should remain after the turn ends.
-  await expect(page.locator('[role="status"]:not([data-retry-phase])')).toHaveCount(0);
+  // No tool spinner should remain in the work group. Other status regions belong to the shell.
+  await expect(group.locator('[role="status"]:not([data-retry-phase])')).toHaveCount(0);
 });

@@ -1,6 +1,7 @@
 /**
  * - Workspace conversations keep their own drafts and staged files while switching full pages.
  * - A conversation and a running app share the screen; dock actions preserve the actual iframe.
+ * - The conversation's terminal expands in its dock, and Back restores the original chat.
  * - A phone selects the other conversation from the Workspace in its drawer.
  * - Returning to an unsent conversation restores its staged upload and text.
  * - Account settings and repeated New chat shortcuts leave a fresh sidebar empty; sending
@@ -159,27 +160,30 @@ for (const width of [1280, 375]) {
   });
 }
 
-test("a bound terminal row expands the owner's dock and Back restores the source", async ({
+test("a bound terminal expands in its owner's dock and Back restores the chat", async ({
   page,
 }) => {
   const [owner] = await start(page, "tool_maximize");
   await page.setViewportSize({ width: 1280, height: 800 });
   const chat = slot(page, owner);
+  const source = page.url();
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
   await chat.getByTestId("dock-launcher-open-terminal").click();
-  const source = new URL(page.url());
-  const row = apps(page)
-    .locator('[data-app-row^="session-tool/terminal/"]')
-    .locator("xpath=ancestor::li[1]");
-  await row.hover();
-  await row.getByRole("button", { name: "More actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
-  const dock = page.getByTestId("dock").filter({ visible: true });
+  const dock = chat.getByTestId("dock").filter({ visible: true });
+  await expect(dock.getByRole("tab", { name: "Terminal", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  // Bound tools belong to their conversation; only standalone apps get an Apps row.
+  await expect(apps(page).locator('[data-app-row^="session-tool/terminal/"]')).toHaveCount(0);
+  await dock.getByTestId("dock-fullscreen").click();
   await expect(dock).toHaveAttribute("data-fullscreen", "full");
   expect(new URL(page.url()).searchParams.get("session")).toBe(owner.slice(5));
-  await page.goBack();
-  await expect(page).toHaveURL(source.href);
+  await dock.getByTestId("dock-fullscreen").click();
   await expect(dock).not.toHaveAttribute("data-fullscreen");
+  await page.goBack();
+  await expect(page).toHaveURL(source);
+  await expect(chat.locator(composer)).toBeVisible();
 });
 
 test("a workbench shares the session viewport and its iframe survives changing pages", async ({
