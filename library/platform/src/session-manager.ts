@@ -2248,6 +2248,14 @@ export class SessionManager {
     const ctx = { projectId: entry.projectId, agentId: entry.agentId, sessionId: entry.sessionId };
     try {
       this.deps.sessions.updateModel(entry.sessionId, model.provider, model.modelId);
+      // A switch re-pins a level the new model does not list to the one it runs as (core
+      // Session.switchModel); the row follows, so the picker shows what is sent. A row that
+      // never held a level keeps none.
+      const level = entry.session.thinkingLevel;
+      const stored = this.deps.sessions.findById(entry.sessionId)?.thinkingLevel;
+      if (stored && level !== undefined && level !== stored) {
+        this.deps.sessions.updateThinkingLevel(entry.sessionId, level);
+      }
     } catch (err) {
       this.log(
         `[session] model bookkeeping failed: ${err instanceof Error ? err.message : String(err)}`,

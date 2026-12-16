@@ -4,7 +4,9 @@
  * contributed iframe or an Agent workbench. A row is a tab: its × closes the app, and its menu
  * (the "more" button the hover shows, or a right-click) holds full screen and reload, which
  * mounts the page afresh as a browser tab's Reload does. Leaving an app's window for another page
- * keeps the app running, and its row brings the window back. Ordering is by drag or the group's
+ * keeps the app running, and its row brings the window back. While an app sounds, or is muted,
+ * its row wears a speaker before the × that mutes or unmutes it (lib/app-audio.ts). Ordering is
+ * by drag or the group's
  * sort; what manages a workbench itself (version history, download, removal) lives in its Agent's
  * settings, on the Workbenches sub-page.
  */
@@ -31,7 +33,10 @@ import {
   appArtOfEntry,
   appIdOf,
   reloadPage,
+  setAppMuted,
+  useAppAudioOf,
   usePageWorkspace,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
 
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
@@ -59,6 +64,8 @@ function writeFolded(folded: boolean): void {
 export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
   const workspace = usePageWorkspace();
   const { rows } = useSidebarApps(workspace?.layout.pages);
+  const projectId = useProject().currentProject?.projectId ?? null;
+  const audioOf = useAppAudioOf(projectId, rows.length > 0);
   const navigate = useNavigate();
   const [folded, setFolded] = useState(readFolded);
   const [searching, setSearching] = useState(false);
@@ -190,6 +197,7 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
           {visible.map((row) => {
             const state = S.appCenter.running;
             const name = S.sidebarApps.rowName(row.title, row.agentName, state);
+            const audio = audioOf(row.key);
             return (
               <AppRow
                 key={row.key}
@@ -228,6 +236,14 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                 active={activeAppKey === row.key}
                 running
                 build={row.build}
+                {...(audio !== null &&
+                  projectId !== null && {
+                    audio: {
+                      state: audio,
+                      label: audio === "muted" ? S.appAudio.unmute : S.appAudio.mute,
+                      onToggle: () => setAppMuted(projectId, row.key, audio !== "muted"),
+                    },
+                  })}
                 menuActions={menuOf(row)}
                 moreLabel={S.chat.moreActions}
                 closeLabel={S.common.close}

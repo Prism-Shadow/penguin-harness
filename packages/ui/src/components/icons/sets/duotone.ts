@@ -352,6 +352,7 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   check: "green",
   microphone: "pink",
   speaker: "teal",
+  speakerMuted: "teal",
   play: "green",
   kanban: "green",
   checkCircle: "green",

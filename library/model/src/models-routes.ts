@@ -9,6 +9,7 @@
  * masked) and read a group's balance; only the owner can modify, test, or detect.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 import type {
   ModelUpdateEntry,
   EndpointModelListRequest,
@@ -21,6 +22,8 @@ import type {
   ModelBalanceResponse,
 } from "./model.js";
 import { Hono } from "hono";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import { providerInfo } from "./model-catalog/catalog.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import {
@@ -257,6 +260,17 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       }
       entry.fastMode = m.fastMode;
     }
+    if (m.thinkingLevels !== undefined) {
+      if (
+        !Array.isArray(m.thinkingLevels) ||
+        !m.thinkingLevels.every((l) => (THINKING_LEVEL_NAMES as readonly unknown[]).includes(l))
+      ) {
+        throw badRequest(
+          `models[${i}].thinkingLevels must be a list of thinking levels (${THINKING_LEVEL_NAMES.join(", ")}).`,
+        );
+      }
+      entry.thinkingLevels = m.thinkingLevels as ThinkingLevelName[];
+    }
     if (m.pricing !== undefined) {
       const p = m.pricing as Record<string, unknown>;
       if (p === null || typeof p !== "object" || Array.isArray(p)) {
@@ -273,6 +287,34 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
         cacheWrite: p.cacheWrite as number,
         output: p.output as number,
       };
+      // The per-modality tables (image / video / audio: any of the three buckets) and the
+      // per-call tool price: each optional, each key a non-negative number.
+      const price = (v: unknown, at: string): number => {
+        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+          throw badRequest(`models[${i}].pricing.${at} must be a non-negative number.`);
+        }
+        return v;
+      };
+      const table = (v: unknown, at: string): Record<string, unknown> => {
+        if (v === null || typeof v !== "object" || Array.isArray(v)) {
+          throw badRequest(`models[${i}].pricing.${at} must be an object.`);
+        }
+        return v as Record<string, unknown>;
+      };
+      for (const m of ["image", "video", "audio"] as const) {
+        if (p[m] === undefined) continue;
+        const t = table(p[m], m);
+        const rates: BucketRates = {};
+        for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
+          if (t[key] !== undefined) rates[key] = price(t[key], `${m}.${key}`);
+        }
+        entry.pricing[m] = rates;
+      }
+      if (p.tool !== undefined) {
+        const t = table(p.tool, "tool");
+        entry.pricing.tool =
+          t.output === undefined ? {} : { output: price(t.output, "tool.output") };
+      }
     }
     // The promotion stored for this row (null clears it); the service checks the range.
     if (m.discount !== undefined) {

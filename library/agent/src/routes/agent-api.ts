@@ -27,6 +27,8 @@ import type {
 } from "@prismshadow/penguin-library-agent-api";
 import { Hono } from "hono";
 import { THINKING_LEVEL_NAMES, resolveModelRef } from "@prismshadow/penguin-core";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
+import { apiThinkingLevel } from "./agent-api-thinking.js";
 import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import type { Context } from "hono";
 import type { AgentApiKeyCreateResponse, AgentApiResponse } from "../types.js";
@@ -62,7 +64,7 @@ export interface AgentApiKeyMint {
 export interface AgentApiRouteDeps {
   agentApi: AgentApi;
   projectConfig: Pick<ProjectConfigStore, "loadConfig">;
-  agentConfigService: Pick<AgentConfig, "requireExists" | "isSystemAgent">;
+  agentConfigService: Pick<AgentConfig, "requireExists" | "isSystemAgent" | "getConfig">;
   access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
   settings: Pick<Settings, "getAgentApiEnabled">;
   now: () => Date;
@@ -168,6 +170,23 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
         ? null
         : optionalString(body, "workspace", { minLen: 1, maxLen: 4096 });
     if (workspace != null) workspace = await assertWorkspaceAllowed({ workspace });
+    // The thinking level is always stored as a level: written where none is stored yet, and
+    // whenever this write names a level or a model, as it applies on the API's model. `null`
+    // (an older client's Reset) asks for the level a run would start from, written out.
+    const current = deps.agentApi.get(projectId, agentId);
+    let storedLevel: ThinkingLevelName | undefined;
+    if (
+      thinkingLevel !== undefined ||
+      model !== undefined ||
+      (current?.thinkingLevel ?? null) === null
+    ) {
+      const agentConfig = await deps.agentConfigService.getConfig(projectId, agentId);
+      storedLevel = apiThinkingLevel(await deps.projectConfig.loadConfig(projectId), {
+        level: thinkingLevel === undefined ? (current?.thinkingLevel ?? null) : thinkingLevel,
+        model: model === undefined ? (current?.model ?? null) : model,
+        agentLevel: agentConfig.config.model?.thinkingLevel,
+      });
+    }
     deps.agentApi.set(
       projectId,
       agentId,
@@ -176,7 +195,7 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
         ...(open !== undefined ? { open } : {}),
         ...(approvalMode !== undefined ? { approvalMode } : {}),
         ...(model !== undefined ? { model } : {}),
-        ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+        ...(storedLevel !== undefined ? { thinkingLevel: storedLevel } : {}),
         ...(workspace !== undefined ? { workspace } : {}),
         ...(maxConcurrentRuns !== undefined ? { maxConcurrentRuns } : {}),
       },
