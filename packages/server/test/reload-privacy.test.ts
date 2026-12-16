@@ -13,13 +13,10 @@ it("keeps reassembly private off the tree, metadata, and plugin service", () => 
   expect(() => t.boot.tree.api("AppReassembly", "reassembly")).toThrow(/no api/);
   expect(t.boot.tree.api("PluginModulesService", "pluginModules")).not.toHaveProperty("apply");
   expect(t.boot.instance.api).not.toHaveProperty("reassemble");
+  expect(ifaceTable.ifaces).not.toHaveProperty("penguin.server#Reassembly");
+  expect(ifaceTable.ifaces).not.toHaveProperty("penguin#Reassembly");
+  expect(ifaceTable.ifaces).not.toHaveProperty("penguin#PluginReassembly");
   expect(ifaceTable.ifaces).not.toHaveProperty("@prismshadow/penguin-server#Reassembly");
-  expect(ifaceTable.ifaces).not.toHaveProperty(
-    "@prismshadow/penguin-library-http#PluginReassembly",
-  );
-  expect(ifaceTable.ifaces).not.toHaveProperty(
-    "@prismshadow/penguin-library-plugin#PluginReassembly",
-  );
   expect(ifaceTable.modules).not.toHaveProperty("AppReassembly");
 });
 

@@ -125,7 +125,13 @@ import { UpdateJobService } from "./services/update-job.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
-import { APP_PLUGINS_DIR, APP_PLUGINS_DIR_RESOURCE_ID, packagedPlatform } from "./hmr/platform.js";
+import {
+  APP_PLUGINS_DIR,
+  APP_PLUGINS_DIR_RESOURCE_ID,
+  packagedPlatform,
+  readAppPluginNames,
+  type AppPluginsRoot,
+} from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
 import {
@@ -247,9 +253,9 @@ function defaultAppPluginsDir(): string {
   if (serverDir !== null) {
     const rel = path.relative(path.resolve(serverDir), path.resolve(APP_DIR));
     const packaged = rel === "dist" || rel.startsWith(`dist${path.sep}`);
-    return packaged
-      ? path.join(serverDir, "dist", APP_PLUGINS_DIR)
-      : path.join(serverDir, "plugins", APP_PLUGINS_DIR);
+    if (packaged) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
+    const devDir = path.join(serverDir, "plugins", APP_PLUGINS_DIR);
+    return fs.existsSync(devDir) ? devDir : path.join(serverDir, "dist", APP_PLUGINS_DIR);
   }
   const sibling = path.join(APP_DIR, APP_PLUGINS_DIR);
   return fs.existsSync(sibling) ? sibling : path.join(APP_DIR, "..", "plugins", APP_PLUGINS_DIR);
@@ -406,12 +412,12 @@ export async function bootAppDeps(
     if (testPlugins !== undefined) {
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
-    unregisters.push(
-      activeHmr.resources.register(
-        APP_PLUGINS_DIR_RESOURCE_ID,
-        appPluginsDir ?? defaultAppPluginsDir(),
-      ),
-    );
+    const hostAppPluginsDir = defaultAppPluginsDir();
+    const appPlugins: AppPluginsRoot = {
+      dir: appPluginsDir ?? hostAppPluginsDir,
+      required: readAppPluginNames(hostAppPluginsDir),
+    };
+    unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
     // Boot the platform now rather than on the first request: the business surface —
     // services, routes, the scheduler — is assembled inside its create(). The check reads

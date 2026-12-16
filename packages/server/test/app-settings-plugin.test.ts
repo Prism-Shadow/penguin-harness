@@ -25,7 +25,9 @@ import { hybridPackageFiles } from "./plugin-fixtures.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const REQUIRED_PLUGINS = libraryPluginPackages(REPO_ROOT);
-const SETTING_PKG = REQUIRED_PLUGINS.find((p) => p.name === "@prismshadow/penguin-plugin-setting")!;
+const SETTING_PKG = REQUIRED_PLUGINS.find(
+  (p) => p.name === "@prismshadow/penguin-library-setting",
+)!;
 
 async function stageTaggedSetting(
   destDir: string,
@@ -130,14 +132,14 @@ describe("app-root settings plugin", () => {
 
   it("refuses missing, misnamed, or replaces-only required plugins without user fallback, and supports named UiPrefsRepo replacement", async () => {
     const workDir = makeScratchDir("penguin-set-reject-");
+    const stagedUserPlugins = path.join(workDir, "user-staged");
+    await stageAppPlugins(stagedUserPlugins, REQUIRED_PLUGINS);
     const plantUserCopy = async (root: string): Promise<void> => {
       const userPkgDir = path.join(root, "plugins", "node_modules", ...SETTING_PKG.name.split("/"));
-      await fsp.mkdir(userPkgDir, { recursive: true });
-      for (const rel of ["package.json", ...SETTING_PKG.files]) {
-        await fsp.cp(path.join(SETTING_PKG.dir, rel), path.join(userPkgDir, rel), {
-          recursive: true,
-        });
-      }
+      await fsp.mkdir(path.dirname(userPkgDir), { recursive: true });
+      await fsp.cp(path.join(stagedUserPlugins, ...SETTING_PKG.name.split("/")), userPkgDir, {
+        recursive: true,
+      });
       await fsp.writeFile(
         path.join(root, "plugins", "package.json"),
         JSON.stringify({
@@ -151,7 +153,7 @@ describe("app-root settings plugin", () => {
     await fsp.mkdir(badDir, { recursive: true });
     await expect(
       createTestApp({ appPluginsDir: badDir, beforeSeed: plantUserCopy }),
-    ).rejects.toThrow(/@prismshadow\/penguin-plugin-setting/);
+    ).rejects.toThrow(/@prismshadow\/penguin-library-setting/);
 
     await stageAppPlugins(badDir, REQUIRED_PLUGINS);
     const badPkgDir = path.join(badDir, ...SETTING_PKG.name.split("/"));
@@ -160,7 +162,7 @@ describe("app-root settings plugin", () => {
     await fsp.writeFile(pkgFile, JSON.stringify({ ...realPkg, name: "@wrong/setting" }));
     await expect(
       createTestApp({ appPluginsDir: badDir, beforeSeed: plantUserCopy }),
-    ).rejects.toThrow(/@prismshadow\/penguin-plugin-setting/);
+    ).rejects.toThrow(/@prismshadow\/penguin-library-setting/);
 
     await fsp.rm(badPkgDir, { recursive: true, force: true });
     for (const [rel, body] of Object.entries(
@@ -186,8 +188,8 @@ describe("app-root settings plugin", () => {
         {
           manifest: parseManifest({
             name: "UiPrefsRepo",
-            requires: { db: { iface: "@prismshadow/penguin-library-db#Db" } },
-            provides: { UiPrefsStore: "@prismshadow/penguin-library-setting#UiPrefsStore" },
+            requires: { db: { iface: "penguin#Db" } },
+            provides: { UiPrefsStore: "penguin#UiPrefsStore" },
             contributes: {},
             children: [],
           }),

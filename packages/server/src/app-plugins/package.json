@@ -1,6 +1,0 @@
-{
-  "private": true,
-  "dependencies": {
-    "@prismshadow/penguin-plugin-setting": "*"
-  }
-}

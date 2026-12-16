@@ -89,8 +89,6 @@ export interface PluginTable {
   /** The `ifaces.json` it was read from. */
   file: string;
   ifaces: IfaceTable;
-  /** Re-export alias key → canonical owner interface key (when the table carries cross-package re-exports). */
-  aliases?: Readonly<Record<string, string>>;
   manifests: ManifestTable;
   /** What the default export names: the modules added and the nodes stood in for. */
   plugin: PluginDeclaration;
@@ -113,7 +111,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function parsePluginTable(text: string, file: string): PluginTable {
   let table: {
     ifaces?: unknown;
-    aliases?: unknown;
     types?: unknown;
     modules?: unknown;
     plugin?: unknown;
@@ -259,50 +256,9 @@ export function parsePluginTable(text: string, file: string): PluginTable {
     }
   }
 
-  let aliases: Record<string, string> | undefined;
-  if (table.aliases !== undefined) {
-    if (!isRecord(table.aliases)) {
-      throw new Error(`${file}#aliases: expected an object`);
-    }
-    aliases = Object.create(null) as Record<string, string>;
-    const ifacesMap = table.ifaces as Record<string, unknown>;
-    const splitKey = (key: string): string | null => {
-      const hash = key.indexOf("#");
-      return hash > 0 && hash < key.length - 1 && key.indexOf("#", hash + 1) === -1
-        ? key.slice(hash + 1)
-        : null;
-    };
-    for (const [aliasKey, targetKey] of Object.entries(table.aliases)) {
-      if (typeof targetKey !== "string") {
-        throw new Error(`${file}#aliases.${aliasKey}: expected a target key string`);
-      }
-      const fromName = splitKey(aliasKey);
-      const toName = splitKey(targetKey);
-      if (fromName === null || toName === null || aliasKey === targetKey || fromName !== toName) {
-        throw new Error(`${file}#aliases.${aliasKey}: invalid alias target '${targetKey}'`);
-      }
-      if (!Object.hasOwn(ifacesMap, aliasKey) || !Object.hasOwn(ifacesMap, targetKey)) {
-        throw new Error(`${file}#aliases.${aliasKey}: expected alias and target keys in ifaces`);
-      }
-      aliases[aliasKey] = targetKey;
-    }
-    for (const start of Object.keys(aliases)) {
-      let cur = start;
-      const seen = new Set<string>();
-      while (aliases[cur] !== undefined) {
-        if (seen.has(cur)) {
-          throw new Error(`${file}#aliases.${start}: cyclic alias`);
-        }
-        seen.add(cur);
-        cur = aliases[cur]!;
-      }
-    }
-  }
-
   return {
     file,
     ifaces: { ifaces: table.ifaces, types: table.types } as IfaceTable,
-    ...(aliases !== undefined ? { aliases } : {}),
     manifests,
     plugin: {
       modules: (plugin.modules ?? []) as string[],

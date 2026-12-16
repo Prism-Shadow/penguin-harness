@@ -73,7 +73,6 @@ import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import ifaceTable from "../ifaces.json" with { type: "json" };
-import appPluginsManifest from "../app-plugins/package.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
 import {
   PENGUIN_FAMILY,
@@ -138,11 +137,32 @@ export type ServerHmrHost = HmrHost<PlatformApi>;
 /** Directory holding shipped app-root plugins (`package.json` + `<pkg>/`, no nested `node_modules`). */
 export const APP_PLUGINS_DIR = "app-plugins";
 
-/** Required app-root plugin package names derived from `src/app-plugins/package.json`. */
-const REQUIRED_APP_PLUGINS: readonly string[] = Object.keys(appPluginsManifest.dependencies ?? {});
+/** Single pinned resource: load directory (overridable in tests) and host-expected plugin names. */
+export interface AppPluginsRoot {
+  readonly dir: string;
+  readonly required: readonly string[];
+}
 
-/** Resource holding the host installation's `app-plugins/` directory, pinned by `app.ts` at boot. */
+/** Resource holding the host installation's `app-plugins/` directory and expected names, pinned by `app.ts`. */
 export const APP_PLUGINS_DIR_RESOURCE_ID = "platform.appPluginsDir";
+
+declare const __PENGUIN_REQUIRED_APP_PLUGINS__: readonly string[] | undefined;
+
+/** Reads required app plugin names from a build-staged `app-plugins/package.json`, failing closed if empty/invalid. */
+export function readAppPluginNames(dir: string): string[] {
+  const manifestPath = path.join(dir, "package.json");
+  const { dependencies } = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+    dependencies?: unknown;
+  };
+  const entries =
+    dependencies && typeof dependencies === "object" && !Array.isArray(dependencies)
+      ? Object.entries(dependencies)
+      : [];
+  if (entries.length === 0 || !entries.every(([k, v]) => k && typeof v === "string" && v)) {
+    throw new Error(`App plugin manifest declares no valid required plugins: ${manifestPath}`);
+  }
+  return entries.map(([name]) => name);
+}
 
 function applyModuleReplacements(
   defs: readonly ModuleDef[],
@@ -309,7 +329,7 @@ interface HandedAgentState {
 /** Registry id of the handed-over Agent state — in the `agent:` group, so a build that does not declare the group stops the runs behind it. */
 const AGENT_STATE_RESOURCE_ID = "agent:state";
 /** The AgentState interface's key in the generated table. */
-const AGENT_STATE_IFACE = "@prismshadow/penguin-library-session#AgentState";
+const AGENT_STATE_IFACE = "penguin#AgentState";
 /**
  * What a Session whose Task a swap had to stop is started again with. The stopped turn
  * itself comes back through core's carry-over (`[turn_aborted]`); this only says why.
@@ -551,7 +571,15 @@ async function createInner(
   // pushed generation if it shipped `app-plugins/`, else the installed directory pinned by `app.ts`.
   const appHost = new PluginHost();
   if (caps !== null) {
-    if (REQUIRED_APP_PLUGINS.length === 0) {
+    const pinned = ctx.resources.claim<AppPluginsRoot | string>(APP_PLUGINS_DIR_RESOURCE_ID);
+    const installedDir = typeof pinned === "string" ? pinned : pinned?.dir;
+    const requiredAppPlugins =
+      typeof __PENGUIN_REQUIRED_APP_PLUGINS__ !== "undefined"
+        ? __PENGUIN_REQUIRED_APP_PLUGINS__
+        : typeof pinned === "string"
+          ? readAppPluginNames(pinned)
+          : (pinned?.required ?? []);
+    if (requiredAppPlugins.length === 0) {
       throw new Error("App plugin manifest declares no required plugins");
     }
     const assetsDir = caps.hmr.assetsDir();
@@ -559,15 +587,12 @@ async function createInner(
       assetsDir !== null
         ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
         : null;
-    const selectedDir =
-      pushedDir !== null && fs.existsSync(pushedDir)
-        ? pushedDir
-        : ctx.resources.claim<string>(APP_PLUGINS_DIR_RESOURCE_ID);
+    const selectedDir = pushedDir !== null && fs.existsSync(pushedDir) ? pushedDir : installedDir;
     const appBases: PluginBase[] =
       selectedDir !== undefined
         ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
         : [];
-    const loadedApp = await loadPluginSpecifiers(REQUIRED_APP_PLUGINS, appBases, {
+    const loadedApp = await loadPluginSpecifiers(requiredAppPlugins, appBases, {
       assetsDir,
       strict: true,
     });

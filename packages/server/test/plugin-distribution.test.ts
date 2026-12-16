@@ -34,13 +34,15 @@ describe("published @prismshadow/penguin-server plugin distribution", () => {
     const distIfacesPath = path.join(SERVER_DIR, "dist/ifaces.json");
     const distIfacesText = fs.readFileSync(distIfacesPath, "utf8");
     expect(distIfacesText).not.toMatch(/\/home\/|\/Users\/|[A-Z]:\\/);
+    const hostRaw = JSON.parse(distIfacesText) as Record<string, unknown>;
+    expect(hostRaw).not.toHaveProperty("aliases");
     const hostParsed = parsePluginIfaceTable(distIfacesText, distIfacesPath);
-    expect(hostParsed.aliases?.["@prismshadow/penguin-server#Db"]).toBe(
-      "@prismshadow/penguin-library-db#Db",
-    );
-    expect(hostParsed.aliases?.["@prismshadow/penguin-server#UiPrefsStore"]).toBe(
-      "@prismshadow/penguin-library-setting#UiPrefsStore",
-    );
+    expect(hostParsed.ifaces.ifaces).toHaveProperty(["penguin#Db"]);
+    expect(hostParsed.ifaces.ifaces).toHaveProperty(["penguin#UiPrefsStore"]);
+    expect(hostParsed.ifaces.ifaces).toHaveProperty(["penguin#ProjectMachines"]);
+    expect(hostParsed.ifaces.ifaces).toHaveProperty(["penguin.server#ProjectMachines"]);
+    expect(hostParsed.ifaces.ifaces).not.toHaveProperty(["penguin.server#Db"]);
+    expect(hostParsed.ifaces.ifaces).not.toHaveProperty(["@prismshadow/penguin-server#Db"]);
 
     const payloadDir = path.join(SERVER_DIR, "dist", APP_PLUGINS_DIR);
     const staged = JSON.parse(fs.readFileSync(path.join(payloadDir, "package.json"), "utf8")) as {
@@ -96,13 +98,21 @@ describe("published @prismshadow/penguin-server plugin distribution", () => {
       }),
     );
     fs.writeFileSync(
+      path.join(root, "src/reexport.ts"),
+      `export type { Db } from "@prismshadow/penguin-server/plugin";
+export type { Db as ServerDb, ProjectMachines as HostProjectMachines } from "@prismshadow/penguin-server/plugin";
+`,
+    );
+    fs.writeFileSync(
       path.join(root, "src/index.ts"),
       `import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
-import type { Db, UiPrefsStore } from "@prismshadow/penguin-server/plugin";
+import type { UiPrefsStore } from "@prismshadow/penguin-server/plugin";
+import type { HostProjectMachines, ServerDb as LocalDb } from "./reexport.js";
 @Component()
 export class UiPrefsRepo implements UiPrefsStore {
-  @Use() private readonly db!: Db;
+  @Use() private readonly db!: LocalDb;
+  @Use() private readonly machines!: HostProjectMachines;
   get(userId: string): string | null {
     const r = this.db.prepare("SELECT prefs_json FROM ui_prefs WHERE user_id = ?").get(userId);
     return r ? (r.prefs_json as string) : null;
@@ -129,12 +139,20 @@ export default { replaces: [UiPrefsRepo] } satisfies Plugin;
       modules: Record<string, unknown>;
       plugin: { modules: string[]; replaces: string[] };
     };
+    expect(emitted).not.toHaveProperty("aliases");
     expect(emitted.plugin).toEqual({ modules: [], replaces: ["UiPrefsRepo"] });
+    expect(emitted.ifaces).toHaveProperty(["penguin#Db"]);
+    expect(emitted.ifaces).toHaveProperty(["penguin.server#ProjectMachines"]);
+    expect(emitted.ifaces).not.toHaveProperty(["@example/ext-ui-prefs#Db"]);
+    expect(emitted.ifaces).not.toHaveProperty(["@example/ext-ui-prefs#ProjectMachines"]);
     const manifest = parseManifest(emitted.modules.UiPrefsRepo, "UiPrefsRepo");
+    expect(manifest.requires.db?.iface).toBe("penguin#Db");
+    expect(manifest.requires.machines?.iface).toBe("penguin.server#ProjectMachines");
+    expect(manifest.provides.UiPrefsStore).toBe("penguin#UiPrefsStore");
     const questions = ifaceQuestions([manifest]).filter(
       (q) => !q.key.startsWith("@example/ext-ui-prefs#"),
     );
-    expect(questions).toHaveLength(2);
+    expect(questions).toHaveLength(3);
     expect(checkIfaces(ts, hostParsed.ifaces, emitted, questions)).toEqual({
       problems: [],
       uncompared: [],
