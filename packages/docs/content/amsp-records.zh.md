@@ -362,6 +362,19 @@ interface TokenCounts {
   cache_write: number;
   output: number;
   total: number;
+  modalities?: {             // 三项按模态细分，只在有非文本时写出；
+    cache_read: ModalityCounts;  // 缺省即全部是文本、没有按次调用（此前的所有记录都是如此）
+    cache_write: ModalityCounts;
+    output: ModalityCounts;    // 思考 + 回答
+  };
+}
+
+interface ModalityCounts {
+  text: number;               // text / image / video / audio 是 Token，上面每一项都是它们之和
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;               // 按次计费的工具调用次数：只在 output 里，不计入任何和
 }
 
 type CompactionReason = "context" | "turns" | "manual";

@@ -26,17 +26,23 @@ import { BrowserActions } from "../../src/server/actions.js";
 import { BrowserDriver } from "../../src/server/driver.js";
 import { execExpression } from "../../src/server/page-scripts/exec.js";
 import {
-  DISPATCH_INPUT_EVENTS_SCRIPT,
-  clickTargetScript,
-  focusScript,
-  pointTargetScript,
-} from "../../src/server/page-scripts/input.js";
+  fieldValueScript,
+  focusTargetScript,
+  hitCheckScript,
+  locateScript,
+  pointScript,
+  scrollIntoViewScript,
+} from "../../src/server/page-scripts/actionability.js";
+import { DISPATCH_INPUT_EVENTS_SCRIPT } from "../../src/server/page-scripts/input.js";
 import {
   MONITOR_BEGIN_SCRIPT,
   MONITOR_END_SCRIPT,
   MONITOR_STOP_SCRIPT,
 } from "../../src/server/page-scripts/monitor.js";
 import { scanScript } from "../../src/server/page-scripts/simplify.js";
+import { quietScript, waitScript } from "../../src/server/page-scripts/wait.js";
+import { seededRng } from "../../src/server/pointer-path.js";
+import { resolveTargetScript } from "../../src/server/target.js";
 import { ShellLink } from "../../src/server/shell-link.js";
 import type { BrowserShellPort } from "../../src/server/shell-link.js";
 import { TabRegistry } from "../../src/server/tabs.js";
@@ -55,9 +61,22 @@ describe("page scripts parse", () => {
       MONITOR_BEGIN_SCRIPT,
       MONITOR_END_SCRIPT,
       MONITOR_STOP_SCRIPT,
-      clickTargetScript("a[href*='x']", 2),
-      pointTargetScript(10.5, 20),
-      focusScript("#q"),
+      locateScript(
+        { selector: "a[href*='x']", index: 2 },
+        { u: 0.3, v: 0.7, timeoutMs: 3000, idleMs: 500 },
+      ),
+      locateScript({ ref: "12" }, { u: 0.5, v: 0.5, timeoutMs: 0, idleMs: 0 }),
+      hitCheckScript({ selector: "#q" }, { x: 10, y: 20 }),
+      pointScript({ x: 10.5, y: 20 }),
+      scrollIntoViewScript({ selector: "#q" }),
+      focusTargetScript({ selector: "#q" }, { timeoutMs: 3000, idleMs: 500 }),
+      fieldValueScript({ selector: "#q" }),
+      fieldValueScript(undefined),
+      resolveTargetScript({ x: 1, y: 2 }),
+      quietScript({ quietMs: 250, capMs: 3000 }),
+      waitScript({ kind: "visible", target: { selector: "#q" } }, 1000),
+      waitScript({ kind: "text", text: 'say "hi"\n' }, 1000),
+      waitScript({ kind: "gone", target: { selector: "#q", index: 1 } }, 1000),
       DISPATCH_INPUT_EVENTS_SCRIPT,
       `return ${execExpression("return document.title\n// a trailing comment")};`,
     ]) {
@@ -150,14 +169,7 @@ function findChromium(): string | null {
 
 const CHROMIUM = findChromium();
 
-/**
- * The pause after an action before the page is measured. The product waits a second
- * (GenericAgent's sleep(1)) for a real site to react; these fixture pages react at once, so a
- * shorter window measures the same diff. Transients are the exception: the monitor samples the
- * page's text every 450 ms, so a toast has to outlive one sample and be gone before the
- * product's own second is up, and that case runs on the product's timing.
- */
-const SETTLE_MS = 300;
+/** How long the fixture's toast stays: longer than the wait for the page to go quiet. */
 const TOAST_MS = 700;
 
 type CdpEventListener = (
@@ -349,6 +361,99 @@ ${Array.from(
 <div id="out"></div>
 </body></html>`;
 
+/**
+ * Clicks that can go wrong: a banner over a button, a sticky header over the top of one, a button
+ * that jumps when the pointer starts moving, a button far down an inner scrolling list. Each button
+ * records the trusted clicks it took in `data-clicks`.
+ */
+const ACTIONABLE = `<!doctype html><html><head><title>Actionable</title><style>
+body { margin: 0; font: 16px sans-serif; }
+header { position: fixed; top: 0; left: 0; right: 0; height: 60px; background: #eee; z-index: 5; }
+.cookie-banner { position: fixed; left: 0; right: 0; bottom: 0; height: 120px; background: #333; color: #fff; z-index: 9; }
+button { width: 160px; height: 60px; }
+#under-header { position: absolute; top: 40px; left: 400px; }
+#covered { position: absolute; bottom: 30px; left: 40px; }
+#jumper { position: absolute; top: 200px; left: 40px; }
+#list { position: absolute; top: 300px; left: 600px; width: 300px; height: 200px; overflow-y: auto; border: 1px solid #999; }
+#list div { height: 40px; }
+#off { display: none; }
+</style></head><body>
+<header>Site header</header>
+<button id="under-header">Half under the header</button>
+<button id="covered">Covered</button>
+<div class="cookie-banner">We use cookies to improve your experience</div>
+<button id="jumper">Jumper</button>
+<div id="list">${Array.from({ length: 40 }, (_, i) => `<div>Row ${i}</div>`).join("")}<button id="deep">Deep in the list</button></div>
+<button id="off">Hidden</button>
+<button id="disabled" disabled style="position:absolute;top:560px;left:40px">Disabled</button>
+<script>
+  for (const b of document.querySelectorAll('button')) {
+    b.dataset.clicks = '0';
+    b.addEventListener('click', (e) => { if (e.isTrusted) b.dataset.clicks = String(Number(b.dataset.clicks) + 1); });
+  }
+  const list = document.getElementById('list');
+  list.dataset.wheels = '0';
+  list.addEventListener('wheel', (e) => { if (e.isTrusted) list.dataset.wheels = String(Number(list.dataset.wheels) + 1); });
+  let jumped = false;
+  document.addEventListener('mousemove', () => {
+    if (jumped) return;
+    jumped = true;
+    document.getElementById('jumper').style.left = '240px';
+  });
+</script>
+</body></html>`;
+
+/** Targets inside an open shadow root and a same-origin frame, and fields typing reads back. */
+const DEEP = `<!doctype html><html><head><title>Deep</title></head><body>
+<div id="host"></div>
+<iframe id="frame" style="width:400px;height:200px;border:0" srcdoc="<button id='frame-btn' style='width:120px;height:40px'>In the frame</button><script>document.getElementById('frame-btn').addEventListener('click', (e) => { document.body.dataset.clicked = String(e.isTrusted); });</script>"></iframe>
+<input id="phone" placeholder="Phone">
+<input id="locked" readonly value="fixed">
+<input id="secret" type="password">
+<input id="keys">
+<div id="editor" contenteditable="true" style="width:300px;min-height:40px;border:1px solid #999">Old note</div>
+<script>
+  const root = document.getElementById('host').attachShadow({ mode: 'open' });
+  root.innerHTML = '<button id="shadow-btn" style="width:120px;height:40px">In the shadow</button><input id="shadow-input">';
+  root.getElementById('shadow-btn').addEventListener('click', (e) => { document.body.dataset.shadow = String(e.isTrusted); });
+  const phone = document.getElementById('phone');
+  phone.addEventListener('input', () => {
+    const d = phone.value.replace(/\\D/g, '').slice(0, 10);
+    phone.value = d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : d;
+  });
+  window.keyLog = [];
+  const keys = document.getElementById('keys');
+  for (const type of ['keydown', 'keypress', 'input', 'keyup']) {
+    keys.addEventListener(type, (e) => window.keyLog.push([type, e.isTrusted, e.key || null, e.code || null, e.shiftKey || false].join(':')));
+  }
+</script>
+</body></html>`;
+
+/** A button far down a long page: farther than anyone wheels. */
+const LONG = `<!doctype html><html><head><title>Long</title></head><body>
+<div style="height:30000px">Top of a long page</div>
+<button id="bottom" style="width:160px;height:40px">At the bottom</button>
+<script>
+  const b = document.getElementById('bottom');
+  b.dataset.clicks = '0';
+  b.addEventListener('click', (e) => { if (e.isTrusted) b.dataset.clicks = String(Number(b.dataset.clicks) + 1); });
+</script>
+</body></html>`;
+
+/** Content that comes and goes on timers, for the wait command. */
+const LATE = `<!doctype html><html><head><title>Late</title></head><body>
+<div id="spinner">Loading…</div>
+<script>
+  setTimeout(() => {
+    const d = document.createElement('div');
+    d.id = 'late';
+    d.textContent = 'Results are in';
+    document.body.appendChild(d);
+    document.getElementById('spinner').remove();
+  }, 400);
+</script>
+</body></html>`;
+
 describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
   let browserProcess: ChildProcess | undefined;
   let profileDir = "";
@@ -368,6 +473,10 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
       res.setHeader("content-type", "text/html; charset=utf-8");
       if (req.url === "/images") return res.end(IMAGES);
       if (req.url === "/dialogs") return res.end(DIALOGS);
+      if (req.url === "/actionable") return res.end(ACTIONABLE);
+      if (req.url === "/deep") return res.end(DEEP);
+      if (req.url === "/late") return res.end(LATE);
+      if (req.url === "/long") return res.end(LONG);
       if (req.url === "/strict") {
         // No script of its own, no eval, and Trusted Types enforced with no policy allowed.
         res.setHeader(
@@ -389,6 +498,9 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
         "--no-sandbox",
         "--disable-gpu",
         "--no-first-run",
+        // A fresh profile otherwise asks the desktop keyring for its cookie key, and where the
+        // keyring does not answer (a headless Linux box), every network request waits on it.
+        "--password-store=basic",
         "--window-size=1280,800",
         "--remote-debugging-port=0",
         `--user-data-dir=${profileDir}`,
@@ -430,7 +542,8 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     actions = new BrowserActions({
       driver,
       tabs: new TabRegistry(),
-      timing: { popupClaimMs: 0, settleMs: SETTLE_MS },
+      timing: { popupClaimMs: 0 },
+      rng: seededRng(7),
     });
   }, 60_000);
 
@@ -546,32 +659,30 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     expect(changed.diff?.changed).toBeGreaterThan(0);
     expect(changed.diff?.topChange).toContain("Changed by the script");
 
-    // The product's own settle, so the monitor's sampling catches the toast in between.
-    const monitored = new BrowserActions({
-      driver,
-      tabs: new TabRegistry(),
-      timing: { popupClaimMs: 0 },
-    });
-    const toast = await monitored.exec(TAB, "document.getElementById('toast').click()");
+    const toast = await actions.exec(TAB, "document.getElementById('toast').click()");
     expect(toast.transients).toContain("Added to cart successfully");
     // A longer message is reported with its first 80 characters.
     const message =
       "Your order of wireless headphones has shipped and should arrive by Thursday, 2 October, at your door";
-    const shipped = await monitored.exec(
+    const shipped = await actions.exec(
       TAB,
-      `const t = document.createElement('div');\nt.textContent = ${JSON.stringify(message)};\ndocument.body.appendChild(t);\nsetTimeout(() => t.remove(), ${TOAST_MS});\nreturn 1`,
+      `const t = document.createElement('div');\nt.id = 'shipped';\nt.textContent = ${JSON.stringify(message)};\ndocument.body.appendChild(t);\nsetTimeout(() => t.remove(), ${TOAST_MS});\nreturn 1`,
     );
     expect(shipped.transients).toContain(message.slice(0, 80));
+    // The action is measured once the page is quiet, before the toast goes; let it go first.
+    expect(
+      (await actions.wait(TAB, { kind: "gone", target: { selector: "#shipped" } }, 5_000)).status,
+    ).toBe("success");
 
     const quiet = await actions.exec(TAB, "return 1 + 1");
     expect(quiet.value).toBe(2);
     expect(quiet.diff).toEqual({ changed: 0 });
-    expect(quiet.suggestion).toBe("No visible change on the page.");
+    expect(quiet.suggestion).toMatch(/^No visible change on the page\./);
   }, 60_000);
 
   it("types into a field and clicks with a trusted event", async () => {
     await load();
-    const typed = await actions.type(TAB, { text: "headphones", selector: "#q" });
+    const typed = await actions.type(TAB, { text: "headphones", target: { selector: "#q" } });
     expect(typed.status).toBe("success");
     const clicked = await actions.click(TAB, { selector: "#go" });
     expect(clicked.status).toBe("success");
@@ -586,7 +697,11 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     );
     expect(trusted.value).toBe("true");
 
-    const submitted = await actions.type(TAB, { text: "abc", selector: "#q2", submit: true });
+    const submitted = await actions.type(TAB, {
+      text: "abc",
+      target: { selector: "#q2" },
+      submit: true,
+    });
     expect(submitted.status).toBe("success");
     const read = await actions.exec(
       TAB,
@@ -658,5 +773,140 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     expect(Buffer.from(full.data, "base64").length).toBeGreaterThan(
       Buffer.from(view.data, "base64").length,
     );
+  }, 60_000);
+
+  const read = async (script: string) =>
+    (await actions.exec(TAB, script, { noMonitor: true })).value;
+  const clicksOf = (id: string) => read(`return document.getElementById('${id}').dataset.clicks`);
+  const failure = async (promise: Promise<unknown>) => {
+    try {
+      await promise;
+    } catch (err) {
+      return err as { code: string; message: string };
+    }
+    throw new Error("expected the action to fail");
+  };
+
+  it("refuses to click an element under a banner, names the banner, and presses nothing", async () => {
+    await actions.navigate(TAB, `${origin}/actionable`);
+    const err = await failure(actions.click(TAB, { selector: "#covered" }));
+    expect(err.code).toBe("target_covered");
+    expect(err.message).toContain('div.cookie-banner "We use cookies');
+    expect(await clicksOf("covered")).toBe("0");
+  }, 60_000);
+
+  it("clicks a button half under a sticky header where the header does not cover it", async () => {
+    await actions.navigate(TAB, `${origin}/actionable`);
+    for (let i = 0; i < 4; i++) {
+      const result = await actions.click(TAB, { selector: "#under-header" });
+      expect(result.clicked).toMatchObject({ tag: "button" });
+      expect(result.clicked!.y).toBeGreaterThanOrEqual(60);
+    }
+    expect(await clicksOf("under-header")).toBe("4");
+  }, 60_000);
+
+  it("follows a button that moved as the pointer set off, and clicks it once", async () => {
+    await actions.navigate(TAB, `${origin}/actionable`);
+    const result = await actions.click(TAB, { selector: "#jumper" });
+    expect(result.status).toBe("success");
+    // The button jumped from x 40–200 to 240–400 at the pointer's first move.
+    expect(result.clicked!.x).toBeGreaterThanOrEqual(240);
+    expect(await clicksOf("jumper")).toBe("1");
+  }, 60_000);
+
+  it("scrolls an inner list with the wheel to reach a button, then clicks it", async () => {
+    await actions.navigate(TAB, `${origin}/actionable`);
+    const result = await actions.click(TAB, { selector: "#deep" });
+    expect(result.status).toBe("success");
+    expect(await clicksOf("deep")).toBe("1");
+    expect(await read("return document.getElementById('list').scrollTop")).toBeGreaterThan(1000);
+    expect(
+      Number(await read("return document.getElementById('list').dataset.wheels")),
+    ).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("has the browser scroll to an element too far down to wheel to, then clicks it", async () => {
+    await actions.navigate(TAB, `${origin}/long`);
+    const result = await actions.click(TAB, { selector: "#bottom" });
+    expect(result.clicked).toMatchObject({ tag: "button", text: "At the bottom" });
+    expect(await clicksOf("bottom")).toBe("1");
+  }, 60_000);
+
+  it("fails fast on a missing element of a settled page, and says why for hidden and disabled ones", async () => {
+    await actions.navigate(TAB, `${origin}/actionable`);
+    const started = Date.now();
+    const missing = await failure(actions.click(TAB, { selector: "#nope" }));
+    expect(missing.code).toBe("target_missing");
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect((await failure(actions.click(TAB, { selector: "#off" }))).code).toBe("target_hidden");
+    expect((await failure(actions.click(TAB, { selector: "#disabled" }))).code).toBe(
+      "target_disabled",
+    );
+  }, 60_000);
+
+  it("reaches elements inside an open shadow root and a same-origin frame", async () => {
+    await actions.navigate(TAB, `${origin}/deep`);
+    const shadow = await actions.click(TAB, { selector: "#shadow-btn" });
+    expect(shadow.clicked).toMatchObject({ tag: "button", text: "In the shadow" });
+    expect(await read("return document.body.dataset.shadow")).toBe("true");
+    const framed = await actions.click(TAB, { selector: "#frame-btn" });
+    expect(framed.clicked).toMatchObject({ tag: "button", text: "In the frame" });
+    expect(
+      await read("return document.getElementById('frame').contentDocument.body.dataset.clicked"),
+    ).toBe("true");
+    const typed = await actions.type(TAB, {
+      text: "inside",
+      target: { selector: "#shadow-input" },
+    });
+    expect(typed.typed).toEqual({ match: "exact", value: "inside" });
+  }, 60_000);
+
+  it("types short text key by key with trusted keyboard events", async () => {
+    await actions.navigate(TAB, `${origin}/deep`);
+    const typed = await actions.type(TAB, { text: "aB!", target: { selector: "#keys" } });
+    expect(typed.typed).toEqual({ match: "exact", value: "aB!" });
+    const log = (await read("return window.keyLog")) as string[];
+    // Shift's own keydown and keyup are in the log too; every event is trusted.
+    expect(log.filter((e) => /^(keydown|input):/.test(e) && !e.includes("Shift"))).toEqual([
+      "keydown:true:a:KeyA:false",
+      "input:true:::false",
+      "keydown:true:B:KeyB:true",
+      "input:true:::false",
+      "keydown:true:!:Digit1:true",
+      "input:true:::false",
+    ]);
+    expect(log.every((e) => e.split(":")[1] === "true")).toBe(true);
+  }, 60_000);
+
+  it("reads the field back: reformatted, refused, an editable element's text, and a password never echoed", async () => {
+    await actions.navigate(TAB, `${origin}/deep`);
+    const phone = await actions.type(TAB, { text: "5550102030", target: { selector: "#phone" } });
+    expect(phone.typed).toEqual({ match: "changed", value: "(555) 010-2030" });
+    const locked = await actions.type(TAB, { text: "other", target: { selector: "#locked" } });
+    expect(locked.status).toBe("failed");
+    expect(locked.typed?.match).toBe("unchanged");
+    const secret = await actions.type(TAB, { text: "hunter2", target: { selector: "#secret" } });
+    expect(secret.typed).toEqual({ match: "exact" });
+    const note = await actions.type(TAB, { text: "New note", target: { selector: "#editor" } });
+    expect(note.typed).toEqual({ match: "exact", value: "New note" });
+  }, 60_000);
+
+  it("waits for an element to appear, a text to show and an element to go, and times out in band", async () => {
+    await actions.navigate(TAB, `${origin}/late`);
+    const late = await actions.wait(TAB, { kind: "visible", target: { selector: "#late" } }, 5_000);
+    expect(late).toMatchObject({
+      status: "success",
+      matched: { tag: "div", text: "Results are in" },
+    });
+    expect(late.waitedMs).toBeLessThan(3_000);
+    await actions.navigate(TAB, `${origin}/late`);
+    expect(
+      (await actions.wait(TAB, { kind: "gone", target: { selector: "#spinner" } }, 5_000)).status,
+    ).toBe("success");
+    expect((await actions.wait(TAB, { kind: "text", text: "Results are in" }, 5_000)).status).toBe(
+      "success",
+    );
+    const never = await actions.wait(TAB, { kind: "visible", target: { selector: "#never" } }, 300);
+    expect(never).toMatchObject({ status: "failed", error: "#never did not appear within 0.3s." });
   }, 60_000);
 });

@@ -16,7 +16,8 @@
  *   cannot re-point an enabled binding at an app enabled elsewhere, and a gone Session releases
  *   its app.
  * - Non-members get 404; members read but cannot write. POST /test probes draft values falling
- *   back to stored ones; /test-message needs a known chat. DELETE unbinds, and deleting the
+ *   back to stored ones, the stored secret only toward the saved domain; /test-message needs a
+ *   known chat. DELETE unbinds, and deleting the
  *   Session cascades the binding away.
  *
  * The bridge:
@@ -564,6 +565,39 @@ describe("messaging binding routes and bridge", () => {
     // No stored binding and no draft appId: a plain 400.
     t.deps.messagingRepo.delete(SID, "feishu");
     expect((await api.post(`${BASE(SID)}/test`, {})).status).toBe(400);
+  });
+
+  it("POST /test sends the stored secret only to the saved domain", async () => {
+    await api.put(BASE(SID), PUT_BODY);
+    const suffix = SID.slice(-8);
+    const mate = await provisionUser(t.app, `prober_${suffix}`);
+    await api.post(`/api/projects/${projectId}/members`, { userId: `prober_${suffix}` });
+    const member = apiClient(t.app, mate.cookie);
+    const probes = fake.clients.length;
+
+    // Another host with no secret of the request's own: refused, and nothing is contacted.
+    const elsewhere = await member.post(`${BASE(SID)}/test`, {
+      baseDomain: "http://127.0.0.1:9",
+    });
+    expect(elsewhere.status).toBe(400);
+    expect(await elsewhere.json()).toMatchObject({ error: { code: "feishu_secret_required" } });
+    expect(fake.clients.length).toBe(probes);
+
+    // The saved domain, named or not, still tests the saved binding.
+    const named = await member.post(`${BASE(SID)}/test`, { baseDomain: "https://open.feishu.cn/" });
+    expect(((await named.json()) as FeishuTestResponse).ok).toBe(true);
+    expect(fake.clients.at(-1)?.creds.appSecret).toBe(PUT_BODY.appSecret);
+
+    // A draft that brings its own secret may name any domain.
+    const typed = await api.post(`${BASE(SID)}/test`, {
+      appSecret: "draft-secret",
+      baseDomain: "https://open.larksuite.com",
+    });
+    expect(((await typed.json()) as FeishuTestResponse).ok).toBe(true);
+    expect(fake.clients.at(-1)?.creds).toMatchObject({
+      appSecret: "draft-secret",
+      baseDomain: "https://open.larksuite.com",
+    });
   });
 
   it("POST /test-message: 404 unbound, 409 before a chat is known, sends after one", async () => {

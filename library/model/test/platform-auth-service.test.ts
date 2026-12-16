@@ -5,6 +5,12 @@
  * - A delivery is accepted only for this client with a connection API key; its models are
  *   normalized to their list price with the promotion stored beside it, and a delivery with a
  *   malformed model (no output length, a negative or non-USD price) is refused.
+ * - A model's whole price table is taken — modality tables and the per-call price beside the
+ *   text prices — and a promotion takes its fraction off every one of them: a billed table that
+ *   is not the list table less the fraction, price for price, is refused.
+ * - A model's peak/off-peak schedule (Penguin Go's DeepSeek rows) travels with its peak list
+ *   price; a malformed schedule (a fractional hour, a day out of range, a rate of 1) refuses the
+ *   delivery, since its numbers end up in the cost aggregations' SQL.
  * - A stored key the platform rejects asks for reauthorization and applies nothing.
  * - A failed write retries with the key already claimed, without polling the platform again.
  * - A rate-limited poll stays pending and polls again only after the platform's backoff.
@@ -163,6 +169,162 @@ describe("Penguin Go key delivery validation", () => {
         },
       }),
     ).toThrow("unsupported effective pricing unit");
+  });
+});
+
+describe("Penguin Go price tables", () => {
+  /** A delivery of one model priced as given. */
+  const delivering = (prices: Record<string, unknown>) => ({
+    ...deliveryBody,
+    connection: {
+      ...deliveryBody.connection,
+      models: [{ ...deliveryBody.connection.models[1]!, ...prices }],
+    },
+  });
+  const text = { unit: "usd_per_mtok", cacheRead: 0.1, cacheWrite: 1, output: 4 };
+
+  it("takes the modality tables and the per-call price with the text prices", () => {
+    const connection = platformConnection(
+      delivering({
+        pricing: {
+          ...text,
+          image: { cacheWrite: 2, output: 30 },
+          audio: { cacheRead: 0.2 },
+          tool: { output: 0.014 },
+        },
+      }),
+    );
+    expect(connection.catalog.models[0]!.pricing).toEqual({
+      ...text,
+      image: { cacheWrite: 2, output: 30 },
+      audio: { cacheRead: 0.2 },
+      tool: { output: 0.014 },
+    });
+  });
+
+  it("stores a promoted model's whole list table and checks every price against it", () => {
+    const list = { ...text, image: { output: 30 }, tool: { output: 0.01 } };
+    const billed = {
+      unit: "usd_per_mtok",
+      cacheRead: 0.05,
+      cacheWrite: 0.5,
+      output: 2,
+      image: { output: 15 },
+      tool: { output: 0.005 },
+    };
+    const promoted = platformConnection(
+      delivering({ pricing: billed, listPricing: list, discount: 0.5 }),
+    );
+    expect(promoted.catalog.models[0]).toMatchObject({ pricing: list, discount: 0.5 });
+    // A modality price the billed table does not discount, or leaves out, is inconsistent.
+    expect(() =>
+      platformConnection(
+        delivering({
+          pricing: { ...billed, image: { output: 30 } },
+          listPricing: list,
+          discount: 0.5,
+        }),
+      ),
+    ).toThrow("inconsistent discount metadata");
+    expect(() =>
+      platformConnection(
+        delivering({
+          pricing: { ...billed, tool: undefined },
+          listPricing: list,
+          discount: 0.5,
+        }),
+      ),
+    ).toThrow("inconsistent discount metadata");
+  });
+
+  it("refuses a malformed modality or per-call price", () => {
+    expect(() => platformConnection(delivering({ pricing: { ...text, video: 3 } }))).toThrow(
+      "invalid effective video prices",
+    );
+    expect(() =>
+      platformConnection(delivering({ pricing: { ...text, image: { output: -1 } } })),
+    ).toThrow("invalid effective image output price");
+    expect(() => platformConnection(delivering({ pricing: { ...text, tool: {} } }))).toThrow(
+      "invalid effective tool call price",
+    );
+  });
+});
+
+describe("a platform model's peak/off-peak schedule", () => {
+  /** Penguin Go's DeepSeek V4.1 Flash as its catalog listed it (read 2026-12-14). */
+  const scheduled = {
+    provider: "deepseek",
+    modelId: "deepseek-flash",
+    displayName: "DeepSeek V4.1 Flash",
+    contextWindow: 1_000_000,
+    maxOutputTokens: 393_216,
+    supportsVision: true,
+    pricing: {
+      unit: "usd_per_mtok",
+      cacheRead: 0.00342857142857,
+      cacheWrite: 0.171428571428,
+      output: 0.685714285716,
+    },
+    listPricing: {
+      unit: "usd_per_mtok",
+      cacheRead: 0.00571428571429,
+      cacheWrite: 0.285714285714,
+      output: 1.14285714286,
+    },
+    discount: 0.4,
+    offPeakDiscount: {
+      rate: 0.5,
+      utcOffsetMinutes: 480,
+      peakDays: [1, 2, 3, 4, 5],
+      peakHours: [
+        [9, 12],
+        [14, 18],
+      ],
+    },
+  };
+  const deliver = (model: unknown) =>
+    platformConnection({
+      ...deliveryBody,
+      connection: { ...deliveryBody.connection, models: [model] },
+    });
+
+  it("is kept beside the peak list price and the promotion", () => {
+    expect(deliver(scheduled).catalog.models[0]).toMatchObject({
+      modelId: "deepseek-flash",
+      pricing: { cacheRead: 0.00571428571429, cacheWrite: 0.285714285714, output: 1.14285714286 },
+      discount: 0.4,
+      offPeak: {
+        rate: 0.5,
+        utcOffsetMinutes: 480,
+        peakDays: [1, 2, 3, 4, 5],
+        peakHours: [
+          [9, 12],
+          [14, 18],
+        ],
+      },
+    });
+    // A model sent without one has one price all day.
+    for (const model of deliveryBody.connection.models) {
+      expect(deliver(model).catalog.models[0]).not.toHaveProperty("offPeak");
+    }
+  });
+
+  it("refuses the delivery when the schedule is malformed", () => {
+    for (const offPeakDiscount of [
+      { ...scheduled.offPeakDiscount, rate: 1 },
+      { ...scheduled.offPeakDiscount, utcOffsetMinutes: 480.5 },
+      { ...scheduled.offPeakDiscount, peakDays: [0, 1] },
+      { ...scheduled.offPeakDiscount, peakDays: [1, 1] },
+      { ...scheduled.offPeakDiscount, peakHours: [[9.5, 12]] },
+      { ...scheduled.offPeakDiscount, peakHours: [[12, 9]] },
+      { ...scheduled.offPeakDiscount, peakHours: "9-12" },
+      "half price at night",
+    ]) {
+      expect(
+        () => deliver({ ...scheduled, offPeakDiscount }),
+        JSON.stringify(offPeakDiscount),
+      ).toThrow("invalid off-peak schedule");
+    }
   });
 });
 

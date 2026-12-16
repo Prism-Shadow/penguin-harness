@@ -59,6 +59,14 @@ export interface PluginText {
     overwriteHint(): string;
     /** A plugin the build ships: listing it is all an install does. */
     listedOnly(specifier: string, projectId: string): string;
+    /** On stderr at the first Ctrl-C of an install: the server is asked to cancel it. */
+    cancelling(): string;
+    /** The server rolled the install back after Ctrl-C. */
+    cancelled(): string;
+    /** Ctrl-C came after the install's commit point: it finishes. */
+    finishing(): string;
+    /** The server cannot cancel an install (older): it carries on there. */
+    cannotCancel(): string;
     /** After installing or linking a package of Skills, hooks, MCP servers or workbenches. */
     libraryNext(name: string): string;
     /** After installing a package directory: one line per MCP server it carries. */
@@ -107,7 +115,7 @@ export const pluginEn: PluginText = {
     listDesc:
       "List the server modules the Project lists and the plugins of Skills, hooks or MCP servers installed on the server",
     installDesc:
-      "Install a plugin on the server: an npm package name (@scope/name, name@1.2.3), an https link to a git repository or a tarball, a local package directory, which is read with the plugin library's reader, zipped without node_modules and uploaded, or a local .tgz as npm pack writes it, which is unpacked and uploaded the same way. A plugin of server modules is loaded at once, which stops the agent runs in progress",
+      "Install a plugin on the server from an npm package name (@scope/name, name@1.2.3), an https link to a git repository or a tarball, a local package directory, or a local .tgz from npm pack. A plugin of server modules is loaded at once, which stops the agent runs in progress",
     overwriteOpt:
       "Replace the package already on the server: another version, or the same version again for a package without server modules (a package directory or .tgz only)",
     buildDesc:
@@ -149,6 +157,12 @@ export const pluginEn: PluginText = {
     overwriteHint: () => "Re-run with --overwrite to replace it.",
     listedOnly: (specifier, projectId) =>
       `${specifier} ships with this server; listed for Project ${projectId}.`,
+    cancelling: () => "Cancelling the install… (press Ctrl-C again to leave without waiting)",
+    cancelled: () =>
+      "Cancelled: the server stopped the install and put its plugin library back as it was.",
+    finishing: () => "The install is past the point where it can stop; waiting for it to finish…",
+    cannotCancel: () =>
+      "This server cannot cancel an install; it carries on there. Remove the plugin afterwards if you do not want it.",
     libraryNext: (name) =>
       `It is in the plugin library: install it on an agent with penguin agent plugin add ${name} --agent-id <id>, or from the Plugins page (Install on Agent).`,
     mcpServerLine: (name, transport, target) => `MCP server: ${name} (${transport}) ${target}`,
@@ -190,7 +204,7 @@ export const pluginZh: PluginText = {
     desc: "管理服务端安装的插件（管理员）",
     listDesc: "列出 Project 启用的服务端模块，以及服务端安装的 Skill / 钩子 / MCP Server 插件",
     installDesc:
-      "把插件安装到服务端：npm 包名（@scope/name、name@1.2.3）、指向 git 仓库或 tarball 的 https 链接、本地插件包目录（先用插件库的读取器校验，去掉 node_modules 打成 zip 后上传），或 npm pack 生成的本地 .tgz（解包后按目录同样上传）。服务端模块插件会立即载入，正在进行的 Agent 运行会被中止",
+      "把插件安装到服务端，来源可以是 npm 包名（@scope/name、name@1.2.3）、指向 git 仓库或 tarball 的 https 链接、本地插件包目录，或 npm pack 生成的本地 .tgz。服务端模块插件会立即载入，正在进行的 Agent 运行会被中止",
     overwriteOpt:
       "替换服务端上已安装的该包：其他版本，或不含服务端模块的包的同一版本（仅用于插件包目录或 .tgz）",
     buildDesc:
@@ -230,6 +244,11 @@ export const pluginZh: PluginText = {
     overwriteHint: () => "加上 --overwrite 重新运行即可替换。",
     listedOnly: (specifier, projectId) =>
       `${specifier} 随本服务端自带，已为 Project ${projectId} 启用。`,
+    cancelling: () => "正在取消安装…（再按一次 Ctrl-C 不等待直接退出）",
+    cancelled: () => "已取消：服务端已停下这次安装，插件库恢复到安装之前的样子。",
+    finishing: () => "安装已过了可以停下的那一步，正在等它完成…",
+    cannotCancel: () =>
+      "这台服务端不支持取消安装，安装会在服务端继续。如果不需要它，装完后再移除。",
     libraryNext: (name) =>
       `它已进入插件库：用 penguin agent plugin add ${name} --agent-id <id> 或在插件页通过「安装到 Agent」把它安装到 Agent 上。`,
     mcpServerLine: (name, transport, target) => `MCP Server：${name}（${transport}）${target}`,

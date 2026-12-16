@@ -1,6 +1,7 @@
 /**
- * Rendering dispatch for a single view-model item: user prompts are right-aligned bubbles with
- * the images and files they carried above them, thinking collapsible blocks, text streamed as
+ * Rendering dispatch for a single view-model item: the person's messages — a prompt, or a steer
+ * sent into a running Task — are right-aligned bubbles with the images and files they carried
+ * above them, thinking collapsible blocks, text streamed as
  * Markdown, tool cards, subagent cards, compaction banners, abort markers, and Task stats lines.
  * Items have a light entrance animation.
  *
@@ -8,7 +9,7 @@
  * and the attachment tiles for what the person sent and the run's notice lines, AssistantText for
  * a reply); what stays here is which item becomes what, the text parsing that collapses harness
  * blocks into banners, what a model request's retry or failure line says and offers, and the
- * Retry a failed or stopped run's last line offers.
+ * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
  */
 import { useState } from "react";
 import { Link } from "react-router";
@@ -19,6 +20,7 @@ import {
   AttachmentImage,
   AttachmentList,
   CountdownText,
+  LinkedText,
   MessageAttachments,
   MessageBubble,
   MessageMeta,
@@ -62,6 +64,7 @@ import {
 
 import { TaskStatsLine } from "./task-stats-line";
 import type { StreamRenderContext } from "./message-stream";
+import type { StoppedMessage } from "./stopped-turn";
 
 /**
  * The footer under a message the person sent (MessageMeta): its time in the reader's locale, and
@@ -69,7 +72,13 @@ import type { StreamRenderContext } from "./message-stream";
  * has no clear meaning. The same hover reveal as the reply's stats footer, and always shown below
  * sm, where touch has no hover.
  */
-function SentMessageMeta({ atMs, copyText }: { atMs: number | undefined; copyText?: string }) {
+function SentMessageMeta({
+  atMs,
+  copyText,
+}: {
+  atMs: number | undefined;
+  copyText?: string | undefined;
+}) {
   const { locale } = useLocale();
   return (
     <MessageMeta
@@ -81,25 +90,22 @@ function SentMessageMeta({ atMs, copyText }: { atMs: number | undefined; copyTex
 
 /**
  * The images and files a message carried, as the composer showed them: the images as tiles in
- * one row, the files as tiles in the next. `size` is the images' — `md` above a prompt's text,
- * `sm` inside a steer's chip, where both share one row as they did in the composer. A sent file
- * is named by its scratchpad file name; its bytes stay there for the model to open by path.
+ * one row above the text, the files as tiles in the next. A sent file is named by its scratchpad
+ * file name; its bytes stay there for the model to open by path.
  */
 function SentAttachments({
   images,
   files,
-  size,
 }: {
   images: readonly string[];
   files: readonly string[];
-  size: "sm" | "md";
 }) {
   const imageTiles = images.map((src, i) => (
     <AttachmentImage
       key={`image-${i}`}
       src={src}
       alt={S.chat.imageAlt}
-      size={size}
+      size="md"
       lazy
       unavailableLabel={S.chat.imageUnavailable}
     />
@@ -107,14 +113,6 @@ function SentAttachments({
   const fileTiles = files.map((path, i) => (
     <AttachmentFile key={`file-${i}`} name={attachmentFileName(path)} />
   ));
-  if (size === "sm") {
-    return (
-      <AttachmentList>
-        {imageTiles}
-        {fileTiles}
-      </AttachmentList>
-    );
-  }
   return (
     <MessageAttachments>
       {imageTiles.length > 0 && <AttachmentList align="end">{imageTiles}</AttachmentList>}
@@ -154,6 +152,31 @@ function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
       }}
     >
       {S.chat.retryRun}
+    </TextAction>
+  );
+}
+
+/**
+ * "Edit" beside the stop marker's Retry: the message the stopped run holds goes back to the
+ * composer. The same text action as Retry; it spins while the message's images and files are
+ * read back, and once the message is in the composer it stays disabled, so a second press
+ * cannot put it there twice. A refusal (the composer was mid-send) enables it again.
+ */
+function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
+  const [state, setState] = useState<"idle" | "reading" | "done">("idle");
+  return (
+    <TextAction
+      busy={state === "reading"}
+      disabled={state === "done"}
+      onClick={() => {
+        setState("reading");
+        void onEdit().then(
+          (placed) => setState(placed ? "done" : "idle"),
+          () => setState("idle"),
+        );
+      }}
+    >
+      {S.chat.editStopped}
     </TextAction>
   );
 }
@@ -288,10 +311,71 @@ function linkifySessionIds(text: string): ReactNode {
   return parts;
 }
 
+/**
+ * The person's own words in their bubble: their web addresses are links that open as a
+ * reply's do (LinkedText, the conversation's link resolver), and the Session ids in the runs
+ * between them open that conversation. Only the drawing changes; the text sent, stored and
+ * copied is the same string.
+ */
+function UserText({ text }: { text: string }) {
+  return <LinkedText text={text} plain={linkifySessionIds} />;
+}
+
+/**
+ * A message the person sent, drawn the one way wherever it lands — a prompt that starts a Task,
+ * or a steer the agent took in while running one: the Skills banner its
+ * `[use_skills]` block folds into, then the row with what it carried above its text bubble and
+ * the footer under it.
+ *
+ * `body` is the text as sent, any origin block already taken off. Its attachment lines come out
+ * as tiles: every input image is written to the session scratchpad and named by a path line. A
+ * Trace written before that, on a vision model, delivered them only as image items behind the
+ * text (`images`). A message that has path lines has its image items too (a vision model's
+ * references to the same files), so the lines alone are drawn — once. Either way they make the
+ * same row of tiles. Uploaded files come out of the same pass, as the row of file tiles under
+ * it — the pieces the composer showed.
+ */
+export function SentMessage({
+  body,
+  images = [],
+  atMs,
+  animate = true,
+}: {
+  body: string;
+  /** Images that arrived as their own items: inline bytes, or a history page's Trace references. */
+  images?: readonly string[];
+  /** When it was sent. */
+  atMs?: number | undefined;
+  /** False when it takes the place of the same message's row in the queued tray. */
+  animate?: boolean;
+}) {
+  const skills = parseSkillsMessage(body);
+  const { text, images: written, files } = splitAttachments(skills ? skills.rest : body);
+  const shown = written.length > 0 ? written : images.map(routedUrl);
+  const carried = shown.length > 0 || files.length > 0;
+  return (
+    <>
+      {skills && <SkillsBanner names={skills.skills} />}
+      {(text || carried) && (
+        <MessageRow animate={animate}>
+          {carried && <SentAttachments images={shown} files={files} />}
+          {text && (
+            <MessageBubble variant="user">
+              <UserText text={text} />
+            </MessageBubble>
+          )}
+          <SentMessageMeta atMs={atMs} {...(text ? { copyText: text } : {})} />
+        </MessageRow>
+      )}
+    </>
+  );
+}
+
 export function MessageItem({
   item,
   ctx,
   last = false,
+  stopped,
   images: followingImages = [],
 }: {
   item: ChatItem;
@@ -301,6 +385,11 @@ export function MessageItem({
    * line a run ended on offers Retry only then.
    */
   last?: boolean;
+  /**
+   * On the stream's last stop marker: the message its stopped run holds, which the marker
+   * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
+   */
+  stopped?: StoppedMessage;
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
    * drawn with it, in one row above its text. Inline bytes live, or a windowed history page's
@@ -334,36 +423,19 @@ export function MessageItem({
       const afterOrgTrigger = orgTrigger ? orgTrigger.rest : item.text;
       // Source block for a scheduled-task trigger: collapsed into a single-line notice, with the task's prompt body rendered as usual (verbatim on the Trace page).
       const scheduled = parseScheduledMessage(afterOrgTrigger);
-      // Source block for a skill invocation: parsing continues on scheduled's remaining body
-      // (scheduled -> skills, blocks stripped in a chain); a match collapses into a
-      // "using skill" banner, with the body rendered as usual.
-      const afterScheduled = scheduled ? scheduled.rest : afterOrgTrigger;
-      const skills = parseSkillsMessage(afterScheduled);
-      // Attachment row restoration (last in the chain — these lines trail the body rather than
-      // prefixing it): every input image is written to the session scratchpad and named by a
-      // path row; this pulls that out at render time and shows the actual image. A Trace written
-      // before that, on a vision model, delivered them only as image items behind the text
-      // (`images`). A message that has path rows has its image items too (a vision model's
-      // references to the same files), so the rows alone are drawn — once. Either way they make
-      // the same row of tiles above the text, and uploaded files, which come out of the same
-      // pass, the row of file tiles under it — the pieces the composer showed. The files' bytes
-      // live in the session scratchpad, where the model opens them by path (goal mode never
-      // gets here: it takes text and images only).
-      const { text, images, files } = splitAttachments(skills ? skills.rest : afterScheduled);
-      const shown = images.length > 0 ? images : followingImages.map(routedUrl);
-      const carried = shown.length > 0 || files.length > 0;
+      // The rest is the message as the person sent it: a skill invocation's source block
+      // collapses into a "using skill" banner and the attachment lines into tiles (SentMessage);
+      // the files' bytes live in the session scratchpad, where the model opens them by path
+      // (goal mode never gets here: it takes text and images only).
       return (
         <>
           {orgTrigger && <OrgTriggerBanner origin={orgTrigger.origin} />}
           {scheduled && <ScheduledBanner origin={scheduled.origin} />}
-          {skills && <SkillsBanner names={skills.skills} />}
-          {(text || carried) && (
-            <MessageRow>
-              {carried && <SentAttachments images={shown} files={files} size="md" />}
-              {text && <MessageBubble variant="user">{linkifySessionIds(text)}</MessageBubble>}
-              <SentMessageMeta atMs={item.atMs} {...(text ? { copyText: text } : {})} />
-            </MessageRow>
-          )}
+          <SentMessage
+            body={scheduled ? scheduled.rest : afterOrgTrigger}
+            images={followingImages}
+            atMs={item.atMs}
+          />
         </>
       );
     }
@@ -376,42 +448,24 @@ export function MessageItem({
       if (done) return <BackgroundDoneBanner done={done.done} body={done.rest} />;
       return null; // unreachable: the reducer only creates this kind from a parsed notice
     }
-    case "user_steering": {
-      // Mid-run steering ([user_steering]-wrapped user text delivered between turns): a
-      // compact right-aligned user-styled chip inside the running Task's flow — visually
-      // lighter than a full prompt bubble, since it doesn't start a new Task (the Trace page
-      // still shows the raw marker text as-is).
-      // Images sent with the message live inside the same chip: restored from the
-      // [attached image: …] path lines, or — in a Trace written before every image got one, on
-      // a vision model — `item.images` (image messages right behind the text). When the lines
-      // are there the image messages name the same files, so only the lines are drawn: the
-      // same rule a user_text bubble follows. Files ride steering only as
-      // [attached file: …] rows (there is no item.files channel) and become the same file tiles
-      // a full prompt shows, in the chip's one row after the images — a files-only steering
-      // would otherwise render as an empty chip with the filenames lost.
-      const {
-        text: steerText,
-        images: steerImages,
-        files: steerFiles,
-      } = splitAttachments(item.text);
-      // A steer's own images can be a history page's Trace references: routed to the
-      // Session's machine like the user_image below.
-      const shown = steerImages.length > 0 ? steerImages : (item.images ?? []).map(routedUrl);
+    case "user_steering":
+      // Mid-run steering ([user_steering]-wrapped user text delivered between turns): the
+      // person's message, drawn exactly as a prompt is, where the agent received it — it starts
+      // no Task, which the stream's grouping and the outline already know (the Trace page still
+      // shows the raw marker text as-is). Its images are path lines in the text, like a
+      // prompt's; a Trace written before every image got one, on a vision model, has them only
+      // as image messages right behind the text (`item.images`, possibly a history page's Trace
+      // references). SentMessage draws the lines when there are any. A delivery that took
+      // the place of its queued row is drawn at once, in the same update the row leaves, with no
+      // entrance.
       return (
-        <MessageRow spacing="steer">
-          <MessageBubble
-            variant="steering"
-            label={S.chat.userSteering}
-            {...(shown.length > 0 || steerFiles.length > 0
-              ? { attachments: <SentAttachments images={shown} files={steerFiles} size="sm" /> }
-              : {})}
-          >
-            {linkifySessionIds(steerText)}
-          </MessageBubble>
-          <SentMessageMeta atMs={item.atMs} copyText={steerText} />
-        </MessageRow>
+        <SentMessage
+          body={item.text}
+          images={item.images ?? []}
+          atMs={item.atMs}
+          animate={item.replacesPending !== true}
+        />
       );
-    }
     case "user_image":
       // A prompt with no text: its first image, with the ones behind it. Inline bytes live, or
       // a windowed history page's reference to the Trace record
@@ -419,11 +473,7 @@ export function MessageItem({
       // Session lives on.
       return (
         <MessageRow>
-          <SentAttachments
-            images={[item.imageUrl, ...followingImages].map(routedUrl)}
-            files={[]}
-            size="md"
-          />
+          <SentAttachments images={[item.imageUrl, ...followingImages].map(routedUrl)} files={[]} />
           <SentMessageMeta atMs={item.atMs} />
         </MessageRow>
       );
@@ -468,12 +518,25 @@ export function MessageItem({
       );
     case "abort": {
       // A stopped run holds its unfinished turn just as a failed one does, so its marker offers
-      // the same Retry.
+      // the same Retry — and, when that turn began with a message the person sent, Edit, which
+      // puts the message back in the composer to fix and send again.
       const retry = retryOffer(ctx, last);
+      const onEdit = ctx.onEditStopped;
+      const edit =
+        retry !== undefined && onEdit !== undefined && stopped !== undefined
+          ? () => onEdit(stopped)
+          : null;
       return (
         <MessageBubble
           variant="notice"
-          actions={retry ? <RetryRunButton onRetry={retry} /> : undefined}
+          actions={
+            retry ? (
+              <>
+                <RetryRunButton onRetry={retry} />
+                {edit !== null && <EditStoppedButton onEdit={edit} />}
+              </>
+            ) : undefined
+          }
         >
           {S.chat.aborted(item)}
         </MessageBubble>

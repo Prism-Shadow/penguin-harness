@@ -107,6 +107,10 @@
       "types": "./dist/model-modalities.d.ts",
       "import": "./dist/model-modalities.js"
     },
+    "./model-thinking-levels": {
+      "types": "./dist/model-thinking-levels.d.ts",
+      "import": "./dist/model-thinking-levels.js"
+    },
     "./tool-model-test": {
       "types": "./dist/tool-model-test.d.ts",
       "import": "./dist/tool-model-test.js"
@@ -139,6 +143,10 @@
       "types": "./dist/repos/model-promotions.d.ts",
       "import": "./dist/repos/model-promotions.js"
     },
+    "./repos/model-off-peak": {
+      "types": "./dist/repos/model-off-peak.d.ts",
+      "import": "./dist/repos/model-off-peak.js"
+    },
     "./repos/model-provider-auth-tokens": {
       "types": "./dist/repos/model-provider-auth-tokens.d.ts",
       "import": "./dist/repos/model-provider-auth-tokens.js"
@@ -154,11 +162,11 @@
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.13",
+    "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-ui": "workspace:*",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

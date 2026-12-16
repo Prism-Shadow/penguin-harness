@@ -72,6 +72,14 @@ function resolveAttachment(value: string): string | null {
 }
 
 /**
+ * Where an attached file's bytes are read from: its Session's scratchpad endpoint, routed to the
+ * machine the Session lives on, or null for a path that is not in a scratchpad.
+ */
+export function attachedFileUrl(filePath: string): string | null {
+  return SCRATCHPAD_PATH.test(filePath) ? resolveAttachment(filePath) : null;
+}
+
+/**
  * An image record's address as an `<img>` takes it: a scratchpad reference
  * (`penguin-file:<name>`, what a Session records for an input image) becomes that Session's
  * scratchpad endpoint, fetched from the machine the Session lives on; any other value is

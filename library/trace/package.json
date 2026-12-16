@@ -144,7 +144,7 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
-    "hono": "^4.13.11",
+    "hono": "^4.13.24",
     "@prismshadow/penguin-ui": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

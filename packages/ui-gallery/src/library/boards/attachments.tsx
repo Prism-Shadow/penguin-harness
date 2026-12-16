@@ -1,7 +1,8 @@
 /**
  * 附件: the images and files attached in a conversation, from the package — staged in the
  * composer (the remove buttons work, and a button puts everything back), the same tiles above a
- * sent message's text and inside a steer's chip, the whole range of image ratios and sizes, the
+ * sent message's text, a steer still waiting in the composer's queued tray with only their count,
+ * the whole range of image ratios and sizes, the
  * composer and a message at phone width with a file name longer than any tile, and an image that
  * fails to load.
  *
@@ -19,6 +20,9 @@ import {
   MessageBubble,
   MessageMeta,
   MessageRow,
+  QueuedRow,
+  QueuedRowAction,
+  QueuedTray,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
@@ -84,6 +88,7 @@ export function AttachmentsBoard() {
         <AttachmentImage
           key={`image-${i}`}
           src={src}
+          fit="box"
           alt={t.imageAlt}
           removeLabel={t.removeImage}
           onRemove={() => setImages((was) => was.filter((_, j) => j !== i))}
@@ -162,23 +167,22 @@ export function AttachmentsBoard() {
       </BoardGroup>
       <BoardGroup title={t.steer} aside={t.steerHint}>
         <div className="lib-stack lib-stack-wide" style={{ maxWidth: "46rem" }} data-board="steer">
-          <MessageRow spacing="steer">
-            <MessageBubble
-              variant="steering"
-              label={t.steerLabel}
-              attachments={
-                <AttachmentList>
-                  <AttachmentImage src={IMAGES.square} alt={t.imageAlt} />
-                  <AttachmentImage src={IMAGES.portrait} alt={t.imageAlt} />
-                  <AttachmentFile name={FILES[0]!.name} />
-                  <AttachmentFile name={FILES[1]!.name} />
-                </AttachmentList>
-              }
-            >
-              {t.steerText}
-            </MessageBubble>
-            <MessageMeta time={t.time} copy={{ text: t.steerText, label: t.copy }} />
-          </MessageRow>
+          <div>
+            <QueuedTray label={t.steer}>
+              <QueuedRow
+                status={t.steerStatus}
+                text={t.steerText}
+                meta={t.steerCounts}
+                actions={<QueuedRowAction>{t.steerInterrupt}</QueuedRowAction>}
+              />
+              <QueuedRow
+                status={t.steerStatus}
+                text={t.steerLong}
+                actions={<QueuedRowAction>{t.steerInterrupt}</QueuedRowAction>}
+              />
+            </QueuedTray>
+            <ComposerCard textarea={{ value: "", placeholder: t.placeholder, readOnly: true }} />
+          </div>
         </div>
       </BoardGroup>
       <BoardGroup title={t.shapes} aside={t.shapesHint}>
@@ -204,6 +208,59 @@ export function AttachmentsBoard() {
         <div className="lib-stack" data-board="narrow" style={{ maxWidth: "22rem" }}>
           {composer}
           {sent([IMAGES.landscape, IMAGES.panorama], FILES.slice(0, 1))}
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.states} aside={t.statesHint}>
+        <div className="lib-stack lib-stack-wide" style={{ maxWidth: "46rem" }} data-board="states">
+          <AttachmentList>
+            <AttachmentImage
+              fit="box"
+              src={null}
+              alt={t.imageAlt}
+              status={{ state: "processing", label: t.processing }}
+              removeLabel={t.removeImage}
+            />
+            <AttachmentImage
+              fit="box"
+              src={IMAGES.landscape}
+              alt={t.imageAlt}
+              status={{ state: "processing", label: t.processing }}
+              removeLabel={t.removeImage}
+            />
+            <AttachmentImage
+              fit="box"
+              src={IMAGES.portrait}
+              alt={t.imageAlt}
+              status={{ state: "uploading", progress: 0.4, label: t.uploading }}
+              removeLabel={t.removeImage}
+            />
+            <AttachmentImage
+              fit="box"
+              src={IMAGES.square}
+              alt={t.imageAlt}
+              status={{ state: "error", label: t.uploadFailed, onRetry: () => undefined }}
+              removeLabel={t.removeImage}
+            />
+            <AttachmentImage
+              fit="box"
+              src={null}
+              alt={t.imageAlt}
+              status={{ state: "error", label: t.unreadable }}
+              removeLabel={t.removeImage}
+            />
+            <AttachmentFile
+              name={FILES[1]!.name}
+              size={FILES[1]!.size}
+              status={{ state: "uploading", progress: 0.4, label: t.uploading }}
+              removeLabel={`${t.removeFile} ${FILES[1]!.name}`}
+            />
+            <AttachmentFile
+              name={FILES[4]!.name}
+              size={FILES[4]!.size}
+              status={{ state: "error", label: t.uploadFailed, onRetry: () => undefined }}
+              removeLabel={`${t.removeFile} ${FILES[4]!.name}`}
+            />
+          </AttachmentList>
         </div>
       </BoardGroup>
       <BoardGroup title={t.failed} aside={t.failedHint}>

@@ -256,6 +256,12 @@ export interface ModelSwitchSupport {
    * bootstrap builds as usual.
    */
   reassembleInitialContext(ref: ModelRef): Promise<Omit<SessionOpenedContext, "llm">>;
+  /**
+   * The level a request at `level` applies as on `ref`, read from the Project config on disk:
+   * what a switch re-pins the Session's level to, so the level it holds stays the one its
+   * requests go out at. Absent = the level is kept as it is.
+   */
+  thinkingLevelOn?(ref: ModelRef, level: ThinkingLevelName): Promise<ThinkingLevelName>;
 }
 
 /** `Session.switchModel` options: the target's paired reference, and the abort signal for the compaction request. */
@@ -953,9 +959,10 @@ export class Session {
    * that turn's tool outputs, or alone as the continuation input when the turn produced no
    * tool calls — so the model sees it without the loop being interrupted. `input` is an
    * AmspRecord list, the same shape `run` takes a Prompt in: its user text becomes the
-   * block's body, and its images ride behind that message just as a Prompt's do; on a model
-   * without vision they become `[attached image: …]` path lines inside the block instead (see
-   * the engine's steeringMessages). Returns false when no Task is running — the host should
+   * block's body, and its images are folded just as a Prompt's are: written to the scratchpad
+   * and named by `[attached image: …]` path lines inside the block, and on a vision model also
+   * sent behind that message as `penguin-file:` references (see the engine's
+   * steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
    * mode; anything still queued when the run exits (abort included) is discarded.
    */
@@ -1077,6 +1084,7 @@ export class Session {
       this.adoptContext(first.sessionMeta, modelHasVision, hooks);
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
+      await this.repinThinkingLevel(target);
       return "completed";
     }
     // A context to close needs a next one to open.
@@ -1110,6 +1118,9 @@ export class Session {
           (m) => (m.payload as { type?: string }).type === "text",
         );
         // The switch's record: the next context is open in memory, its file not yet.
+        // Re-pinned before the switch's record goes out, so a host that books the new model
+        // on that record reads the level the next request sends.
+        await this.repinThinkingLevel(target);
         yield* this.sessionRecord(
           sessionUpdate({ provider: target.provider, model_id: target.model_id }),
         );
@@ -1120,6 +1131,18 @@ export class Session {
     } finally {
       this.switchTarget = undefined;
     }
+  }
+
+  /**
+   * After a switch, the Session's level as it applies on the model switched to (a level the
+   * target does not list becomes the one it runs as), so what the host stores and shows is what
+   * the next request sends. A Session without a level keeps none, and a config that cannot be
+   * read keeps the level as it was — the switch itself has already happened.
+   */
+  private async repinThinkingLevel(target: ModelRef): Promise<void> {
+    if (this.level === undefined || !this.modelSwitch?.thinkingLevelOn) return;
+    const level = await this.modelSwitch.thinkingLevelOn(target, this.level).catch(() => undefined);
+    if (level !== undefined && level !== this.level) this.thinkingLevel = level;
   }
 
   /**

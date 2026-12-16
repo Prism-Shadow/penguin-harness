@@ -9,6 +9,13 @@ import type { SessionSource } from "@prismshadow/amsp";
 /** The browser an agent drives: the desktop's built-in one, or the user's own Chrome. */
 export type BrowserBackend = "builtin" | "chrome";
 
+/**
+ * Where a plain click on a web link in a conversation opens, as the user chose it
+ * (`ui_prefs.browserLinks`): a new tab of the built-in browser (the default), or the system's
+ * default browser. It applies only in a desktop window that shows the built-in browser.
+ */
+export type BrowserLinks = "builtin" | "system";
+
 /** One Chrome paired to the caller's account (a row of `browser_extensions`). */
 export interface BrowserExtensionRecord {
   id: string;
@@ -36,7 +43,41 @@ export interface BrowserHello {
 }
 
 export type BuiltinBrowserAction =
-  "navigate" | "scan" | "exec" | "click" | "type" | "screenshot" | "cdp" | "resize";
+  "navigate" | "scan" | "exec" | "click" | "type" | "wait" | "screenshot" | "cdp" | "resize";
+
+/** What a pointer gesture (`BuiltinBrowserPointer`) is: the pointer moving, a click where it is, a wheel scroll there. */
+export type BuiltinBrowserPointerKind = "move" | "click" | "wheel";
+
+/** Who operates a leased tab's page now: the Agent driving it, or the user who took control. */
+export type BuiltinBrowserControl = "agent" | "user";
+
+/**
+ * An agent's hold on the browser for one turn of its Session: started by the turn's first browser
+ * action, renewed by each one, ended at the turn's end, when the Session stops, or after about
+ * 30 s without an action (never while the user holds control). It covers every tab the Session
+ * acted in during the turn.
+ */
+export interface BuiltinBrowserLease {
+  sessionId: string;
+  tabIds: number[];
+  control: BuiltinBrowserControl;
+  /**
+   * The driving user's "Let me use the browser while the Agent drives": on, nothing blocks the
+   * user and there is no taking control; off, the user's input is blocked while the Agent holds
+   * control, and they take it with "Take control".
+   */
+  allowWhileDriving: boolean;
+}
+
+/**
+ * An agent's pointer gesture in a tab, told just before its input is sent, for a window to draw
+ * the agent's cursor along: `points` in the page's viewport CSS pixels, each `at` ms after the
+ * first (a move's first point is where the pointer was). Display only.
+ */
+export interface BuiltinBrowserPointer {
+  kind: BuiltinBrowserPointerKind;
+  points: { x: number; y: number; at: number }[];
+}
 
 /**
  * A tab's fixed page size, set by `resize` (the user's or an agent's); a tab without one fits the
@@ -124,6 +165,11 @@ export interface BuiltinBrowserTab {
   /** The tab's fixed page size; absent while it fits the Browser panel. */
   viewport?: BuiltinBrowserViewport;
   /**
+   * A page the user opened for themself from a link in the conversation: it is never the tab an
+   * agent's command without a tab id acts on, until an agent acts on it by its id.
+   */
+  userPage?: true;
+  /**
    * Present while the page's renderer is gone, with Electron's reason (`crashed`, `oom`,
    * `killed`, …): the panel shows the crash until the page is reloaded, and an agent action on
    * the tab answers 409 `tab_crashed`.
@@ -200,6 +246,26 @@ export type DesktopBrowserCommand =
       busy: boolean;
       action: BuiltinBrowserAction;
       sessionId?: string;
+      /** With `busy`: a pointer gesture of the action, for the hub's window to draw. */
+      pointer?: BuiltinBrowserPointer;
+      /**
+       * `end`: the Session's turn lease on the machine ended (sent with `busy: false` for each
+       * tab it covered), so the hub ends its own. A busy activity starts or renews it; an older
+       * machine never ends one, and the hub's lease then runs out after its idle time.
+       */
+      lease?: "end";
+    }
+  /**
+   * Chrome only. Reply: `{}`. A driven tab's turn lease (BuiltinBrowserLease) as it changes:
+   * `none` once it ended. While a tab is leased the extension keeps its debugger attached (no
+   * idle detach), and while `control` is `agent` without `allowWhileDriving` its popup offers
+   * "Take control"; under `user`, "Hand back to Agent". An older extension answers `unknown_op`.
+   */
+  | {
+      op: "control";
+      tabId: number;
+      control: BuiltinBrowserControl | "none";
+      allowWhileDriving: boolean;
     }
   /**
    * Chrome only, for the built-in browser's import. Reply: `{ cookies: ChromeExtensionCookie[] }`,
@@ -291,9 +357,24 @@ export type BuiltinBrowserServerEvent =
       busy: boolean;
       action: BuiltinBrowserAction;
       sessionId?: string;
+      /**
+       * A pointer gesture of the busy action (a window draws the agent's cursor along it); sent
+       * as often as the agent moves, so it changes nothing else the event says.
+       */
+      pointer?: BuiltinBrowserPointer;
     }
   /** The shell measured the browser's load (see BuiltinBrowserMetrics). */
   | { type: "builtin_browser_metrics"; metrics: BuiltinBrowserMetrics }
+  /**
+   * A Session's turn lease started, changed (a tab added, control taken or handed back, the
+   * setting switched) or ended (`lease: null`). `backend` names whose browser it holds.
+   */
+  | {
+      type: "builtin_browser_control";
+      backend: BrowserBackend;
+      sessionId: string;
+      lease: BuiltinBrowserLease | null;
+    }
   /** The user switched backend (PUT /backend); every window of theirs follows. */
   | { type: "builtin_browser_backend"; backend: BrowserBackend }
   /** The user's Chrome connected, went away, was replaced by another Chrome of theirs, or was revoked. */
@@ -375,12 +456,29 @@ export interface BuiltinBrowserStatus {
   activeTabId: number | null;
   /** The shell's latest measurement of the built-in browser's load; absent before its first one, and on chrome. */
   metrics?: BuiltinBrowserMetrics;
+  /**
+   * The backend's turn leases: with a `sessionId`, that Session's alone (its `control` says
+   * whether the user holds the browser now). Absent from an older server.
+   */
+  leases?: BuiltinBrowserLease[];
+  /** Where this user's link clicks open (`ui_prefs.browserLinks`, built-in when unset). */
+  links?: BrowserLinks;
+}
+
+/** GET / PUT /api/builtin-browser/user-input: the caller's "Let me use the browser while the Agent drives". */
+export interface BrowserUserInputResponse {
+  allowWhileDriving: boolean;
 }
 
 /** GET / PUT /api/builtin-browser/backend: the caller's backend and the ones they may choose. */
 export interface BrowserBackendResponse {
   backend: BrowserBackend;
   choices: BrowserBackend[];
+}
+
+/** PUT /api/builtin-browser/links: where this user's link clicks open from now on. */
+export interface BrowserLinksResponse {
+  links: BrowserLinks;
 }
 
 /** GET /api/builtin-browser/extension. */
@@ -475,10 +573,37 @@ export interface BuiltinBrowserExecResult {
   transients?: string[];
   diff?: { changed: number; topChange?: string };
   suggestion?: string;
-  /** click only: where the trusted click landed. */
+  /**
+   * click only: where the trusted click landed and the element the hit test found there — the
+   * target itself, or the label or control it sits in.
+   */
   clicked?: { x: number; y: number; tag?: string; text?: string };
+  /**
+   * type only: what the field held once the text was typed. `match`: `exact` (it holds the text,
+   * or ends with it when typing went where focus was), `changed` (the page reformatted or cut it),
+   * `unchanged` (it did not take the text; the call failed). `value` is absent for a password
+   * field, and cut at 200 characters.
+   */
+  typed?: { match: "exact" | "changed" | "unchanged"; value?: string };
   /** The page's dialogs the call answered, in order (see BuiltinBrowserDialog). */
   dialogs?: BuiltinBrowserDialog[];
+}
+
+/**
+ * POST /api/builtin-browser/tabs/:tab/wait: whether what the call waited for came about — an
+ * element visible, a text shown, an element gone — and when. A wait that ran out is `failed` with
+ * an `error`, not an HTTP error.
+ */
+export interface BuiltinBrowserWaitResult {
+  status: "success" | "failed";
+  tabId: number;
+  /** How long the call waited, ms. */
+  waitedMs: number;
+  /** The element that appeared (a wait for an element). */
+  matched?: { tag: string; text: string };
+  error?: string;
+  /** The page navigated while the call waited. */
+  reloaded?: boolean;
 }
 
 /**
@@ -661,7 +786,12 @@ export type DesktopBrowserEvent =
    * (`detached`), or the page is one Chrome lets no extension attach to (`restricted`). The
    * extension fails that tab's pending commands with the error `tab_released`.
    */
-  | { kind: "tab-released"; tabId: number; reason: "user" | "detached" | "restricted" };
+  | { kind: "tab-released"; tabId: number; reason: "user" | "detached" | "restricted" }
+  /**
+   * The user took control of a leased tab, or handed it back to the Agent: from the extension's
+   * popup (chrome), or — on a machine — told by the hub, whose window the user did it in.
+   */
+  | { kind: "control"; tabId: number; to: BuiltinBrowserControl };
 
 export interface DesktopBrowserEventMessage {
   type: "desktop-browser-event";

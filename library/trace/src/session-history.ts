@@ -317,6 +317,7 @@ export function messagesPageInfo(result: Omit<MessagesPageResult, "messages">): 
     ...(result.before !== undefined ? { before: result.before } : {}),
     earlierTurns: result.prior.turns,
     units: result.units,
+    ...(result.taskStartedAt !== undefined ? { taskStartedAt: result.taskStartedAt } : {}),
     prior: {
       subagentTokens: result.prior.subagentTokens,
       elapsedMs: result.prior.elapsedMs,
@@ -414,7 +415,9 @@ export async function sessionMessages(
       ) satisfies MessagesResponse,
     );
   }
-  const messages = await deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId);
+  const messages = await deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId, {
+    capped: true,
+  });
   return c.json(
     historyResponse(
       { messages: cut(messages) },

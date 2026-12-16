@@ -39,7 +39,8 @@
  * 2026-11-02; Gemini 4 Neon (Google and OpenRouter), per MMSP 0.5.12's registry:
  * 2026-11-19; and MiniMax M4 (MiniMax, OpenRouter and TokenDance), GLM-5.4 (Z.AI and
  * OpenRouter), Qwen 4 35B A3B (OpenRouter) and Gemini Nano Banana 3 (Google and OpenRouter), per
- * the registry MMSP 0.5.13 is to ship: 2026-12-09).
+ * the registry MMSP 0.5.13 is to ship: 2026-12-09; and GPT-6.3 Astra (OpenAI and OpenRouter),
+ * per MMSP 0.6.0's registry: 2026-12-11).
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
@@ -49,6 +50,10 @@
  * - cache_write: the vendor's "cache write" price (e.g. Anthropic uses 1.25 x input); vendors
  *   without a separate cache-write fee use the standard input price;
  * - output: output price (thinking + reply).
+ * The three are text prices. A row whose vendor prices a modality differently (image or audio
+ * input, image, audio or video output) states that modality's buckets beside them, and a request
+ * billed per call states its per-call price (`usd(…, { image: { output }, tool })`); a bucket
+ * left out is billed at the text price, an unstated per-call price at nothing (MMSP-RFC-0012).
  * OpenAI charges extra for >272K input, Gemini 3.1 Pro for >200K input, MiniMax M3 doubles
  * every rate above 512K input, and Claude Haiku 5.5 quintuples every rate above 100K; this
  * catalog records their base tier (the cost center uses a single rate, so long-context usage
@@ -110,7 +115,7 @@ import {
   OFFICIAL_CLIENT_TYPES,
   routedClientType,
 } from "@prismshadow/mmsp/credentials";
-import type { ModelPricing } from "@prismshadow/penguin-core";
+import type { ModelBucketPricing, ModelPricing } from "@prismshadow/penguin-core";
 import { sameClientType } from "@prismshadow/penguin-core/model-connection";
 
 /** Model provider info (used for web grouping/logo and the "API key blank falls back to env var" hint). */
@@ -250,11 +255,6 @@ export interface ModelProviderInfo {
   connectDefault?: string;
 }
 
-/** Published standard rates for the text-to-image endpoint. Unknown cache rates stay absent. */
-export type ImageToolPricing =
-  | { unit: "usd_per_mtok"; input: number; output: number; thoughts: number; cached?: number }
-  | { unit: "usd_per_image"; output: number; highResolution?: number };
-
 /** A single built-in model's catalog entry (`modelId` is the upstream id; paired with `provider` it forms the catalog's unique key). */
 export interface ModelCatalogEntry {
   /** Dedicated tool model, selected through project capabilities. */
@@ -264,8 +264,16 @@ export interface ModelCatalogEntry {
   /** Provider id (one of MODEL_PROVIDERS). */
   provider: string;
   contextWindow?: number;
+  /**
+   * The model's own output-token limit, as its provider publishes it. A new Project writes it
+   * onto the row as `max_output_tokens`, and every request's output cap is at most this, so a
+   * large per-Agent `max_tokens` is never sent to a model that would reject it. Set only where
+   * a source states the figure: an exact count where one is written, and a figure quoted in K
+   * taken in thousands ("64K" as 64000) — the lower reading, the safe direction for a ceiling.
+   * Absent = unknown, and the term takes no part.
+   */
+  maxOutputTokens?: number;
   pricing?: ModelPricing;
-  imagePricing?: ImageToolPricing;
   /**
    * A model for the tools plugins offer (an image, speech or web model, bound through a Project's
    * `[tools]` table), not for conversation: the chat model pickers never offer it (ModelInfo's
@@ -711,19 +719,75 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
   },
 ];
 
-/** Three-bucket price literal (unit fixed to usd_per_mtok). */
+/** Price literals (unit fixed to usd_per_mtok): three text prices plus optional modality extras. */
 /**
  * Converts official CNY pricing to USD for storage (prices are always persisted in USD). The
  * conversion rate matches the web display's 7:1 convention, so switching the UI to CNY shows
  * exactly the vendor's official CNY price.
  */
-function cny(cacheRead: number, cacheWrite: number, output: number): ModelPricing {
+function cny(
+  cacheRead: number,
+  cacheWrite: number,
+  output: number,
+  extras: PriceExtras = {},
+): ModelPricing {
   const r = (v: number): number => Math.round((v / 7) * 1e6) / 1e6;
-  return usd(r(cacheRead), r(cacheWrite), r(output));
+  const media = (m: MediaPrices | undefined): MediaPrices | undefined =>
+    m && {
+      ...(m.cacheRead !== undefined ? { cacheRead: r(m.cacheRead) } : {}),
+      ...(m.cacheWrite !== undefined ? { cacheWrite: r(m.cacheWrite) } : {}),
+      ...(m.output !== undefined ? { output: r(m.output) } : {}),
+    };
+  return usd(r(cacheRead), r(cacheWrite), r(output), {
+    image: media(extras.image),
+    video: media(extras.video),
+    audio: media(extras.audio),
+    // A call costs a fraction of a cent: nine decimals keep the CNY price exact on display.
+    ...(extras.tool !== undefined ? { tool: Math.round((extras.tool / 7) * 1e9) / 1e9 } : {}),
+  });
 }
 
-function usd(cacheRead: number, cacheWrite: number, output: number): ModelPricing {
-  return { unit: "usd_per_mtok", cache_read: cacheRead, cache_write: cacheWrite, output };
+/**
+ * The prices a row states beyond its three text prices, in the catalog's bucket order: a
+ * modality's prices where they differ from text (MMSP's prompt set is `cacheWrite`, its cached
+ * set `cacheRead`, its response set `output`), and the per-call price of a billed tool call.
+ */
+interface PriceExtras {
+  image?: MediaPrices;
+  video?: MediaPrices;
+  audio?: MediaPrices;
+  tool?: number;
+}
+
+interface MediaPrices {
+  cacheRead?: number;
+  cacheWrite?: number;
+  output?: number;
+}
+
+function usd(
+  cacheRead: number,
+  cacheWrite: number,
+  output: number,
+  extras: PriceExtras = {},
+): ModelPricing {
+  const pricing: ModelPricing = {
+    unit: "usd_per_mtok",
+    cache_read: cacheRead,
+    cache_write: cacheWrite,
+    output,
+  };
+  for (const m of ["image", "video", "audio"] as const) {
+    const e = extras[m];
+    if (e === undefined) continue;
+    pricing[m] = {
+      ...(e.cacheRead !== undefined ? { cache_read: e.cacheRead } : {}),
+      ...(e.cacheWrite !== undefined ? { cache_write: e.cacheWrite } : {}),
+      ...(e.output !== undefined ? { output: e.output } : {}),
+    };
+  }
+  if (extras.tool !== undefined) pricing.tool = { output: extras.tool };
+  return pricing;
 }
 
 /**
@@ -837,12 +901,27 @@ export function effectivePricing(
   const kept = (1 - tier) * (1 - (entry.discount ?? 0));
   if (kept === 1) return pricing;
   const off = (v: number): number => Math.round(v * kept * 1e6) / 1e6;
-  return {
+  const bucket = (b: ModelBucketPricing | undefined): ModelBucketPricing | undefined =>
+    b === undefined
+      ? undefined
+      : {
+          ...(b.cache_read !== undefined ? { cache_read: off(b.cache_read) } : {}),
+          ...(b.cache_write !== undefined ? { cache_write: off(b.cache_write) } : {}),
+          ...(b.output !== undefined ? { output: off(b.output) } : {}),
+        };
+  const out: ModelPricing = {
     unit: pricing.unit,
     cache_read: off(pricing.cache_read),
     cache_write: off(pricing.cache_write),
     output: off(pricing.output),
   };
+  // The modality tables and the per-call price come off by the same fraction.
+  for (const m of ["image", "video", "audio"] as const) {
+    const b = bucket(pricing[m]);
+    if (b !== undefined) out[m] = b;
+  }
+  if (pricing.tool?.output !== undefined) out.tool = { output: off(pricing.tool.output) };
+  return out;
 }
 
 /**
@@ -870,12 +949,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // the page no longer lists them: they stay below as retired rows, which are not presets. --
   {
     // DeepSeek's pricing page names this model `deepseek-flash` (model version
-    // DeepSeek-V4.1-Flash, released as of the 2026-09-10 read): 1M context, image input, and
-    // the Flash series peak price and off-peak schedule.
+    // DeepSeek-V4.1-Flash, released as of the 2026-09-10 read; DeepSeek-V4.1-Flash-1214 since
+    // 2026-12-14, at unchanged prices, re-read that day): 1M context, image input, and the Flash
+    // series peak price and off-peak schedule. The API takes no dated id: it answers
+    // `deepseek-v4.1-flash-1214` with "The supported API model names are deepseek-flash,
+    // deepseek-v4-pro" (live call 2026-12-14).
     modelId: "deepseek-flash",
     displayName: "DeepSeek V4.1 Flash",
     provider: "deepseek",
     contextWindow: 1000000,
+    maxOutputTokens: 384000,
     pricing: cny(0.04, 2, 8),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
@@ -921,6 +1004,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4 Pro 0813",
     provider: "deepseek",
     contextWindow: 1000000,
+    maxOutputTokens: 384000,
     pricing: cny(0.3, 9, 27),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: false,
@@ -1076,6 +1160,22 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // The 1214 snapshot, served by DeepSeek's own endpoint alone (models API and endpoints API
+    // read 2026-12-14): $0.15 / $0.60 / $0.003 off-peak, double in DeepSeek's weekday windows,
+    // so the row stores that peak and declares DEEPSEEK_OFF_PEAK like the row above. 393,216
+    // output tokens at most. Its Responses path streams the chain of thought as reasoning_text
+    // and takes every reasoning.effort from none (thinking off) to max (live calls 2026-12-14).
+    modelId: "deepseek/deepseek-v4.1-flash-1214",
+    displayName: "DeepSeek V4.1 Flash 1214",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // The 1017 snapshot, served by DeepSeek's own endpoint (MMSP 0.5.5's registry, models API
     // read 2026-10-19): $0.15 / $0.60 / $0.003 off-peak, double in DeepSeek's weekday windows,
     // so the row stores that peak and declares DEEPSEEK_OFF_PEAK like the row above.
@@ -1150,27 +1250,28 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // Read 2026-12-09 from the per-model endpoints API: $1.50 input / $30 image output on
     // /api/v1/images, Google AI Studio's list rate; thoughts are recorded at the $7.50 text rate
-    // Google publishes, as on 2.1. MMSP exposes the image endpoint as text-to-image, without a
-    // conversational context limit.
+    // Google publishes, as on 2.1. MMSP exposes the image endpoint without a conversational
+    // context limit; it takes reference images (`input_references`, MMSP 0.6.0), so it reads images.
     modelId: "google/gemini-nano-banana-3",
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     displayName: "Gemini Nano Banana 3",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "openrouter",
     capability: "image",
     tool: true,
-    supportsVision: false,
+    supportsVision: true,
     clientType: "openai-image",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // MMSP exposes the image endpoint as text-to-image, without a conversational context limit.
+    // MMSP exposes the image endpoint without a conversational context limit; it takes reference
+    // images (`input_references`, MMSP 0.6.0), so it reads images.
     modelId: "google/gemini-nano-banana-2.1",
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     displayName: "Gemini Nano Banana 2.1",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "openrouter",
     capability: "image",
     tool: true,
-    supportsVision: false,
+    supportsVision: true,
     clientType: "openai-image",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1345,6 +1446,23 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // The openai/* rows below mirror the direct OpenAI group one-for-one. Their context
   // windows are OpenRouter's published 1,050,000 / 400,000, matching the direct rows.
+  {
+    // Read 2026-12-11 from openrouter.ai/api/v1/models/openai/gpt-6.3-astra/endpoints: the
+    // default endpoint is OpenAI's own at $8 input / $0.40 cached input / $10 cache write / $40
+    // output with `discount: 0`, OpenAI's list, over 1,050,000 tokens (922,000 input, 128,000
+    // output); its `openai/fast` endpoint is the priority tier at twice the rate. The `overrides`
+    // from 272,000 prompt tokens are the long-context tier, not recorded, as on the direct row.
+    // OpenRouter also lists audio input, priced as OpenAI prices it ($8, $0.40 cached); MMSP
+    // sends it as OpenRouter's input_audio part, WAV or MP3.
+    modelId: "openai/gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    provider: "openrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.4, 10, 40, { audio: { cacheRead: 0.4, cacheWrite: 8 } }),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
   {
     // Read 2026-12-09 from openrouter.ai/api/v1/models/openai/gpt-6.2-astra/endpoints: OpenAI,
     // Azure, Google and Amazon Bedrock all list $8 input / $0.40 cached input / $10 cache write
@@ -1583,6 +1701,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Flint (free)",
     provider: "openrouter",
     contextWindow: 262144,
+    maxOutputTokens: 235929,
     pricing: usd(0, 0, 0),
     supportsVision: false,
     clientType: "openai-responses",
@@ -2118,6 +2237,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4.1 Flash",
     provider: "atlascloud",
     contextWindow: 1048576,
+    maxOutputTokens: 393216,
     pricing: usd(0.03, 0.3, 1.2),
     supportsVision: true,
     clientType: "openai-chat",
@@ -2128,6 +2248,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "DeepSeek V4 Pro 0813",
     provider: "atlascloud",
     contextWindow: 1048576,
+    maxOutputTokens: 393216,
     pricing: usd(0.132, 1.32, 3.96),
     supportsVision: false,
     clientType: "openai-chat",
@@ -2143,6 +2264,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.6 35B A3B",
     provider: "atlascloud",
     contextWindow: 262144,
+    maxOutputTokens: 65536,
     pricing: usd(0.248, 0.248, 1.485),
     discount: 0.25,
     supportsVision: true,
@@ -2223,8 +2345,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // 2026-10-13). On the 0731 and 0813 rows it does so in the peak tier alone and bills
   // off-peak at exactly half the list; a declared discount would come off the off-peak tier
   // too, so theirs is not recorded, and the cost center prices their peak hours 25% above what
-  // the gateway bills. The rest of the group carries neither, so list price and billed rate
-  // coincide.
+  // the gateway bills. The two dated V4.1 Flash rows follow the same schedule: deepseek-v4.1-
+  // flash-1017 with 25% off both tiers, declared in `discount`, and deepseek-v4.1-flash-1214 at
+  // the list price, as does deepseek-flash-latest, the alias for it (re-read 2026-12-14). The
+  // rest of the group carries neither, so list price and billed rate coincide.
   //
   // A running promotion usually also shows in a model's `description`, which opens with a
   // bracketed 限时 ("limited-time") tag. The tag is neither exhaustive nor authoritative on the
@@ -2305,8 +2429,41 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // The 1017 snapshot, priced exactly as the row above in the public catalog (re-read
-    // 2026-10-23): the same peak tier, schedule and 20% promotion. The gateway prices no
+    // The 1214 snapshot (public catalog read 2026-12-14): the list peak tier CNY 0.04 / 2 / 8 and
+    // half that outside DeepSeek's weekday windows, billed as listed — no `reference` price, so
+    // no promotion. The gateway prices its three protocols alike; its Responses path for this id
+    // relays DeepSeek's own, streaming the chain of thought as reasoning_text, so the row takes
+    // DeepSeek's client at the gateway's base URL, as MMSP's registry does, which carries the
+    // thinking level and replays the reasoning as DeepSeek takes it.
+    modelId: "deepseek-v4.1-flash-1214",
+    displayName: "DeepSeek V4.1 Flash 1214",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "deepseek-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // The gateway's alias for DeepSeek's newest Flash, DeepSeek-V4.1-Flash-1214 as of 2026-12-14
+    // by its catalog description: priced, scheduled and served exactly as the row above, and a
+    // live call that day reported the same upstream model, deepseek-flash. The row follows the
+    // alias, so it moves with DeepSeek's next Flash release.
+    modelId: "deepseek-flash-latest",
+    displayName: "DeepSeek Flash Latest",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "deepseek-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // The 1017 snapshot: the same list tier and schedule as the rows above, with a 25% promotion
+    // on both tiers (public catalog re-read 2026-12-14: it bills 0.015 / 0.75 / 3 off-peak and
+    // 0.03 / 1.5 / 6 at peak against the `reference` 0.02 / 1 / 4). The gateway prices no
     // Responses path for it, so it takes Messages, as MMSP's registry does, which carries the
     // thinking level.
     modelId: "deepseek-v4.1-flash-1017",
@@ -2314,7 +2471,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(0.04, 2, 8),
-    discount: 0.2,
+    discount: 0.25,
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
     clientType: "ant-messages",
@@ -2709,13 +2866,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: PENGUIN_GO_BASE_URL,
   },
   {
-    // Owner-confirmed relay list prices (2026-10-14), matching Google's introductory
-    // rates. Any further Penguin Go promotion comes from authorization or model sync.
+    // Penguin Go's list prices as its catalog sends them (2026-12-14; owner decision): Google's
+    // standard rates, the introductory half price having ended on 2026-11-30. Any Penguin Go
+    // promotion comes from authorization or model sync.
     modelId: "gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
-    pricing: usd(0.1, 2, 10),
+    pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2765,7 +2923,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
-    pricing: usd(0.025, 0.25, 1.5),
+    pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2806,7 +2964,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.1-flash-image",
     displayName: "Gemini 3.1 Flash Image",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go prices text and generated images separately. The catalog has a single output rate.
+    // Go prices text and generated images separately; neither rate is recorded here yet.
     supportsVision: true,
     tool: true,
     clientType: "mmsp",
@@ -2815,12 +2973,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     modelId: "gemini-nano-banana-2.1",
     displayName: "Gemini Nano Banana 2.1",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: PENGUIN_GO_PROVIDER_ID,
     capability: "image",
     tool: true,
     contextWindow: 131072,
     supportsVision: true,
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2828,8 +2986,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-omni-1.2-flash",
     displayName: "Gemini Omni 1.2 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // The Harness estimate uses the same output rate for thinking and video.
-    pricing: usd(1.5, 1.5, 12),
+    // $9 text output (thinking included), $12 video output (MMSP 0.6.0's registry).
+    pricing: usd(1.5, 1.5, 9, { video: { output: 12 } }),
     supportsVision: true,
     tool: true,
     clientType: "mmsp",
@@ -2839,7 +2997,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.8-flash-tts",
     displayName: "Gemini 3.8 Flash TTS",
     provider: PENGUIN_GO_PROVIDER_ID,
-    pricing: usd(0, 0.5, 9),
+    pricing: usd(0, 0.5, 0, { audio: { output: 9 } }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -2860,8 +3018,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go receives the billed audio seconds in the MMSP prompt bucket.
-    pricing: cny(0, 216.666667, 0),
+    // Go receives the billed audio seconds as MMSP's audio prompt tokens.
+    pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -2871,8 +3029,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-search",
     displayName: "DeepSeek Search",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go's MMSP relay reports one prompt unit per successful ¥0.005 search.
-    pricing: cny(0, 5000, 0),
+    // Go's MMSP relay reports one billed call per successful ¥0.005 search.
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -2882,8 +3040,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-fetch",
     displayName: "DeepSeek Fetch",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go's MMSP relay reports one prompt unit per successful ¥0.005 fetch.
-    pricing: cny(0, 5000, 0),
+    // Go's MMSP relay reports one billed call per successful ¥0.005 fetch.
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -3526,6 +3684,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.8 Flash",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 131000,
     pricing: cny(0.1, 0.8, 2.7),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3559,6 +3718,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GLM-5.3 Flash",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 131000,
     pricing: cny(0.23, 0.8, 2.8),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3598,6 +3758,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Step 5",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
+    maxOutputTokens: 64000,
     pricing: cny(0.7, 7, 20),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3686,8 +3847,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // (read 2026-12-09): $1.50 input, $30 image output and $7.50 text and thoughts per 1M
     // tokens, as on 2.1; text, image and video input, 131,072 tokens.
     modelId: "gemini-nano-banana-3",
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     displayName: "Gemini Nano Banana 3",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "google",
     capability: "image",
     tool: true,
@@ -3695,10 +3856,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // The provider bills image output and thoughts at different rates.
+    // $7.50 text output and thinking, $30 per 1M image output tokens (MMSP 0.6.0's registry).
     modelId: "gemini-nano-banana-2.1",
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     displayName: "Gemini Nano Banana 2.1",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "google",
     capability: "image",
     tool: true,
@@ -3777,7 +3938,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: "google",
     contextWindow: 1048576,
-    pricing: usd(0.025, 0.25, 1.5),
+    pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
   },
   {
@@ -3794,7 +3955,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3 Flash (Preview)",
     provider: "google",
     contextWindow: 1048576,
-    pricing: usd(0.05, 0.5, 3),
+    pricing: usd(0.05, 0.5, 3, { audio: { cacheRead: 0.1, cacheWrite: 1 } }),
     supportsVision: true,
   },
   // -- Anthropic (official USD pricing; cache write = 1.25 x input, the 5-minute write).
@@ -3901,6 +4062,25 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // -- OpenAI (official USD pricing) --
   {
+    // OpenAI's standard short-context list price (developers.openai.com/api/docs/models/
+    // gpt-6.3-astra and /api/docs/pricing, read 2026-12-11): $8 input / $0.40 cached input / $10
+    // cache write (30-minute retention; $20 for 12 hours) / $40 output, the GPT-6.2 Astra
+    // prices, over a 1,050,000-token window (922,000 input, 128,000 output). As on gpt-6.2-astra,
+    // cache_write carries the 30-minute cache-write price; above 272K input tokens input is $16,
+    // cached $0.80 and output $60, a tier this row does not record. Fast mode bills 2x; there is
+    // no Ultrafast or Pro mode. It takes the efforts `low` to `max` only, so MMSP sends `none` as
+    // `low`. It is the only OpenAI model that reads audio in the Responses API: $8 input and
+    // $0.40 cached, 1,200 tokens a minute. OpenAI's usage reports no audio count, so audio is
+    // billed at the text rate unless a server splits it out.
+    modelId: "gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    provider: "openai",
+    contextWindow: 1050000,
+    maxOutputTokens: 128000,
+    pricing: usd(0.4, 10, 40, { audio: { cacheRead: 0.4, cacheWrite: 8 } }),
+    supportsVision: true,
+  },
+  {
     // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6.2-astra, read
     // 2026-12-09): $8 input / $0.40 cached input / $10 cache write (30-minute retention; $20
     // for 12 hours) / $40 output, over a 1,050,000-token window (922,000 input, 128,000 output)
@@ -3912,6 +4092,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-6.2 Astra",
     provider: "openai",
     contextWindow: 1050000,
+    maxOutputTokens: 128000,
     pricing: usd(0.4, 10, 40),
     supportsVision: true,
   },
@@ -4291,15 +4472,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // --- Tool models: what plugins' tools bind (images, video, speech, transcription, web search
   // and page fetching), kept out of the chat pickers (`tool`). Each is priced as MMSP's registry
-  // prices it (0.5.10, read 2026-11-19): MMSP folds the provider's billing units — an image's
-  // output tokens, a search, a second of audio, a character — into its token buckets
-  // (MMSP-RFC-0003 §3.2), so the bill is the reported usage times these rates. A row MMSP prices
-  // nowhere is unpriced. A video model's thinking is billed as output, at the output price: there
-  // is no separate thinking rate.
+  // prices it (0.6.0): MMSP folds the provider's billing units — an image, a second of audio, a
+  // character — into the Tokens of the modality they measure, and a request billed per call into
+  // a billed call (MMSP-RFC-0003 §3.2, MMSP-RFC-0012), so the bill is the reported usage times
+  // these rates, a modality priced on its own table where it differs from text. A row MMSP prices
+  // nowhere is unpriced. A model's thinking is billed as text output: there is no separate
+  // thinking rate.
   {
     provider: "google",
     modelId: "gemini-3.1-flash-lite-image",
     displayName: "Gemini 3.1 Flash Lite Image",
+    pricing: usd(0.25, 0.25, 1.5, { image: { output: 30 } }),
     supportsVision: true,
     tool: true,
   },
@@ -4307,6 +4490,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "google",
     modelId: "gemini-3.1-flash-image",
     displayName: "Gemini 3.1 Flash Image",
+    pricing: usd(0.5, 0.5, 3, { image: { output: 60 } }),
     supportsVision: true,
     tool: true,
   },
@@ -4314,6 +4498,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "google",
     modelId: "gemini-3.8-flash-tts",
     displayName: "Gemini 3.8 Flash TTS",
+    pricing: usd(1, 1, 0, { audio: { output: 18 } }),
     supportsVision: false,
     tool: true,
   },
@@ -4321,43 +4506,45 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "google",
     modelId: "gemini-3.8-flash-lite-tts",
     displayName: "Gemini 3.8 Flash Lite TTS",
+    pricing: usd(1, 1, 0, { audio: { output: 12 } }),
     supportsVision: false,
     tool: true,
   },
   {
-    // $1.50 input and $12 per 1M output tokens (5,792 video tokens a second at 720p); thinking is
-    // billed as output, at the same $12, with no separate thinking rate.
+    // $1.50 input, $9 per 1M text output (thinking included) and $12 per 1M video output tokens
+    // (5,792 video tokens a second at 720p).
     provider: "google",
     modelId: "gemini-omni-1.2-flash",
     displayName: "Gemini Omni 1.2 Flash",
-    pricing: usd(1.5, 1.5, 12),
+    pricing: usd(1.5, 1.5, 9, { video: { output: 12 } }),
     supportsVision: true,
     tool: true,
   },
   {
-    // $5 text input, $1.25 cached, $30 per 1M image output tokens.
+    // $5 text input, $1.25 cached; $8 image input, $2 cached; $30 per 1M image output tokens.
+    // Reference images go to /images/edits (MMSP 0.6.0), so it reads images.
     provider: "openai",
     modelId: "gpt-image-2.5-flare",
     displayName: "GPT Image 2.5 Flare",
-    pricing: usd(1.25, 5, 30),
-    supportsVision: false,
+    pricing: usd(1.25, 5, 0, { image: { cacheRead: 2, cacheWrite: 8, output: 30 } }),
+    supportsVision: true,
     tool: true,
   },
   {
-    // ¥0.005 a search that returns results, counted as 1,000 prompt tokens.
+    // ¥0.005 a search that returns results, one billed call each.
     provider: "deepseek",
     modelId: "deepseek-search",
     displayName: "DeepSeek Search",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
   },
   {
-    // ¥0.005 a fetch that returns Markdown, counted as 1,000 prompt tokens.
+    // ¥0.005 a fetch that returns Markdown, one billed call each.
     provider: "deepseek",
     modelId: "deepseek-fetch",
     displayName: "DeepSeek Fetch",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
   },
@@ -4371,11 +4558,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
   },
   {
-    // ¥0.78 per hour of audio, by the second: the seconds are the prompt tokens.
+    // ¥0.78 per hour of audio, by the second: the seconds are the audio prompt tokens.
     provider: "deepseek",
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
-    pricing: cny(216.666667, 216.666667, 0),
+    pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
     supportsVision: false,
     tool: true,
   },
@@ -4398,23 +4585,27 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
   },
   {
-    // $0.02 an image (1K, 4,096 output tokens), four times that for 2K.
+    // $0.02 an image, counted as 1,000 image output tokens, and $0.008 per reference image sent,
+    // counted as 1,000 image prompt tokens (MMSP 0.6.0; OpenRouter's endpoints API lists
+    // `input_image` at $0.008). Its higher-tier $0.035 output price is not modelled. It takes
+    // reference images (MMSP sends them as OpenRouter's `input_references`), so it reads images.
     provider: "openrouter",
     modelId: "bytedance-seed/seedream-5-5",
     displayName: "Seedream 5.5",
-    pricing: usd(0, 0, 4.790419),
-    supportsVision: false,
+    pricing: usd(0, 0, 0, { image: { cacheWrite: 8, output: 20 } }),
+    supportsVision: true,
     tool: true,
     clientType: "openai-image",
     baseUrl: "https://openrouter.ai/api/v1",
   },
   {
-    // $0.018 an image whatever its size.
+    // $0.018 an image whatever its size, counted as 1,000 image output tokens. It takes reference
+    // images (`input_references`, MMSP 0.6.0), which OpenRouter does not bill, so it reads images.
     provider: "openrouter",
     modelId: "bytedance-seed/seedream-5-0-flash",
     displayName: "Seedream 5.0 Flash",
-    pricing: usd(0, 0, 4.311377),
-    supportsVision: false,
+    pricing: usd(0, 0, 0, { image: { output: 18 } }),
+    supportsVision: true,
     tool: true,
     clientType: "openai-image",
     baseUrl: "https://openrouter.ai/api/v1",
@@ -4431,33 +4622,33 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: "https://openrouter.ai/api/v1",
   },
   {
-    // $0.0001 a second of audio: the seconds, rounded up, are the prompt tokens.
+    // $0.0001 a second of audio: the seconds, rounded up, are the audio prompt tokens.
     provider: "openrouter",
     modelId: "fish-audio/transcribe-1",
     displayName: "Fish Audio Transcribe 1",
-    pricing: usd(100, 100, 0),
+    pricing: usd(0, 0, 0, { audio: { cacheRead: 100, cacheWrite: 100 } }),
     supportsVision: false,
     tool: true,
     clientType: "openai-transcription",
     baseUrl: "https://openrouter.ai/api/v1",
   },
   {
-    // ¥0.005 a search that returns results, counted as 1,000 prompt tokens.
+    // ¥0.005 a search that returns results, one billed call each.
     provider: "tokendance",
     modelId: "deepseek-search",
     displayName: "DeepSeek Search",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "deepseek-webtool",
     baseUrl: TOKENDANCE_DEEPSEEK_BASE_URL,
   },
   {
-    // ¥0.005 a fetch that returns Markdown, counted as 1,000 prompt tokens.
+    // ¥0.005 a fetch that returns Markdown, one billed call each.
     provider: "tokendance",
     modelId: "deepseek-fetch",
     displayName: "DeepSeek Fetch",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "deepseek-webtool",
@@ -4475,22 +4666,23 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_DEEPSEEK_BASE_URL,
   },
   {
-    // ¥0.00011 a second of audio (TokenDance's items rate, MMSP 0.5.12's registry, read 2026-11-19).
+    // ¥0.00011 a second of audio (TokenDance's items rate, MMSP 0.5.12's registry, read 2026-11-19),
+    // the seconds as audio prompt tokens.
     provider: "tokendance",
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
-    pricing: cny(110, 110, 0),
+    pricing: cny(0, 0, 0, { audio: { cacheRead: 110, cacheWrite: 110 } }),
     supportsVision: false,
     tool: true,
     clientType: "deepseek-transcription",
     baseUrl: TOKENDANCE_DEEPSEEK_BASE_URL,
   },
   {
-    // ¥0.22 an image, over the 16,384 output tokens of its default 2048x2048.
+    // ¥0.22 an image, counted as 1,000 image output tokens (MMSP 0.6.0).
     provider: "tokendance",
     modelId: "seedream-5.0-lite",
     displayName: "Seedream 5.0 Lite",
-    pricing: cny(0, 0, 13.427734),
+    pricing: cny(0, 0, 0, { image: { output: 220 } }),
     supportsVision: false,
     tool: true,
     clientType: "openai-image",

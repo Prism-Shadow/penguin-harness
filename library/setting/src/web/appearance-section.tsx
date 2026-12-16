@@ -185,8 +185,8 @@ export function AppearanceSection() {
   // The fan's "hide launcher" entry writes the same preference, so this row follows it.
   useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
   const launcherShown = !readLauncherHidden();
-  const { desktopMode, sessionVia } = useAuth();
-  const offersTrayIcon = isDesktopShellWindow({ desktopMode, sessionVia });
+  const { sessionVia } = useAuth();
+  const offersTrayIcon = isDesktopShellWindow({ sessionVia });
   // The shell owns this one, so it is fetched rather than read from a store. Anything the
   // shell has not told us — no push yet, a request that failed — reads as on, the shell's
   // own default, so the row never claims the icon is off while it is sitting in the tray.

@@ -21,6 +21,14 @@
  *
  * Every agent action names a tab (`active` included), makes it the active one, and is
  * bracketed by `builtin_browser_activity` events so the window can show the agent at work.
+ *
+ * An agent's actions also hold its Session's turn lease (lease.ts): the windows show the agent at
+ * work for the whole turn, its `active` tab stays put while the user looks at another one, and —
+ * unless the driving user's "Let me use the browser while the Agent drives" is on — the user's
+ * input to its tabs is blocked (input-gate.ts) until they take control, after which the Session's
+ * browser commands answer 409 `user_in_control` until they hand it back. The built-in browser
+ * and the user's Chrome block here; a machine leaves that to the hub, which holds the real tab,
+ * and tells it when its lease ends.
  */
 import { DEFAULT_BROWSER_LIMIT } from "@prismshadow/penguin-library-setting/resource-limits";
 import os from "node:os";
@@ -28,13 +36,16 @@ import type {
   BrowserBackend,
   BuiltinBrowserAction,
   BuiltinBrowserExecResult,
+  BuiltinBrowserLease,
   BuiltinBrowserMetrics,
+  BuiltinBrowserPointer,
   BuiltinBrowserScanResult,
   BuiltinBrowserScreenshot,
   BuiltinBrowserServerEvent,
   BuiltinBrowserTab,
   BuiltinBrowserTabsResponse,
   BuiltinBrowserUnavailableReason,
+  BuiltinBrowserWaitResult,
   DesktopBrowserCommand,
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
@@ -51,11 +62,16 @@ import {
   tabReleasedError,
 } from "./link.js";
 import type { BrowserLink } from "./link.js";
+import { refusedOutsideOwnStore } from "./cdp-policy.js";
+import { InputGate, gatedLink, reservedCdpMethod } from "./input-gate.js";
+import { TurnLeases, userInControlError } from "./lease.js";
 import { assessLoad, systemMemory } from "./load.js";
 import { parseTab } from "./shell-link.js";
 import type { ShellLinkTiming } from "./shell-link.js";
 import { TabRegistry } from "./tabs.js";
 import type { OpenRequest } from "./tabs.js";
+import type { BrowserTarget } from "./target.js";
+import type { WaitCondition } from "./wait.js";
 import { ViewportSizer } from "./viewport.js";
 import type { MeasuredViewport, ViewportRequest } from "./viewport.js";
 
@@ -72,6 +88,12 @@ export interface BrowserTiming extends ShellLinkTiming, ActionTiming {
   throttleGraceMs: number;
   /** How long a resized page gets to report its new size before the answer gives what it reports. */
   viewportSettleMs: number;
+  /** Without an action for this long, a turn lease the agent holds ends (lease.ts). */
+  leaseIdleMs: number;
+  /** How often the turn leases are checked. */
+  leasePollMs: number;
+  /** After an agent's last input event, how long the user's input stays let through (input-gate.ts). */
+  inputRestoreMs: number;
 }
 
 /**
@@ -94,6 +116,9 @@ export const DEFAULT_RUNTIME_TIMING: Pick<
   | "publishDelayMs"
   | "throttleGraceMs"
   | "viewportSettleMs"
+  | "leaseIdleMs"
+  | "leasePollMs"
+  | "inputRestoreMs"
 > = {
   openClaimMs: 15_000,
   closeWaitMs: 5_000,
@@ -103,41 +128,15 @@ export const DEFAULT_RUNTIME_TIMING: Pick<
   publishDelayMs: 200,
   throttleGraceMs: 30_000,
   viewportSettleMs: 3_000,
+  leaseIdleMs: 30_000,
+  leasePollMs: 1_000,
+  inputRestoreMs: 150,
 };
 /** How long the shell gets to apply a throttling change. */
 const THROTTLE_TIMEOUT_MS = 5_000;
 
 /** The page a tab opens or navigates to; see service.ts's browserUrl. */
 export type UrlCheck = (raw: unknown, blankWhenEmpty: boolean) => string;
-
-/**
- * Raw CDP methods the chrome backend refuses: other targets, the browser itself, every way to
- * read or write the user's cookies and stores or to intercept their traffic, the page's security
- * state, files from the user's disk and where downloads go. Chrome holds the user's real
- * sign-ins; the page scripts use none of these. The extension refuses the same list.
- */
-const CHROME_REFUSED_DOMAINS = [
-  "Target.",
-  "Browser.",
-  "Storage.",
-  "Fetch.",
-  "Extensions.",
-  "Tethering.",
-  "Security.",
-];
-const CHROME_REFUSED_METHODS = new Set([
-  "Network.getAllCookies",
-  "Network.getCookies",
-  "Network.setCookie",
-  "Network.setCookies",
-  "Network.deleteCookies",
-  "Network.clearBrowserCookies",
-  "Network.clearBrowserCache",
-  "Network.setRequestInterception",
-  // Hands the page a file from the user's disk, or decides where downloads land.
-  "DOM.setFileInputFiles",
-  "Page.setDownloadBehavior",
-]);
 
 export interface BackendRuntimeDeps {
   maxOpen?: () => number;
@@ -161,6 +160,16 @@ export interface BackendRuntimeDeps {
   systemMemory?: () => { freeBytes: number; totalBytes: number };
   /** process.platform by default. */
   platform?: string;
+  /**
+   * The setting of the user a Session acts for: "Let me use the browser while the Agent drives".
+   * Off (the default, and without this) blocks the user's input while the agent holds control.
+   */
+  allowWhileDriving?(sessionId: string): boolean;
+  /**
+   * Whether a Session's turn is still running on this server; false ends its lease. Absent, or
+   * undefined for a Session this server does not run, leaves the lease to its idle time.
+   */
+  sessionRunning?(sessionId: string): boolean | undefined;
 }
 
 export class BrowserBackendRuntime {
@@ -172,8 +181,11 @@ export class BrowserBackendRuntime {
   private readonly timing: typeof DEFAULT_RUNTIME_TIMING;
   /** How long an opened web page gets to load before POST /tabs answers. */
   private readonly loadWaitMs: number;
-  /** Agent actions in flight per tab, and the session the latest one came from. */
-  private readonly inflight = new Map<number, { count: number; sessionId?: string }>();
+  /** Agent actions in flight per tab, and the latest one's action and session. */
+  private readonly inflight = new Map<
+    number,
+    { count: number; action?: BuiltinBrowserAction; sessionId?: string }
+  >();
   /** Per opener tab, when its recent popups were let through (see `openFromPage`). */
   private readonly popups = new Map<number, number[]>();
   /** Chrome: the tabs the user took back from the agent, with why, newest last. */
@@ -195,6 +207,21 @@ export class BrowserBackendRuntime {
   private throttleTimer: NodeJS.Timeout | null = null;
   /** For the machine relay: told when a page becomes a machine Session's. */
   private readonly machineTabListeners = new Set<(tab: BuiltinBrowserTab) => void>();
+  /** The Sessions' turn leases (lease.ts). */
+  private readonly leases: TurnLeases;
+  /**
+   * Blocks the user's input to the leased tabs (input-gate.ts); null on a machine, whose hub
+   * holds the real tabs and blocks there.
+   */
+  private readonly gate: InputGate | null;
+  /** The link as the driver and the machine relay use it: agent input through the gate. */
+  private readonly driverLink: BrowserLink;
+  /** For the machine relay: told each lease change (the lease, or null and the tabs it covered). */
+  private readonly controlListeners = new Set<
+    (sessionId: string, lease: BuiltinBrowserLease | null, before: readonly number[]) => void
+  >();
+  /** Per tab, the action an agent last started there (a machine's lease end names one). */
+  private readonly lastAction = new Map<number, BuiltinBrowserAction>();
   private disposed = false;
 
   constructor(private readonly deps: BackendRuntimeDeps) {
@@ -204,7 +231,37 @@ export class BrowserBackendRuntime {
     this.timing = { ...DEFAULT_RUNTIME_TIMING, ...deps.timing };
     this.loadWaitMs = deps.timing?.loadWaitMs ?? DEFAULT_ACTION_TIMING.loadWaitMs;
     this.tabs = new TabRegistry(now);
-    this.driver = new BrowserDriver(this.link, {
+    const timing = this.timing;
+    this.gate = this.link.capabilities.hearsActivity
+      ? null
+      : new InputGate({
+          send: async (tabId, ignore) => {
+            await this.link.request({
+              op: "cdp",
+              tabId,
+              method: "Input.setIgnoreInputEvents",
+              params: { ignore },
+            });
+          },
+          log: (line) => deps.log(line),
+          restoreMs: timing.inputRestoreMs,
+        });
+    // An action under way when the user takes control stops at its next input event.
+    this.driverLink =
+      this.gate === null
+        ? this.link
+        : gatedLink(this.link, this.gate, (tabId) => this.userHolds(tabId));
+    this.leases = new TurnLeases({
+      now,
+      idleMs: timing.leaseIdleMs,
+      pollMs: timing.leasePollMs,
+      allowWhileDriving: (sessionId) => deps.allowWhileDriving?.(sessionId) ?? false,
+      ...(deps.sessionRunning
+        ? { running: (sessionId: string) => deps.sessionRunning?.(sessionId) }
+        : {}),
+      changed: (sessionId, lease, before) => this.leaseChanged(sessionId, lease, before),
+    });
+    this.driver = new BrowserDriver(this.driverLink, {
       now,
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
     });
@@ -214,6 +271,8 @@ export class BrowserBackendRuntime {
       now,
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
       ...(deps.timing ? { timing: deps.timing } : {}),
+      // The agent's pointer, for a window to draw its cursor: told with the action's activity.
+      onPointer: (tabId, gesture) => this.pointer(tabId, gesture),
     });
     this.viewports = new ViewportSizer({
       backend: this.backend,
@@ -272,8 +331,17 @@ export class BrowserBackendRuntime {
     /** The machine `sessionId` runs on: a page this server holds for that machine's Session. */
     machineId?: string;
     activate?: boolean;
+    /** The Session's agent asks (its lease is checked and renewed), not a person's panel. */
+    agent?: boolean;
+    /**
+     * The user opened it from a link in the conversation: a user's page (tabs.ts), which an
+     * agent's command without a tab id never lands in. Only pages the Web App creates keep it.
+     */
+    userPage?: boolean;
   }): Promise<BuiltinBrowserTab> {
     await this.ready();
+    const agentSession = opts.agent === true ? opts.sessionId : undefined;
+    if (agentSession !== undefined) this.refuseWhileUserHolds(agentSession);
     const url = await this.newTabUrl(opts.url);
     const limit = this.deps.maxOpen?.() ?? MAX_TABS;
     if (this.tabsHeld() >= limit) {
@@ -286,7 +354,14 @@ export class BrowserBackendRuntime {
     const activate = opts.activate !== false;
     const tabId = this.link.capabilities.createsTabs
       ? await this.createTab(url, activate, opts.sessionId, opts.projectId)
-      : await this.requestTab(url, activate, opts.sessionId, opts.projectId, opts.machineId);
+      : await this.requestTab(
+          url,
+          activate,
+          opts.sessionId,
+          opts.projectId,
+          opts.machineId,
+          opts.userPage === true,
+        );
     // A machine's Session owns its page whichever browser holds it (the user's Chrome shares one
     // group, so ownership is the registry's to keep).
     if (opts.machineId !== undefined && opts.sessionId !== undefined) {
@@ -295,6 +370,7 @@ export class BrowserBackendRuntime {
     }
     // The agent's (or the panel's) new tab: its grace runs from now, as after an action.
     this.actedAt.set(tabId, this.now());
+    if (agentSession !== undefined && activate) this.leases.touch(agentSession, tabId);
     this.syncThrottle();
     if (isWebUrl(url)) {
       // A tab exists from its initial empty document, which reads as loaded: the page asked for
@@ -356,10 +432,14 @@ export class BrowserBackendRuntime {
    * POST /tabs/:tab/activate: the user focused a tab, or the agent switched to one. On chrome
    * the tab is also shown in the user's Chrome, since that is where they look at it.
    */
-  async activate(tab: string, sessionId?: string): Promise<BuiltinBrowserTab> {
+  async activate(tab: string, sessionId?: string, agent = false): Promise<BuiltinBrowserTab> {
     await this.ready();
+    if (agent && sessionId !== undefined) this.refuseWhileUserHolds(sessionId);
     const tabId = this.resolve(tab, sessionId);
+    // An agent switching to a user's page takes it up (tabs.ts `agentUses`); the user's click does not.
+    if (agent && this.tabs.agentUses(tabId)) this.schedulePublish();
     if (this.tabs.activate(tabId)) this.schedulePublish();
+    if (agent && sessionId !== undefined) this.leases.touch(sessionId, tabId);
     if (this.link.capabilities.createsTabs) {
       await this.command({ op: "activate-tab", tabId }, tabId);
     }
@@ -376,8 +456,9 @@ export class BrowserBackendRuntime {
   }
 
   /** DELETE /tabs/:tab: closed by the extension (chrome), or by the window holding it (built-in). */
-  async close(tab: string, sessionId?: string): Promise<void> {
+  async close(tab: string, sessionId?: string, agent = false): Promise<void> {
     await this.ready();
+    if (agent && sessionId !== undefined) this.refuseWhileUserHolds(sessionId);
     const tabId = this.resolve(tab, sessionId);
     if (this.link.capabilities.createsTabs) {
       await this.command({ op: "close-tab", tabId }, tabId, this.timing.closeWaitMs);
@@ -402,7 +483,7 @@ export class BrowserBackendRuntime {
       return this.openTab({
         url,
         activate: true,
-        ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(sessionId !== undefined ? { sessionId, agent: true } : {}),
       });
     }
     return this.act(tab, "navigate", sessionId, async (tabId, actions) => {
@@ -439,7 +520,7 @@ export class BrowserBackendRuntime {
 
   click(
     tab: string,
-    target: { selector: string; index?: number } | { x: number; y: number },
+    target: BrowserTarget,
     opts: { acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
@@ -450,10 +531,21 @@ export class BrowserBackendRuntime {
 
   type(
     tab: string,
-    opts: { text: string; selector?: string; submit?: boolean; acceptDialogs?: boolean },
+    opts: { text: string; target?: BrowserTarget; submit?: boolean; acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
     return this.act(tab, "type", sessionId, (tabId, actions) => actions.type(tabId, opts));
+  }
+
+  wait(
+    tab: string,
+    condition: WaitCondition,
+    timeoutMs: number | undefined,
+    sessionId?: string,
+  ): Promise<BuiltinBrowserWaitResult> {
+    return this.act(tab, "wait", sessionId, (tabId, actions) =>
+      actions.wait(tabId, condition, timeoutMs),
+    );
   }
 
   screenshot(
@@ -504,7 +596,12 @@ export class BrowserBackendRuntime {
    */
   async relay(command: DesktopBrowserCommand, timeoutMs?: number): Promise<unknown> {
     await this.ready();
-    return this.link.request(command, timeoutMs);
+    return this.driverLink.request(command, timeoutMs);
+  }
+
+  /** Whether the user holds control of the lease covering a tab (the machine relay refuses then). */
+  userHolds(tabId: number): boolean {
+    return this.leases.ofTab(tabId)?.control === "user";
   }
 
   /**
@@ -517,7 +614,165 @@ export class BrowserBackendRuntime {
     sessionId: string | undefined,
     busy: boolean,
   ): void {
+    // The machine's action holds its Session's lease here as well, while it runs and after.
+    if (sessionId !== undefined) {
+      if (busy) this.leases.begin(sessionId, tabId, true);
+      else this.leases.finish(sessionId);
+    }
     this.activity(tabId, action, sessionId, busy ? 1 : -1);
+  }
+
+  /** For the machine relay: the machine's Session's turn lease ended there, so it ends here. */
+  machineLeaseEnd(sessionId: string): void {
+    this.leases.end(sessionId);
+  }
+
+  // --- take control ------------------------------------------------------------
+
+  /** The turn leases, or the Session's alone (GET /status). */
+  leaseList(sessionId?: string): BuiltinBrowserLease[] {
+    return this.leases.list(sessionId);
+  }
+
+  /**
+   * POST /tabs/:tab/control, a person's own: the user takes control of the lease covering the tab
+   * (`user`) or hands it back to the agent. 409 `not_driven` when no agent holds the tab, and for
+   * taking control while the user's setting lets them use the browser anyway.
+   */
+  async control(tab: string, to: "user" | "agent"): Promise<BuiltinBrowserLease> {
+    await this.ready();
+    const tabId = this.resolve(tab);
+    const lease = this.leases.ofTab(tabId);
+    if (lease === undefined) {
+      throw new HttpError(409, "not_driven", `No agent is driving tab ${tabId} now.`);
+    }
+    if (to === "user" && lease.allowWhileDriving && lease.control === "agent") {
+      throw new HttpError(
+        409,
+        "not_driven",
+        "Your setting already lets you use the browser while the agent drives; there is no control to take.",
+      );
+    }
+    return this.leases.setControl(lease.sessionId, to) ?? lease;
+  }
+
+  /** The users' "Let me use the browser while the Agent drives" may have changed: the leases follow. */
+  refreshUserInput(): void {
+    this.leases.refreshSettings();
+  }
+
+  /** For the machine relay: runs `listener` with each lease change. Returns the unsubscribe. */
+  onControl(
+    listener: (
+      sessionId: string,
+      lease: BuiltinBrowserLease | null,
+      before: readonly number[],
+    ) => void,
+  ): () => void {
+    this.controlListeners.add(listener);
+    return () => this.controlListeners.delete(listener);
+  }
+
+  /** An agent's command for the Session while the user holds its lease: refused, the turn goes on. */
+  private refuseWhileUserHolds(sessionId: string): void {
+    if (this.leases.get(sessionId)?.control === "user") throw userInControlError();
+  }
+
+  /**
+   * What a lease change does: the input gate blocks or lets through each tab it covers or
+   * covered, the windows hear it, the extension keeps those tabs attached and offers taking
+   * control in its popup, a machine tells the hub its lease ended, and the relay is told.
+   */
+  private leaseChanged(
+    sessionId: string,
+    lease: BuiltinBrowserLease | null,
+    before: readonly number[],
+  ): void {
+    const tabs = new Set([...before, ...(lease?.tabIds ?? [])]);
+    if (this.gate !== null) {
+      for (const tabId of tabs) {
+        if (this.leases.blocks(tabId)) this.gate.block(tabId);
+        else this.gate.unblock(tabId);
+      }
+    }
+    this.deps.publish({ type: "builtin_browser_control", backend: this.backend, sessionId, lease });
+    const link = this.link;
+    if (link.capabilities.createsTabs && !link.capabilities.hearsActivity) {
+      for (const tabId of tabs) {
+        const covering = this.leases.ofTab(tabId);
+        link
+          .request({
+            op: "control",
+            tabId,
+            control: covering?.control ?? "none",
+            allowWhileDriving: covering?.allowWhileDriving ?? false,
+          })
+          .catch(() => undefined);
+      }
+    }
+    if (link.capabilities.hearsActivity && lease === null) {
+      for (const tabId of before) {
+        link
+          .request({
+            op: "activity",
+            tabId,
+            busy: false,
+            action: this.lastAction.get(tabId) ?? "navigate",
+            sessionId,
+            lease: "end",
+          })
+          .catch(() => undefined);
+      }
+    }
+    if (lease !== null || before.length > 0) this.syncThrottle();
+    for (const listener of this.controlListeners) {
+      try {
+        listener(sessionId, lease, before);
+      } catch (err) {
+        this.deps.log(`browser: a control listener failed: ${messageOf(err)}`);
+      }
+    }
+  }
+
+  /**
+   * The user took control of a tab's lease or handed it back somewhere else: in the extension's
+   * popup (chrome), or in the hub's window (a machine, told by the hub).
+   */
+  private userControl(tabId: number, to: "user" | "agent"): void {
+    const lease = this.leases.ofTab(tabId);
+    if (lease === undefined) return;
+    if (to === "user" && lease.allowWhileDriving && !this.link.capabilities.hearsActivity) return;
+    this.leases.setControl(lease.sessionId, to);
+  }
+
+  /**
+   * A pointer gesture of an action in flight in the tab (this server's agents' or, from the
+   * machine relay, a machine's): told to the windows with the activity, and to a hub's.
+   */
+  pointer(tabId: number, pointer: BuiltinBrowserPointer): void {
+    const entry = this.inflight.get(tabId);
+    if (entry === undefined || entry.action === undefined) return;
+    const { action, sessionId } = entry;
+    this.deps.publish({
+      type: "builtin_browser_activity",
+      tabId,
+      busy: true,
+      action,
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      pointer,
+    });
+    if (this.link.capabilities.hearsActivity) {
+      this.link
+        .request({
+          op: "activity",
+          tabId,
+          busy: true,
+          action,
+          ...(sessionId !== undefined ? { sessionId } : {}),
+          pointer,
+        })
+        .catch(() => undefined);
+    }
   }
 
   /** A command for the link itself (the built-in browser's cookies and data), past the availability check. */
@@ -537,6 +792,8 @@ export class BrowserBackendRuntime {
     this.publishTimer = null;
     if (this.throttleTimer !== null) clearTimeout(this.throttleTimer);
     this.throttleTimer = null;
+    this.leases.dispose();
+    this.gate?.dispose();
     this.link.dispose();
     this.tabs.dispose();
   }
@@ -556,10 +813,17 @@ export class BrowserBackendRuntime {
    * its cookies and stores and request interception: those are the user's real ones.
    */
   private checkRawCdp(method: string, params: Record<string, unknown> | undefined): void {
+    if (reservedCdpMethod(method)) {
+      throw new HttpError(
+        403,
+        "cdp_refused",
+        `${method} is not available: whether the user's input reaches the page is the user's to decide (they take and hand back control in the Browser panel).`,
+      );
+    }
     // A browser whose cookie store this server may not touch (the user's Chrome, or the person's
     // browser a hub relays) is held to the stricter list.
     if (!this.link.capabilities.cookieStore) {
-      if (refusedOutsideOwnStore(method)) {
+      if (refusedOutsideOwnStore(method, params)) {
         throw new HttpError(
           403,
           "cdp_refused",
@@ -632,11 +896,13 @@ export class BrowserBackendRuntime {
     sessionId: string | undefined,
     projectId?: string,
     machineId?: string,
+    userPage = false,
   ): Promise<number> {
     const request = this.requestOpen({
       partition: this.deps.partition?.(sessionId, projectId),
       url,
       activate,
+      ...(userPage ? { userPage } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(machineId !== undefined ? { machineId } : {}),
     });
@@ -675,6 +941,15 @@ export class BrowserBackendRuntime {
   private resolve(tab: string, sessionId?: string): number {
     const scope = this.scope(sessionId);
     if (tab === "active") {
+      // A turn's own tab, whichever one the user brought to the front since.
+      const pinned = sessionId === undefined ? null : this.leases.pinned(sessionId);
+      if (
+        pinned !== null &&
+        this.tabs.has(pinned) &&
+        (scope === undefined || this.tabs.get(pinned)?.sessionId === scope)
+      ) {
+        return pinned;
+      }
       const id = this.tabs.activeFor(scope);
       if (id === null) {
         throw new HttpError(404, "no_tab", `No tab is open in ${browserLabel(this.backend)}.`);
@@ -725,13 +1000,22 @@ export class BrowserBackendRuntime {
     run: (tabId: number, actions: BrowserActions) => Promise<T>,
   ): Promise<T> {
     await this.ready();
+    if (sessionId !== undefined) this.refuseWhileUserHolds(sessionId);
     const tabId = this.resolve(tab, sessionId);
     const crashed = this.tabs.get(tabId)?.crashed;
     if (crashed !== undefined) throw tabCrashedError(tabId, crashed);
+    // An agent named a user's page by its id: from now on it is the agents' tab like any other.
+    // A Session names the agent; the user's own changes (the page size) name none.
+    if (sessionId !== undefined && this.tabs.agentUses(tabId)) this.schedulePublish();
     if (this.tabs.activate(tabId)) this.schedulePublish();
+    // An agent's action (it names its Session) holds the Session's turn lease.
+    if (sessionId !== undefined) this.leases.begin(sessionId, tabId);
     this.activity(tabId, action, sessionId, 1);
     try {
       if (action !== "resize") await this.viewports.reassert(tabId);
+      // A debugger attached again since (the user's Chrome) lost the block with its session. The
+      // shell's debugger stays attached to its pages, so the built-in browser's block stands.
+      if (this.link.capabilities.createsTabs) await this.gate?.reassert(tabId);
       return await run(tabId, this.actions);
     } catch (err) {
       if (this.released.has(tabId)) throw tabReleasedError(tabId);
@@ -744,6 +1028,8 @@ export class BrowserBackendRuntime {
       throw err;
     } finally {
       this.activity(tabId, action, sessionId, -1);
+      if (sessionId !== undefined) this.leases.finish(sessionId);
+      this.gate?.settle(tabId);
     }
   }
 
@@ -753,8 +1039,10 @@ export class BrowserBackendRuntime {
     sessionId: string | undefined,
     delta: 1 | -1,
   ): void {
+    if (delta > 0) this.lastAction.set(tabId, action);
     const entry = this.inflight.get(tabId) ?? { count: 0 };
     entry.count += delta;
+    if (delta > 0) entry.action = action;
     if (delta > 0 && sessionId !== undefined) entry.sessionId = sessionId;
     if (entry.count > 0) this.inflight.set(tabId, entry);
     else this.inflight.delete(tabId);
@@ -787,6 +1075,7 @@ export class BrowserBackendRuntime {
   private requestOpen(opts: {
     url: string;
     activate: boolean;
+    userPage?: boolean;
     openerTabId?: number;
     sessionId?: string;
     machineId?: string;
@@ -799,6 +1088,7 @@ export class BrowserBackendRuntime {
       url: opts.url,
       partition: opts.partition ?? "persist:penguin-browser",
       activate: opts.activate,
+      ...(opts.userPage === true ? { userPage: true } : {}),
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
       ...(opts.machineId !== undefined ? { machineId: opts.machineId } : {}),
       ...(opts.openerTabId !== undefined ? { openerTabId: opts.openerTabId } : {}),
@@ -876,6 +1166,9 @@ export class BrowserBackendRuntime {
     this.inflight.delete(tabId);
     this.popups.delete(tabId);
     this.actedAt.delete(tabId);
+    this.lastAction.delete(tabId);
+    this.gate?.forget(tabId);
+    this.leases.dropTab(tabId);
   }
 
   /** One link event. Never throws: a failure is logged, and the next event starts clean. */
@@ -923,6 +1216,8 @@ export class BrowserBackendRuntime {
         if (this.tabs.remove(event.tabId)) this.schedulePublish();
         this.popups.delete(event.tabId);
         this.actedAt.delete(event.tabId);
+        this.gate?.forget(event.tabId);
+        this.leases.dropTab(event.tabId);
         break;
       case "tab-crashed":
         this.deps.log(
@@ -938,6 +1233,10 @@ export class BrowserBackendRuntime {
         break;
       case "cdp-event":
         // An action's own subscription (driver.onCdpEvent); nothing for the registry.
+        break;
+      case "control":
+        // The shell's guests are taken over in this server's windows, never by the shell.
+        if (this.link.capabilities.createsTabs) this.userControl(event.tabId, event.to);
         break;
     }
     // An event proves the shell speaks the protocol. A link that has not shaken hands yet (a
@@ -1000,7 +1299,7 @@ export class BrowserBackendRuntime {
     let recheckAt = Number.POSITIVE_INFINITY;
     const throttled: number[] = [];
     for (const id of this.tabs.ids()) {
-      if (id === this.onScreen || this.inflight.has(id)) continue;
+      if (id === this.onScreen || this.inflight.has(id) || this.leases.ofTab(id)) continue;
       const acted = this.actedAt.get(id);
       if (acted !== undefined && now - acted < grace) {
         recheckAt = Math.min(recheckAt, acted + grace);
@@ -1061,14 +1360,6 @@ export class BrowserBackendRuntime {
       }
     }, this.timing.publishDelayMs);
   }
-}
-
-/** Whether a raw CDP method is refused on a browser whose cookie store is not this server's. */
-export function refusedOutsideOwnStore(method: string): boolean {
-  return (
-    CHROME_REFUSED_METHODS.has(method) ||
-    CHROME_REFUSED_DOMAINS.some((domain) => method.startsWith(domain))
-  );
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));

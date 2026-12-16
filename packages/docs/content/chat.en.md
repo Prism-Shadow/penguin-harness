@@ -24,7 +24,7 @@ Once the Session exists, its Workspace is locked; its model can still change, se
 
 Good to know:
 
-- The Project's **New chat defaults** (in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. The thinking level shows the agent's own level, else the Project default, else medium.
+- The Project's **New chat defaults** (in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. The thinking level shows the agent's own level, else the Project default, as it applies on the draft's model; the conversation stores that level when it is created.
 - Switching the thinking level or the model in a draft makes it the new default: the level is written back to the selected agent's `model.thinking_level` immediately, and the model carries over to your next conversation.
 - A draft keeps its selections, text and Skills per user and Project. If you select **New chat** while a draft holds typed text, that draft moves to a **Drafts** group in the sidebar.
 
@@ -115,7 +115,7 @@ While a Task runs, the composer stays live and the toolbar keeps a single action
 
 When you type while a Task runs, the button sends according to the **Mid-run send mode** at the bottom of the + menu. The choice is remembered in this browser.
 
-- **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn, and the message shows as **User steering**.
+- **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn. Until then the message waits in a tray on the top edge of the composer, one row each, marked "Queued"; once delivered, it appears as your bubble, like any message you send, where the agent received it.
 - **Queue**: the button reads **Queue as the next message**. The server holds the message and sends it as an ordinary new message when the run finishes. Until then, a line above the composer shows each queued message ("Follow-up queued — sent when this run finishes: …"). The queue survives a page reload.
 - **Interrupt**: the button reads **Interrupt and send**. The run stops at once and the message goes out right after the turn it cut, carrying whatever the agent had done and written so far. Steering that had not been delivered yet comes back to the composer, as it does on **Stop**. While the run winds down, a line above the composer reads "Interrupting — sent next: …".
 
@@ -127,7 +127,7 @@ Some drafts cannot be steered:
 
 ### Recall a message or send it now
 
-A steering message that has not reached the agent yet ("Steering queued — delivered with the next turn: …") and each queued follow-up end in a **Recall** button, a curved arrow. It puts the message back into the composer, in front of what you have typed, attachments included, so you can edit and send it again.
+A steering message that has not reached the agent yet (a "Queued" row in the tray) and each queued follow-up end in a **Recall** button, a curved arrow. It puts the message back into the composer, in front of what you have typed, attachments included, so you can edit and send it again.
 
 Before the Recall button sits an **Interrupt** text link. It works like sending in Interrupt mode: the run stops and the message goes out right away.
 
@@ -152,7 +152,7 @@ While the error line, or the "[Aborted]" line left when you press **Stop**, is t
 
 ## Change the thinking level
 
-The composer's thinking level picker offers low, medium, high, xhigh and max.
+The composer's thinking level picker offers the levels the conversation's model tells apart (see [Thinking levels](/models#thinking-levels)): `none` only where the model can turn thinking off, and **Off** / **On** for a model that can only do that.
 
 In a started conversation, the picker shows the agent's configured level (or "—" when the agent sets none) and follows it until you pick one yourself. Until then, your sends carry no level, so changes to the agent's settings keep taking effect. A level you pick is stored on the Session:
 

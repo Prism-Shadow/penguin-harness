@@ -507,7 +507,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   };
   const agentConfig = (agent: AgentSummary, full: boolean): AgentConfigResponse => ({
     agentsMd: agentsMdOf(agent),
-    systemConfigYaml: `version: ${agent.version}\nkernel_version: "2026-09-11"\nname: ${agent.name}\nmodel:\n  thinking_level: medium\n  max_tokens: 32000\ncompaction:\n  max_context_length: 800000\n  mode: summarize\n`,
+    systemConfigYaml: `version: ${agent.version}\nkernel_version: "2026-09-11"\nname: ${agent.name}\nmodel:\n  thinking_level: medium\n  max_tokens: 128000\ncompaction:\n  max_context_length: 800000\n  mode: summarize\n`,
     config: {
       name: agent.name,
       description: agent.description,
@@ -518,7 +518,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       kernelOutdated: agent.kernelOutdated,
       systemPrompt,
       maxTurns: 40,
-      model: { maxTokens: 32_000, thinkingLevel: "medium", timeoutMs: 120_000 },
+      model: { maxTokens: 128_000, thinkingLevel: "medium", timeoutMs: 120_000 },
       compaction: {
         maxContextLength: 800_000,
         maxSessionTurns: 60,
@@ -2139,6 +2139,25 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         purpose: "@penguinharness/multimodal-tools:search",
       });
     }
+    // Dictation: a short clip transcribed every third day (MMSP counts 25 prompt tokens a
+    // second), each well under a tenth of a cent. Fixed figures: no draw from rnd, so the
+    // sequence every other fixture reads stays as it was.
+    if (day % 3 === 2) {
+      usage.push({
+        date,
+        agentId: IDS.agents.docs,
+        sessionId: IDS.sessions.older[day % 4]!,
+        provider: "deepseek",
+        modelId: "deepseek-asr",
+        cacheRead: 0,
+        cacheWrite: 2 * 25 * 12,
+        output: 0,
+        requests: 2,
+        completed: 2,
+        aborted: 0,
+        purpose: "@penguinharness/multimodal-tools:s2t",
+      });
+    }
   }
   const usageErrors: UsageErrorItem[] = [
     {
@@ -2233,13 +2252,13 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     users: [user, member],
     me: {
       previewIsolated: true,
-      desktopMode: false,
       sessionVia: "password",
       uploadLimits: {
         attachmentMaxMb: 100,
         attachmentTotalMb: 120,
         attachmentMaxCount: 20,
         imageMaxMb: 20,
+        imageMaxCount: 20,
         attachmentLimitMinMb: 1,
         attachmentLimitMaxMb: 200,
       },

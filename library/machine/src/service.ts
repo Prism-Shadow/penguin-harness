@@ -93,12 +93,14 @@ import { DIR_LIST_MARK, listDirsCommand, uninstallCommand } from "./commands.js"
 import type { RemoteTarget } from "./commands.js";
 import {
   detectRemote,
+  hmrStateBytes,
   installOnRemote,
   resolvePushPlan,
   runningBuild,
   runsPlan,
   sameBuild,
   shippedImage,
+  transferBudgetMs,
 } from "./install-server.js";
 import { parseProbeOutput, posixProbe } from "./detect.js";
 import { explainSshFailure, sshRefusal } from "./ssh-failure.js";
@@ -456,8 +458,9 @@ export interface MachinesEffects {
 const LOCAL_MACHINE_ID = "local";
 
 /**
- * How long each step of one settle may take: the push's budget for the reinstall, and a stop plus
- * a start (readiness wait included) for the restart. The handshake needs none of its own.
+ * How long each step of one settle may take: the push's budget for the reinstall — to which the
+ * time its pushed state takes over a slow uplink is added (#installBudget) — and a stop plus a
+ * start (readiness wait included) for the restart. The handshake needs none of its own.
  */
 export interface SettleTimeouts {
   install: number;
@@ -1457,6 +1460,34 @@ export class MachinesService {
     return identity === null || sameBuild(identity.harness, plan.harness);
   }
 
+  /**
+   * Whether the machine's disk holds exactly what installing `plan` would put there — its
+   * release and its pushed build — as the installer's own `already-installed` reads it. Strict
+   * where #carries is lenient: an answer this side cannot read, or a plan with nothing pushed,
+   * is no.
+   */
+  async #diskCarries(target: RemoteTarget, plan: PushPlan): Promise<boolean> {
+    if (plan.harness === null) return false;
+    const answer = await this.#effects.runOn(target, posixProbe(this.#layout));
+    const identity = answer.code === 0 ? parseProbeOutput(answer.stdout) : null;
+    return (
+      identity !== null &&
+      identity.installedVersion === plan.baseVersion &&
+      sameBuild(identity.harness, plan.harness)
+    );
+  }
+
+  /**
+   * How long a settle's reinstall may take: its fixed budget, plus the time the pushed state it
+   * replicates takes over the slow uplink the installer's own transfers are sized for
+   * (transferBudgetMs). A fixed budget alone gave up on a working transfer: the install went on
+   * landing after the settle had walked away, and the server was never restarted onto it.
+   */
+  async #installBudget(plan: PushPlan): Promise<number> {
+    const bytes = plan.hmrDir === null ? 0 : await hmrStateBytes(plan.hmrDir);
+    return this.#settleTimeouts.install + (bytes === 0 ? 0 : transferBudgetMs(bytes));
+  }
+
   // --- jobs ---------------------------------------------------------------------------------
 
   /**
@@ -1756,14 +1787,16 @@ export class MachinesService {
     // behind its files, and that can only be so when there is a pushed build to be behind.
     if (outcome.kind !== "installed" && plan.harness === null) {
       say("Nothing pushed here to hand over; the machine already carries this release.");
-    } else if (outcome.kind !== "installed") {
-      // The PROGRAM over there is already this release — either with our pushed state
-      // (`already-installed`) or without it (`state-only`). Either way what may still be
-      // wrong is the PROCESS: a server runs the code it loaded at start, so a machine whose
-      // files were brought forward while it ran goes on serving the older ones, reporting a
-      // version it is not running. The update channel is what makes the two agree, and it
-      // asks the machine itself, so a runtime that cannot claim this platform refuses in
-      // words rather than restarting into a silent fallback.
+    } else if (outcome.kind === "state-only") {
+      // The PROGRAM over there is already this release, its pushed state is not this one: a
+      // hot update. A server runs the code it loaded at start, so the update channel is what
+      // brings the process along, and it asks the machine itself, so a runtime that cannot
+      // claim this platform refuses in words rather than restarting into a silent fallback.
+      //
+      // Not for `already-installed`: that disk already holds this very build, and what may
+      // be behind is only the process — handled below, by a restart onto the disk
+      // (#ontoItsDisk). Sending the build again would cross the link for nothing: the
+      // machine's store already has every byte of it.
       say("Handing this build to its own update channel…", "handover");
       const pushed = await this.#handOverBuild(address, target, plan, say);
       if (pushed.kind === "no-server") {
@@ -1800,11 +1833,14 @@ export class MachinesService {
     }
     const version = outcome.kind === "already-installed" ? outcome.version : plan.version;
     // Installing replaced the program ON DISK; a server that was up is restarted onto it,
-    // or it would report the new version and behave like the old one.
+    // or it would report the new version and behave like the old one. A disk that already
+    // carried this build gets the same restart — only when its process says it runs another.
     const restarted =
       outcome.kind === "installed"
         ? await this.#restartAfterInstall(address, target, say)
-        : { ok: true as const };
+        : outcome.kind === "already-installed" && plan.harness !== null
+          ? await this.#ontoItsDisk(address, target, plan, say)
+          : { ok: true as const };
     // The files landed whatever the restart did: the record says what is on its disk, and
     // membership says whose machine it is. A restart that failed is the job's outcome, not
     // a footnote in its log — the page shows it, with Restart as the next step.
@@ -2241,9 +2277,10 @@ export class MachinesService {
     // asked what it runs first, and brought in line before anything is handed over.
     //
     // The handshake decides first (machines/handshake.ts): a machine whose disk was brought
-    // forward while its process was not answers the build it still serves, and is installed
-    // again and restarted here — once — before the version gate below sees anything. One that
-    // cannot be asked at all falls through to that gate as it always did.
+    // forward while its process was not answers the build it still serves, and is restarted
+    // onto its disk (installed again first when its disk does not carry this build) here —
+    // once — before the version gate below sees anything. One that cannot be asked at all
+    // falls through to that gate as it always did.
     if (expected !== null) {
       const settled = await this.#settleBuild(address, target, expected, say, remotePort);
       if (cut()) return null;
@@ -2413,12 +2450,13 @@ export class MachinesService {
    * connect, the boot sweep, and a stream whose socket dial was refused.
    *
    * In line (the handshake), nothing is touched. Anything else — another build, or no door at all
-   * (404, its build unknown) — is repaired only from what this server already has: the
-   * installer's `forceInstaller` puts that build on the disk, the stop and the start bring the
-   * server back onto it, and the handshake is asked once more. An answer that agrees settles it;
-   * one that does not ends `incompatible`. `port` is where its server answers, when the caller has
-   * just found that out; one run per machine, and a later caller joins it — unless the work that
-   * started it was cut, which leaves nothing to join.
+   * (404, its build unknown) — is repaired only from what this server already has: a disk that
+   * already carries that build is only restarted onto it; otherwise, or when that restart does
+   * not bring it in line, the installer's `forceInstaller` puts that build on the disk, the stop
+   * and the start bring the server back onto it, and the handshake is asked once more. An answer
+   * that agrees settles it; one that does not ends `incompatible`. `port` is where its server
+   * answers, when the caller has just found that out; one run per machine, and a later caller
+   * joins it — unless the work that started it was cut, which leaves nothing to join.
    */
   async #settleBuild(
     address: string,
@@ -2468,12 +2506,40 @@ export class MachinesService {
       return { kind: "incompatible", record: held };
     }
 
+    // A disk that already carries this build — an earlier install that landed after the
+    // settle stopped waiting for it — needs its server restarted, not the build sent again.
+    // Only when the restart does not bring the process in line is it installed after all: a
+    // manifest whose store did not land reads as carried and boots nothing.
+    if (await this.#diskCarries(target, plan)) {
+      if (cut()) return { kind: "unanswered" };
+      say(
+        `It answers ${first.version ?? "no build"}, not ${plan.version}; its disk already carries ${plan.version}, so restarting its server onto it…`,
+        "restart",
+      );
+      const restarted = await within(
+        this.#settleTimeouts.restart,
+        () => this.#restartForSettle(address, target, at, say),
+        (detail) => ({ ok: false as const, detail }),
+      );
+      if (cut()) return { kind: "unanswered" };
+      if (restarted.ok) {
+        const nowAt = this.repo.get(address)?.remotePort ?? at;
+        const again = judgeHandshake(await this.#handshakeAt(target, nowAt), plan);
+        if (cut()) return { kind: "unanswered" };
+        if (again.inLine) {
+          this.#incompatible.delete(address);
+          this.#inLineRow(address, plan.version);
+          return { kind: "settled" };
+        }
+      }
+    }
+
     say(
       `It answers ${first.version ?? "no build"}, not ${plan.version}; installing ${plan.version} there…`,
       "install",
     );
     const installed = await within(
-      this.#settleTimeouts.install,
+      await this.#installBudget(plan),
       () =>
         this.#effects.install({
           target,
@@ -3704,6 +3770,67 @@ export class MachinesService {
     return {
       ok: false,
       message: `installed, but ${done.detail} The old process is still serving; restart it.`,
+    };
+  }
+
+  /**
+   * Puts the build a machine's disk already carries into service: what an install that found
+   * the program and this pushed build in place (`already-installed`) still owes. The disk was
+   * brought forward while the server ran — an earlier install that landed after its job had
+   * stopped waiting, say — so the process may still serve the build it started on.
+   *
+   * The process is asked (the handshake: the build it loaded at its start, which no hot update
+   * moves), and restarted onto its disk only when it answers another build, or cannot say. The
+   * restart is checked the same way: a runtime that cannot boot this build falls back to the one
+   * its release carries, and is said as such rather than recorded as running it. Nothing is sent
+   * over the link: the store over there already holds every byte of this build.
+   */
+  async #ontoItsDisk(
+    address: string,
+    target: RemoteTarget,
+    plan: PushPlan,
+    say: Say,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const platform = this.repo.get(address)?.platform ?? null;
+    const before = await this.#effects.probe(target, this.#layout, this.#effects.runOn, platform);
+    if (before.state.kind === "unreachable") {
+      if (platform === "win32") return { ok: true };
+      return {
+        ok: false,
+        message: `its disk carries this build, but its server status could not be checked (${before.state.detail}); restart was not attempted.`,
+      };
+    }
+    if (before.state.kind !== "running") {
+      say("Its server is not running; this build will be used when it next starts.");
+      return { ok: true };
+    }
+    const first = judgeHandshake(await this.#handshakeAt(target, before.state.port), plan);
+    if (first.inLine) {
+      say(`Its server already runs ${plan.version}.`);
+      return { ok: true };
+    }
+    say(
+      `Its disk already carries ${plan.version}, but its server runs ${first.version ?? "a build it cannot name"}; restarting it onto that build…`,
+      "restart",
+    );
+    const done = await this.#restartServer(address, target, say);
+    if (!done.ok) {
+      return {
+        ok: false,
+        message: `its disk carries this build, but ${done.detail} The old process is still serving; restart it.`,
+      };
+    }
+    const after = await this.#handshakeAt(target, done.port);
+    const second = judgeHandshake(after, plan);
+    // A server that could not be asked at all is restarted all the same, as an install's
+    // restart is: what is on its disk is this build, and the next question to it says the rest.
+    if (second.inLine || after.kind === "failed") {
+      say(`Restarted on port ${done.port}.`);
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      message: `restarted, but its server still runs ${second.version ?? "a build it cannot name"} where its disk carries ${plan.version}: its runtime could not start this build.`,
     };
   }
 

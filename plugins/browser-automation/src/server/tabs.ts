@@ -13,6 +13,10 @@
  * A tab's fixed page size (`viewport`, set by `resize`) is another fact the far side does not
  * report: it is kept here beside the tab and laid over what the shell or the extension says, so
  * every tab list carries it, and it goes with the tab. A popup's request carries its opener's.
+ *
+ * So is a user's page (`userPage`): a tab the user opened from a link in the conversation. It may
+ * be the tab on screen, but it is never a Session's active tab — the one an agent's command
+ * without a tab id acts on — until an agent acts on it by its id (`agentUses`).
  */
 import { randomUUID } from "node:crypto";
 import type { BuiltinBrowserTab, BuiltinBrowserViewport } from "@prismshadow/penguin-server/api";
@@ -27,6 +31,8 @@ export interface OpenRequest {
   activate: boolean;
   /** The tab whose popup (or "Open link in new tab") this is. */
   openerTabId?: number;
+  /** The user opened it from a link in the conversation: the tab is a user's page. */
+  userPage?: true;
   sessionId?: string;
   /** The machine `sessionId` lives on, for a page a machine's Session owns (through its channel). */
   machineId?: string;
@@ -62,6 +68,8 @@ export class TabRegistry {
   /** For a page a machine's Session owns: that machine (its Session is in `owners`). */
   private readonly machines = new Map<number, string>();
   private readonly activeBySession = new Map<string, number>();
+  /** The users' pages (see the module doc). */
+  private readonly userPages = new Set<number>();
   /** A tab activated before the shell reported it. */
   private pendingActive: number | null = null;
   private readonly opens = new Map<string, OpenState>();
@@ -78,11 +86,26 @@ export class TabRegistry {
     );
   }
 
+  /**
+   * The tab `active` names: without a Session, the active tab; for a Session, the one of its
+   * tabs last used or focused, else its newest, never a user's page.
+   */
   activeFor(sessionId?: string): number | null {
     if (sessionId === undefined) return this.activeTabId;
     const id = this.activeBySession.get(sessionId);
     if (id !== undefined && this.tabs.get(id)?.sessionId === sessionId) return id;
-    return this.list(sessionId).at(-1)?.id ?? null;
+    return this.list(sessionId).findLast((tab) => !this.userPages.has(tab.id))?.id ?? null;
+  }
+
+  /**
+   * An agent acts on a tab by its id: a user's page stops being one, and becomes the Session's
+   * active tab like any other. True when that changed the tab.
+   */
+  agentUses(id: number): boolean {
+    if (!this.userPages.delete(id)) return false;
+    const tab = this.tabs.get(id);
+    if (tab !== undefined) this.tabs.set(id, this.owned(tab));
+    return true;
   }
 
   /**
@@ -129,13 +152,14 @@ export class TabRegistry {
     const machineId = this.machines.get(tab.id);
     const partition = this.partitions.get(tab.id);
     const viewport = this.viewports.get(tab.id);
-    const { viewport: _reported, ...reported } = tab;
+    const { viewport: _reported, userPage: _flag, ...reported } = tab;
     return {
       ...reported,
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(machineId === undefined ? {} : { machineId }),
       ...(partition === undefined ? {} : { partition }),
       ...(viewport === undefined ? {} : { viewport }),
+      ...(this.userPages.has(tab.id) ? { userPage: true as const } : {}),
     };
   }
 
@@ -154,9 +178,10 @@ export class TabRegistry {
     return true;
   }
 
+  /** A Session's active tab follows its tabs brought to the front, except the users' pages. */
   private rememberActive(id: number): void {
     const owner = this.owners.get(id);
-    if (owner !== undefined) this.activeBySession.set(owner, id);
+    if (owner !== undefined && !this.userPages.has(id)) this.activeBySession.set(owner, id);
   }
 
   ids(): number[] {
@@ -319,6 +344,7 @@ export class TabRegistry {
   createOpen(opts: {
     url: string;
     activate: boolean;
+    userPage?: boolean;
     openerTabId?: number;
     sessionId?: string;
     machineId?: string;
@@ -330,6 +356,7 @@ export class TabRegistry {
       requestId: randomUUID(),
       url: opts.url,
       activate: opts.activate,
+      ...(opts.userPage === true ? { userPage: true as const } : {}),
       ...(opts.openerTabId !== undefined ? { openerTabId: opts.openerTabId } : {}),
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
       ...(opts.machineId !== undefined ? { machineId: opts.machineId } : {}),
@@ -357,6 +384,7 @@ export class TabRegistry {
     if (!this.tabs.has(tabId)) this.claimedBeforeTab.add(tabId);
     if (state.partition !== undefined) this.partitions.set(tabId, state.partition);
     if (state.viewport !== undefined) this.viewports.set(tabId, state.viewport);
+    if (state.userPage === true) this.userPages.add(tabId);
     if (state.sessionId !== undefined) {
       this.owners.set(tabId, state.sessionId);
       if (state.machineId !== undefined) this.machines.set(tabId, state.machineId);
@@ -437,6 +465,7 @@ export class TabRegistry {
     this.machines.delete(id);
     this.partitions.delete(id);
     this.viewports.delete(id);
+    this.userPages.delete(id);
   }
 
   private settleFirstPage(id: number, started: boolean): void {
