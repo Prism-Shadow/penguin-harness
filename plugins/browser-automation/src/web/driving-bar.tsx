@@ -69,7 +69,7 @@ export function DrivingBar({ state, tabId }: { state: BrowserState; tabId: numbe
       ? { label: S.builtinBrowser.takeControl, onClick: () => void switchTabControl(tabId, "user") }
       : undefined;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-2">
+    <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-1.5">
       {/* Keyed by the presses: each one brings the bar in again. */}
       <div
         key={presses}

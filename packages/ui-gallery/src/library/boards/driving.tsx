@@ -102,7 +102,7 @@ function FloatingBar({
 }) {
   const { S } = useGallery();
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-2">
+    <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-1.5">
       <div
         key={presses}
         data-testid={testId}

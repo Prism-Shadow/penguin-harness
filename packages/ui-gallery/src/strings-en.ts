@@ -2470,7 +2470,7 @@ export const en: GalleryStrings = {
       type: "typing",
       busy: "Agent is clicking",
       takeControl: "Take control",
-      userHoldsText: "Agent is waiting for you",
+      userHoldsText: "Agent is waiting",
       handBack: "Hand back to Agent",
       pageTitle: "Checkout",
       pageLine: "3 items, total $38.00",

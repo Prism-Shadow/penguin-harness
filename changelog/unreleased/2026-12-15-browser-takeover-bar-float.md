@@ -19,5 +19,6 @@ While an agent's turn holds a tab, the built-in browser shows a bar with what Ag
   - taking control or handing back;
   - the agent's next turn.
 - While the bar is hidden, a status icon after the address bar stands in for it: a robot, or a hand once you hold the page. Click it to bring the bar back.
+- With the × on the card, the English line for when you hold the page is shortened from "Agent is waiting for you" to "Agent is waiting". Every line then still fits whole in the browser panel of a 1024 px window. The Chrome view's card uses the same line.
 - The UI package's `Notice` gains a `floating` variant: a card that lies over other content on an opaque surface. The component gallery's Agent driving board shows the floating bar.
 - Design: [penguin-harness-design #726](https://github.com/Prism-Shadow/penguin-harness-design/pull/726).

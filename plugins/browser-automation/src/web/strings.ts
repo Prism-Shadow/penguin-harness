@@ -435,7 +435,7 @@ export const en: BrowserStrings = {
     cursorName: "Agent",
     handBack: "Hand back to Agent",
     handBackHint: "Let Agent carry on in the browser",
-    userHoldsTab: "Agent is waiting for you",
+    userHoldsTab: "Agent is waiting",
     hideBar: "Hide this bar",
     controlFailed: (reason: string): string => `Could not switch control: ${reason}`,
     actions: {

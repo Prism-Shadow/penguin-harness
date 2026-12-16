@@ -19,5 +19,6 @@ Agent 的本轮操作持有标签页期间，内置浏览器会显示一条提�
   - 接管或交还；
   - Agent 的下一轮操作。
 - 提示条隐藏期间，地址栏后会出现一个状态图标代替它：机器人图标，接管后为手形。点一下图标，提示条就回来。
+- 卡片多了「×」之后，为让各行在 1024 px 窗口的浏览器面板里仍能完整显示，英文界面中用户接管时的文案由 "Agent is waiting for you" 缩短为 "Agent is waiting"。Chrome 视图的卡片使用同一行文案。
 - UI 包的 `Notice` 新增 `floating` 形态：叠在其他内容之上、底色不透明的卡片。组件库的「Agent 操作」展示板改为展示浮动提示条。
 - 设计：[penguin-harness-design #726](https://github.com/Prism-Shadow/penguin-harness-design/pull/726)。
