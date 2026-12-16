@@ -10,9 +10,9 @@ This article shows how to use PenguinHarness 0.2.22 to run a fine-tuning experim
 
 We wanted to fine-tune Qwen3.5-0.8B to choose an answering model based on the difficulty of each question. For simple questions, the router could use hy4-flash with thinking disabled (No-Think, called Flash below) for an inexpensive direct answer. For harder questions, it could call the more capable hy4. Our goal was to lower inference costs while keeping accuracy close to that of using hy4 for every question.
 
-DeepSeek-V4.1-Flash-1017 powered the agent. Here is a reconstruction of our request.
+We used DeepSeek-V4.1-Flash-1017 as the agent’s base model and gave it the following task.
 
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Task brief (reconstructed)">
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Fine-tuning request">
 Use LoRA to fine-tune Qwen3.5-0.8B as a router that reads each question and decides whether hy4-flash (No-Think) or hy4 should answer it. Aim to reduce total inference costs while keeping accuracy as close as possible to using hy4 for every question.
 Find suitable open datasets on Hugging Face, prepare the data, design the fine-tuning procedure and fine-tune the model.
 Once fine-tuning is complete, compare the results on the test set and provide a detailed experiment report.

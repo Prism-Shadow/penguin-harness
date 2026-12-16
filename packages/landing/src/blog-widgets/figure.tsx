@@ -44,7 +44,7 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "router-lab-source-savings" && <RouterLabSourceSavings />}
       {widget === "router-lab-outcomes" && <RouterLabOutcomes />}
       {widget === "router-lab-prompt" && typeof children === "string" ? (
-        <RouterLabPrompt label={figureProps["aria-label"] ?? ""} text={children} />
+        <RouterLabPrompt text={children} />
       ) : (
         children
       )}

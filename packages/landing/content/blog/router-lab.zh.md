@@ -10,9 +10,9 @@ excerpt: "让 Agent 用 LoRA 微调 Qwen3.5-0.8B，按题选择 hy4 或 hy4-flas
 
 本次实验的需求是微调 Qwen3.5-0.8B，使其能够根据输入问题的难度自动选择答题模型。对于简单问题，使用费用较低的 hy4-flash（No-Think，下文简称 Flash）直接作答。对于复杂问题，则交给能力更强的 hy4 作答。我们希望通过模型路由（Model Routing），在尽可能保持回答准确率的同时降低推理费用。
 
-本次实验使用 DeepSeek-V4.1-Flash-1017 作为 Agent 的基座模型。我们向 Agent 提出的需求整理如下。
+我们使用 DeepSeek-V4.1-Flash-1017 作为 Agent 的基座模型，向它提出以下微调需求。
 
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="给 Agent 的任务（整理版）">
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="微调需求">
 请帮我使用 LoRA 将 Qwen3.5-0.8B 微调成一个模型路由器，使其能够根据输入问题的内容，判断该问题应由 hy4-flash（No-Think）还是 hy4 作答。目标是在准确率尽可能接近全部使用 hy4 的情况下，降低整体推理费用。
 请从 Hugging Face 上寻找合适的开源数据集，自行完成数据处理、微调方案设计和模型微调。
 微调完成后，请在测试集上对比分析结果，并给出详细的实验报告。
