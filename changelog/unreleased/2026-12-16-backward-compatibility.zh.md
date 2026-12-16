@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** process
 - **Scope:** `library/model`
+- **PR:** [#2271](https://github.com/Prism-Shadow/penguin-harness/pull/2271)
 
 [English](2026-12-16-backward-compatibility.md)
 

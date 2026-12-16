@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `library/model`
+- **PR:** [#2271](https://github.com/Prism-Shadow/penguin-harness/pull/2271)
 
 [中文版](2026-12-16-openrouter-retire-context.zh.md)
 
