@@ -14,7 +14,7 @@
  * - Given a replacement in more places than the tool shows, every place counts.
  * - Given a subagent's edit, the Task that ran it lists it, once however often the Trace has it.
  * - A failed edit, one outside the Workspace, and one of a Task still running are not listed.
- * - A Task is named by the first line the user wrote, and numbered by the turns of the
+ * - A Task is named by what the user wrote, cut off when very long, and numbered by the turns of the
  *   conversation: one that edited nothing counts, one the harness started by itself does not.
  */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -255,9 +255,12 @@ describe("what the Tasks of a Session changed", () => {
     expect(list().map((t) => t.turn)).toEqual([2, 2, 3]);
   });
 
-  it("names a Task by the first line of its prompt", async () => {
+  it("names a Task by its prompt, cut off when very long", async () => {
     await task(() => write("a.txt", "a\n"), "  Fix the parser\nwith details");
-    await task(() => write("b.txt", "b\n"), "x".repeat(200));
-    expect(list().map((t) => t.prompt)).toEqual(["Fix the parser", `${"x".repeat(80)}…`]);
+    await task(() => write("b.txt", "b\n"), "x".repeat(600));
+    expect(list().map((t) => t.prompt)).toEqual([
+      "Fix the parser\nwith details",
+      `${"x".repeat(500)}…`,
+    ]);
   });
 });

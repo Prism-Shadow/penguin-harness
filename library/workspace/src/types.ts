@@ -122,7 +122,7 @@ export interface TaskChanges {
   /** Which turn of the conversation it belongs to, from 1. A Task that no user message opened, such
    *  as one a background notice started, belongs to the turn before it. */
   turn: number;
-  /** The first line of what was asked. */
+  /** What was asked, cut off past 500 characters. */
   prompt: string;
   files: ChangedFile[];
 }

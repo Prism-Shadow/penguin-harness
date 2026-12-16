@@ -37,7 +37,8 @@ interface EditedTask {
   edits: Edit[];
 }
 
-const PROMPT_LENGTH = 80;
+/** Enough to read what was asked on hover; a pasted document stays out of the answer. */
+const PROMPT_LENGTH = 500;
 
 function hiddenLines(output: string, before: unknown, after: unknown): Edit["hidden"] {
   const summary = /^\+(\d+)\/−(\d+) lines/.exec(output.slice(output.indexOf("\n") + 1));
@@ -104,8 +105,8 @@ function editedTasks(records: readonly AmspRecord[], workspace: string): EditedT
         open.turn = ++turn;
       }
       if (open.prompt !== "") continue;
-      const line = (p.text ?? "").trim().split("\n", 1)[0]!;
-      open.prompt = line.length > PROMPT_LENGTH ? `${line.slice(0, PROMPT_LENGTH)}…` : line;
+      const text = (p.text ?? "").trim();
+      open.prompt = text.length > PROMPT_LENGTH ? `${text.slice(0, PROMPT_LENGTH)}…` : text;
     } else if (p.type === "tool_call" && (p.name === "edit_file" || p.name === "write_file")) {
       calls.set([...(origin ?? []), p.tool_call_id].join("/"), p);
     } else if (p.type === "tool_call_output" && p.status === "completed") {
