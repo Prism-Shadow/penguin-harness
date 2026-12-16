@@ -643,13 +643,14 @@ export function httpPluginRegistry(
     entry: IndexDocumentEntry,
   ): Promise<IconImage | null> {
     // The official nightly document is a Release asset. Its publisher serves the
-    // extracted file on Pages. Grant only this exact file to this one source.
+    // extracted files on Pages. Grant only this exact file to this one source: the entry's
+    // own `icon.svg` (its mark) or `color-icon.svg` (its colour icon).
     const pages = "https://prism-shadow.github.io/penguin-harness-plugins/assets";
+    const file = kind === "icon" ? "icon.svg" : "color-icon.svg";
     const official =
-      kind === "colorIcon" &&
       addresses[0] === NIGHTLY_INDEX_URL &&
       isSemver(entry.version) &&
-      url === `${pages}/${entry.name}/${entry.version}/color-icon.svg`;
+      url === `${pages}/${entry.name}/${entry.version}/${file}`;
     const origins = official ? allowedOriginsOf([url]) : assetAllowedOrigins;
     const candidates = resolveAssetAddresses(url, assetBases(), assetRewrite, origins);
     if (candidates.length === 0) return null;
@@ -878,7 +879,7 @@ export function sanitizeRemoteEntryIcon(entry: IndexDocumentEntry): IndexDocumen
     trimmed === "" ||
     /[<>\s]/.test(trimmed)
   ) {
-    const { icon: _dropIcon, iconIntegrity: _dropPin, ...rest } = entry;
+    const { icon: _dropIcon, iconIntegrity: _dropPin, iconTint: _dropTint, ...rest } = entry;
     return rest;
   }
   return entry;

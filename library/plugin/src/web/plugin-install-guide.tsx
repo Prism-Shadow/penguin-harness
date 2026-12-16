@@ -6,7 +6,10 @@
  *    its short description, one muted line of what it adds once that is known, and where it goes:
  *    「安装到」 one Agent, the General Agent to start with (install-history.ts), changed by
  *    opening the list of Agents — one choice, an Agent that has it already shown and fixed, and
- *    「新建空白 Agent」 last, which the install creates (blank-agent.ts). A plugin that runs a
+ *    「新建空白 Agent」 last, which the install creates (blank-agent.ts). The location follows the
+ *    default until a choice is made: opened while this server's Agents are still being read, it
+ *    says it is loading and Install waits, so the install never runs the server's part alone and
+ *    leaves the plugin on no Agent, to be installed a second time (2026-12-16). A plugin that runs a
  *    stdio MCP server says here what it runs where, so pressing Install is the consent. A plugin
  *    known to carry server modules alone has no location; a market package not read yet has
  *    one, since most carry something for Agents. A member facing a plugin an admin must put on
@@ -125,6 +128,11 @@ export interface InstallGuideProps {
   onAsk: () => Promise<void>;
   /** The server's copy has been read: Agents can take it. */
   libraryReady: boolean;
+  /**
+   * This server's Agents are still being read: where the plugin goes is not known yet. The
+   * location says so and Install waits, rather than running the server's part alone.
+   */
+  locating?: boolean;
   /** Asks for the library to be read again while the run waits for it. */
   refreshLibrary?: () => void;
   targets: readonly GuideTarget[];
@@ -171,10 +179,15 @@ export function InstallGuide(props: InstallGuideProps) {
   // A server install already under way (the card's control was pressed elsewhere) opens on its
   // page, to watch it.
   const [page, setPage] = useState<GuideStep>(props.busy ? "installing" : "about");
-  const [chosen, setChosen] = useState<string | null>(() => {
-    const target = props.targets.find((t) => t.key === props.initialLocation);
-    return target !== undefined && !target.installed && target.held === null ? target.key : null;
-  });
+  // The location follows the caller's default until the person picks one: a guide opened while
+  // the Agents are still being read starts with none, and takes the default once they are in.
+  const [picked, setPicked] = useState<string | null>(null);
+  const initial = props.targets.find((t) => t.key === props.initialLocation);
+  const chosen =
+    picked ??
+    (initial !== undefined && !initial.installed && initial.held === null ? initial.key : null);
+  /** No location yet because the Agents are still being read: Install waits for them. */
+  const locating = props.locating === true && chosen === null;
   const [choosing, setChoosing] = useState(false);
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -317,7 +330,9 @@ export function InstallGuide(props: InstallGuideProps) {
                       <span className="truncate">{targetLabel(chosenTarget, props.targets)}</span>
                     </>
                   ) : (
-                    <span className="text-fg-muted">{words.noAgents}</span>
+                    <span className="text-fg-muted" data-guide-locating={locating ? "" : undefined}>
+                      {locating ? S.common.loading : words.noAgents}
+                    </span>
                   )}
                 </span>
                 <Button
@@ -336,7 +351,7 @@ export function InstallGuide(props: InstallGuideProps) {
                   targets={props.targets}
                   chosen={chosen}
                   newAgentName={props.newAgent != null ? newAgentName : null}
-                  onChoose={setChosen}
+                  onChoose={setPicked}
                 />
               )}
             </div>
@@ -379,7 +394,7 @@ export function InstallGuide(props: InstallGuideProps) {
                   props.forAgents
                     ? !agentsAllowed ||
                       // The server's part alone may be the install: every Agent may have it already.
-                      (needsServer ? props.blocked : chosen === null)
+                      (needsServer ? props.blocked || locating : chosen === null)
                     : !needsServer || props.blocked
                 }
                 onClick={start}

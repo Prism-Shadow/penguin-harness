@@ -563,25 +563,41 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   function pinnedRev(pin: string) {
     return createHash("sha256").update(pin).digest("hex").slice(0, 12);
   }
-  function registryImage(name: string, path: string, local?: IconImage, pin?: string) {
+  /**
+   * `tint`, for a remote image not fetched yet: what its row says it is (`iconTint`), since the
+   * listing never waits on the image itself.
+   */
+  function registryImage(
+    name: string,
+    path: string,
+    local?: IconImage,
+    pin?: string,
+    tint = false,
+  ) {
     const route = `/api/plugins/registry/${path}?name=${encodeURIComponent(name)}`;
     if (local) return iconRef(route, local);
     if (!pin) return undefined;
     const rev = pinnedRev(pin);
-    return { url: `${route}&rev=${rev}`, tint: false };
+    return { url: `${route}&rev=${rev}`, tint };
   }
   const described = async (
     entry: IndexDocumentEntry,
     here: readonly PluginBase[],
   ): Promise<{ entry: PluginIndexEntry; icon?: IconImage; colorIcon?: IconImage }> => {
-    const { icon: rowIcon, colorIcon: rowColor, colorIconIntegrity, ...row } = entry;
+    const { icon: rowIcon, iconTint, colorIcon: rowColor, colorIconIntegrity, ...row } = entry;
     const {
       icon: ownIcon,
       colorIcon,
       ...display
     } = await localPluginDisplay(entry.name, here, entry);
     const icon = ownIcon ?? (rowIcon && !entry.iconIntegrity ? indexRowIcon(rowIcon) : undefined);
-    const mark = registryImage(entry.name, "icon", icon, rowIcon ? entry.iconIntegrity : undefined);
+    const mark = registryImage(
+      entry.name,
+      "icon",
+      icon,
+      rowIcon ? entry.iconIntegrity : undefined,
+      iconTint === true,
+    );
     const color = registryImage(
       entry.name,
       "color-icon",
