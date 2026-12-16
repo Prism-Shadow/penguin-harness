@@ -67,9 +67,10 @@ export function DiffModeToggle({
 export interface FileDiffProps {
   path: string;
   counts: LineCounts;
-  /** The file's unified hunks; without them `note` says why there is nothing to see. */
-  patch: string | null;
-  note: string;
+  /** The file's unified hunks; empty when there are none to show. */
+  patch: string;
+  /** What the hunks leave out, or why there are none, below them. */
+  note?: string | undefined;
   mode: DiffMode;
   /** All new, or gone: there is nothing to put beside it, so it always reads as one text. */
   oneSided?: boolean;
@@ -114,21 +115,22 @@ export function FileDiff({
         <LineCountsLabel counts={counts} />
       </div>
       <Fold open={open}>
-        {() =>
-          patch ? (
-            <DiffViewer
-              bare
-              wrap
-              patch={patch}
-              mode={oneSided ? "unified" : mode}
-              language={languageForFileName(path)}
-              gapLabel={gapLabel}
-              label={path}
-            />
-          ) : (
-            <p className="px-3 py-3 text-xs text-fg-muted">{note}</p>
-          )
-        }
+        {() => (
+          <>
+            {patch !== "" && (
+              <DiffViewer
+                bare
+                wrap
+                patch={patch}
+                mode={oneSided ? "unified" : mode}
+                language={languageForFileName(path)}
+                gapLabel={gapLabel}
+                label={path}
+              />
+            )}
+            {note !== undefined && <p className="px-3 py-3 text-xs text-fg-muted">{note}</p>}
+          </>
+        )}
       </Fold>
     </section>
   );

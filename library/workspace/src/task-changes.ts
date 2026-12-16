@@ -38,9 +38,19 @@ interface EditedTask {
 
 const PROMPT_LENGTH = 80;
 
+function hiddenLines(output: string, before: unknown, after: unknown): Edit["hidden"] {
+  const summary = /^\+(\d+)\/−(\d+) lines/.exec(output.slice(output.indexOf("\n") + 1));
+  if (summary !== null) return { additions: Number(summary[1]), deletions: Number(summary[2]) };
+  const more = /^…and (\d+) more replacement/m.exec(output);
+  if (more === null) return null;
+  const each = buildLineDiffHunks(String(before), String(after));
+  const { plus, minus } = each.kind === "identical" ? { plus: 0, minus: 0 } : each;
+  return { additions: plus * Number(more[1]), deletions: minus * Number(more[1]) };
+}
+
 /** What a finished editing call did; null when it changed no file of the Workspace. */
 function readEdit(call: Payload, output: string, workspace: string): Edit | null {
-  let args: { file_path?: unknown; content?: unknown };
+  let args: Partial<Record<"file_path" | "content" | "old_string" | "new_string", unknown>>;
   try {
     args = JSON.parse(call.arguments ?? "") as typeof args;
   } catch {
@@ -57,16 +67,13 @@ function readEdit(call: Payload, output: string, workspace: string): Edit | null
   }
   const at = output.search(/^@@ /m);
   const hunks = at < 0 ? [] : parseHunks(output.slice(at));
-  const summary = at < 0 ? /^\+(\d+)\/−(\d+) lines/m.exec(output) : null;
-  const cut = summary !== null || /^…and \d+ more replacement/m.test(output);
-  if (hunks.length === 0 && !cut) return null;
+  const hidden = hiddenLines(at < 0 ? output : output.slice(at), args.old_string, args.new_string);
+  if (hunks.length === 0 && hidden === null) return null;
   return {
     path: shown,
     created: false,
     hunks,
-    hidden: cut
-      ? { additions: Number(summary?.[1] ?? 0), deletions: Number(summary?.[2] ?? 0) }
-      : null,
+    hidden,
   };
 }
 

@@ -5929,7 +5929,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     hidden: (n) => `${n} unchanged ${n === 1 ? "line" : "lines"}`,
     added: "Added",
     empty: "This file is empty.",
-    tooLarge: "Too many changes to list line by line.",
+    tooLarge: "Too many changes to list them all line by line.",
     loading: "Loading changes",
     none: "No changes yet",
   },

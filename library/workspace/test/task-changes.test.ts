@@ -11,6 +11,7 @@
  * - Given something else changed the file between two edits, both edits are there.
  * - Given an overwrite too large for the tool to show, its line counts stand for it, and a later
  *   edit is still shown.
+ * - Given a replacement in more places than the tool shows, every place counts.
  * - Given a subagent's edit, the Task that ran it lists it, once however often the Trace has it.
  * - A failed edit, one outside the Workspace, and one of a Task still running are not listed.
  * - A Task is named by the first line the user wrote.
@@ -192,6 +193,20 @@ describe("what the Tasks of a Session changed", () => {
     const [file] = read();
     expect(file).toMatchObject({ path: "a.txt", additions: 401, deletions: 401 });
     expect(file!.patch).toContain("+line two hundred\n");
+  });
+
+  it("counts every place of a replacement, the ones the tool does not show too", async () => {
+    const block = (text: string) => `${text}\n${numbered(10).join("")}`;
+    await writeFile(at("a.txt"), block("old").repeat(40));
+    await task(() =>
+      use("edit_file", {
+        file_path: "a.txt",
+        old_string: "old",
+        new_string: "new\nnewer",
+        replace_all: true,
+      }),
+    );
+    expect(read()).toMatchObject([{ path: "a.txt", additions: 80, deletions: 40 }]);
   });
 
   it("lists a subagent's edit under the Task that ran it, once", async () => {

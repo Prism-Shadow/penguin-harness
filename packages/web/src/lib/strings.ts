@@ -6224,7 +6224,7 @@ export const zh = {
     hidden: (n: number): string => `${n} 行没有改动`,
     added: "新增",
     empty: "这个文件是空的。",
-    tooLarge: "改动太多，没有逐行记录。",
+    tooLarge: "改动太多，没有全部逐行记录。",
     loading: "正在读取改动",
     none: "还没有改动",
   },

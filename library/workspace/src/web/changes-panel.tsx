@@ -26,6 +26,14 @@ import {
 import type { DockPanelBodyProps } from "@prismshadow/penguin-library-session/web";
 import type { TaskChanges, WorkspaceChange } from "../types";
 
+/** Why a file's diff shows less than its counts say; nothing when it shows it all. */
+function noteFor(file: WorkspaceChange): string | undefined {
+  const changed = file.additions + file.deletions;
+  if (changed === 0) return S.changes.empty;
+  const shown = file.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
+  return shown < changed ? S.changes.tooLarge : undefined;
+}
+
 function Changes({
   files,
   target,
@@ -84,7 +92,7 @@ function Changes({
             path={file.path}
             counts={file}
             patch={file.patch}
-            note={file.additions + file.deletions > 0 ? S.changes.tooLarge : S.changes.empty}
+            note={noteFor(file)}
             mode={mode}
             oneSided={file.status === "added"}
             mark={file.status === "added" && <Pill tone="success">{S.changes.added}</Pill>}
