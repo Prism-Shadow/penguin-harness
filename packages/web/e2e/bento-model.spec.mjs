@@ -1,5 +1,7 @@
 // A deck started in the app center and reopened full screen keeps one Session and history.
 // Pick a different model after the first reply; the provider reports which upstream it received.
+// A running deck keeps its effort pin while a plain Chat Completions model hides the control.
+// Opting that model in restores the pin, and retrying uses the newly chosen effort.
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 const BASE = process.env.BASE_URL;
@@ -229,32 +231,34 @@ test("changes a running deck's choices without interrupting or resending its tas
     const projectApi = BASE + "/api/projects/" + project;
     const first = "claude-bento-first",
       second = "bento-review-chat";
-    const config = await page.request.put(projectApi + "/models", {
-      data: {
-        defaultModel: { provider: "custom", modelId: first },
-        models: [
-          {
-            provider: "custom",
-            modelId: first,
-            displayName: "Draft endpoint",
-            clientType: "ant-messages",
-            baseUrl: draft.url,
-            apiKey: "sk-mock",
-            contextWindow: 200000,
-          },
-          {
-            provider: "custom",
-            modelId: second,
-            displayName: "Review endpoint",
-            clientType: "openai-chat",
-            baseUrl: review.url,
-            apiKey: "sk-mock",
-            contextWindow: 200000,
-          },
-        ],
-      },
-    });
-    expect(config.ok(), await config.text()).toBe(true);
+    const configure = (thinkingLevels) =>
+      page.request.put(projectApi + "/models", {
+        data: {
+          defaultModel: { provider: "custom", modelId: first },
+          models: [
+            {
+              provider: "custom",
+              modelId: first,
+              displayName: "Draft endpoint",
+              clientType: "ant-messages",
+              baseUrl: draft.url,
+              apiKey: "sk-mock",
+              contextWindow: 200000,
+            },
+            {
+              provider: "custom",
+              modelId: second,
+              displayName: "Review endpoint",
+              clientType: "openai-chat",
+              baseUrl: review.url,
+              thinkingLevels,
+              apiKey: "sk-mock",
+              contextWindow: 200000,
+            },
+          ],
+        },
+      });
+    await expect(await configure()).toBeOK();
     expect(
       (
         await page.request.post(projectApi + "/agents/default_agent/plugins", {
@@ -282,11 +286,13 @@ test("changes a running deck's choices without interrupting or resending its tas
     await wb.locator("#prompt").fill("Keep this unsent draft.");
     await pickEffort("#chat-effort", "high");
     await wb.locator('#choice-confirm [value="switch"]').click();
+    const effort = wb.locator("#chat-effort button");
+    await expect(effort).toContainText("high");
     await wb.locator("#chat-model button").click();
     await page.getByRole("dialog").getByText("Review endpoint", { exact: true }).click();
     await wb.locator('#choice-confirm [value="switch"]').click();
     await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
+    await expect(effort).toHaveCount(0);
     await expect(wb.getByText(/Queued switch|next request uses the thinking/i)).toHaveCount(0);
     await expect(wb.locator("#prompt")).toHaveValue("Keep this unsent draft.");
     const handler = projectApi + "/agents/default_agent/workbenches/slides/api";
@@ -298,7 +304,9 @@ test("changes a running deck's choices without interrupting or resending its tas
     await page.reload();
     await wb.locator("#recent-decks .file-row button").first().click();
     await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
+    await expect(effort).toHaveCount(0);
+    const session = await (await page.request.get(BASE + "/api/sessions/" + original)).json();
+    expect(session.session.thinkingLevel).toBe("high");
     await expect(wb.locator("#notice")).toBeHidden();
     gate.resolve();
     await expect(wb.locator("#talk")).toContainText("Reviewed on the second endpoint.", {
@@ -318,10 +326,13 @@ test("changes a running deck's choices without interrupting or resending its tas
       ),
     ).toBe(true);
     expect(await current()).toBe(original);
+
+    // A custom Chat Completions endpoint only accepts effort once the row opts in.
+    await expect(await configure(["low", "high"])).toBeOK();
     await page.reload();
     await wb.locator("#recent-decks .file-row button").first().click();
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
     await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
+    await expect(effort).toContainText("high");
     await wb.locator("#prompt").fill("Check the budget slide");
     await wb.locator("#send").click();
     await expect.poll(() => heldForAbort).toBe(true);
@@ -331,15 +342,15 @@ test("changes a running deck's choices without interrupting or resending its tas
     await expect(retry).toBeVisible();
     await pickEffort("#chat-effort", "low");
     await wb.locator('#choice-confirm [value="switch"]').click();
-    await expect(wb.locator("#chat-effort button")).toContainText("low");
+    await expect(effort).toContainText("low");
     await retry.click();
     await expect
-      .poll(
-        () =>
-          requests.filter((r) => r.model === second && r.text.includes("Check the budget slide"))
-            .length,
+      .poll(() =>
+        requests
+          .filter((r) => r.model === second && r.text.includes("Check the budget slide"))
+          .map((r) => r.effort),
       )
-      .toBe(2);
+      .toEqual(["high", "low"]);
     const lastTurn = wb.locator("#talk li").last();
     await expect(lastTurn).toContainText("Reviewed on the second endpoint.");
     await expect(lastTurn.getByRole("button", { name: "Retry" })).toHaveCount(0);

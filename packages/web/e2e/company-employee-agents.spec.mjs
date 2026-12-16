@@ -2,8 +2,8 @@
  * Company employees as development mode sees them, and an employee whose Agent is gone, end to
  * end through the browser with the mock LLM — the sequence a user reported on 2026-10-10:
  *
- * 1. An organization exists with a CEO and one hire. Development mode lists both on the Agents
- *    page under 「公司模式员工」, each with its organization and title, and the hire's delete
+ * 1. An organization exists with a CEO and one hire. With author grouping off, development mode
+ *    lists both under Company employees, each with its organization and title, and the hire's delete
  *    button is off; the server refuses the delete outright (409 agent_employed).
  * 2. A development conversation runs, so it is the latest conversation of the user.
  * 3. An employee whose Agent no longer exists is seeded on disk, its desk naming a Session that
@@ -80,15 +80,19 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
   });
   expect(hired.ok(), await hired.text()).toBeTruthy();
 
-  // Development mode's Agents page: the employees in their own section, the delete off.
+  // Ungroup the default author groups to inspect the employees section.
   await page.goto("/agents");
+  await page.getByRole("button", { name: "Agent 分组方式" }).click();
+  await page.getByRole("option", { name: "不分组" }).click();
   const employees = page.locator("section", {
     has: page.getByRole("heading", { name: /公司模式员工/ }),
   });
   await expect(employees).toBeVisible();
-  const hrCard = employees.locator("> div > div", { hasText: HR });
+  const hrCard = employees.locator("[data-agent-card]", { hasText: HR });
   await expect(hrCard).toContainText("Ops Desk · HR");
-  await expect(employees.locator("> div > div", { hasText: CEO })).toContainText("Ops Desk · CEO");
+  await expect(employees.locator("[data-agent-card]", { hasText: CEO })).toContainText(
+    "Ops Desk · CEO",
+  );
   await expect(hrCard.getByRole("button", { name: "删除 Agent" })).toBeDisabled();
   // And the server refuses it whoever asks.
   const refused = await page.request.delete(api(`/agents/${HR}`));

@@ -1,4 +1,10 @@
+/**
+ * A fresh Project can run a tool with manual approval and report its cost and Trace.
+ * The reader can inspect the completed tool, copy both messages, preview a generated
+ * file, customize the appearance, and manage chats. A revoked session returns to login.
+ */
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -9,6 +15,8 @@ const P = "password123";
 test("chat + tool approval + stats/cost/copy + traces + files", async ({ page }) => {
   // --- seed via API (cookies land in the browser context) ---
   await provisionAndLogin(page.request, U, P);
+  // Primer shows the approval status icon even on successful tools.
+  await setAccountPrefs(page.request, { themeId: "github" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -31,10 +39,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   expect(put.ok(), "put models").toBeTruthy();
 
   const agents = await (await page.request.get(`${BASE}/api/projects/${projectId}/agents`)).json();
-  // The project ships with exactly one builtin agent: default_agent.
-  const agentIds = agents.agents.map((a) => a.agentId);
-  expect(agentIds).toEqual(["default_agent"]);
+  // The system Agent hosts apps. Only the default Agent takes conversations in a fresh Project.
   const agentId = "default_agent";
+  expect(agents.agents.filter((a) => !a.system).map((a) => a.agentId)).toEqual([agentId]);
 
   // Approval defaults to allow-all; this test verifies the manual approval flow, so specify always-ask explicitly.
   const sess = await (
@@ -73,44 +80,27 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const elapsedBefore = await headerElapsed.textContent();
   await expect(headerElapsed).not.toHaveText(elapsedBefore);
 
-  // Issue #150: at an approximately 2:1 browser size the pinned sidebar leaves the chat
-  // toolbar much narrower than the viewport breakpoint suggests. The running label used to
-  // stay expanded and the shrinkable stats row then painted its Token chip over that label.
-  // Keep the status dot and the live stats, but their rendered boxes must remain disjoint.
+  // Issue #150: the running status and Token total must stay disjoint in a narrow toolbar.
   await page.setViewportSize({ width: 877, height: 438 });
-  await page.waitForTimeout(200);
-  // The header's running status: the turning glyph (a live status named 运行中) and its word.
-  const runningStatus = page
-    .locator("span", { has: page.getByRole("status", { name: "运行中", exact: true }) })
-    .filter({ hasText: "运行中" })
-    .first();
-  const tokenTotal = page.locator('span[data-tooltip="Token 累计（Token）"]');
+  const toolbar = page.locator("[data-session-toolbar]");
+  const status = toolbar
+    .locator('[data-state="running"]')
+    .filter({ has: page.getByRole("status", { name: "运行中", exact: true }) });
+  const tokenTotal = toolbar.locator('[data-tooltip="Token 累计（Token）"]');
+  await expect(status).toBeVisible();
+  await expect(tokenTotal).toBeVisible();
   const [runningBox, tokenBox] = await Promise.all([
-    runningStatus.boundingBox(),
+    status.boundingBox(),
     tokenTotal.boundingBox(),
   ]);
-  expect(runningBox, "running status is rendered @877").not.toBeNull();
-  expect(tokenBox, "Token total is rendered @877").not.toBeNull();
-  const overlap =
-    Math.min(runningBox.x + runningBox.width, tokenBox.x + tokenBox.width) -
-    Math.max(runningBox.x, tokenBox.x);
-  expect(overlap, "running status and Token total do not overlap @877").toBeLessThanOrEqual(0);
+  expect(runningBox.x + runningBox.width).toBeLessThanOrEqual(tokenBox.x);
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.waitForTimeout(200);
-  // The user takes control of the running work group (toggle = userToggled), keeps it open, and
-  // opens the exec_command card to watch the arguments. Both must survive the end of the turn.
-  //
-  // The group deliberately auto-collapses once it is no longer the last segment — but only when the
-  // user has NOT toggled it (ActivityGroup keeps that in a ref). A remount wipes both the ref and the
-  // open state, so the group would collapse anyway and take the card down with it (the body is
-  // conditionally rendered). That is what happens if the turn's `group` container is created only
-  // when the stats line lands: the already-rendered work group moves into a new parent, React
-  // unmounts and remounts it, and the user's open card snaps shut the instant the reply finishes.
-  // (aria-expanded can't be asserted in between: a pending approval force-shows the body no matter
-  // what `open` says — the approval row lives in there.)
-  const runningGroup = page.locator("button[aria-expanded]").filter({ hasText: "运行中" }).first();
-  await runningGroup.click(); // toggle → marks the group user-toggled (open := false)
-  await runningGroup.click(); // toggle back → the user is deliberately keeping it open
+
+  // An approval forces its group open. A collapse request takes effect once that
+  // approval is resolved, while the reader's choice to inspect the tool is retained.
+  const toolGroup = page.getByRole("button", { name: /1 步/ });
+  await toolGroup.click();
+  await expect(toolGroup).toHaveAttribute("aria-expanded", "true");
 
   const toolCard = page.locator("button[aria-expanded]").filter({ hasText: "执行命令" }).first();
   await toolCard.click();
@@ -131,6 +121,10 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // Final assistant answer (turn 2 from mock).
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
+  await expect(toolGroup).toHaveAttribute("aria-expanded", "false");
+  await toolGroup.click();
+  await expect(toolCard).toHaveAttribute("aria-expanded", "true");
+
   // The decision is carried ONLY by the tool card's left status icon (title/aria-label) — no
   // visible decision text at any breakpoint (the right-side pill was removed per review).
   await expect(page.locator('[aria-label="已批准 · 手动"]')).toBeVisible();
@@ -145,9 +139,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(replyLink).toHaveAttribute("target", "_blank");
   await expect(replyLink).toHaveAttribute("rel", "noreferrer");
   // Wide Markdown tables scroll inside the message body instead of pushing the page wide.
-  const replyTable = page.locator(".md-body table").first();
+  const replyTable = page.locator(".md-body .md-table").filter({ has: page.getByRole("table") });
   await expect(replyTable).toBeVisible();
-  expect(await replyTable.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
+  await expect(replyTable).toHaveCSS("overflow-x", "auto");
 
   // Regression: after entering a session and rendering messages, the page must not overflow
   // horizontally (previously, with the Files dock panel closed, the sr-only upload input was
@@ -163,12 +157,6 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   expect(docWidth.scrollWidth, "no horizontal page overflow").toBeLessThanOrEqual(
     docWidth.clientWidth,
   );
-
-  // Turn is over and the stats line has landed. The card is still open — which also proves the
-  // group did not collapse (a collapsed group unmounts its body, so the card would be gone).
-  await expect(
-    page.locator("button[aria-expanded]").filter({ hasText: "执行命令" }).first(),
-  ).toHaveAttribute("aria-expanded", "true");
 
   // The stats line IS the AI reply's footer (bottom-left, mirroring the user footer's bottom-right):
   // stats + reply-time + copy, the whole line hover-gated. Scope assertions to it (NOT page-wide):
@@ -196,8 +184,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(statsLine).toHaveCSS("opacity", "1");
   await expect(statsLine.locator("text=/\\d{1,2}:\\d{2}/")).toBeVisible();
   await copyBtn.click();
-  const clip = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clip).toContain("Command finished");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("Command finished");
 
   // The AI reply's time + copy live on the stats line (it sits right under the reply and IS its
   // footer) — the assistant message must NOT render a second footer, or one spot grows two copy
@@ -221,55 +210,61 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(meta).toHaveCSS("opacity", "1");
   await expect(meta.locator("text=/\\d{1,2}:\\d{2}/")).toBeVisible();
   await msgCopy.click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Help me set up @theme");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("Help me set up @theme");
 
-  // --- traces --- the dock's Trace panel is the only way to read a Trace. It opens on
-  // THIS conversation's newest file, so there is no tree to drill down. The bottom dock,
-  // to leave the right one closed for the files block below; scope to <main> (which holds
-  // the docks) since the global sidebar also lists the session title.
+  // The bottom dock opens this conversation's newest Trace. Keep the right dock
+  // closed for the Files scenario that follows.
   await page.getByTestId("dock-toggle-bottom").click();
   const bottomDock = page.locator("[data-testid='dock'][data-position='bottom']");
   await bottomDock.getByTestId("dock-pick-trace").click();
-  const main = page.locator("main");
-  await expect(main.locator('[data-tab-id="trace"][data-active="true"]')).toBeVisible();
+  await expect(bottomDock.getByRole("tab", { name: "轨迹观测", selected: true })).toBeVisible();
   // The sticky toolbar names the Session's own Trace file: its number, date and size.
-  await expect(main.locator("[data-slot='toolbar']").getByText(/#\d{3} · /)).toBeVisible();
-  // Legend shows the 5 fixed categories (tool-exec renamed).
-  await expect(main.getByText("工具调用执行").first()).toBeVisible();
-  await expect(main.getByText("模型回复").first()).toBeVisible();
+  await expect(bottomDock.locator("[data-slot='toolbar']").getByText(/#\d{3} · /)).toBeVisible();
+  // The legend names the tool execution and model reply separately.
+  await expect(bottomDock.getByText("工具调用执行").first()).toBeVisible();
+  await expect(bottomDock.getByText("模型回复").first()).toBeVisible();
   // Per-task label.
-  await expect(main.getByText("第 1 轮").first()).toBeVisible();
+  await expect(bottomDock.getByText("第 1 轮").first()).toBeVisible();
   // Global summary is grouped (counts / tokens / time-cost-TPS). The old "Request 耗时" item is
   // gone — its label said "duration" while it actually rendered a count.
-  await expect(main.getByText("全局统计")).toBeVisible();
-  await expect(main.getByText("Request 耗时")).toHaveCount(0);
+  await expect(bottomDock.getByText("全局统计")).toBeVisible();
+  await expect(bottomDock.getByText("Request 耗时")).toHaveCount(0);
   for (const label of ["轮次", "工具调用", "每轮平均工具调用", "输入 tokens", "输出 TPS"]) {
-    await expect(main.getByText(label, { exact: true }).first()).toBeVisible();
+    await expect(bottomDock.getByText(label, { exact: true }).first()).toBeVisible();
   }
   // Time-axis zoom: Premiere-style scrubber (role=scrollbar) + −/＋ buttons.
-  await expect(main.getByText("缩放", { exact: true })).toBeVisible();
-  await expect(main.getByRole("scrollbar").first()).toBeVisible();
-  await expect(main.getByText("1.00×")).toBeVisible();
-  const timeline = main.locator(".no-scrollbar.overflow-x-auto").first();
-  // Wheel-to-zoom is deliberately NOT supported (#58): scrolling the page over the timeline must
-  // not change the zoom by accident — the ratio stays at 1.00×. Settle first, otherwise the
-  // assertion could pass on its first poll before a (regressed) wheel handler re-rendered.
+  await expect(bottomDock.getByText("缩放", { exact: true })).toBeVisible();
+  await expect(bottomDock.getByRole("scrollbar").first()).toBeVisible();
+  await expect(bottomDock.getByText("1.00×")).toBeVisible();
+  const timeline = bottomDock.locator(".no-scrollbar.overflow-x-auto").first();
+  // Wait for the wheel event and the next paint before checking the zoom (#58).
   await timeline.hover();
+  await timeline.evaluate((el) => {
+    el.wheeled = new Promise((resolve) => {
+      el.addEventListener(
+        "wheel",
+        () => requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        { once: true },
+      );
+    });
+  });
   await page.mouse.wheel(0, -240);
-  await page.waitForTimeout(300);
-  await expect(main.getByText("1.00×")).toBeVisible();
+  await timeline.evaluate((el) => el.wheeled);
+  await expect(bottomDock.getByText("1.00×")).toBeVisible();
   // Zoom is still reachable through the ＋ button (1 × 1.4 = 1.40×).
-  await main.getByRole("button", { name: "放大" }).click();
-  await expect(main.getByText("1.00×")).toHaveCount(0);
-  await expect(main.getByText("1.40×")).toBeVisible();
+  await bottomDock.getByRole("button", { name: "放大" }).click();
+  await expect(bottomDock.getByText("1.00×")).toHaveCount(0);
+  await expect(bottomDock.getByText("1.40×")).toBeVisible();
   // Timeline scroll container disables the vertical scrollbar (only horizontal on zoom).
   const overflowY = await timeline.evaluate((el) => getComputedStyle(el).overflowY);
   expect(overflowY).toBe("hidden");
   // Hover a timeline tool-exec segment → the matching event row highlights (cross-link).
-  const seg = main.locator('[data-tooltip*="exec_command · 工具调用执行"]').first();
+  const seg = bottomDock.getByRole("img", { name: /exec_command · 工具调用执行/ });
   await expect(seg).toBeVisible();
   await seg.hover();
-  await expect(main.locator("button.bg-amber-50").first()).toBeVisible();
+  await expect(bottomDock.locator("button.bg-amber-50").first()).toBeVisible();
   // Put the dock away: the files block below opens the right dock from a closed state.
   await page.getByTestId("dock-toggle-bottom").click();
 
@@ -293,15 +288,16 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await page.goto(`${BASE}/chat/${sessionId}`);
   await page.getByTestId("dock-toggle-right").click();
   await page.getByTestId("dock-pick-workspace").click();
-  const fileNode = page.getByText("demo.html").first();
+  const fileNode = page.locator('[data-tree-path="demo.html"]');
   await expect(fileNode).toBeVisible();
   await fileNode.click();
   // Rendered iframe present; the localStorage script ran on the preview origin → #shim-ok appended.
-  await expect(page.locator("iframe")).toBeVisible();
-  await expect(page.frameLocator("iframe").locator("#shim-ok")).toHaveText("1");
+  const preview = page.locator('iframe[title="demo.html"]');
+  await expect(preview).toBeVisible();
+  await expect(preview.contentFrame().locator("#shim-ok")).toHaveText("1");
   // The tree stays beside the open preview, and the toolbar (breadcrumbs, Refresh, Upload)
   // sits above both — nothing to go back to.
-  await expect(page.getByText("demo.html").first()).toBeVisible();
+  await expect(fileNode).toBeVisible();
   // The absolute Workspace path is not on this panel; it belongs to the Session details card.
   const workspaceAbs = sess.session.workspace;
   await expect(page.getByText(workspaceAbs, { exact: false })).toHaveCount(0);
@@ -321,8 +317,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(page.locator('button[data-tooltip="missing-report.pdf"]')).toHaveCount(0);
   // Clicking the row opens the Files panel preview via the normalized relative path.
   await cardRow.click();
-  await expect(page.locator("iframe")).toBeVisible();
-  await expect(page.frameLocator("iframe").locator("#shim-ok")).toHaveText("1");
+  await expect(preview).toBeVisible();
+  await expect(preview.contentFrame().locator("#shim-ok")).toHaveText("1");
 
   // --- sidebar collapse / expand ---
   await page.getByRole("button", { name: "收起侧栏" }).click();
@@ -349,12 +345,15 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // The username button shares its name with the Project switcher (the initial Project's
   // display name defaults to the username), so take the last match — the bottom user menu.
   await page.getByRole("button", { name: "e2euser" }).last().click();
-  await page.getByRole("button", { name: "蓝", exact: true }).click();
+  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
+  const settings = page.getByRole("dialog");
+  await settings.getByRole("button", { name: "外观", exact: true }).click();
+  await settings.getByRole("button", { name: "蓝", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.accent))
     .toBe("blue");
   // 大 is the old default (18px); the new default, 中, is 16px.
-  await page.getByRole("button", { name: "大", exact: true }).click();
+  await settings.getByRole("button", { name: "大", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.fontSize))
     .toBe("18px");
@@ -398,11 +397,11 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(page).not.toHaveURL(new RegExp(throwawayId));
   expect((await page.request.get(`${BASE}/api/sessions/${throwawayId}`)).status()).toBe(404);
 
-  // --- session expiry: any 401 sends the user back to /login (no stuck error page) ---
-  // Clearing the cookie is what a rebuilt web.db looks like to the browser.
-  await page.context().clearCookies();
-  // Stay in the SPA: opening the App Center fires GET /app-center -> 401 -> global redirect.
-  await page.getByRole("link", { name: "应用中心" }).click();
+  // Revoke this session outside the running page. A foreground check or an earlier
+  // background request can discover the 401, so avoid clicking a link that may be gone.
+  await expect(await page.request.post("/api/auth/logout")).toBeOK();
+  expect((await page.request.get("/api/me")).status()).toBe(401);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.locator("form").getByRole("button", { name: "登录" })).toBeVisible();
 });

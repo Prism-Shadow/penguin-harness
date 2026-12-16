@@ -4,7 +4,7 @@
  *   Project defaults dialog, and its bind-Session field is a searchable dropdown (not a
  *   raw id text input);
  * - the chat details card shows the Session id as a click-to-copy row (the button's icon
- *   flips to the check and its tooltip to "已复制", with the same confirmation in a
+ *   flips to the check while its tooltip stays put, with a confirmation in a
  *   visually hidden live region for screen readers — no visible text label, #312).
  *
  * (The Project-defaults "已保存" toast is a one-line success path exercised manually; it is
@@ -97,7 +97,7 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await expect(page.getByText(sessionId, { exact: true }).first()).toBeVisible();
   const copyBtn = page.getByRole("button", { name: "复制 Session ID" });
   await copyBtn.click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sessionId);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(sessionId);
   // Feedback at the button: the tooltip, the accessible name (aria-label) and the icon-only
   // content all stay — no transient text anywhere.
   await expect(copyBtn).toHaveAttribute("data-tooltip", "复制 Session ID");
