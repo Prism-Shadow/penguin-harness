@@ -25,7 +25,8 @@ export abstract class ScopeNodes {
   abstract walk(containers: readonly ScopeContainer[]): ScopeInode | null;
   abstract path(id: number): ScopeContainer[] | null;
   abstract subtreeIds(id: number): number[];
-  abstract tombstonedIds(kind: string, slug: string): number[];
+  /** Deleted targets for this exact former parent, kind and slug, in target ID order. */
+  abstract tombstonedIds(parentId: number, kind: string, slug: string): number[];
   abstract ensure(containers: readonly ScopeContainer[]): ScopeInode;
   abstract unlink(parentId: number, kind: string, slug: string, at?: string): ScopeInode | null;
 }

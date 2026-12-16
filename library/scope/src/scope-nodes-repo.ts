@@ -7,8 +7,6 @@ import type { ScopeContainer } from "./scope.js";
 
 type Row = Record<string, unknown>;
 
-const UID_SUFFIX_HEX_RE = /^[0-9a-f]{12}$/;
-
 function mapInode(r: Row): ScopeInode {
   return {
     id: Number(r.id),
@@ -122,29 +120,15 @@ export class ScopeNodesRepo implements ScopeNodes {
     return out;
   }
 
-  tombstonedIds(kind: string, slug: string): number[] {
-    const ids = new Set<number>();
-    const trashRows = this.db
-      .prepare("SELECT target_id FROM scope_trash WHERE kind = ? AND slug = ?")
-      .all(kind, slug) as { target_id: number }[];
-    for (const r of trashRows) ids.add(Number(r.target_id));
-
-    // Legacy compatibility: tombstones written before `scope_trash` existed.
-    const prefix = `${kind}:${slug}:`;
-    const legacyRows = this.db
+  tombstonedIds(parentId: number, kind: string, slug: string): number[] {
+    const rows = this.db
       .prepare(
-        `SELECT id, uid FROM scope_inodes
-         WHERE deleted_at IS NOT NULL
-           AND kind = ?
-           AND length(uid) = length(?) + 12
-           AND substr(uid, 1, length(?)) = ?
-           AND NOT EXISTS (SELECT 1 FROM scope_trash t WHERE t.target_id = scope_inodes.id)`,
+        `SELECT target_id FROM scope_trash
+         WHERE former_parent_id = ? AND kind = ? AND slug = ?
+         ORDER BY target_id`,
       )
-      .all(kind, prefix, prefix, prefix) as { id: number; uid: string }[];
-    for (const r of legacyRows) {
-      if (UID_SUFFIX_HEX_RE.test(r.uid.slice(prefix.length))) ids.add(Number(r.id));
-    }
-    return [...ids].sort((a, b) => a - b);
+      .all(parentId, kind, slug) as { target_id: number }[];
+    return rows.map((row) => Number(row.target_id));
   }
 
   ensure(containers: readonly ScopeContainer[]): ScopeInode {
