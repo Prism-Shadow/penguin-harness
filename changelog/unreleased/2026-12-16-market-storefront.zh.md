@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** feature
 - **Scope:** `library/plugin`, `ui`, `ui-gallery`
+- **PR:** [#2279](https://github.com/Prism-Shadow/penguin-harness/pull/2279)
 
 [English](2026-12-16-market-storefront.md)
 
