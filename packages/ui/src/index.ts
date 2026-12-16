@@ -288,6 +288,7 @@ export * from "./components/chat/composer/record-button";
 export * from "./components/chat/composer/microphone-meter";
 export * from "./components/chat/composer/microphone-levels";
 export * from "./components/chat/menu-select/menu-select";
+export * from "./components/chat/menu-select/menu-toggle-row";
 export * from "./components/chat/context-ring/context-ring";
 export * from "./components/chat/model-select/model-select";
 export * from "./components/forms/tag-input/tag-input";

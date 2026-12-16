@@ -59,6 +59,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -3314,6 +3315,8 @@ function ModelDialog({
    * remembered. A wrong field inside it opens it.
    */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The fast-mode switch, which its label names (the "?" beside the label stays outside it). */
+  const fastModeSwitchId = useId();
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
@@ -4459,20 +4462,20 @@ function ModelDialog({
 
         {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
             pricing). Offered only where MMSP's routed client actually puts the parameter on
-            the wire (fastModeProtocol). The one small muted line appears in the non-default
-            (ON) state, and the label's hover title reveals it before toggling. Enabling is
-            confirmed (premium billing), disabling is immediate. */}
+            the wire (fastModeProtocol). What it buys and costs sits behind the "?" beside the
+            label, not under the switch: a toggle's meaning is read once. Enabling is confirmed
+            (premium billing), disabling is immediate. */}
         {showFastMode && (
           <div className={toggleCellClass}>
-            <label
-              className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
-              data-tooltip={S.models.fastModeHint}
-              data-tooltip-extra
-            >
-              <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                {S.models.fastMode}
+            <span className="inline-flex items-center gap-2">
+              <span className={`inline-flex items-center ${ICON_GAP.row}`}>
+                <FieldLabel block={false} htmlFor={fastModeSwitchId}>
+                  {S.models.fastMode}
+                </FieldLabel>
+                <InfoPopover label={S.models.fastMode}>{S.models.fastModeInfo}</InfoPopover>
               </span>
               <Switch
+                id={fastModeSwitchId}
                 checked={form.fastMode}
                 disabled={!canEdit}
                 onChange={(fastMode) => {
@@ -4484,12 +4487,7 @@ function ModelDialog({
                 }}
                 aria-label={S.models.fastMode}
               />
-            </label>
-            {form.fastMode && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.fastModeHint}
-              </p>
-            )}
+            </span>
             {/* Reachable only for a stored annotation the rule would not have offered (a
                 hand-edited config, `--fast-mode`, or an id renamed after the fact): the
                 switch is kept visible precisely so it can be turned off, and says why it
