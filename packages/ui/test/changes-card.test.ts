@@ -61,7 +61,7 @@ describe("ChangesCard", () => {
     expect(html).toContain('role="img" aria-label="Written" data-tooltip="Written"');
   });
 
-  it("counts added and removed lines, a zero only when nothing else is there to say", () => {
+  it("counts added and removed lines, and leaves out a zero", () => {
     const row = (id: string, additions: number, deletions: number) => ({
       id,
       path: id,
@@ -69,7 +69,7 @@ describe("ChangesCard", () => {
       counts: { additions, deletions },
     });
     const html = card({ rows: [row("a", 12, 3), row("b", 0, 4), row("c", 0, 0)] });
-    expect(html.match(/[+−]\d+/g)).toEqual(["+12", "−3", "−4", "+0"]);
+    expect(html.match(/[+−]\d+/g)).toEqual(["+12", "−3", "−4"]);
   });
 
   it("folds past the first rows behind a row that counts the rest", () => {

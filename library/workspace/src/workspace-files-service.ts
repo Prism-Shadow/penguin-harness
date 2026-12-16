@@ -369,10 +369,10 @@ export class WorkspaceFilesService implements WorkspaceFiles {
   }
 
   /**
-   * Batch existence check (a message's file card lists only files that actually
-   * exist): each item goes through the same containment resolution as reading
+   * Batch existence check (a file name in a reply opens only a file that is
+   * there): each item goes through the same containment resolution as reading
    * (resolveRead); out-of-bounds, resolution failure, missing Workspace, or an
-   * irregular file are all treated as non-existent — the card scenario only asks
+   * irregular file are all treated as non-existent — the caller only asks
    * "can this be opened", and throwing a 4xx would only add frontend branches while
    * leaking containment details. Returns the deduplicated existing items in input order.
    */

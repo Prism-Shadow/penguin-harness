@@ -1,7 +1,7 @@
 /**
  * The file tree: one row per entry on screen, indented by depth, a chevron and a folder glyph on
- * directories, the icon of its type on files. Clicking a directory opens or closes it, clicking a file
- * hands it to the caller.
+ * directories, the icon of its type on files. Clicking a directory opens or closes it, clicking a
+ * file hands it to the caller.
  *
  * The caller brings the rows (tree-rows.ts states their shape) and nothing else about how they
  * were produced: the Workspace panel lists one directory per level as it is opened, the plugin

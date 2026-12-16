@@ -3,8 +3,9 @@
  * ignore, which that command leaves out until they are added.
  *
  * Nothing in the repository is written: new files are marked in a copy of the index, with a folder
- * beside it for the object git makes of that. And nothing its own configuration names is run, since an Agent may have written that: no hook, file monitor,
- * diff program, content filter or fetch of missing objects.
+ * beside it for the object git makes of that. And nothing its own configuration names is run, since
+ * an Agent may have written that: no hook, file monitor, diff program, content filter or fetch of
+ * missing objects.
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";

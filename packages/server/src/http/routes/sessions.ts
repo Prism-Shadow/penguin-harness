@@ -1813,7 +1813,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     return c.redirect(`${target.origin}/preview/${token}/${encoded}`, 302);
   });
 
-  // Bulk existence check (message file cards list only files that actually exist):
+  // Bulk existence check (a file name in a reply opens only a file that is there):
   // path-confinement resolution shares the same logic as files/content
   // (WorkspaceFilesService.statExisting reuses resolveRead); out-of-bounds or
   // resolution failures count as not-existing, always 200 — existence itself is the

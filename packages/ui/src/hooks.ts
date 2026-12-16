@@ -218,7 +218,7 @@
  * `data-state="streaming"` until its paced reveal (`--ui-stream-reveal` / `--ui-stream-rate`,
  * tokens.ts) has caught up with the stream, and until then renders the stream's edge — the caret
  * slot, `StreamingCaret`, itself a `ui-live` caret — as a direct child right after the markdown
- * blocks or the text; whatever else it holds (a stop reason, a files card) comes after the
+ * blocks or the text; whatever else it holds (a stop reason) comes after the
  * caret, and the host holds those back until `done`. Primer changes nothing: the host's own
  * pulsing caret glyph stays. Frost hides the caret and lets the trailing
  * lines surface through a soft veil — a mask on the host that fades the last line and a half to

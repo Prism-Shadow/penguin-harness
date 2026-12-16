@@ -2107,14 +2107,14 @@ export const revealWorkspaceDirFile = (dir: WorkspaceDir, path: string) =>
     server: dir.machineId,
   });
 
-/** Batch file-existence check (message file cards): both out-of-bounds and missing paths simply don't appear in `existing`; always returns 200. */
+/** Batch file-existence check (the file names in a reply): both out-of-bounds and missing paths simply don't appear in `existing`; always returns 200. */
 export const statSessionFiles = (sessionId: string, paths: string[]) =>
   apiFetch<FilesStatResponse>(`/api/sessions/${sessionId}/files/stat`, {
     method: "POST",
     body: { paths } satisfies FilesStatRequest,
   });
 
-/** What changed in the Session's repository: in one Task, or since the Session began. */
+/** What the editing tools changed, line by line: in one Task, or in the whole Session. */
 export const getSessionChanges = (sessionId: string, task?: string) =>
   apiFetch<SessionChangesResponse>(
     `/api/sessions/${sessionId}/changes${task === undefined ? "" : `?task=${encodeURIComponent(task)}`}`,

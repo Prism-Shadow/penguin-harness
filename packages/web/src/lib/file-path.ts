@@ -4,8 +4,8 @@ import type { LineRange } from "@prismshadow/penguin-ui";
  * Whether inline code in a message body looks like a file path (used to
  * render clickable file-reference chips).
  * Heuristic, not exhaustive: no whitespace, no URL scheme, ends with a known
- * extension or is one of the files that go by a fixed name (`Dockerfile`). Inline code text never contains newlines (mdast-util-to-hast
- * strips them), while block code text always ends with a newline — so
+ * extension or is one of the files that go by a fixed name (`Dockerfile`).
+ * Inline code text never contains newlines (mdast-util-to-hast strips them), while block code text always ends with a newline — so
  * "reject if it contains whitespace" is itself the correct test for
  * distinguishing inline code from a code block, not an extra patch.
  */

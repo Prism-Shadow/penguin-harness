@@ -4,8 +4,8 @@
  *
  * A header strip names the rows, counted, beside the card's glyph, with room for one text action
  * at its end (open the list the rows come from). Each row leads with a glyph, shows the path with
- * its directory faded and its name in full ink, and may end with a mark for what happened to the file
- * (written, edited). A row that opens something is a button whose right end says in words what a
+ * its directory faded and its name in full ink, and may end with a mark for what happened to the
+ * file (written, edited). A row that opens something is a button whose right end says in words what a
  * click does — a trailing chevron would read as expand — and a row with nothing to open is plain
  * text. Past `foldAt` rows the card folds, behind a row that unfolds it; the rows past the fold
  * open and close through `Fold`, under the theme's layout motion, so they arrive the way every
@@ -44,13 +44,12 @@ export interface LineCounts {
   deletions: number;
 }
 
-/** Lines added and removed: `+12 −3`. */
+/** Lines added and removed: `+12 −3`; nothing when there are none. */
 export function LineCountsLabel({ counts }: { counts: LineCounts }) {
+  if (counts.additions === 0 && counts.deletions === 0) return null;
   return (
     <span className="flex shrink-0 gap-1 whitespace-nowrap font-mono text-xs font-normal tabular-nums">
-      {(counts.additions > 0 || counts.deletions === 0) && (
-        <span className="text-tone-success-fg">+{counts.additions}</span>
-      )}
+      {counts.additions > 0 && <span className="text-tone-success-fg">+{counts.additions}</span>}
       {counts.deletions > 0 && <span className="text-tone-danger-fg">−{counts.deletions}</span>}
     </span>
   );

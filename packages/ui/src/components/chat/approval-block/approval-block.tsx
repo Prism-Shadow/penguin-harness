@@ -70,7 +70,8 @@ export function ApprovalButtons({
 export interface ApprovalRequest {
   /** The one-line argument preview: the command, the file path, or the raw arguments. */
   preview: string;
-  /** A file tool's decoded payload (the rewrite it will make), shown in full, as text or drawn; null for others. */
+  /** A file tool's decoded payload (the rewrite it will make), shown in full, as text or drawn;
+   *  null for others. */
   payload?: ReactNode;
   /** Why the call asks when the person's approval mode would not have: the line, and its hover explanation. */
   reason?: { text: string; hint?: string };

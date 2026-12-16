@@ -145,7 +145,7 @@ export interface UncommittedChangesResponse {
   files: WorkspaceChange[] | null;
 }
 
-/** Batch file existence check (message file cards only list files that actually exist). */
+/** Batch file existence check (a file name in a reply opens only a file that is there). */
 export interface FilesStatRequest {
   /** Paths relative to the Workspace root (≤100 items, each ≤512 characters). */
   paths: string[];

@@ -1264,7 +1264,7 @@ export function WorkspaceBrowser({
     setSearchRound((n) => n + 1);
   };
 
-  // External navigation command (clicking a file chip in a message / a file card): opens
+  // External navigation command (clicking a file chip or a file name in a message): opens
   // the tree down to the target and previews it.
   //
   // Each openRequest object is handled exactly once (the ref guard): this effect also

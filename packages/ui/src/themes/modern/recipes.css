@@ -432,7 +432,7 @@
    shows through the newest words and nothing is laid over it. The text moving up through it
    is the only motion; each line brightens as it leaves.
    The veil is drawn only while the stream's caret is the host's last child: the caret marks
-   where the text ends, so what the host appends after it (a stop reason, a files card) is
+   where the text ends, so what the host appends after it (a stop reason) is
    never veiled; the caret itself is not shown. How far it is drawn is `--_stream-veil`
    (theme.css: 1 while the edge is live, registered so it interpolates): on `done` it eases to
    nothing over the reveal duration while the host holds `data-settling` (StreamText drops it

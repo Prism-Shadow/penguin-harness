@@ -343,7 +343,7 @@ export * from "./components/shell/app-row/app-row";
 export * from "./components/shell/audio-toggle/audio-toggle";
 export * from "./components/shell/app-window/app-window";
 export * from "./components/shell/app-window/app-window-bar";
-export { WallpaperBackdrop, WallpaperSurface } from "./components/shell/app-shell/wallpaper";
+export { WallpaperSurface } from "./components/shell/app-shell/wallpaper";
 export type { WallpaperStyle } from "./components/shell/app-shell/wallpaper";
 export * from "./components/shell/rail/rail";
 export * from "./components/shell/mobile-top-bar/mobile-top-bar";

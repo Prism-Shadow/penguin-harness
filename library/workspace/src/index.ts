@@ -35,8 +35,6 @@ export type {
   UncommittedChangesResponse,
   WorkspaceChange,
 } from "./types.js";
-export { readUncommittedChanges } from "./git-changes.js";
-export { listTaskChanges, readChanges } from "./task-changes.js";
 export { TEMP_WORKSPACE_GROUP, isTempWorkspace, matchesWorkspaceGroup } from "./workspace-group.js";
 export { assertWorkspaceAllowed } from "./workspace-guard.js";
 export { archiveWorkspaceGroup } from "./workspace-archive.js";

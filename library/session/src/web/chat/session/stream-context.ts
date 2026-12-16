@@ -10,7 +10,6 @@ import type { BucketPricing, MemoryLocateTarget } from "@prismshadow/penguin-web
 import { openPanel } from "../../dock";
 import type { StreamRenderContext } from "../message-stream";
 import type { SessionStreamState } from "../use-session-stream";
-import type { LineRange } from "@prismshadow/penguin-ui";
 
 export interface StreamContextDeps {
   stream: SessionStreamState;
@@ -22,7 +21,7 @@ export interface StreamContextDeps {
   /** The Session's own Model's pricing. */
   modelPricing: BucketPricing | undefined;
   onStop: () => Promise<void>;
-  openWorkspaceFile: (path: string, lines?: LineRange) => void;
+  openWorkspaceFile: (path: string) => void;
   setSubagentTaskScope: (scope: { anchorSessionId: string }) => void;
   setSubagentFocus: (focus: { sessionId: string; origin: string[] }) => void;
   setMemoryRequest: (request: { target: MemoryLocateTarget | null }) => void;

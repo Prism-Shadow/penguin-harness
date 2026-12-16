@@ -15,10 +15,10 @@
  * parser already decided holds: a path inside a fenced block or a link's label stays as it is,
  * and a path the parser split — `__init__` read as emphasis — is left whole as text rather than
  * capsuled in part. A link whose destination is a data path, the `[label](…)` a writer cites a
- * file with, becomes one capsule reading its label (unless it lies in the Workspace of the conversation the link stands in, whose links
- * open their file already). A path written with `\` is the exception to taking the parser's text: it took
- * some of its separators for escapes, so its capsule takes the path from the source
- * (spellAsWritten). A capsule reaches React as `<samp>`: no Markdown syntax and no KaTeX output
+ * file with, becomes one capsule reading its label (unless it lies in the Workspace of the
+ * conversation the link stands in, whose links open their file already). A path written with `\`
+ * is the exception to taking the parser's text: it took some of its separators for escapes, so its
+ * capsule takes the path from the source (spellAsWritten). A capsule reaches React as `<samp>`: no Markdown syntax and no KaTeX output
  * produces one, so claiming it in the components map collides with nothing.
  */
 import { createContext, useContext, useMemo, type ReactNode } from "react";
@@ -303,7 +303,8 @@ export function PathMarkdown({ text, scope }: { text: string; scope: PathScope }
 /**
  * Draws the data paths in every Markdown body below as capsules: an organization's conversations
  * (a desk, a ticket session), whose replies cite the organization's files. A link into its own
- * `workspace` stays a link, and Session ids become links to `/chat/<sessionId>`. `projectId` null draws data paths as written.
+ * `workspace` stays a link, and Session ids become links to `/chat/<sessionId>`. `projectId` null
+ * draws data paths as written.
  */
 export function PathCapsulesProvider({
   projectId,

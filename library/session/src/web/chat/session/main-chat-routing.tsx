@@ -60,9 +60,9 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     lines?: LineRange;
   } | null>(null);
   /**
-   * Brings the Workspace tab up on a Workspace-relative path, at `lines` of it. Both callers have already
-   * normalized the text they hold (toWorkspaceRelative strips an absolute prefix and converts
-   * Windows separators). Stable on purpose: every link rendered in the transcript reads it
+   * Brings the Workspace tab up on a Workspace-relative path, at `lines` of it. Both callers have
+   * already normalized the text they hold (toWorkspaceRelative strips an absolute prefix and
+   * converts Windows separators). Stable on purpose: every link rendered in the transcript reads it
    * through context, so a fresh function per render would re-render them all on every frame.
    */
   const openWorkspaceFile = useCallback((path: string, lines?: LineRange) => {

@@ -11,8 +11,8 @@
  * ## Why this is looser than the Web App's file names
  *
  * The Web App (`library/workspace/src/web/workspace-code.tsx`) opens the files named in
- * inline-code spans only, and that was this module's first rule too. It does not survive contact with
- * a chat: a model that writes "已经把图表保存为 chart.png" or "Saved it at
+ * inline-code spans only, and that was this module's first rule too. It does not survive
+ * contact with a chat: a model that writes "已经把图表保存为 chart.png" or "Saved it at
  * /ws/out/chart.png" names the file perfectly clearly and matched nothing, so the feature
  * produced nothing at all for most real replies. The Web App can afford the strict rule
  * because it decorates Markdown that is already rendered — a path it misses is simply not
@@ -26,9 +26,9 @@
  * out loud.
  */
 /**
- * Extensions that make a token look like a file path. The Web App's list verbatim: it is
- * broad on purpose (an Agent writes reports, data and code), and the existence check
- * behind it is what keeps a false positive harmless.
+ * Extensions that make a token look like a file path. Broad on purpose (an Agent
+ * writes reports, data and code): the existence check behind it is what keeps a false
+ * positive harmless.
  */
 const KNOWN_EXTENSIONS = new Set([
   // Text / code
@@ -124,8 +124,7 @@ const MAX_CANDIDATES = 50;
 
 /**
  * Whether one token looks like a file path: no whitespace, no URL scheme, ends in a known
- * extension. Heuristic, not exhaustive — the Web App's test, unchanged; what changed around it
- * is which tokens are offered to it.
+ * extension. Heuristic, not exhaustive.
  */
 function isFilePathLike(text: string): boolean {
   const s = text.trim();

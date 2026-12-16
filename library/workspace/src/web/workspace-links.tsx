@@ -50,24 +50,7 @@ export function WorkspaceLinksProvider({
   const isRoute = useAppRouteTest();
   const resolve = useMemo<ProseLinkResolver | null>(
     () => (href) => {
-      const file = onOpenFile && resolveReplyLink(href, workspace, pageOrigin, isRoute);
-      if (file?.kind === "file") {
-        const { from, to } = file.lines ?? {};
-        const place = from === undefined ? "" : to === from ? `:${from}` : `:${from}-${to}`;
-        return {
-          file: {
-            path: file.path,
-            hint: workspaceFilePath(workspace, file.path),
-            label: S.company.pathCapsule.open(file.path + place),
-            open: () => onOpenFile!(file.path, file.lines),
-          },
-          onClick: (event) => {
-            event.preventDefault();
-            onOpenFile!(file.path, file.lines);
-          },
-        };
-      }
-      return replyLinkBehavior(href, {
+      const behavior = replyLinkBehavior(href, {
         workspace,
         // A URL carrying its own host is a route only on exactly this origin, so another
         // deployment on this machine (another port on localhost) keeps its own new tab.
@@ -77,6 +60,20 @@ export function WorkspaceLinksProvider({
         openRoute: navigate,
         ...(onOpenWeb === undefined ? {} : { openWeb: onOpenWeb }),
       });
+      const link = resolveReplyLink(href, workspace, pageOrigin, isRoute);
+      if (onOpenFile === undefined || link.kind !== "file") return behavior;
+      const { path, lines } = link;
+      const { from, to } = lines ?? {};
+      const place = from === undefined ? "" : to === from ? `:${from}` : `:${from}-${to}`;
+      return {
+        ...behavior,
+        file: {
+          path,
+          hint: workspaceFilePath(workspace, path),
+          label: S.company.pathCapsule.open(path + place),
+          open: () => onOpenFile(path, lines),
+        },
+      };
     },
     [workspace, onOpenFile, onOpenWeb, navigate, isRoute],
   );

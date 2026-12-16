@@ -19,7 +19,7 @@ import {
   workspaceFilePath,
 } from "@prismshadow/penguin-web/internal";
 
-export interface WorkspaceCodeValue {
+interface WorkspaceCodeValue {
   workspace: string | null;
   /** The files among `paths` that are there. */
   statFiles: (paths: string[]) => Promise<ReadonlySet<string>>;

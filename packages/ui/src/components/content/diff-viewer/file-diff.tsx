@@ -201,7 +201,7 @@ export function FileDiff({
             {name}
           </div>
         )}
-        {counts.additions + counts.deletions > 0 && <LineCountsLabel counts={counts} />}
+        <LineCountsLabel counts={counts} />
       </div>
       <Fold open={open && opens}>
         {() => (

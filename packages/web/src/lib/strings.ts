@@ -5353,7 +5353,7 @@ export const zh = {
     imagesInMessage: (n: number) => `${n} 张图片`,
     showMoreFiles: (n: number) => `显示其余 ${n} 个文件`,
     showLess: "收起",
-    /** Memory-change card below the file summary and the Memory side panel: titles, scope/op tooltips, collapsed row. */
+    /** Memory-change card below the edited files and the Memory side panel: titles, scope/op tooltips, collapsed row. */
     memoryChangesTitle: (n: number) => `${n} 条记忆更新`,
     memoryScopeWorkspace: (key: string) => `工作区记忆（${key}）`,
     memoryOpWrite: "写入",
