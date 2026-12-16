@@ -1166,9 +1166,10 @@ export const en: GalleryStrings = {
       transferBodyLabel: "Loading the full text",
       downloads: "Download panel",
       downloadsHint:
-        "One row each for a running, a waiting, a finished and a failed download; docked on the right in a wide window, at the bottom in a narrow one",
+        "One row each for a running, a waiting, a finished and a failed download; a fixed-width window floating in the bottom-right corner, closable",
       downloadsTitle: "Downloads",
       downloadsCounts: "1 active, 1 waiting",
+      downloadsCountsMany: "3 active, 3 waiting",
       downloadsList: "Downloads",
       downloadsClose: "Close the downloads panel",
       downloadsClear: "Clear finished",
@@ -1180,8 +1181,8 @@ export const en: GalleryStrings = {
       downloadsOpen: "Open",
       downloadsShow: "Show in folder",
       downloadsRemove: "Remove from list",
-      downloadsSide: "Docked on the right",
-      downloadsBottom: "Docked at the bottom (narrow windows)",
+      downloadsCorner: "Floating in the bottom-right corner",
+      downloadsMany: "Eight rows: in a column held short, the list scrolls inside the window",
       transferTrying: (n: number) => `The machine is not answering, asking again (attempt ${n})`,
       transferRetryIn: (s: number, n: number) =>
         `The machine is not answering, asking again in ${s} s (attempt ${n})`,

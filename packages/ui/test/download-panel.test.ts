@@ -1,5 +1,5 @@
 /**
- * The download panel (shell/download-panel).
+ * The download panel (overlays/download-panel): the downloads in a small corner window.
  *
  * - It lists one row per download under the header: a running row draws its bar, its amount and
  *   its words (the bar with its value), every other row its words alone, and each row its
@@ -7,14 +7,15 @@
  * - The header names the panel and, beside it, the counts the caller gives; the clear button is
  *   there only when the caller offers it, the close cross always — both glyphs named by their
  *   accessible names and tooltips, so the header holds no words but the title and the counts.
+ * - A file name too long for the window is cut to one line, its whole text in the tooltip.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { DownloadPanel } from "../src/components/shell/download-panel/download-panel";
+import { DownloadPanel } from "../src/components/overlays/download-panel/download-panel";
 import type {
   DownloadPanelProps,
   DownloadRowView,
-} from "../src/components/shell/download-panel/download-panel";
+} from "../src/components/overlays/download-panel/download-panel";
 import { ICONS } from "../src/components/icons/icons";
 import { renderStatic } from "../src/testing";
 
@@ -83,5 +84,15 @@ describe("DownloadPanel", () => {
       /<button(?=[^>]*aria-label="Clear finished")(?=[^>]*data-tooltip="Clear finished")[^>]*>/,
     );
     expect(header).not.toContain(">Clear finished<");
+  });
+
+  it("cuts a long file name to one line, with its whole text in the tooltip", () => {
+    const long = "dataset-2026-12-full-export-with-a-very-long-name-for-truncation.tar.gz";
+    const html = render({ rows: [{ ...ROWS[0]!, name: long }] });
+    expect(html).toMatch(
+      new RegExp(
+        `<p class="[^"]*\\btruncate\\b[^"]*" data-tooltip="${long.replace(/\./g, "\\.")}">`,
+      ),
+    );
   });
 });

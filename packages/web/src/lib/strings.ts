@@ -1729,8 +1729,6 @@ export const zh = {
         .join("，"),
     list: "下载列表",
     close: "关闭下载面板",
-    /** The dock column's edge handle. */
-    resize: "调整下载面板宽度",
     clearFinished: "清除已完成",
     waiting: "等待中",
     starting: "正在开始…",
@@ -1752,6 +1750,8 @@ export const zh = {
     open: "打开",
     showInFolder: "在文件夹中显示",
     remove: "从列表中移除",
+    /** The account menu's row that brings the closed panel back, while the list has rows. */
+    menuEntry: "下载",
     /** The command palette's entry that brings the panel back. */
     showPanel: "显示下载",
   },
