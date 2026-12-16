@@ -1191,10 +1191,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is CoreWeave
     // (fp8) at $0.06 input / $0.18 output / $0.015 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "deepseek/deepseek-v4-flash-0731",
     displayName: "DeepSeek V4 Flash 0731",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.015, 0.06, 0.18),
     supportsVision: false,
     clientType: "openai-responses",
@@ -1203,10 +1204,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is DeepInfra
     // (fp8) at $0.09 input / $0.18 output / $0.018 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "deepseek/deepseek-v4-flash",
     displayName: "DeepSeek V4 Flash",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.018, 0.09, 0.18),
     supportsVision: false,
     clientType: "openai-responses",
@@ -1243,10 +1245,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Relace
     // (fp4) at $0.49024 input / $1.5027 output / $0.23 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "deepseek/deepseek-v4-pro",
     displayName: "DeepSeek V4 Pro",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.23, 0.49024, 1.5027),
     supportsVision: false,
     clientType: "openai-responses",
@@ -1423,10 +1426,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Wafer at
     // $0.192 input / $15.90 output / $0.182 cache read, no discount (Moonshot's own: $3 / $15 /
     // $0.30).
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "moonshotai/kimi-k3",
     displayName: "Kimi K3",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.182, 0.192, 15.9),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1678,22 +1682,26 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Darkbloom
     // (fp4) at $0.035 input / $1.50 output / $0.0175 cache read, no discount (Alibaba's own: $0.425 /
     // $2.55 / $0.085). 1,000,000 window; text, image and video input.
+    // Context window: the models API's context_length, 1,024,000 (2026-12-16).
     modelId: "qwen/qwen3.8-27b",
     displayName: "Qwen 3.8 27B",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1024000,
     pricing: usd(0.0175, 0.035, 1.5),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing (read 2026-12-16), though its Alibaba endpoints still answer.
     modelId: "qwen/qwen3.8-max",
     displayName: "Qwen 3.8 Max",
     provider: "openrouter",
     contextWindow: 1000000,
     pricing: usd(0.25, 2.5, 6),
     supportsVision: true,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1723,6 +1731,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing (read 2026-12-16), which now carries stepfun/step-5.
     // StepFun's own endpoint is the only one: $1 input / $2.70 output with a published $0.05
     // input_cache_read and no write premium, so cache_write carries the input price. 1,000,000
     // window; text, image and video input.
@@ -1732,6 +1742,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.05, 1, 2.7),
     supportsVision: true,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1740,10 +1751,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // with a $0.10 input_cache_read and no write premium. StepFun's endpoint serves 1,000,000
     // tokens (Together 1,048,576), the window the row records; text, image and video input. It
     // pins the Responses client, which carries the thinking level.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "stepfun/step-5",
     displayName: "Step 5",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.1, 1, 2.7),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1772,6 +1784,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing, and no endpoint is listed for it (read 2026-12-16).
     // Tencent's Hy4 preview, read 2026-08-28 from its OpenRouter page and the models API:
     // $0.834 input / $2.501 output with a published $0.042 input_cache_read, a 1,048,576
     // context window, and text-only modalities in and out. The same upstream model is sold
@@ -1783,26 +1797,31 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.042, 0.834, 2.501),
     supportsVision: false,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing, and no endpoint is listed for it (read 2026-12-16).
     modelId: "tencent/hy3",
     displayName: "Hy3",
     provider: "openrouter",
     contextWindow: 262144,
     pricing: usd(0.033, 0.132, 0.528),
     supportsVision: false,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
     // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Modal
     // (nvfp4) at $1.20 input / $5 output / $0.27 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "thinkingmachines/inkling",
     displayName: "Inkling",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.27, 1.2, 5),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1869,12 +1888,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing, and no endpoint is listed for it (read 2026-12-16).
     modelId: "xiaomi/mimo-v2.5",
     displayName: "MiMo-V2.5",
     provider: "openrouter",
     contextWindow: 1048576,
     pricing: usd(0.0028, 0.14, 0.28),
     supportsVision: true,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1922,10 +1944,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is CoreWeave
     // (fp4) at $0.62 input / $2.42 output / $0.14 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "z-ai/glm-5.2",
     displayName: "GLM-5.2",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.14, 0.62, 2.42),
     supportsVision: false,
     clientType: "openai-responses",
