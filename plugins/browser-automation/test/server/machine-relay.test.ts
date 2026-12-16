@@ -622,6 +622,7 @@ describe("what the hub refuses a machine", () => {
       "cdp_refused",
       "cdp_refused",
       "cdp_refused",
+      "cdp_refused",
       "bad_url",
       "unknown_op",
       "unknown_op",
