@@ -20,12 +20,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { workspaceHeader } from "./workspace-group.mjs";
+import { filesProject } from "./files-project.mjs";
 
 const BASE = process.env.BASE_URL;
-const MOCK = process.env.MOCK_URL;
-const U = "filesfolders";
-const P = "password123";
 
 /** A Workspace directory of the test's own, named so its sidebar group can be found. */
 function workspace(name, files) {
@@ -39,34 +37,18 @@ function workspace(name, files) {
 }
 
 async function setUp(page, workspaces) {
-  await provisionAndLogin(page.request, U, P);
-  const projectId = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0]
-    .projectId;
-  const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
-    data: {
-      defaultModel: { provider: "custom", modelId: "claude-4-8" },
-      models: [
-        {
-          provider: "custom",
-          modelId: "claude-4-8",
-          apiKey: "sk-mock",
-          baseUrl: MOCK,
-          contextWindow: 200000,
-        },
-      ],
-    },
-  });
-  expect(put.ok(), "put models").toBeTruthy();
+  const createSession = await filesProject(page.request, "filesfolders");
   const sessions = [];
-  for (const dir of workspaces) {
-    const res = await page.request.post(
-      `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
-      { data: { workspace: dir } },
-    );
-    expect(res.ok(), "create session").toBeTruthy();
-    sessions.push((await res.json()).session.sessionId);
-  }
+  for (const dir of workspaces) sessions.push(await createSession(dir));
   return sessions;
+}
+
+async function browseFiles(page, label) {
+  const header = workspaceHeader(page.getByRole("complementary"), label);
+  await header.hover();
+  await header.getByRole("button", { name: "工作区选项" }).click();
+  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await expect(page).toHaveURL(/\/chat\/new/);
 }
 
 async function openFiles(page, sessionId) {
@@ -211,23 +193,22 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await page.goto(`${BASE}/chat/${sBeta}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
 
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "alpha-proj" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
-  await expect(page).toHaveURL(/\/chat\/new/);
+  await browseFiles(page, "alpha-proj");
   const dock = page.getByTestId("dock");
-  await expect(dock.locator('[data-tree-path="README.md"]')).toBeVisible();
   await expect(page.getByTestId("dock-toggle-files")).toHaveAttribute("aria-expanded", "true");
 
-  await dock.locator('[data-tree-path="README.md"]').click({ button: "right" });
+  // Bring the row into view before opening its menu. A pending dock scroll dismisses it.
+  const readme = dock.locator('[data-tree-path="README.md"]');
+  await readme.hover();
+  await readme.click({ button: "right" });
   await page.getByRole("menuitem", { name: "添加到对话" }).click();
   await expect(page.getByRole("button", { name: "移除引用 README.md" })).toBeVisible();
 
   // A temporary Workspace: nothing to browse until the first message makes one.
-  await page.getByRole("button", { name: "新建对话" }).first().click();
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: "新建对话", exact: true })
+    .click();
   const toggle = page.getByTestId("dock-toggle-files");
   await expect(toggle).toHaveAttribute("aria-disabled", "true");
   await expect(toggle).toHaveAttribute("data-tooltip", /临时工作区在发送第一条消息时才创建/);
@@ -248,14 +229,7 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   const other = workspace("other-preview", {});
   const [, session] = await setUp(page, [alpha, other]);
   await page.goto(`${BASE}/chat/${session}`);
-  await page.getByText("presentation-preview", { exact: true }).first().hover();
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "presentation-preview" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
-  await expect(page).toHaveURL(/\/chat\/new/);
+  await browseFiles(page, "presentation-preview");
   const dock = page.getByTestId("dock");
   await dock.locator('[data-tree-path="short.html"]').click();
   await expect(

@@ -7,29 +7,23 @@
  *   unless the preview is narrower, in which case it fits without horizontal overflow.
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { filesProject } from "./files-project.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 
 async function openImage(page, name, dataBase64, theme = null) {
-  await provisionAndLogin(page.request, "imagepreview", "password123");
+  const createSession = await filesProject(page.request, "imagepreview");
   // The theme is the account's, and every test signs in as the same user: each states its own,
   // null being the default (account-prefs.mjs).
   await setAccountPrefs(page.request, { themeId: theme });
-  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const created = await page.request.post(
-    `${BASE}/api/projects/${projects[0].projectId}/agents/default_agent/sessions`,
-    { data: {} },
-  );
-  expect(created.ok()).toBeTruthy();
-  const { session } = await created.json();
+  const sessionId = await createSession();
   const uploaded = await page.request.put(
-    `${BASE}/api/sessions/${session.sessionId}/files/content?path=${name}`,
+    `${BASE}/api/sessions/${sessionId}/files/content?path=${name}`,
     { data: { dataBase64 } },
   );
-  expect(uploaded.ok()).toBeTruthy();
-  await page.goto(`${BASE}/chat/${session.sessionId}`);
+  await expect(uploaded).toBeOK();
+  await page.goto(`${BASE}/chat/${sessionId}`);
   await page.getByTestId("dock-toggle-right").click();
   await page.getByTestId("dock-pick-workspace").click();
   const dock = page.getByTestId("dock");
