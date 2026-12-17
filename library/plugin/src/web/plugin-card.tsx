@@ -1429,6 +1429,17 @@ export function PluginCard(props: PluginCardProps) {
         {state.kind === "busy" && !batch && compactProgress}
       </div>
     );
+    /** The quiet line under the description: version, who uses it, where it comes from. */
+    const metaWords = [
+      version !== undefined ? `v${version}` : null,
+      usage !== null && props.pending !== true && usage.usedBy.length > 0
+        ? S.plugins.usedByAgents(usage.usedBy.length)
+        : null,
+      behind.length > 0 ? S.plugins.market.updatable : null,
+      row.module?.unsatisfied !== undefined ? S.plugins.market.cannotRunHere : null,
+      row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
+    ].filter((w): w is string => w !== null);
+    // `note`: why this build cannot run it, on hover; the detail says it in full.
     if (cover) {
       return (
         <>
@@ -1447,17 +1458,6 @@ export function PluginCard(props: PluginCardProps) {
         </>
       );
     }
-    /** The quiet line under the description: version, who uses it, where it comes from. */
-    const metaWords = [
-      version !== undefined ? `v${version}` : null,
-      usage !== null && props.pending !== true && usage.usedBy.length > 0
-        ? S.plugins.usedByAgents(usage.usedBy.length)
-        : null,
-      behind.length > 0 ? S.plugins.market.updatable : null,
-      row.module?.unsatisfied !== undefined ? S.plugins.market.cannotRunHere : null,
-      row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
-    ].filter((w): w is string => w !== null);
-    // `note`: why this build cannot run it, on hover; the detail says it in full.
     return (
       <>
         <StoreRow
