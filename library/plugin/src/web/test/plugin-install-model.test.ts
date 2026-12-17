@@ -28,6 +28,9 @@
  * - A prepared plugin installs on one Agent, the current one to start with; another is chosen
  *   from the location's list, and only that copy is added. An Agent that has it reads Installed
  *   and cannot be chosen.
+ * - Given different outdated parts on two Agents, the preview lists each change and updates
+ *   only those Agents on confirmation. Escape and the scrim dismiss the preview until the
+ *   update starts, then the dialog stays open until the update finishes.
  * - Given an admin uninstalling the last Agent's copy with the library's removal ticked, the
  *   uninstall dialog stays on top to its end, and the lists are read again only once it closes.
  * - Given a module the build ships that another Project's shared table lists, the detail's
@@ -43,7 +46,15 @@ import {
 } from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { LocaleProvider, setActiveStrings, en } from "@prismshadow/penguin-web/internal";
-import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  click,
+  mount,
+  pressEscape,
+  pressScrim,
+  run,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const words = en.plugins.installModel;
@@ -753,6 +764,46 @@ describe("a plugin on the server", () => {
     expect(p.onUpdateOutdated).not.toHaveBeenCalled();
     await click(buttonWithText(en.skills.updateAction, confirm)!);
     expect(p.onUpdateOutdated).toHaveBeenCalledExactlyOnceWith(library.name, ["helper", "writer"]);
+  });
+
+  it("allows Escape and the scrim to dismiss the preview only before the update starts", async () => {
+    const update = Promise.withResolvers<void>();
+    const helper = {
+      skills: new Map([["computer-use", "2026.10.01.1"]]),
+      workbenches: new Map(),
+      hooks: new Map(),
+      mcp: new Map(),
+    };
+    const p = threeAgents({
+      status: "update",
+      usage: { usedBy: ["helper"], behind: ["helper"] },
+      installed: new Map([["helper", helper]]),
+      onUpdateOutdated: vi.fn(() => update.promise),
+    });
+    await show(p);
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    const detail = dialog()!;
+    const openPreview = () => click(buttonNamed(`${en.plugins.updateOutdated(1)} computer-use`)!);
+    await openPreview();
+    await pressEscape();
+    expect(dialog()).toBe(detail);
+    await openPreview();
+    await pressScrim();
+    expect(dialog()).toBe(detail);
+    expect(p.onUpdateOutdated).not.toHaveBeenCalled();
+
+    await openPreview();
+    const preview = dialog()!;
+    const action = buttonWithText(en.skills.updateAction, preview)!;
+    await click(action);
+    expect(action.disabled).toBe(true);
+    await pressEscape();
+    expect(dialog()).toBe(preview);
+    await pressScrim();
+    expect(dialog()).toBe(preview);
+    await run(() => update.resolve());
+    expect(dialog()).toBe(detail);
+    expect(p.onUpdateOutdated).toHaveBeenCalledExactlyOnceWith(LIBRARY.name, ["helper"]);
   });
 
   it("starts on the General Agent alone, whichever Agent is current", async () => {

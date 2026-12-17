@@ -36,7 +36,7 @@ export function PluginUpdateParts({
   agents: ReadonlyArray<{ key: string; name: string; installs: AgentInstalls | undefined }>;
 }) {
   return (
-    <ul className="max-h-60 divide-y divide-line overflow-y-auto border-y border-line [overflow-wrap:anywhere]">
+    <ul className="max-h-72 divide-y divide-line overflow-y-auto border-y border-line [overflow-wrap:anywhere]">
       {agents.map((agent) => (
         <li key={agent.key} className="space-y-1.5 py-2.5">
           <h3 className="text-sm font-semibold text-fg">{agent.name}</h3>

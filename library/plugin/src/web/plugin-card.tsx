@@ -1239,7 +1239,9 @@ export function PluginCard(props: PluginCardProps) {
           confirmLabel={S.skills.updateAction}
           cancelLabel={S.common.cancel}
           busy={updating}
-          onClose={() => setPendingUpdate(null)}
+          onClose={() => {
+            if (!updating) setPendingUpdate(null);
+          }}
           onConfirm={() => void confirmUpdate()}
         >
           <div className="space-y-3">
