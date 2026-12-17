@@ -278,3 +278,51 @@ This experiment demonstrated how PenguinHarness handles AutoResearch for model f
 On the 300 test questions, the pass rate fell by about 1.7 percentage points compared with hy4 alone, within our two-point limit. Answer costs fell from CNY 14.76 to CNY 12.20, a saving of 17.4%.
 
 The [Router Lab repository](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) contains the datasets, fine-tuning configurations, evaluation code and per-question responses used in this experiment.
+
+## Appendix. Running an AutoResearch experiment in PenguinHarness
+
+This exercise uses the LlamaFactory plugin to let the agent adjust the fine-tuning plan based on validation results. The agent evaluates the router using recorded answers without calling hy4-flash or hy4 again.
+
+### Step 1. Set up the agent
+
+In the [PenguinHarness desktop app](https://penguin.ooo/download), enter your API key in the model library and select the agent’s model. We used DeepSeek V4.1 Flash.
+
+Under Agents, create an agent manually and select a Linux machine with an NVIDIA GPU. For a remote GPU, add the server over SSH in the machine manager first.
+
+Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) as a `.tgz` file. On the Plugins page, select the same machine, choose Import plugin → File, and install the plugin on the new agent.
+
+<figure class="post-figure" data-figure="agent-plugin">
+<img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-en.webp" width="896" height="716" style="aspect-ratio:896/716;width:min(100%,448px)" loading="lazy" alt="LlamaFactory installed on the LlamaFactory Lab agent on my-gpu-server" />
+<figcaption>Figure 13. Check the server and agent names on the installation screen.</figcaption>
+</figure>
+
+### Step 2. Send the fine-tuning request
+
+Start a new chat with the agent, select an empty folder as the workspace and send the following prompt.
+
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Run the experiment on the published dataset">
+Fine-tune Qwen3.5-0.8B with LoRA to route questions between hy4-flash with thinking disabled and hy4 with its default reasoning mode based on the question alone. Use the data splits, recorded answers and evaluator at https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab
+Show me the data splits, sample labels and s-lora16 settings. Wait for my confirmation before starting the first run. Use the loss curves and validation results to decide whether to run one or two more experiments. Change one thing per run and record the reason and outcome.
+Use only validation results to choose the model and threshold. Select the least expensive option whose validation pass rate is no more than one percentage point below that of hy4 alone.
+Evaluate the selected option once on the 300 test questions. Report each round’s validation results and explain your choice. Compare test pass rates and costs for hy4 alone, hy4-flash alone and routing by difficulty. Check whether the pass rate fell by at most two percentage points relative to hy4 alone.
+</figure>
+
+Use the checks in sections 1 and 2 to review the dataset and approve the plan. Click “Confirm and start training” and open the task link to see progress and loss curves.
+
+### Step 3. Read the experiment report
+
+Start by comparing each change with its validation results. In Figure 14, both learning rates the agent tried produced higher validation loss than the original 1e-4, so the agent kept 1e-4.
+
+<figure class="post-figure" data-figure="learning-rate-example">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-en.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="The workbench explains two learning rate changes. The initial rate of 1e-4 gave the lowest validation loss." />
+<figcaption>Figure 14. The RSI self-evolution task records each learning rate, the best validation loss and the rationale for the next run.</figcaption>
+</figure>
+
+Finally, compare the test pass rate and savings with the requirements in the prompt. Figure 15 compares the rerun with the results in section 3. The retrained router sent more questions to hy4, raising the test pass rate and reducing savings.
+
+<figure class="post-figure" data-figure="rerun-report">
+<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-en.webp" width="1385" height="1000" style="aspect-ratio:1385/1000" loading="lazy" alt="The agent compares the router-lora-1 rerun with the published s-lora16 checkpoint, threshold, test pass rate and savings." />
+<figcaption>Figure 15. The agent’s report compares the workbench rerun with the published results from section 3.</figcaption>
+</figure>
+
+To retrain `s-lora16` with the fixed settings from section 3, see the [English lab manual](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-EN.pdf).

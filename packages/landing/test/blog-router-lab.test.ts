@@ -48,13 +48,13 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
     const sections = body.split(/^## /m);
-    expect(sections).toHaveLength(6);
-    const [intro, data, plan, results, cases, summary] = sections;
+    expect(sections).toHaveLength(7);
+    const [intro, data, plan, results, cases, summary, appendix] = sections;
     const figures = (section: string) =>
       [...section.matchAll(/data-figure="([^"]+)"/g)].map((match) => match[1]);
     const opening = intro!.split("\n---\n")[1]?.trimStart().split("\n")[0];
@@ -97,9 +97,19 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     for (const value of ["0.182261", "0.184456", "173/200", "6.69", "6.57"]) {
       expect(validation).toContain(value);
     }
+    expect(appendix?.match(/^### /gm)).toHaveLength(3);
+    expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
+    expect(appendix).toContain("Router-Lab-Manual-");
+    expect(appendix).toContain("use-llamafactory-v0.4.0");
+    expect(appendix).toContain(lang === "zh" ? "图 14" : "Figure 14");
+    expect(appendix).toContain(lang === "zh" ? "图 15" : "Figure 15");
     expect(summary).toContain("AutoResearch");
-    expect(summary?.trim().split("\n").at(-1)).toContain(
-      "https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab)",
+    const repository =
+      "https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab";
+    expect(summary).toContain("](" + repository + ")");
+    expect(appendix).not.toContain("](" + repository + ")");
+    expect(appendix?.match(/data-widget="router-lab-prompt"[^>]*>(.*?)<\/figure>/s)?.[1]).toContain(
+      repository,
     );
   });
 
@@ -209,7 +219,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
 
   it("reserves the space for each localized workbench screenshot before it loads", () => {
     const images = html.match(/<img\b[^>]*>/g) ?? [];
-    expect(images).toHaveLength(2);
+    expect(images).toHaveLength(5);
     for (const tag of images) {
       expect(tag).toContain(blogAssetUrl("router-lab-"));
       expect(tag).toContain("-" + lang + '.webp"');
@@ -220,17 +230,24 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("keeps the opening research brief copyable", () => {
+  it("keeps the sample research brief and the published-data exercise separately copyable", () => {
     const prompts =
       html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
-    expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain(lang === "zh" ? "2 个百分点" : "two percentage points");
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) {
+      expect(prompt).toContain(lang === "zh" ? "2 个百分点" : "two percentage points");
+    }
     expect(prompts[0]?.split("\n\n")).toHaveLength(3);
     expect(prompts[0]).toContain(lang === "zh" ? "详细的实验报告" : "detailed experiment report");
+    expect(prompts[1]).toContain(lang === "zh" ? "等我确认" : "Wait for my confirmation");
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
       expect(prompts[0]).toContain(detail);
     }
+    for (const detail of ["<button", "router-lab-manual-v1.3.2", "s-lora16", "LoRA", "300"]) {
+      expect(prompts[1]).toContain(detail);
+    }
     expect(prompts[0]).not.toMatch(/分流阈值|threshold/i);
+    expect(prompts[1]).not.toContain("Hugging Face");
   });
 });
 
