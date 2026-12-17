@@ -364,6 +364,9 @@ function galleryApp(): Plugin {
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
+  // The kit's highlighting worker imports themes and grammars dynamically, so its bundle is
+  // code-split, which Vite's default IIFE worker format cannot do.
+  worker: { format: "es" },
   plugins: [
     {
       enforce: "pre",
