@@ -3,6 +3,7 @@
 - **Date:** 2026-12-17
 - **Type:** process
 - **Scope:** `skills`
+- **PR:** [#2296](https://github.com/Prism-Shadow/penguin-harness/pull/2296)
 
 [中文版](2026-12-17-writing-standard.zh.md)
 
