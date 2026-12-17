@@ -6,6 +6,11 @@
  *
  * - Given an Agent with all of Charts and a library that also has Notes kit, Charts is listed
  *   under Installed and Notes kit under Available; the user's own Skill is no row of its own here.
+ * - Given a server update for Charts, the confirmation names the plugin, versions and shared
+ *   library. Only confirming writes. A failed download can be retried and once the server commits
+ *   the update the dialog shows that it is finishing and no longer offers Cancel.
+ * - Given a package with server modules, the dialog warns that plugins reload. Cancelling the
+ *   download leaves the old version in place and the update available for another attempt.
  * - Given an installed plugin, its row reads its one-line description under its name, and the
  *   Plugins page's tags beside it: its category, and built in with what that means on hover.
  * - Given a member installs Notes kit, one install naming it alone is sent, its row moves to
@@ -48,7 +53,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
-import { api, formatBytes, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import {
+  api,
+  ApiError,
+  formatBytes,
+  setActiveStrings,
+  zh,
+  en,
+} from "@prismshadow/penguin-web/internal";
 import {
   AGENT_ID,
   buttonIn,
@@ -140,9 +152,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(findPluginRow("notes")).toBeNull();
   });
 
-  it("updates the server library from an installed Agent plugin, reports progress and retries a failed download", async () => {
-    let upgraded = false;
-    const release = "1.2.0";
+  const release = "1.2.0";
+  function offerChartsUpdate(libraryOnly: boolean, upgraded = () => false) {
     vi.spyOn(api, "getPluginIndex").mockImplementation(async () => ({
       plugins: [
         {
@@ -152,15 +163,21 @@ describe("the Plugins sub-page of an Agent's settings", () => {
           license: "MIT",
           version: release,
           localInstall: {
-            version: upgraded ? release : "1.0.0",
-            libraryOnly: true,
-            updateAvailable: !upgraded,
+            version: upgraded() ? release : "1.0.0",
+            libraryOnly,
+            updateAvailable: !upgraded(),
           },
         },
       ],
       failures: [],
       pending: [],
     }));
+  }
+
+  it("updates the server library from an installed Agent plugin, reports progress and retries a failed download", async () => {
+    let upgraded = false;
+    offerChartsUpdate(true, () => upgraded);
+    const finish = Promise.withResolvers<void>();
     const gate = Promise.withResolvers<void>();
     const write = vi
       .spyOn(api, "installPluginStream")
@@ -169,7 +186,9 @@ describe("the Plugins sub-page of an Agent's settings", () => {
         await gate.promise;
         throw new Error("Download interrupted");
       })
-      .mockImplementationOnce(async (project) => {
+      .mockImplementationOnce(async (project, _pkg, _server, _progress, _stage, _log, cancel) => {
+        cancel?.onRun?.({ id: cancel.run, cancellable: false });
+        await finish.promise;
         upgraded = true;
         return api.getInstalledPlugins(project, null);
       });
@@ -177,21 +196,61 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const label = `${en.plugins.updatePackageTo(release)} Charts`;
     await waitFor(() => hasButton(label));
     await click(button(label));
-    expect(topDialog().textContent).toContain(
-      en.plugins.packageUpdateBody("Charts", "1.0.0", release),
-    );
+    expect(write).not.toHaveBeenCalled();
+    const confirmation = topDialog().textContent;
+    expect(confirmation).toMatch(/Charts.*v1\.0\.0\s*→\s*v1\.2\.0/);
+    expect(confirmation).toContain("all Projects");
+    expect(confirmation).toMatch(/Agent.*separately/);
+    expect(confirmation).not.toContain("reload");
     await click(buttonIn(topDialog(), en.skills.updateAction));
     await waitFor(() => topDialog().textContent!.includes("50%"));
+    expect(
+      topDialog().querySelector('[role="progressbar"]')?.getAttribute("aria-valuetext"),
+    ).toContain("50%");
     gate.resolve();
     await waitFor(() => !buttonIn(topDialog(), en.skills.updateAction).disabled);
     expect(toasts("error").join(" ")).toContain("Couldn’t update Charts");
     await click(buttonIn(topDialog(), en.skills.updateAction));
+    await waitFor(() => topDialog().textContent!.includes(en.plugins.installModel.finishing));
+    expect(hasButton(en.common.cancel)).toBe(false);
+    finish.resolve();
     await waitFor(() => !hasButton(label) && dialogs().length === 0);
     expect(toasts("success")).toContain(en.plugins.packageUpdated("Charts", release));
     expect(write.mock.calls.map((call) => call.slice(1, 3))).toEqual([
       [`${CHARTS.package}@${release}`, "local-machine"],
       [`${CHARTS.package}@${release}`, "local-machine"],
     ]);
+  });
+
+  it("warns about reloading server plugins and keeps the update available after cancellation", async () => {
+    offerChartsUpdate(false);
+    const rollback = Promise.withResolvers<void>();
+    vi.spyOn(api, "installPluginStream").mockImplementation(
+      async (_project, _pkg, _server, progress, _stage, _log, cancel) => {
+        cancel?.onRun?.({ id: cancel.run, cancellable: true });
+        progress(4, 8);
+        await new Promise<void>((resolve) =>
+          cancel?.signal?.addEventListener("abort", () => resolve()),
+        );
+        await rollback.promise;
+        throw new ApiError(409, "install_cancelled", "The install was cancelled.");
+      },
+    );
+    await openAgentPlugins();
+    const label = `${en.plugins.updatePackageTo(release)} Charts`;
+    await waitFor(() => hasButton(label));
+    await click(button(label));
+    expect(topDialog().textContent).toMatch(/reload.*plugins/);
+    await click(buttonIn(topDialog(), en.skills.updateAction));
+    await waitFor(() => topDialog().textContent!.includes("50%"));
+    await click(buttonIn(topDialog(), en.common.cancel));
+    expect(topDialog().textContent).toContain(en.plugins.installModel.cancelling);
+    rollback.resolve();
+    await waitFor(() => dialogs().length === 0);
+    expect(toastStore.getState().items).toContainEqual(
+      expect.objectContaining({ kind: "info", text: expect.stringMatching(/Charts.*1\.0\.0/) }),
+    );
+    expect(hasButton(label)).toBe(true);
   });
 
   it("keeps a Project member's Agent install separate from an administrator's library update", async () => {
