@@ -8,10 +8,14 @@ import sweep from "../src/blog-widgets/router-lab-sweep.json";
 import replay from "../src/blog-widgets/router-lab-test.json";
 import { bestThresholdIndex } from "../src/blog-widgets/router-lab-threshold";
 import { blogAssetUrl } from "../src/lib/community-assets";
+import { S, setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
 import { MD_COMPONENTS, REHYPE_PLUGINS, REMARK_PLUGINS } from "../src/pages/blog-post";
 
 describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
   const body = readFileSync(join(__dirname, "../content/blog/router-lab." + lang + ".md"), "utf8");
+  const previous = S;
+  setActiveStrings(lang === "zh" ? zh : en);
   const html = renderToStaticMarkup(
     createElement(
       Markdown,
@@ -23,6 +27,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
       body,
     ),
   );
+  setActiveStrings(previous);
 
   it("renders the four outcome groups and the initial costs for jointly correct answers", () => {
     const comparison = html.match(
@@ -43,13 +48,13 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
-    const [intro, data, plan, results, cases, summary, appendix] = body.split(
-      /^## (?:\d+\. |附录|Appendix)/m,
-    );
+    const sections = body.split(/^## /m);
+    expect(sections).toHaveLength(6);
+    const [intro, data, plan, results, cases, summary] = sections;
     const figures = (section: string) =>
       [...section.matchAll(/data-figure="([^"]+)"/g)].map((match) => match[1]);
     const opening = intro!.split("\n---\n")[1]?.trimStart().split("\n")[0];
@@ -81,21 +86,37 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(cases?.match(/^### 4\.\d+/gm)).toEqual(["### 4.1", "### 4.2"]);
     const [, comparison, thresholds] = cases!.split(/^### 4\.\d+ /m);
     expect(figures(comparison!)).toEqual(["answer-pairs"]);
-    for (const value of ["5.59", "243", "81.0%", "42.6%", "87", "212"])
+    for (const value of ["5.59", "243", "81.0%", "2.88", "87", "239"])
       expect(comparison).toContain(value);
-    expect(figures(thresholds!)).toEqual(["threshold-comparison", "routed-answers"]);
+    expect(figures(thresholds!)).toEqual([
+      "threshold-comparison",
+      "routed-answers",
+      "equal-pass-cost",
+    ]);
     expect(thresholds).toContain("0.184456");
     for (const value of ["0.182261", "0.184456", "173/200", "6.69", "6.57"]) {
       expect(validation).toContain(value);
     }
     expect(summary).toContain("AutoResearch");
-    expect(appendix?.match(/^### /gm)).toHaveLength(3);
-    expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
-    expect(appendix).toContain("Router-Lab-Manual-");
-    expect(appendix?.trim().split("\n").at(-1)).toContain(
+    expect(summary?.trim().split("\n").at(-1)).toContain(
       "https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab)",
     );
-    expect(appendix).toContain("use-llamafactory-v0.4.0");
+  });
+
+  it("compares test results and theoretical costs for 217 correct answers", () => {
+    const chart = html.match(/<figure[^>]*data-figure="equal-pass-cost"[^>]*>.*?<\/figure>/s)?.[0];
+    expect(chart).toContain("72.3%");
+    expect(chart).toContain(lang === "zh" ? "根据逐题记录推算" : "Theoretical costs");
+    for (const [assignment, cost, savings] of [
+      ["hy4-flash 0 · hy4 300", "14.76", ""],
+      ["hy4-flash 80 · hy4 220", "12.57", "14.8%"],
+      ["hy4-flash 213 · hy4 87", "5.71", "61.3%"],
+      ["hy4-flash 265 · hy4 35", "0.73", "95.0%"],
+    ] as const) {
+      expect(chart).toContain(assignment);
+      expect(chart).toContain(cost);
+      if (savings) expect(chart).toContain(savings);
+    }
   });
 
   it("selects a threshold from validation results before reporting any test costs", () => {
@@ -188,7 +209,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
 
   it("reserves the space for each localized workbench screenshot before it loads", () => {
     const images = html.match(/<img\b[^>]*>/g) ?? [];
-    expect(images).toHaveLength(5);
+    expect(images).toHaveLength(2);
     for (const tag of images) {
       expect(tag).toContain(blogAssetUrl("router-lab-"));
       expect(tag).toContain("-" + lang + '.webp"');
@@ -199,24 +220,17 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("keeps the sample research brief and the published-data exercise separately copyable", () => {
+  it("keeps the opening research brief copyable", () => {
     const prompts =
       html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
-    expect(prompts).toHaveLength(2);
-    for (const prompt of prompts) {
-      expect(prompt).toContain(lang === "zh" ? "2 个百分点" : "two percentage points");
-    }
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain(lang === "zh" ? "2 个百分点" : "two percentage points");
     expect(prompts[0]?.split("\n\n")).toHaveLength(3);
     expect(prompts[0]).toContain(lang === "zh" ? "详细的实验报告" : "detailed experiment report");
-    expect(prompts[1]).toContain(lang === "zh" ? "等我确认" : "Wait for my confirmation");
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
       expect(prompts[0]).toContain(detail);
     }
-    for (const detail of ["<button", "router-lab-manual-v1.3.2", "s-lora16", "LoRA", "300"]) {
-      expect(prompts[1]).toContain(detail);
-    }
     expect(prompts[0]).not.toMatch(/分流阈值|threshold/i);
-    expect(prompts[1]).not.toContain("Hugging Face");
   });
 });
 

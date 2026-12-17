@@ -1,4 +1,5 @@
 import { S, zh } from "../lib/strings";
+import replay from "./router-lab-test.json";
 
 // Prices are CNY for the same 300 first attempts. Round only for display.
 const percent = (correct: number) => `${(correct / 3).toFixed(1)}%`;
@@ -168,6 +169,88 @@ export function RouterLabSourceSavings() {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+// The last two rows use the known outcomes in data/outcomes_test.jsonl.
+// Keep hy4 on all 87 disagreements, or just the 35 cheapest upgrades among
+// the 61 questions only hy4 got right (ranked by the difference in fees).
+export function RouterLabEqualPassCost() {
+  const isZh = S === zh;
+  const baseline = replay[0]!;
+  const routed = replay.find((row) => row.threshold === 0.184456)!;
+  const groups = [
+    {
+      title: isZh ? "测试集评估结果" : "Test results",
+      color: "bg-brand-600 dark:bg-brand-400",
+      rows: [
+        { label: isZh ? "全部使用 hy4" : "hy4 only", ...baseline },
+        { label: isZh ? "分流阈值 0.184456" : "Threshold 0.184456", ...routed },
+      ],
+    },
+    {
+      title: isZh ? "根据逐题记录推算" : "Theoretical costs with known outcomes",
+      color: "bg-teal-600 dark:bg-teal-400",
+      rows: [
+        {
+          label: isZh ? "每道题得分不变" : "Same result per question",
+          hy4: 87,
+          cost: 5.71219871,
+        },
+        { label: isZh ? "仅要求总分不变" : "Same total score", hy4: 35, cost: 0.73202856 },
+      ],
+    },
+  ];
+  return (
+    <div className={card}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold">
+        <span>{isZh ? "答对 217 道题的费用" : "Cost for 217 correct answers"}</span>
+        <span className="text-sm text-gray-600 dark:text-gray-400">
+          {isZh ? "通过率 72.3%" : "72.3% pass rate"}
+        </span>
+      </div>
+      {groups.map(({ title, color, rows }) => (
+        <div
+          key={title}
+          className="mt-4 space-y-3 border-t border-gray-200 pt-3 dark:border-gray-800"
+        >
+          <div className="flex items-center gap-2 text-xs font-medium text-gray-600 dark:text-gray-400">
+            <span className={"size-2 shrink-0 rounded-sm " + color} />
+            {title}
+          </div>
+          {rows.map(({ label, hy4, cost }) => {
+            const savings = (100 * (1 - cost / baseline.cost)).toFixed(1) + "%";
+            return (
+              <div key={label}>
+                <div className="flex items-baseline justify-between gap-x-2">
+                  <span>{label}</span>
+                  <span className="shrink-0 font-semibold">
+                    {isZh ? cost.toFixed(2) + " 元" : "CNY " + cost.toFixed(2)}
+                  </span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="my-1.5 h-2.5 rounded-sm bg-gray-100 dark:bg-gray-800"
+                >
+                  <div
+                    className={"h-full rounded-sm " + color}
+                    style={{ width: (100 * cost) / baseline.cost + "%" }}
+                  />
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-2 text-xs text-gray-600 dark:text-gray-400">
+                  <span>
+                    hy4-flash {300 - hy4} · hy4 {hy4}
+                  </span>
+                  {cost < baseline.cost && (
+                    <span>{isZh ? "节省 " + savings : savings + " saved"}</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

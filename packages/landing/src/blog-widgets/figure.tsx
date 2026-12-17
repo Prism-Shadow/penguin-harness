@@ -13,7 +13,11 @@ import { SkillAdamWidget } from "./gdpevo-skilladam";
 import { GdpevoOrchestrationWidget } from "./gdpevo-orchestration";
 import { RsiFigure } from "./chatbot-rsi";
 import { RouterLabComparison, RouterLabFlow, RouterLabExample } from "./router-lab-intro";
-import { RouterLabTestCost, RouterLabSourceSavings } from "./router-lab-charts";
+import {
+  RouterLabTestCost,
+  RouterLabSourceSavings,
+  RouterLabEqualPassCost,
+} from "./router-lab-charts";
 import { RouterLabThreshold, RouterLabValidation } from "./router-lab-threshold";
 import { RouterLabDataset } from "./router-lab-dataset";
 import { RouterLabPrompt } from "./router-lab-reproduce";
@@ -42,6 +46,7 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "router-lab-test-cost" && <RouterLabTestCost />}
       {widget === "router-lab-source-savings" && <RouterLabSourceSavings />}
       {widget === "router-lab-outcomes" && <RouterLabOutcomes />}
+      {widget === "router-lab-equal-pass-cost" && <RouterLabEqualPassCost />}
       {widget === "router-lab-prompt" && typeof children === "string" ? (
         <RouterLabPrompt text={children} />
       ) : (

@@ -220,101 +220,63 @@ hy4-flash 在全部 300 道测试题上的通过率为 60.7%，在路由模型�
 
 ## 4. 案例分析
 
-### 4.1 两个模型的得分差异
+### 4.1 两个模型的作答差异
 
-在 300 道测试题上，hy4 比 hy4-flash 多答对了 35 道题。逐题对比发现，61 道题只有 hy4 答对，另有 26 道题只有 hy4-flash 答对。
+在 300 道测试题中，hy4-flash 答对了 182 道，hy4 答对了 217 道。逐题对比两个模型的作答结果，可以将这 300 道题分为四组。
 
 <figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>图 9　按两个模型的回答是否正确，将 300 道测试题分为四组。选择任意一组，比较两个模型的答题费用。</figcaption></figure>
 
-对于两个模型都答对的 156 道题，hy4 花费 3.48 元，hy4-flash 花费 0.03 元。对于两个模型都答错的 57 道题，hy4 花费 5.59 元，hy4-flash 花费不到 0.01 元。这两组共 213 道题（71%），改用 hy4-flash 作答不影响得分。
+有 156 道题两个模型都答对了，还有 57 道题两个模型都答错了。这 213 道题占测试集的 71%，改用 hy4-flash 不影响得分。单看两个模型都答错的 57 道题，hy4 花费了 5.59 元，hy4-flash 的费用还不到 0.01 元。
 
-我们查看了只有 hy4-flash 答对的 26 道题的作答记录。其中两道题分别涉及输出长度和答案格式。
+其余 87 道题中，61 道只有 hy4 答对，26 道只有 hy4-flash 答对。我们查看了这 26 道题的作答记录，其中两道题分别反映了输出长度和答案格式对得分的影响。
 
 - 输出被截断。有 12 道题的 hy4 输出达到了 16,384 个 token 的上限。例如，一道井字棋题问先手占据中心后获胜的概率。hy4-flash 用 49 个 token 给出了题库接受的答案 0，hy4 用完了输出额度，仍未给出最终答案。
 - 答案格式不符。一道历史题问美国宪法第十五修正案是否属于妇女参政运动。标准答案是 `No`。hy4-flash 只回答了 `No`，hy4 也以 `No` 开头，随后补充了解释。按这道题的短答案匹配规则，只有 hy4-flash 得分。
 
-如果事先知道两个模型的作答结果，我们可以将 hy4-flash 能答对的 182 道题全部交给它，剩余 118 道题交给 hy4。hy4 还能答对其中 61 道，合计答对 243 道（81.0%），花费 8.47 元，节省 42.6%。这就是实验中的理想对照（Oracle）。
-
-要达到这个上限，路由模型必须在两个模型得分不同的 87 道题上全部选对。难度分反映的是 hy4-flash 出错的可能性，分数高并不代表换成 hy4 就能答对。
-
-按第 3 章的阈值分流，路由模型在这 87 道题中选对了 56 道。其余 31 道中，20 道只有 hy4-flash 答对，却分给了 hy4，另外 11 道恰好相反。加上两个模型都答对的 156 道，实际共答对 212 道。
+如果事先知道两个模型的作答结果，就可以将只有 hy4 答对的 61 道题交给 hy4，其余 239 道题交给 hy4-flash。加上 hy4-flash 答对的 182 道题，合计答对 243 道，费用为 2.88 元。剩下的 57 道题两个模型都答错了，因此这批测试题的理论最高通过率为 81.0%。
 
 ### 4.2 不同通过率要求下的分流结果
 
-如果我们调整对通过率的要求，Agent 只需在验证集上重新选择分流阈值，无需再次微调。
-
-图 10 对比了同一个路由模型在五种要求下的分流结果。每种方案都先在验证集上选出符合要求、费用最低的阈值，再用这个阈值评估 300 道测试题。
+调整通过率要求后，Agent 可以直接在验证集上重新选择分流阈值，无需再次微调模型。图 10 对比了五种方案在同一批测试题上的表现。
 
 <figure class="post-figure" data-figure="threshold-comparison" data-widget="router-lab-threshold"><figcaption>图 10　选择一行，查看该阈值下两个模型分别回答了多少道题。表中的费用和节省率均按测试集计算。</figcaption></figure>
 
-**优先考虑通过率。** 阈值为 0.184456 时，52 道验证题改由 hy4-flash 作答。其中 4 道由错变对，3 道由对变错，比全部使用 hy4 多答对 1 道，合计答对 173 道。
+**优先考虑通过率。** 验证集上最高的通过率为 86.5%（173/200）。达到这一通过率的 6 个阈值中，0.184456 对应的答题费用最低。
 
-在测试集上，路由模型将 80 道题分给了 hy4-flash。其中 6 道由错变对，另有 6 道由对变错。最终答对 217 道，与全部使用 hy4 持平，费用节省了 14.8%。
+按这个阈值分流，80 道测试题改由 hy4-flash 作答。其中 6 道由错变对，6 道由对变错，最终仍答对 217 道。与全部使用 hy4 相比，通过率同为 72.3%，费用从 14.76 元降至 12.57 元，节省了 14.8%。
 
-**优先考虑费用。** 当阈值提高到 0.515833 时，所有题目都由 hy4-flash 作答。200 道验证题共花费 0.0267 元，300 道测试题共花费 0.0428 元，测试集通过率降至 60.7%（182/300）。
-
-费用差异主要来自输出单价和输出长度。每百万个输出 token，hy4-flash 收费 1 元，hy4 收费 9 元。在这 300 道测试题上，hy4-flash 平均每题输出约 82 个 token，hy4 计入思考过程后平均输出约 5,387 个。
-
-**允许验证集通过率下降 1 个百分点。** 按第 3 章的评估标准，Agent 选择的分流阈值为 0.192046。与优先考虑通过率的方案相比，分配给 hy4-flash 的测试题从 80 道增加到 88 道，答题费用从 12.57 元降至 12.20 元，答对题数从 217 道降至 212 道。
+**允许验证集通过率下降 1 个百分点。** 第 3 章采用了这一标准。阈值提高到 0.192046 后，分给 hy4-flash 的测试题从 80 道增加到 88 道，费用降至 12.20 元，答对题数从 217 道降至 212 道。
 
 <figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 11　按难度分从低到高排列交给 hy4-flash 的 88 道题。每格表示相对全用 hy4，这道题的得分是否发生变化。</figcaption></figure>
 
-在分配给 hy4-flash 的 88 道题中，有 61 道题两个模型都答对，10 道题两个模型都答错。其余 17 道题改由 hy4-flash 作答后，6 道由错变对，11 道由对变错，合计少答对 5 道题。
+在这 88 道题中，改用 hy4-flash 后有 6 道由错变对，11 道由对变错，合计少答对 5 道题。
 
-我们按难度分从低到高排列这 88 道题。前 81 道题中，两个模型答对的题数相同。最接近分流阈值的 7 道题中，有 5 道只有 hy4 答对，另外 2 道换用 hy4-flash 不影响得分。
+按难度分从低到高排列这 88 道题，两个模型在前 81 道题上答对的题数相同。最接近阈值的 7 道题中，有 5 道只有 hy4 答对，另外 2 道换用 hy4-flash 不影响得分。
 
-将验证集通过率允许的降幅放宽到 3 个百分点后，Agent 选出的分流阈值为 0.212763。在这批测试题上，两个模型合计仍然答对 212 道题，答题费用进一步降至 10.91 元。
+将验证集通过率允许的降幅放宽到 3 个百分点后，Agent 选出的阈值为 0.212763。测试集仍答对 212 道题，费用进一步降至 10.91 元。
+
+**优先考虑费用。** 当阈值提高到 0.515833 时，全部 300 道测试题都由 hy4-flash 作答，费用仅为 0.0428 元，通过率降至 60.7%（182/300）。
+
+费用差异主要来自输出单价和输出长度。每百万个输出 token，hy4-flash 收费 1 元，hy4 收费 9 元。在这 300 道测试题上，hy4-flash 平均每题输出约 82 个 token，hy4 计入思考过程后平均输出约 5,387 个。
+
+**同样答对 217 道题，费用还能降到多少？**
+
+按阈值 0.184456 分流，答对 217 道题的费用为 12.57 元。利用两个模型在每道题上的得分和费用，我们可以推算两种理想情况下的最低费用。
+
+如果要求每道题的得分都与使用 hy4 时相同，可以把两个模型都答对或都答错的 213 道题交给 hy4-flash，其余 87 道题仍由 hy4 作答。这样，答题费用可以降至 5.71 元。
+
+如果只要求总分不变，可以从全部使用 hy4-flash 的情况算起。hy4-flash 能答对 182 道，距离 217 道还差 35 道。
+
+对于只有 hy4 答对的 61 道题，我们逐题计算改用 hy4 需要多花多少钱。把差价最小的 35 道题交给 hy4，另外 265 道测试题交给 hy4-flash，就能以最低的费用答对 217 道题，共花费 0.73 元。
+
+<figure class="post-figure" data-figure="equal-pass-cost" data-widget="router-lab-equal-pass-cost"><figcaption>图 12　四种方案都答对了 217 道题。前两项为测试集评估结果，后两项根据已知的逐题得分和费用推算。节省率以全部使用 hy4 为基准。</figcaption></figure>
+
+这次微调中，路由模型学习的是 hy4-flash 在每道题上的出错频率。下一步可以尝试让它预测哪些题换用 hy4 能由错变对，以及每道题会增加多少费用，再比较两种方案在相同通过率下的答题费用。
 
 ## 5. 总结
 
-本次实验验证了 PenguinHarness 在模型微调任务中的 AutoResearch 能力。我们用自然语言描述需求后，Agent 自主完成了数据处理、微调方案设计、模型微调和结果分析。
+本次实验验证了 PenguinHarness 在模型微调任务中的 AutoResearch 能力。我们用自然语言提出微调需求，明确通过率和费用要求，审核数据集并确认微调方案。Agent 完成了数据处理、微调方案设计、模型微调、测试和结果分析。
 
-我们负责明确通过率和推理费用的要求，审核数据集、确认微调方案，并根据测试结果验收。对于本次模型路由任务，分流后的测试集通过率下降了约 1.7 个百分点，符合我们提出的要求，答题费用节省了 17.4%。
+在 300 道测试题上，与全部使用 hy4 相比，分流后的通过率下降了约 1.7 个百分点，符合我们提出的降幅不超过 2 个百分点的要求。答题费用从 14.76 元降至 12.20 元，节省了 17.4%。
 
-## 附录：在 PenguinHarness 中开展 AutoResearch 实验
-
-下面介绍如何使用 LlamaFactory 插件，让 Agent 根据验证结果调整微调方案。实验仓库已保存两个模型的作答记录，评估时无需重新调用它们。
-
-### 第一步：配置 Agent
-
-打开 [PenguinHarness 桌面端](https://penguin.ooo/download)，在「模型库」中填写 API Key，选择 Agent 使用的模型。我们用的是 DeepSeek V4.1 Flash。
-
-在「智能体 → 手动创建」中，将运行位置设为配有 NVIDIA 显卡的 Linux 主机。如果显卡在远程服务器上，先到「机器管理」中通过 SSH 添加这台服务器。
-
-下载 [LlamaFactory 插件](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0)的 `.tgz` 文件。在「插件」页切换到同一台主机，选择「导入插件 → 文件」，将插件安装到刚创建的 Agent。
-
-<figure class="post-figure" data-figure="agent-plugin">
-<img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-zh.webp" width="896" height="716" style="aspect-ratio:896/716;width:min(100%,448px)" loading="lazy" alt="LlamaFactory 已安装到 my-gpu-server 上的 LlamaFactory Lab 智能体" />
-<figcaption>图 12　LlamaFactory 已添加到服务器 my-gpu-server 上的 LlamaFactory Lab。</figcaption>
-</figure>
-
-### 第二步：发送微调需求
-
-本次复现直接使用实验仓库中的数据集、初始训练配置和评估程序。新建与 Agent 的对话，选择一个空文件夹作为工作区，发送以下 Prompt。
-
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="使用公开数据开展微调实验">
-请用 LoRA 微调 Qwen3.5-0.8B，让它根据题面在 hy4-flash（关闭思考）和 hy4（默认思考强度）之间分流。请使用 https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab 中的数据划分、作答记录和评估程序。
-先把数据集划分、标注样例和 s-lora16 训练配置发给我，等我确认后再开始微调。根据损失曲线和验证结果，自行决定是否再做一到两轮实验。每轮只改一项，记录调整的理由和效果。
-请根据验证集结果选择模型和分流阈值。与全部使用 hy4 相比，验证集通过率最多下降 1 个百分点。在符合要求的方案中，选择答题费用最低的一个。
-选定方案后，请在 300 道测试题上评估一次。请在报告中列出各轮验证结果和选择依据，对比全部使用 hy4、全部使用 hy4-flash 和按题目难度分流三种方案的通过率与费用。与全部使用 hy4 相比，分流后的测试集通过率降幅是否在 2 个百分点以内？
-</figure>
-
-收到 Agent 提交的数据集和微调方案后，按照第 1、2 章的要点进行审核。确认无误后，点击「确认并开始训练」，打开任务链接即可查看训练进度和损失曲线。
-
-### 第三步：查看实验报告
-
-查看实验报告时，可以先比较 Agent 每轮调整的参数和对应的验证结果。以图 13 为例，Agent 尝试了两个新的学习率，验证损失都高于初始方案，最终保留了原来的学习率 1e-4。
-
-<figure class="post-figure" data-figure="learning-rate-example">
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-zh.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="工作台记录两次学习率调整的依据，初始学习率 1e-4 的验证损失最低" />
-<figcaption>图 13　「RSI 自进化」任务记录了每轮的学习率、最佳验证损失和下一轮的调整理由。</figcaption>
-</figure>
-
-最后，对照 Prompt 中提出的要求，检查测试集通过率的降幅和答题费用的节省比例。图 14 对比了本次重训和第 3 章的实验结果。重训后的路由模型将更多题目分配给了 hy4，测试集通过率更高，节省的答题费用也更少。
-
-<figure class="post-figure" data-figure="rerun-report">
-<img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-zh.webp" width="1440" height="799" style="aspect-ratio:1440/799" loading="lazy" alt="Agent 对比工作台重训任务 router-lora-1 和仓库中 s-lora16 的检查点、阈值、测试通过率和费用节省率" />
-<figcaption>图 14　Agent 将工作台重训任务 router-lora-1 与第 3 章的 s-lora16 结果并列对比。</figcaption>
-</figure>
-
-如需按固定参数重训第 3 章的 `s-lora16`，可参考[中文实验手册](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-ZH-CN.pdf)和[实验仓库](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab)。
+本次实验使用的数据集、微调配置、评估代码和逐题作答记录均已在 [Router Lab 实验仓库](https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab) 中公开。
