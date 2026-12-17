@@ -13,7 +13,7 @@ We asked the agent to fine-tune Qwen3.5-0.8B to choose a model for each question
 We used DeepSeek-V4.1-Flash-1017 as the agent’s base model and gave it the following prompt.
 
 <figure class="post-figure" data-widget="router-lab-prompt" aria-label="Fine-tuning request">
-Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the pass rate no more than two percentage points below that of hy4 alone.
+Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the validation pass rate no more than one percentage point below that of hy4 alone.
 Find suitable open datasets on Hugging Face, prepare the data, design the fine-tuning plan and fine-tune the model.
 After fine-tuning, compare and analyze the results on the test set and provide a detailed experiment report.
 </figure>
@@ -301,7 +301,7 @@ Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harne
 Start a new chat with the agent, select an empty folder as the workspace and send the following prompt.
 
 <figure class="post-figure" data-widget="router-lab-prompt" aria-label="Run the experiment on the published dataset">
-Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the pass rate no more than two percentage points below that of hy4 alone.
+Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the validation pass rate no more than one percentage point below that of hy4 alone.
 Find suitable open datasets on Hugging Face, prepare the data, design the fine-tuning plan and fine-tune the model.
 After fine-tuning, compare and analyze the results on the test set and provide a detailed experiment report.
 </figure>
