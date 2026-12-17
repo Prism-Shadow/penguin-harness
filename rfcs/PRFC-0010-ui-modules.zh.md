@@ -242,6 +242,8 @@ export class ExampleWebModule {
 - 模块定义文件只允许由组合根导入，基座层不导入任何业务内部文件，跨业务依赖边由静态边界检查单调棘轮收敛。
 - 前端业务按传输/API、纯状态逻辑、薄框架 Hook 与语义展示视图分层解耦。
 
+**纯状态逻辑。** 对同一版本的模块，给定相同的初始状态和相同的有序输入，每一步可观察到的业务状态都应等价。状态逻辑可以决定何时请求数据，由适配层执行 I/O，并将结果作为输入交回。例如，用户登出后，即使上一用户的贡献清单才到达，也不能让旧路由重新出现。模块可以原地更新私有数据，但后续更新不得改变已经发布的快照。
+
 ## Invariants
 [invariants]: #invariants
 
@@ -385,3 +387,4 @@ export class ExampleWebModule {
 ### v1.0.0
 
 - 初始版本：定义两阶段前端 kernel 模块树（`WebAppModule`、命名槽位、遵循「everything is a plugin」且带模式重叠检测的对称页面表、先于插件导入生效的 `?safe` 恢复面）、借鉴 APF 预编译浏览器 ESM 的三层插件 UI 承载、双向 `peerDependencies` + 完整 SemVer peer 清单的大版本拦截闭环、层叠隔离样式体系（推荐宿主单次合并工具类编译与可选的 `@layer plugin` 局部 CSS Modules 及统一准入禁令）、原子代次快照激活、按承载面界定的 ARIA 无障碍/容器响应式/国际化及两层 `tokens` + `data-slot` 主题契约、诚实故障隔离与可强制执行的 `iframe` 沙箱、零 codegen 宿主类型分发以及权威参考表。
+- 明确状态转换与 I/O 的职责边界。

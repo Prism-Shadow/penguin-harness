@@ -242,6 +242,8 @@ To keep plugin packages and agent authoring skills lightweight and independently
 - Module definition files are imported only by the composition root; base layers import no feature internals; cross-feature edges are ratcheted monotonically downward by static boundary checks.
 - All frontend state and UI code follow strict separation: transport/API, pure state logic, thin framework hooks, and semantic presentational views.
 
+**Pure state logic.** For a given module version, the same initial state and the same ordered inputs must produce equivalent observable business state after each step. State logic may decide when to request data. An adapter performs the I/O and supplies the result as an input. For example, a contribution manifest that arrives after sign-out must not restore the previous user's routes. A module may update private data in place, but later updates must not change previously published snapshots.
+
 ## Invariants
 [invariants]: #invariants
 
@@ -385,3 +387,4 @@ Overstating same-realm error boundaries or CSP as a security sandbox creates fal
 ### v1.0.0
 
 - Initial version defining the two-phase frontend kernel module tree (`WebAppModule`, slots, symmetric "everything is a plugin" page table with pattern-overlap conflict detection, pre-import `?safe` rescue surface), three-tier plugin UI hosting with APF-inspired pre-compiled browser ESM distribution, bidirectional `peerDependencies` + full-SemVer peer-manifest fail-fast interception for React and other host major upgrades, cascade-isolated styling (recommended single host-merged utility compilation plus optional scoped CSS Modules in `@layer plugin` with unified admission rules), atomic generation snapshot activation, surface-scoped ARIA/accessibility, container responsiveness, i18n, two-layer `tokens` + `data-slot` theming, honest fault isolation and enforceable `iframe` sandboxing, zero-codegen host type distribution, and authoritative references.
+- Defines the boundary between state transitions and I/O.
