@@ -4201,8 +4201,9 @@ export const zh = {
     marketServerInstalled: "服务端已装",
     quickAction: "快速调用",
     noQuickAction: "这个插件没有快速调用示例。",
-    packageUpdateBody: "这会更新本服务端所有 Project 共用的插件库。Agent 上的副本需另行更新。",
-    packageUpdateReload: "服务端会重新加载插件，正在运行的 Agent 不受影响。",
+    packageUpdateBody: "将更新服务端所有 Project 共用的插件库。",
+    packageUpdateAgents: "Agent 上的副本需另行更新。",
+    packageUpdateReload: "服务端会重载插件，不影响运行中的 Agent。",
     /** The market explains quick start using the selected Agent’s installation. */
     quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>

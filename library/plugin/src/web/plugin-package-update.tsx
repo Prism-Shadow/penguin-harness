@@ -166,8 +166,9 @@ export function PackageUpdateDialog({
       <p className="mt-0.5 font-mono text-sm text-fg-muted [overflow-wrap:anywhere]">
         v{release.from} → <span className="font-medium text-fg">v{release.to}</span>
       </p>
-      <div className="mt-3 space-y-1 text-sm leading-5 text-fg-muted">
+      <div className="mt-3 space-y-1 text-sm leading-5 text-pretty text-fg-muted">
         <p>{S.plugins.packageUpdateBody}</p>
+        <p>{S.plugins.packageUpdateAgents}</p>
         {!release.libraryOnly && <p>{S.plugins.packageUpdateReload}</p>}
       </div>
       {busy && (

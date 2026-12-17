@@ -4007,8 +4007,8 @@ export const en: Strings = {
     marketServerInstalled: "Installed on server",
     quickAction: "Quick start",
     noQuickAction: "This plugin has no quick-start example.",
-    packageUpdateBody:
-      "This updates the plugin library for all Projects on this server. Update Agent copies separately.",
+    packageUpdateBody: "This updates the plugin library for all Projects on this server.",
+    packageUpdateAgents: "Update Agent copies separately.",
     packageUpdateReload: "The server reloads its plugins. Running Agents are unaffected.",
     /** The market explains quick start using the selected Agent’s installation. */
     quickStartHint: "Open an example draft in a new chat with the current Agent.",
