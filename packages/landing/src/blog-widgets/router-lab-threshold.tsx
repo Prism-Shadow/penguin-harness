@@ -1,17 +1,13 @@
-import { Fragment, memo, useEffect, useState } from "react";
-import { SitePlaybackButton } from "@prismshadow/penguin-ui/site";
+import { Fragment, memo, useState } from "react";
 import { S, zh } from "../lib/strings";
-import { useVisibleActivity } from "../lib/visible-activity";
-import { usePrefersReducedMotion } from "../lib/reduced-motion";
 import sweep from "./router-lab-sweep.json";
 import replay from "./router-lab-test.json";
 
 // The validation sweep comes from results/metrics/s-lora16.val.json. The test
 // readout (scripts/router-lab-replay.mjs) never participates in selecting a row.
 type Point = (typeof sweep)[number];
-const last = sweep.length - 1;
 const highest = Math.max(...sweep.map((row) => row.correct));
-const cheapest = sweep[last]!.correct;
+const cheapest = sweep.at(-1)!.correct;
 const baseline = sweep[0]!.correct;
 const defaultTarget = baseline - 2;
 const thresholdText = (value: number) =>
@@ -261,23 +257,19 @@ const presets = [
   { count: baseline - 6, zh: "最多降 3 个百分点", en: "Allow 3 pt drop" },
   { count: cheapest, zh: "费用最低", en: "Lowest cost", shortZh: "最低费", shortEn: "Min cost" },
 ].map((goal) => {
-  const test = replay[bestThresholdIndex(goal.count)]!;
+  const index = bestThresholdIndex(goal.count);
+  const test = replay[index]!;
   const savings = (100 * (1 - test.cost / replay[0]!.cost)).toFixed(1) + "%";
-  return { ...goal, test, savings };
+  return { ...goal, validation: sweep[index]!, test, savings };
 });
 
-function ThresholdComparison({
-  selectedTarget,
-  onSelect,
-}: {
-  selectedTarget: number | null;
-  onSelect: (count: number) => void;
-}) {
+export function RouterLabThreshold() {
   const isZh = S === zh;
+  const [selectedGoal, setSelectedGoal] = useState(presets[0]!);
   const columns =
     "grid w-full grid-cols-[1.25fr_1.25fr_0.9fr_1fr_0.85fr] items-center gap-x-1 px-1 text-right sm:grid-cols-[1.55fr_1fr_1.35fr_0.8fr_0.8fr] sm:px-3";
   return (
-    <div className="text-xs sm:text-sm">
+    <div className="mx-auto max-w-[600px] rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-900 tabular-nums sm:p-5 sm:text-sm dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
       <div className={columns + " pb-2 text-gray-600 dark:text-gray-400"}>
         <span className="text-left">{isZh ? "验证要求" : "Val. goal"}</span>
         <span>{isZh ? "分流阈值" : "Threshold"}</span>
@@ -296,8 +288,8 @@ function ThresholdComparison({
           <button
             type="button"
             key={count}
-            aria-pressed={selectedTarget === count}
-            onClick={() => onSelect(count)}
+            aria-pressed={selectedGoal === goal}
+            onClick={() => setSelectedGoal(goal)}
             aria-label={
               isZh
                 ? `${label}，验证集答对 ${count} 题，阈值 ${test.threshold}，测试集答对 ${test.correct} 题，费用 ${costText(test.cost)} 元，节省 ${savings}`
@@ -322,134 +314,13 @@ function ThresholdComparison({
           </button>
         );
       })}
-    </div>
-  );
-}
-
-export function RouterLabThreshold() {
-  const isZh = S === zh;
-  const { ref, active } = useVisibleActivity<HTMLDivElement>();
-  const reduced = usePrefersReducedMotion();
-  const [target, setTarget] = useState(defaultTarget);
-  const [index, setIndex] = useState(() => bestThresholdIndex(defaultTarget));
-  const [mode, setMode] = useState<"idle" | "playing" | "paused">("idle");
-  const playing = mode === "playing";
-  const best = bestThresholdIndex(target);
-  const sample = sweep[index]!;
-  const threshold = thresholdText(sample.threshold);
-  const shortfall = target - sample.correct;
-
-  function chooseTarget(count: number) {
-    setMode("idle");
-    setTarget(count);
-    setIndex(bestThresholdIndex(count));
-  }
-
-  useEffect(() => {
-    if (!playing || !active) return;
-    const timer = window.setTimeout(
-      () => {
-        setIndex(index + 1);
-        if (index + 1 === last) setMode("idle");
-      },
-      index === best || index === 0 ? 1000 : reduced ? 300 : 85,
-    );
-    return () => window.clearTimeout(timer);
-  }, [playing, active, index, best, reduced]);
-
-  return (
-    <div
-      ref={ref}
-      className="mx-auto max-w-[600px] rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-900 tabular-nums sm:p-5 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
-    >
-      <ThresholdComparison
-        selectedTarget={index === best ? target : null}
-        onSelect={chooseTarget}
-      />
-      <label className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-200 pt-3 dark:border-gray-800">
-        <span>
-          {isZh ? "验证集至少答对" : "Minimum correct on validation"} <b>{target}/200</b>
-        </span>
-        <input
-          type="range"
-          className="h-6 w-28 grow cursor-pointer accent-brand-600 dark:accent-brand-300"
-          min={cheapest}
-          max={highest}
-          value={target}
-          onChange={(e) => chooseTarget(e.currentTarget.valueAsNumber)}
-        />
-      </label>
-      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1 text-xs">
-        <button
-          type="button"
-          onClick={() => chooseTarget(target)}
-          className="cursor-pointer text-brand-700 underline underline-offset-2 dark:text-brand-300"
-        >
-          {isZh ? "选用最低费用阈值" : "Use cheapest qualifying threshold"}{" "}
-          {thresholdText(sweep[best]!.threshold)}
-        </button>
-        <span
-          className={
-            shortfall > 0
-              ? "text-amber-700 dark:text-amber-400"
-              : "text-emerald-700 dark:text-emerald-400"
-          }
-        >
-          {shortfall > 0
-            ? isZh
-              ? `还差 ${shortfall} 题`
-              : `${shortfall} below target`
-            : isZh
-              ? "已达标"
-              : "Target met"}
-        </span>
-      </div>
-      <div className="my-4">
-        <ValidationSweep
-          sample={sample}
-          target={target}
-          title={isZh ? "验证集答对题数" : "Validation answers correct"}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <SitePlaybackButton
-          paused={!playing}
-          labels={{
-            play: mode === "paused" ? (isZh ? "继续" : "Resume") : isZh ? "播放" : "Play",
-            pause: isZh ? "暂停" : "Pause",
-          }}
-          onPausedChange={(paused) => {
-            if (!paused && mode !== "paused") setIndex(0);
-            setMode(paused ? "paused" : "playing");
-          }}
-        />
-        <label className="flex grow items-center gap-2 text-xs">
-          <input
-            type="range"
-            min="0"
-            max={last}
-            value={index}
-            aria-label={isZh ? "浏览候选阈值" : "Browse candidate thresholds"}
-            aria-valuetext={threshold}
-            className="h-6 w-14 grow cursor-pointer accent-brand-600 dark:accent-brand-300"
-            onChange={(e) => {
-              setIndex(e.currentTarget.valueAsNumber);
-              setMode("idle");
-            }}
-          />
-          <span>
-            {isZh ? "阈值" : "Threshold"}{" "}
-            <b className="inline-block w-[8ch] text-right">{threshold}</b>
-          </span>
-        </label>
-      </div>
       <div
         className="mt-4 grid grid-cols-2 gap-4 border-t border-gray-200 pt-3 sm:gap-9 dark:border-gray-800"
-        aria-live={playing ? "off" : "polite"}
+        aria-live="polite"
         aria-atomic="true"
       >
-        <Readout row={sample} total={200} />
-        <Readout row={replay[index]!} total={300} />
+        <Readout row={selectedGoal.validation} total={validationSize} />
+        <Readout row={selectedGoal.test} total={300} />
       </div>
     </div>
   );

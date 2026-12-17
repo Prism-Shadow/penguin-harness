@@ -7,4 +7,4 @@
 
 [中文版](2026-12-16-router-lab-autoresearch.zh.md)
 
-Reworked the [Router Lab article](../../packages/landing/content/blog/router-lab.en.md) around how an agent fine-tuned a model router and chose between runs. Readers can explore six question sources and compare validation and test results across 219 thresholds.
+Reworked the [Router Lab article](../../packages/landing/content/blog/router-lab.en.md) around how an agent fine-tuned a model router and selected a routing threshold from 219 candidates. Readers can explore six question sources and compare validation and test results for five routing goals.

@@ -78,13 +78,15 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(test).toContain("17.4%");
     expect(test).toContain('class="callout-title"');
     expect(figures(runs!)).toEqual(["run-tradeoffs"]);
-    const [, tuning, comparison, thresholds] = cases!.split(/^### 4\.\d+ /m);
-    expect(tuning).toContain("penguin-harness-llm-dev/pull/2");
-    for (const value of ["0.0006", "0.487", "28.7%", "24.4%"]) expect(tuning).toContain(value);
+    expect(cases?.match(/^### 4\.\d+/gm)).toEqual(["### 4.1", "### 4.2"]);
+    const [, comparison, thresholds] = cases!.split(/^### 4\.\d+ /m);
     expect(figures(comparison!)).toEqual(["answer-pairs"]);
     for (const value of ["5.59", "243", "81.0%", "42.6%"]) expect(comparison).toContain(value);
-    expect(figures(thresholds!)).toEqual(["validation-sweep", "routed-answers"]);
-    expect(tuning).toContain("26");
+    expect(figures(thresholds!)).toEqual(["threshold-comparison", "routed-answers"]);
+    expect(thresholds).toContain("0.184456");
+    for (const value of ["0.182261", "0.184456", "173/200", "6.69", "6.57"]) {
+      expect(validation).toContain(value);
+    }
     expect(summary).toContain("AutoResearch");
     expect(appendix?.match(/^### /gm)).toHaveLength(3);
     expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
@@ -148,12 +150,11 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
 
   it("shows distinct validation and test results for each pass rate target", () => {
     const widget = html.match(
-      /<figure[^>]*data-figure="validation-sweep"[^>]*>.*?<\/figure>/s,
+      /<figure[^>]*data-figure="threshold-comparison"[^>]*>.*?<\/figure>/s,
     )?.[0];
-    expect(widget?.match(/type="range"/g)).toHaveLength(2);
-    const rows = widget
-      ?.split('type="range"')[0]
-      ?.match(/<button [^>]*aria-pressed=[^>]*>.*?<\/button>/gs);
+    expect(widget).not.toContain('type="range"');
+    expect(widget).not.toContain("<svg");
+    const rows = widget?.match(/<button [^>]*aria-pressed=[^>]*>.*?<\/button>/gs);
     expect(rows?.map((row) => row.match(/0\.\d{6}/)?.[0])).toEqual([
       "0.184456",
       "0.186945",
@@ -164,10 +165,12 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     for (const [i, savings] of ["14.8%", "15.9%", "17.4%", "26.1%", "99.7%"].entries()) {
       expect(rows?.[i]).toContain(savings);
     }
-    expect(rows?.[2]).toContain('aria-pressed="true"');
+    expect(rows?.[0]).toContain('aria-pressed="true"');
     expect(rows?.[4]).toContain("0.0428");
-    expect(widget).toContain("6.43");
-    expect(widget).toContain("12.20");
+    expect(widget).toContain("173/200");
+    expect(widget).toContain("217/300");
+    expect(widget).toContain("6.57");
+    expect(widget).toContain("12.57");
   });
 
   it("connects only the five Pareto-efficient runs in order of increasing test cost", () => {
@@ -243,6 +246,20 @@ describe("Router Lab threshold selection", () => {
       expect(row.correct).toBeLessThanOrEqual(300);
       expect(row.cost).toBeGreaterThan(0);
     }
+  });
+
+  it("breaks the six-way tie at 173 correct using validation cost", () => {
+    const highest = Math.max(...sweep.map((row) => row.correct));
+    const ties = sweep.filter((row) => row.correct === highest);
+    expect(highest).toBe(173);
+    expect(ties).toHaveLength(6);
+    expect(ties).toContainEqual({ threshold: 0.182261, hy4: 152, correct: 173, cost: 6.69484 });
+    expect(sweep[bestThresholdIndex(highest)]).toEqual({
+      threshold: 0.184456,
+      hy4: 148,
+      correct: 173,
+      cost: 6.568509,
+    });
   });
 
   it("minimizes validation cost subject to the selected accuracy floor", () => {

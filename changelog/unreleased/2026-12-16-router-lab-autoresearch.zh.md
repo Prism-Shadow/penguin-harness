@@ -7,4 +7,4 @@
 
 [English](2026-12-16-router-lab-autoresearch.md)
 
-重写了 [Router Lab 文章](../../packages/landing/content/blog/router-lab.zh.md)，介绍 Agent 如何微调路由模型、比较多轮实验并选择配置。读者可以查看六个题库的构成，切换 219 个分流阈值，对比验证集与测试集的通过率和费用。
+重写了 [Router Lab 文章](../../packages/landing/content/blog/router-lab.zh.md)，介绍 Agent 如何微调路由模型并从 219 个候选阈值中选择分流阈值。读者可以查看六个题库的构成，对比五种分流方案在验证集和测试集上的通过率与费用。

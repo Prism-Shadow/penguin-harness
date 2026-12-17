@@ -175,9 +175,13 @@ On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. F
 
 The agent considered each validation question’s difficulty score as a possible threshold. It also included values from 0 to 1 in steps of 0.05. After removing duplicates, the evaluator calculated the number of correct answers and the cost at each of the 219 thresholds.
 
-<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 6. Switch thresholds to move the blue point. The dashed line marks 170 correct answers.</figcaption></figure>
+<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 6. Each point represents a candidate threshold. Higher points have more correct answers, and points farther left cost less. The dashed line marks 170 correct answers.</figcaption></figure>
 
-A threshold of 0.192046 gave the lowest cost among the options with at least 170 correct answers. Flash answered 58 questions and hy4 answered 142. Together they got 170 right for CNY 6.43. Raising the threshold to 0.20 brought the cost down to CNY 6.08, but the models got only 166 right.
+Six thresholds tied for the highest validation pass rate in Figure 6, at 86.5% (173/200). Of the six, 0.184456 had the lowest cost at CNY 6.57.
+
+The seating question in Figure 5 scored 0.182309. Raising the threshold from 0.182261 to 0.184456 moved that question and three others from hy4 to Flash. Both models got all four right, so the pass rate stayed the same while the total cost fell from CNY 6.69 to CNY 6.57.
+
+The experiment required at least 170 correct answers. The agent chose the leftmost point on or above the dashed line, at 0.192046. Flash answered 58 questions and hy4 answered 142. Together they got 170 right for CNY 6.43. Raising the threshold to 0.20 brought the cost down to CNY 6.08, but the models got only 166 right.
 
 ### 3.4 Test results
 
@@ -226,33 +230,11 @@ Increasing training from three to five epochs raised validation AUC from 0.736 t
 
 ## 4. Case studies
 
-### 4.1 How the agent adjusted the fine-tuning plan
-
-In a [separate experiment](https://github.com/Prism-Shadow/penguin-harness-llm-dev/pull/2), we asked the agent to use each round’s validation results to decide what to change in the next round.
-
-In the first round, the agent trained for five epochs with LoRA rank 64 and a learning rate of 5e-5. The model learned to predict whether Flash would make at least one error in three attempts. Training loss fell to 0.0006 while validation loss rose to 0.487, a sign of overfitting.
-
-The agent halved the learning rate in round two. Validation AUC rose from 0.720 to 0.730. The number of correct answers stayed the same and savings fell from 24.9% to 22.1%.
-
-In round three, the agent changed the objective to predicting the four difficulty labels from section 1.2. The router still got 170 validation questions right, and savings rose to 28.7%.
-
-| Run | Change | Val. AUC | Val. correct | Val. savings |
-| :--- | :--- | ---: | ---: | ---: |
-| 1 | Baseline | 0.720 | 170/200 | 24.9% |
-| 2 | Learning rate of 2.5e-5 | 0.730 | 170/200 | 22.1% |
-| 3 | Four difficulty labels | 0.726 | 170/200 | **28.7%** |
-
-The agent used validation AUC to select a checkpoint within each round. Across rounds, it compared validation pass rates first and used cost to break ties. All three models got 170 questions right, so the agent chose the least expensive model, from round three.
-
-The agent evaluated the third model on the 300 test questions and deployed it. The test pass rate was 69.3%, three percentage points below hy4 alone. Routing reduced answer costs by 24.4%.
-
-We sent the agent one message. About 26 minutes later, we received a report covering all three rounds.
-
-### 4.2 Where the two models earned different scores
+### 4.1 Where the two models earned different scores
 
 In section 3.4, hy4 answered 35 more test questions correctly than Flash. Comparing their first attempts question by question, we found 61 questions that only hy4 got right and 26 that only Flash got right.
 
-<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 10. Rows show the first attempt by Flash and columns show the first attempt by hy4. Select a cell to compare what the two models cost on those questions.</figcaption></figure>
+<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 10. The 300 test questions fall into four groups based on which models answered correctly. Select a group to compare costs.</figcaption></figure>
 
 On the 156 questions both models got right, hy4 cost CNY 3.48 and Flash cost CNY 0.03. On the 57 both missed, hy4 cost CNY 5.59 and Flash cost less than CNY 0.01. Switching to Flash would leave the score unchanged on 213 questions (71%).
 
@@ -263,17 +245,19 @@ We reviewed the responses to the 26 questions that only Flash got right. Two exa
 
 If we knew the outcomes in advance, we could send Flash the 182 questions it got right. Of the remaining 118, hy4 would get 61 right. This oracle baseline gives 243 correct answers (81.0%) for CNY 8.47, a saving of 42.6%. At routing time, the model sees only the question.
 
-### 4.3 How the pass rate target affects routing
+### 4.2 How the pass rate target affects routing
 
-If our pass rate requirement changes, the agent can select a new threshold on the validation set without fine-tuning the router again.
+If we change the pass rate requirement, the agent can select a new threshold on the validation set without fine-tuning the router again.
 
-For the `s-lora16` experiment in section 3, hy4 alone got 172 validation questions right. Allowing a drop of one percentage point sets the minimum at 170 correct. Allowing three points lowers it to 166. Figure 11 shows how the least expensive option for each validation target performed on the test set.
+Figure 11 compares five goals for the same router. For each goal, the agent selected the lowest-cost threshold that met the requirement on the validation set, then evaluated it on the 300 test questions.
 
-<figure class="post-figure" data-figure="validation-sweep" data-widget="router-lab-threshold"><figcaption>Figure 11. Select a row to inspect its routing decisions. The upper slider changes the minimum number of correct validation answers. The lower slider lets you explore all 219 candidate thresholds.</figcaption></figure>
+<figure class="post-figure" data-figure="threshold-comparison" data-widget="router-lab-threshold"><figcaption>Figure 11. Select a row to see how many questions each model answered. Costs and savings in the table refer to the test set.</figcaption></figure>
 
-**Maximizing the pass rate.** Across the 219 thresholds, the highest validation pass rate was 86.5% (173/200). The lowest-cost threshold that achieved it was 0.184456. It sent 80 test questions to Flash. Together the models matched the 217 correct answers from hy4 alone and saved 14.8%.
+**Maximizing the pass rate.** At 0.184456, the router sent 52 validation questions to Flash. Switching models gained four correct answers and lost three, bringing the total to 173, one more than hy4 alone.
 
-**Minimizing cost.** At a threshold of 0.515833, the router sent every question to Flash. The leftmost point in Figure 11 sits close to zero. All 200 validation answers cost just CNY 0.0267. On the test set, Flash answered 182 of 300 questions correctly for CNY 0.0428.
+The same threshold sent 80 test questions to Flash. Six answers changed from wrong to right and six from right to wrong. The total matched the 217 correct answers from hy4 alone, at a saving of 14.8%.
+
+**Minimizing cost.** At 0.515833, Flash answered every question. The 200 validation questions cost CNY 0.0267 and the 300 test questions cost CNY 0.0428. The test pass rate fell to 60.7% (182/300).
 
 Both output prices and response lengths differed. Flash cost CNY 1 per million output tokens and hy4 cost CNY 9. Flash averaged about 82 output tokens per test question, compared with 5,387 for hy4 including reasoning.
 
@@ -289,13 +273,13 @@ Allowing a three-point drop on the validation set raised the threshold to 0.2127
 
 ## 5. What we learned
 
-This experiment showed how PenguinHarness can carry out AutoResearch for model fine-tuning. We described the task in plain language. The agent prepared the data, designed and ran the experiment, and analyzed the results. In the multi-round experiment, it also used validation results to adjust the learning rate and training objective.
+This experiment showed how PenguinHarness can carry out AutoResearch for model fine-tuning. We described the task in plain language. The agent prepared the data, designed and ran the experiment, and analyzed the results.
 
 Our role was to set the pass rate and cost requirements, review the dataset, approve the plan and check the test results. In the routing experiment, the test pass rate fell by about 1.7 percentage points, within our limit. Answer costs fell by 17.4%.
 
 ## Appendix. Running an AutoResearch experiment in PenguinHarness
 
-The experiment in section 4.1 used the [Router Lab plugin and its bundled dataset](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/c021ba236acba050068dee4cb00171d93c5f7258/plugins/router-lab/README.md#how-the-agent-runs-the-loop). Here we use the LlamaFactory plugin and the same data to have the agent adjust the fine-tuning plan based on validation results. The repository includes both models’ answers, so evaluation requires no new calls to either model.
+This exercise uses the LlamaFactory plugin to let the agent adjust the fine-tuning plan based on validation results. The repository includes both models’ answers, so evaluation requires no new calls to either model.
 
 ### Step 1. Set up the agent
 
