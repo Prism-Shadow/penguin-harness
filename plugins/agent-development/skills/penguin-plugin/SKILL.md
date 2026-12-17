@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.09.2
+version: 2026.12.15.1
 ---
 
 # Penguin Plugins
@@ -179,7 +179,7 @@ package.json            npm's own fields only: "name", "version", "description",
 tsconfig.json           what the build compiles: { "compilerOptions": { "target": "ES2022", "module": "NodeNext", "strict": true, "noEmit": true }, "include": ["src"] }
 src/index.ts            @Component({ contributes: { "PluginLibraryModule.cards": […], "PluginLibraryModule.workbenches": […], … } }) and export default { modules: […] } satisfies Plugin
 ifaces.json             written by penguin plugin build; what the server reads without running the package
-icon.svg                the plugin's icon (plain SVG, ≤ 64 KiB)
+icon.svg                the plugin's icon (the card's icon: a monochrome mark, plain SVG, ≤ 256 KB); a full-colour one beside it is the card's colorIcon, also listed in "files"
 workbenches/<id>/       one workbench's source, laid out as below, with a YYYY.MM.DD.N penguin.version in its own package.json
 skills/<name>/SKILL.md  optional Skills, each with its own YYYY.MM.DD.N version
 hooks/*.mjs             optional hook scripts
@@ -214,7 +214,7 @@ A **workbench's folder** is `workbenches/<id>/` in the package, and the installe
 ```
 package.json    "type": "module" and "penguin": { "version": "YYYY.MM.DD.N", "modules": [ …manifests ] } — no dependency to install
 index.ts        default export { modules: { <Name>: { create(ctx) } } } satisfies WorkbenchPackage — TypeScript only
-ui/             the workbench's pages and their assets, plain JS or TSX (see Pages in TSX); which of them are tabs is what the manifest contributes; ui/icon.svg is its App Center icon when the manifest names it
+ui/             the workbench's pages and their assets, plain JS or TSX (see Pages in TSX); which of them are tabs is what the manifest contributes; the App Center icons (`icon`, `colorIcon`) are files here when the manifest names them
 state.json      installed copy only: the workbench's own document, kept by the server across reloads, rollbacks and syncs
 .harness/       installed copy only, the server's: the types this workbench was written against (plugin.d.ts) and their interface table — read plugin.d.ts, never edit it; ui/ holds the types TSX pages compile against
 .build/         installed copy only, the server's: emitted JavaScript per revision (<revision>/ui/ for TSX pages), and status.json — the result of the last load; read it, never edit it
@@ -476,17 +476,18 @@ The App Center (`/apps` in the sidebar) is the Project's home screen: a grid of 
 ```json
 "penguin": {
   "version": "2026.11.29.1",
-  "appCenter": { "title": "Tickets", "titleZh": "工单", "icon": "ui/icon.svg", "tab": "main" },
+  "appCenter": { "title": "Tickets", "titleZh": "工单", "icon": "ui/mark.svg", "colorIcon": "ui/icon.svg", "tab": "main" },
   "modules": [ … ]
 }
 ```
 
 - `show` is optional: `false` keeps the workbench off the App Center, which is what a user who asks for no tile wants; without it, or without `appCenter`, the workbench is shown.
 - `title` and `titleZh` are optional, at most 60 characters each; without them the shortcut takes the first tab's titles, then the package name.
-- `icon` is optional: an SVG, PNG, JPEG, WebP, GIF or AVIF file under `ui/`, at most 256 KB, shown at 56 px as an image (never put into the page as markup). The server checks the file's bytes, so its extension must match what it is (`.jpg` or `.jpeg` for JPEG); an SVG must be plain (no script, animation, event handlers, links or external references). An SVG whose every paint is `currentColor` or `none` is drawn in the text colour; any other icon is drawn as itself, so a tile reads best as a filled rounded square with the glyph on it in its own colours. Without one the tile is a coloured letter.
+- `icon` is optional: the app's monochrome mark, an SVG under `ui/` whose every paint is `currentColor` or `none`, drawn in white on a saturated tile and as the bare line glyph in docks, the floating launcher and the `+` menu. The file may be any of SVG, PNG, JPEG, WebP, GIF or AVIF, at most 256 KB, served as an image (never put into the page as markup); the server checks its bytes, so its extension must match what it is (`.jpg` or `.jpeg` for JPEG), and an SVG must be plain (no script, animation, event handlers, links or external references). Only a monochrome SVG is drawn: any other `icon` leaves the default app icon.
+- `colorIcon` is optional: the app's full-colour icon, a file under `ui/` held to the same formats and checks but never a monochrome SVG. It fills the App Center tile and the sidebar's round mark edge to edge, so draw it as a full-bleed square — no rounded corners, border or drop shadow of its own; the tile rounds and shades it — whose subject still reads at 20 px. A bad `colorIcon` costs only itself: the tile draws `icon` instead and `.build/status.json` lists the fix in `hints`. Docks and launchers keep drawing `icon`, so give an app both.
 - `tab` is optional: the key of the tab the shortcut opens; the first tab without it.
 
-When you build an app, give it a `title`, a `titleZh` and an `icon` so its tile reads well, and leave `show` out unless the user asks for no tile. While the server is loading your files the tile shows a building ring and does not open; a failed load leaves it marked, and its menu shows the error from `.build/status.json`. A declaration that does not hold up does not stop the load: the workbench loads, has no shortcut, and `.build/status.json` lists the fix in `hints`. A tile installed from a plugin links to the plugin in the market. The user turns the shortcut on or off with the switch on the workbench's row in the Agent's settings, which rewrites `penguin.appCenter.show` in the installed copy and records a version: read that file before editing it again, and for a plugin's app carry the value into the package's workbench `package.json` before your next sync, or the sync turns it back. For an administrator the App Center also lists the apps of the Project's connected machines, each labelled with its machine; one out of reach keeps the tiles it last showed, which do not open until it answers again.
+When you build an app, give it a `title`, a `titleZh`, an `icon` and a `colorIcon` so its tile reads well, and leave `show` out unless the user asks for no tile. While the server is loading your files the tile shows a building ring and does not open; a failed load leaves it marked, and its menu shows the error from `.build/status.json`. A declaration that does not hold up does not stop the load: the workbench loads, has no shortcut, and `.build/status.json` lists the fix in `hints`. A tile installed from a plugin links to the plugin in the market. The user turns the shortcut on or off with the switch on the workbench's row in the Agent's settings, which rewrites `penguin.appCenter.show` in the installed copy and records a version: read that file before editing it again, and for a plugin's app carry the value into the package's workbench `package.json` before your next sync, or the sync turns it back. For an administrator the App Center also lists the apps of the Project's connected machines, each labelled with its machine; one out of reach keeps the tiles it last showed, which do not open until it answers again.
 
 ## Data and storage
 

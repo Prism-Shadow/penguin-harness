@@ -21,6 +21,7 @@
  *   GET    /:id/app-center/icon    the image its App Center declaration names, re-checked and
  *                                  served as icons are (the http icon-response module); 404
  *                                  `icon_not_found` when it names none that reads clean
+ *   GET    /:id/app-center/color-icon  the same for its declaration's colour icon
  *   DELETE /:id                    remove the folder and its state; its history is no longer listed
  *   GET    /:id/ui/*               a file of the workbench's `ui/` (the pages its tabs name), or
  *                                  the `.js` a TSX page compiled to (see compile-ui.ts)
@@ -112,6 +113,7 @@ const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json; charset=utf-8",
@@ -629,6 +631,12 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.get("/:id/app-center/icon", async (c) => {
     const { projectId, agentId } = scope(c);
     const icon = await deps.workbenches.appCenterIcon(projectId, agentId, c.req.param("id"));
+    return iconResponse(icon ?? undefined);
+  });
+  app.get("/:id/app-center/color-icon", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const id = c.req.param("id");
+    const icon = await deps.workbenches.appCenterColorIcon(projectId, agentId, id);
     return iconResponse(icon ?? undefined);
   });
 

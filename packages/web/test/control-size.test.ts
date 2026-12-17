@@ -188,6 +188,8 @@ const DIALOG_BODY_MODULES = new Set([
   "library/setting/src/web/profile-section.tsx",
   "library/setting/src/web/appearance-section.tsx",
   "library/setting/src/web/background-controls.tsx",
+  "plugins/backup/src/web/backup-section.tsx",
+  "plugins/backup/src/web/restore-dialog.tsx",
   "plugins/browser-automation/src/web/browser-section.tsx",
   "plugins/browser-automation/src/web/chrome-extension-section.tsx",
   "plugins/storage/src/web/storage-breakdown.tsx",

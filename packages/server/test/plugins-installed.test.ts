@@ -573,9 +573,15 @@ describe("installed plugins", () => {
       expect(res.headers.get("content-type")).toContain("text/event-stream");
       const events = parseSSE(await res.text());
       // The first event hands the work to npm (npm's own download is npm's to report); the
-      // last one carries the finished answer; between them the stream says each step — the
-      // registry check, then the index's channel — and the channel's download.
+      // next names the run and says it can still be cancelled; the last one carries the
+      // finished answer; between them the stream says each step — the registry check, then the
+      // index's channel — and the channel's download, and that the run no longer stops.
       expect(events[0]).toEqual({ event: "npm", data: "{}" });
+      expect(events[1]!.event).toBe("run");
+      expect(JSON.parse(events[1]!.data)).toMatchObject({ cancellable: true });
+      expect(
+        events.filter((e) => e.event === "run").map((e) => JSON.parse(e.data).cancellable),
+      ).toEqual([true, false]);
       expect(events.at(-1)!.event).toBe("result");
       expect(events.filter((e) => e.event === "stage").map((e) => JSON.parse(e.data))).toEqual([
         { stage: "checking" },
@@ -584,7 +590,13 @@ describe("installed plugins", () => {
       expect(
         events
           .slice(1, -1)
-          .every((e) => e.event === "stage" || e.event === "download" || e.event === "log"),
+          .every(
+            (e) =>
+              e.event === "stage" ||
+              e.event === "download" ||
+              e.event === "log" ||
+              e.event === "run",
+          ),
       ).toBe(true);
       // The log says the same steps in words, and what landed: the page shows it behind Show log.
       const lines = events
@@ -628,12 +640,21 @@ describe("installed plugins", () => {
     const res = await postStream(cookie, "@acme/denied");
     expect(res.status).toBe(200); // the stream itself answers well
     const events = parseSSE(await res.text());
-    // Each stage is followed by its line in the log; nothing says it landed.
-    expect(events.map((e) => e.event)).toEqual(["npm", "stage", "log", "stage", "log", "error"]);
-    expect((JSON.parse(events[4]!.data) as { line: string }).line).toMatch(
+    // The run is named first; each stage is followed by its line in the log; nothing had
+    // reached the library, so nothing is put back; nothing says it landed.
+    expect(events.map((e) => e.event)).toEqual([
+      "npm",
+      "run",
+      "stage",
+      "log",
+      "stage",
+      "log",
+      "error",
+    ]);
+    expect((JSON.parse(events[5]!.data) as { line: string }).line).toMatch(
       /^Installing @acme\/denied from the npm registry( \(.+\))?\.$/,
     );
-    expect(JSON.parse(events[5]!.data)).toMatchObject({
+    expect(JSON.parse(events[6]!.data)).toMatchObject({
       status: 400,
       code: "plugin_install_failed",
       message: expect.stringContaining("npm: npm error code EACCES"),

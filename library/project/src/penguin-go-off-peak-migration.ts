@@ -20,7 +20,7 @@
  * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its call in
  * ProjectConfigService.migrateStoredConfigs, the PENGUIN_GO_OFF_PEAK_MIGRATION line in the
  * server's ProjectServiceProvider, and test/penguin-go-off-peak-migration.test.ts; see
- * changelog/unreleased/2026-12-14-backward-compatibility.md.
+ * changelog/0.2.23/2026-12-14-backward-compatibility.md.
  */
 import {
   PENGUIN_GO_PROVIDER_ID,

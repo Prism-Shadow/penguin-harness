@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import { ConfirmModal, ICONS, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import type { PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -33,7 +33,12 @@ export function packageUpdate(entry: PluginIndexEntry | undefined) {
 
 export type PackageUpdate = NonNullable<ReturnType<typeof packageUpdate>>;
 
-/** Updates the downloaded package on this server; Agent copies have their own overwrite confirmation. */
+/**
+ * Updates the downloaded package on this server; Agent copies have their own overwrite
+ * confirmation. While the server can still stop the update, Cancel cancels it (05 「中途取消」):
+ * the server rolls back and the old version stays; past its commit point Cancel is the plain
+ * words 「正在完成…」.
+ */
 export function PackageUpdateDialog({
   projectId,
   title,
@@ -51,12 +56,20 @@ export function PackageUpdateDialog({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
   const [stage, setStage] = useState<api.InstallStage | null>(null);
+  /** The update's run: whether the server can still stop it (null until it says), and a cancel on its way. */
+  const [run, setRun] = useState<{ cancellable: boolean | null; cancelling: boolean }>({
+    cancellable: null,
+    cancelling: false,
+  });
+  const stop = useRef<AbortController | null>(null);
   const update = async () => {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
     setProgress(null);
     setStage(null);
+    setRun({ cancellable: null, cancelling: false });
+    stop.current = new AbortController();
     try {
       // An unscoped install would change the Project's deployment on its other machines.
       const { machineId } = await api.getInstalledPlugins(projectId, null);
@@ -68,6 +81,12 @@ export function PackageUpdateDialog({
         (next) => {
           setProgress(null);
           setStage(next);
+        },
+        undefined,
+        {
+          run: api.newInstallRun(),
+          onRun: ({ cancellable }) => setRun((r) => ({ ...r, cancellable })),
+          signal: stop.current.signal,
         },
       );
       installedPlugins.accept(installedPluginsKey(projectId, null), result);
@@ -90,6 +109,12 @@ export function PackageUpdateDialog({
       onUpdated?.();
       onClose();
     } catch (error) {
+      if (api.isInstallCancelled(error)) {
+        // Rolled back: the old version is still the one installed.
+        toastInfo(S.plugins.packageUpdateCancelled(title, release.from));
+        onClose();
+        return;
+      }
       toastApiError(error, {
         what: "a plugin package could not be updated",
         text: S.plugins.packageUpdateFailed(title, apiErrorText(error)),
@@ -114,6 +139,21 @@ export function PackageUpdateDialog({
       confirmLabel={S.skills.updateAction}
       cancelLabel={S.common.cancel}
       busy={busy}
+      {...(run.cancelling
+        ? { busyCancel: { label: S.plugins.installModel.cancelling } }
+        : run.cancellable === true
+          ? {
+              busyCancel: {
+                label: S.common.cancel,
+                onCancel: () => {
+                  setRun((r) => ({ ...r, cancelling: true }));
+                  stop.current?.abort();
+                },
+              },
+            }
+          : run.cancellable === false
+            ? { busyCancel: { label: S.plugins.installModel.finishing } }
+            : {})}
       onConfirm={() => void update()}
       onClose={() => {
         if (!writing.current) onClose();

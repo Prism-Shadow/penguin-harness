@@ -1020,7 +1020,9 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // xiaomi/mimo-v2.6-flash and xiaomi/mimo-v2.6-pro — were read that day from the models API and the per-model
   // endpoints API, whose default endpoint runs no promotion (`discount: 0`) on any of them;
   // their context windows are the listing's `top_provider.context_length`, as on the
-  // mimo-v2.5 and step-3.7-flash rows.
+  // mimo-v2.5 and step-3.7-flash rows. The rows whose price had drifted were re-read on
+  // 2026-12-16 from the models API and the per-model endpoints API; each names the endpoint
+  // whose price the models API quotes.
   //
   // Chat presets inherit Responses from the group. Dedicated image presets pin their own
   // client so MMSP sends the prompt to the Images endpoint at the same gateway base URL.
@@ -1144,17 +1146,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // Listed 2026-09-10 from the models API: the base price is the PEAK tier and
-    // `pricing.overrides` bill exactly half on weekends and outside weekday UTC 01:00-04:00 /
-    // 06:00-10:00 — DeepSeek's own Beijing windows — so the row stores the peak price and
-    // declares DEEPSEEK_OFF_PEAK, exactly as the direct row does. Context window and image
-    // input from the same listing.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Wafer
+    // (wafer/us) at $0.05 input / $0.48 output / $0.018 cache read, flat. DeepSeek's own endpoint,
+    // whose peak/off-peak `overrides` the row used to follow, is no longer listed, so it declares
+    // no schedule.
     modelId: "deepseek/deepseek-v4.1-flash",
     displayName: "DeepSeek V4.1 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
-    pricing: usd(0.006, 0.3, 1.2),
-    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    pricing: usd(0.018, 0.05, 0.48),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1176,73 +1176,81 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // The 1017 snapshot, served by DeepSeek's own endpoint (MMSP 0.5.5's registry, models API
-    // read 2026-10-19): $0.15 / $0.60 / $0.003 off-peak, double in DeepSeek's weekday windows,
-    // so the row stores that peak and declares DEEPSEEK_OFF_PEAK like the row above.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Ambient
+    // (fp4) at $0.045 input / $0.25 output / $0.0025 cache read, flat; DeepSeek's own endpoint is no
+    // longer listed, so the row declares no peak/off-peak schedule.
     modelId: "deepseek/deepseek-v4.1-flash-1017",
     displayName: "DeepSeek V4.1 Flash 1017",
     provider: "openrouter",
     contextWindow: 1048576,
-    pricing: usd(0.006, 0.3, 1.2),
-    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    pricing: usd(0.0025, 0.045, 0.25),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is CoreWeave
+    // (fp8) at $0.06 input / $0.18 output / $0.015 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "deepseek/deepseek-v4-flash-0731",
     displayName: "DeepSeek V4 Flash 0731",
     provider: "openrouter",
-    contextWindow: 1000000,
-    pricing: usd(0.0157192, 0.078596, 0.157192),
+    contextWindow: 1048576,
+    pricing: usd(0.015, 0.06, 0.18),
     supportsVision: false,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is DeepInfra
+    // (fp8) at $0.09 input / $0.18 output / $0.018 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "deepseek/deepseek-v4-flash",
     displayName: "DeepSeek V4 Flash",
     provider: "openrouter",
-    contextWindow: 1000000,
-    pricing: usd(0.0168, 0.0679, 0.168),
+    contextWindow: 1048576,
+    pricing: usd(0.018, 0.09, 0.18),
     supportsVision: false,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // DeepSeek serves this one alone on OpenRouter, so the stored rates are its own published
-    // USD list ($0.22 / $0.66 / $0.007 cache read), and the context window is that endpoint's
-    // 1,048,576. The row keeps that flat price as the API lists it: as of the 2026-09-10 read
-    // the listing carries no `pricing.overrides`, so unlike the deepseek-v4.1-flash row above
-    // there is no peak/off-peak split to record here.
+    // Re-read 2026-12-16 from the endpoints API: DeepInfra (fp8) is now the only standard endpoint,
+    // billing $0.2156 input / $0.6468 output / $0.00686 cache read under `discount: 0.51`. The row
+    // stores that billed rate; restore the $0.44 / $1.32 / $0.014 list when the promotion ends.
+    // 1,048,576 window, image input.
     modelId: "deepseek/deepseek-v4-flash-vision-exp",
     displayName: "DeepSeek V4 Flash Vision Exp",
     provider: "openrouter",
     contextWindow: 1048576,
-    pricing: usd(0.007, 0.22, 0.66),
+    pricing: usd(0.00686, 0.2156, 0.6468),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // The 0813 general-availability release of DeepSeek V4 Pro (OpenRouter listing dated
-    // 2026-08-12); the default routed endpoint is DeepSeek's own API, so the price matches
-    // the official USD list, and the context window is the default endpoint's 1,048,576.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is BaseTen
+    // (fp4) at a flat $1.32 input / $3.96 output / $0.044 cache read, DeepSeek's peak list.
+    // DeepSeek's own endpoint bills the same peak and half off-peak, but it is not the one quoted,
+    // so the row declares no schedule.
     modelId: "deepseek/deepseek-v4-pro-0813",
     displayName: "DeepSeek V4 Pro 0813",
     provider: "openrouter",
     contextWindow: 1048576,
-    pricing: usd(0.022, 0.66, 1.98),
+    pricing: usd(0.044, 1.32, 3.96),
     supportsVision: false,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Relace
+    // (fp4) at $0.49024 input / $1.5027 output / $0.23 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "deepseek/deepseek-v4-pro",
     displayName: "DeepSeek V4 Pro",
     provider: "openrouter",
-    contextWindow: 1000000,
-    pricing: usd(0.022, 0.66, 1.98),
+    contextWindow: 1048576,
+    pricing: usd(0.23, 0.49024, 1.5027),
     supportsVision: false,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1289,15 +1297,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // Standard tier from openrouter.ai/google/gemini-4-argon (2026-10-14): Google's
-    // $4 input / $20 output / $0.20 cache hit, 50% off through 2026-11-30. Argon supports
-    // implicit caching only, so cache_write records input rather than cache storage.
+    // Re-read 2026-12-16 from the endpoints API: Google's Vertex endpoint bills $4 input / $20
+    // output / $0.20 cache read with `discount: 0`, so the launch promotion the row carried has
+    // ended. Its `input_cache_write` is an hourly storage rate, so cache_write carries the input
+    // price.
     modelId: "google/gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: "openrouter",
     contextWindow: 1048576,
     pricing: usd(0.2, 4, 20),
-    discount: 0.5,
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1415,21 +1423,27 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Wafer at
+    // $0.192 input / $15.90 output / $0.182 cache read, no discount (Moonshot's own: $3 / $15 /
+    // $0.30).
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "moonshotai/kimi-k3",
     displayName: "Kimi K3",
     provider: "openrouter",
-    contextWindow: 1000000,
-    pricing: usd(0.3, 3, 15),
+    contextWindow: 1048576,
+    pricing: usd(0.182, 0.192, 15.9),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is CoreWeave
+    // (fp4) at $0.65 input / $3.41 output / $0.15 cache read, no discount.
     modelId: "moonshotai/kimi-k2.6",
     displayName: "Kimi K2.6",
     provider: "openrouter",
     contextWindow: 262144,
-    pricing: usd(0.0992, 0.589, 2.48),
+    pricing: usd(0.15, 0.65, 3.41),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1546,13 +1560,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // Running a `discount: 0.5` promotion as of 2026-08-18, so OpenRouter bills half the
-    // $0.50/$6.25/$30 list price — restore the list rates when the promotion ends.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the 50% promotion of 2026-08-18
+    // has ended. The quoted endpoint (Amazon Bedrock; OpenAI's standard tier is the same) bills the
+    // $5 input / $30 output list with $0.50 cache read and a $6.25 cache write; OpenAI's `flex` tier
+    // at half that is a separate, opt-in tier.
     modelId: "openai/gpt-5.6-sol",
     displayName: "GPT-5.6 Sol",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.25, 3.125, 15),
+    pricing: usd(0.5, 6.25, 30),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1663,33 +1679,40 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // Read 2026-09-16 from the models API: $0.214 input / $2.55 output with a published $0.15
-    // input_cache_read, a 1,000,000-token context window, and text, image and video input.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Darkbloom
+    // (fp4) at $0.035 input / $1.50 output / $0.0175 cache read, no discount (Alibaba's own: $0.425 /
+    // $2.55 / $0.085). 1,000,000 window; text, image and video input.
+    // Context window: the models API's context_length, 1,024,000 (2026-12-16).
     modelId: "qwen/qwen3.8-27b",
     displayName: "Qwen 3.8 27B",
     provider: "openrouter",
-    contextWindow: 1000000,
-    pricing: usd(0.15, 0.214, 2.55),
+    contextWindow: 1024000,
+    pricing: usd(0.0175, 0.035, 1.5),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing (read 2026-12-16), though its Alibaba endpoints still answer.
     modelId: "qwen/qwen3.8-max",
     displayName: "Qwen 3.8 Max",
     provider: "openrouter",
     contextWindow: 1000000,
     pricing: usd(0.25, 2.5, 6),
     supportsVision: true,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is
+    // PrimeIntellect (fp8) at $0.12 input / $0.90 output / $0.108 cache read, no discount.
     modelId: "qwen/qwen3.6-35b-a3b",
     displayName: "Qwen 3.6 35B A3B",
     provider: "openrouter",
     contextWindow: 262144,
-    pricing: usd(0.05, 0.14, 1),
+    pricing: usd(0.108, 0.12, 0.9),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1708,6 +1731,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing (read 2026-12-16), which now carries stepfun/step-5.
     // StepFun's own endpoint is the only one: $1 input / $2.70 output with a published $0.05
     // input_cache_read and no write premium, so cache_write carries the input price. 1,000,000
     // window; text, image and video input.
@@ -1717,6 +1742,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.05, 1, 2.7),
     supportsVision: true,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1725,10 +1751,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // with a $0.10 input_cache_read and no write premium. StepFun's endpoint serves 1,000,000
     // tokens (Together 1,048,576), the window the row records; text, image and video input. It
     // pins the Responses client, which carries the thinking level.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "stepfun/step-5",
     displayName: "Step 5",
     provider: "openrouter",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.1, 1, 2.7),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1757,6 +1784,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing, and no endpoint is listed for it (read 2026-12-16).
     // Tencent's Hy4 preview, read 2026-08-28 from its OpenRouter page and the models API:
     // $0.834 input / $2.501 output with a published $0.042 input_cache_read, a 1,048,576
     // context window, and text-only modalities in and out. The same upstream model is sold
@@ -1768,28 +1797,32 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.042, 0.834, 2.501),
     supportsVision: false,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing, and no endpoint is listed for it (read 2026-12-16).
     modelId: "tencent/hy3",
     displayName: "Hy3",
     provider: "openrouter",
     contextWindow: 262144,
     pricing: usd(0.033, 0.132, 0.528),
     supportsVision: false,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // Thinking Machines Lab's Inkling (released 2026-07-14): multimodal (image + audio
-    // input). Specs from its OpenRouter page; pricing from the models API (2026-08-07),
-    // which publishes $1 input (the page shows $0.95) and a $0.17 cached-input price.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Modal
+    // (nvfp4) at $1.20 input / $5 output / $0.27 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "thinkingmachines/inkling",
     displayName: "Inkling",
     provider: "openrouter",
-    contextWindow: 1000000,
-    pricing: usd(0.17, 1, 4.05),
+    contextWindow: 1048576,
+    pricing: usd(0.27, 1.2, 5),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1855,12 +1888,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Retired 2026-12-16 (see ModelCatalogEntry.retired): no longer in OpenRouter's models
+    // API listing, and no endpoint is listed for it (read 2026-12-16).
     modelId: "xiaomi/mimo-v2.5",
     displayName: "MiMo-V2.5",
     provider: "openrouter",
     contextWindow: 1048576,
     pricing: usd(0.0028, 0.14, 0.28),
     supportsVision: true,
+    retired: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1879,41 +1915,41 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // The gateway listing of the direct glm-5.3 row below; OpenRouter's single Z.AI endpoint
-    // passes Z.AI's published price straight through (no discount), which is why the two
-    // rows agree to the cent. Text-only, per the listing's modalities.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Wafer
+    // (us) at $0.0697 input / $1.40 output / $0.0689 cache read, no discount; Z.AI's own endpoint
+    // ($1.40 / $4.40 / $0.26) is no longer the one quoted. Text-only, per the listing's modalities.
     modelId: "z-ai/glm-5.3",
     displayName: "GLM-5.3",
     provider: "openrouter",
     contextWindow: 1048576,
-    pricing: usd(0.26, 1.4, 4.4),
+    pricing: usd(0.0689, 0.0697, 1.4),
     supportsVision: false,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // The gateway listing of the direct glm-5.3-flash row below. Stored at the rate OpenRouter's
-    // default endpoint bills: DeepInfra (fp4), running `discount: 0.5` on the 0.03 / 0.15 / 0.5
-    // list (endpoints API, re-read 2026-09-16) — restore the list rates when that endpoint's
-    // promotion ends. Z.AI's own 50% promotion is a different one: it ended at 2026-09-09
-    // 16:00 UTC, and the Z.AI endpoint on OpenRouter bills the list price since. The listing
-    // takes text, images and video, and the generic Responses client it pins carries image
-    // parts through.
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is Cohere
+    // (nvfp4) at $0.074 input / $0.24 output / $0.02 cache read, no discount (Z.AI's own: $0.15 /
+    // $0.50 / $0.03). The listing takes text, images and video, and the generic Responses client
+    // it pins carries image parts through.
     modelId: "z-ai/glm-5.3-flash",
     displayName: "GLM-5.3 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
-    pricing: usd(0.015, 0.075, 0.25),
+    pricing: usd(0.02, 0.074, 0.24),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Re-read 2026-12-16 from the models API and the endpoints API: the quoted endpoint is CoreWeave
+    // (fp4) at $0.62 input / $2.42 output / $0.14 cache read, no discount.
+    // Context window: the models API's context_length, 1,048,576 (2026-12-16).
     modelId: "z-ai/glm-5.2",
     displayName: "GLM-5.2",
     provider: "openrouter",
-    contextWindow: 1000000,
-    pricing: usd(0.1261, 0.679, 2.134),
+    contextWindow: 1048576,
+    pricing: usd(0.14, 0.62, 2.42),
     supportsVision: false,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -2662,17 +2698,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // Text only, 1,000,000 window, at a CNY 0.4 input / 1.2 output / 0.08 cache hit list (the
-    // portal's `reference`, re-read 2026-10-14). Listed 2026-09-30 with a free trial served at
-    // 256K, which the portal bills at 0 until 2026-10-14 10:00. A free period is no `discount`,
-    // which is a fraction below 1. The row records the list price and the full window the
-    // model is sold at after the trial. It takes the gateway's Messages path, priced the same,
-    // as MMSP's registry does, which carries the thinking level.
+    // Text only, 1,000,000 window. Re-read 2026-12-16 from the portal API
+    // (tokendance.space/portal/api/models/all): a CNY 0.4 cache hit / 2 input / 6 output `reference`
+    // list, billed at the `items` rate of 0.1 / 0.5 / 1.5, so 75% off. It takes the gateway's
+    // Messages path, priced the same, as MMSP's registry does, which carries the thinking level.
     modelId: "ling-3.1-flash",
     displayName: "Ling-3.1-flash",
     provider: "tokendance",
     contextWindow: 1000000,
-    pricing: cny(0.08, 0.4, 1.2),
+    pricing: cny(0.4, 2, 6),
+    discount: 0.75,
     supportsVision: false,
     clientType: "ant-messages",
     baseUrl: TOKENDANCE_MESSAGES_BASE_URL,

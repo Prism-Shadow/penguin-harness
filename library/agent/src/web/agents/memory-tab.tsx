@@ -446,7 +446,9 @@ export function MemoryTab({
     setEditing({ scope, file });
   };
 
-  const editPrompt = editing ? buildMemoryEditPrompt(editing.file.title, editRequirement) : "";
+  const editPrompt = editing
+    ? buildMemoryEditPrompt(editing.file.title, editRequirement, editing.file.name)
+    : "";
   // Copy feedback lives at the button (the shared copy convention): its glyph flips to
   // the check while copied — no toast, and the button label never changes.
   const editCopy = useCopied();

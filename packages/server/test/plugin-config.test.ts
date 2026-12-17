@@ -8,6 +8,8 @@
  *   page; the host's own groups name none. It also names that package's version and icon as the
  *   package on this server says them, the icon served to admins by its own route; a plugin whose
  *   package is not known here names neither.
+ * - The default mirror list can be replaced or explicitly cleared. Reading again
+ *   must not restore a disabled mirror.
  * - A status contributor's report reaches the page with the group's entry; a group whose
  *   contributor reports none carries none.
  * - A report from a plugin built against another version of the contract is read safely: a state
@@ -377,7 +379,7 @@ describe("/api/admin/plugin-config", () => {
     expect(index.values).toEqual({ sources: [] });
     expect(index.parent).toBe("plugin-sources");
     const mirrors = body.plugins.find((p) => p.name === "plugin-mirrors")!;
-    expect(mirrors.values).toEqual({ mirrors: [] });
+    expect(mirrors.values).toEqual({ mirrors: ["npm-registry", "github-raw", "github-proxy"] });
     // The mirror entries are chosen from the built-in mirrors' fixed set.
     expect(mirrors.configuration.properties.mirrors?.items?.options?.map((o) => o.value)).toEqual([
       "npm-registry",
@@ -398,6 +400,31 @@ describe("/api/admin/plugin-config", () => {
     expect(
       (await member.put("/api/admin/plugin-config", { name: "acme-bot", values: {} })).status,
     ).toBe(403);
+  });
+
+  it("keeps a chosen mirror list and an explicit opt-out across reads", async () => {
+    const save = async (mirrors: string[]) => {
+      const response = await admin.put("/api/admin/plugin-config", {
+        name: "plugin-mirrors",
+        values: { mirrors },
+      });
+      expect(response.status).toBe(200);
+    };
+    const read = async () => {
+      const body = (await (
+        await admin.get("/api/admin/plugin-config")
+      ).json()) as PluginConfigResponse;
+      return body.plugins.find((entry) => entry.name === "plugin-mirrors")!.values.mirrors;
+    };
+    const original = (await read()) as string[];
+    try {
+      await save(["github-proxy", "npm-registry"]);
+      expect(await read()).toEqual(["github-proxy", "npm-registry"]);
+      await save([]);
+      expect(await read()).toEqual([]);
+    } finally {
+      await save(original);
+    }
   });
 
   it("saves one package's values, masks the secret, and refuses what the schema refuses", async () => {

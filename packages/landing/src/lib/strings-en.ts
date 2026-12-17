@@ -14,8 +14,8 @@ export const en: Strings = {
     label: "Announcements",
     prev: "Previous announcement",
     next: "Next announcement",
-    release0222:
-      "PenguinHarness 0.2.22: plugins install in one run, full-colour app icons — see release notes",
+    release0223:
+      "PenguinHarness 0.2.23: take control of the agent's browser, one download panel — see release notes",
     penguinGo: "Penguin Go official Token packs are live: 50% off every Gemini model",
   },
 

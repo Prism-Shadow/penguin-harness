@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-scope",
-  "version": "0.2.20",
+  "version": "0.2.23",
   "description": "L1 scope primitives: 48-bit Base58 serverId, ServerIdentity, Scope addressing contract, and ScopeNodes VFS.",
   "license": "Apache-2.0",
   "author": {

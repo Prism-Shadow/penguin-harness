@@ -293,9 +293,9 @@ export interface SteerRequest {
   text: string;
   /**
    * Images sent with the steering message (`data:` or http(s) URLs, same rule as
-   * `TaskInputPart.image_url`): delivered as user image messages right behind the
-   * `[user_steering]` text. A model without vision receives them as scratchpad path lines
-   * instead, exactly as it would a Prompt's images. At least one of `text` / `images` /
+   * `TaskInputPart.image_url`): written to the Session scratchpad and named by path lines in
+   * the `[user_steering]` text, and on a vision model also delivered as user image messages
+   * right behind it, exactly as a Prompt's images are. At least one of `text` / `images` /
    * `files` must be non-empty.
    */
   images?: (string | { uploadId: string })[];

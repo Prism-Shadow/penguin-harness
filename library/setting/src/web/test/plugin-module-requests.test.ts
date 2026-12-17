@@ -15,6 +15,9 @@
  *   toast names them.
  * - Given a preinstalled module behind a system app, the row reads "System app, built in",
  *   names no Project and offers no action.
+ * - Given a module of a plugin the library does not list (a package of server modules alone, as
+ *   the backup plugin is), the row names it as the plugin index does, in the language on screen,
+ *   and draws the index's icon; with neither listing it, by its package's name.
  * - Given no request at all, the section says nothing waits.
  */
 import { createElement as h } from "react";
@@ -85,6 +88,27 @@ function server(initial: PluginModuleRequest[], stillListed?: string[]): FakeFet
           ? { stillListedBy: stillListed.map((name) => ({ projectId: name, projectName: name })) }
           : {},
       );
+    }
+    if (r.path === "/api/plugins/registry") {
+      return json({
+        plugins: [
+          {
+            name: "@penguinharness/backup",
+            version: "0.2.22",
+            description: "Back up a server by part.",
+            authors: [],
+            license: "Apache-2.0",
+            title: "Backup",
+            titleZh: "备份",
+            icon: {
+              url: "/api/plugins/registry/icon?name=%40penguinharness%2Fbackup&rev=1",
+              tint: true,
+            },
+          },
+        ],
+        penguinVersion: "0.0.0",
+        failures: [],
+      });
     }
     if (r.path === "/api/plugins") {
       return json({
@@ -202,6 +226,48 @@ describe("the administrator's server module requests", () => {
     expect(rowText()).not.toContain(words.projectGone);
     expect(hasButton(`${words.stop} Charts`)).toBe(false);
     expect(hasButton(`${words.enable} Charts`)).toBe(false);
+  });
+
+  it("names a module the library does not list as the plugin index does, in the language on screen", async () => {
+    const backup = request({
+      package: "@penguinharness/backup",
+      plugin: "backup",
+      projectId: null,
+      projectName: null,
+      requestedBy: "",
+      requestedByName: null,
+      decision: "enabled",
+      via: "builtin",
+      builtin: true,
+      preinstalled: true,
+      state: "running",
+    });
+    server([backup]);
+    await open();
+    await waitFor(() => rowText().includes("Backup"));
+    expect(hasButton(`${words.stop} Backup`)).toBe(true);
+    const tile = document.querySelector(`ul[aria-label="${words.title}"] li`);
+    expect(tile?.innerHTML).toContain("/api/plugins/registry/icon?name=%40penguinharness%2Fbackup");
+    await unmountAll();
+
+    // In Chinese: the language on screen is the dictionary's (outside the provider, which would
+    // take the device's).
+    setActiveStrings(zh);
+    server([backup]);
+    await mount(h(PluginModuleRequests, { machine: null }));
+    const zhTitle = zh.settings.moduleRequests.title;
+    await waitFor(
+      () =>
+        document.querySelector(`ul[aria-label="${zhTitle}"]`)?.textContent?.includes("备份") ===
+        true,
+    );
+  });
+
+  it("names a module that neither the library nor the index lists by its package's name", async () => {
+    server([request({ package: "@acme/unlisted", plugin: "unlisted" })]);
+    await open();
+    await waitFor(() => rowText().includes("unlisted"));
+    expect(hasButton(`${words.decline} unlisted`)).toBe(true);
   });
 
   it("says nothing waits when the ledger is empty", async () => {

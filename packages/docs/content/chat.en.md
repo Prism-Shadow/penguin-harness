@@ -63,14 +63,16 @@ Press Enter to send, and Shift+Enter for a new line. In an empty composer, the u
 
 An attachment can be any type. Selected images and files show as removable tiles at the top of the composer, in the order you picked them: the images first, each at its own shape, then the files with their name, type and size. A message with attachments and no text can be sent.
 
+Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** at the bottom of the + menu (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
+
 Limits apply at two moments:
 
 - When you pick or drop a file: a file over the per-file size (100MB by default) or an image over 20MB is refused before anything is read, and the message names the limit in force.
 - When you send: a message carries at most 20 files and 120MB in total by default. Over that, the send fails with "Too many files attached to one message." or "The request is too large."
 
-An admin can change both sizes under [Settings › Upload limits](/settings#upload-limits). The 20MB cap for images placed inline does not follow them: an inline image enters the conversation and the Trace, where its size is paid again on every Session resume.
+An admin can change both sizes under [Settings › Upload limits](/settings#upload-limits). The 20MB cap per image does not follow them: the model is sent the picture itself, and providers refuse images far smaller than a file attachment may be. Images do count toward the per-message total.
 
-On send, attached files are written into the Session's scratchpad, which is deleted with the Session. The sent message shows the same tiles above its text, and clicking an image opens it large; the file contents never enter the conversation, and the model opens each file by path with its file tools. On a model without image input, images are saved to the scratchpad the same way and passed as file paths, and a hint above the composer says so.
+On send, attached files are written into the Session's scratchpad, which is deleted with the Session. The sent message shows the same tiles above its text, and clicking an image opens it large; the file contents never enter the conversation, and the model opens each file by path with its file tools. Images are saved to the scratchpad the same way and named by path in the message, so the Agent can open one again later; a model with image input also sees the picture, and a model without it reads the file by path, with a hint above the composer saying so.
 
 ### Drag files onto the chat
 
@@ -435,7 +437,7 @@ On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the
 
 | Item | Limit |
 | --- | --- |
-| Inline image | 20MB, separate from the attachment limits |
+| Image | 20MB each, counted toward the per-message total |
 | Attachments per message | 20 files |
 | Attachment size | 100MB per file and 120MB per message by default; set by an admin under [Upload limits](/settings#upload-limits) |
 | Shortcuts | 3 per user; name up to 40 characters, prompt up to 4000 |
