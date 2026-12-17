@@ -2,16 +2,13 @@
  * A plugin's cover, wherever one is drawn: a market card, the detail's hero (the UI package's
  * `Cover`). A plugin whose curation opts into a screenshot cover (`art.coverShot`, one of its own
  * screenshots) wears that screenshot, its small rendition on a card and its full one on the
- * detail. Every other plugin wears its app icon large on a field tinted with the icon's hue: ours
- * our full-colour drawing (`pluginArtOf`, by its full package name, so another scope's plugin of
- * the same short name never takes it), a third party's its package's own icon or the raster icon
- * the market's curation names for an index entry (plugin-market.ts `marketIcon`), else the
- * default app icon. A screenshot that does not load gives way to the icon.
+ * detail. Otherwise the cover shares the list's icon sources and resolves built-in
+ * artwork by full package name, so another scope cannot claim it.
  */
 import type { PluginArt } from "@prismshadow/penguin-library-plugin/types";
 import { Cover, pluginArtOf } from "@prismshadow/penguin-ui";
 import type { PluginRow } from "./plugin-groups";
-import { marketIcon } from "./plugin-market";
+import { marketIcons, rowPackage } from "./plugin-market";
 
 export function PluginCover({
   row,
@@ -32,8 +29,8 @@ export function PluginCover({
     shot === undefined ? undefined : rendition === "full" ? shot.url : (shot.thumbUrl ?? shot.url);
   return (
     <Cover
-      art={pluginArtOf(row.library?.package ?? row.module?.specifier ?? row.name)}
-      icon={marketIcon(row, art) ?? null}
+      art={pluginArtOf(rowPackage(row) ?? row.name)}
+      {...marketIcons(row, art)}
       shot={src === undefined ? null : { src, eager }}
     />
   );

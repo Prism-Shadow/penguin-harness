@@ -21,7 +21,7 @@
  * ProjectConfigService.migrateStoredConfigs and the ledger field it uses there, the
  * MAX_OUTPUT_TOKENS_MIGRATION line in the server's ProjectServiceProvider, and
  * test/max-output-tokens-migration.test.ts; see
- * changelog/unreleased/2026-12-11-backward-compatibility.md.
+ * changelog/0.2.23/2026-12-11-backward-compatibility.md.
  */
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";

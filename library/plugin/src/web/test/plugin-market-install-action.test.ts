@@ -14,10 +14,14 @@
  *   「Installed on」 lists that Agent.
  * - Given the detail of an installed plugin, Uninstall on an Agent asks first, then removes it as
  *   a one-step run in the same dialog (its log folded), and the row offers Install again.
+ * - Given a market package not on the server, whose guide opens while what the Agents hold is
+ *   still being read: the location says it is loading and Install waits; once the Agents are in,
+ *   the location is the current Agent, and one Install downloads the package and puts it on that
+ *   Agent — the row reads Open, with no second Install (owner report, 2026-12-16).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import type { PluginItem } from "@prismshadow/penguin-server/api";
+import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import { api, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import {
@@ -46,6 +50,22 @@ const plugin = (name: string, title: string) =>
 const CHARTS = plugin("charts", "Charts");
 const NOTES = plugin("notes", "Notes");
 const WRITER = { agentId: "writer", name: "Writer" };
+/** Charts as the published index lists it, before any server has downloaded it. */
+const CHARTS_ENTRY: PluginIndexEntry = {
+  name: "@acme/charts",
+  version: "1.0.0",
+  title: "Charts",
+  description: "Charts things",
+  authors: ["Acme"],
+  license: "MIT",
+  categories: ["office-productivity"],
+};
+/** What the server's download of it puts in the library. */
+const CHARTS_DOWNLOADED = {
+  ...CHARTS,
+  package: "@acme/charts",
+  source: "installed",
+} as unknown as PluginItem;
 
 /** The row's action button, when it has one. */
 const action = (name = "charts") =>
@@ -147,6 +167,38 @@ describe("the market row and its install guide", () => {
     await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
     const section = topDialog().querySelector("[data-installed-on]")!;
     expect(section.textContent).toContain(en.chat.machineTag("gpu-box"));
+  });
+
+  it("waits for the Agents to be read, then one Install downloads the package and puts it on the Agent", async () => {
+    const server = agentServer(undefined, {
+      registry: [CHARTS_ENTRY],
+      serverInstalls: { "@acme/charts": CHARTS_DOWNLOADED },
+    });
+    // What the Agent holds is answered late, as on a server with many Agents.
+    const slow = server.holdNext(null, /\/agents\/[^/]+\/plugins$/);
+    await openMarket();
+    await waitFor(() => kind() === "install" && !action()!.disabled, 40);
+
+    await click(action()!);
+    expect(page()).toBe("about");
+    const location = () => topDialog().querySelector("[data-guide-location]")!.textContent;
+    const guideInstall = () =>
+      topDialog().querySelector<HTMLButtonElement>("[data-guide-install]")!;
+    expect(location()).toContain(en.common.loading);
+    expect(guideInstall().disabled).toBe(true);
+
+    slow.release();
+    await waitFor(() => location()?.includes("Helper") === true && !guideInstall().disabled, 40);
+    await install();
+    await waitFor(runDone, 40);
+    const steps = [...topDialog().querySelectorAll("li[data-step]")].map((li) =>
+      li.getAttribute("data-step"),
+    );
+    expect(steps).toEqual(["fetch", `agent:${AGENT_ID}`]);
+    expect(server.skillsOn(null, AGENT_ID)).toContain("charts-skill");
+
+    await click(buttonIn(topDialog(), en.plugins.installModel.finish));
+    await waitFor(() => kind() === "open", 40);
   });
 
   it("uninstalls from an Agent in the detail after asking, and the row offers Install again", async () => {

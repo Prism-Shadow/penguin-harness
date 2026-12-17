@@ -16,6 +16,8 @@
  *
  * The Session routes serve the same handlers as the Web App's `/api/sessions/:sessionId/…`, for
  * an API Session of the key's Agent; a history page's image references point at this prefix.
+ * What this group writes never names a `penguin-file:` scratchpad reference: a full read, a live
+ * tail and every stream frame carry `…/trace-image?name=` URLs in its place.
  *
  * CORS (cors.ts): a preflight is always answered; `Access-Control-Allow-Origin: *` goes only on
  * requests that carry `Authorization`, the global 413/415 refusals included. The `/api/*` CSRF
@@ -87,7 +89,7 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
     return c.json(body);
   });
 
-  app.post("/agents/:projectId/:agentId/runs", (c) => runStream(c, deps));
+  app.post("/agents/:projectId/:agentId/runs", (c) => runStream(c, deps, SESSIONS_BASE));
 
   app.get("/sessions/:sessionId", (c) => {
     const { projectId, agentId, session } = c.var.amsp;
@@ -107,16 +109,22 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
   });
 
   app.get("/sessions/:sessionId/stream", (c) =>
-    amspSessionStream(c, deps.channels.get(c.var.amsp.session!.sessionId), {
-      authorize: () => {
-        requireAgentApiOn(deps.settings);
-        requireApiSession(deps, c.var.amsp.session!.sessionId, c.req.header("authorization"));
+    amspSessionStream(
+      c,
+      deps.channels.get(c.var.amsp.session!.sessionId),
+      { sessionId: c.var.amsp.session!.sessionId, imageBase: SESSIONS_BASE },
+      {
+        authorize: () => {
+          requireAgentApiOn(deps.settings);
+          requireApiSession(deps, c.var.amsp.session!.sessionId, c.req.header("authorization"));
+        },
       },
-    }),
+    ),
   );
 
+  // No `penguin-file:` reference leaves this door: an API client has no scratchpad.
   app.get("/sessions/:sessionId/messages", (c) =>
-    sessionMessages(c, deps, c.var.amsp.session!, SESSIONS_BASE),
+    sessionMessages(c, deps, c.var.amsp.session!, SESSIONS_BASE, true),
   );
 
   app.get("/sessions/:sessionId/trace-image", (c) =>

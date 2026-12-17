@@ -12,7 +12,8 @@
  * `SkillTile` is the tinted square the rows and cards lead with — except a plugin's (the kind the
  * puzzle fallback names), which is an app's tile like the App Center's (`AppTileIcon`): our
  * plugins wear their artwork from the UI package's registry (`pluginArtOf`), and any other
- * plugin its own monochrome SVG in white on a saturated tile, else the default app icon. A DTO icon is an image the
+ * plugin its full-colour icon filling the tile, else its own monochrome SVG in white on a
+ * saturated tile, else the default app icon. A DTO icon is an image the
  * server serves by URL, drawn by the UI package's `ImageIcon`: a monochrome SVG as a mask in the
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
@@ -88,18 +89,22 @@ export function SkillIcon({
  * The tinted square a row or card leads with: the icon at `glyph` px inside a `size` px box in
  * the name's palette color, or the kind's glyph (`fallback`) when there is none or it does not load.
  * A plugin's (`fallback` the puzzle piece) is the app tile instead, `size` px: the plugin's
- * artwork when we ship it, else its monochrome icon in white on a saturated tile, else the default app
- * icon — so a plugin in the market and its app in the App Center read as one set.
+ * artwork when we ship it, else its full-colour icon (`colorIcon`) filling the tile, else its
+ * monochrome icon in white on a saturated tile, else the default app icon — so a plugin in the
+ * market and its app in the App Center read as one set.
  * Decorative — the name beside it is the carrier.
  */
 export function SkillTile({
   icon,
+  colorIcon,
   name,
   fallback = BOOK_ICON,
   size = 36,
   glyph = 20,
 }: {
   icon?: IconRef;
+  /** A plugin's full-colour icon: its tile draws it before `icon`. Only a plugin's tile reads it. */
+  colorIcon?: IconRef | undefined;
   /** Names the tile's color. */
   name: string;
   /** 24×24 line path drawn without an icon: the book for a skill, the hook for a hook package, the puzzle piece for a plugin. */
@@ -111,7 +116,14 @@ export function SkillTile({
 }) {
   if (fallback === ICONS.puzzle) {
     const art = pluginArtOf(name);
-    return <AppTileIcon art={art} image={art === undefined ? icon : undefined} size={size} />;
+    return (
+      <AppTileIcon
+        art={art}
+        image={art === undefined ? icon : undefined}
+        colorImage={art === undefined ? colorIcon : undefined}
+        size={size}
+      />
+    );
   }
   return (
     // ui-glass with the tile anatomy: a theme may frost the square in its own hue (the palette

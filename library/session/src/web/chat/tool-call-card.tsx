@@ -433,8 +433,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       output={output}
       outputStreaming={item.outputStreaming}
       images={
-        // Inline bytes live, or a windowed history page's Trace references, which the browser
-        // must fetch from the machine the Session lives on.
+        // The live stream's links, a windowed history page's Trace references, or inline bytes
+        // (a subagent's history): the browser fetches a link or a reference from the machine the
+        // Session lives on.
         images.length > 0 ? { srcs: images.map(routedUrl), alt: S.chat.toolImageAlt } : undefined
       }
       bodyNote={hasElidedNote(item) ? <ElidedBodyNote item={item} /> : undefined}

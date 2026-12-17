@@ -29,6 +29,7 @@ import {
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
   ensureDataRootLayout,
+  ensureWorktreeMemoryMerged,
   formatModelRef,
   getModel,
   listInstalledSkills,
@@ -502,6 +503,8 @@ function withPromptSections(prompt: string, sections: readonly PromptSection[]):
  */
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
   await ensureDataRootLayout(opts.root ?? resolveRoot());
+  // Old per-worktree Workspace Memory joins its main checkout's (until 1.0, see the module).
+  await ensureWorktreeMemoryMerged(opts.root ?? resolveRoot());
   const state = await loadAgentState({
     ...(opts.agentId !== undefined ? { agentId: opts.agentId } : {}),
     ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),
@@ -1168,7 +1171,7 @@ export class Agent {
       // checkpoint after it asks the disk again.
       readCompaction: this.compactionReader(rt.contextWindow, scratchpad),
       compactionToolGate: compactionToolGate(scratchpad),
-      // Where an input image lands when it becomes a path line (see SessionConfig.imagesDir).
+      // Where every input image lands, named by a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
       modelHasVision: context.modelEntry.vision !== false,
       modelSwitch: rt.modelSwitch,
@@ -1582,12 +1585,20 @@ export class Agent {
     // its group's, else MMSP's routing by id; see credentialsFor);
     // session_meta, Trace, usage, pricing, and catalog matching all use the (provider,
     // model_id) pair as the primary key.
+    const scratchpad = sessionScratchpadDir(
+      this.state.root,
+      this.state.projectId,
+      this.state.agentId,
+      sessionId,
+    );
     const buildLLM = (context: AssembledContext, tools: ToolDefinition[]): GenerativeModel => {
       const entry = context.modelEntry;
       const credentials = credentialsFor(entry);
       return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
+        // Where the input images this Session recorded by reference are read back from.
+        scratchpadDir: scratchpad,
         ...credentials,
         tools,
         systemPrompt: context.systemPrompt,

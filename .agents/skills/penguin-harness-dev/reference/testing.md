@@ -57,7 +57,7 @@ Delete these on sight, and do not write new ones:
 - **Source-grep "contracts"** (`expect(readFileSync(src)).toContain("…")`). They pass on dead code
   and fail on renames. The exception is a repo-wide invariant with no other way to hold it, kept in
   one guard file per rule (`deslop.test.ts`, `no-native-title.test.ts`, `shortcut-guard.test.ts`,
-  the plugin-version check). A new one needs the same justification.
+  `toggle-explanation.test.ts`, the plugin-version check). A new one needs the same justification.
 - **Type-level facts** the compiler already enforces.
 - **Sync checks between a hand-kept list and its source.** "Every `rsi` plugin has an entry in the
   landing's list", "the list names exactly the Benchmarks the catalogue ships", an id list or a

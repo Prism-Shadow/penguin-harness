@@ -26,7 +26,7 @@
  * ProjectConfigService.migrateStoredConfigs and the ledger field it uses there, the
  * SEEDED_PRICES_MIGRATION line in the server's ProjectServiceProvider, and
  * test/seeded-price-migration.test.ts; see
- * changelog/unreleased/2026-12-09-backward-compatibility.md.
+ * changelog/0.2.23/2026-12-09-backward-compatibility.md.
  */
 import {
   PENGUIN_GO_PROVIDER_ID,

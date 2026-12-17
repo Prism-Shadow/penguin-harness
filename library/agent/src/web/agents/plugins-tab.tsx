@@ -304,6 +304,7 @@ export function PluginsTab({
         name: group.name,
         title: agentPluginTitle(group, locale),
         ...(group.plugin?.icon !== undefined ? { icon: group.plugin.icon } : {}),
+        ...(group.plugin?.colorIcon !== undefined ? { colorIcon: group.plugin.colorIcon } : {}),
       };
       for (const skill of group.parts.skills) skills.set(skill.name, source);
       for (const hook of group.parts.hooks) hooks.set(hook.name, source);

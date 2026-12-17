@@ -4,15 +4,19 @@
  *   GET    /                      this Project's list, joined with what the process runs,
  *                                 plus which plugins the build ships (any member)
  *   POST   / { specifier,         npm-install the package if this server runs it and the build
- *            machineId? }         does not ship it, add it to this Project's shared table — or
+ *            machineId?, run? }   does not ship it, add it to this Project's shared table — or
  *                                 to that machine's own table — and apply (admin). The specifier
  *                                 is a registry name, or an https link to a git repository or a
  *                                 tarball (plugin/source.ts), which installs here only
  *   POST   /archive               install an uploaded package — a zip, or a .tgz as npm packs
  *          { dataBase64,          it — on this server (admin); 409 plugin_exists when another
- *            overwrite? }         version is installed, unless `overwrite`; the same version
+ *            overwrite?, run? }   version is installed, unless `overwrite`; the same version
  *                                 is left as it is, unless `overwrite` and neither copy carries
  *                                 server modules
+ *   DELETE /runs/:run             cancel the install `run` names (admin; 05 「中途取消」): 202
+ *                                 while it can still stop — it is rolled back and its own answer
+ *                                 is 409 install_cancelled — 409 install_committing past its
+ *                                 commit point, 404 install_not_found when none is under way
  *   PUT    / { plugins }          rewrite this Project's shared table, and apply (admin)
  *   DELETE /?specifier=…          drop it from every table of this Project — or, with
  *          [&machineId=…]         `machineId`, from that machine's own table — and apply (admin);
@@ -52,6 +56,14 @@
  * the re-assembly (ReassemblyChange, services/plugin-tables.ts): written in its queue, so two
  * admins' edits of one file never interleave, and undone when the new tree fails to boot — the
  * previous App is restored on the previous list, and the answer is "did not take".
+ *
+ * CANCELLING (05 「安装从不卡住 › 中途取消」). An install names its run (`run`, minted by the page
+ * or the CLI; the server mints one otherwise), and the stream says it in a `run` event: cancellable
+ * at first, not once it passes its commit point. What it does to the prefix — the download, npm
+ * and its scripts, the vetting — is a transaction (install-transaction.ts) under the prefix lock,
+ * with the run's signal as the cancel of every child process and download it starts
+ * (install-cancel.ts); cancelled or failed, the prefix is put back as it was. The listing and the
+ * re-assembly come after the commit and are not cancellable. A dropped connection is no cancel.
  *
  * MODULES OF LIBRARY PLUGINS. A library plugin that also ships server modules is listed here by
  * an Agent install too, in this server's own table (services/plugin-modules.ts, PRFC-0031); the
@@ -100,6 +112,7 @@ import {
   PluginInstallError,
   pluginsPrefix,
   readInstalledVersion,
+  withPrefixLock,
   type InstalledPackage,
 } from "../install.js";
 import { type IndexChannel } from "../registry.js";
@@ -109,6 +122,18 @@ import { parsePluginArchive } from "../plugin-archive.js";
 import { integrityOf, offlineArchiveFor, type OfflineArchive } from "../offline-archives.js";
 import { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ReassemblyChange } from "../ports.js";
+import { withInstallSignal } from "../install-cancel.js";
+import {
+  cancelRun,
+  commitRun,
+  endRun,
+  RUN_ID,
+  runTaken,
+  startRun,
+  type InstallRun,
+} from "../install-runs.js";
+import { beginInstallTransaction } from "../install-transaction.js";
+import type { RestoreReport } from "../prefix-snapshot.js";
 
 /** How a channel install reports its download as it runs: bytes received, the total when known. */
 export type InstallProgress = (received: number, total: number | null) => void;
@@ -170,7 +195,7 @@ export async function installNamedOrChanneled(
   root: string,
   source: PluginSource,
   io: {
-    install: (root: string, spec: string) => Promise<InstalledPackage>;
+    install: (root: string, spec: string, registry?: string) => Promise<InstalledPackage>;
     channelOf?: (
       name: string,
       version?: string,
@@ -186,14 +211,15 @@ export async function installNamedOrChanneled(
     installTarball?: (root: string, file: string, name: string) => Promise<InstalledPackage>;
     onStage?: (stage: InstallStage) => void;
     /** Asks the registry about a name before it installs; absent = no pre-check. */
-    check?: (root: string, spec: string) => Promise<void>;
+    check?: (root: string, spec: string) => Promise<string | void>;
   },
 ): Promise<InstalledPackage> {
   try {
+    let registry: string | undefined;
     if (source.kind === "name" && io.check !== undefined) {
       io.onStage?.({ stage: "checking" });
       try {
-        await io.check(root, source.spec);
+        registry = (await io.check(root, source.spec)) ?? undefined;
       } catch (err) {
         // Not published, not reached or no npm at all: the install could only say the same, and
         // about a registry that does not answer only after its own long window. Any other answer
@@ -203,7 +229,7 @@ export async function installNamedOrChanneled(
       }
     }
     io.onStage?.({ stage: "installing", source: source.kind === "name" ? "registry" : "link" });
-    return await io.install(root, source.spec);
+    return await io.install(root, source.spec, registry);
   } catch (err) {
     if (!(err instanceof PluginInstallError) || source.kind !== "name") throw err;
     const archive =
@@ -350,6 +376,28 @@ export function stageLine(
     case "channel":
       return `The registry could not serve ${asked}: downloading its release from the published plugin index.`;
   }
+}
+
+/**
+ * What putting the prefix back undid, as lines of the install's log (05 「中途取消」): the packages
+ * the install had added and are gone again, the ones it had replaced and are back, and the rest.
+ * A cancel says so even when nothing had reached the prefix yet; a failure says nothing then.
+ */
+export function undoneLines(report: RestoreReport, cancelled: boolean): string[] {
+  const lines: string[] = [];
+  if (report.removed.length > 0) {
+    lines.push(`Removed ${report.removed.join(", ")} from the plugin library again.`);
+  }
+  if (report.restored.length > 0) {
+    lines.push(`Put ${report.restored.join(", ")} back as it was before the install.`);
+  }
+  if (report.other > 0) {
+    lines.push(
+      `Put back ${report.other} other ${report.other === 1 ? "entry" : "entries"} of the plugin library (archives, manifests, staged downloads).`,
+    );
+  }
+  if (lines.length === 0 && cancelled) lines.push("Nothing had reached the plugin library yet.");
+  return lines;
 }
 
 /** How long an install stream may stay silent before it sends a `ping` (the 40 s idle cut needs two missed). */
@@ -620,7 +668,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       () =>
         installNamedOrChanneled(deps.root, source, {
           check: (root, spec) => deps.packages.check(root, spec),
-          install: (root, spec) => deps.packages.install(root, spec),
+          install: (root, spec, registry) => deps.packages.install(root, spec, registry),
           channelOf: deps.channelOf,
           installChannel: (root, channel, opts) =>
             deps.installChannel !== undefined
@@ -811,6 +859,74 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       : {}),
   });
 
+  /** The run a request names, checked; undefined when it names none (the server mints one). */
+  const runIdOf = (value: unknown): string | undefined => {
+    if (value === undefined || value === null || value === "") return undefined;
+    if (typeof value !== "string" || !RUN_ID.test(value)) {
+      throw new HttpError(400, "bad_request", "run must be 8 to 64 letters, digits, '-' or '_'.");
+    }
+    if (runTaken(value)) {
+      throw new HttpError(
+        409,
+        "install_run_taken",
+        `An install named ${value} is already under way.`,
+      );
+    }
+    return value;
+  };
+
+  /**
+   * The part of an install that changes the prefix, as a transaction (install-transaction.ts):
+   * under the prefix lock, from a snapshot to the commit, with the run's signal as the cancel of
+   * everything `work` starts. Cancelled or failed before the commit, the prefix is put back as it
+   * was and the log says what that undid; a cancel then answers 409 install_cancelled.
+   * `onCommit` hears the commit point, after which the run no longer stops.
+   */
+  const transact = async <T>(
+    run: InstallRun,
+    log: (line: string) => void,
+    work: () => Promise<T>,
+    onCommit?: () => void,
+  ): Promise<T> =>
+    withPrefixLock(pluginsPrefix(deps.root), async () => {
+      const tx = await beginInstallTransaction(deps.root, run.id);
+      try {
+        const value = await withInstallSignal(run.signal, work);
+        commitRun(run);
+        onCommit?.();
+        await tx.commit();
+        return value;
+      } catch (err) {
+        const cancelled = run.signal.aborted;
+        if (cancelled) log("Cancelled: stopped the install and every process it had started.");
+        let report: RestoreReport;
+        try {
+          report = await tx.rollback();
+        } catch (rollbackErr) {
+          const why = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
+          log(`Putting the plugin library back failed: ${why}`);
+          console.warn(`[plugins] ${run.id}: putting the plugin prefix back failed: ${why}`);
+          if (cancelled) {
+            throw new HttpError(
+              500,
+              "install_rollback_failed",
+              `The install was cancelled, but putting the plugin library back failed: ${why}`,
+            );
+          }
+          throw err;
+        }
+        for (const line of undoneLines(report, cancelled)) log(line);
+        if (cancelled) {
+          throw new HttpError(
+            409,
+            "install_cancelled",
+            "The install was cancelled; the plugin library is as it was before it.",
+          );
+        }
+        throw err;
+      }
+    });
+
   /**
    * The install itself, answer and all — the verb both transports of POST run. Everything
    * that can refuse (the session, the body, npm, the vetting) refuses here, so a stream
@@ -821,15 +937,20 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     viewer: ModuleActor,
     source: PluginSource,
     machineId: string | null,
+    run: InstallRun,
     report: {
       onProgress?: InstallProgress;
       onStage?: (stage: InstallStage) => void;
       /** One line of what the install is doing, in the server's words, for the page's log. */
       onLog?: (line: string) => void;
+      /** Whether the run can still be cancelled: said at its start, and again at its commit. */
+      onRun?: (cancellable: boolean) => void;
     } = {},
   ): Promise<InstalledPluginsResponse> => {
     const runsHere = machineId === null || machineId === deps.machineId;
     const log = (line: string) => report.onLog?.(line);
+    /** The commit point: from here on the run finishes whatever is asked. */
+    const committed = () => report.onRun?.(false);
     // Where the package came from: the last source the chain tried is the one that served it.
     let from: InstallSource | undefined;
     const onStage = (stage: InstallStage) => {
@@ -898,9 +1019,17 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
           "A link installs on this server only; install it on that machine from its own Plugins page.",
         );
       }
-      const activeBefore = await readActiveModulePackageNames();
-      const installed = await installSpecifier(source, report.onProgress, onStage);
-      const linked = await vetInstalled(installed, activeBefore);
+      report.onRun?.(true);
+      const { installed, kinds: linked } = await transact(
+        run,
+        log,
+        async () => {
+          const activeBefore = await readActiveModulePackageNames();
+          const installed = await installSpecifier(source, report.onProgress, onStage);
+          return { installed, kinds: await vetInstalled(installed, activeBefore) };
+        },
+        committed,
+      );
       landed(installed, linked);
       if (linked.modules) {
         await listing(installed.name, {}, deps.machineId);
@@ -914,13 +1043,27 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // only is downloaded THERE, by that machine, when the list reaches it.
     const shipped = await shippedNames();
     const shouldInstall = runsHere && !shipped.includes(source.name);
-    const activeBefore = shouldInstall ? await readActiveModulePackageNames() : new Set<string>();
-    const installed = shouldInstall
-      ? await installSpecifier(source, report.onProgress, onStage)
-      : null;
+    // Nothing to download (a shipped module, a machine that fetches it itself): the listing is
+    // the whole install, and it is past the commit point from the start.
+    report.onRun?.(shouldInstall);
+    let installed: InstalledPackage | null = null;
     // A package of Skills, hooks or MCP servers alone is the library's from here on: no table
     // loads it.
-    const kinds = installed !== null ? await vetInstalled(installed, activeBefore) : null;
+    let kinds: { library: boolean; modules: boolean } | null = null;
+    if (shouldInstall) {
+      ({ installed, kinds } = await transact(
+        run,
+        log,
+        async () => {
+          const activeBefore = await readActiveModulePackageNames();
+          const got = await installSpecifier(source, report.onProgress, onStage);
+          return { installed: got, kinds: await vetInstalled(got, activeBefore) };
+        },
+        committed,
+      ));
+    } else {
+      commitRun(run);
+    }
     if (installed !== null && kinds !== null) landed(installed, kinds);
     else if (runsHere) log(`${source.name} ships with this build: nothing to download.`);
     if (kinds === null || kinds.modules) {
@@ -941,8 +1084,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const body = await readJson(c);
     const source = sourceOf(body.specifier);
     const machineId = machineOf(body.machineId);
+    const runId = runIdOf(body.run);
     if (!(c.req.header("accept") ?? "").includes("text/event-stream")) {
-      return c.json(await performInstall(projectId, viewerOf(c), source, machineId));
+      const run = startRun(projectId, runId);
+      try {
+        return c.json(await performInstall(projectId, viewerOf(c), source, machineId, run));
+      } finally {
+        endRun(run);
+      }
     }
     // The same install, read as it arrives (05 「安装从不卡住」): `npm` at once, `stage` while a
     // name's registry is asked, as each source is tried and before the App re-assembles,
@@ -956,12 +1105,16 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       sink.beat(INSTALL_BEAT_MS);
       const event = (name: string, data: unknown) =>
         void sink.send(name, null, JSON.stringify(data)).catch(() => undefined);
+      // Registered before the first byte: a cancel that follows the `run` event always finds it.
+      const run = startRun(projectId, runId);
       try {
         await sink.send("npm", null, "{}");
-        const next = await performInstall(projectId, viewerOf(c), source, machineId, {
+        const next = await performInstall(projectId, viewerOf(c), source, machineId, run, {
           onProgress: (received, total) => event("download", { received, total }),
           onStage: (stage) => event("stage", stage),
           onLog: (line) => event("log", { line }),
+          // A page older than cancelling skips the event (05 「中途取消」 兼容).
+          onRun: (cancellable) => event("run", { id: run.id, cancellable }),
         });
         await sink.send("result", null, JSON.stringify(next));
       } catch (err) {
@@ -972,8 +1125,32 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         await sink
           .send("error", null, JSON.stringify({ status, code, message }))
           .catch(() => undefined);
+      } finally {
+        endRun(run);
       }
     });
+  });
+
+  app.delete("/runs/:run", (c) => {
+    requireAdmin(c);
+    const projectId = scope(c);
+    const id = c.req.param("run");
+    const outcome = RUN_ID.test(id) ? cancelRun(projectId, id) : "missing";
+    if (outcome === "missing") {
+      throw new HttpError(
+        404,
+        "install_not_found",
+        `No install ${id} is under way in this Project.`,
+      );
+    }
+    if (outcome === "committing") {
+      throw new HttpError(
+        409,
+        "install_committing",
+        "The install is past the point where it can stop; it is finishing.",
+      );
+    }
+    return c.json({ state: "cancelling" as const }, 202);
   });
 
   /**
@@ -1061,6 +1238,23 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const projectId = scope(c);
     const body = await readJson(c);
     const dataBase64 = requireString(body, "dataBase64", { minLen: 1, maxLen: 20 * 1024 * 1024 });
+    const run = startRun(projectId, runIdOf(body.run));
+    try {
+      const [answered, status] = await importArchive(projectId, viewerOf(c), body, dataBase64, run);
+      return c.json(answered, status);
+    } finally {
+      endRun(run);
+    }
+  });
+
+  /** The zip route's install, under its run (05 「中途取消」): the answer and its status. */
+  const importArchive = async (
+    projectId: string,
+    viewer: ModuleActor,
+    body: Record<string, unknown>,
+    dataBase64: string,
+    run: InstallRun,
+  ): Promise<[InstalledPluginsResponse, 200 | 201]> => {
     const archive = await parsePluginArchive(new Uint8Array(Buffer.from(dataBase64, "base64")));
     // The prefix resolves first: a zip under a shipped module's name would replace it.
     if ((await shippedNames()).includes(archive.name)) {
@@ -1086,14 +1280,15 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       !archive.modules &&
       !kindsOf(archive.name).modules;
     if (current === archive.version && !sameAgain) {
-      return c.json(
+      return [
         await answer(
           projectId,
-          viewerOf(c),
+          viewer,
           { name: archive.name, version: current },
           { unchanged: true },
         ),
-      );
+        200,
+      ];
     }
     // Another copy is on this server (even if its version is unreadable): replacing it is the
     // admin's to confirm. The message tail is pinned by the route test.
@@ -1113,17 +1308,23 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         `Plugin ${archive.name} is active in [plugins] and cannot be replaced by a package without bootable server modules.`,
       );
     }
-    const installed = await viaNpm(() =>
-      deps.packages.installFiles(deps.root, Object.fromEntries(archive.files)),
+    const { installed, kinds } = await transact(
+      run,
+      () => undefined,
+      async () => {
+        const got = await viaNpm(() =>
+          deps.packages.installFiles(deps.root, Object.fromEntries(archive.files)),
+        );
+        return { installed: got, kinds: await vetInstalled(got, activeBefore) };
+      },
     );
-    const kinds = await vetInstalled(installed, activeBefore);
     // Uploaded, so this server's alone (see the header): listed for this machine only.
     if (archive.modules && kinds.modules) {
       await list(projectId, installed.name, {}, deps.machineId);
       deps.syncFleet(projectId);
     }
-    return c.json(await answer(projectId, viewerOf(c), installed), 201);
-  });
+    return [await answer(projectId, viewer, installed), 201];
+  };
 
   app.delete("/", async (c) => {
     requireAdmin(c);

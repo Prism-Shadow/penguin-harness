@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/agent-development",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "Build on PenguinHarness: set an agent up from a requirement, write apps on the SDK or the Agent API, build workbenches, call any model through one LLM API, and manage models, secrets, sessions, costs and schedules.",
   "keywords": [
     "penguin-plugin",

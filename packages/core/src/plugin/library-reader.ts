@@ -40,7 +40,7 @@ import { libraryContributions } from "./contributions.js";
 import { dirStamp } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
-import { readPluginIcon } from "./icon.js";
+import { readPluginColorIcon, readPluginIcon } from "./icon.js";
 import type { IconImage } from "./icon.js";
 import { ICON_FILE_NAMES } from "./icon-format.js";
 import { libraryRoots, warnOnce } from "./library-host.js";
@@ -101,7 +101,10 @@ export interface LibraryHooks {
 export interface LibraryWorkbench {
   name: string;
   version: string;
+  /** Text sources, also shown in the plugin file viewer. */
   files: Record<string, string>;
+  /** Binary UI assets. Never send their bytes to the text file viewer. */
+  assets?: Record<string, Uint8Array>;
 }
 
 /** A plugin in the library: its npm fields, its card, and the content it ships. */
@@ -143,6 +146,8 @@ export interface LibraryPlugin {
   compatible?: PenguinCompatibility;
   /** The plugin's icon (see readPluginIcon) — every built-in plugin ships one. It is the icon of everything the plugin ships: stamped onto each skill and written beside an installed hook package. */
   icon?: IconImage;
+  /** The card's full-colour icon (see readPluginColorIcon): the market's cover and tiles draw it; nothing an install writes carries it. */
+  colorIcon?: IconImage;
   skills: LibrarySkill[];
   workbenches?: LibraryWorkbench[];
   hooks?: LibraryHooks;
@@ -230,15 +235,16 @@ function utf8Text(bytes: Uint8Array): string | null {
 
 /**
  * Recursively collects a directory's files as text keyed by POSIX-relative path, skipping the
- * names in `except` at the top level. Symlinks and other non-regular entries are skipped, and so
- * is a file that is not valid UTF-8 — what installs is text, and a binary file read as text
- * would install garbled; each one left out is pushed to `skipped` (the path under `dir`).
+ * names in `except` at the top level. Ignore symlinks and other non-regular entries.
+ * Workbenches also collect binary UI assets. Other binary files go to `skipped`
+ * rather than being decoded as text.
  * Returns undefined when the directory has no such files.
  */
 function readDirFiles(
   dir: string,
   except: readonly string[],
   skipped: string[],
+  assets?: Record<string, Uint8Array>,
 ): Record<string, string> | undefined {
   const files: Record<string, string> = {};
   const walk = (abs: string, rel: string): void => {
@@ -248,9 +254,12 @@ function readDirFiles(
         walk(path.join(abs, entry.name), childRel);
       } else if (entry.isFile()) {
         if (rel === "" && except.includes(entry.name)) continue;
-        const text = utf8Text(fs.readFileSync(path.join(abs, entry.name)));
-        if (text === null) skipped.push(childRel);
-        else files[childRel] = text;
+        const bytes = fs.readFileSync(path.join(abs, entry.name));
+        const ui = assets && childRel.startsWith("ui/");
+        const text = ui && bytes.includes(0) ? null : utf8Text(bytes);
+        if (text !== null) files[childRel] = text;
+        else if (ui) assets[childRel] = bytes;
+        else skipped.push(childRel);
       }
     }
   };
@@ -382,9 +391,10 @@ function readWorkbenches(
     try {
       const appDir = path.join(dir, ...rel.split("/"));
       if (!isDirectory(appDir)) throw new Error("the directory does not exist");
-      const files = readDirFiles(appDir, [], skipped) ?? {};
+      const assets: Record<string, Uint8Array> = {};
+      const files = readDirFiles(appDir, [], skipped, assets) ?? {};
       if (
-        Object.keys(files).some(
+        [...Object.keys(files), ...Object.keys(assets)].some(
           (file) =>
             file === "state.json" ||
             file.split("/").some((part) => part.startsWith(".") || part === "node_modules"),
@@ -397,7 +407,7 @@ function readWorkbenches(
         throw new Error("package.json penguin.version must be YYYY.MM.DD.N");
       if (!Array.isArray(pkg.penguin?.modules) || pkg.penguin.modules.length === 0)
         throw new Error("package.json must declare penguin.modules");
-      workbenches.push({ name, version, files });
+      workbenches.push({ name, version, files, ...(Object.keys(assets).length ? { assets } : {}) });
     } catch (error) {
       warnings.push(`${rel}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -439,6 +449,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   const workbenches = readWorkbenches(dir, contributions.workbenches, warnings, skipped);
   const { icon, warnings: iconWarnings } = readPluginIcon(dir, card.icon);
   warnings.push(...iconWarnings);
+  const { icon: colorIcon, warnings: colorIconWarnings } = readPluginColorIcon(dir, card.colorIcon);
+  warnings.push(...colorIconWarnings);
   let hooks: LibraryHooks | undefined;
   const declaredHooks = contributions.hooks;
   if (declaredHooks !== undefined) {
@@ -524,6 +536,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(manifest.license !== undefined ? { license: manifest.license } : {}),
     ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
     ...(icon !== undefined ? { icon } : {}),
+    ...(colorIcon !== undefined ? { colorIcon } : {}),
     skills: skills.map((skill) =>
       stampSkill(skill, {
         ...(shortDescription !== undefined ? { shortDescription } : {}),
@@ -704,6 +717,7 @@ export function librarySkill(
 export function readPackageCard(dir: string): {
   card: NonNullable<LibraryContributions["card"]>;
   icon?: IconImage;
+  colorIcon?: IconImage;
 } {
   let table: ReturnType<typeof readPluginTable>;
   try {
@@ -713,5 +727,10 @@ export function readPackageCard(dir: string): {
   }
   const card = (table === null ? undefined : libraryContributions(table, []).card) ?? {};
   const { icon } = readPluginIcon(dir, card.icon);
-  return { card, ...(icon !== undefined ? { icon } : {}) };
+  const { icon: colorIcon } = readPluginColorIcon(dir, card.colorIcon);
+  return {
+    card,
+    ...(icon !== undefined ? { icon } : {}),
+    ...(colorIcon !== undefined ? { colorIcon } : {}),
+  };
 }
