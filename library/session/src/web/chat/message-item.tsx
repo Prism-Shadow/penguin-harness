@@ -162,6 +162,9 @@ function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
   const finish = () => setRestoring(false);
   return (
     <TextAction
+      // On phones the launcher floats over the transcript. Let Retry and Edit wrap together
+      // before the last action reaches the launcher or its caption.
+      className="max-sm:mr-[var(--launcher-gutter,0px)]"
       busy={restoring}
       onClick={() => {
         setRestoring(true);
