@@ -1,6 +1,7 @@
 /**
  * Memory routes (`agent_state/memory/`), Project-member operations except where noted:
  *   GET    /api/projects/:p/agents/:a/memory                        # switch + scope groups (user scope first)
+ *   GET    …/memory/sessions/:sessionId                            # chat listing, including scopes touched in the transcript
  *   POST   /api/projects/:p/agents/:a/memory/template-placeholder    # insert the {{MEMORY}} placeholder into the template
  *   GET    /api/projects/:p/agents/:a/memory/scopes/:key/files      # one scope's topic files, the files each keeps, and those no topic keeps
  *   GET    …/memory/scopes/:key/files/:path                         # one file: a topic with the files it keeps, or a kept file's text (up to 512 KB, UTF-8)
@@ -25,23 +26,16 @@
  * Moved from the server (http/routes/memory.ts); the server's AgentRoutes component still
  * wires these (services/agent-routes.ts).
  */
+import { HttpError } from "@prismshadow/penguin-library-http";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MemoryRouteDeps {
-  memoryService: Pick<
-    Memory,
-    | "overview"
-    | "insertTemplatePlaceholder"
-    | "listScopes"
-    | "listFiles"
-    | "readFile"
-    | "exportScope"
-    | "importScope"
-    | "deleteFile"
-  >;
+  memoryService: Memory;
+  sessions: Pick<SessionIndex, "findById">;
   access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
 }
 import type { MemoryImportMode } from "../types.js";
@@ -78,6 +72,22 @@ export function memoryRoutes(deps: MemoryRouteDeps): Hono<AppEnv> {
   app.get("/", async (c) => {
     const { projectId, agentId } = scope(c);
     return c.json(await deps.memoryService.overview(projectId, agentId));
+  });
+
+  app.get("/sessions/:sessionId", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const session = deps.sessions.findById(pathParam(c, "sessionId"));
+    if (!session || session.projectId !== projectId || session.agentId !== agentId) {
+      throw new HttpError(404, "session_not_found", "Session not found.");
+    }
+    return c.json(
+      await deps.memoryService.listSessionFiles(
+        projectId,
+        agentId,
+        session.workspace,
+        c.req.queries("scope") ?? [],
+      ),
+    );
   });
 
   // The explicit adoption path for a template that predates Memory (idempotent config write).

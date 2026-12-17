@@ -128,6 +128,12 @@ Since then:
   desktop's `dist/` and plugins — and fails the release, the desktop build and CI's npm packaging
   when a Linux `*.node` needs glibc newer than 2.28, or when a carrier lacks either binding.
 
+The Windows image moves too. From the 2026-12-12 nightly on, `windows-latest`'s Git Bash had no
+`unzip`, and the desktop build's MinGit step failed with exit 127; the release's desktop job calls
+that same workflow, so a tag would have lost its number there. 0.2.23 unpacks MinGit with
+Windows' own `C:\Windows\System32\tar.exe` and checks `usr/bin/sh.exe` afterwards. Read the last
+nightly `desktop-build.yml` per platform before branching, not only the macOS signing leg.
+
 So: check the property that matters on the artifact itself, never by its passing on a runner that
 happens to satisfy it. A new native dependency goes through the same check. Raising the floor is
 a decision with three places to move together: `GLIBC_FLOOR` in the check, the manylinux image in
@@ -199,6 +205,8 @@ in the PR body:
 
 - `plugins/sandbox-*` track their own line deliberately — leave them. The release stamps the
   tag's version on them when it publishes, as on every plugin but the next case.
+  So their npm version is the release's, never the manifest's: a fix in `sandbox-bwrap` ships
+  as `@penguinharness/sandbox-bwrap@<release>` (0.2.23, not 0.2.4), and an advisory names that.
 - A plugin listed in `scripts/lib/own-version-plugins.mjs` (`computer-use`) carries its own
   version — leave it. The stamp and the npm chain skip it; the release job attaches its tarball to
   the Release (`scripts/pack-own-plugins.mjs`), and `publish-own-plugins` publishes that file to

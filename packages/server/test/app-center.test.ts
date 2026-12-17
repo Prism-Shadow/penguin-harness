@@ -42,6 +42,15 @@
  * - Given a workbench without an icon, or an unknown workbench, the icon is not found; a user
  *   outside the Project gets the access error.
  *
+ * Colour icons (GET …/workbenches/:id/app-center/color-icon):
+ * - Given a declaration that names a mark (`icon`) and a full-colour icon (`colorIcon`), its
+ *   shortcut and its own row carry both, the colour one never tinted, each served from its own
+ *   route as the bytes it is; the colour icon's route serves a raster too.
+ * - Given a colour icon that does not hold up (a monochrome SVG, outside ui/, missing, of bytes
+ *   other than its name claims), the shortcut stays with its mark and no colour icon, the
+ *   declaration on the row leaves it out, the load hints name the problem and say the tile draws
+ *   the icon, and the colour icon is not found.
+ *
  * The viewer's arrangement (PUT /api/projects/:p/app-center/layout):
  * - Given a layout is stored, the App Center answers it to that viewer as stored (known fields
  *   only, folder names trimmed), and another member of the Project still reads none.
@@ -63,8 +72,8 @@
  * - Given a workbench switched off, by its own switch or the Agent's, it has no tile; its row
  *   still names its declaration and icon, and the App Center switch writes it without loading it.
  *
- * Only the switch, the held load, the bad icons' hints and the icon row load workbenches, each on
- * an Agent of its own, so listing the others never compiles them.
+ * Only the switch, the held load, the bad icons' hints, the bad colour icons' hints and the icon
+ * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
@@ -92,6 +101,8 @@ const BUILDER = "builder";
 const GALLERY = "gallery";
 const BAD_ICONS = "badicons";
 const ICON_ROW = "iconrow";
+const COLOR_ICONS = "colouricons";
+const BAD_COLOR_ICONS = "badcolouricons";
 const RECEIPTS = "receipts";
 const DEFAULTED = "defaulted";
 
@@ -252,6 +263,27 @@ const BAD_ICONS_CASES: Array<[string, string, Buffer | string, string]> = [
   ],
 ];
 
+/**
+ * Colour icons that do not hold up, each beside a good mark in a folder of its own: the declared
+ * path, the file written there (none: missing), and what the hint says of it.
+ */
+const BAD_COLOR_ICONS_CASES: Array<[string, string, Buffer | string | null, string]> = [
+  [
+    "monochrome",
+    "ui/icon.svg",
+    MONOCHROME,
+    '"colorIcon": ui/icon.svg is a monochrome SVG, which belongs in "icon"',
+  ],
+  ["outside-ui", "icon.svg", ICON, '"colorIcon" must name a file under ui/'],
+  ["missing", "ui/none.svg", null, '"colorIcon" names ui/none.svg, which is not a file'],
+  [
+    "png-named-svg",
+    "ui/icon.svg",
+    PNG,
+    '"colorIcon": ui/icon.svg is named as SVG but its bytes are PNG',
+  ],
+];
+
 /** Declarations that do not hold up, each in a folder of its own on the default Agent. */
 const MALFORMED: Array<[string, unknown, Record<string, string | Buffer>?]> = [
   ["not-an-object", true],
@@ -394,6 +426,8 @@ describe("the App Center", { timeout: 30_000 }, () => {
       [GALLERY, "Gallery"],
       [BAD_ICONS, "Bad icons"],
       [ICON_ROW, "Icon row"],
+      [COLOR_ICONS, "Colour icons"],
+      [BAD_COLOR_ICONS, "Bad colour icons"],
       [RECEIPTS, "Receipts"],
       [DEFAULTED, "Defaulted"],
     ] as const) {
@@ -479,6 +513,29 @@ describe("the App Center", { timeout: 30_000 }, () => {
       const declared = packageJson({ appCenter: { show: true, icon } });
       await writeWorkbench(t.root, BAD_ICONS, id, declared, { [icon]: bytes });
     }
+    await writeWorkbench(
+      t.root,
+      COLOR_ICONS,
+      "peaks",
+      packageJson({
+        tabs: [tab("main", "Peaks")],
+        appCenter: { icon: "ui/mark.svg", colorIcon: "ui/icon.svg" },
+      }),
+      { "ui/mark.svg": MONOCHROME, "ui/icon.svg": ICON },
+    );
+    await writeWorkbench(
+      t.root,
+      COLOR_ICONS,
+      "photo",
+      packageJson({ tabs: [tab("main", "Photo")], appCenter: { colorIcon: "ui/icon.png" } }),
+      { "ui/icon.png": PNG },
+    );
+    for (const [id, colorIcon, bytes] of BAD_COLOR_ICONS_CASES) {
+      const declared = packageJson({ appCenter: { icon: "ui/mark.svg", colorIcon } });
+      const files: Record<string, string | Buffer> = { "ui/mark.svg": MONOCHROME };
+      if (bytes !== null) files[colorIcon] = bytes;
+      await writeWorkbench(t.root, BAD_COLOR_ICONS, id, declared, files);
+    }
     // The receipt a library install writes into the folder, naming the plugin it came from.
     const receipt = JSON.stringify({
       name: "installed",
@@ -515,6 +572,8 @@ describe("the App Center", { timeout: 30_000 }, () => {
     (await shortcuts()).find((s) => s.agentId === agentId && s.workbenchId === workbenchId);
   const iconRoute = (agentId: string, workbenchId: string) =>
     `/api/projects/${PROJECT}/agents/${agentId}/workbenches/${workbenchId}/app-center/icon`;
+  const colorIconRoute = (agentId: string, workbenchId: string) =>
+    `/api/projects/${PROJECT}/agents/${agentId}/workbenches/${workbenchId}/app-center/color-icon`;
   /** The error code of a 404. */
   const notFound = async (client: ReturnType<typeof apiClient>, route: string) => {
     const res = await client.get(route);
@@ -865,6 +924,77 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(await notFound(owner, iconRoute(AGENT, "crm"))).toBe("icon_not_found");
     expect(await notFound(owner, iconRoute(AGENT, "nowhere"))).toBe("icon_not_found");
     expect(await notFound(stranger, iconRoute(GALLERY, "png"))).toBe("project_not_found");
+    expect(await notFound(owner, colorIconRoute(AGENT, "board"))).toBe("icon_not_found");
+    expect(await notFound(owner, colorIconRoute(AGENT, "nowhere"))).toBe("icon_not_found");
+    expect(await notFound(stranger, colorIconRoute(COLOR_ICONS, "peaks"))).toBe(
+      "project_not_found",
+    );
+  });
+
+  it("carries a declared mark and colour icon on the shortcut and its row, each served from its own route", async () => {
+    const shortcut = await shortcutOf(COLOR_ICONS, "peaks");
+    const rev = "\\?rev=[0-9a-f]{12}$";
+    expect(shortcut?.icon).toEqual({
+      url: expect.stringMatching(new RegExp(`^${iconRoute(COLOR_ICONS, "peaks")}${rev}`)),
+      tint: true,
+    });
+    expect(shortcut?.colorIcon).toEqual({
+      url: expect.stringMatching(new RegExp(`^${colorIconRoute(COLOR_ICONS, "peaks")}${rev}`)),
+      tint: false,
+    });
+    expect(await (await owner.get(shortcut!.icon!.url)).text()).toBe(MONOCHROME);
+    const colour = await owner.get(shortcut!.colorIcon!.url);
+    expect(colour.status).toBe(200);
+    expect(Object.fromEntries(colour.headers)).toMatchObject({
+      "content-type": "image/svg+xml",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, max-age=31536000, immutable",
+    });
+    expect(await colour.text()).toBe(ICON);
+
+    // A raster may be the colour icon, with no mark beside it.
+    const photo = await shortcutOf(COLOR_ICONS, "photo");
+    expect(photo?.icon).toBeUndefined();
+    const raster = await owner.get(photo!.colorIcon!.url);
+    expect(raster.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await raster.arrayBuffer())).toEqual(PNG);
+
+    const base = `/api/projects/${PROJECT}/agents/${COLOR_ICONS}/workbenches`;
+    const listed = (await (await owner.get(base)).json()) as { workbenches: WorkbenchInfo[] };
+    expect(listed.workbenches.find((w) => w.id === "peaks")).toMatchObject({
+      appCenter: { show: true, icon: "ui/mark.svg", colorIcon: "ui/icon.svg" },
+      icon: shortcut!.icon,
+      colorIcon: shortcut!.colorIcon,
+    });
+  });
+
+  describe("a colour icon that does not hold up", () => {
+    let loaded: Promise<WorkbenchInfo[]> | undefined;
+    /** One listing of the Agent's workbenches, which loads them and so names their hints. */
+    const workbenches = () =>
+      (loaded ??= (async () => {
+        const res = await owner.get(
+          `/api/projects/${PROJECT}/agents/${BAD_COLOR_ICONS}/workbenches`,
+        );
+        return ((await res.json()) as { workbenches: WorkbenchInfo[] }).workbenches;
+      })());
+
+    it.each(BAD_COLOR_ICONS_CASES.map(([id, , , named]) => [id, named] as const))(
+      "(%s) keeps the shortcut with its mark, and its hints name the problem",
+      async (id, named) => {
+        const shortcut = await shortcutOf(BAD_COLOR_ICONS, id);
+        expect(shortcut?.icon?.tint).toBe(true);
+        expect(shortcut?.colorIcon).toBeUndefined();
+        const info = (await workbenches()).find((w) => w.id === id);
+        expect(info?.appCenter).toEqual({ show: true, icon: "ui/mark.svg" });
+        expect(info?.colorIcon).toBeUndefined();
+        expect(info?.hints).toEqual([
+          `package.json#penguin.appCenter.colorIcon is ignored: ${named}. ` +
+            "Until it is fixed the App Center draws the workbench's icon instead.",
+        ]);
+        expect(await notFound(owner, colorIconRoute(BAD_COLOR_ICONS, id))).toBe("icon_not_found");
+      },
+    );
   });
 
   describe("the viewer's arrangement", () => {

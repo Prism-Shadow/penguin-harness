@@ -16,6 +16,12 @@
  *   saturated tile its key picks — the same tile on its tile and its sidebar mark, every time —
  *   at the size our drawings' grid takes; if it fails to load, the default app's line glyph
  *   stands in on that tile.
+ * - Given a third party's full-colour icon, the tile and the round mark draw it before its mark,
+ *   filling the shape edge to edge on the white tile, the shape's own shadow (spread at
+ *   home-screen size, tight at a row's) cast outside and its inset part drawn again over the
+ *   picture; if it fails to load, the mark on its saturated tile, else the default app icon,
+ *   stands in. Our artwork wins over both.
+ * - While a revision loads, a placeholder holds its place. Late responses cannot replace a newer image.
  * - The registry draws our apps by app id and our plugins by package name, scoped or short; a
  *   name it does not know, or another scope's, has no artwork. No drawing has a hairline.
  */
@@ -208,9 +214,95 @@ describe("an app with no artwork of its own", () => {
     const el = await tile({
       art: art("multimodal-tools/images"),
       image: { url: "/api/icons/mono.svg", tint: true },
+      colorImage: { url: "/api/icons/colour.svg" },
     });
     expect(el.querySelector("img")).toBeNull();
     expect(drawn(el)).toEqual(layersOf(art("multimodal-tools/images")));
+  });
+});
+
+describe("an app's full-colour icon", () => {
+  const image = { url: "/api/icons/mono.svg", tint: true };
+  const colorImage = { url: "/api/icons/colour.svg" };
+  /** The colour icon's picture in an element, and the layer above it that carries the shadow. */
+  const pictureOf = (el: Element) => el.querySelector<HTMLImageElement>("img[data-app-color-icon]");
+
+  it("fills the tile edge to edge on the white tile, under the tile's own shadow, before its mark", async () => {
+    const el = await tile({ appId: "acme/peaks", image, colorImage, size: 56 });
+    expect(el.dataset.appHue).toBe("white");
+    expect(el.dataset.appId).toBe("acme/peaks");
+    expect(el.style.boxShadow).toBe("var(--ui-app-tile-shadow)");
+    expect(el.style.overflow).toBe("hidden");
+    const picture = pictureOf(el)!;
+    expect(picture.getAttribute("src")).toBe("/api/icons/colour.svg");
+    expect(picture.getAttribute("alt")).toBe("");
+    expect(picture.style.width).toBe("100%");
+    expect(picture.style.height).toBe("100%");
+    expect(picture.style.objectFit).toBe("cover");
+    // The inset part of the tile's shadow (its top highlight) is drawn again over the picture.
+    const over = picture.nextElementSibling as HTMLElement;
+    expect(over.style.boxShadow).toBe("var(--ui-app-tile-shadow)");
+    expect(over.style.borderRadius).toBe("inherit");
+    // The pending request costs no mark fetch. The placeholder disappears on success.
+    expect(picture.loading || picture.getAttribute("loading")).toBe("lazy");
+    expect(el.querySelector("[data-app-art]")).not.toBeNull();
+    await act(async () => {
+      picture.dispatchEvent(new Event("load"));
+    });
+    expect(el.querySelector("img[hidden]")).toBeNull();
+    expect(el.querySelector("[data-app-art]")).toBeNull();
+  });
+
+  it("ignores a late failure from a superseded revision", async () => {
+    const { container, rerender } = await mount(h(AppTileIcon, { colorImage }));
+    const old = pictureOf(container)!;
+    const next = { url: colorImage.url + "?rev=2" };
+    await rerender(h(AppTileIcon, { colorImage: next }));
+    await act(async () => {
+      pictureOf(container)!.dispatchEvent(new Event("load"));
+      old.dispatchEvent(new Event("error"));
+    });
+    expect(pictureOf(container)?.getAttribute("src")).toBe(next.url);
+    expect(container.querySelector("[data-app-art]")).toBeNull();
+  });
+
+  it("takes the tight shadow at a row's size, on the tile and in the sidebar's round mark", async () => {
+    const small = await tile({ appId: "acme/peaks", image, colorImage, size: 20 });
+    expect(small.style.boxShadow).toBe("var(--ui-app-tile-shadow-sm)");
+    const { container } = await mount(
+      h(AppFaviconIcon, { appId: "acme/peaks", image, colorImage, size: 14 }),
+    );
+    const disc = container.querySelector<HTMLElement>("[data-app-favicon]")!;
+    expect(disc.style.borderRadius).toBe("50%");
+    expect(disc.style.width).toBe("14px");
+    expect(disc.style.boxShadow).toBe("var(--ui-app-tile-shadow-sm)");
+    expect(pictureOf(disc)!.getAttribute("src")).toBe("/api/icons/colour.svg");
+    expect((pictureOf(disc)!.nextElementSibling as HTMLElement).style.boxShadow).toBe(
+      "var(--ui-app-tile-shadow-sm)",
+    );
+  });
+
+  it("gives way to the mark on its saturated tile when it fails to load, on the tile and the round mark", async () => {
+    const el = await tile({ appId: "acme/peaks", image, colorImage });
+    await act(async () => {
+      pictureOf(el)!.dispatchEvent(new Event("error"));
+    });
+    const after = document.querySelector<HTMLElement>('[data-app-tile][data-app-id="acme/peaks"]')!;
+    expect(pictureOf(after)).toBeNull();
+    expect(after.dataset.appHue).toBe(markTileOf("acme/peaks"));
+    const mask = after.querySelector<HTMLElement>("img[hidden]")!.parentElement!;
+    expect(mask.style.maskImage || mask.getAttribute("style")).toContain("/api/icons/mono.svg");
+
+    const { container } = await mount(
+      h(AppFaviconIcon, { appId: "acme/peaks", colorImage, size: 14 }),
+    );
+    await act(async () => {
+      pictureOf(container)!.dispatchEvent(new Event("error"));
+    });
+    // With no mark either, the default app icon.
+    const disc = container.querySelector<HTMLElement>("[data-app-favicon]")!;
+    expect(pictureOf(disc)).toBeNull();
+    expect(drawn(disc)).toEqual(layersOf(DEFAULT_APP_ART, true));
   });
 });
 

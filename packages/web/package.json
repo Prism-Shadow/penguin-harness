@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-web",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "private": true,
   "type": "module",
   "exports": {
@@ -17,6 +17,7 @@
     "test:e2e": "bash e2e/run.sh"
   },
   "dependencies": {
+    "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",

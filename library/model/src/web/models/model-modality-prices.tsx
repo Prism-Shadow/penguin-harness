@@ -10,7 +10,7 @@
  */
 import { useId } from "react";
 import { Chevron, FieldLabel, ICON_GAP, ICON_SIZE, Input } from "@prismshadow/penguin-ui";
-import { S, type CardPriceSlot, type ModalityPrices } from "@prismshadow/penguin-web/internal";
+import { S, type ModalityPrices } from "@prismshadow/penguin-web/internal";
 import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 
 export type { ModalityPrices };
@@ -186,14 +186,6 @@ export function ModalityPricesEditor({
       </div>
     </div>
   );
-}
-
-/** One slot as the card prints it, through the page's own price display. */
-export function cardPriceText(slot: CardPriceSlot, display: (usd: string) => string): string {
-  const price = display(String(slot.usd));
-  if (slot.tag === undefined) return price;
-  if (slot.tag === "tool") return `${price}${S.models.priceUnitPerCall}`;
-  return `${S.models.modalityTag[slot.tag]} ${price}`;
 }
 
 /**

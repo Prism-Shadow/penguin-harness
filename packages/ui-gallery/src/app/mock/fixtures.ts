@@ -72,6 +72,7 @@ import {
   presetProviderTable,
 } from "../../../../server/dist/model-catalog.js";
 import { effectiveConnection } from "../../../../core/dist/state/model-connection.js";
+import { pricingRatesOf } from "../../../../core/dist/state/pricing-table.js";
 import type {
   BenchmarkCaseSummary,
   BenchmarkEvaluation,
@@ -625,7 +626,8 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   });
 
   // Every preset the catalog seeds a Project with, in catalog order, each row exactly as the
-  // server serves a fresh table — name, context window, vision, list price and the running
+  // server serves a fresh table — name, context window, vision, list price (modality and
+  // per-call prices included) and the running
   // promotion, and a protocol or endpoint only where it differs from its group's table (an
   // OpenCode Go Messages row, Penguin Go's pins, Atria in custom) — beside the group tables a new
   // Project writes, so every gateway row follows its group and the app's catalog check finds
@@ -653,6 +655,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   const rows: Array<Omit<ModelInfo, "effective">> = presetModelEntries().map((entry) => {
     const catalog = catalogEntryFor(entry.provider, entry.model_id);
     const discount = promotions.get(`${entry.provider}\0${entry.model_id}`);
+    const pricing = entry.pricing ? pricingRatesOf(entry.pricing) : undefined;
     return {
       provider: entry.provider,
       modelId: entry.model_id,
@@ -661,15 +664,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       ...(entry.client_type !== undefined ? { clientType: entry.client_type } : {}),
       ...(entry.base_url !== undefined ? { credential: { baseUrl: entry.base_url } } : {}),
       ...(entry.vision === false ? { vision: false } : {}),
-      ...(entry.pricing
-        ? {
-            pricing: {
-              cacheRead: entry.pricing.cache_read,
-              cacheWrite: entry.pricing.cache_write,
-              output: entry.pricing.output,
-            },
-          }
-        : {}),
+      ...(pricing ? { pricing } : {}),
       ...(discount !== undefined && entry.provider !== PENGUIN_GO_PROVIDER_ID ? { discount } : {}),
       ...(envKeys[entry.provider] ?? {}),
       isDefault:
@@ -2220,9 +2215,24 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         "src/index.ts:12:7 TS2322 Type 'string' is not assignable to type 'number'.",
       ),
     );
+  // A third party's full-colour icon, as its App Center declaration names one (`colorIcon`).
+  const corpusColorIcon = {
+    url: `data:image/svg+xml,${encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+        '<rect width="64" height="64" fill="#0f766e"/>' +
+        '<rect x="14" y="12" width="26" height="34" rx="3" fill="#ccfbf1"/>' +
+        '<path d="M19 20h16M19 26h16M19 32h10" stroke="#0f766e" stroke-width="3"/>' +
+        '<circle cx="40" cy="40" r="9" fill="none" stroke="#fbbf24" stroke-width="4"/>' +
+        '<path d="M46 46l7 7" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/></svg>',
+    )}`,
+    tint: false,
+  };
   const appCenter: AppCenterResponse = {
     shortcuts: [
-      shortcut(docsAgent, "corpus-search", "Corpus search", "语料检索"),
+      {
+        ...shortcut(docsAgent, "corpus-search", "Corpus search", "语料检索"),
+        colorIcon: corpusColorIcon,
+      },
       shortcut(docsAgent, "citation-check", "Citation check", "引用核对", "building"),
       ...releaseApps,
       shortcut(generalAgent, "daily-todos", "Daily to-dos", "每日待办"),

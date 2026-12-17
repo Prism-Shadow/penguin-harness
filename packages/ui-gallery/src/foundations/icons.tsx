@@ -4,7 +4,8 @@
  * declares it, after the size rungs of `ICON_SIZE`, and then the app icons (the App Center's
  * tile, the sidebar's round mark and the bare glyph every other surface draws, each at the sizes
  * it is drawn at; the App Center's home screen over the same apps' sidebar marks; the default app
- * icon in each form; and the contact sheet of every artwork, app-icon-sheet.tsx) and the marks
+ * icon in each form; a third party's full-colour icon and its monochrome mark in each form; and
+ * the contact sheet of every artwork, app-icon-sheet.tsx) and the marks
  * drawn as components.
  * Each registry glyph and each mark is drawn in every icon set and the theme shows its own, so
  * switching the theme switches the set: Primer's line drawings, Frost's line drawings with their
@@ -66,6 +67,41 @@ const APP_GRID = [
 
 /** The artwork of a home screen's app. */
 const gridArt = (id: string) => APP_ART.get(id)!;
+
+/** An SVG as the server serves an icon: an image by URL, here the file's own text. */
+const svgUrl = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+
+/**
+ * A third party's full-colour icon (`colorIcon`), drawn by its maker to fill a tile: full bleed,
+ * the shape rounds it.
+ */
+const THIRD_PARTY_COLOR = {
+  url: svgUrl(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+      '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#2f80ed"/><stop offset="1" stop-color="#7dd3fc"/>' +
+      "</linearGradient></defs>" +
+      '<rect width="64" height="64" fill="url(#s)"/>' +
+      '<circle cx="45" cy="19" r="8" fill="#fde68a"/>' +
+      '<path d="M0 50 18 34l12 10 14-14 20 18v16H0z" fill="#166534"/>' +
+      '<path d="M0 56 22 44l14 8 12-6 16 8v10H0z" fill="#22c55e"/></svg>',
+  ),
+};
+
+/** The same app's monochrome mark (`icon`), in currentColor. */
+const THIRD_PARTY_MARK = {
+  url: svgUrl(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="16" cy="8" r="2.5"/><path d="M3 19l6-7 4 4 3-3 5 6z"/></svg>',
+  ),
+  tint: true,
+};
+
+/** A third-party app that brings a colour icon, and one that brings only its mark. */
+const THIRD_PARTY_APPS = [
+  { id: "acme/peaks", color: true },
+  { id: "acme/trails", color: false },
+] as const;
 
 /** The app every form row shows. */
 const FORM_APP = "rsi-workbench/benchmark";
@@ -189,6 +225,45 @@ export function IconsBoard() {
               <span className="gf-caption">{S.foundations.appIconForm.bare}</span>
             </span>
           </div>
+          {/* A third party's two icons: its full-colour one fills the tile and the disc; its
+              monochrome mark sits in white on a saturated tile; the bare form draws neither. */}
+          {THIRD_PARTY_APPS.map(({ id, color }) => (
+            <div key={id} className="gf-icon-sizes" data-app-icon-board="third-party">
+              <span className="gf-caption gf-app-tile-state">
+                {color ? S.foundations.appIconColor : S.foundations.appIconMono}
+              </span>
+              <span className="gf-icon-size">
+                <AppTileIcon
+                  appId={id}
+                  image={THIRD_PARTY_MARK}
+                  colorImage={color ? THIRD_PARTY_COLOR : null}
+                />
+                <span className="gf-caption">{S.foundations.appIconForm.tile}</span>
+              </span>
+              <span className="gf-icon-size">
+                <AppTileIcon
+                  appId={id}
+                  image={THIRD_PARTY_MARK}
+                  colorImage={color ? THIRD_PARTY_COLOR : null}
+                  size={20}
+                />
+                <span className="gf-caption gf-mono">20</span>
+              </span>
+              <span className="gf-icon-size">
+                <AppFaviconIcon
+                  appId={id}
+                  image={THIRD_PARTY_MARK}
+                  colorImage={color ? THIRD_PARTY_COLOR : null}
+                  size={ICON_SIZE.navRow}
+                />
+                <span className="gf-caption">{S.foundations.appIconForm.favicon}</span>
+              </span>
+              <span className="gf-icon-size">
+                <AppGlyphIcon size={ICON_SIZE.launcherEntry} />
+                <span className="gf-caption">{S.foundations.appIconForm.bare}</span>
+              </span>
+            </div>
+          ))}
         </div>
       </BoardGroup>
       <AppIconSheet />

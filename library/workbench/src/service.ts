@@ -105,8 +105,10 @@ import {
 } from "./ports.js";
 import {
   agentShortcuts,
+  appCenterColorIconRef,
   appCenterIconRef,
   AppCenterManifestInvalid,
+  readAppCenterColorIcon,
   readAppCenterIcon,
   readAppCenterManifest,
   writeAppCenterShow,
@@ -888,6 +890,17 @@ export class WorkbenchService implements Workbenches {
     return readAppCenterIcon(dir, workbenchId);
   }
 
+  async appCenterColorIcon(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<IconImage | null> {
+    if (!isWorkbenchId(workbenchId)) return null;
+    await this.migrate(projectId, agentId);
+    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
+    return readAppCenterColorIcon(dir, workbenchId);
+  }
+
   async sidebar(projectId: string, agentId: string): Promise<AppCenterShortcut[]> {
     await this.migrate(projectId, agentId);
     // An edit made while the list is shown loads, and the load is announced.
@@ -1066,7 +1079,7 @@ export class WorkbenchService implements Workbenches {
     id: string,
     l: Loaded,
   ): Promise<WorkbenchInfo> {
-    const { icon } = l.appCenter;
+    const { icon, colorIcon } = l.appCenter;
     const pageId = this.pageIds.get(key(projectId, agentId, id));
     return {
       id,
@@ -1083,6 +1096,9 @@ export class WorkbenchService implements Workbenches {
       enabled: true,
       ...(l.appCenter.appCenter !== undefined ? { appCenter: l.appCenter.appCenter } : {}),
       ...(icon !== undefined ? { icon: appCenterIconRef(projectId, agentId, id, icon) } : {}),
+      ...(colorIcon !== undefined
+        ? { colorIcon: appCenterColorIconRef(projectId, agentId, id, colorIcon) }
+        : {}),
     };
   }
 
@@ -1094,7 +1110,7 @@ export class WorkbenchService implements Workbenches {
     enabled: boolean,
     declared: AppCenterManifest,
   ): Promise<WorkbenchInfo> {
-    const { appCenter, icon } = declared;
+    const { appCenter, icon, colorIcon } = declared;
     const pageId = this.pageIds.get(key(projectId, agentId, folder.id));
     return {
       id: folder.id,
@@ -1112,6 +1128,9 @@ export class WorkbenchService implements Workbenches {
       ...(appCenter !== undefined ? { appCenter } : {}),
       ...(icon !== undefined
         ? { icon: appCenterIconRef(projectId, agentId, folder.id, icon) }
+        : {}),
+      ...(colorIcon !== undefined
+        ? { colorIcon: appCenterColorIconRef(projectId, agentId, folder.id, colorIcon) }
         : {}),
     };
   }

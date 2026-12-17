@@ -5,7 +5,10 @@
  * not run and the build does not ship; a built-in module, or one the administrator installed,
  * is recorded here as enabled the moment it is.
  *
- * A row is one line: the plugin's tile and name, then how it stands — waiting, or enabled and
+ * A row is one line: the plugin's tile and name — the plugin library's, else the plugin index's
+ * (a package of server modules alone, which the library does not list: a sandbox backend, the
+ * backup plugin), else its package's name; the list waits for both reads, so a name is drawn
+ * once and never changes — then how it stands — waiting, or enabled and
  * how (built in, by the administrator, approved), or declined — and after it the Project the ask
  * came from, who asked and when, then the actions:
  *
@@ -26,6 +29,7 @@
  */
 import { useEffect, useState } from "react";
 import type {
+  PluginIndexEntry,
   PluginItem,
   PluginModuleRequest,
   PluginModuleRequestsResponse,
@@ -106,8 +110,16 @@ export function PluginModuleRequests({
   // outside the app's providers (a test, the gallery).
   const locale = webLocale();
   const ledger = usePluginModuleRequests(machine, true);
-  /** The library of the server on screen, by plugin name: each row's tile and display name. */
-  const [library, setLibrary] = useState<ReadonlyMap<string, PluginItem>>(new Map());
+  /**
+   * The library of the server on screen, by plugin name: each row's tile and display name. Null
+   * until read (empty when it could not be): the rows wait for it, so a name never changes.
+   */
+  const [library, setLibrary] = useState<ReadonlyMap<string, PluginItem> | null>(null);
+  /**
+   * The plugin index of the server on screen, by package: the tile and display name of a module
+   * the library does not list (a package of server modules alone). Null until read, as above.
+   */
+  const [index, setIndex] = useState<ReadonlyMap<string, PluginIndexEntry> | null>(null);
   /** The package a decision is running for. */
   const [busy, setBusy] = useState<string | null>(null);
   /** The enabled row whose stop waits for its confirmation. */
@@ -115,14 +127,34 @@ export function PluginModuleRequests({
 
   useEffect(() => {
     let cancelled = false;
-    setLibrary(new Map());
+    setLibrary(null);
     void api.getPluginLibrary(machine).then(
       (res) => {
         if (cancelled) return;
         setLibrary(new Map(res.groups.flatMap((g) => g.plugins).map((p) => [p.name, p])));
       },
       // Without the library a row names its plugin by its name and draws the puzzle tile.
-      () => undefined,
+      () => {
+        if (!cancelled) setLibrary(new Map());
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [machine]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIndex(null);
+    void api.getPluginIndex(machine).then(
+      (res) => {
+        if (cancelled) return;
+        setIndex(new Map(res.plugins.map((entry) => [entry.name, entry])));
+      },
+      // Without the index such a row names its plugin by its name and draws the puzzle tile.
+      () => {
+        if (!cancelled) setIndex(new Map());
+      },
     );
     return () => {
       cancelled = true;
@@ -139,8 +171,11 @@ export function PluginModuleRequests({
     );
   }
 
+  /** What names a row's plugin: the library's plugin, else the index's entry for its package. */
+  const displayOf = (row: PluginModuleRequest): PluginItem | PluginIndexEntry | undefined =>
+    library?.get(row.plugin) ?? index?.get(row.package);
   const titleOf = (row: PluginModuleRequest) => {
-    const plugin = library.get(row.plugin);
+    const plugin = displayOf(row);
     return plugin === undefined
       ? row.plugin
       : localizedText(locale, plugin.title || row.plugin, plugin.titleZh);
@@ -227,12 +262,12 @@ export function PluginModuleRequests({
     <>
       <SettingsList
         label={words.title}
-        loading={ledger.value === null}
+        loading={ledger.value === null || library === null || index === null}
         skeletonRows={1}
         empty={words.empty}
       >
         {rows.map((row) => {
-          const plugin = library.get(row.plugin);
+          const plugin = displayOf(row);
           const state = stateOf(row);
           return (
             <ListRow
@@ -241,6 +276,7 @@ export function PluginModuleRequests({
               leading={
                 <SkillTile
                   icon={plugin?.icon}
+                  colorIcon={plugin?.colorIcon}
                   name={row.plugin}
                   fallback={ICONS.puzzle}
                   size={28}

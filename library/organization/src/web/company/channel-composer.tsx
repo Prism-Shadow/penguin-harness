@@ -1,6 +1,6 @@
 /**
- * A channel's composer: a growing textarea (Enter sends, Shift+Enter breaks the line, an
- * IME's accepting Enter never sends), the send button, and the `@` autocomplete — a portaled
+ * A channel's composer: a growing textarea with the account's send shortcut,
+ * the send button, and the `@` autocomplete — a portaled
  * panel above the box (through Dropdown's portal, so no ancestor's overflow clips it) listing
  * the channel's own members — employees with their titles, then people, then everyone —
  * ranked against what was typed (by id or by name), walked with the arrow keys and picked with
@@ -61,7 +61,15 @@ import {
   noAutofill,
   WallpaperSurface,
 } from "@prismshadow/penguin-ui";
-import { S, fitTextarea } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  currentPlatform,
+  fitTextarea,
+  isSendShortcut,
+  newlineShortcutLabel,
+  sendShortcutLabel,
+  useSendShortcut,
+} from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
 import {
@@ -140,6 +148,11 @@ export function ChannelComposer({
   /** Sends the draft; resolves true once it is in the stream (the draft is then cleared). */
   onSend: (text: string) => Promise<boolean>;
 }) {
+  const sendShortcut = useSendShortcut();
+  const placeholder = S.company.channels.placeholder(
+    sendShortcutLabel(sendShortcut),
+    newlineShortcutLabel(sendShortcut),
+  );
   const [draft, setDraftState] = useState<MentionDraft>(() => ({
     text: initialText,
     mentions: [],
@@ -211,7 +224,7 @@ export function ChannelComposer({
       Math.min(box.scrollHeight + box.offsetHeight - box.clientHeight, MAX_BOX_PX),
     );
     syncLayer();
-  }, [text]);
+  }, [text, placeholder]);
 
   useLayoutEffect(() => {
     draftRef.current = draft;
@@ -310,15 +323,13 @@ export function ChannelComposer({
         return;
       }
       // Not while an IME is composing: its Enter accepts the candidate being typed after the @.
-      if ((e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) {
+      if (((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") && !e.nativeEvent.isComposing) {
         e.preventDefault();
         if (active) pick(active);
         return;
       }
     }
-    // Enter sends; Shift+Enter breaks the line. The isComposing guard keeps an IME's
-    // candidate-accepting Enter from sending the raw pinyin.
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform())) {
       e.preventDefault();
       void send();
     }
@@ -399,8 +410,9 @@ export function ChannelComposer({
                 ref={inputRef}
                 rows={1}
                 value={text}
-                placeholder={S.company.channels.placeholder}
-                aria-label={S.company.channels.placeholder}
+                placeholder={placeholder}
+                aria-label={S.company.channels.inputLabel}
+                aria-description={placeholder}
                 aria-autocomplete="list"
                 aria-expanded={panelOpen}
                 aria-controls={panelOpen ? listId : undefined}

@@ -41,6 +41,7 @@ export type {
 } from "./project-model-request.js";
 export type { ListEndpointModelsOptions } from "./list-models.js";
 export { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
+export { readImageReference } from "./image-references.js";
 export {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_CONTEXT_LENGTH,

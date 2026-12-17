@@ -97,6 +97,7 @@ import {
   DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";
+import { marketIcons, rowPackage } from "./plugin-market";
 import { MarketPluginCard } from "./plugin-market-card";
 import { marketAction } from "./market-action";
 import {
@@ -108,7 +109,7 @@ import {
 import { InstallGuide, type GuideAdds, type GuideTarget } from "./plugin-install-guide";
 import type { RunLogLine } from "./install-run";
 import { PluginSourceLine, pluginSource } from "./plugin-source";
-import type { AppPrepared, ServerOutcome } from "./use-install-run";
+import type { AppPrepared, ServerCancel, ServerOutcome, UndoneAgent } from "./use-install-run";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
 import { KeptPluginData } from "./plugin-kept-data";
 import type { UninstallOutcome } from "./agent-plugin-writes";
@@ -127,7 +128,6 @@ import {
   PluginUsedByMark,
   pluginTags,
   rowDetails,
-  rowIcon,
   rowNote,
   rowShortDescription,
   rowTitle,
@@ -282,6 +282,11 @@ export interface PluginCardProps {
    * status and "used by" are placeholders rather than a guess that the answer would overturn.
    */
   pending?: boolean;
+  /**
+   * This server's Agents are still being read (their list, or what one of them holds): the
+   * install guide cannot say where the plugin goes yet, and its Install waits for the answer.
+   */
+  locating?: boolean;
   /** Whether there is a current Agent for quick start to open a draft on. */
   canQuickStart: boolean;
   /** Only an admin changes what the server runs. */
@@ -320,6 +325,15 @@ export interface PluginCardProps {
    * says what it does, so the page asks nothing more.
    */
   onInstallServer?: () => Promise<ServerOutcome> | void;
+  /** Whether this row's server install under way can still be cancelled; null until it says. */
+  serverRun?: { cancellable: boolean } | null;
+  /** Asks the server to cancel this row's install under way (05 「中途取消」). */
+  onCancelServer?: () => Promise<ServerCancel>;
+  /**
+   * Takes the package out of the server's library again (an admin's): a cancelled install's undo
+   * of what its server step put there. Null once it is out, else why not.
+   */
+  onRemoveFromLibrary?: () => Promise<string | null>;
   /** Asks an admin to install it on the server (a member). */
   onAskAdmin?: () => Promise<void>;
   /** Uninstalls it from the server (an admin; the page confirms first, naming who loses it). */
@@ -589,7 +603,11 @@ export function PluginCard(props: PluginCardProps) {
    * Loads the plugin's apps on these targets, as opening them would (`reload` re-imports a
    * folder whose load failed): what each load came to, for the run's last step.
    */
-  const prepareApps = async (keys: readonly string[], reload: boolean): Promise<AppPrepared[]> => {
+  const prepareApps = async (
+    keys: readonly string[],
+    reload: boolean,
+    signal?: AbortSignal,
+  ): Promise<AppPrepared[]> => {
     const projectId = props.projectId;
     if (plugin === undefined || projectId === null) return [];
     const out: AppPrepared[] = [];
@@ -598,6 +616,8 @@ export function PluginCard(props: PluginCardProps) {
       if (target === undefined) continue;
       const machineId = target.machine?.machineId ?? null;
       for (const { name: app } of plugin.workbenches ?? []) {
+        // A cancel stops between apps: the load in flight finishes before its Agent is undone.
+        if (signal?.aborted === true) return out;
         try {
           const info = reload
             ? (await api.reloadWorkbench(projectId, target.agent.agentId, app, machineId)).workbench
@@ -611,6 +631,43 @@ export function PluginCard(props: PluginCardProps) {
       }
     }
     return out;
+  };
+
+  /**
+   * A cancelled install's undo on one Agent: the plugin taken off again, its apps' data kept —
+   * a folder may hold what an earlier install of it wrote (06 「安装导引」).
+   */
+  const removeFrom = async (key: string): Promise<UndoneAgent> => {
+    if (plugin === undefined) return { error: null, keptData: [] };
+    let why: string | null = null;
+    let outcome: UninstallOutcome | null = null;
+    const ok = await props
+      .onToggleInstall(key, plugin, false, {
+        quiet: true,
+        deleteData: false,
+        onError: (text) => (why = text),
+        onRemoved: (o) => (outcome = o),
+      })
+      .catch((e: unknown) => {
+        why = api.apiErrorText(e);
+        return false;
+      });
+    const said = outcome as UninstallOutcome | null;
+    const kept = said?.kind === "removed" ? said.keptData : [];
+    return ok
+      ? { error: null, keptData: kept.map((k) => k.path) }
+      : { error: why ?? S.plugins.guide.agentFailed, keptData: [] };
+  };
+  /** A cancelled install's undo of the blank Agent it created (this server's: its key is its id). */
+  const deleteCreatedAgent = async (key: string): Promise<string | null> => {
+    if (props.projectId === null) return null;
+    try {
+      await api.deleteAgent(props.projectId, key, null);
+    } catch (e) {
+      return api.apiErrorText(e);
+    }
+    await props.blankAgent?.onDeleted?.(key);
+    return null;
   };
 
   /** The targets Open may use: they carry the whole plugin and can be acted on now. */
@@ -1084,8 +1141,8 @@ export function PluginCard(props: PluginCardProps) {
           title={title}
           icon={
             <SkillTile
-              icon={rowIcon(row)}
-              name={row.name}
+              {...marketIcons(row, props.art)}
+              name={rowPackage(row) ?? row.name}
               fallback={ICONS.puzzle}
               size={GUIDE_ICON_PX}
               glyph={32}
@@ -1123,8 +1180,16 @@ export function PluginCard(props: PluginCardProps) {
           onConfigureWithAi={props.onConfigureWithAi}
           onImportFile={props.isAdmin ? props.onImportFile : undefined}
           onServer={() => props.onInstallServer?.()}
+          serverRun={props.serverRun ?? null}
+          {...(props.onCancelServer !== undefined ? { cancelServer: props.onCancelServer } : {})}
+          removeFrom={removeFrom}
+          deleteAgent={deleteCreatedAgent}
+          {...(props.onRemoveFromLibrary !== undefined
+            ? { removeFromLibrary: props.onRemoveFromLibrary }
+            : {})}
           onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
           libraryReady={plugin !== undefined}
+          locating={props.locating === true}
           {...(props.onRefreshLibrary !== undefined
             ? { refreshLibrary: props.onRefreshLibrary }
             : {})}
@@ -1203,8 +1268,8 @@ export function PluginCard(props: PluginCardProps) {
           title={title}
           icon={
             <SkillTile
-              icon={rowIcon(row)}
-              name={row.name}
+              {...marketIcons(row, props.art)}
+              name={rowPackage(row) ?? row.name}
               fallback={ICONS.puzzle}
               size={FLOW_ICON_PX}
               glyph={24}
@@ -1404,8 +1469,8 @@ export function PluginCard(props: PluginCardProps) {
           data-plugin={row.name}
           icon={
             <SkillTile
-              icon={rowIcon(row)}
-              name={row.name}
+              {...marketIcons(row, props.art)}
+              name={rowPackage(row) ?? row.name}
               fallback={ICONS.puzzle}
               size={STORE_ROW_ICON_PX}
               glyph={24}
@@ -1456,8 +1521,8 @@ export function PluginCard(props: PluginCardProps) {
       data-plugin={row.name}
       lead={
         <SkillTile
-          icon={rowIcon(row)}
-          name={row.name}
+          {...marketIcons(row, props.art)}
+          name={rowPackage(row) ?? row.name}
           fallback={ICONS.puzzle}
           size={36}
           glyph={20}

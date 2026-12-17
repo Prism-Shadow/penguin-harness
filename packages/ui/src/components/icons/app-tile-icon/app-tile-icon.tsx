@@ -16,10 +16,13 @@
  * soft shadow on the tile, below it the object stays flat.
  *
  * An app with no artwork — one we do not ship — wears the default app icon (`DEFAULT_APP_ART`),
- * never a letter; when it brings a monochrome SVG of its own, that image is its mark, in white on
- * a saturated tile its key picks (`markTileOf`: its id, else the image's address), with the
- * default app's line glyph standing in should it fail.
+ * never a letter. When it brings a full-colour icon (`colorImage`), that picture fills the tile
+ * under the tile's own shadow (`ColorIconPicture`), on the white tile; when it brings a monochrome
+ * SVG instead (or its colour icon fails to load), that image is its mark, in white on a saturated
+ * tile its key picks (`markTileOf`: its id, else the image's address), with the default app's line
+ * glyph standing in should it fail.
  */
+import { useState } from "react";
 import { APP_ICON_PX, AppIconShape } from "../app-icon-shape/app-icon-shape";
 import { AppArtSvg } from "./app-art-svg";
 import { appTileMaterial } from "./app-tile-material";
@@ -27,6 +30,7 @@ import { DEFAULT_APP_ART } from "./default-app-icon";
 import { AppGlyphIcon } from "./app-glyph-icon";
 import { markTileOf } from "./mark-tile";
 import { ImageIcon, type ImageIconSource } from "../image-icon/image-icon";
+import { ColorIconPicture, type ColorIconSource } from "./color-icon-picture";
 import type { AppArt } from "./app-art";
 
 /** Below this edge (px) the tile drops its spread shadow for the tight one. */
@@ -50,55 +54,76 @@ export interface AppTileIconProps {
   appId?: string | undefined;
   /** An app without artwork: its own image, drawn only when it is a monochrome SVG (`tint`). */
   image?: ImageIconSource | null | undefined;
+  /** An app without artwork: its full-colour icon, filling the tile; before `image`. */
+  colorImage?: ColorIconSource | null | undefined;
   /** Edge of the tile, in px. */
   size?: number;
   className?: string;
 }
 
-export function AppTileIcon({
+export function AppTileIcon({ size = APP_ICON_PX, ...props }: AppTileIconProps) {
+  return <AppIconFace {...props} size={size} disc={false} />;
+}
+
+/** The tile and sidebar use one image lifecycle. Only their mask and optical size differ. */
+export function AppIconFace({
   art,
   appId,
   image,
-  size = APP_ICON_PX,
-  className = "",
-}: AppTileIconProps) {
+  colorImage,
+  size,
+  className,
+  disc,
+}: AppTileIconProps & {
+  size: number;
+  disc: boolean;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const small = disc || size < SMALL_TILE_PX;
+  const shadow = small ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)";
+  const color = !art && colorImage && colorImage.url !== failed ? colorImage : null;
+  const mark = !art && !color && image?.tint ? image : null;
   const drawn = art ?? DEFAULT_APP_ART;
-  const ownImage = art === undefined && image?.tint === true ? image : null;
-  const tile = ownImage ? markTileOf(appId ?? ownImage.url) : drawn.tile;
-  const artwork = (
-    <AppArtSvg
-      art={drawn}
-      size={size}
-      fraction={APP_TILE_ART_FRACTION}
-      lift={size >= SMALL_TILE_PX}
+  const tile = color ? "white" : mark ? markTileOf(appId ?? mark.url) : drawn.tile;
+  const fraction = disc ? APP_FAVICON_ART_FRACTION : APP_TILE_ART_FRACTION;
+  const edge = Math.round(size * fraction);
+  const content = color ? (
+    <ColorIconPicture
+      key={color.url}
+      icon={color}
+      shadow={shadow}
+      onError={() => setFailed(color.url)}
     />
+  ) : mark ? (
+    <ImageIcon icon={mark} size={edge} fallback={<AppGlyphIcon size={edge} />} />
+  ) : (
+    <AppArtSvg art={drawn} size={size} fraction={fraction} compact={disc} lift={!small} />
   );
-  return (
-    <AppIconShape
-      aria-hidden
-      data-app-tile=""
-      data-app-hue={tile}
-      data-app-id={appId}
-      size={size}
-      style={{
-        ...appTileMaterial(tile),
-        overflow: "hidden",
-        boxShadow:
-          size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)",
-      }}
-      className={`flex items-center justify-center ${className}`}
+  const shared = {
+    "aria-hidden": true,
+    "data-app-id": appId,
+    "data-app-hue": tile,
+    className: `flex shrink-0 items-center justify-center ${className ?? ""}`,
+    style: {
+      ...appTileMaterial(tile),
+      position: "relative" as const,
+      overflow: "hidden",
+      boxShadow: shadow,
+    },
+  };
+  return disc ? (
+    <span
+      {...shared}
+      data-app-favicon=""
+      style={{ ...shared.style, width: size, height: size, borderRadius: "50%" }}
     >
-      {ownImage ? (
-        // A line icon's box carries its own margin (2 of 24 units, as the grid's 4 of 48), so the
-        // image takes the artwork's whole box and lands at the drawings' optical size.
-        <ImageIcon
-          icon={ownImage}
-          size={appTileArtPx(size)}
-          fallback={<AppGlyphIcon size={appTileArtPx(size)} />}
-        />
-      ) : (
-        artwork
-      )}
+      {content}
+    </span>
+  ) : (
+    <AppIconShape {...shared} data-app-tile="" size={size}>
+      {content}
     </AppIconShape>
   );
 }
+
+export const APP_FAVICON_ART_FRACTION = 0.84;
