@@ -3,6 +3,7 @@
 - **Date:** 2026-12-17
 - **Type:** fix
 - **Scope:** `tooling`, `server`, `cli`
+- **PR:** [#2295](https://github.com/Prism-Shadow/penguin-harness/pull/2295)
 - **Issue:** [#2294](https://github.com/Prism-Shadow/penguin-harness/issues/2294)
 
 [English](2026-12-17-dev-prebuild-js-only.md)
