@@ -63,7 +63,7 @@ Of the remaining 1,200 questions, 200 were missed by Flash on all three attempts
 
 <div class="callout callout-info">
 <div class="callout-title">Review the dataset</div>
-<p>We need to check that the mix of questions reflects our intended use, spot-check scores and difficulty labels, and verify that the three splits do not overlap. Here we also check that the test set retains questions both models missed on every attempt.</p>
+<p>After the agent prepares the data, we spot-check the scores and difficulty labels and verify that no question appears in more than one of the training, validation and test sets.</p>
 </div>
 
 ## 2. Experiment design
