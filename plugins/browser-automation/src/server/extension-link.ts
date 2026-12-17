@@ -37,6 +37,7 @@ import type {
   DesktopBrowserEvent,
   DesktopBrowserReplyMessage,
 } from "@prismshadow/penguin-server/api";
+import { heardOutsideOwnStore } from "./cdp-policy.js";
 import { BrowserLinkError, CHROME_CAPABILITIES } from "./link.js";
 import type { BrowserLink } from "./link.js";
 import { parseBrowserEvent, parseBrowserReply } from "./shell-link.js";
@@ -370,6 +371,15 @@ export class SocketLink implements BrowserLink {
       return;
     }
     if (event === null) return;
+    // A browser whose cookie store is not this server's is not heard on what carries its
+    // cookies (cdp-policy.ts), whatever the far side sends: an extension from before the rule
+    // relays every event it was asked for.
+    if (
+      event.kind === "cdp-event" &&
+      !this.capabilities.cookieStore &&
+      !heardOutsideOwnStore(event.method)
+    )
+      return;
     for (const listener of this.eventListeners) {
       try {
         listener(event);

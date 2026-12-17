@@ -10,7 +10,8 @@
  *
  * The settings row asks for the Settings dialog (lib/settings-request.ts) rather than mounting
  * it: the dialog is the settings module's layer, mounted once beside every page, so it outlives
- * the menu that closes as it opens it, and the collapsed rail it may swap with.
+ * the menu that closes as it opens it, and the collapsed rail it may swap with. While the
+ * download list has rows, a Downloads row brings back the download window after it was closed.
  *
  * The kit sidebar block's NavUser menu: a `DropdownMenuLabel` heading it with whose account it is
  * (avatar, nickname, and the id under it once a nickname stands in for it; the rail's anchor is
@@ -41,14 +42,16 @@ import {
   TooltipTrigger,
   useSidebar,
 } from "@prismshadow/penguin-kit";
-import { LogOutIcon, SettingsIcon } from "lucide-react";
+import { DownloadIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 
 import { S } from "../../lib/strings";
 import { useAuth } from "../../state/auth";
+import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AppInfoRow } from "../../components/account/app-info-row";
 import { openAppInfo } from "../../lib/use-update-flow";
 import { requestSettings } from "../../lib/settings-request";
 import { AccountAvatar } from "./account-avatar";
+import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
 export function UserMenu({
   trigger,
@@ -67,9 +70,10 @@ export function UserMenu({
 }) {
   const { isMobile } = useSidebar();
   const navigate = useNavigate();
-  const { user, logout, desktopMode } = useAuth();
+  const { user, logout, sessionVia } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const downloadsListed = useDownloadsListed();
 
   return (
     <>
@@ -125,13 +129,22 @@ export function UserMenu({
               {S.settings.title}
             </DropdownMenuItem>
             {/* App info: version, links, release notes, licences, and the update flow — one row
-                for both backends; while the flow moves or waits, its status line says where it
-                stands. The dialog is mounted by the app layout, so it outlives this menu. */}
+                for both backends. It says nothing about a pending update: the update button
+                beside the account is the one prompt. The dialog is mounted by the app layout, so
+                it outlives this menu. */}
             <AppInfoRow onOpen={openAppInfo} />
+            {/* The way back to the download window after its close cross, there only while the
+                list has rows (the next download opens the window on its own). */}
+            {downloadsListed && (
+              <DropdownMenuItem onClick={showDownloads}>
+                <DownloadIcon />
+                {S.downloads.menuEntry}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuGroup>
-          {/* Hidden in desktop mode: the window IS the session — signing out would strand the
-              user on a login page whose password was never shown. */}
-          {!desktopMode && (
+          {/* Hidden in the desktop shell's own window: the window IS the session — signing out
+              would strand the user on a login page whose password was never shown. */}
+          {!isDesktopShellWindow({ sessionVia }) && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => setConfirmingLogout(true)}>

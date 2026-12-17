@@ -115,6 +115,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
 
   useEffect(() => {
     void store.getState().load();
+    void store.getState().loadSessionKind();
     return () => store.getState().dispose();
   }, [store]);
 
@@ -223,7 +224,7 @@ export function StorageSection({ openPage }: SettingsPageProps) {
             <ProjectBreakdown usage={usage} />
             <FolderBreakdown
               usage={usage}
-              canReveal={usage.reveal}
+              canReveal={state.canReveal}
               onReveal={(body) => void store.getState().reveal(body)}
             />
           </>

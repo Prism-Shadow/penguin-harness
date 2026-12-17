@@ -17,8 +17,38 @@ import {
   SelectValue,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-import { SELECTABLE_THINKING_LEVELS, thinkingLevelLabel } from "./thinking-level";
+import {
+  SELECTABLE_THINKING_LEVELS,
+  appliedLevel,
+  isOnOffLadder,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
+  type ThinkingRow,
+} from "./thinking-level";
 
+/** The localized Off / On names the label helpers take. */
+export function thinkingOnOffNames(): { off: string; on: string } {
+  return { off: S.chat.thinkingOff, on: S.chat.thinkingOn };
+}
+
+/**
+ * A settled level's name on a model row, as that row's picker shows it: the level it applies as
+ * there, by tier name, or Off / On for an on/off model; the raw value for anything unknown.
+ */
+export function thinkingLevelName(row: ThinkingRow | null | undefined, level: string): string {
+  const shown = appliedLevel(row, level);
+  return (
+    pickerLevelLabel(S.chat.thinkingLevelNames, thinkingOnOffNames(), pickerLevels(row), shown) ??
+    level
+  );
+}
+
+/**
+ * The thinking-level picker. With a model `row` it lists that model's levels and shows a stored
+ * level as the level it applies as there; without one (or from an older server) it lists the
+ * generic ladder. Renders nothing where the model has fewer than two levels to choose between.
+ */
 export function ThinkingLevelSelect({
   value,
   onChange,
@@ -26,29 +56,48 @@ export function ThinkingLevelSelect({
   direction = "down",
   variant = "pill",
   storedLevel,
+  row,
 }: {
   /** The resolved level; null while its defaults are loading. */
   value: string | null;
-  onChange: (level: string) => void;
+  /** `sameUpstream`: the pick is the level a stored one the model does not list is shown as — written as picked, though the request sends what it sent before. */
+  onChange: (level: string, sameUpstream?: boolean) => void;
   disabled: boolean;
   direction?: "down" | "up";
   variant?: "pill" | "form";
-  /** A settings draft may return to its persisted legacy tier before saving. */
+  /** A settings draft may return to its persisted legacy tier before saving (generic ladder only). */
   storedLevel?: string;
+  /** The model row the level applies to; absent = no model to ask (the generic ladder). */
+  row?: ThinkingRow | null;
 }) {
-  const label =
-    value === null ? "…" : (thinkingLevelLabel(S.chat.thinkingLevelNames, value) ?? "—");
+  const listed = pickerLevels(row);
   const levels: readonly string[] =
-    storedLevel === "none" ? [...SELECTABLE_THINKING_LEVELS, "none"] : SELECTABLE_THINKING_LEVELS;
+    !row?.thinking && storedLevel === "none" ? [...SELECTABLE_THINKING_LEVELS, "none"] : listed;
+  if (!offersThinkingChoice(levels)) return null;
+  const onOff = thinkingOnOffNames();
+  const names = S.chat.thinkingLevelNames;
+  // A stored level the model does not list is shown as the one it applies as; the menu checks it.
+  const applied = value === null ? null : appliedLevel(row, value);
+  const label = applied === null ? "…" : (pickerLevelLabel(names, onOff, levels, applied) ?? "—");
+  // Every pick is written as picked, so what is shown is what is stored. Picking the level a
+  // stored one the model does not list is shown as sends what was sent before ("applies as"),
+  // which the parent may use to skip its mid-chat confirm.
+  const pick = (level: string) => {
+    onChange(level, level === applied && applied !== value);
+  };
   const items = levels.map((level) => ({
     value: level,
-    label: S.chat.thinkingLevelMenuName(S.chat.thinkingLevelNames[level] ?? level, level),
+    label: isOnOffLadder(levels)
+      ? level === "none"
+        ? onOff.off
+        : onOff.on
+      : S.chat.thinkingLevelMenuName(names[level] ?? level, level),
   }));
   const common = {
     items,
-    value: value ?? null,
+    value: applied,
     onValueChange: (level: string | null) => {
-      if (level !== null) onChange(level);
+      if (level !== null) pick(level);
     },
     disabled: disabled || value === null,
   };

@@ -443,7 +443,12 @@ export function OverviewPage() {
     },
   };
 
-  const spendTone = budgetTone(spend.ratio ?? undefined);
+  // The organization's own warning and pause ratios, not fixed ones.
+  const spendTone = budgetTone(
+    spend.ratio ?? undefined,
+    detail.settings.budgetWarnRatio,
+    detail.settings.budgetPauseRatio,
+  );
   const spendDetail =
     spend.budget === null
       ? S.company.noBudget

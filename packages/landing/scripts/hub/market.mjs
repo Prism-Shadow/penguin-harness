@@ -1,10 +1,11 @@
 /**
  * The plugin market's curation document (schema 1): which plugins the maintainers selected, in
  * display order; which of those may lead the selected carousel, in turn order; and the art of the
- * plugins that have any — a cover with its thumbnail and dominant colour, a raster icon, and
- * screenshots with their captions — keyed by npm package name. Picture paths are relative to the
- * document's own directory, the community repository's `assets/plugins/`; the pages resolve them
- * (src/lib/community-assets.ts).
+ * plugins that have any — a raster icon and screenshots with their captions — keyed by npm
+ * package name, with an opt-in screenshot cover (`coverShot`, the `src` of one of the entry's
+ * screenshots). Picture paths are relative to the document's own directory, the community
+ * repository's `assets/plugins/`; the pages resolve them (src/lib/community-assets.ts). A
+ * document's legacy `cover` is ignored.
  *
  * The rules are the plugin library's (library/plugin/src/market.ts, `parseMarketDocument`),
  * restated here because a build script cannot import the library's TypeScript: a document that
@@ -49,7 +50,6 @@ const SCREENSHOTS_MAX = 6;
 
 /** Lower-case, relative, a raster extension; the segment rule below adds no empty, `.` or `..`. */
 const PICTURE_PATH = /^[a-z0-9._/-]+\.(?:webp|png|jpg)$/;
-const TONE = /^#[0-9a-fA-F]{6}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -114,19 +114,10 @@ export function parseMarketDocument(data, source) {
     if (name === "") fail("names a plugin with an empty name");
     if (!isRecord(raw)) fail(`has ${at} that is not an object`);
     const entry = {};
-    if (raw.cover !== undefined) {
-      if (!isRecord(raw.cover)) fail(`has ${at}.cover that is not an object`);
-      const cover = { src: picture(raw.cover.src, `${at}.cover.src`) };
-      if (raw.cover.thumb !== undefined)
-        cover.thumb = picture(raw.cover.thumb, `${at}.cover.thumb`);
-      if (raw.cover.tone !== undefined) {
-        if (typeof raw.cover.tone !== "string" || !TONE.test(raw.cover.tone)) {
-          fail(`has ${at}.cover.tone that is not #rrggbb`);
-        }
-        cover.tone = raw.cover.tone;
-      }
-      entry.cover = cover;
-    }
+    // Backward compatibility: a document may still carry `cover`; it is ignored without a word
+    // (a cover is drawn by the page, or is a screenshot `coverShot` names). Remove this note once
+    // the community document no longer carries `cover`, at the latest by 1.0
+    // (changelog/0.2.22/2026-12-08-backward-compatibility.md).
     if (raw.icon !== undefined) entry.icon = picture(raw.icon, `${at}.icon`);
     if (raw.screenshots !== undefined) {
       if (!Array.isArray(raw.screenshots)) fail(`has ${at}.screenshots that is not a list`);
@@ -146,6 +137,15 @@ export function parseMarketDocument(data, source) {
         return shot;
       });
       if (shots.length > 0) entry.screenshots = shots;
+    }
+    // The opt-in screenshot cover: one of the entry's own screenshots, named by its `src`.
+    if (raw.coverShot !== undefined) {
+      const shot = entry.screenshots?.find((s) => s.src === raw.coverShot);
+      if (shot === undefined) fail(`has ${at}.coverShot that names none of its screenshots`);
+      entry.coverShot = {
+        src: shot.src,
+        ...(shot.thumb !== undefined ? { thumb: shot.thumb } : {}),
+      };
     }
     plugins.set(name, entry);
   }
@@ -181,7 +181,7 @@ function readPopularity(block) {
  * The curation as the pages use it, over the plugins the site lists (`packageName` → `id`):
  * `market` names the selected plugins and the carousel's leads by id — the ids the pages route
  * by — in the document's order, keeping only those listed; `artOf` answers a plugin's
- * `{ cover?, icon?, screenshots? }` by id, and `popularityOf` its `{ installs, weekly }` or
+ * `{ icon?, screenshots?, coverShot? }` by id, and `popularityOf` its `{ installs, weekly }` or
  * undefined. `market.popularitySource` says where the counts come from ("placeholder" or "live")
  * when the document carries any. Without a document nothing is selected, dressed or counted.
  */

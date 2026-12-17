@@ -23,7 +23,6 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-import { thinkingLevelLabel } from "@prismshadow/penguin-web/internal-hub";
 
 import type { MainChatView } from "../body/main-chat-view";
 
@@ -108,6 +107,7 @@ export function renderMainChatDialogs(scope: MainChatView) {
     applyTurnThinkingLevel,
     compactThenThinkingSwitch,
     modelDisplay,
+    sessionLevelName,
     confirmModelSwitch,
   } = scope;
   const busyHint = stream.taskState !== "idle" && (
@@ -169,9 +169,7 @@ export function renderMainChatDialogs(scope: MainChatView) {
       >
         <p>
           {S.chat.thinkingSwitchBody(
-            thinkingLevelLabel(S.chat.thinkingLevelNames, thinkingSwitch?.level) ??
-              thinkingSwitch?.level ??
-              "",
+            thinkingSwitch === null ? "" : sessionLevelName(thinkingSwitch.level),
           )}
         </p>
         {busyHint}

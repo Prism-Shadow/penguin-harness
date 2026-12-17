@@ -306,7 +306,7 @@ describe("the hand-off note", () => {
       userText("a late question"),
     ];
     const opts = { tracePath: TRACE, template: NOTE };
-    // Live, the note is built once the end is written; on replay, from the file as it grew on.
+    // Live, the note is built from the file through its end; on replay, from the file as it grew on.
     expect(buildCompactionHandoff(later, opts)).toBe(buildCompactionHandoff(closed, opts));
   });
 

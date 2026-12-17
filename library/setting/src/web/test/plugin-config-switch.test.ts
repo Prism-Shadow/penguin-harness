@@ -1,5 +1,10 @@
-// A switch one of whose positions this machine cannot honour (the sandbox's "Temporary
-// directory writable" where the backends in use cannot close it).
+// A plugin's switch field on its settings page.
+//
+// - Given a switch one of whose positions this machine cannot honour (the sandbox's "Temporary
+//   directory writable" where the backends in use cannot close it), the switch is held and the
+//   reason stands under it, in the page's language.
+// - Given a switch whose manifest gives it a hint, the hint is not on screen: a switch has no
+//   value to type, so its hint is explanation and sits behind the "?" beside the name.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -23,12 +28,17 @@ const entry = (unavailable: boolean): PluginConfigEntry => ({
     : {}),
 });
 
-const draw = (unavailable: boolean, value: boolean, locale: "en" | "zh" = "en") =>
+const draw = (
+  unavailable: boolean,
+  value: boolean,
+  locale: "en" | "zh" = "en",
+  field: PluginConfigField = FIELD,
+) =>
   renderToStaticMarkup(
     createElement(ConfigField, {
       entry: entry(unavailable),
       name: "writableTemp",
-      field: FIELD,
+      field,
       value,
       error: undefined,
       tableErrors: [],
@@ -65,5 +75,16 @@ describe("a switch with a position this machine cannot honour", () => {
     } finally {
       setActiveStrings(en);
     }
+  });
+});
+
+describe("a switch whose manifest gives it a hint", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+
+  it("keeps the hint behind the '?' beside its name, off the page", () => {
+    const html = draw(false, true, "en", { ...FIELD, hint: "Applies to sessions started after." });
+    expect(html).toContain('aria-label="More info: Temporary directory writable"');
+    expect(html).not.toContain("Applies to sessions started after.");
   });
 });

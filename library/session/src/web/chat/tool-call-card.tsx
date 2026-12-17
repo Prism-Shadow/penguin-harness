@@ -56,6 +56,7 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit";
 import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
+import { LinkedText, findPlainWebUrls } from "./linked-text";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
 
 import {
@@ -428,7 +429,7 @@ function extractOutputSessionIds(output: string): string[] {
  * that stand on a line of their own in the whole output.
  */
 export function sessionBadgeIds(item: ToolCallItem): string[] {
-  if (item.subagent) return [];
+  if (item.subagent || item.subagentPointer !== undefined) return [];
   if (!item.outputComplete) return [];
   const folded = (item.elidedOutput?.entries ?? []).some(
     (e) => e.path === "payload.output" && e.head > 0 && e.head < item.output.length,
@@ -477,10 +478,20 @@ function OutputBlock({ text, streaming, failed }: { text: string; streaming: boo
     const well = ref.current?.querySelector('[data-slot="code-block-content"]');
     if (well) well.scrollTop = well.scrollHeight;
   }, [text, streaming]);
-  return failed && text !== "" ? (
-    <ToolOutput ref={ref} errorText={text} />
-  ) : (
-    <ToolOutput ref={ref} output={text} />
+  // A settled output that prints web addresses shows them as the conversation's links
+  // (LinkedText): the kit's own result well, its text drawn with the anchors in it. While it
+  // streams, and for output with no address, the kit's well as is.
+  const linked = useMemo(
+    () => !streaming && !failed && text !== "" && findPlainWebUrls(text).length > 0,
+    [text, streaming, failed],
+  );
+  if (failed && text !== "") return <ToolOutput ref={ref} errorText={text} />;
+  return (
+    <ToolOutput
+      ref={ref}
+      output={text}
+      {...(linked ? { display: <LinkedText text={text} /> } : {})}
+    />
   );
 }
 
@@ -573,7 +584,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const outputSessionIds = useMemo(
     () => sessionBadgeIds(item),
     // The read inputs, not the item's identity: the stream re-creates the item on every delta.
-    [item.subagent, item.output, item.elidedOutput, item.outputComplete],
+    [item.subagent, item.subagentPointer, item.output, item.elidedOutput, item.outputComplete],
   );
   // A child's inline image that came folded has no picture to draw until it is fetched.
   const images = item.images?.filter((src) => src !== "") ?? [];
@@ -784,11 +795,13 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           )}
         </div>
       </Presence>
-      {/* A bound subagent: a shortcut row into the subagents panel, whatever the row's state. */}
-      {item.subagent ? (
+      {/* A bound subagent: a shortcut row into the subagents panel, whatever the row's state. A
+          child the history page named only by its pointer gets the same row; the panel reads
+          its history. */}
+      {item.subagent || item.subagentPointer !== undefined ? (
         <SessionSubagentChip
-          sessionId={item.subagentSessionId ?? ""}
-          model={item.subagent}
+          sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
+          model={item.subagent ?? null}
           running={!item.outputComplete}
           agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
           ctx={ctx}

@@ -158,8 +158,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // Check the reply footer itself, since the toolbar also renders a cost.
   const copyBtn = page.getByRole("button", { name: "复制回复" }).first();
   const statsLine = page.locator('[data-slot="message-footer"]').filter({ has: copyBtn });
-  // Cost chip (pricing set). visible-filtered: the chip renders a desktop value plus a
-  // display:none compact twin for phones, and both match the money pattern.
+  // Cost chip (pricing set). visible-filtered so a hidden copy elsewhere in the line (another
+  // chip's phone-only twin) can never satisfy the assertion.
   await expect(statsLine.locator("text=/\\$0\\.\\d+/").filter({ visible: true })).toBeVisible();
 
   // Kit message footers stay visible before and during hover.

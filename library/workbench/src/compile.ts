@@ -25,6 +25,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
 import { UI_DIR } from "./store.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
@@ -118,6 +119,8 @@ export function compileWorkbench(
             ts.getModeForUsageLocation(source, literal, opts),
           ),
     );
+
+  keepDeclarationFiles(ts, host, options);
 
   const program = ts.createProgram([entry, checkFile], options, host);
   const all = ts.getPreEmitDiagnostics(program);

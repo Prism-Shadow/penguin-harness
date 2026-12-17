@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-terminal",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The terminals domain: the TerminalManager mechanism and the Terminals vocabulary, the terminal stream protocol, the shell startup and CLI notice writers, and the runtime's WebSocket upgrade seam. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -111,9 +111,9 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@xterm/headless": "^5.5.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "node-pty": "^1.1.0",
-    "ws": "^8.18.3"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",

@@ -9,8 +9,9 @@
  * three summary cards (today / last 7 days / cumulative, each stat on its own row);
  * the Token figures count chat turns only: a tool request a plugin made (an image, a
  * transcription, a search) is a request and a cost like any other, but its Tokens are MMSP's
- * units, so the cards carry its count and cost on a row of its own and a "Tool requests" card
- * below the charts lists them by what they were for — both only while the range has any;
+ * units, so a "Tool requests" section below the charts (tool-requests.tsx) opens with their count
+ * and cost in all and lists them by what they were for — only while the range has any; the
+ * cards' Requests and Cost still include them, without breaking them out;
  * a 2x2 grid of time-series charts over the shared range and precision —
  * requests + success rate broken down by Agent and, beside it, the same by
  * Model (requests stacked on the left axis, one rate line per entity on a
@@ -41,12 +42,7 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router";
-import type {
-  ModelRefDto,
-  UsageBucket,
-  UsageResponse,
-  UsageToolRow,
-} from "@prismshadow/penguin-server/api";
+import type { ModelRefDto, UsageBucket, UsageResponse } from "@prismshadow/penguin-server/api";
 import {
   Alert,
   AlertAction,
@@ -79,13 +75,6 @@ import {
   StatLabel,
   StatUnit,
   StatValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Truncate,
 } from "@prismshadow/penguin-kit";
 import { ChartColumnIcon, CircleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -125,24 +114,22 @@ import { TrendChart } from "./trend-chart";
 import { RequestsChart, TokenBarChart } from "./usage-charts";
 import { ErrorsPanel } from "./errors-panel";
 import { SettledHeight } from "./chart-parts";
+import { ToolRequests } from "./tool-requests";
 
 /**
  * One period's reading (today / the last 7 days / all time) as a kit Stat: its cost, then its
- * Tokens and requests on the line under it. `showTools` adds the tool requests (their count and
- * cost, both already inside the request count and the cost); the page passes the same answer to
- * all three so their lines stay level. The unpriced-records asterisk follows the cost, and the
- * note at the foot of the page explains it.
+ * Tokens and requests on the line under it. Requests and cost include the tool requests; their
+ * own count and cost are in the "Tool requests" section below the charts. The unpriced-records
+ * asterisk follows the cost, and the note at the foot of the page explains it.
  */
 function SummaryStat({
   title,
   bucket,
   currency,
-  showTools,
 }: {
   title: string;
   bucket: UsageBucket;
   currency: "USD" | "CNY";
-  showTools: boolean;
 }) {
   return (
     <Stat variant="outline">
@@ -160,66 +147,8 @@ function SummaryStat({
         <span>
           {S.usage.requests} {bucket.requests}
         </span>
-        {showTools && (
-          <span>
-            {/* No tool request costs nothing; the dash is for tool requests that ran unpriced. */}
-            {S.usage.toolRequestsIncluded} {bucket.toolRequests} (
-            {formatMoney(bucket.toolRequests === 0 ? 0 : bucket.toolCost, currency)})
-          </span>
-        )}
       </StatDescription>
     </Stat>
-  );
-}
-
-/**
- * A purpose (`<package>:<operation>`) as a row names it: the operation, and the package it came
- * from without its npm scope.
- */
-function toolPurposeLabel(purpose: string): { operation: string; source: string } {
-  const cut = purpose.lastIndexOf(":");
-  if (cut <= 0) return { operation: purpose, source: "" };
-  const pkg = purpose.slice(0, cut);
-  return { operation: purpose.slice(cut + 1), source: pkg.slice(pkg.lastIndexOf("/") + 1) };
-}
-
-/** The tool requests by purpose, one ruled line each: what they were for, how many, and their cost. */
-function ToolRequestsList({ tools, currency }: { tools: UsageToolRow[]; currency: "USD" | "CNY" }) {
-  return (
-    // Fixed layout: the two figures keep their width and the purpose takes the rest of the row.
-    <Table className="table-fixed">
-      <TableHeader>
-        <TableRow>
-          <TableHead>{S.usage.toolColumn}</TableHead>
-          <TableHead className="w-20 text-end sm:w-28">{S.usage.requests}</TableHead>
-          <TableHead className="w-24 text-end sm:w-32">{S.common.cost}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {tools.map((t) => {
-          const { operation, source } = toolPurposeLabel(t.purpose);
-          return (
-            <TableRow key={t.purpose}>
-              <TableCell>
-                <span className="flex min-w-0 items-baseline gap-2">
-                  <Truncate className="max-w-full min-w-0 shrink-0 text-foreground">
-                    {operation}
-                  </Truncate>
-                  {source && (
-                    <span className="min-w-0 truncate text-xs text-muted-foreground">{source}</span>
-                  )}
-                </span>
-              </TableCell>
-              <TableCell className="text-end tabular-nums">{t.requests}</TableCell>
-              <TableCell className="text-end tabular-nums">
-                {formatMoney(t.cost, currency)}
-                {t.hasUncosted && <sup className="ml-px">*</sup>}
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
   );
 }
 
@@ -450,9 +379,6 @@ export function UsagePage() {
     (summary?.last7d.hasUncosted ?? false) ||
     (summary?.total.hasUncosted ?? false) ||
     (data?.tools ?? []).some((t) => t.hasUncosted);
-  const showTools =
-    summary !== undefined &&
-    [summary.today, summary.last7d, summary.total].some((b) => b.toolRequests > 0);
 
   // One compaction for the whole page (see the file header): every chart draws
   // these buckets, and every per-entity series is re-indexed through the same
@@ -662,19 +588,16 @@ export function UsagePage() {
               title={S.usage.today}
               bucket={data.summary.today}
               currency={currency}
-              showTools={showTools}
             />
             <SummaryStat
               title={S.usage.last7d}
               bucket={data.summary.last7d}
               currency={currency}
-              showTools={showTools}
             />
             <SummaryStat
               title={S.usage.total}
               bucket={data.summary.total}
               currency={currency}
-              showTools={showTools}
             />
           </StatGroup>
         ) : (
@@ -755,7 +678,7 @@ export function UsagePage() {
             <CardTitle>{S.usage.toolRequests}</CardTitle>
           </CardHeader>
           <CardContent>
-            <ToolRequestsList tools={data.tools} currency={currency} />
+            <ToolRequests tools={data.tools} currency={currency} />
           </CardContent>
         </Card>
       )}

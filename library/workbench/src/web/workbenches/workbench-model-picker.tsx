@@ -13,7 +13,12 @@ import {
   effectiveThinkingLevel,
   ModelPickerModal,
   modelLabel,
-  SELECTABLE_THINKING_LEVELS,
+  appliedLevel,
+  isOnOffLadder,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
+  thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
 
 type Choice = ModelRefDto & { label: string };
@@ -115,25 +120,43 @@ export function WorkbenchModelPicker({
       if (data.type !== CHAT_MODEL_MESSAGE) return;
       if (data.op === "thinking") {
         const id = data.id;
+        // A page naming a model gets that model's levels; one naming none, the generic ladder.
+        const model = modelRefOf(data.current);
         answer(id, { accepted: true });
         void Promise.all([
           api.getAgentConfig(projectId, agentId, machineId),
           api.getChatDefaults(projectId, machineId),
+          model === null ? null : catalog(false),
         ]).then(
-          ([agent, defaults]) => {
-            const names = S.chat.thinkingLevelNames;
+          ([agent, defaults, models]) => {
+            const row = model ? models?.models.find((m) => sameModelRef(m, model)) : undefined;
+            const levels = pickerLevels(row);
+            const onOff = thinkingOnOffNames();
+            // An on/off model names its two levels Off / On wherever the page shows a level.
+            const names = isOnOffLadder(levels)
+              ? { ...S.chat.thinkingLevelNames, [levels[0]!]: onOff.off, [levels[1]!]: onOff.on }
+              : S.chat.thinkingLevelNames;
             answer(id, {
               thinking: {
-                defaultLevel: effectiveThinkingLevel(
-                  agent.config.model?.thinkingLevel ?? "",
-                  defaults.thinkingLevel,
+                defaultLevel: appliedLevel(
+                  row,
+                  effectiveThinkingLevel(
+                    agent.config.model?.thinkingLevel ?? "",
+                    defaults.thinkingLevel,
+                    row,
+                  ),
                 ),
                 title: S.chat.thinkingLevel,
                 names,
-                options: SELECTABLE_THINKING_LEVELS.map((value) => ({
-                  value,
-                  label: S.chat.thinkingLevelMenuName(names[value] ?? value, value),
-                })),
+                ...(row?.thinking ? { appliesAs: row.thinking.appliesAs } : {}),
+                options: offersThinkingChoice(levels)
+                  ? levels.map((value) => ({
+                      value,
+                      label: isOnOffLadder(levels)
+                        ? (pickerLevelLabel(names, onOff, levels, value) ?? value)
+                        : S.chat.thinkingLevelMenuName(names[value] ?? value, value),
+                    }))
+                  : [],
               },
             });
           },

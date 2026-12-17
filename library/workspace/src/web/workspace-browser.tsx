@@ -2,8 +2,10 @@
  * Workspace file browser (the Files panel): a directory tree on the left, listing each
  * directory the first time it opens, and a preview of the selected file on the right —
  * Markdown / HTML rendered with a source toggle, text inline (highlighted), images inline
- * (click to zoom), PDF embedded, everything else offered as a download. Text files can be
- * edited in place: Edit swaps the preview for a plain textarea, Save writes the file back
+ * (click to zoom), PDF embedded, video and audio in the browser's own player (streamed from the
+ * content URL, never read into the page), everything else offered as a download. Text files can
+ * be edited in place: Edit — one button, in the path row, whichever view is on screen — swaps
+ * the preview for a plain textarea, Save writes the file back
  * through the content endpoint, and unsaved changes are guarded wherever they could be
  * lost. The editor keeps its place as a code editor does — it opens where the preview was
  * scrolled, a save leaves it open with caret and scroll untouched, and when a finished turn
@@ -170,6 +172,7 @@ import {
   toastApiError,
   failureNode,
   useProjectIfAny,
+  startDownload,
 } from "@prismshadow/penguin-web/internal";
 import {
   MachineCover,
@@ -241,7 +244,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -493,14 +496,14 @@ export function WorkspaceBrowser({
   // rendered view and "open in new tab" through the preview origin; false downgrades
   // the new tab to the same-origin sandbox (which the link flags rather than failing
   // silently in the page) and the in-app rendered view to the srcDoc fallback.
-  const { previewIsolated: serverPreviewIsolated, desktopMode, sessionVia } = useAuth();
+  const { previewIsolated: serverPreviewIsolated, sessionVia } = useAuth();
   // The Markdown preview's reader: its outline and find buttons sit in the panel's header row,
   // and its find takes the find.open binding while it has the focus.
   const reader = useMarkdownReader(useReaderFind());
   // The desktop app's own window is the one page whose machine IS the server's, so it is the
   // only one offered "show in folder" — see lib/account-menu.ts for why a browser signed into
   // the same server, even on this machine, must not be.
-  const isShellWindow = isDesktopShellWindow({ desktopMode, sessionVia });
+  const isShellWindow = isDesktopShellWindow({ sessionVia });
   const scopeKey = filesScopeKey(scope);
   // The Workspace's path, read when a failure is reported: no report the panel offers holds it.
   const workspaceRoot = scope.kind === "workspace" ? scope.workspace : workspacePath;
@@ -830,10 +833,16 @@ export function WorkspaceBrowser({
       // Served from the machine by URL, with nothing read here first: out of reach, there is
       // nothing to draw yet.
       const byUrl =
-        kind === "image" || kind === "pdf" || (kind === "html" && previewIsolatedRef.current);
+        kind === "image" ||
+        kind === "pdf" ||
+        kind === "video" ||
+        kind === "audio" ||
+        (kind === "html" && previewIsolatedRef.current);
       if (byUrl && reachRef.current.reading !== null) return;
-      if (kind === "image") {
-        present({ path: filePath, name, kind: "image", nonce });
+      // Video and audio stream into the browser's player from the content URL: nothing is read
+      // here, so a long recording is never pulled into the page to be looked at.
+      if (kind === "image" || kind === "video" || kind === "audio") {
+        present({ path: filePath, name, kind, nonce });
         return;
       }
       // PDF: the server returns it inline as application/pdf, embedded directly in an iframe and rendered by the browser.
@@ -1739,6 +1748,11 @@ export function WorkspaceBrowser({
     }
   };
 
+  /** Downloads a file through the app's downloader, which lists it with its progress. */
+  const downloadFile = (filePath: string): void => {
+    void startDownload({ url: files.fileUrl(filePath, true), name: baseName(filePath) });
+  };
+
   // ------------------------------------------------------------------------ context menus
 
   const copyPath = (target: FileMenuTarget): void => {
@@ -1915,8 +1929,6 @@ export function WorkspaceBrowser({
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
   const canEdit = preview !== null && editor === null && canEditPreview(preview);
-  /** A Markdown file in its rendered view: the reader, with nothing floating over it. */
-  const markdownRendered = preview !== null && preview.kind === "md" && richView === "rendered";
   /** The source view is on screen: a text file, or Markdown/HTML with the toggle on Source. */
   const sourceShown =
     preview !== null &&
@@ -2078,8 +2090,7 @@ export function WorkspaceBrowser({
               Item={ContextMenuItem}
               target={treeMenuTarget}
               labels={fileMenuLabels}
-              downloadHref={(path) => files.fileUrl(path, true)}
-              downloadName={baseName}
+              onDownload={downloadFile}
               onCopyPath={copyPath}
               onAddToChat={onAddReference === undefined ? undefined : addToChat}
               onUploadInto={(dir) => {
@@ -2153,6 +2164,9 @@ export function WorkspaceBrowser({
     </FilesAction>
   );
 
+  /** An HTML file, which also opens as a page of its own in a new tab. */
+  const htmlFile = preview !== null && /\.html?$/i.test(preview.name);
+
   /**
    * What acts on the text on screen (wrap, copy, open the page): the leading part of the path
    * row's actions, inboard of the view switch, so what comes and goes with the view never moves
@@ -2185,7 +2199,7 @@ export function WorkspaceBrowser({
             the name rather than riding a ⚠ beside it: the name is all an icon-only control
             has, and the tooltip shows the same words so the two cannot disagree. The tint is
             a second carrier, never the only one. */}
-        {/\.html?$/i.test(preview.name) && (
+        {htmlFile && (
           <FilesAction
             label={openInNewTabLabel}
             className={previewIsolated ? undefined : "text-warning hover:text-warning"}
@@ -2279,6 +2293,16 @@ export function WorkspaceBrowser({
         kind: "pdf",
         src: files.fileUrl(p.path),
         title: p.name,
+        reloadKey: p.nonce,
+      };
+    }
+    if (p.kind === "video" || p.kind === "audio") {
+      return {
+        kind: "media",
+        media: p.kind,
+        src: files.fileUrl(p.path),
+        title: p.name,
+        unplayable: S.files.previewUnplayable,
         reloadKey: p.nonce,
       };
     }
@@ -2415,8 +2439,7 @@ export function WorkspaceBrowser({
         {editButton}
         <FilesAction
           label={S.files.download}
-          nativeButton={false}
-          render={<a href={files.fileUrl(preview.path, true)} download={preview.name} />}
+          onClick={() => downloadFile(preview.path)}
           // In the editor it would fetch the file on disk, not the draft: a slot like the others
           // there, which a narrow bar gives up to the draft's words.
           className={editingShown ? reservedSlot : undefined}
@@ -2516,8 +2539,7 @@ export function WorkspaceBrowser({
             Item={ContextMenuItem}
             target={{ path: shown.path, kind: "file" }}
             labels={fileMenuLabels}
-            downloadHref={(path) => files.fileUrl(path, true)}
-            downloadName={baseName}
+            onDownload={downloadFile}
             onCopyPath={copyPath}
             onAddToChat={onAddReference === undefined ? undefined : addToChat}
             // Never reached: a preview is always a file, so the upload row is never drawn here.

@@ -4,6 +4,7 @@
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
+import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
 
 /** Session grouping category: active (normal) vs archived. */
@@ -177,6 +178,15 @@ export interface SessionForkResponse {
   session: SessionInfo;
 }
 
+/**
+ * DELETE /api/sessions/:sessionId when the deletion left files on disk (200; 204 when it left
+ * nothing). The Session and its subagent children are deleted either way — gone from every list,
+ * their records removed; what is named here are the files of their scratchpads and Traces the
+ * operating system would not let the server remove (another user's folder, a file a program holds
+ * open), each with the OS's code. They stay until a person removes them.
+ */
+export type SessionDeleteResponse = SkippedPaths;
+
 export interface SessionPatchRequest {
   approvalMode?: ApprovalMode;
   /**
@@ -283,19 +293,20 @@ export interface SteerRequest {
   text: string;
   /**
    * Images sent with the steering message (`data:` or http(s) URLs, same rule as
-   * `TaskInputPart.image_url`): delivered as user image messages right behind the
-   * `[user_steering]` text. A model without vision receives them as scratchpad path lines
-   * instead, exactly as it would a Prompt's images. At least one of `text` / `images` /
+   * `TaskInputPart.image_url`): written to the Session scratchpad and named by path lines in
+   * the `[user_steering]` text, and on a vision model also delivered as user image messages
+   * right behind it, exactly as a Prompt's images are. At least one of `text` / `images` /
    * `files` must be non-empty.
    */
-  images?: string[];
+  images?: (string | { uploadId: string })[];
   /**
    * File attachments riding the steering message — the same shape, caps and handling as a
    * task input's `{type:"file"}` parts: written into the Session scratchpad and delivered
    * as `[attached file: <path>]` lines on the `[user_steering]` text, so a file-only draft
    * steers exactly like an image-only one instead of falling back to the follow-up queue.
+   * An image or a file may name a staged upload (`{ uploadId }`), as a task input's part can.
    */
-  files?: { fileName: string; dataUrl: string }[];
+  files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
 }
 
 /**

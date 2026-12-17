@@ -12,8 +12,9 @@
  *    `fill=only[&file=<index>[&agent=<id>]]` makes the Session, or one of its files, whole;
  *  - `GET …/sessions/:id/trace-body?ref=` — one elided value, whole: from the copy when it holds
  *    the line, else after a priority fetch of that one line;
- *  - `GET …/sessions/:id/trace-image` — from the copy when it holds the record (a record never
- *    changes, the live file's included);
+ *  - `GET …/sessions/:id/trace-image` — from the copy when it holds the record and the record
+ *    holds the image inline (a record never changes, the live file's included); an image the
+ *    record names in the Session scratchpad lives on the machine and is forwarded there;
  *  - the Trace panel's events, `GET …/sessions/:id/traces/:index` and
  *    `GET …/projects/:p/agents/:a/traces/:id/:index` — from the copy for the records it holds
  *    from the file's start, out of the machine's count as last told (the panel makes the file
@@ -482,7 +483,9 @@ export class MachineHistory {
     if (k === null) return null;
     const held = await this.#cache.records(machineId, k, ordinal, ordinal + 1);
     const image = held?.[0] !== undefined ? traceRecordImage(held[0].record, slot) : null;
-    if (image === null) return null;
+    // A scratchpad reference names a file on the machine, which this copy does not hold: the
+    // read goes to the machine, like any the copy cannot answer.
+    if (image === null || "file" in image) return null;
     await this.#answeredFromCopy(machineId, sessionId);
     return new Response(new Uint8Array(image.bytes), {
       status: 200,

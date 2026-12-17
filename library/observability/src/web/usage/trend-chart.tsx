@@ -22,6 +22,7 @@ import {
 
 import {
   formatMoney,
+  formatMoneyAxis,
   bucketFullLabel,
   useLocale,
   type Currency,
@@ -53,7 +54,7 @@ export function TrendChart({
   granularity,
   currency = "USD",
   breaks,
-  money = (v: number) => formatMoney(v, currency),
+  money: moneyProp,
   paired = false,
 }: {
   /** The chart's accessible name. */
@@ -77,8 +78,18 @@ export function TrendChart({
   // Nothing was recorded anywhere in the range: an empty grid would read as a flat zero cost,
   // so say there is nothing rather than draw nothing.
   if (series.length === 0) return <Empty />;
+  const money = moneyProp ?? ((v: number) => formatMoney(v, currency));
 
   const rows = series.map((p) => ({ bucket: p.bucket, cost: p.cost ?? 0 }));
+  const peak = Math.max(0, ...rows.map((r) => r.cost));
+  const max = Math.max(1e-9, peak);
+  // The axis's own four equal intervals, stated here so the axis labels are made for them: their
+  // decimals follow the step, so a tiny range never prints one figure on two ticks. A range that
+  // cost nothing has no step to follow (its top is a placeholder): its axis is a single zero.
+  const ticks = peak > 0 ? [0, 0.25, 0.5, 0.75, 1].map((fraction) => max * fraction) : [0];
+  // A caller's own formatter (company finance) keeps its axis; the usage page's follows the step.
+  const axisMoney =
+    moneyProp === undefined && peak > 0 ? formatMoneyAxis(ticks, currency) : money;
   const buckets = series.map((p) => p.bucket);
   const config: ChartConfig = { cost: { label, color: COST_COLOR } };
   const dotted = series.length <= MAX_DOTTED_POINTS;
@@ -103,7 +114,9 @@ export function TrendChart({
           <CartesianGrid vertical={false} />
           {bucketAxis(granularity, locale)}
           <YAxis
-            tickFormatter={(v: number) => money(v)}
+            domain={[0, max]}
+            ticks={ticks}
+            tickFormatter={(v: number) => axisMoney(v)}
             tickLine={false}
             axisLine={false}
             width={56}

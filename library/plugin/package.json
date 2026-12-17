@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-plugin",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The plugin domain: the plugin library, its install and uninstall paths, the market and registry readers, and the plugin host loader. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -72,6 +72,10 @@
       "types": "./dist/install.d.ts",
       "import": "./dist/install.js"
     },
+    "./install-transaction": {
+      "types": "./dist/install-transaction.d.ts",
+      "import": "./dist/install-transaction.js"
+    },
     "./library-host": {
       "types": "./dist/library-host.d.ts",
       "import": "./dist/library-host.js"
@@ -87,10 +91,6 @@
     "./market": {
       "types": "./dist/market.d.ts",
       "import": "./dist/market.js"
-    },
-    "./market-covers": {
-      "types": "./dist/market-covers.d.ts",
-      "import": "./dist/market-covers.js"
     },
     "./market-pictures": {
       "types": "./dist/market-pictures.d.ts",
@@ -248,15 +248,20 @@
     "./web/agent-installs": "./src/web/agent-installs.ts",
     "./web/agent-plugin-groups": "./src/web/agent-plugin-groups.ts",
     "./web/agent-plugin-writes": "./src/web/agent-plugin-writes.ts",
+    "./web/install-history": "./src/web/install-history.ts",
     "./web/install-progress": "./src/web/install-progress.ts",
     "./web/lib/link-segments": "./src/web/lib/link-segments.ts",
     "./web/lib/plugin-source-assist": "./src/web/lib/plugin-source-assist.ts",
+    "./web/market-action": "./src/web/market-action.ts",
+    "./web/market-notice": "./src/web/market-notice.tsx",
     "./web/market-rows": "./src/web/market-rows.ts",
     "./web/plugin-card": "./src/web/plugin-card.tsx",
     "./web/plugin-detail": "./src/web/plugin-detail.tsx",
     "./web/plugin-groups": "./src/web/plugin-groups.ts",
     "./web/plugin-import-modal": "./src/web/plugin-import-modal.tsx",
     "./web/plugin-import-prompt": "./src/web/plugin-import-prompt.ts",
+    "./web/plugin-installed-on": "./src/web/plugin-installed-on.tsx",
+    "./web/plugin-kept-data": "./src/web/plugin-kept-data.tsx",
     "./web/plugin-market": "./src/web/plugin-market.ts",
     "./web/plugin-marks": "./src/web/plugin-marks.tsx",
     "./web/plugin-mcp": "./src/web/plugin-mcp.tsx",
@@ -264,6 +269,7 @@
     "./web/plugin-status": "./src/web/plugin-status.ts",
     "./web/plugins-page": "./src/web/plugins-page.tsx",
     "./web/source-failures-notice": "./src/web/source-failures-notice.tsx",
+    "./web/stable-order": "./src/web/stable-order.ts",
     "./web/viewed-machine": "./src/web/viewed-machine.ts",
     "./workspace-prefix": {
       "types": "./dist/workspace-prefix.d.ts",
@@ -317,12 +323,12 @@
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
-    "hono": "^4.13.11",
-    "minimatch": "^10.2.6",
+    "hono": "^4.13.24",
+    "minimatch": "^11.0.12",
     "parse5": "^8.0.1",
     "safe-regex": "^2.1.1",
     "smol-toml": "^1.9.1",
-    "tar": "^7.5.21",
+    "tar": "^8.1.6",
     "which": "^5.0.0"
   },
   "devDependencies": {
@@ -332,7 +338,7 @@
     "@types/which": "^3.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

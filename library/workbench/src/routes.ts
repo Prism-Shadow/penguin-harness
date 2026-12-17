@@ -21,6 +21,7 @@
  *   GET    /:id/app-center/icon    the image its App Center declaration names, re-checked and
  *                                  served as icons are (the http icon-response module); 404
  *                                  `icon_not_found` when it names none that reads clean
+ *   GET    /:id/app-center/color-icon  the same for its declaration's colour icon
  *   DELETE /:id                    remove the folder and its state; its history is no longer listed
  *   GET    /:id/ui/*               a file of the workbench's `ui/` (the pages its tabs name), or
  *                                  the `.js` a TSX page compiled to (see compile-ui.ts)
@@ -67,6 +68,7 @@ import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
+import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
 import {
   badRequest,
   readJson,
@@ -111,6 +113,7 @@ const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json; charset=utf-8",
@@ -630,6 +633,12 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const icon = await deps.workbenches.appCenterIcon(projectId, agentId, c.req.param("id"));
     return iconResponse(icon ?? undefined);
   });
+  app.get("/:id/app-center/color-icon", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const id = c.req.param("id");
+    const icon = await deps.workbenches.appCenterColorIcon(projectId, agentId, id);
+    return iconResponse(icon ?? undefined);
+  });
 
   app.delete("/:id", async (c) => {
     const { projectId, agentId } = scope(c);
@@ -659,10 +668,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
     };
-    if (file.compiled === null) return c.body(body, 200, headers);
+    if (!isHtmlFile(file.path)) return c.body(body, 200, headers);
+    // Every page, and every frame inside one, carries the audio script first, ahead of the
+    // page's own scripts: what lets the app show its sound and mute it (page-audio.ts).
+    let html = body.toString("utf8");
     // The page's own folder depth as the browser sees it: the path segments it was asked by.
     const depth = rel.split("/").length - 1;
-    return c.body(withUiRuntime(body.toString("utf8"), depth, file.compiled), 200, headers);
+    if (file.compiled !== null) html = withUiRuntime(html, depth, file.compiled);
+    return c.body(withPageAudio(html), 200, headers);
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import

@@ -223,7 +223,13 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
     return (
       <PartRow
         key={`workbench:${workbench.id}`}
-        leading={<WorkbenchMark workbench={workbench} pluginIcon={source?.icon} />}
+        leading={
+          <WorkbenchMark
+            workbench={workbench}
+            pluginIcon={source?.icon}
+            pluginColorIcon={source?.colorIcon}
+          />
+        }
         title={title}
         onClick={open}
         onBodyClick={cardBodyClick(open)}

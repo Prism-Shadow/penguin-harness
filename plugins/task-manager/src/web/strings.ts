@@ -10,7 +10,7 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   tasks: {
     title: "任务管理器",
-    info: "空闲会话只显示最近 5 个，其余在列表末尾展开。",
+    info: "空闲会话只显示最近 5 个，其余在列表末尾展开。单击只选中一行；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
     /** Shown while the first answer is on its way. */
     loading: "正在读取任务树…",
     /** The first answer failed; `reason` is the server's words. */
@@ -19,7 +19,9 @@ const zh = {
     empty: "现在没有会话。",
     emptyHint: "开一个会话（应用的或对话的都行），它就会出现在这里。",
     retry: "重试",
-    /** View switcher in the page header. */
+    /** The header's refresh button (its tooltip and name), and what its spinner announces. */
+    refresh: "刷新",
+    refreshing: "正在刷新…",
     /** The view switcher's name, and the "?" beside the title. */
     viewLabel: "视图",
     viewFlat: "平铺",
@@ -31,7 +33,10 @@ const zh = {
      * otherwise break between a measure word and its noun ('2 个' / '应用').
      */
     listSep: "，",
-    machineSummary: (users: number, apps: number): string[] => [`${users} 位用户`, `${apps} 个应用`],
+    machineSummary: (users: number, apps: number): string[] => [
+      `${users} 位用户`,
+      `${apps} 个应用`,
+    ],
     totalTokens: "Token",
     requestCount: (n: number): string => `${n} 次请求`,
     totalCost: "费用",
@@ -112,7 +117,7 @@ const zh = {
     background: "后台命令",
     pending: "待审批",
     exited: "已退出",
-    /** A figure nobody could take (a pending call, a non-Linux host, an exited process). */
+    /** A figure nobody could take (a pending call, an exited process). */
     unmeasured: "—",
     /** A Session's, or a level's, Tokens as one line. */
     tokens: (total: string, requests: number): string => `${total} Token，${requests} 次请求`,
@@ -124,18 +129,25 @@ const zh = {
     figureCpu: (cpu: string): string => `${cpu} CPU`,
     /** A pid's own line, when the process has one. */
     pid: (pid: number): string => `pid ${pid}`,
+    /** System-usage collection is off (the plugin setting): the admin's offer and the member's note. */
+    usageOffAdmin: "未采集 CPU 与内存。开启后每次打开本页读取一次，无需更高权限。",
+    usageOffMember: "未采集 CPU 与内存。管理员可在「设置 › 插件 › 任务管理器」中开启。",
+    turnOnUsage: "开启采集",
+    turnOnUsageFailed: (reason: string): string => `无法开启采集：${reason}`,
   },
 };
 
 const en: typeof zh = {
   tasks: {
     title: "Task Manager",
-    info: "Only the 5 most recent idle sessions are listed; the rest open from the end of the list.",
+    info: "Only the 5 most recent idle sessions are listed; the rest open from the end of the list. A click only selects a row; open a conversation with the row's open button or Enter, or right-click for actions.",
     loading: "Reading the task tree…",
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",
     emptyHint: "Start a session — an app's or a chat's — and it appears here.",
     retry: "Retry",
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
     /** The view switcher's name, and the "?" beside the title. */
     viewLabel: "View",
     viewFlat: "Flat",
@@ -226,6 +238,12 @@ const en: typeof zh = {
     figureTokens: (total: string): string => `${total} tokens`,
     figureCpu: (cpu: string): string => `${cpu} CPU`,
     pid: (pid: number): string => `pid ${pid}`,
+    usageOffAdmin:
+      "CPU and memory are not collected. Turned on, they are read each time this page opens, with no extra permissions.",
+    usageOffMember:
+      "CPU and memory are not collected. An administrator can turn this on in Settings › Plugins › Task Manager.",
+    turnOnUsage: "Turn on",
+    turnOnUsageFailed: (reason: string): string => `Could not turn on collection: ${reason}`,
   },
 };
 

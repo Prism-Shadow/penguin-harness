@@ -21,6 +21,7 @@ import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
 import { AccountAvatar, UpdateDot } from "./account-avatar";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
+import { SidebarUpdate } from "./update-button";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
@@ -54,7 +55,6 @@ export function createMainSidebarNavigation(
     location,
     locale,
     user,
-    badges,
     slotBadges,
     modeStates,
     currentMode,
@@ -200,9 +200,10 @@ export function createMainSidebarNavigation(
   /**
    * The account row at the column's foot, the sidebar block's NavUser: the avatar, the name and
    * under it the id (once a nickname stands in for it) and the role, and the chevrons that say it
-   * opens a menu (user-menu.tsx, the one the collapsed rail opens too). The dot alone is
-   * mysterious, so what waits behind it is named on the trigger (hint and accessible name), in
-   * the App info row's own wording.
+   * opens a menu (user-menu.tsx, the one the collapsed rail opens too). A note a plugin
+   * contributed for the account is named on the trigger (hint and accessible name). At its right
+   * the update button, shown only while the software update has something to do or something
+   * moving: the update's one prompt, so the avatar carries no dot for it.
    */
   const accountNote = notes.get("account") ?? null;
   const accountName = user?.displayName ?? user?.userId ?? "";
@@ -213,30 +214,36 @@ export function createMainSidebarNavigation(
     .filter((part) => part !== null)
     .join(" · ");
   const accountRow = (
-    <UserMenu
-      trigger={({ open }) => (
-        <SidebarMenuButton
-          size="lg"
-          isActive={open}
-          {...(accountNote !== null ? { "aria-label": `${accountName} · ${accountNote}` } : {})}
-        />
-      )}
-      {...(accountNote !== null ? { tooltip: accountNote } : {})}
-    >
-      <AccountAvatar user={user} size="default" dot={badges.software !== null} />
-      <span className="grid min-w-0 flex-1 text-start leading-tight">
-        <span className="truncate font-medium">{accountName}</span>
-        {accountDetail !== "" && (
-          <span className="truncate text-xs text-muted-foreground">{accountDetail}</span>
-        )}
-      </span>
-      {marksFor(slotBadges, "account").map(({ id, Mark }) => (
-        <Mark key={id} />
-      ))}
-      <span className="ms-auto flex">
-        <ControlIcon icon={ChevronsUpDownIcon} />
-      </span>
-    </UserMenu>
+    <div className="flex min-w-0 items-center gap-1">
+      <div className="min-w-0 flex-1">
+        <UserMenu
+          trigger={({ open }) => (
+            <SidebarMenuButton
+              size="lg"
+              isActive={open}
+              {...(accountNote !== null ? { "aria-label": `${accountName} · ${accountNote}` } : {})}
+            />
+          )}
+          {...(accountNote !== null ? { tooltip: accountNote } : {})}
+        >
+          <AccountAvatar user={user} size="default" />
+          <span className="grid min-w-0 flex-1 text-start leading-tight">
+            <span className="truncate font-medium">{accountName}</span>
+            {accountDetail !== "" && (
+              <span className="truncate text-xs text-muted-foreground">{accountDetail}</span>
+            )}
+          </span>
+          {marksFor(slotBadges, "account").map(({ id, Mark }) => (
+            <Mark key={id} />
+          ))}
+          <span className="ms-auto flex">
+            <ControlIcon icon={ChevronsUpDownIcon} />
+          </span>
+        </UserMenu>
+      </div>
+      {/* Its own control beside the trigger; an open account menu closes on the click outside it. */}
+      <SidebarUpdate />
+    </div>
   );
   return {
     ...scope,

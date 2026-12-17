@@ -14,6 +14,11 @@
  * - `inlinePortal` portals the panel inside the caller's own focus scope (e.g. Settings), takes the
  *   focus on opening and gives it back on closing. Source recovery shows only when a source or a
  *   download failed.
+ * - Cancels (06 「插件库页」, 2026-12-15): while it runs, the footer's 「全部取消」 cancels the
+ *   item under way on each machine (the server rolls it back) and every item still queued; each
+ *   queued or running row has its own cancel button. Done items stay installed. A row past its
+ *   commit point (the server re-assembling) says 「正在完成…」 and has no cancel; a running row on
+ *   a server that never said it can cancel has none either.
  */
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
@@ -50,11 +55,18 @@ import {
   cn,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
-import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  DownloadIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import {
   ApiError,
   apiErrorText,
   formatBytes,
+  isInstallCancelled,
   S,
   installStepWords,
   type InstallStage,
@@ -109,7 +121,8 @@ export interface BatchPluginItem {
   libraryOnly?: boolean | undefined;
 }
 
-export type BatchItemStatus = "pending" | "running" | "done" | "queued" | "loading" | "failed";
+export type BatchItemStatus =
+  "pending" | "running" | "done" | "queued" | "loading" | "failed" | "cancelled";
 
 export interface BatchItemState {
   status: BatchItemStatus;
@@ -117,6 +130,10 @@ export interface BatchItemState {
   progress: DownloadProgress | null;
   error: string | null;
   failureKind?: "download" | "load" | undefined;
+  /** A running item: whether its server can still cancel it; null until (or unless) it says. */
+  cancellable?: boolean | null | undefined;
+  /** A running item whose cancel is on its way. */
+  cancelling?: boolean | undefined;
 }
 
 export interface BatchInstallResult {
@@ -133,6 +150,8 @@ export interface BatchCompleteSummary {
   queued?: string[] | undefined;
   loading?: string[] | undefined;
   failed: FailedPluginDownload[];
+  /** Items cancelled before they were installed (rolled back, or never started). */
+  cancelled?: string[] | undefined;
 }
 
 const DEFAULT_MACHINE_ID = "local";
@@ -250,6 +269,10 @@ export interface PluginBatchInstallModalProps {
     callbacks: {
       onProgress: (received: number, total: number | null) => void;
       onStage: (stage: InstallStage) => void;
+      /** The server says whether it can (still) cancel this item's install. */
+      onRun?: (run: { cancellable: boolean }) => void;
+      /** Aborts when the item is cancelled: the runner asks its server to cancel the install. */
+      signal?: AbortSignal;
     },
   ) => Promise<BatchInstallResult>;
   dontAskLabel?: string | undefined;
@@ -481,6 +504,9 @@ export function PluginBatchInstallModal({
   const [dontAsk, setDontAsk] = useState(false);
   const [furthestPct, setFurthestPct] = useState(0);
   const runningRef = useRef(false);
+  /** The running items' cancels, and the items asked to be cancelled (queued ones never start). */
+  const controllersRef = useRef(new Map<string, AbortController>());
+  const cancelledRef = useRef(new Set<string>());
   const mountedRef = useRef(true);
   /** With `inlinePortal`, the panel is portalled here: inside the caller's own focus scope. */
   const hostRef = useRef<HTMLDivElement>(null);
@@ -521,7 +547,10 @@ export function PluginBatchInstallModal({
   const doneCount = items.filter((i) => states[batchItemKey(i)]?.status === "done").length;
   const queuedCount = items.filter((i) => states[batchItemKey(i)]?.status === "queued").length;
   const loadingCount = items.filter((i) => states[batchItemKey(i)]?.status === "loading").length;
-  const settledCount = doneCount + queuedCount + loadingCount;
+  const cancelledCount = items.filter(
+    (i) => states[batchItemKey(i)]?.status === "cancelled",
+  ).length;
+  const settledCount = doneCount + queuedCount + loadingCount + cancelledCount;
 
   const failedItems: FailedPluginDownload[] = items
     .filter((i) => states[batchItemKey(i)]?.status === "failed")
@@ -548,6 +577,7 @@ export function PluginBatchInstallModal({
     setLockedJob(job);
 
     runningRef.current = true;
+    cancelledRef.current = new Set();
     onRunningChange?.(true);
     setPhase("running");
     setFurthestPct(0);
@@ -581,6 +611,7 @@ export function PluginBatchInstallModal({
       )
       .map((i) => i.specifier);
     const failed: FailedPluginDownload[] = [];
+    const cancelledItems: string[] = [];
 
     // Run distinct machines concurrently, and packages within each machine sequentially.
     const targetGroups = groupByMachine(targets, machineLabel ?? words.thisServer);
@@ -589,13 +620,38 @@ export function PluginBatchInstallModal({
         for (const item of group.items) {
           if (!mountedRef.current) break;
           const key = batchItemKey(item);
+          if (cancelledRef.current.has(key)) {
+            cancelledItems.push(item.specifier);
+            setStates((prev) => ({
+              ...prev,
+              [key]: { status: "cancelled", stage: null, progress: null, error: null },
+            }));
+            continue;
+          }
           setStates((prev) => ({
             ...prev,
-            [key]: { status: "running", stage: { stage: "checking" }, progress: null, error: null },
+            [key]: {
+              status: "running",
+              stage: { stage: "checking" },
+              progress: null,
+              error: null,
+              cancellable: null,
+            },
           }));
+          const controller = new AbortController();
+          controllersRef.current.set(key, controller);
 
           try {
             const res = await runInstall(item, {
+              signal: controller.signal,
+              onRun: ({ cancellable }) => {
+                if (!mountedRef.current) return;
+                setStates((prev) => {
+                  const cur = prev[key];
+                  if (!cur || cur.status !== "running") return prev;
+                  return { ...prev, [key]: { ...cur, cancellable } };
+                });
+              },
               onProgress: (received, total) => {
                 if (!mountedRef.current) return;
                 setStates((prev) => {
@@ -667,6 +723,17 @@ export function PluginBatchInstallModal({
               }
             }
           } catch (err) {
+            if (isInstallCancelled(err)) {
+              // Rolled back by its server: nothing of it stays, and nothing failed.
+              cancelledItems.push(item.specifier);
+              if (mountedRef.current) {
+                setStates((prev) => ({
+                  ...prev,
+                  [key]: { status: "cancelled", stage: null, progress: null, error: null },
+                }));
+              }
+              continue;
+            }
             const message =
               err instanceof ApiError
                 ? apiErrorText(err)
@@ -691,6 +758,8 @@ export function PluginBatchInstallModal({
                 },
               }));
             }
+          } finally {
+            controllersRef.current.delete(key);
           }
         }
       }),
@@ -704,6 +773,7 @@ export function PluginBatchInstallModal({
       ...(queued.length > 0 ? { queued } : {}),
       ...(loading.length > 0 ? { loading } : {}),
       failed,
+      ...(cancelledItems.length > 0 ? { cancelled: cancelledItems } : {}),
     };
     if (mountedRef.current) {
       setPhase(failed.length > 0 ? "failed" : "done");
@@ -712,7 +782,8 @@ export function PluginBatchInstallModal({
       installed.length > 0 ||
       queued.length > 0 ||
       loading.length > 0 ||
-      failed.length > 0
+      failed.length > 0 ||
+      cancelledItems.length > 0
     ) {
       // Unmounted mid-flight: remaining pending items were cancelled above, while any already
       // committed results are still reported to the owner so it can refresh cleanly.
@@ -720,18 +791,63 @@ export function PluginBatchInstallModal({
     }
   };
 
+  /**
+   * Cancels one item: a queued one never starts; a running one's server is asked to cancel it
+   * (it rolls the install back, and the row then says so). An item past its commit point is not
+   * offered.
+   */
+  const cancelItem = (key: string) => {
+    if (!runningRef.current) return;
+    cancelledRef.current.add(key);
+    const controller = controllersRef.current.get(key);
+    if (controller !== undefined) {
+      controller.abort();
+      setStates((prev) => {
+        const cur = prev[key];
+        return cur && cur.status === "running"
+          ? { ...prev, [key]: { ...cur, cancelling: true } }
+          : prev;
+      });
+    } else {
+      setStates((prev) => {
+        const cur = prev[key];
+        return cur && cur.status === "pending"
+          ? { ...prev, [key]: { status: "cancelled", stage: null, progress: null, error: null } }
+          : prev;
+      });
+    }
+  };
+  /** Cancels every item not settled yet: the queued ones, and the running ones that can still stop. */
+  const cancelAll = () => {
+    for (const item of items) {
+      const key = batchItemKey(item);
+      const st = states[key];
+      if (st?.status === "pending") cancelItem(key);
+      else if (st?.status === "running" && st.cancellable === true) cancelItem(key);
+    }
+  };
+
   if (!open || items.length === 0) return null;
 
-  const allLocallyDone = phase === "done" && queuedCount === 0 && loadingCount === 0;
+  const allLocallyDone =
+    phase === "done" && queuedCount === 0 && loadingCount === 0 && cancelledCount === 0;
+  /** A settled batch's words with its cancelled items counted beside them. */
+  const withCancelled = (text: string) =>
+    cancelledCount > 0 ? B.withCancelled(text, cancelledCount) : text;
+  /** Settled with nothing left to wait for, some of it cancelled: stopped, not under way. */
+  const settledCancelled =
+    phase === "done" && cancelledCount > 0 && queuedCount === 0 && loadingCount === 0;
   const headerStatus: RunStatus = allLocallyDone
     ? "success"
     : phase === "failed"
       ? "warning"
       : phase === "running"
         ? "running"
-        : phase === "done"
-          ? "pending"
-          : "idle";
+        : settledCancelled
+          ? "stopped"
+          : phase === "done"
+            ? "pending"
+            : "idle";
 
   const statusHeadline =
     phase === "review"
@@ -739,8 +855,8 @@ export function PluginBatchInstallModal({
       : phase === "running"
         ? B.headerRunning(currentOrdinal, items.length)
         : phase === "done"
-          ? B.headerCompleted(doneCount, queuedCount, loadingCount, items.length)
-          : B.headerFailed(failedItems.length);
+          ? withCancelled(B.headerCompleted(doneCount, queuedCount, loadingCount, items.length))
+          : withCancelled(B.headerFailed(failedItems.length));
 
   const foldedText =
     phase === "review"
@@ -748,8 +864,8 @@ export function PluginBatchInstallModal({
       : phase === "running"
         ? B.foldedRunning(currentOrdinal, items.length)
         : phase === "done"
-          ? B.foldedCompleted(doneCount, queuedCount, loadingCount, items.length)
-          : B.foldedFailed(failedItems.length);
+          ? withCancelled(B.foldedCompleted(doneCount, queuedCount, loadingCount, items.length))
+          : withCancelled(B.foldedFailed(failedItems.length));
 
   const headerMeta =
     phase === "review"
@@ -893,6 +1009,13 @@ export function PluginBatchInstallModal({
                             progress: null,
                             error: null,
                           };
+                          // Queued, or running on a server that can still stop it.
+                          const canCancel =
+                            phase === "running" &&
+                            (st.status === "pending" ||
+                              (st.status === "running" &&
+                                st.cancellable === true &&
+                                st.cancelling !== true));
                           return (
                             <Item
                               key={key}
@@ -940,6 +1063,24 @@ export function PluginBatchInstallModal({
                               </ItemContent>
                               <ItemActions>
                                 <RowStatus state={st} phase={phase} version={item.version} />
+                                {canCancel && (
+                                  <Tooltip>
+                                    <TooltipTrigger
+                                      render={
+                                        <Button
+                                          size="icon-xs"
+                                          variant="ghost"
+                                          aria-label={B.cancelItem}
+                                          data-testid={`batch-item-cancel-${item.specifier}`}
+                                          onClick={() => cancelItem(key)}
+                                        />
+                                      }
+                                    >
+                                      <XIcon />
+                                    </TooltipTrigger>
+                                    <TooltipContent>{B.cancelItem}</TooltipContent>
+                                  </Tooltip>
+                                )}
                               </ItemActions>
                             </Item>
                           );
@@ -1045,6 +1186,19 @@ export function PluginBatchInstallModal({
               </FloatingPanelFooter>
             )}
 
+            {phase === "running" && (
+              <FloatingPanelFooter className="justify-end px-3 py-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-testid="batch-install-cancel-all"
+                  onClick={cancelAll}
+                >
+                  {B.cancelAll}
+                </Button>
+              </FloatingPanelFooter>
+            )}
+
             {phase === "failed" && (
               <FloatingPanelFooter className="justify-end px-3 py-2">
                 <Button size="sm" variant="ghost" onClick={() => onClose({ dontAskAgain: false })}>
@@ -1115,8 +1269,12 @@ function RowStatus({
       : state.status === "running"
         ? [
             "running",
-            formatTransferAmount(state.progress) ??
-              installStepWords(state.progress, state.stage, true),
+            state.cancelling === true
+              ? S.plugins.installModel.cancelling
+              : state.cancellable === false
+                ? B.statusFinishing
+                : (formatTransferAmount(state.progress) ??
+                  installStepWords(state.progress, state.stage, true)),
           ]
         : state.status === "done"
           ? ["success", B.statusDone]
@@ -1124,7 +1282,9 @@ function RowStatus({
             ? ["pending", B.statusQueued]
             : state.status === "loading"
               ? ["running", B.statusLoading]
-              : ["warning", B.statusFailed];
+              : state.status === "cancelled"
+                ? ["stopped", B.statusCancelled]
+                : ["warning", B.statusFailed];
   return (
     <Status status={status} className="text-xs tabular-nums">
       {word}

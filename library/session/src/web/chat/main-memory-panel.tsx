@@ -1,6 +1,6 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
 import { BrainIcon } from "lucide-react";
-import { S, machineForSession } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 
 import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index";
 
@@ -34,10 +34,8 @@ function MemoryPanelBody({ active }: DockPanelBodyProps) {
       active={active}
       // Management (add / edit / delete) lives on the agent-settings memory tab, of the Agent
       // on the machine this conversation is on.
-      machineId={machineForSession(selected.sessionId)}
-      onOpenSettings={() =>
-        openMemorySettings(selected.agentId, machineForSession(selected.sessionId))
-      }
+      machineId={memoryListing.machineId}
+      onOpenSettings={() => openMemorySettings(selected.agentId, memoryListing.machineId)}
     />
   );
 }

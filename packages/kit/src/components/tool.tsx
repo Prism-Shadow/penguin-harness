@@ -338,10 +338,13 @@ function ToolWell({
   label,
   text,
   destructive,
+  children,
 }: {
   label: string
   text: string
   destructive?: boolean
+  /** How the text is drawn (say, with its links); the copy button still copies `text`. */
+  children?: React.ReactNode
 }) {
   return (
     <CodeBlock size="sm" variant={destructive ? "destructive" : "default"} className="pk-tool-well">
@@ -351,7 +354,7 @@ function ToolWell({
           <CodeBlockCopyButton value={text} />
         </CodeBlockActions>
       </CodeBlockHeader>
-      <CodeBlockContent wrap>{text}</CodeBlockContent>
+      <CodeBlockContent wrap>{children ?? text}</CodeBlockContent>
     </CodeBlock>
   )
 }
@@ -467,15 +470,21 @@ function ToolInput({
 /**
  * The call's result. `errorText` shows in the tool's code well under "Failed"; `output` shows as
  * text in the same well (objects as JSON; a React element as is, as AI SDK Elements does), or
- * pass children to render it your way (a diff, an image, a table).
+ * pass children to render it your way (a diff, an image, a table). `display` draws a text output
+ * differently inside the same well (its web addresses as links, say) while copy keeps the text.
  */
 function ToolOutput({
   output,
   errorText,
+  display,
   children,
   className,
   ...props
-}: React.ComponentProps<"div"> & { output?: unknown; errorText?: string }) {
+}: React.ComponentProps<"div"> & {
+  output?: unknown
+  errorText?: string
+  display?: React.ReactNode
+}) {
   const t = useKitStrings()
   if (children === undefined && output === undefined && !errorText) return null
   if (errorText) {
@@ -488,7 +497,9 @@ function ToolOutput({
   if (children === undefined && !React.isValidElement(output)) {
     return (
       <ToolSection data-slot="tool-output" className={className} {...props}>
-        <ToolWell label={t.toolResult} text={stringify(output)} />
+        <ToolWell label={t.toolResult} text={stringify(output)}>
+          {display}
+        </ToolWell>
       </ToolSection>
     )
   }

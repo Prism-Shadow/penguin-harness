@@ -87,7 +87,7 @@ export function SettingsDialog({
   /** On the Plugins and Sandbox pages: the machine they open on (null, the default: this server). */
   pluginMachine?: string | null;
 }) {
-  const { user, desktopMode, sessionVia } = useAuth();
+  const { user, sessionVia } = useAuth();
   // The language on screen, as the dictionary switch tells it (a remount follows every switch).
   const locale = webLocale();
   const isAdmin = user?.isAdmin === true;
@@ -102,7 +102,7 @@ export function SettingsDialog({
   const pages =
     index === null ? [] : pluginPages({ isAdmin, locale, sections: contributed, ...index });
   const sections = visibleSettingsSections(
-    { isAdmin, desktopMode, sessionVia },
+    { isAdmin, sessionVia },
     contributed.map((c) => c.data),
     pages,
   );

@@ -107,6 +107,9 @@ vi.mock("@prismshadow/penguin-ui", async (original) => ({
 vi.mock("../src/api/endpoints", () => ({
   getInstalledPlugins: vi.fn(),
   installPluginStream: vi.fn(),
+  newInstallRun: vi.fn(() => "run-lifecycle-0001"),
+  isInstallCancelled: vi.fn(() => false),
+  cancelPluginInstall: vi.fn(),
   uninstallPlugin: vi.fn(),
   getPluginLibrary: vi.fn(),
   getPluginIndex: vi.fn(),
@@ -185,6 +188,10 @@ describe("the Plugins page's response lifecycle", () => {
         "self",
         expect.any(Function),
         expect.any(Function),
+        // The server's log lines.
+        expect.any(Function),
+        // The install's run, which a cancel names.
+        expect.objectContaining({ run: "run-lifecycle-0001" }),
       );
       context.projectId = "B";
       await page.rerender(h(PluginsPage));
@@ -225,6 +232,10 @@ describe("the Plugins page's response lifecycle", () => {
       "Other00000000000",
       expect.any(Function),
       expect.any(Function),
+      // The server's log lines.
+      expect.any(Function),
+      // The install's run, which a cancel names.
+      expect.objectContaining({ run: "run-lifecycle-0001" }),
     );
     await click(row("plugin")!.querySelector("button")!);
     await click(confirmAction());
@@ -313,6 +324,10 @@ describe("a server module installed for the machine in view", () => {
         OTHER,
         expect.any(Function),
         expect.any(Function),
+        // The server's log lines.
+        expect.any(Function),
+        // The install's run, which a cancel names.
+        expect.objectContaining({ run: "run-lifecycle-0001" }),
       );
       expect(machineReads).toBe(2);
       expect(state.texts()).toEqual(["available"]);

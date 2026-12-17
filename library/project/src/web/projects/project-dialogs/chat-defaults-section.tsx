@@ -37,8 +37,13 @@ import {
   failureNode,
   ModelCatalogSelect,
   modelLabel,
-  SELECTABLE_THINKING_LEVELS,
+  appliedLevel,
+  modelDefaultLevel,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
   sameModelRef,
+  thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
 import {
   clearDraftChatDefaults,
@@ -113,12 +118,24 @@ export function ChatDefaultsSection({
   }, [projectId]);
 
   const stored = form.baseline;
+  // The thinking default is listed by the default model the form names: that model's levels.
+  const draftModelInfo = models?.models.find((m) => sameModelRef(m, modelRef));
+  const thinkingLevels = pickerLevels(draftModelInfo);
+  // What the field shows, and what Save stores: there is no "not set". A stored level as it
+  // applies on the model the form names (so changing the model converts it), else the model's
+  // own default. Shown is not stored — only Save writes, which is why a level shown but not yet
+  // stored leaves Save enabled. A model with nothing to choose keeps whatever is stored.
+  const shownThinking = offersThinkingChoice(thinkingLevels)
+    ? thinking
+      ? appliedLevel(draftModelInfo, thinking)
+      : modelDefaultLevel(draftModelInfo, thinkingLevels)
+    : thinking;
   const blockDirty =
     saved !== null &&
     (agentId !== stored.agentId ||
       workspace.trim() !== stored.workspace ||
       approval !== stored.approval ||
-      thinking !== stored.thinking);
+      shownThinking !== stored.thinking);
   const modelDirty =
     models !== null && modelRef !== null && !sameModelRef(stored.modelRef, modelRef);
 
@@ -148,7 +165,9 @@ export function ChatDefaultsSection({
           ...(agentId ? { agentId } : {}),
           ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
           ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
-          ...(thinking ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] } : {}),
+          ...(shownThinking
+            ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
+            : {}),
         };
         const block = await api.putChatDefaults(projectId, body);
         setSaved(block);
@@ -194,6 +213,17 @@ export function ChatDefaultsSection({
       })()
     : S.project.chatDefaultsNotSet;
   const defaultModelInfo = models?.models.find((m) => sameModelRef(m, models.defaultModel));
+  // The member view reads like the owner's field: the stored level as it applies, else the
+  // default model's own default; "not set" only for a model without levels and nothing stored.
+  const memberLevels = pickerLevels(defaultModelInfo);
+  const memberThinking = saved?.thinkingLevel
+    ? appliedLevel(defaultModelInfo, saved.thinkingLevel)
+    : offersThinkingChoice(memberLevels)
+      ? modelDefaultLevel(defaultModelInfo, memberLevels)
+      : "";
+  const onOff = thinkingOnOffNames();
+  const levelName = (levels: readonly string[], level: string): string =>
+    pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level) ?? level;
 
   const agentOptions = [
     { value: "", label: S.project.chatDefaultsNotSet },
@@ -207,14 +237,12 @@ export function ChatDefaultsSection({
   ];
   // Plain tier names, not the composer dropdown's annotated variant: a select shows the picked
   // option's own text on its closed trigger, so annotating the rows here would also put
-  // "(xhigh)" on what is, once closed, a trigger.
-  const thinkingOptions = [
-    { value: "", label: S.project.chatDefaultsThinkingNotSet },
-    ...SELECTABLE_THINKING_LEVELS.map((l) => ({
-      value: l as string,
-      label: S.chat.thinkingLevelNames[l] ?? l,
-    })),
-  ];
+  // "(xhigh)" on what is, once closed, a trigger. The levels are the ones the model the form
+  // names tells apart, and there is no "not set": the field shows that model's default.
+  const thinkingOptions = thinkingLevels.map((l) => ({
+    value: l,
+    label: levelName(thinkingLevels, l),
+  }));
 
   if (loadError) {
     return (
@@ -251,8 +279,8 @@ export function ChatDefaultsSection({
               ],
               [
                 S.chat.thinkingLevel,
-                saved.thinkingLevel
-                  ? (S.chat.thinkingLevelNames[saved.thinkingLevel] ?? saved.thinkingLevel)
+                memberThinking
+                  ? levelName(pickerLevels(defaultModelInfo), memberThinking)
                   : S.project.chatDefaultsThinkingNotSet,
               ],
               [
@@ -346,17 +374,19 @@ export function ChatDefaultsSection({
                 onChange={(next) => form.patch({ approval: next })}
               />
             </Field>
-            <Field>
-              <FieldLabel htmlFor={`${ids}-thinking`}>{S.chat.thinkingLevel}</FieldLabel>
-              <ChoiceSelect
-                id={`${ids}-thinking`}
-                aria-label={S.chat.thinkingLevel}
-                className="w-full"
-                value={thinking}
-                options={thinkingOptions}
-                onChange={(next) => form.patch({ thinking: next })}
-              />
-            </Field>
+            {offersThinkingChoice(thinkingLevels) && (
+              <Field>
+                <FieldLabel htmlFor={`${ids}-thinking`}>{S.chat.thinkingLevel}</FieldLabel>
+                <ChoiceSelect
+                  id={`${ids}-thinking`}
+                  aria-label={S.chat.thinkingLevel}
+                  className="w-full"
+                  value={shownThinking}
+                  options={thinkingOptions}
+                  onChange={(next) => form.patch({ thinking: next })}
+                />
+              </Field>
+            )}
           </div>
         </FieldGroup>
       </FieldSet>

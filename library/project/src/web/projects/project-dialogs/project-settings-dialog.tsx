@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { guardLeave, useGuardedClose } from "@prismshadow/penguin-ui";
 import { PagedDialog } from "@prismshadow/penguin-library-setting/web/settings-kit";
-import { S, useProject, useAuth } from "@prismshadow/penguin-web/internal";
+import { S, useProject } from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 import { GeneralSection } from "./general-section";
 import { MembersSection } from "./members-section";
@@ -48,7 +48,6 @@ export function ProjectSettingsBody({
   initialTab = "general",
   onSelectTab,
 }: ProjectSettingsProps) {
-  const { desktopMode } = useAuth();
   const { currentProject } = useProject();
   const [localTab, setLocalTab] = useState<SettingsTab>(initialTab);
   const tab = onSelectTab ? initialTab : localTab;
@@ -62,7 +61,7 @@ export function ProjectSettingsBody({
   // the only title these pages have, since each section renders its rows without repeating it.
   const tabs: { key: SettingsTab; label: string; info?: string }[] = [
     { key: "general", label: S.project.settingsTabGeneral },
-    ...(!desktopMode ? [{ key: "members" as const, label: S.project.settingsTabMembers }] : []),
+    { key: "members", label: S.project.settingsTabMembers },
     { key: "defaults", label: S.project.settingsTabDefaults, info: S.project.chatDefaultsHint },
     { key: "multimodal", label: S.voice.models, info: S.voice.modelHelp },
     {

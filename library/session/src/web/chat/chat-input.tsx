@@ -58,8 +58,9 @@
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
  * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
- * row (available in draft state too, persisted in localStorage); sending is disabled with a
- * reason shown while compacting.
+ * rows (available in draft state too, a preference of the account); sending is disabled with a
+ * reason shown while compacting. The same rows hold "Upload original images", which decides how
+ * the images picked next are sent (upload-original.ts).
  * The toolbar is a single left/right row: settings controls left (scrolling horizontally when
  * the card is too narrow), status + model + the action button right (never shrinking), so a
  * phone viewport never pushes the action button off-screen.
@@ -80,6 +81,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
   type KeyboardEvent,
@@ -98,6 +100,7 @@ import type {
   RecalledMessageResponse,
   SessionSandbox,
   SessionStatus,
+  SteerRequest,
 } from "@prismshadow/penguin-server/api";
 import type {
   IconRef,
@@ -107,17 +110,16 @@ import type {
 import {
   AnchorIcon,
   ArrowUpIcon,
-  Clock3Icon,
   BookOpenIcon,
   CheckIcon,
   ChevronDownIcon,
   FileTextIcon,
   ImageIcon,
   PaperclipIcon,
+  RefreshCwIcon,
   SlidersHorizontalIcon,
   SquareIcon,
   TriangleAlertIcon,
-  Undo2Icon,
   XIcon,
 } from "lucide-react";
 import {
@@ -141,6 +143,9 @@ import {
   AttachmentDescription,
   AttachmentGroup,
   AttachmentMedia,
+  ImageLightbox,
+  ImageLightboxContent,
+  ImageLightboxTrigger,
   AttachmentTitle,
   Badge,
   Button,
@@ -161,12 +166,8 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
+  InfoPopover,
   Input,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
   Kbd,
   MotionItem,
   MotionList,
@@ -196,20 +197,23 @@ import {
 import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
 
 import {
+  AttachmentTray,
   S,
   agentDisplayName,
   buildSkillsMessage,
   fitTextarea,
   formatBytes,
   humanizeTokens,
+  isImageFile,
   isLongPaste,
+  isPhotoFile,
   localizedShortText,
   longPasteFileName,
   skillSlashItems,
-  splitBySize,
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
+  useKeepCornerClear,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -230,7 +234,10 @@ import {
 import type {
   ComposerReference,
   DraftUploads,
+  IntakeRefusal,
   PermissionPick,
+  TrayFile,
+  TrayImage,
 } from "@prismshadow/penguin-web/internal";
 
 import { useDictation } from "./voice/dictation";
@@ -247,7 +254,8 @@ import { GoalIcon, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
-import { mergeRecalledDraft } from "./recall-draft";
+import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
+import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
   caretOnFirstLine,
@@ -259,14 +267,17 @@ import {
 
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
+import { useComposerAutoFocus } from "./composer-autofocus";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
+import { QueuedMessageLine, QueuedSteering, queuedSummary } from "./queued-steering";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
+import { imageQualityOf, useUploadOriginal } from "./upload-original";
 
 /** One staged chip above the text body: a mark, a name, an optional control, and its ×. */
 interface StagedChip {
@@ -528,6 +539,45 @@ function ToolbarTip({
 }
 
 /**
+ * "Upload original images", the "+" menu's second settings row: the image icon, the name with
+ * its "?" and the check. What turning it on changes sits behind the "?" (a hover opens it, a
+ * click pins it; a tap on a touch screen), never as a line under the name; a pick on the name
+ * flips it. A pick commits at once and keeps the menu open (a setting, not an action); it is
+ * settable before and during a run and applies to the images picked after it.
+ */
+function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  // The "?" is its own control inside the row: a press on it opens the explanation and must not
+  // reach the menu item, which would flip the setting.
+  const keep = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  return (
+    <DropdownMenuCheckboxItem
+      checked={on}
+      onCheckedChange={(checked) => onChange(checked)}
+      closeOnClick={false}
+    >
+      <ImageIcon className="text-muted-foreground" />
+      {/* The name, then its "?" right after it (a "?" sits after its title). */}
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        {S.chat.uploadOriginal}
+        <InfoPopover
+          subject={S.chat.uploadOriginal}
+          side="right"
+          contentClassName="max-w-72"
+          onClick={keep}
+          onPointerDown={keep}
+          onPointerUp={keep}
+          onMouseDown={keep}
+          onMouseUp={keep}
+          onKeyDown={keep}
+        >
+          {S.chat.uploadOriginalInfo}
+        </InfoPopover>
+      </span>
+    </DropdownMenuCheckboxItem>
+  );
+}
+
+/**
  * Multi-select skills picker (bottom toolbar, after the permission button): the book icon, the
  * selected count on its corner (none at 0); the panel is the shared SkillPickList (search box +
  * toggle rows), without its bulk row — picking skills to send a message with is a per-message
@@ -615,7 +665,7 @@ interface PlusMenuItem {
 
 /**
  * The composer's "+" extension menu: a general-purpose entry point for input add-ons (uploads,
- * goal mode, the Agent's composer modes) plus input settings (`footer`, the mid-run send mode).
+ * goal mode, the Agent's composer modes) plus input settings (`footer`: the mid-run send mode and "Upload original images").
  * Data-driven — the caller passes the item list and footer; the menu itself knows nothing about
  * the entries. The button is never disabled: settings must stay reachable during a run, so
  * unavailable *items* gray out individually instead.
@@ -683,140 +733,140 @@ interface SlashCommand {
 }
 
 /**
- * One file attachment staged in the composer. `dataUrl` is the base64 `data:` URL sent as the
- * task input's `file` part; `name` / `size` only feed the chip (the server decides the name the
- * file actually gets on disk).
- */
-interface Attachment {
-  name: string;
-  size: number;
-  dataUrl: string;
-}
-
-/**
- * The upload caps are no longer compiled in here: they are admin-settable and arrive on
- * `/api/me` (see state/auth uploadLimits), so this check and the server's cannot drift apart and
- * the toast can name the number actually in force. Enforcing it client-side at all is still
- * worth it — an oversize pick is refused before the file is read, instead of costing the user a
- * base64 encode, an upload 33% larger than the file, and a 413 to learn the same thing. The
- * partition itself lives in lib/upload-limits (splitBySize), shared with the image intake.
+ * The upload caps are not compiled in here: they are admin-settable and arrive on `/api/me` (see
+ * state/auth uploadLimits), so the tray's intake check and the server's cannot drift apart and the
+ * toast can name the number actually in force. The attachments themselves live in an
+ * AttachmentTray (lib/attachment-tray): each image is prepared off the main thread — normalized,
+ * or at original quality with "Upload original images" on — and every attachment uploads on its
+ * own before the message that names it.
  */
 
-/** Reads one file as a base64 data URL; resolves to null on a read error rather than rejecting, so one unreadable file cannot drop the rest of the batch. */
-function readDataUrl(file: File): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
+/** The toast for a batch the tray did not take all of. */
+function refusalText(refusal: IntakeRefusal): string {
+  switch (refusal.kind) {
+    case "too_many_images":
+      return S.chat.tooManyImages(refusal.max, refusal.dropped);
+    case "too_many_files":
+      return S.chat.tooManyFiles(refusal.max, refusal.dropped);
+    case "too_large":
+      return S.chat.attachmentTooLarge(refusal.name, refusal.limitMb);
+    case "unreadable":
+      return refusal.heic ? S.chat.attachmentHeic : S.chat.attachmentUnreadable;
+  }
 }
 
-/** Approximate decoded byte size of a base64 data URL (for the recalled attachment's chip; display only). */
-function dataUrlBytes(dataUrl: string): number {
-  const body = dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/[=\s]+/g, "");
-  return Math.floor((body.length * 3) / 4);
-}
-
-/** One-line summary of a queued steering message: its text, then image/file counts for what the text cannot show. */
-function steeringSummary(p: { text: string; images: number; files: number }): string {
-  const parts: string[] = [];
-  const line = p.text.replace(/\s+/g, " ").trim();
-  if (line) parts.push(line);
-  if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
-  if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
-  return parts.join(" \u00b7 ");
-}
-
-/**
- * One queued-message hint line (undelivered steering / queued follow-up) with its recall
- * button (#287): the button withdraws the message server-side and puts its content back into
- * the input box for editing and resending. No button when the channel offers no recall
- * (old server: entries without ids, or no handler supplied).
- *
- * Icon-only, so the two localized strings become its accessible name instead of its body:
- * `recallQueued` is the short one the button is *called* (aria-label), `recallQueuedTitle` the
- * tooltip that says what happens. Sized like the other icon controls on a text-xs row, and
- * `shrink-0` next to the truncating label so it survives narrow widths. It carries the icon
- * set's gray (a step darker than the hint text it sits beside), not the label's: gray-400 on
- * white is under the 3:1 an interactive control owes, and this one is interactive.
- *
- * Before the recall button, when the line can be sent now, an "Interrupt" text link: it stops
- * the run and sends the message right after the turn it cut. Text rather than an icon, because
- * what it does is a sentence of its own and the line already carries one icon control; the
- * link wears the hint text's size and the recall icon's gray, so it reads as part of the line.
- */
-function QueuedMessageLine({
-  label,
-  onRecall,
-  onInterrupt,
-  disabled,
-}: {
+/** A staged tile that is not ready yet: what it is doing, in words, and Retry where one helps. */
+interface TileStatus {
+  state: "processing" | "uploading" | "error";
   label: string;
-  onRecall?: () => void;
-  onInterrupt?: () => void;
-  disabled: boolean;
+  onRetry?: () => void;
+}
+
+/**
+ * A staged tile's status line, or undefined once it is ready. A refusal over a per-file ceiling
+ * is said with the number in force (the server's own sentence is English); any other refusal
+ * carries the server's words.
+ */
+function trayStatus(
+  item: TrayImage | TrayFile,
+  limitMb: number,
+  retry: () => void,
+): TileStatus | undefined {
+  switch (item.state) {
+    case "ready":
+      return undefined;
+    case "processing":
+      return { state: "processing", label: S.chat.attachmentProcessing };
+    case "uploading":
+      return {
+        state: "uploading",
+        label: S.chat.attachmentUploading(Math.round(item.progress * 100)),
+      };
+    case "error": {
+      const reason = item.error?.reason;
+      if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
+      if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
+      if (reason === "too_large") {
+        return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
+      }
+      if (reason === "refused") {
+        return {
+          state: "error",
+          label: S.chat.attachmentRefused(item.error?.message ?? ""),
+          onRetry: retry,
+        };
+      }
+      return { state: "error", label: S.chat.attachmentUploadFailed, onRetry: retry };
+    }
+  }
+}
+
+/**
+ * One staged attachment in the composer's header band, on the kit's Attachment: its picture or
+ * file mark, the file's name and size, and — until it is uploaded — what it is doing (processing,
+ * the upload's percent, or why it stopped, with Retry where one helps). The picture waits on a
+ * spinner while its thumbnail is made off the main thread.
+ */
+function StagedTile({
+  status,
+  media,
+  title,
+  size,
+  removeLabel,
+  onRemove,
+}: {
+  status: TileStatus | undefined;
+  media: ReactNode;
+  /** A file's name; an image has none on its tile. */
+  title?: string;
+  size?: string;
+  removeLabel: string;
+  onRemove: () => void;
 }) {
+  const line = status?.label ?? size;
   return (
-    <Item size="xs" variant="muted">
-      <ItemMedia variant="icon">
-        <Clock3Icon />
-      </ItemMedia>
-      <ItemContent>
-        <ItemDescription className="line-clamp-1">{label}</ItemDescription>
-      </ItemContent>
-      {(onInterrupt || onRecall) && (
-        <ItemActions>
-          {onInterrupt && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button variant="ghost" size="xs" disabled={disabled} onClick={onInterrupt} />
-                }
-              >
-                {S.chat.interruptQueued}
-              </TooltipTrigger>
-              <TooltipContent>{S.chat.interruptQueuedTitle}</TooltipContent>
-            </Tooltip>
+    <Attachment size="sm" state={status?.state ?? "done"} className="max-w-60">
+      {media}
+      {(title !== undefined || status !== undefined) && (
+        <AttachmentContent>
+          {title !== undefined && <AttachmentTitle>{title}</AttachmentTitle>}
+          {line !== undefined && (
+            <AttachmentDescription
+              className={status?.state === "error" ? "text-destructive" : undefined}
+              aria-live="polite"
+            >
+              {line}
+            </AttachmentDescription>
           )}
-          {onRecall && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={S.chat.recallQueued}
-                    disabled={disabled}
-                    onClick={onRecall}
-                  />
-                }
-              >
-                <Undo2Icon />
-              </TooltipTrigger>
-              <TooltipContent>{S.chat.recallQueuedTitle}</TooltipContent>
-            </Tooltip>
-          )}
-        </ItemActions>
+        </AttachmentContent>
       )}
-    </Item>
+      <AttachmentActions>
+        {status?.onRetry !== undefined && (
+          <AttachmentAction aria-label={S.chat.retryUpload} onClick={status.onRetry}>
+            <RefreshCwIcon />
+          </AttachmentAction>
+        )}
+        <AttachmentAction aria-label={removeLabel} onClick={onRemove}>
+          <XIcon />
+        </AttachmentAction>
+      </AttachmentActions>
+    </Attachment>
   );
 }
 
 /**
- * Appends the draft's attachments to a task input — images first (in pick order), then files.
- * One place, because every send path submits the same draft: the normal send, the follow-up
- * queue, the @ handoff and the `/model` switch.
+ * Appends the draft's attachments to a task input — images first (in pick order), then files —
+ * as a message to `target` names them: by upload id where they are staged there, inline
+ * otherwise. One place, because every send path submits the same draft: the normal send, the
+ * follow-up queue, the @ handoff and the `/model` switch.
  */
-function appendAttachmentParts(
+async function appendAttachmentParts(
   input: TaskInputPart[],
-  images: string[],
-  attachments: Attachment[],
-): void {
-  for (const url of images) input.push({ type: "image_url", imageUrl: url });
-  for (const file of attachments) {
-    input.push({ type: "file", fileName: file.name, dataUrl: file.dataUrl });
-  }
+  tray: AttachmentTray,
+  target: string | null,
+): Promise<void> {
+  for (const part of await tray.imageParts(target)) input.push({ type: "image_url", ...part });
+  for (const part of await tray.fileParts(target)) input.push({ type: "file", ...part });
 }
 
 /**
@@ -855,6 +905,14 @@ export interface ComposerControl {
    * text rides the message when it is sent; what the composer shows is the thing it points at.
    */
   addReference: (reference: ComposerReference) => void;
+  /**
+   * Put a message that was already sent back in the draft for editing — 「[修改]」 on a stopped
+   * run's marker. It merges as a recalled queued message does: its text in front of whatever
+   * is typed, its images and files ahead of the staged ones; its Skills join the selection
+   * (those the Agent still has). Nothing typed is lost and nothing is asked. False, with
+   * nothing changed, while a send is in flight: that send is about to clear the draft.
+   */
+  restoreMessage: (message: RestoredMessage) => boolean;
 }
 
 /**
@@ -932,7 +990,7 @@ export function ChatInput({
   controlRef,
   draftUploads,
   resizableDraft = false,
-  tray,
+  tray: contextTray,
   variant = "session",
   cover = null,
 }: {
@@ -950,38 +1008,42 @@ export function ChatInput({
    * between turns as a standalone `[user_steering]` user message followed by its images,
    * with the files riding the text as `[attached file: <path>]` lines (#140: a file-only
    * draft steers exactly like an image-only one). `"queued"` clears the text, images and
-   * files and shows the queued hint; `"not_running"` (409 race with completion) makes the
+   * files (the message then waits in the queued tray above the input — or, in the subagent
+   * panel, behind the queued hint); `"not_running"` (409 race with completion) makes the
    * input fall back to its full normal send path; `"failed"` keeps the draft. When absent
    * (draft state), the input stays send-disabled while running, as before.
    */
   onSteer?: (
     text: string,
-    images: string[],
-    files: { fileName: string; dataUrl: string }[],
+    images: SteerRequest["images"],
+    files: SteerRequest["files"],
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
-   * Count of steering messages already visible in the message stream: the queued hint stays
-   * up until this increases past its value at queue time (i.e. the message was delivered).
+   * The subagent panel's only: count of user inputs already visible in the child's stream. A
+   * steer there shows a queued hint until this increases past its value at queue time (the
+   * message was delivered) — the panel has no undelivered-steering mirror to list. The main
+   * conversation passes none: its queued tray lists the message itself (`pendingSteering`).
    */
   steeringDeliveredCount?: number;
   /**
-   * The server's undelivered-steering mirror (from task_state events): each entry renders as
-   * a "steering queued" line with its content, so the hint — and what was sent — survives
-   * reloads (#136). The local post-202 flag only bridges until the first event arrives.
+   * The server's undelivered-steering mirror as the stream controller shows it: one row each in
+   * the queued tray on the input's top edge (queued-steering.tsx), with Interrupt, Recall and
+   * Copy. The controller hands a row over to its delivered bubble in one update, so the row
+   * leaves in the same frame the bubble appears in the transcript.
    */
-  pendingSteering?: PendingSteeringInfo[];
+  pendingSteering?: readonly PendingSteeringInfo[];
   /**
    * Steering a finished run never delivered — an interrupt while a tool was running is the
    * ordinary way to produce one. This component takes each back into the draft as soon as it
-   * sees it, through the same recall channel a queued line's button uses, so the typed message
+   * sees it, through the same recall channel a queued row's Recall uses, so the typed message
    * lands in the input box instead of disappearing with the run.
    */
   returnedSteering?: PendingSteeringInfo[];
   /**
    * Recall an undelivered steering message (#287): resolves to its original content, which
    * this component restores into the draft (text / images / files), or null when the recall
-   * failed (already delivered — the parent toasts). Renders the recall button on each
-   * pending-steering line when supplied.
+   * failed (already delivered — the parent toasts). Renders Recall on each queued tray row
+   * when supplied.
    */
   onRecallSteering?: (steerId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -1010,7 +1072,7 @@ export function ChatInput({
   onInterruptSend?: (input: TaskInputPart[]) => Promise<boolean>;
   /** Turns one queued follow-up into an interrupt (the Interrupt link on its line); false when it failed. */
   onInterruptFollowUp?: (followUpId: string) => Promise<boolean>;
-  /** Turns one undelivered steering message into an interrupt (the Interrupt link on its line). */
+  /** Turns one undelivered steering message into an interrupt (the Interrupt on its tray row); false when it failed. */
   onInterruptSteering?: (steerId: string) => Promise<boolean>;
   /**
    * Used instead of onSend when an `/agent` target chip is staged: opens a new chat for the
@@ -1072,7 +1134,7 @@ export function ChatInput({
    */
   turnThinkingLevel?: string;
   /** Session state: pins the thinking level on this session (effective from its next LLM request); also enables the editable picker. */
-  onChangeTurnThinkingLevel?: (level: string) => void;
+  onChangeTurnThinkingLevel?: (level: string, sameUpstream?: boolean) => void;
   /** Model's context window (from models config; when not configured, the ring's cap falls back to 128000 via resolveContextWindow). */
   contextWindow?: number;
   /**
@@ -1122,6 +1184,7 @@ export function ChatInput({
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
+  /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
@@ -1241,17 +1304,14 @@ export function ChatInput({
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
-  const [images, setImages] = useState<string[]>(() => draftUploads?.images ?? []);
-  // File attachments picked from the "+" menu (any type): held as base64 data URLs, exactly
-  // like images — a draft has no Session yet, so there is nothing to upload them to ahead of
-  // time; they travel with the task request and the server files them into the scratchpad.
-  const [attachments, setAttachments] = useState<Attachment[]>(() => draftUploads?.files ?? []);
-  useLayoutEffect(() => {
-    if (draftUploads) {
-      draftUploads.images = images;
-      draftUploads.files = attachments;
-    }
-  }, [images, attachments, draftUploads]);
+  // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
+  // its uploads carry on; any other composer owns one for its life and drops it on unmount.
+  const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
+  useEffect(
+    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
+    [tray, draftUploads],
+  );
+  const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Held here rather than in the draft cache, exactly
    * like attachments: what they quote is a file on disk that may have moved on by the time a
@@ -1282,21 +1342,13 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const initialAutoFocusRef = useRef(autoFocus);
-  useEffect(() => {
-    if (!initialAutoFocusRef.current) return;
-    const el = textareaRef.current;
-    if (!el) return;
-    // Skip mount autofocus when an external dialog (e.g. Settings) is open so a late composer does not steal focus.
-    const hasOpenExternalDialog = Array.from(
-      el.ownerDocument.querySelectorAll(
-        // kit-native: this selector checks for existing kit dialogs before setting focus.
-        'dialog[open], [role="dialog"][data-open], [role="alertdialog"][data-open]',
-      ),
-    ).some((dialog) => !dialog.contains(el));
-    if (hasOpenExternalDialog) return;
-    el.focus({ preventScroll: true });
-  }, []);
+  // The composer, its notices and its send button are never under the corner's progress cards
+  // and download window: the corner column stands above it where they would meet.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useKeepCornerClear(rootRef);
+  // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
+  // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
+  useComposerAutoFocus(textareaRef, autoFocus === true);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -1317,8 +1369,8 @@ export function ChatInput({
   // Goal mode (engaged via the "+" menu or /goal): the text body becomes the objective. It is
   // exclusive with a staged /agent or /model switch (engaging either clears the other). Attached
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
-  // as image input (path lines only on a model without vision), the skills as a [use_skills]
-  // block. Later rounds restate the objective text alone.
+  // as image input (saved to the scratchpad and named by path lines, which is all a model
+  // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
   const [goalOn, setGoalOn] = useState(initialGoal === true);
   const [goalBudgetText, setGoalBudgetText] = useState("");
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
@@ -1475,10 +1527,10 @@ export function ChatInput({
         // Images ride a goal's round-1 message, file attachments do not — the server refuses
         // those, so clear them or canSend would stay silently false with the objective looking
         // ready.
-        setAttachments([]);
+        tray.removeFiles();
       }
     },
-    [onHandoffTargetChange, onPendingModelChange],
+    [onHandoffTargetChange, onPendingModelChange, tray],
   );
 
   // Mid-run steering: while running, Enter/send queues the text **and the attached images
@@ -1502,6 +1554,9 @@ export function ChatInput({
     setSteerModeState(mode);
     writeSteerMode(mode);
   };
+  // "Upload original images" (upload-original.ts): how the images picked from now on are sent,
+  // a preference of the account switched in the same settings rows.
+  const [uploadOriginal, setUploadOriginal] = useUploadOriginal();
   const followUpMode = steerMode === "followup" && onQueueFollowUp !== undefined;
   const interruptMode = steerMode === "interrupt" && onInterruptSend !== undefined;
   // Which of the two channels this draft can use, or Stop when neither will take it — the whole
@@ -1538,10 +1593,8 @@ export function ChatInput({
   const stopAction = isStopAction(status, midRun);
   // Display-only model badge text (see the badge below): the catalog's display name when the
   // model is known, the raw id otherwise.
-  const lockedModelLabel = (() => {
-    const m = models?.find((x) => sameModelRef(x, modelRef));
-    return m ? modelLabel(m) : (modelRef?.modelId ?? "…");
-  })();
+  const modelRow = models?.find((x) => sameModelRef(x, modelRef));
+  const lockedModelLabel = modelRow ? modelLabel(modelRow) : (modelRef?.modelId ?? "…");
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
   const [, setDismissals] = useState(0);
@@ -1558,26 +1611,18 @@ export function ChatInput({
   const currentAgent = agents.find((a) => a.agentId === currentAgentId);
   const currentAgentName = currentAgent?.name || (currentAgentId ?? "");
 
-  // Queued hint: shown after a successful steer until the message shows up in the stream
-  // (steeringDeliveredCount increases past the baseline captured at queue time) or the run
-  // stops being observable (task no longer running).
+  // The subagent panel's queued hint: shown after a successful steer until the message shows
+  // up in the child's stream (steeringDeliveredCount increases past the baseline captured at
+  // queue time) or the run stops being observable (task no longer running). The main
+  // conversation lists the message itself in its queued tray instead.
   const [steerPending, setSteerPending] = useState(false);
   const steerBaseline = useRef(0);
   useEffect(() => {
     if (!steerPending) return;
-    // ...and once the server's mirror has actually arrived, since from then on the mirror is
-    // what renders the hint. Dropping the bridge there is what keeps a recall in ANOTHER tab
-    // from stranding this one: that empties pendingSteering without a delivery and without
-    // ending the run, so a bridge still raised would fall back to the bare "steering queued"
-    // hint for a message that no longer exists (#287).
-    if (
-      !running ||
-      (steeringDeliveredCount ?? 0) > steerBaseline.current ||
-      pendingSteering.length > 0
-    ) {
+    if (!running || (steeringDeliveredCount ?? 0) > steerBaseline.current) {
       setSteerPending(false);
     }
-  }, [steerPending, running, steeringDeliveredCount, pendingSteering.length]);
+  }, [steerPending, running, steeringDeliveredCount]);
 
   // Recall a queued message back into the draft (#287): the server withdraws the entry and
   // returns its original content. One recall at a time; the id doubles as the busy flag so
@@ -1597,20 +1642,10 @@ export function ChatInput({
     setText(merged);
     onTextChange?.(merged);
     setCaret(merged.length);
-    if (r.images.length > 0) setImages((prev) => [...r.images, ...prev]);
-    if (r.files.length > 0) {
-      // A goal draft cannot carry the restored files — release the staged chip rather than
-      // strand them behind a dead Send (why: see mergeRecalledDraft).
-      if (dropGoal) toggleGoal(false);
-      setAttachments((prev) => [
-        ...r.files.map((f) => ({
-          name: f.fileName,
-          size: dataUrlBytes(f.dataUrl),
-          dataUrl: f.dataUrl,
-        })),
-        ...prev,
-      ]);
-    }
+    // A goal draft cannot carry the restored files — release the staged chip rather than
+    // strand them behind a dead Send (why: see mergeRecalledDraft).
+    if (r.files.length > 0 && dropGoal) toggleGoal(false);
+    tray.restore({ images: r.images, files: r.files });
     requestAnimationFrame(() => {
       const el = textareaRef.current;
       if (!el) return;
@@ -1630,29 +1665,44 @@ export function ChatInput({
     setRecallingId(id);
     try {
       const r = await recall(id);
-      if (r) {
-        // The mirror entry is gone server-side; drop the local post-202 bridge flag with it,
-        // or the bare "steering queued" hint would resurrect once pendingSteering empties.
-        setSteerPending(false);
-        applyRecalled(r);
-      }
+      if (r) applyRecalled(r);
     } finally {
       setRecallingId(null);
     }
   };
 
   /**
-   * The Interrupt link on a queued line: the server stops the run and sends that message as
-   * soon as the run settles. Shares the recall's one-at-a-time flag, since both act on the
-   * same queue.
+   * A sent message put back for editing (ComposerControl.restoreMessage): the recall's own
+   * merge, plus its Skills. Read through a ref so the handle stays stable while the merge reads
+   * this render's draft and selection.
+   */
+  const restoreRef = useRef<(message: RestoredMessage) => boolean>(() => false);
+  restoreRef.current = (message) => {
+    if (busy) return false;
+    applyRecalled(message);
+    const next = mergeRestoredSkills({
+      selected: selectedSkills,
+      restored: message.skills,
+      installed: skills.map((s) => s.name),
+    });
+    if (next.length !== selectedSkills.length) {
+      setSelectedSkills(next);
+      onSkillsChange?.(next, steeringSkills);
+    }
+    return true;
+  };
+  const restoreMessage = useCallback((message: RestoredMessage) => restoreRef.current(message), []);
+
+  /**
+   * The Interrupt on a queued follow-up's line or a queued steer's row: the server stops the run
+   * and sends that message as soon as the run settles. Shares the recall's one-at-a-time flag,
+   * since both act on the same queue.
    */
   const interruptQueued = async (id: string, interrupt: (id: string) => Promise<boolean>) => {
     if (recallingId !== null || busy) return;
     setRecallingId(id);
     try {
-      // A steering message it took leaves the mirror without a delivery; drop the post-202
-      // bridge flag too, or the bare "steering queued" hint would come back.
-      if (await interrupt(id)) setSteerPending(false);
+      await interrupt(id);
     } finally {
       setRecallingId(null);
     }
@@ -1664,7 +1714,7 @@ export function ChatInput({
    * the run exits, so without this the message — and the text the user had already typed into
    * it — would simply disappear.
    *
-   * It goes through the same recall channel the queued lines' button uses, so the merge into
+   * It goes through the same recall channel a queued row's Recall uses, so the merge into
    * the draft, the attachment restore and the one-at-a-time guard are all the existing ones.
    * Ids are marked BEFORE the request, not after: a recall that loses the race to another tab
    * answers 409, and a retry on the next render would spin.
@@ -1764,11 +1814,11 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
-  useImperativeHandle(controlRef, () => ({ fillPrompt, addReference, focus: focusBody }), [
-    fillPrompt,
-    addReference,
-    focusBody,
-  ]);
+  useImperativeHandle(
+    controlRef,
+    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    [fillPrompt, addReference, focusBody, restoreMessage],
+  );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */
   const slashMatchRef = useRef<ReturnType<typeof matchSlash>>(null);
@@ -2158,11 +2208,13 @@ export function ChatInput({
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
-        for (const url of images) goalInput.push({ type: "image_url", imageUrl: url });
+        for (const part of await tray.imageParts(machineId)) {
+          goalInput.push({ type: "image_url", ...part });
+        }
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
           setText("");
-          setImages([]);
+          tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
           toggleGoal(false);
@@ -2202,9 +2254,12 @@ export function ChatInput({
     const body = buildSkillsMessage(selectedSkills, bodyText);
     const input: TaskInputPart[] = [];
     if (body) input.push({ type: "text", text: body });
-    appendAttachmentParts(input, images, attachments);
+    // A hand-off goes to this server's Agents wherever this conversation runs; everything else
+    // goes where it runs.
+    const destination = target ? null : machineId;
     setBusy(true);
     try {
+      await appendAttachmentParts(input, tray, destination);
       const ok = target
         ? await onHandoff!(target, input)
         : switchModel
@@ -2216,8 +2271,7 @@ export function ChatInput({
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
         setText("");
-        setImages([]);
-        setAttachments([]);
+        tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
         setPendingModel(null);
@@ -2231,6 +2285,16 @@ export function ChatInput({
   };
 
   const send = async () => {
+    // A message names its attachments once they are uploaded: one still on its way, or one that
+    // failed, is said out loud rather than sent without.
+    if (tray.busy > 0) {
+      toastInfo(S.chat.attachmentsPending);
+      return;
+    }
+    if (tray.failed > 0) {
+      toastError(S.chat.attachmentsFailed);
+      return;
+    }
     if (running) {
       // Interrupt branch: the whole draft goes out through the normal composition path, posted
       // with `interrupt` — the server stops this run and sends it right after the turn it cut.
@@ -2258,24 +2322,27 @@ export function ChatInput({
         invoked,
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
-      const steerImages = images;
-      const steerFiles = attachments.map((f) => ({ fileName: f.name, dataUrl: f.dataUrl }));
       setBusy(true);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
+        const steerImages = (await tray.imageParts(machineId)).map((p) =>
+          "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
+        );
+        const steerFiles = await tray.fileParts(machineId);
         res = await onSteer!(steerText, steerImages, steerFiles);
         if (res === "queued") {
-          // Show the "queued" hint until the steering message shows up in the stream
-          // (steeringDeliveredCount increases) — see the effect below.
-          steerBaseline.current = steeringDeliveredCount ?? 0;
-          setSteerPending(true);
+          // The subagent panel shows the "queued" hint until the steering message shows up in
+          // the child's stream (steeringDeliveredCount increases) — see the effect above.
+          if (steeringDeliveredCount !== undefined) {
+            steerBaseline.current = steeringDeliveredCount;
+            setSteerPending(true);
+          }
           const remaining = selectedSkills.filter((name) => !invoked.includes(name));
           setSelectedSkills(remaining);
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
           setText("");
-          setImages([]);
-          setAttachments([]);
+          tray.clear({ consumedOn: machineId });
           setReferences([]);
         }
       } finally {
@@ -2422,26 +2489,24 @@ export function ChatInput({
     }
   };
 
+  /**
+   * What the tray needs from this composer at intake: where it uploads, the limits, the toast,
+   * and how the images are sent ("Upload original images" as it stands now).
+   */
+  const intake = () => ({
+    server: machineId,
+    limits: uploadLimits,
+    refuse: (refusal: IntakeRefusal) => toastError(refusalText(refusal)),
+    quality: imageQualityOf(uploadOriginal),
+  });
+
   const addFiles = (files: Iterable<File>) => {
-    // Images had no size check at all: an oversize paste was read into a data URL, JSON'd and
-    // uploaded, freezing the tab on the way to a generic body-cap 413. They are capped well
-    // below file attachments on purpose — an inline image rides the conversation and the Trace,
-    // where its size is paid again on every history page and every resume.
+    // Every picked image becomes a tile at once; decoding, normalizing (long edge, bytes) and the
+    // upload happen off the main thread and one image at a time per slot, so a batch of photos
+    // never stalls typing (lib/attachment-tray).
     const imageFiles: File[] = [];
-    for (const file of files) if (file.type.startsWith("image/")) imageFiles.push(file);
-    const { accepted, rejected } = splitBySize(imageFiles, uploadLimits.imageMaxMb);
-    for (const file of rejected) {
-      toastError(S.chat.attachmentTooLarge(file.name, uploadLimits.imageMaxMb));
-    }
-    for (const file of accepted) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setImages((prev) => [...prev, reader.result as string]);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+    for (const file of files) if (isImageFile(file)) imageFiles.push(file);
+    if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -2478,35 +2543,27 @@ export function ChatInput({
   };
 
   /**
-   * File attachments (any type, no `accept` filter): read as base64 data URLs, the same
-   * transport images use — a draft has no Session to upload to yet. The name and size come
-   * from the File itself and only feed the chip; the server decides the on-disk name.
-   *
-   * Oversize files are rejected from `File.size` before anything is read, the same way trace
-   * import does it (traces-page.tsx): base64-encoding a rejected file in the tab first would
-   * cost the user a freeze and a 33%-larger upload to earn the same 413.
-   *
-   * The whole batch is read before any of it is staged, so the chips — and therefore the
-   * `[attached file: …]` lines the message ends up with — follow the order the files were
-   * picked in, not the order the reads happened to finish in.
+   * File attachments (any type, no `accept` filter): each uploads on its own, as raw bytes, to
+   * the server this conversation runs on. The name and size come from the File itself and only
+   * feed the chip; the server decides the on-disk name. Oversize files are refused from
+   * `File.size` before anything is read; the chips — and the `[attached file: …]` lines the
+   * message ends up with — follow the order the files were picked in.
    */
   const addAttachments = (files: Iterable<File>) => {
     if (goalOn) return; // a goal takes no file attachments: the server refuses them
-    const { accepted: picked, rejected } = splitBySize(files, uploadLimits.attachmentMaxMb);
-    for (const file of rejected) {
-      toastError(S.chat.attachmentTooLarge(file.name, uploadLimits.attachmentMaxMb));
-    }
-    if (picked.length === 0) return;
-    void Promise.all(picked.map(readDataUrl)).then((urls) => {
-      const staged = picked.flatMap((file, i) =>
-        urls[i] ? [{ name: file.name, size: file.size, dataUrl: urls[i]! }] : [],
-      );
-      if (staged.length > 0) setAttachments((prev) => [...prev, ...staged]);
-    });
+    tray.addFiles(files, intake());
   };
 
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) addAttachments(e.target.files);
+    if (e.target.files) {
+      // A photo picked here (on a phone this entry opens the camera too) joins the images: it
+      // is prepared before it leaves the device, as a dropped one is (isPhotoFile).
+      const picked = [...e.target.files];
+      const photos = picked.filter((f) => isPhotoFile(f));
+      if (photos.length > 0) addFiles(photos);
+      const files = picked.filter((f) => !isPhotoFile(f));
+      if (files.length > 0) addAttachments(files);
+    }
     e.target.value = "";
   };
 
@@ -2780,6 +2837,7 @@ export function ChatInput({
     flipSwitch,
     installSwitch,
     setSteerMode,
+    setUploadOriginal,
     onChangePermission,
     toggleSkill,
     onChangeCompactionLimit,
@@ -2807,6 +2865,7 @@ export function ChatInput({
     flipSwitch,
     installSwitch,
     setSteerMode,
+    setUploadOriginal,
     onChangePermission,
     toggleSkill,
     onChangeCompactionLimit,
@@ -2930,37 +2989,34 @@ export function ChatInput({
           <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.modelSwitchBusyHint}</p>
         </Presence>
 
+        {/* Steering not delivered yet: one row per message with Interrupt, Recall and Copy in
+            view. Its rows come from the stream controller, which removes a row in the same
+            update that adds its delivered bubble to the transcript. */}
         <Presence show={pendingSteering.length > 0} className="flow-root">
-          <div className="relative mb-2 flex flex-col gap-1">
-            <MotionList>
-              {pendingSteering.map((p, i) => (
-                <MotionItem key={p.id ?? i}>
-                  <QueuedMessageLine
-                    label={S.chat.steerQueuedItem(steeringSummary(p))}
-                    disabled={recallingId !== null || busy}
-                    {...(hasRecallSteering && p.id
-                      ? {
-                          onRecall: () => {
-                            const fn = liveRef.current.onRecallSteering;
-                            if (fn) void liveRef.current.recallQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                    {...(hasInterruptSteering && p.id
-                      ? {
-                          onInterrupt: () => {
-                            const fn = liveRef.current.onInterruptSteering;
-                            if (fn) void liveRef.current.interruptQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                  />
-                </MotionItem>
-              ))}
-            </MotionList>
-          </div>
+          <QueuedSteering
+            items={pendingSteering}
+            disabled={recallingId !== null || busy}
+            {...(hasRecallSteering
+              ? {
+                  onRecall: (id: string) => {
+                    const fn = liveRef.current.onRecallSteering;
+                    if (fn) void liveRef.current.recallQueued(id, fn);
+                  },
+                }
+              : {})}
+            {...(hasInterruptSteering
+              ? {
+                  onInterrupt: (id: string) => {
+                    const fn = liveRef.current.onInterruptSteering;
+                    if (fn) void liveRef.current.interruptQueued(id, fn);
+                  },
+                }
+              : {})}
+          />
         </Presence>
-        <Presence show={pendingSteering.length === 0 && steerPending} className="flow-root">
+        {/* The subagent panel's steer, queued until the child's stream shows it (the main
+            conversation lists its queued steering in the rows above). */}
+        <Presence show={steerPending} className="flow-root">
           <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.steerQueuedIndicator}</p>
         </Presence>
 
@@ -2970,10 +3026,10 @@ export function ChatInput({
               {pendingFollowUps.map((p) => (
                 <MotionItem key={p.id}>
                   <QueuedMessageLine
-                    label={
+                    text={
                       p.interrupt
-                        ? S.chat.interruptQueuedItem(steeringSummary(p))
-                        : S.chat.followUpQueuedItem(steeringSummary(p))
+                        ? S.chat.interruptQueuedItem(queuedSummary(p))
+                        : S.chat.followUpQueuedItem(queuedSummary(p))
                     }
                     disabled={recallingId !== null || busy}
                     {...(hasRecallFollowUp
@@ -3031,39 +3087,51 @@ export function ChatInput({
       <PromptInputHeader className="gap-0 pt-0">
         <Presence show={images.length > 0 || attachments.length > 0} className="flow-root w-full">
           <AttachmentGroup className="mt-2 w-full">
-            {images.map((url, i) => (
-              <Attachment key={`image-${i}`} size="sm" className="max-w-60">
-                <AttachmentMedia variant="image">
-                  <img src={url} alt={S.chat.imageAlt} />
-                </AttachmentMedia>
-                <AttachmentActions>
-                  <AttachmentAction
-                    aria-label={S.chat.removeImage}
-                    onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
-                  >
-                    <XIcon />
-                  </AttachmentAction>
-                </AttachmentActions>
-              </Attachment>
+            {images.map((image) => (
+              <StagedTile
+                key={image.id}
+                status={trayStatus(image, uploadLimits.imageMaxMb, () => tray.retry(image.id))}
+                media={
+                  image.thumbUrl !== null ? (
+                    image.fullUrl !== null ? (
+                      // The tile opens the picture as it will be sent, at full size.
+                      <AttachmentMedia variant="image">
+                        <ImageLightbox>
+                          <ImageLightboxTrigger className="size-full">
+                            <img src={image.thumbUrl} alt={S.chat.imageAlt} />
+                          </ImageLightboxTrigger>
+                          <ImageLightboxContent src={image.fullUrl} alt={S.chat.imageAlt} />
+                        </ImageLightbox>
+                      </AttachmentMedia>
+                    ) : (
+                      <AttachmentMedia variant="image">
+                        <img src={image.thumbUrl} alt={S.chat.imageAlt} />
+                      </AttachmentMedia>
+                    )
+                  ) : (
+                    <AttachmentMedia variant="icon">
+                      <Spinner />
+                    </AttachmentMedia>
+                  )
+                }
+                removeLabel={S.chat.removeImage}
+                onRemove={() => tray.remove(image.id)}
+              />
             ))}
-            {attachments.map((file, i) => (
-              <Attachment key={`file-${i}`} size="sm" className="max-w-60">
-                <AttachmentMedia variant="icon">
-                  <FileTextIcon />
-                </AttachmentMedia>
-                <AttachmentContent>
-                  <AttachmentTitle>{file.name}</AttachmentTitle>
-                  <AttachmentDescription>{formatBytes(file.size)}</AttachmentDescription>
-                </AttachmentContent>
-                <AttachmentActions>
-                  <AttachmentAction
-                    aria-label={`${S.chat.removeFile} ${file.name}`}
-                    onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-                  >
-                    <XIcon />
-                  </AttachmentAction>
-                </AttachmentActions>
-              </Attachment>
+            {attachments.map((file) => (
+              <StagedTile
+                key={file.id}
+                status={trayStatus(file, uploadLimits.attachmentMaxMb, () => tray.retry(file.id))}
+                media={
+                  <AttachmentMedia variant="icon">
+                    <FileTextIcon />
+                  </AttachmentMedia>
+                }
+                title={file.name}
+                size={formatBytes(file.size)}
+                removeLabel={`${S.chat.removeFile} ${file.name}`}
+                onRemove={() => tray.remove(file.id)}
+              />
             ))}
           </AttachmentGroup>
         </Presence>
@@ -3117,6 +3185,8 @@ export function ChatInput({
     [
       images,
       attachments,
+      tray,
+      uploadLimits,
       chipRowShown,
       goalOn,
       goalBudgetPicker,
@@ -3209,10 +3279,16 @@ export function ChatInput({
                     ),
                   ]}
                   footer={
-                    <SteerModeMenu
-                      steerMode={steerMode}
-                      onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
-                    />
+                    <>
+                      <SteerModeMenu
+                        steerMode={steerMode}
+                        onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
+                      />
+                      <UploadOriginalRow
+                        on={uploadOriginal}
+                        onChange={(on) => liveRef.current.setUploadOriginal(on)}
+                      />
+                    </>
                   }
                   direction={direction}
                 />
@@ -3260,18 +3336,24 @@ export function ChatInput({
               value={thinkingLevel ?? null}
               onChange={(level) => liveRef.current.onChangeThinkingLevel?.(level)}
               disabled={busy}
+              row={modelRow}
             />
           )}
           {!hasChangeModel && hasChangeTurnThinkingLevel && (
             <ThinkingLevelSelect
               value={turnThinkingLevel ?? ""}
-              onChange={(level) => liveRef.current.onChangeTurnThinkingLevel?.(level)}
+              onChange={(level, sameUpstream) =>
+                liveRef.current.onChangeTurnThinkingLevel?.(level, sameUpstream)
+              }
               disabled={busy}
               direction="up"
+              row={modelRow}
             />
           )}
           <FadeSwap
-            swapKey={Boolean(models && (hasChangeModel || (hasPickSessionModel && variant === "session")))}
+            swapKey={Boolean(
+              models && (hasChangeModel || (hasPickSessionModel && variant === "session")),
+            )}
             className="flex min-w-0 shrink items-center"
           >
             {models && hasChangeModel ? (
@@ -3343,6 +3425,7 @@ export function ChatInput({
       busy,
       switches,
       steerMode,
+      uploadOriginal,
       direction,
       approvalMode,
       approvalModes,
@@ -3364,6 +3447,7 @@ export function ChatInput({
       thinkingLevel,
       hasChangeTurnThinkingLevel,
       turnThinkingLevel,
+      modelRow,
       hasPickSessionModel,
       modelRef,
       defaultModel,
@@ -3413,7 +3497,7 @@ export function ChatInput({
   );
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       {dropZoneNode}
       {modelPickerNode}
       {alertsBandNode}
@@ -3448,100 +3532,98 @@ export function ChatInput({
           squeezes it as much as the viewport does). */}
       {/* The card is raised (a filled card, shadow-4) on the tray that holds the conversation's
           context row above it — the home's and every conversation's (DESIGN.md §Elevation). */}
-      <TrayFrame tray={tray}>
-      <div
-        data-slot="composer"
-        {...(covered ? { "data-covered": "" } : {})}
-        className="grid"
-      >
-        <div
-          ref={editorRef}
-          inert={covered}
-          className={cn("col-start-1 row-start-1 min-w-0", covered && "invisible")}
-        >
-          <PromptInput
-            // Files are this composer's own (images and attachments above); the kit's staging
-            // takes none, so a paste or drop it sees adds nothing twice.
-            accept="application/x-penguin-none"
-            onSubmit={() => {}}
-            variant="raised"
-            className="@container"
+      <TrayFrame tray={contextTray}>
+        <div data-slot="composer" {...(covered ? { "data-covered": "" } : {})} className="grid">
+          <div
+            ref={editorRef}
+            inert={covered}
+            className={cn("col-start-1 row-start-1 min-w-0", covered && "invisible")}
           >
-            {banner !== undefined && banner !== null && banner !== false && (
-              <PromptInputHeader className="overflow-hidden rounded-t-2xl border-b border-border p-0">
-                <div className="w-full">{banner}</div>
-              </PromptInputHeader>
-            )}
-            {commandLists}
-            {headerChipsNode}
-            <PromptInputBody>
-              <PromptInputTextarea
-                ref={textareaRef}
-                value={text}
-                placeholder={placeholder}
-                {...(resizableDraft
-                  ? {
-                      style: { maxHeight: "none" },
-                      "aria-keyshortcuts": "Alt+Shift+ArrowUp Alt+Shift+ArrowDown",
-                      "aria-description": S.chat.resizeDraft,
+            <PromptInput
+              // Files are this composer's own (images and attachments above); the kit's staging
+              // takes none, so a paste or drop it sees adds nothing twice.
+              accept="application/x-penguin-none"
+              onSubmit={() => {}}
+              variant="raised"
+              className="@container"
+            >
+              {banner !== undefined && banner !== null && banner !== false && (
+                <PromptInputHeader className="overflow-hidden rounded-t-2xl border-b border-border p-0">
+                  <div className="w-full">{banner}</div>
+                </PromptInputHeader>
+              )}
+              {commandLists}
+              {headerChipsNode}
+              <PromptInputBody>
+                <PromptInputTextarea
+                  ref={textareaRef}
+                  value={text}
+                  placeholder={placeholder}
+                  {...(resizableDraft
+                    ? {
+                        style: { maxHeight: "none" },
+                        "aria-keyshortcuts": "Alt+Shift+ArrowUp Alt+Shift+ArrowDown",
+                        "aria-description": S.chat.resizeDraft,
+                      }
+                    : {})}
+                  className="min-h-16 text-base"
+                  onChange={(e) => {
+                    let value = e.target.value;
+                    let caretNow = e.target.selectionStart ?? value.length;
+                    // Typing the separator or pasting a complete command selects the mode and
+                    // leaves its body editable. Other slash commands and running-task steering
+                    // keep their input.
+                    const prefix = /^(\/[a-z][a-z0-9-]*)(\s+)/.exec(value);
+                    const mode =
+                      prefix && commands.find((item) => item.cmd === prefix[1])?.modeName;
+                    if (mode && switches && prefix) {
+                      if (!switches.on.includes(mode)) switches.onChange([...switches.on, mode]);
+                      value = value.slice(prefix[0].length);
+                      caretNow = Math.max(0, caretNow - prefix[0].length);
                     }
-                  : {})}
-                className="min-h-16 text-base"
-                onChange={(e) => {
-                  let value = e.target.value;
-                  let caretNow = e.target.selectionStart ?? value.length;
-                  // Typing the separator or pasting a complete command selects the mode and
-                  // leaves its body editable. Other slash commands and running-task steering
-                  // keep their input.
-                  const prefix = /^(\/[a-z][a-z0-9-]*)(\s+)/.exec(value);
-                  const mode = prefix && commands.find((item) => item.cmd === prefix[1])?.modeName;
-                  if (mode && switches && prefix) {
-                    if (!switches.on.includes(mode)) switches.onChange([...switches.on, mode]);
-                    value = value.slice(prefix[0].length);
-                    caretNow = Math.max(0, caretNow - prefix[0].length);
-                  }
-                  setText(value);
-                  onTextChange?.(value);
-                  // Caret state only drives slash matching: skip state updates when no `/` is present.
-                  if (value.includes("/")) {
-                    setCaret(caretNow);
-                    setSlashIndex(0);
-                    setSlashDismissed((d) => {
-                      if (d === null) return null;
-                      const m = matchSlash(value, caretNow);
-                      return m && m.start === d ? d : null;
-                    });
-                  } else {
-                    setCaret((prev) => (prev === 0 ? prev : 0));
-                    setSlashDismissed((d) => (d === null ? null : null));
-                  }
-                }}
-                // Cursor movement (arrow keys/click) syncs to caret only when `/` is present.
-                onSelect={(e) => {
-                  if (textRef.current.includes("/")) setCaret(e.currentTarget.selectionStart ?? 0);
-                }}
-                onKeyDown={onKeyDown}
-                onPaste={onPaste}
-              />
-            </PromptInputBody>
-            {footerNode}
-          </PromptInput>
+                    setText(value);
+                    onTextChange?.(value);
+                    // Caret state only drives slash matching: skip state updates when no `/` is present.
+                    if (value.includes("/")) {
+                      setCaret(caretNow);
+                      setSlashIndex(0);
+                      setSlashDismissed((d) => {
+                        if (d === null) return null;
+                        const m = matchSlash(value, caretNow);
+                        return m && m.start === d ? d : null;
+                      });
+                    } else {
+                      setCaret((prev) => (prev === 0 ? prev : 0));
+                      setSlashDismissed((d) => (d === null ? null : null));
+                    }
+                  }}
+                  // Cursor movement (arrow keys/click) syncs to caret only when `/` is present.
+                  onSelect={(e) => {
+                    if (textRef.current.includes("/"))
+                      setCaret(e.currentTarget.selectionStart ?? 0);
+                  }}
+                  onKeyDown={onKeyDown}
+                  onPaste={onPaste}
+                />
+              </PromptInputBody>
+              {footerNode}
+            </PromptInput>
+          </div>
+          <div
+            ref={coverRef}
+            data-slot="cover"
+            role="status"
+            onFocus={coverFocus.onFocus}
+            onBlur={coverFocus.onBlur}
+            tabIndex={covered ? -1 : undefined}
+            className={cn(
+              "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-2xl focus:outline-none",
+              covered ? "bg-muted px-4 py-3" : "pointer-events-none",
+            )}
+          >
+            {covered && coverNode}
+          </div>
         </div>
-        <div
-          ref={coverRef}
-          data-slot="cover"
-          role="status"
-          onFocus={coverFocus.onFocus}
-          onBlur={coverFocus.onBlur}
-          tabIndex={covered ? -1 : undefined}
-          className={cn(
-            "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-2xl focus:outline-none",
-            covered ? "bg-muted px-4 py-3" : "pointer-events-none",
-          )}
-        >
-          {covered && coverNode}
-        </div>
-      </div>
       </TrayFrame>
       {pendingFillDialog}
     </div>

@@ -543,6 +543,7 @@ function CreateAgentForm({
                     }
                     emptyHint={library === null ? S.common.loading : S.agent.createPluginsEmpty}
                     searchPlaceholder={S.plugins.searchPlaceholder}
+                    noMatchHint={S.chat.pluginsNoMatch}
                   />
                 </PickerField>
                 {libraryError ? (

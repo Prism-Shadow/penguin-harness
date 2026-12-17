@@ -4,13 +4,15 @@
  * card of the event kind (ActivityGroup) collapsed, in the background notice's form, rather than
  * as a user bubble — the text is machine-composed protocol, worth a glance, not a read. The hook glyph stands in
  * the status icon's place: the message is an event, not a step with an outcome. Expanded, the
- * full text shows in the tool cards' output styling; the Trace page shows the raw message as-is.
+ * full text shows in the tool cards' output styling, its web addresses as links; the Trace page
+ * shows the raw message as-is.
  */
 import { CodeBlock, CodeBlockContent, TraceIcon } from "@prismshadow/penguin-kit";
 import { FishingHookIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
 import { ActivityGroup } from "./body/activity-card";
+import { LinkedText } from "./linked-text";
 
 export function HarnessInjectedBanner({ text }: { text: string }) {
   return (
@@ -26,7 +28,7 @@ export function HarnessInjectedBanner({ text }: { text: string }) {
     >
       <CodeBlock size="sm">
         <CodeBlockContent wrap className="max-h-72">
-          {text}
+          <LinkedText text={text} />
         </CodeBlockContent>
       </CodeBlock>
     </ActivityGroup>

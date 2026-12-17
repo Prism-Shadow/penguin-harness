@@ -1,6 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Skeleton } from "@prismshadow/penguin-kit";
-import { publishPageAgent, usePaneFocus } from "@prismshadow/penguin-web/internal";
+import {
+  NoProjectState,
+  publishPageAgent,
+  usePaneFocus,
+  useProject,
+} from "@prismshadow/penguin-web/internal";
 
 import { useChatController } from "./session/use-chat-controller";
 import { createMainChatView } from "./body/main-chat-view";
@@ -14,6 +19,7 @@ import { renderMainChatDialogs } from "./session/main-chat-dialogs";
 export function ChatPage() {
   const focused = usePaneFocus();
   const controller = useChatController();
+  const { noProjects } = useProject();
   const { projectId, pageAgentId, pageMachineId } = controller;
   // The sidebar's app list follows the Agent this page renders under, on the server it lives on:
   // a conversation on a machine runs that machine's copy (lib/page-agent.ts).
@@ -29,6 +35,8 @@ export function ChatPage() {
   // where the skeleton was.
   const boxRef = useRef<HTMLDivElement>(null);
   useSwapFade(boxRef, ready);
+  // No Project at all is an answer, not a wait: the page says so and offers to create one.
+  if (noProjects) return <NoProjectState />;
   return (
     <div ref={boxRef} className="h-full">
       {ready && projectId ? (

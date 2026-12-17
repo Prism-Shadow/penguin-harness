@@ -12,12 +12,23 @@
  * The bwrap profile is built in order, because bwrap applies mounts in order and a
  * later mount shadows an earlier one:
  *
- *   --ro-bind / /  --dev /dev  --proc /proc  --die-with-parent   the read-only world
+ *   --ro-bind / /  --dev /dev                                   the read-only world
+ *   --unshare-pid --unshare-ipc  --proc /proc  --die-with-parent  its own processes and IPC
  *   [writable temp]    --tmpfs /tmp  --bind <tmpdir> <same>         a private, writable /tmp
  *   [workspace-write]  --bind <workspaceRoot> <same>  --bind <writableRoot> <same>…
  *   [network: none]    --unshare-net                             no network namespace
  *   [mask-paths]       --tmpfs <dir> | --ro-bind /dev/null <file>  shadowing the above
  *   --  <the caller's argv>
+ *
+ * The PID and IPC namespaces are the sandbox's own, and procfs is mounted for that PID
+ * namespace: a confined command sees and signals only its own processes, and reaches none of
+ * the host's System V IPC objects or POSIX message queues. A write-confined command must not
+ * stop the user's other processes or change their shared memory any more than their files.
+ * The command stays in the launcher's process group (no `--new-session`), so the host's group
+ * signals and listening-port probe still reach it; the launcher is already a session leader
+ * without a controlling terminal. When the wrapped shell exits, the namespace ends and
+ * anything it left running is killed with it, the end the host's group kill already gives
+ * background children.
  *
  * Masking is why order matters: the entries must come after the read-only bind of `/`
  * that would otherwise expose them. A path that does not exist is skipped — there is
@@ -66,6 +77,21 @@ export interface PenguinBwrapInternals {
 }
 
 /**
+ * What every profile holds after the bind of `/`, and what the probe checks bwrap can build: a
+ * fresh /dev, private PID and IPC namespaces with a procfs of that PID namespace, and the
+ * sandbox ending with its launcher.
+ */
+const BASE_PROFILE = [
+  "--dev",
+  "/dev",
+  "--unshare-pid",
+  "--unshare-ipc",
+  "--proc",
+  "/proc",
+  "--die-with-parent",
+];
+
+/**
  * The writable roots a policy grants, canonical and deduplicated: the workspace and the
  * policy's further roots (the Session's scratchpad) under `workspace-write`, and the temp
  * areas whenever the policy makes temp writable (either mode).
@@ -86,7 +112,7 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
   // dimensions below (a network cut, a masked path) still apply — which is the whole reason a
   // full-access policy reached a backend at all.
   const rootBind = policy.mode === "danger-full-access" ? "--bind" : "--ro-bind";
-  const args = [rootBind, "/", "/", "--dev", "/dev", "--proc", "/proc", "--die-with-parent"];
+  const args = [rootBind, "/", "/", ...BASE_PROFILE];
   const roots = writableRoots(policy);
   if (policy.writableTemp === true) args.push("--tmpfs", "/tmp");
   for (const root of roots) {
@@ -114,20 +140,8 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
   return args;
 }
 
-/** Functional probe: can bwrap actually create the base profile on this host? */
-/** The argv that checks bwrap can build the base profile at all. */
-const BASE_PROFILE_PROBE = [
-  "--ro-bind",
-  "/",
-  "/",
-  "--dev",
-  "/dev",
-  "--proc",
-  "/proc",
-  "--die-with-parent",
-  "--",
-  "true",
-];
+/** The argv that checks bwrap can build the base profile at all: the read-only world, as every confine gets it. */
+const BASE_PROFILE_PROBE = ["--ro-bind", "/", "/", ...BASE_PROFILE, "--", "true"];
 
 function defaultProbe(timeoutMs: number, runner: string): boolean {
   const probe = spawnSync(runner, BASE_PROFILE_PROBE, { timeout: timeoutMs, stdio: "ignore" });

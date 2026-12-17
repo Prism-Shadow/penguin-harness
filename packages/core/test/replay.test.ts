@@ -4,7 +4,10 @@
  * - Per-round judgment: completed rounds enter history; uncommitted rounds (not completed / have
  *   a start but no stop) are dropped entirely, keeping only outputs paired with already-committed
  *   tool_calls; trailing input is kept as-is as carry-over.
- * - Pairing fallback: committed tool_calls with no paired output get an interrupted-state placeholder.
+ * - Pairing fallback: committed tool_calls with no paired output get an interrupted-state
+ *   placeholder. A turn's input — in `carryOver` and in the rebuilt `history` alike — is ordered
+ *   as the live engine sends it: persisted outputs in call order, then placeholders, then user
+ *   text, so a resumed request never puts text ahead of a tool result.
  * - Compaction wrap-up (file level): summarize rebuilds [context_summary], discard leaves no
  *   pending input; failed compaction rounds are dropped by the generic rule; a "completed"
  *   summarize closure whose output extracts to an empty summary (a pre-#83 trace shape) is
@@ -66,6 +69,7 @@ import { parseTraceLines, readTraceTolerant, resumeTrace } from "../src/trace/re
 import { buildCompactionHandoff } from "../src/engine/compaction-carry.js";
 import { ContextEngine } from "../src/engine/context-engine.js";
 import { Environment } from "../src/environment/index.js";
+import { mergeRecordsToUniMessage } from "../src/llm/index.js";
 import { Writer, readTrace } from "../src/trace/index.js";
 import type { ApproveFn, EnvironmentInterface, LLMInterface } from "../src/interfaces/index.js";
 
@@ -244,6 +248,91 @@ describe("resumeTrace", () => {
     expect(backfill.tool_call_id).toBe("tc2");
     expect(backfill.output).toContain("interrupted");
     expect(textsOf(result.carryOver)).toEqual(["done-1", backfill.output]);
+  });
+
+  /** Each record as `<type>:<tool_call_id or text>`, the order a test reads off. */
+  const shape = (msgs: AmspRecord[]): string[] =>
+    msgs.map((m) => {
+      const p = m.payload as { type?: string; tool_call_id?: string; text?: string };
+      return `${p.type}:${p.tool_call_id ?? p.text ?? ""}`;
+    });
+
+  it("carries the persisted output, then the placeholder, then the unanswered text, so the resent turn opens with its tool results", () => {
+    // tc2 finished and was written; tc1 never finished (the process died), and the follow-up
+    // Prompt after the restart was stopped before it committed.
+    const result = resumeTrace([
+      meta(),
+      userText("go"),
+      requestBegin(),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc1" }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc2" }),
+      requestEnd("completed"),
+      tokenUsage(usage(10), usage(10)),
+      toolCallOutput({ output: "done-2", toolCallId: "tc2", status: "completed" }),
+      userText("check the remaining file"),
+      requestBegin(),
+      requestEnd("aborted"),
+    ]);
+    expect(shape(result.carryOver)).toEqual([
+      "tool_call_output:tc2",
+      "tool_call_output:tc1",
+      "text:check the remaining file",
+    ]);
+    expect((result.carryOver[1]!.payload as { status?: string }).status).toBe("aborted");
+    expect(
+      mergeRecordsToUniMessage(result.carryOver).content_items.map((item) => item.type),
+    ).toEqual(["tool_result.done", "tool_result.done", "text.done"]);
+  });
+
+  it("rebuilds a committed turn's input with its tool results ahead of text written before them", () => {
+    // Steered text landed before tc1's output; tc2's output was only ever synthesized.
+    const result = resumeTrace([
+      meta(),
+      userText("go"),
+      requestBegin(),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc1" }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc2" }),
+      requestEnd("completed"),
+      tokenUsage(usage(10), usage(10)),
+      userText("check the remaining file"),
+      toolCallOutput({ output: "done-1", toolCallId: "tc1", status: "completed" }),
+      requestBegin(),
+      assistantText("all caught up"),
+      requestEnd("completed"),
+      tokenUsage(usage(20), usage(30)),
+    ]);
+    expect(result.carryOver).toEqual([]);
+    expect(shape(result.history.slice(3))).toEqual([
+      "tool_call_output:tc1",
+      "tool_call_output:tc2",
+      "text:check the remaining file",
+      "text:all caught up",
+    ]);
+  });
+
+  it("answers parallel calls in the order they were made, not the order they finished", () => {
+    const result = resumeTrace([
+      meta(),
+      userText("go"),
+      requestBegin(),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc1" }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc2" }),
+      requestEnd("completed"),
+      tokenUsage(usage(10), usage(10)),
+      toolCallOutput({ output: "done-2", toolCallId: "tc2", status: "completed" }),
+      userText("while tools ran"),
+      toolCallOutput({ output: "done-1", toolCallId: "tc1", status: "completed" }),
+      requestBegin(),
+      assistantText("both done"),
+      requestEnd("completed"),
+      tokenUsage(usage(20), usage(30)),
+    ]);
+    expect(shape(result.history.slice(3))).toEqual([
+      "tool_call_output:tc1",
+      "tool_call_output:tc2",
+      "text:while tools ran",
+      "text:both done",
+    ]);
   });
 
   it("routes user-side messages inside a request span to the next round's input", () => {
@@ -1173,11 +1262,10 @@ describe("engine trace round-trip", () => {
         handoffNote: HANDOFF_NOTE,
       },
       openNextContext: () => ({ llm: llm2 }),
-      buildHandoff: async (template) => {
+      buildHandoff: async (template, closing) => {
         const path = trace.currentPath();
-        return userText(
-          buildCompactionHandoff(await readTrace(path), { tracePath: path, template }),
-        );
+        const file = [...(await readTrace(path)), closing];
+        return userText(buildCompactionHandoff(file, { tracePath: path, template }));
       },
     });
     const approve: ApproveFn = async () => "allow";
@@ -1263,11 +1351,10 @@ describe("engine trace round-trip", () => {
         handoffNote: HANDOFF_NOTE,
       },
       openNextContext: () => ({ llm: llm2 }),
-      buildHandoff: async (template) => {
+      buildHandoff: async (template, closing) => {
         const path = trace.currentPath();
-        return userText(
-          buildCompactionHandoff(await readTrace(path), { tracePath: path, template }),
-        );
+        const file = [...(await readTrace(path)), closing];
+        return userText(buildCompactionHandoff(file, { tracePath: path, template }));
       },
     });
     const approve: ApproveFn = async () => "allow";

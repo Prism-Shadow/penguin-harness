@@ -164,11 +164,34 @@ export function shiftPeriod(period: string, delta: number): string | null {
  */
 export type BudgetTone = Extract<Tone, "muted" | "success" | "attention" | "danger">;
 
-/** The tone a spend-against-budget ratio takes: attention from 80%, danger from 100%, success below; muted without a budget. */
-export function budgetTone(ratio: number | undefined): BudgetTone {
+/**
+ * The tone a spend-against-budget ratio takes: attention from the organization's warning ratio,
+ * danger from its pause ratio, success below; muted without a budget. The ratios default to the
+ * organization defaults (80% / 100%) for a caller that has none at hand.
+ */
+export function budgetTone(
+  ratio: number | undefined,
+  warnRatio = 0.8,
+  pauseRatio = 1.0,
+): BudgetTone {
   if (ratio === undefined || !Number.isFinite(ratio)) return "muted";
-  if (ratio >= 1) return "danger";
-  if (ratio >= 0.8) return "attention";
+  if (ratio >= pauseRatio) return "danger";
+  if (ratio >= warnRatio) return "attention";
+  return "success";
+}
+
+/**
+ * The finance page's tone: the employee's warned and paused marks for the period, which the
+ * server set against the organization's own ratios and the state column shows; muted without a
+ * budget.
+ */
+export function financeBudgetTone(
+  ratio: number | undefined,
+  status: Pick<OrgFinanceEmployee, "warned" | "paused">,
+): BudgetTone {
+  if (ratio === undefined || !Number.isFinite(ratio)) return "muted";
+  if (status.paused) return "danger";
+  if (status.warned) return "attention";
   return "success";
 }
 

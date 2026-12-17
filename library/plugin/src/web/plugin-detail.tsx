@@ -165,7 +165,7 @@ import {
   rowTitle,
   rowVersion,
 } from "./plugin-marks";
-import { marketIcon, rowPackage } from "./plugin-market";
+import { marketIcons, rowPackage } from "./plugin-market";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** One collapsible group of installable files. */
@@ -475,8 +475,8 @@ export function PluginDetailSections({
           )}
         >
           <SkillTile
-            icon={marketIcon(row, art ?? null)}
-            name={row.name}
+            {...marketIcons(row, art)}
+            name={packageName ?? row.name}
             fallback={PuzzleIcon}
             size={40}
             glyph={22}

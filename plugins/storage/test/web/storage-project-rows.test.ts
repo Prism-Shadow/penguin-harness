@@ -32,7 +32,6 @@ const USAGE: StorageUsage = {
   bytes: 4 * GB,
   categories: { ...ZERO, traces: 4 * GB },
   projects: [project("PenguinHarness demo", 2 * GB), project("Website", 1 * GB)],
-  reveal: false,
   server: {
     root: "/srv/penguin",
     bytes: 5 * GB,

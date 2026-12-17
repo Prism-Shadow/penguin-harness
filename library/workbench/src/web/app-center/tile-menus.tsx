@@ -99,7 +99,19 @@ function RestoreRow({ actions }: { actions: GridActions }) {
   );
 }
 
-export function AppMenu({ app, actions }: { app: GridApp; actions: GridActions }) {
+export function AppMenu({
+  app,
+  actions,
+  arrangeable = true,
+}: {
+  app: GridApp;
+  actions: GridActions;
+  /**
+   * False for a tile outside the arrangement — a machine's app in the "Remote machine apps" folder, a
+   * search result, the recently used row: only its open and app rows, no moves.
+   */
+  arrangeable?: boolean;
+}) {
   const { grid } = actions;
   const building = app.shortcut.build === "building";
   const holder = folderOf(grid, app.id);
@@ -128,42 +140,46 @@ export function AppMenu({ app, actions }: { app: GridApp; actions: GridActions }
           </ContextMenuItem>
         )}
       </ContextMenuGroup>
-      <ContextMenuSeparator />
-      <ContextMenuGroup>
-        <ContextMenuSub>
-          <ContextMenuSubTrigger>
-            <FolderInputIcon />
-            {S.appCenter.menu.moveTo}
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-56">
-            <ContextMenuItem onClick={() => actions.newFolder(app)}>
-              <FolderPlusIcon />
-              {S.appCenter.menu.newFolder}
-            </ContextMenuItem>
-            {folders.length > 0 && (
-              <ContextMenuGroup>
-                <ContextMenuLabel>{S.appCenter.menu.toFolders}</ContextMenuLabel>
-                {folders.map((folder) => (
-                  <ContextMenuItem
-                    key={folder.id}
-                    onClick={() => actions.arrange(moveIntoFolder(grid, app.id, folder.id))}
-                  >
-                    <FolderIcon />
-                    <span className="min-w-0 break-words">{folder.name}</span>
-                  </ContextMenuItem>
-                ))}
-              </ContextMenuGroup>
+      {arrangeable && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <FolderInputIcon />
+                {S.appCenter.menu.moveTo}
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent className="w-56">
+                <ContextMenuItem onClick={() => actions.newFolder(app)}>
+                  <FolderPlusIcon />
+                  {S.appCenter.menu.newFolder}
+                </ContextMenuItem>
+                {folders.length > 0 && (
+                  <ContextMenuGroup>
+                    <ContextMenuLabel>{S.appCenter.menu.toFolders}</ContextMenuLabel>
+                    {folders.map((folder) => (
+                      <ContextMenuItem
+                        key={folder.id}
+                        onClick={() => actions.arrange(moveIntoFolder(grid, app.id, folder.id))}
+                      >
+                        <FolderIcon />
+                        <span className="min-w-0 break-words">{folder.name}</span>
+                      </ContextMenuItem>
+                    ))}
+                  </ContextMenuGroup>
+                )}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+            <StepRows id={app.id} actions={actions} />
+            {holder !== null && (
+              <ContextMenuItem onClick={() => actions.arrange(takeOutOfFolder(grid, app.id))}>
+                <FolderOutputIcon />
+                {S.appCenter.menu.removeFromFolder}
+              </ContextMenuItem>
             )}
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-        <StepRows id={app.id} actions={actions} />
-        {holder !== null && (
-          <ContextMenuItem onClick={() => actions.arrange(takeOutOfFolder(grid, app.id))}>
-            <FolderOutputIcon />
-            {S.appCenter.menu.removeFromFolder}
-          </ContextMenuItem>
-        )}
-      </ContextMenuGroup>
+          </ContextMenuGroup>
+        </>
+      )}
       {!system && (
         <>
           <ContextMenuSeparator />
@@ -191,7 +207,7 @@ export function AppMenu({ app, actions }: { app: GridApp; actions: GridActions }
           </ContextMenuGroup>
         </>
       )}
-      {actions.customized && (
+      {arrangeable && actions.customized && (
         <>
           <ContextMenuSeparator />
           <RestoreRow actions={actions} />

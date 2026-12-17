@@ -58,7 +58,9 @@ describe("framed lists on the sheet", () => {
   it("take the card fill with their border", () => {
     expect(source("../agents/agents-page.tsx")).toContain('framed && "rounded-xl border bg-card"');
     for (const file of ["schedules-tab", "vault-tab", "memory-tab", "mcp-servers-section"]) {
-      expect(source(`../agents/${file}.tsx`)).toMatch(/<ItemGroup className="rounded-xl border bg-card"/);
+      expect(source(`../agents/${file}.tsx`)).toMatch(
+        /<ItemGroup className="rounded-xl border bg-card"/,
+      );
     }
   });
   it("leaves the API keys list, which sits inside a Card, without a fill", () => {
@@ -70,8 +72,10 @@ describe("the plugin update action", () => {
   const en = source("../../../../../packages/web/src/lib/strings-en.ts");
   const zh = source("../../../../../packages/web/src/lib/strings.ts");
   it("names the count of Agents without a status prefix", () => {
-    expect(en).toContain('updateOutdated: (n: number): string => (n === 1 ? "Update 1 Agent" : `Update ${n} Agents`)');
-    expect(zh).toContain("updateOutdated: (n: number): string => `更新 ${n} 个 Agent`");
+    expect(en).toContain(
+      'updateOutdated: (n: number): string => (n === 1 ? "Update 1 Agent" : `Update ${n} Agents`)',
+    );
+    expect(zh).toContain("updateOutdated: (n: number): string => cjk`更新 ${n} 个 Agent`");
     expect(en).not.toContain("Agent install(s)");
   });
 });

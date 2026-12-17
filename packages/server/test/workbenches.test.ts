@@ -29,6 +29,8 @@
  *   content type, a stream as it is produced and a redirect relative to its mount, never the
  *   app's cookies; JSON stays the default.
  * - It is scoped to the Project's users.
+ * - UI images and audio keep their content types and bytes.
+ * - Its UI serves no file through a link in ui/, to a file or to a folder outside it.
  * - An Agent's first workbench, made with nothing but file tools, is noticed without a list.
  * - A workbench written in JavaScript is refused with the rename it needs.
  *
@@ -105,6 +107,7 @@ import {
   apiClient,
   createTestApp,
   loginAdmin,
+  pageAsWritten,
   PRESET_WORKBENCH_HOOK_MS,
   provisionUser,
   restartTestApp,
@@ -395,7 +398,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     // No default document: a tab names its page.
     expect((await owner.get(`${BASE}/demo/ui/`)).status).toBe(404);
     expect(ui.headers.get("content-type")).toContain("text/html");
-    expect(await ui.text()).toBe("<h1>demo v1</h1>");
+    expect(pageAsWritten(await ui.text())).toBe("<h1>demo v1</h1>");
     expect((await owner.get(`${BASE}/demo/ui/../package.json`)).status).toBe(404);
     expect((await owner.get(`${BASE}/demo/ui/nope.js`)).status).toBe(404);
 
@@ -817,6 +820,52 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect((await owner.get(`${BASE}/nope/api/`)).status).toBe(404);
   });
 
+  it("serves workbench images and soundtracks with their original bytes", async () => {
+    for (const [name, mime] of [
+      ["room.png", "image/png"],
+      ["cover.webp", "image/webp"],
+      ["track.mp3", "audio/mpeg"],
+    ] as const) {
+      const file = path.join(dir, "ui", name);
+      const bytes = Buffer.from([0xff, 0xfb, 0x90, 0x64, 0, 0x80]);
+      await fs.writeFile(file, bytes);
+      try {
+        const response = await owner.get(`${BASE}/demo/ui/${name}`);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe(mime);
+        expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+      } finally {
+        await fs.rm(file);
+      }
+    }
+  });
+
+  // skipIf(win32): creating a symlink there needs a privilege the CI user does not hold.
+  it.skipIf(process.platform === "win32")(
+    "serves no file through a link in ui/, to a file or to a folder outside it",
+    async () => {
+      const outside = path.join(t.root, "outside-ui");
+      await fs.mkdir(outside, { recursive: true });
+      await fs.writeFile(path.join(outside, "secret.txt"), "secret");
+      const fileLink = path.join(dir, "ui", "leak.txt");
+      const folderLink = path.join(dir, "ui", "linked");
+      await fs.symlink(path.join(outside, "secret.txt"), fileLink);
+      await fs.symlink(outside, folderLink);
+      try {
+        for (const rel of ["leak.txt", "linked/secret.txt"]) {
+          const res = await owner.get(`${BASE}/demo/ui/${rel}`);
+          expect(res.status, rel).toBe(404);
+          expect(await res.text(), rel).not.toContain("secret");
+        }
+        // The real files beside them still serve.
+        expect((await owner.get(`${BASE}/demo/ui/index.html`)).status).toBe(200);
+      } finally {
+        await fs.rm(fileLink);
+        await fs.rm(folderLink);
+      }
+    },
+  );
+
   it("notices an Agent's FIRST workbench, made with nothing but its file tools", async () => {
     // Each retry owns its app: beforeAll's shared Project retains a created Agent after
     // a failed assertion, otherwise a retry fails with agent_exists before checking discovery.
@@ -1043,7 +1092,9 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(((await back.json()) as { workbench: WorkbenchInfo }).workbench.revision).toBe(
       v1!.revision,
     );
-    expect(await (await owner.get(`${base}/demo/ui/index.html`)).text()).toBe("<h1>demo v1</h1>");
+    expect(pageAsWritten(await (await owner.get(`${base}/demo/ui/index.html`)).text())).toBe(
+      "<h1>demo v1</h1>",
+    );
     // Exactly that version: the page added since is gone, the workbench's state is not.
     await expect(fs.stat(path.join(dir, "ui", "extra.html"))).rejects.toMatchObject({
       code: "ENOENT",

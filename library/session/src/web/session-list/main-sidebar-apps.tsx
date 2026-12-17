@@ -1,27 +1,28 @@
 /**
  * The sidebar Apps group lists the current Project’s open app pages in this window, as one more
  * collapsible sidebar group: the label folds it, and after it come search, the order (a radio
- * group in a `DropdownMenu`) and the way to manage apps. Each app is a `SidebarMenuItem`: its
- * tile and name open its page; full screen and close are one click away on the row's hover and
- * focus (`SidebarMenuAction`s beside "more"), and "more" and the context menu carry all of
- * the window's actions — minimize or restore, separate, full screen, close, move up or down —
- * and, for an Agent workbench, what manages the workbench itself (reload, version history,
- * download, removal last), since the app's pane draws nothing above its content.
+ * group in a `DropdownMenu`) and the way to manage apps. Each app is a `SidebarMenuItem` that
+ * behaves like a browser tab: its tile and name open its page, its × closes the app (always
+ * there), and its menu (the "more" button the hover shows, or a right-click) holds full screen
+ * and reload, which mounts the page afresh as a browser tab's Reload does. Leaving an app's
+ * window for another page keeps the app running, and its row brings the window back. While an
+ * app sounds, or is muted, its row wears a speaker before the × that mutes or unmutes it
+ * (lib/app-audio.ts). Ordering is by drag or the group's sort; what manages a workbench itself
+ * (version history, download, removal) lives in its Agent's settings, on the Workbenches sub-page.
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import type { ReactNode, RefObject } from "react";
+import type { RefObject } from "react";
 import {
-  AppWindowIcon,
   ChevronDownIcon,
-  ChevronUpIcon,
   ExpandIcon,
-  ExternalLinkIcon,
-  MinusIcon,
+  RotateCwIcon,
   SearchIcon,
   SettingsIcon,
   SlidersIcon,
   TriangleAlertIcon,
+  Volume2Icon,
+  VolumeXIcon,
   XIcon,
 } from "kubai-icons-react/line";
 import {
@@ -56,29 +57,24 @@ import {
   usePresence,
 } from "@prismshadow/penguin-kit";
 import {
-  GlyphPath,
   LineIcon,
   ListIconButton,
   PAGE_DRAG_TYPE,
   RowActionsMenu,
   RowMenuItems,
   S,
-  agentSettingsPath,
+  reloadPage,
+  setAppMuted,
+  useAppAudioOf,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import type { RowActionItem } from "@prismshadow/penguin-web/internal";
-import { TileIcon, useWorkbenchActions } from "@prismshadow/penguin-web/internal-hub";
+import type { AppAudioState, RowActionItem } from "@prismshadow/penguin-web/internal";
+import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { ListNote } from "./list-parts";
 import { CrossFade, FadeMark } from "./list-motion";
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
-
-/** The menu entries the row also offers as hover buttons, left of "more", with their place. */
-const WINDOW_ACTIONS = [
-  { id: "fullscreen", offset: "right-13" },
-  { id: "close", offset: "right-7" },
-] as const;
 
 /** The app tile's size on a row: the sidebar's icon box. */
 const TILE_PX = 16;
@@ -103,43 +99,6 @@ function writeFolded(folded: boolean): void {
   } catch {
     // Storage refused (a private window): the fold holds for this visit only.
   }
-}
-
-/** A workbench action as the hub's `useWorkbenchActions` hands it over. */
-type HubAction = ReturnType<ReturnType<typeof useWorkbenchActions>["actions"]>[number];
-
-/** A workbench action as the hub hands it over (a registry path), in the list's terms. */
-function fromLegacy(item: HubAction): RowActionItem {
-  return {
-    id: item.id,
-    label: item.label,
-    icon: <GlyphPath d={item.glyph} />,
-    ...(item.danger === true ? { danger: true } : {}),
-    ...(item.separated === true ? { separated: true } : {}),
-    onSelect: item.onSelect,
-  };
-}
-
-/** One workbench row's management actions and the dialogs they open, scoped to its own Agent. */
-function WorkbenchRowActions({
-  row,
-  children,
-}: {
-  row: SidebarAppRow;
-  children: (manage: RowActionItem[]) => ReactNode;
-}) {
-  const projectId = useProject().currentProject?.projectId ?? null;
-  const { actions, modals } = useWorkbenchActions({
-    projectId,
-    agentId: row.agentId,
-    machineId: row.machineId,
-  });
-  return (
-    <>
-      {children(actions({ id: row.workbenchId }, true).map(fromLegacy))}
-      {modals}
-    </>
-  );
 }
 
 /**
@@ -184,6 +143,8 @@ function AppsGroup({
   onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
+  const projectId = useProject().currentProject?.projectId ?? null;
+  const audioOf = useAppAudioOf(projectId, rows.length > 0);
   const [folded, setFolded] = useState(readFolded);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
@@ -218,82 +179,24 @@ function AppsGroup({
     workspace.openPage(row.page);
     onNavigate?.();
   };
-  const menuOf = (row: SidebarAppRow, manage: readonly RowActionItem[]): RowActionItem[] => {
-    const page = row.page;
-    const act = (fn: () => void) => () => {
-      fn();
-      onNavigate?.();
-    };
-    const actions: RowActionItem[] = [
-      workspace.layout.visible.includes(page.id)
-        ? {
-            id: "minimize",
-            label: S.appCenter.windowMinimize,
-            icon: <LineIcon icon={MinusIcon} />,
-            onSelect: act(() => workspace.minimize(page.id)),
-          }
-        : {
-            id: "restore",
-            label: S.pageWorkspace.restore,
-            icon: <LineIcon icon={AppWindowIcon} />,
-            onSelect: () => open(row),
-          },
-      {
-        id: "separate",
-        label: S.pageWorkspace.separate,
-        icon: <LineIcon icon={ExternalLinkIcon} />,
-        onSelect: act(() => workspace.separate(page)),
+  /** A row's menu: full screen and reload, the two things a tab does besides open and close. */
+  const menuOf = (row: SidebarAppRow): RowActionItem[] => [
+    {
+      id: "fullscreen",
+      label: S.sidebarApps.fullScreen,
+      icon: <LineIcon icon={ExpandIcon} />,
+      onSelect: () => {
+        workspace.fullScreen(row.page);
+        onNavigate?.();
       },
-      {
-        id: "fullscreen",
-        label: S.appCenter.windowFullScreen,
-        icon: <LineIcon icon={ExpandIcon} />,
-        onSelect: act(() => workspace.fullScreen(page)),
-      },
-      {
-        id: "close",
-        label: S.common.close,
-        icon: <LineIcon icon={XIcon} />,
-        onSelect: act(() => workspace.close(page.id)),
-      },
-    ];
-    if (sort === "default") {
-      const index = visible.findIndex((item) => item.key === row.key);
-      const previous = visible[index - 1];
-      const next = visible[index + 1];
-      if (previous)
-        actions.push({
-          id: "up",
-          label: S.sidebarApps.moveUp,
-          icon: <LineIcon icon={ChevronUpIcon} />,
-          onSelect: () => workspace.reorder(page.id, previous.page.id),
-        });
-      if (next)
-        actions.push({
-          id: "down",
-          label: S.sidebarApps.moveDown,
-          icon: <LineIcon icon={ChevronDownIcon} />,
-          onSelect: () => workspace.reorder(next.page.id, page.id),
-        });
-    }
-    if (!row.system) {
-      // The workbench's own group, ruled off from the window's; removal stays last.
-      const remove = manage.find((item) => item.danger === true);
-      const group: RowActionItem[] = [
-        ...manage.filter((item) => item !== remove),
-        {
-          id: "settings",
-          label: S.sidebarApps.viewInSettings,
-          icon: <LineIcon icon={SettingsIcon} />,
-          onSelect: () => go(agentSettingsPath(row.agentId, row.machineId, "workbenches")),
-        },
-        ...(remove ? [remove] : []),
-      ];
-      group[0] = { ...group[0]!, separated: true };
-      actions.push(...group);
-    }
-    return actions;
-  };
+    },
+    {
+      id: "reload",
+      label: S.sidebarApps.reload,
+      icon: <LineIcon icon={RotateCwIcon} />,
+      onSelect: () => reloadPage(row.page.id),
+    },
+  ];
   const toggleFold = (open: boolean) => {
     writeFolded(!open);
     setFolded(!open);
@@ -386,14 +289,24 @@ function AppsGroup({
             <SidebarMenu aria-label={S.sidebarApps.title} className="relative">
               <MotionList animate={query === ""}>
                 {visible.map((row) => {
-                  const render = (manage: readonly RowActionItem[]) => (
+                  const audio = audioOf(row.key);
+                  return (
                     <AppMenuRow
                       key={row.key}
                       row={row}
                       active={activeAppKey === row.key}
-                      menu={menuOf(row, manage)}
+                      menu={menuOf(row)}
+                      audio={projectId === null ? null : audio}
+                      onToggleAudio={() => {
+                        if (projectId !== null)
+                          setAppMuted(projectId, row.key, audio !== "muted");
+                      }}
                       canReorder={sort === "default"}
                       onOpen={() => open(row)}
+                      onClose={() => {
+                        workspace.close(row.page.id);
+                        onNavigate?.();
+                      }}
                       onReorder={(id) => {
                         if (rows.some((item) => item.page.id === id)) {
                           workspace.reorder(id, row.page.id);
@@ -402,14 +315,6 @@ function AppsGroup({
                         return false;
                       }}
                     />
-                  );
-                  // A system app has no versions and is never removed: its row manages the window only.
-                  return row.system ? (
-                    render([])
-                  ) : (
-                    <WorkbenchRowActions key={row.key} row={row}>
-                      {render}
-                    </WorkbenchRowActions>
                   );
                 })}
               </MotionList>
@@ -423,38 +328,52 @@ function AppsGroup({
 
 /**
  * One open app: its tile (dimmed with a spinner while it builds, with a warning mark when the
- * build failed) and its name; the row drags to reorder under the default order.
+ * build failed) and its name; the row drags to reorder under the default order. Its × is always
+ * there, as a browser tab's is, with the speaker before it while the app sounds or is muted, and
+ * "more" on hover.
  */
 function AppMenuRow({
   row,
   active,
   menu,
+  audio,
+  onToggleAudio,
   canReorder,
   onOpen,
+  onClose,
   onReorder,
 }: {
   row: SidebarAppRow;
   active: boolean;
   menu: readonly RowActionItem[];
+  /** Its speaker: sounding or muted; null while it is silent and not muted. */
+  audio: AppAudioState | null;
+  onToggleAudio: () => void;
   canReorder: boolean;
   onOpen: () => void;
+  onClose: () => void;
   /** Drop the page with this id before this row; false when it is not one of the list's. */
   onReorder: (id: string) => boolean;
 }) {
   const building = row.build === "building";
   const failed = row.build === "failed";
   const name = S.sidebarApps.rowName(row.title, row.agentName, S.appCenter.running);
-  // The window's two everyday actions stay one click away, as they were on the row before; the
-  // menu holds them too, with the rest.
-  const quick = WINDOW_ACTIONS.flatMap(({ id, offset }) => {
-    const item = menu.find((entry) => entry.id === id);
-    return item ? [{ item, offset }] : [];
-  });
+  const audioLabel = audio === "muted" ? S.appAudio.unmute : S.appAudio.mute;
+  // The full-colour icon first, then the declared Lucide drawing or image, then the default
+  // (TileIcon decides; built without a literal so it takes whatever the tile reads).
+  const shortcut = {
+    workbenchId: row.workbenchId,
+    ...(row.system && { system: row.system }),
+    ...(row.plugin !== undefined && { plugin: row.plugin }),
+    ...(row.lucide !== undefined && { lucide: row.lucide }),
+    ...(row.icon !== null && { icon: row.icon }),
+    ...(row.colorIcon !== null && { colorIcon: row.colorIcon }),
+  };
   const button = (
     <SidebarMenuButton
       isActive={active}
-      // Room for the quick actions and "more" (the kit's own padding fits one action).
-      className={quick.length > 0 ? "pr-19" : undefined}
+      // Room for the ×, the speaker and "more" (the kit's own padding fits one action).
+      className={audio !== null ? "pr-19" : "pr-13"}
       data-app-row={row.key}
       aria-current={active ? "page" : undefined}
       {...(name !== row.title ? { "aria-label": name } : {})}
@@ -472,15 +391,7 @@ function AppMenuRow({
             (building || failed) && "opacity-50",
           )}
         >
-          <TileIcon
-            shortcut={{
-              workbenchId: row.workbenchId,
-              ...(row.system && { system: row.system }),
-              ...(row.lucide !== undefined ? { lucide: row.lucide } : {}),
-            }}
-            title={row.title}
-            size={TILE_PX}
-          />
+          <TileIcon shortcut={shortcut} size={TILE_PX} />
         </span>
         {/* The build's marks fade in and out over the tile. */}
         <FadeMark show={building} className="absolute flex">
@@ -511,33 +422,36 @@ function AppMenuRow({
           }
         }}
       >
-        {/* The row's tooltip names the Agent behind a workbench, when the title alone does not. */}
-        {name !== row.title ? (
+        {/* No hover hint: the visible name is the title, and the accessible name carries the
+            state and the Agent; a hint repeating them adds nothing. */}
+        <ContextMenuTrigger render={button} />
+        {audio !== null && (
           <Tooltip>
-            <TooltipTrigger render={<ContextMenuTrigger render={button} />} />
-            <TooltipContent side="right">{name}</TooltipContent>
-          </Tooltip>
-        ) : (
-          <ContextMenuTrigger render={button} />
-        )}
-        {quick.map(({ item, offset }) => (
-          <Tooltip key={item.id}>
             <TooltipTrigger
               render={
                 <SidebarMenuAction
-                  showOnHover
-                  aria-label={item.label}
-                  className={offset}
-                  onClick={item.onSelect}
+                  data-audio={audio}
+                  aria-label={audioLabel}
+                  className="right-13"
+                  onClick={onToggleAudio}
                 />
               }
             >
-              {item.icon}
+              <LineIcon icon={audio === "muted" ? VolumeXIcon : Volume2Icon} />
             </TooltipTrigger>
-            <TooltipContent>{item.label}</TooltipContent>
+            <TooltipContent>{audioLabel}</TooltipContent>
           </Tooltip>
-        ))}
-        <RowActionsMenu items={menu} />
+        )}
+        {/* As a browser tab: "more" on hover, then the × at the end, always there. */}
+        <RowActionsMenu items={menu} className="right-7" />
+        <Tooltip>
+          <TooltipTrigger
+            render={<SidebarMenuAction aria-label={S.common.close} onClick={onClose} />}
+          >
+            <LineIcon icon={XIcon} />
+          </TooltipTrigger>
+          <TooltipContent>{S.common.close}</TooltipContent>
+        </Tooltip>
       </MotionItem>
       <ContextMenuContent className="min-w-48">
         <RowMenuItems items={menu} kind="context" />

@@ -55,6 +55,11 @@ export interface WorkbenchInfo {
   /** The Lucide icon that declaration names, as its shortcut carries it (`AppCenterShortcut.lucide`). */
   lucide?: AppGlyph;
   /**
+   * The full-colour icon that declaration names (`appCenter.colorIcon`), shown in the App Center or
+   * not: the same `IconRef` its shortcut carries. Absent without one that holds up.
+   */
+  colorIcon?: IconRef;
+  /**
    * Its own switch: false while a `.disabled` marker sits in its folder. It runs only while this
    * and the Agent-wide switch (`WorkbenchesResponse.enabled`) are both on; a disabled one is not
    * loaded, serves nothing and shows no tab, but is still listed here. Absent from a server that
@@ -134,6 +139,13 @@ export interface WorkbenchAppCenter {
   icon?: string;
   /** The tile's tint for a Lucide `icon` (one of AppIconHue); the app id's tint when absent. */
   iconHue?: AppIconHue;
+  /**
+   * A full-colour square icon under `ui/`, in the formats and size an image `icon` takes but never
+   * a monochrome SVG: the App Center's tile and the sidebar's mark draw it filling the kit's app
+   * tile, before the Lucide drawing. Kept only when it holds up; one that does not is dropped with
+   * a hint, and the shortcut stays.
+   */
+  colorIcon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
 }
@@ -170,6 +182,12 @@ export interface AppCenterShortcut {
    * Absent without one; the tile draws the default drawing for the app's id.
    */
   lucide?: AppGlyph;
+  /**
+   * The declared full-colour icon (`…/app-center/color-icon?rev=<hash>`, `tint` false): drawn
+   * filling the App Center's tile and the sidebar's mark, before `lucide`. Absent without a
+   * declared one that holds up.
+   */
+  colorIcon?: IconRef;
   /**
    * The library plugin that installed the workbench, by its name (the folder's `.plugin.json`
    * receipt); absent for one the Agent or a person wrote. The App Center links such a tile to its

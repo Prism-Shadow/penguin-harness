@@ -196,10 +196,13 @@ function BoundSession({
           setFailed(true);
           return;
         }
+        // The tool's own address docks it beside its Session again; nobody asked for it just
+        // now, so a dock the user put away stays away.
         open.current?.(
           sessionId,
           sessionWorkbenchPage(kind, { projectId, machineId, sessionId }, title),
           { projectId, machineId, session },
+          { returning: true },
         );
       },
       () => {

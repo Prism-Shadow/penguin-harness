@@ -8,7 +8,9 @@
  * machine (dock-terminal.ts `ownTerminals`): a shell opened for it on another device shows up
  * here too, and no other conversation's ever does. The shown one is kept per conversation in the
  * dock store, falling back to the newest. An explicitly opened Session panel starts its first shell
- * if necessary. Closing the last shell leaves the tab strip available.
+ * if necessary. With no shell — the last one closed or exited — the strip goes and the panel
+ * shows one centred "New terminal" button, the way the browser panel does with no page, however
+ * the panel was opened.
  *
  * The screen is the pooled xterm view (terminal-view-pool.tsx), adopted by DOM handoff and
  * claimed only while this body is on screen, so tab churn never reconnects a shell and a hidden
@@ -40,7 +42,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { S, useShortcutLabel } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -168,7 +170,6 @@ export function TerminalPanel({
   const hold = covered || (machine !== null && !heard);
   const shells = useHeld(ownTerminals(scope), hold);
   const shown = useHeld(shownTerminalId(scope), hold);
-  const closeShortcut = useShortcutLabel("terminal.close");
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
   // confirms first.
@@ -198,8 +199,6 @@ export function TerminalPanel({
     [active],
   );
 
-  const closeHint =
-    closeShortcut !== null ? `${S.terminal.killShell} (${closeShortcut})` : S.terminal.killShell;
   const newShell = (
     <Tooltip>
       <TooltipTrigger
@@ -227,7 +226,7 @@ export function TerminalPanel({
       className={`h-full min-h-0 bg-background text-foreground ${chrome.root.className}`}
       style={chrome.root.style}
     >
-      {(items.length > 0 || (scope && checkedOwner === owner)) && (
+      {items.length > 0 && (
         <DockSubBar size="sm">
           <DockTabList aria-label={S.terminal.tabsLabel}>
             {items.map((item) => (
@@ -241,7 +240,9 @@ export function TerminalPanel({
                       data-tab-id={item.key}
                       data-active={item.key === shown}
                       onClose={() => askKill(item.key)}
-                      closeLabel={closeHint}
+                      // Named for its shell, as upstream's strip names it ("Close this
+                      // terminal: 1: zsh"); the kit shows the same words as its title.
+                      closeLabel={`${S.terminal.killShell}: ${item.label}`}
                     />
                   }
                 >
@@ -266,7 +267,7 @@ export function TerminalPanel({
             <EmptyTitle>{S.terminal.status.connecting}</EmptyTitle>
           </EmptyHeader>
         </Empty>
-      ) : scope ? null : (
+      ) : (
         <Empty className="flex-1">
           <EmptyHeader>
             <EmptyMedia variant="icon">

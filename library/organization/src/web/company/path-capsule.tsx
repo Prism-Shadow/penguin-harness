@@ -1,6 +1,8 @@
 /**
  * Data paths as folder capsules: a folder (or file) glyph and the last segment (or the label the
- * writer gave it), the full path on hover, and a click that copies it exactly as written.
+ * writer gave it), the full path on hover, and a click that copies it exactly as written — or,
+ * where the surface can preview the organization's files (a channel, an organization's
+ * conversation), a click on a file that opens it there. A folder still copies.
  * path-capsules.ts decides which stretches of text are paths; this module draws them, in
  * Markdown (`PathMarkdown`) and in plain text (`PathText`). The stored text is never rewritten:
  * the capsule is only how it is drawn.
@@ -19,7 +21,7 @@
  * (spellAsWritten). A capsule reaches React as `<samp>`: no Markdown syntax and no KaTeX output
  * produces one, so claiming it in the components map collides with nothing.
  */
-import { useMemo, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
 import {
@@ -43,11 +45,32 @@ import {
   type PathScope,
 } from "./path-capsules";
 import { chatPath } from "./temp-session";
+import type { CitedFile } from "./cited-file-preview";
+
+/** Opens a cited file's preview. */
+export type OpenCitedFile = (file: CitedFile) => void;
+
+const OpenCitedFileContext = createContext<OpenCitedFile | null>(null);
+
+/** Makes every file capsule below open its preview through `open`; null, they copy. */
+export function CitedFileOpenerProvider({
+  open,
+  children,
+}: {
+  open: OpenCitedFile | null;
+  children: ReactNode;
+}) {
+  return <OpenCitedFileContext.Provider value={open}>{children}</OpenCitedFileContext.Provider>;
+}
 
 /** One data path as a capsule, reading `label` when the writer named it. */
 export function PathCapsule({ path, label }: { path: string; label?: string }) {
   const { copied, copy } = useCopyToClipboard();
-  const Glyph = copied ? CheckIcon : pathKind(path) === "file" ? FileIcon : FolderIcon;
+  const open = useContext(OpenCitedFileContext);
+  const file = pathKind(path) === "file";
+  const opens = open !== null && file;
+  const Glyph = copied ? CheckIcon : file ? FileIcon : FolderIcon;
+  const hint = opens ? S.company.pathCapsule.openHint(path) : S.company.pathCapsule.hint(path);
   return (
     <>
       <Tooltip>
@@ -56,8 +79,10 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
             // kit-native: a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose
             <button
               type="button"
-              aria-label={S.company.pathCapsule.copy(path)}
-              onClick={() => void copy(path)}
+              aria-label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)}
+              onClick={() =>
+                opens ? open({ path, ...(label !== undefined ? { label } : {}) }) : void copy(path)
+              }
               // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
               // centres itself instead of dragging the baseline down to its own bottom edge.
               className="inline-flex max-w-full items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -68,7 +93,7 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
           }
         />
         <TooltipContent>
-          {copied ? S.common.copied : S.company.pathCapsule.hint(path)}
+          {copied ? S.common.copied : hint}
         </TooltipContent>
       </Tooltip>
       <span aria-live="polite" aria-atomic="true" className="sr-only">

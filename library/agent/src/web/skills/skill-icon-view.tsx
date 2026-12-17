@@ -9,7 +9,8 @@
  * per-name mark.
  *
  * `SkillIcon` is the bare mark (inline beside a name: the composer's chips and pick list);
- * `SkillTile` is the muted square the rows and cards lead with. A DTO icon is an image the
+ * `SkillTile` is the muted square the rows and cards lead with; a plugin's full-colour icon
+ * (`colorIcon`), when it has one, fills that square instead. A DTO icon is an image the
  * server serves by URL, drawn by `IconImage` below: a monochrome SVG as a mask in the
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
@@ -131,12 +132,15 @@ export function SkillIcon({
  */
 export function SkillTile({
   icon,
+  colorIcon,
   name: _name,
   fallback,
   size = 36,
   glyph = 20,
 }: {
   icon?: IconRef;
+  /** A plugin's full-colour icon: drawn filling the tile before `icon`, the tile again if it fails to load. */
+  colorIcon?: IconRef | undefined;
   /** The subject's name (kept for callers). */
   name: string;
   /** Drawn without an icon: the book for a skill, the hook for a hook package, the puzzle piece for a plugin. */
@@ -146,7 +150,7 @@ export function SkillTile({
   /** Icon edge in px. */
   glyph?: number;
 }) {
-  return (
+  const tile = (
     <span
       aria-hidden
       style={{ width: size, height: size }}
@@ -154,5 +158,9 @@ export function SkillTile({
     >
       <SkillIcon icon={icon} fallback={fallback} size={glyph} />
     </span>
+  );
+  if (colorIcon === undefined || colorIcon.tint) return tile;
+  return (
+    <IconImage icon={colorIcon} size={size} fallback={tile} className="rounded-lg object-cover" />
   );
 }

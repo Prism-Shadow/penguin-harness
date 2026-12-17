@@ -9,9 +9,10 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
+  Button,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import { RotateCwIcon } from "lucide-react";
 import type { PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -47,7 +48,12 @@ export function packageUpdate(entry: PluginIndexEntry | undefined) {
 
 export type PackageUpdate = NonNullable<ReturnType<typeof packageUpdate>>;
 
-/** Updates the downloaded package on this server; Agent copies have their own overwrite confirmation. */
+/**
+ * Updates the downloaded package on this server; Agent copies have their own overwrite
+ * confirmation. While the server can still stop the update, Cancel cancels it (05 「中途取消」):
+ * the server rolls back and the old version stays; past its commit point Cancel is the plain
+ * words 「正在完成…」.
+ */
 export function PackageUpdateDialog({
   open = true,
   onOpenChangeComplete,
@@ -67,12 +73,20 @@ export function PackageUpdateDialog({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
   const [stage, setStage] = useState<api.InstallStage | null>(null);
+  /** The update's run: whether the server can still stop it (null until it says), and a cancel on its way. */
+  const [run, setRun] = useState<{ cancellable: boolean | null; cancelling: boolean }>({
+    cancellable: null,
+    cancelling: false,
+  });
+  const stop = useRef<AbortController | null>(null);
   const update = async () => {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
     setProgress(null);
     setStage(null);
+    setRun({ cancellable: null, cancelling: false });
+    stop.current = new AbortController();
     try {
       // An unscoped install would change the Project's deployment on its other machines.
       const { machineId } = await api.getInstalledPlugins(projectId, null);
@@ -84,6 +98,12 @@ export function PackageUpdateDialog({
         (next) => {
           setProgress(null);
           setStage(next);
+        },
+        undefined,
+        {
+          run: api.newInstallRun(),
+          onRun: ({ cancellable }) => setRun((r) => ({ ...r, cancellable })),
+          signal: stop.current.signal,
         },
       );
       installedPlugins.accept(installedPluginsKey(projectId, null), result);
@@ -106,6 +126,12 @@ export function PackageUpdateDialog({
       onUpdated?.();
       onClose();
     } catch (error) {
+      if (api.isInstallCancelled(error)) {
+        // Rolled back: the old version is still the one installed.
+        toastInfo(S.plugins.packageUpdateCancelled(title, release.from));
+        onClose();
+        return;
+      }
       toastApiError(error, {
         what: "a plugin package could not be updated",
         text: S.plugins.packageUpdateFailed(title, apiErrorText(error)),
@@ -163,9 +189,26 @@ export function PackageUpdateDialog({
           </div>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel variant="outline" disabled={busy}>
-            {S.common.cancel}
-          </AlertDialogCancel>
+          {busy ? (
+            // While the update runs, Cancel stops it when the server still can (it rolls back);
+            // past its commit point the button only says that it is finishing.
+            <Button
+              variant="outline"
+              disabled={run.cancellable !== true || run.cancelling}
+              onClick={() => {
+                setRun((r) => ({ ...r, cancelling: true }));
+                stop.current?.abort();
+              }}
+            >
+              {run.cancelling
+                ? S.plugins.installModel.cancelling
+                : run.cancellable === false
+                  ? S.plugins.installModel.finishing
+                  : S.common.cancel}
+            </Button>
+          ) : (
+            <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
+          )}
           <AlertDialogAction disabled={busy} onClick={() => void update()}>
             {busy && <Spinner />}
             {S.skills.updateAction}

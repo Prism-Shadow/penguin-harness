@@ -1,6 +1,7 @@
 /**
  * The Files panel's right-hand column: what a chosen file looks like, on the kit. An image (the
- * kit's `Image`, click to open it in the lightbox), a PDF in the browser's own viewer, Markdown in
+ * kit's `Image`, click to open it in the lightbox), a PDF in the browser's own viewer, a video or
+ * an audio file in the browser's own player (`MediaPreview`), Markdown in
  * the Markdown reader (with its outline and its find), source on the highlighted code surface, a
  * note for a file it cannot draw; an empty state while nothing is chosen, and a skeleton while the
  * file is on its way.
@@ -37,6 +38,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { FileIcon } from "lucide-react";
 import { FileSource } from "./source";
+import { MediaPreview, type MediaKind } from "./media-preview";
 import { FileDocument } from "./reader-tools";
 import { useSwapFade } from "../motion";
 import { type MarkdownReaderState } from "@prismshadow/penguin-ui";
@@ -56,6 +58,18 @@ export type PreviewView =
   /** `reloadKey` remounts the image when the file is re-read under the same URL. */
   | { kind: "image"; src: string; alt: string; reloadKey?: Key }
   | { kind: "pdf"; src: string; title: string; reloadKey?: Key }
+  /**
+   * A video or an audio file in the browser's player, streamed from `src`; `unplayable` is said
+   * instead when the browser cannot decode it.
+   */
+  | {
+      kind: "media";
+      media: MediaKind;
+      src: string;
+      title: string;
+      unplayable: string;
+      reloadKey?: Key;
+    }
   /** An embedded page the caller frames itself, with its own sandbox. */
   | { kind: "embed"; node: ReactNode }
   /** Markdown in the reader; a new `docKey` starts the reader over for another file. */
@@ -133,6 +147,16 @@ function viewBody(view: PreviewView): ReactNode {
           src={view.src}
           title={view.title}
           className="h-full min-h-[60vh] w-full rounded-lg border"
+        />
+      );
+    case "media":
+      return (
+        <MediaPreview
+          kind={view.media}
+          src={view.src}
+          title={view.title}
+          unplayable={view.unplayable}
+          reloadKey={view.reloadKey}
         />
       );
     case "embed":

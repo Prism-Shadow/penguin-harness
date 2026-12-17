@@ -26,7 +26,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { CreateProjectDialog } from "./project-dialogs/create-project-dialog";
 export function ProjectSwitcher() {
-  const { projects, currentProject, setCurrentProjectId, reloadProjects } = useProject();
+  const { projects, noProjects, currentProject, setCurrentProjectId, reloadProjects } =
+    useProject();
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const openSettings = useOpenProjectSettings();
   return (
@@ -34,7 +35,12 @@ export function ProjectSwitcher() {
       <DropdownMenu>
         <DropdownMenuTrigger render={<SidebarMenuButton className="font-medium" />}>
           <span className="min-w-0 flex-1 truncate">
-            {currentProject ? projectDisplayName(currentProject) : S.common.loading}
+            {/* No Project at all is a state of its own, not a load that never ends. */}
+            {currentProject
+              ? projectDisplayName(currentProject)
+              : noProjects
+                ? S.project.none
+                : S.common.loading}
           </span>
           <ChevronsUpDownIcon aria-hidden className="ms-auto text-muted-foreground" />
         </DropdownMenuTrigger>

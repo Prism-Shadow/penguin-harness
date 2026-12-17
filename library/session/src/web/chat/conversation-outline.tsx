@@ -70,9 +70,9 @@ const READING_LINE_PX = 96;
 const CARD_DELAY_MS = 150;
 
 /**
- * Minimum free gutter (stream-container width minus the max-w-3xl column, halved) for the
- * rail to show: below this the ticks would sit on top of assistant text instead of blank
- * margin.
+ * Minimum free left gutter (the stream's left padding plus the margin the centred max-w-3xl
+ * column leaves) for the rail to show: below this the ticks would sit on top of assistant
+ * text instead of blank margin.
  */
 const GUTTER_MIN_PX = 56;
 
@@ -182,11 +182,19 @@ export function useOutlineRailFit(
     const el = scrollRef.current;
     if (!el) return;
     const measure = (entry?: ResizeObserverEntry) => {
-      const width = entry?.contentRect ? entry.contentRect.width : el.clientWidth;
       const height = entry?.contentRect ? entry.contentRect.height : el.clientHeight;
-      if (width === 0 && height === 0) return;
       const rem = getRootRem();
-      const gutterOk = (width - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX;
+      // The left margin the column actually has: the stream's padding plus half the room the
+      // column leaves inside it. The right padding is not always the left's — it grows to keep
+      // clear of the floating dock launcher — so the margin is not simply half the spare width.
+      // Read after layout (the observer's callback), so the computed style costs no reflow.
+      const style = getComputedStyle(el);
+      const padLeft = parseFloat(style.paddingLeft) || 0;
+      const inner = entry?.contentRect
+        ? entry.contentRect.width
+        : el.clientWidth - padLeft - (parseFloat(style.paddingRight) || 0);
+      if (inner <= 0 && height === 0) return;
+      const gutterOk = padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX;
       setFit((prev) =>
         prev.gutterOk === gutterOk && prev.height === height ? prev : { gutterOk, height },
       );

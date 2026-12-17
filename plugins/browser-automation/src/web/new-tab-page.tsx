@@ -3,36 +3,55 @@
  * opens it in the tab. The page under it stays `about:blank`; the panel draws this over the empty
  * slot, the same way it draws a crashed page's notice.
  *
- * Each site wears its brand's mark in the brand's colour, drawn from data the panel ships
- * (browser-start-sites.ts) rather than its favicon: nothing is fetched to draw the page, so it
- * looks the same offline and asks no site anything before the user picks it. A site without a
- * mark wears a globe. The address is the button's tooltip, since only the name is on screen.
+ * Each site wears its own icon, which this server reads from the site and keeps
+ * (server/site-icons.ts): the page loads it from the app's own server, never from the site or a
+ * third party, and the server asks only the sites listed here. The icon sits on a white plate
+ * in every theme, as a browser's new-tab page draws favicons, so a dark mark (a code host's
+ * black logo) reads on a dark panel too. Where no icon can be had — the site cannot be reached,
+ * or answers no image — the site wears the glyph of what it is for (browser-start-sites.ts),
+ * never a letter of its name; the name is beside it and the address in the button's tooltip.
  */
-import { GlobeIcon } from "lucide-react";
+import { useState } from "react";
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import { siteIconUrl } from "./api";
 import { S } from "./strings";
-import { START_PAGE_SITES, type StartPageSiteMark } from "./browser-start-sites";
 
-/**
- * The brand's own colour, or the text colour for a brand so dark or so light that it would vanish
- * on one of the two modes (GitHub, Wikipedia).
- */
-function markColor(hex: string): string {
-  const n = parseInt(hex, 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance < 0.03 || luminance > 0.8 ? "currentColor" : `#${hex}`;
-}
-
-function SiteMark({ mark }: { mark: StartPageSiteMark | null }) {
-  if (mark === null) return <GlobeIcon aria-hidden className="text-muted-foreground" />;
+/** The site's icon from this server, or its glyph when the icon does not load. */
+function SiteIcon({ id, glyph }: { id: string; glyph: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <svg
+        data-site-glyph=""
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+        className="text-muted-foreground"
+      >
+        <path d={glyph} />
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="0 0 24 24" fill={markColor(mark.hex)} aria-hidden data-site-mark>
-      <path d={mark.path} />
-    </svg>
+    <span
+      aria-hidden
+      // The plate's white is browser.css's (`browser-site-plate`): a site's own favicon is drawn
+      // for a white page, so it stays white in both themes, apart from the app's tokens.
+      className="browser-site-plate flex size-5 shrink-0 items-center justify-center rounded-sm p-px ring-1 ring-border"
+    >
+      <img
+        src={siteIconUrl(id)}
+        alt=""
+        draggable={false}
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="size-full object-contain"
+      />
+    </span>
   );
 }
 
@@ -58,7 +77,7 @@ export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
                     />
                   }
                 >
-                  <SiteMark mark={site.mark} />
+                  <SiteIcon id={site.id} glyph={site.glyph} />
                   {S.builtinBrowser.startPage.sites[site.id]}
                 </TooltipTrigger>
                 <TooltipContent>{new URL(site.url).host}</TooltipContent>
@@ -72,5 +91,6 @@ export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
 }
 
 export { START_PAGE_SITES } from "./browser-start-sites";
+import { START_PAGE_SITES } from "./browser-start-sites";
 
 export type { StartPageSiteId } from "./browser-start-sites";

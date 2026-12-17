@@ -24,6 +24,7 @@ import {
   useProject,
   PageSlot,
   sessionAppPair,
+  usePageReloads,
   usePageWorkspace,
   useDocumentTitle,
   S,
@@ -41,6 +42,7 @@ function FrontWindowTitle({ title }: { title: string }) {
 export function AppCenterWindows() {
   const workspace = usePageWorkspace();
   const apps = useRunningAppRecords();
+  const reloads = usePageReloads();
   const projectId = useProject().currentProject?.projectId ?? null;
   const { locale } = useLocale();
   const location = useLocation();
@@ -88,7 +90,9 @@ export function AppCenterWindows() {
                   title={localizedText(locale, app.shortcut.title, app.shortcut.titleZh)}
                 />
               )}
+              {/* Keyed on its reloads: a reload mounts the window's content, and its frame, afresh. */}
               <AppCenterWindow
+                key={reloads.get("app:" + app.key) ?? 0}
                 appKey={app.key}
                 projectId={app.projectId}
                 shortcut={app.shortcut}

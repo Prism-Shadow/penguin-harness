@@ -9,6 +9,42 @@ import type { ReleaseNote } from "./release-notes";
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.2.23",
+    date: "2026-12-16",
+    zh: [
+      "Agent 操作浏览器时，你可以在页面顶部的悬浮卡片上点「接管」，用完再点「交还给 Agent」。",
+      "下载面板悬浮在窗口右下角，下载中断后可以续传。「文件浏览」可以直接播放视频和音频。",
+      "插件市场在安装前就能显示图标，下载默认启用镜像。旧版安装的应用如果缺图或没有声音，在原 Agent 上重装即可补齐素材，存档会保留。",
+      "在「设置 › 服务器 › 备份与迁移」里，可以分别备份和恢复模型与设置、插件列表、Agent 和对话。",
+      "桌面应用首次启动不再要求管理员密码。任务管理器默认关闭 CPU 和内存采集，管理员可在页面上开启。",
+    ],
+    en: [
+      "Select Take control on the floating card in the browser, then Hand back to Agent when you are done.",
+      "Downloads appear in the bottom-right corner and can resume after an interruption. Play audio and video directly in Files.",
+      "The market shows icons before installation and uses download mirrors by default. Reinstall an app on the same agent to restore missing images or music and keep your progress.",
+      "Back up and restore models and settings, the plugin list, Agents and conversations separately in Settings › Server › Backup & move.",
+      "The desktop app starts without asking for an administrator password. Administrators can turn on CPU and memory collection in Task Manager.",
+    ],
+  },
+  {
+    version: "0.2.22",
+    date: "2026-12-10",
+    zh: [
+      "安装插件从「安装」到「打开」一次走完，每一步的进度都看得到，失败后从那一步接着重试。插件市场以列表打开，卸载插件时保留它的工作台数据。",
+      "每个应用和插件都有了全彩图标。应用中心可以搜索，有「最近使用」一行，其他机器的应用放在「远程机器应用」文件夹里。",
+      "让 Agent 做一个应用，它会做成插件包，装到 Agent 上并放进应用中心。",
+      "远程机器连不上时，停靠栏和文件夹会盖上状态卡，等机器回来；机器上的对话显示机器实际计费的费用。",
+      "Project 的命令策略改为默认关闭；如果你依赖它，请在 Project 设置的「安全策略」页打开「启用策略」。",
+    ],
+    en: [
+      "Installing a plugin is one run from Install to Open, with every step shown and Retry picking up where it failed. The plugin market opens as a list, and uninstalling a plugin keeps its workbench data.",
+      "Every app and plugin has a full-colour icon. The App Center has search, a Recently used row, and a Remote machine apps folder for other machines' apps.",
+      "Ask an agent for an app and it builds a plugin package, adds it to the agent and puts it in the App Center.",
+      "When a remote machine is out of reach, the dock and folders wait under a cover until it is back, and a conversation on a machine shows the cost that machine bills.",
+      "The Project command policy is now off by default; if you rely on it, turn on Enable policy in the Security policy tab of Project settings.",
+    ],
+  },
+  {
     version: "0.2.21",
     date: "2026-12-04",
     zh: [

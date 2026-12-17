@@ -31,6 +31,7 @@ import {
 
 import { FileTree, type FileTreeRow } from "./file-tree";
 import { FilesAction, FilesPath } from "./frame";
+import { MediaPreview } from "./media-preview";
 import { FileDocument, ReaderFindBar, ReaderTools } from "./reader-tools";
 import { TreeSkeleton } from "./tree-pane";
 
@@ -41,7 +42,14 @@ const EXTERNAL_REF_RE = /^[a-z][a-z0-9+.-]*:/i;
 const HIGHLIGHT_LIMIT = 64 * 1024;
 
 /** How a read-only preview draws a file. */
-export type FileBrowserPreviewKind = "text" | "md" | "image" | "pdf" | "unsupported";
+export type FileBrowserPreviewKind =
+  | "text"
+  | "md"
+  | "image"
+  | "pdf"
+  | "video"
+  | "audio"
+  | "unsupported";
 
 /** The file in the preview pane, and everything it takes to draw it. */
 export interface FileBrowserPreview {
@@ -55,10 +63,15 @@ export interface FileBrowserPreview {
   loading?: boolean;
   /** The read failed: its words, and the report offer for a failure. */
   error?: ReactNode;
-  /** Where an image / pdf is served from. */
+  /** Where an image / pdf / video / audio file is served from. */
   url?: string;
   /** A download action in the header when present. */
   downloadUrl?: string;
+  /**
+   * Downloads the file the caller's way (the app's downloader, which lists it with its
+   * progress): the header's download is then a button rather than the link above.
+   */
+  onDownload?: () => void;
 }
 
 export interface FileBrowserProps<Row extends FileTreeRow> {
@@ -78,6 +91,8 @@ export interface FileBrowserProps<Row extends FileTreeRow> {
   emptyDirLabel: string;
   truncatedLabel: string;
   unsupportedLabel: string;
+  /** The preview body for a video or audio file the browser cannot play; omitted, `unsupportedLabel`. */
+  unplayableLabel?: string;
   downloadLabel: string;
   /** Markdown: drop a leading frontmatter block before rendering. */
   stripFrontmatter?: boolean;
@@ -118,6 +133,7 @@ export function FileBrowser<Row extends FileTreeRow>({
   emptyDirLabel,
   truncatedLabel,
   unsupportedLabel,
+  unplayableLabel,
   downloadLabel,
   stripFrontmatter = false,
   isFindKey,
@@ -216,6 +232,16 @@ export function FileBrowser<Row extends FileTreeRow>({
         <iframe src={preview.url} title={preview.name} className="h-[50vh] w-full rounded-md border" />
       );
     }
+    if ((preview.kind === "video" || preview.kind === "audio") && preview.url !== undefined) {
+      return (
+        <MediaPreview
+          kind={preview.kind}
+          src={preview.url}
+          title={preview.name}
+          unplayable={unplayableLabel ?? unsupportedLabel}
+        />
+      );
+    }
     if (preview.kind === "text") {
       return (
         <>
@@ -258,14 +284,21 @@ export function FileBrowser<Row extends FileTreeRow>({
               <FilesPath crumbs={preview.path.split("/")} title={preview.path} className="text-sm" />
             )}
           </div>
-          {preview !== null && preview.downloadUrl !== undefined && (
-            <FilesAction
-              label={downloadLabel}
-              nativeButton={false}
-              render={<a href={preview.downloadUrl} download={preview.name} />}
-            >
+          {preview !== null && preview.onDownload !== undefined ? (
+            <FilesAction label={downloadLabel} onClick={preview.onDownload}>
               <DownloadIcon />
             </FilesAction>
+          ) : (
+            preview !== null &&
+            preview.downloadUrl !== undefined && (
+              <FilesAction
+                label={downloadLabel}
+                nativeButton={false}
+                render={<a href={preview.downloadUrl} download={preview.name} />}
+              >
+                <DownloadIcon />
+              </FilesAction>
+            )
           )}
           <ReaderTools reader={reader} />
           <ReaderFindBar

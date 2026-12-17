@@ -364,6 +364,7 @@ describe("rowToEntry (the persistence funnel)", () => {
     contextWindow: "",
     maxTokens: "",
     fastMode: false,
+    thinkingLevels: null,
     clientType: "",
     cacheRead: "",
     cacheWrite: "",

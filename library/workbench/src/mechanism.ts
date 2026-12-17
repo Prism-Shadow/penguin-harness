@@ -271,13 +271,15 @@ export abstract class Workbenches {
   ): Promise<WorkbenchInfo>;
   /**
    * Deletes the folder, state and switch included, and records the removal; its earlier
-   * versions are no longer listed. The instance goes with it.
+   * versions are no longer listed. The instance goes with it. Its data folder goes too unless
+   * `keepData`, which a plugin's uninstall asks for, so installing the plugin again finds it.
    */
   abstract remove(
     projectId: string,
     agentId: string,
     workbenchId: string,
     by?: VersionAuthor,
+    options?: { keepData?: boolean },
   ): Promise<void>;
   /**
    * The App Center of a Project: a shortcut for every workbench of its Agents on this server
@@ -295,6 +297,15 @@ export abstract class Workbenches {
    * workbench is unknown, its declaration does not hold up, or it names no icon.
    */
   abstract appCenterIcon(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<Opaque<"IconImage", IconImage> | null>;
+  /**
+   * The colour icon a workbench's App Center declaration names, read and checked again; null when
+   * the workbench is unknown, its declaration or colour icon does not hold up, or it names none.
+   */
+  abstract appCenterColorIcon(
     projectId: string,
     agentId: string,
     workbenchId: string,

@@ -6,7 +6,9 @@
  *   GET    /api/plugins/:plugin/readme                    # a library plugin's README.md, from its package root (404 without one)
  *   GET    /api/plugins/:plugin/archive                   # a library plugin's package as a zip, for another server to import
  *   GET    /api/plugins/:plugin/icon                      # a library plugin's icon, as an image (http/icon-response.ts)
- *   GET    /api/plugins/registry                          # the merged plugin index: the builtin entries, the published ones, and the server modules an admin installed from a link or a zip
+ *   GET    /api/plugins/:plugin/color-icon                # a library plugin's full-colour icon (its card's colorIcon), as an image
+ *   GET    /api/plugins/registry                          # the merged plugin index: the builtin entries, the published ones, the server modules an admin installed from a link or a zip, and those the build ships that nothing else lists
+ *   GET    /api/plugins/registry/color-icon?name=…        # a verified app preview, requested separately
  *   GET    /api/plugins/registry/icon?name=…              # one listed entry's icon, as an image
  *   GET    /api/plugins/registry/readme?name=…            # one listed entry's long-form readme
  *   GET    /api/plugins/registry/archive?name=…           # one listed package on this server, as a zip
@@ -59,6 +61,7 @@ import {
   listInstalledMcpServers,
   listInstalledSkills,
   libraryParts,
+  readPackageCard,
   readPackageJson,
   ICON_CONTENT_TYPES,
   uninstallMcpServer,
@@ -69,6 +72,7 @@ import type {
   AgentMcpServersResponse,
   AgentPluginsInstallResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PluginFilesResponse,
   PluginIndexEntry,
   PluginIndexResponse,
@@ -98,12 +102,18 @@ import type {
 } from "../registry.js";
 import { indexMirrorRules } from "../mirror-settings.js";
 import type { OfflineArchive } from "../offline-archives.js";
-import { PACKAGE_NAME, resolvePluginPackage, type PluginBase } from "../loader.js";
+import {
+  discoverBuiltinPlugins,
+  PACKAGE_NAME,
+  resolvePluginPackage,
+  type PluginBase,
+} from "../loader.js";
 import { installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import type { PluginLibrary } from "../library-module.js";
-import { uninstallAgentPlugin } from "../plugin-uninstall.js";
+import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
+import { pluginDataOn } from "../plugin-data.js";
 import type {
   PluginAgentConfig,
   PluginProcessConfig,
@@ -140,12 +150,15 @@ import {
 import {
   badRequest,
   optionalStringArray,
+  pathParam,
   readJson,
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
+import { isValidId } from "@prismshadow/penguin-core/plugin";
 import {
   agentHookIconRoute,
   agentSkillIconRoute,
+  findLibraryPlugin,
   pluginFiles,
   resolveLibraryPlugins,
   toAgentMcpServerItem,
@@ -230,6 +243,15 @@ export function pluginLibraryRoutes(library: PluginLibrary): Hono<AppEnv> {
     }
     return iconResponse(plugin.icon);
   });
+  // Its full-colour icon, as the listing names it: the same answer as the icon's.
+  app.get("/:plugin/color-icon", (c) => {
+    const pluginName = c.req.param("plugin");
+    const plugin = library.get(pluginName);
+    if (!plugin) {
+      throw new HttpError(404, "unknown_plugin", `Plugin is not in the library: ${pluginName}`);
+    }
+    return iconResponse(plugin.colorIcon);
+  });
   return app;
 }
 
@@ -273,13 +295,15 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await deps.agentConfigService.requireExists(projectId, agentId);
     await deps.refuseSystemAgentInstall(projectId, agentId);
     const body = await readJson(c);
-    const names = optionalStringArray(body, "names") ?? [];
-    if (names.length === 0) throw badRequest("names must be a non-empty array.");
+    // Each a library plugin's name, or the npm package name it was installed as.
+    const refs = optionalStringArray(body, "names") ?? [];
+    if (refs.length === 0) throw badRequest("names must be a non-empty array.");
     const skipModules = body.skipModules === true;
     // Verify every name up front before writing anything: an unknown name, or an MCP server
     // name the Agent already has from someone else, rejects the whole request rather than
     // leaving a half-installed state.
-    const plugins = resolveLibraryPlugins(deps.library, names);
+    const plugins = resolveLibraryPlugins(deps.library, refs);
+    const names = plugins.map((p) => p.name);
     const root = deps.config.root;
     // Before the install: one that wrote a workbench into Agent State ahead of the move would
     // take its id, and the Agent's existing folder, data included, would stay in the old place.
@@ -321,13 +345,49 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     );
   });
 
-  // Owner only, unlike an install: it takes the plugin's workbenches with their data and
-  // history, which is the owner's call like deleting the Agent.
+  /**
+   * The plugin's name, or the npm package name the library knows it by (`@scope/name`, sent with
+   * its slash encoded): either is the one plugin. What is left must be a plugin name, the id its
+   * parts are kept under.
+   */
+  const pluginNameOf = (c: Parameters<typeof pathParam>[0]): string => {
+    const ref = pathParam(c, "name");
+    const name = findLibraryPlugin(deps.library, ref)?.name ?? ref;
+    if (!isValidId(name)) {
+      throw new HttpError(404, "not_found", "Resource does not exist or you do not have access.");
+    }
+    return name;
+  };
+
+  // The data the plugin's workbenches keep on the Agent, measured for the uninstall confirm,
+  // which keeps it unless asked to delete it.
+  app.get("/:name/data", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const agentId = requireValidId(c, "agentId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const name = pluginNameOf(c);
+    await deps.agentConfigService.requireExists(projectId, agentId);
+    const root = deps.config.root;
+    await migrateWorkbenches(agentDir(root, projectId, agentId));
+    const { workbenches } = await pluginPartsOn(
+      { root, library: deps.library },
+      projectId,
+      agentId,
+      name,
+    );
+    return c.json({
+      folders: await pluginDataOn(root, projectId, agentId, workbenches),
+    } satisfies PluginDataResponse);
+  });
+
+  // Owner only, unlike an install: it takes the plugin's workbenches with their history — and,
+  // with `?deleteData=1`, their data — which is the owner's call like deleting the Agent.
   app.delete("/:name", async (c) => {
     const projectId = requireValidId(c, "projectId");
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    const name = requireValidId(c, "name");
+    const name = pluginNameOf(c);
+    const deleteData = c.req.query("deleteData") === "1";
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are found where they move to.
@@ -337,6 +397,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       projectId,
       agentId,
       name,
+      { deleteData },
     );
     if (result === null) {
       throw new HttpError(
@@ -393,7 +454,7 @@ export interface PluginRoutesOptions {
    * changes without a restart.
    */
   indexUrl?: () => readonly string[];
-  /** Where packages are on this machine (plugin/loader.ts's pluginBases): for the builtin readmes, and for every listed package's own display fields (localPluginDisplay). */
+  /** Where packages are on this machine (plugin/loader.ts's pluginBases): for the builtin readmes, for every listed package's own display fields (localPluginDisplay), and for the shipped server modules nothing else lists (shippedEntries). */
   bases?: () => readonly PluginBase[];
   /** Overrides the resolved source list entirely; tests pass registries directly. */
   registries?: readonly PluginRegistry[];
@@ -425,25 +486,62 @@ async function prefixEntries(
     if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
     const dir = installedPackageDir(prefix, name);
     if (!libraryParts(dir).modules) continue;
-    let manifest: NpmPackage;
-    try {
-      manifest = readPackageJson(dir).manifest;
-    } catch {
-      continue;
-    }
-    entries.push({
-      name,
-      version: manifest.version,
-      description: manifest.description,
-      authors: manifest.author === undefined ? [] : [manifest.author],
-      license: manifest.license ?? "",
-      ...(manifest.repository !== undefined ? { repository: manifest.repository } : {}),
-      ...(manifest.homepage !== undefined ? { homepage: manifest.homepage } : {}),
-      ...(manifest.keywords.length > 0 ? { keywords: manifest.keywords } : {}),
-      ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
-    });
+    const entry = ownEntry(name, dir);
+    if (entry !== null) entries.push(entry);
   }
   return entries;
+}
+
+/**
+ * The server modules this build ships that neither an index nor the plugin library lists: a
+ * package of server modules alone (no Skill, hook package, MCP server or workbench — the
+ * library's kinds), such as the backup plugin. Listed as a prefix package is, so every page that
+ * names a server module names it as its own card does, in both languages, with its icon: its
+ * package.json's npm fields here, its card and icon in the listing. A shipped package the
+ * library lists is named by the library, and one an index lists keeps its row.
+ */
+async function shippedEntries(
+  bases: readonly PluginBase[],
+  listed: ReadonlySet<string>,
+): Promise<IndexDocumentEntry[]> {
+  const entries: IndexDocumentEntry[] = [];
+  for (const name of await discoverBuiltinPlugins(bases)) {
+    if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
+    const found = resolvePluginPackage(name, bases);
+    if (found === null || !found.base.builtin) continue;
+    const parts = libraryParts(found.dir);
+    if (!parts.modules || parts.skills || parts.hooks || parts.mcp || parts.workbenches) continue;
+    const entry = ownEntry(name, found.dir);
+    if (entry !== null) entries.push(entry);
+  }
+  return entries;
+}
+
+/**
+ * A package's row from its own package.json's npm fields, read by core's reader, and the
+ * category its card names; null when the package.json will not read. The listing lets the
+ * package describe itself further (its card's names and descriptions, and its icon).
+ */
+function ownEntry(name: string, dir: string): IndexDocumentEntry | null {
+  let manifest: NpmPackage;
+  try {
+    manifest = readPackageJson(dir).manifest;
+  } catch {
+    return null;
+  }
+  const { category } = readPackageCard(dir).card;
+  return {
+    name,
+    version: manifest.version,
+    description: manifest.description,
+    authors: manifest.author === undefined ? [] : [manifest.author],
+    license: manifest.license ?? "",
+    ...(manifest.repository !== undefined ? { repository: manifest.repository } : {}),
+    ...(manifest.homepage !== undefined ? { homepage: manifest.homepage } : {}),
+    ...(manifest.keywords.length > 0 ? { keywords: manifest.keywords } : {}),
+    ...(typeof category === "string" && category !== "" ? { categories: [category] } : {}),
+    ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
+  };
 }
 
 export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<AppEnv> {
@@ -481,21 +579,31 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     },
   };
 
+  /** Local reader for the build's own server modules no index lists (shippedEntries). */
+  const localShippedOwner: PluginRegistry = builtinPluginRegistry(bases);
+
   /**
-   * Every entry this deployment lists: the indexes' and the prefix's own server modules. A
-   * published index is never waited for: what it has in hand lists, and while its first fetch is
-   * out the shipped entries list without it — at once, with the network slow or gone — and its
-   * own join on a later read, once the cache has them.
+   * Every entry this deployment lists: the indexes', the prefix's own server modules, and the
+   * server modules the build ships that nothing else lists. A published index is never waited
+   * for: what it has in hand lists, and while its first fetch is out the shipped entries list
+   * without it — at once, with the network slow or gone — and its own join on a later read, once
+   * the cache has them.
    */
   const listing = async () => {
     const { entries, failures, pending, owners } = await mergeIndexesWithOwners(registries(), {
       waitForNetwork: false,
     });
-    const own = await prefixEntries(prefix(), new Set(entries.map((e) => e.name)));
+    const listed = new Set(entries.map((e) => e.name));
+    const own = await prefixEntries(prefix(), listed);
     for (const entry of own) {
+      listed.add(entry.name);
       if (!owners.has(entry.name)) owners.set(entry.name, localPrefixOwner);
     }
-    return { entries: [...entries, ...own], failures, pending, owners };
+    const shipped = await shippedEntries(bases(), listed);
+    for (const entry of shipped) {
+      if (!owners.has(entry.name)) owners.set(entry.name, localShippedOwner);
+    }
+    return { entries: [...entries, ...own, ...shipped], failures, pending, owners };
   };
 
   /**
@@ -505,34 +613,64 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
    * below; an index row's own (raw SVG from the embedded index, or a remote URL pinned by
    * `iconIntegrity` and verified on demand by `/icon`) is never exposed as a raw third-party URL.
    */
+  function pinnedRev(pin: string) {
+    return createHash("sha256").update(pin).digest("hex").slice(0, 12);
+  }
+  /**
+   * `tint`, for a remote image not fetched yet: what its row says it is (`iconTint`), since the
+   * listing never waits on the image itself.
+   */
+  function registryImage(
+    name: string,
+    path: string,
+    local?: IconImage,
+    pin?: string,
+    tint = false,
+  ) {
+    const route = `/api/plugins/registry/${path}?name=${encodeURIComponent(name)}`;
+    if (local) return iconRef(route, local);
+    if (!pin) return undefined;
+    const rev = pinnedRev(pin);
+    return { url: `${route}&rev=${rev}`, tint };
+  }
   const described = async (
     entry: IndexDocumentEntry,
     here: readonly PluginBase[],
-  ): Promise<{ entry: PluginIndexEntry; icon?: IconImage }> => {
-    const { icon: rowIcon, ...row } = entry;
-    const { icon: ownIcon, ...display } = await localPluginDisplay(entry.name, here, entry);
-    const hasPinnedRemoteIcon = rowIcon !== undefined && entry.iconIntegrity !== undefined;
-    const icon =
-      ownIcon ??
-      (!hasPinnedRemoteIcon && rowIcon !== undefined ? indexRowIcon(rowIcon) : undefined);
-    const route = `/api/plugins/registry/icon?name=${encodeURIComponent(entry.name)}`;
-    const iconLink =
-      icon !== undefined
-        ? iconRef(route, icon)
-        : hasPinnedRemoteIcon
-          ? {
-              url: `${route}&rev=${createHash("sha256").update(entry.iconIntegrity!).digest("hex").slice(0, 12)}`,
-              tint: false,
-            }
-          : undefined;
+  ): Promise<{ entry: PluginIndexEntry; icon?: IconImage; colorIcon?: IconImage }> => {
+    const { icon: rowIcon, iconTint, colorIcon: rowColor, colorIconIntegrity, ...row } = entry;
+    const {
+      icon: ownIcon,
+      colorIcon,
+      ...display
+    } = await localPluginDisplay(entry.name, here, entry);
+    const icon = ownIcon ?? (rowIcon && !entry.iconIntegrity ? indexRowIcon(rowIcon) : undefined);
+    const mark = registryImage(
+      entry.name,
+      "icon",
+      icon,
+      rowIcon ? entry.iconIntegrity : undefined,
+      iconTint === true,
+    );
+    const color = registryImage(
+      entry.name,
+      "color-icon",
+      colorIcon,
+      rowColor ? colorIconIntegrity : undefined,
+    );
     return {
-      entry: { ...row, ...display, ...(iconLink !== undefined ? { icon: iconLink } : {}) },
-      ...(icon !== undefined ? { icon } : {}),
+      entry: {
+        ...row,
+        ...display,
+        ...(mark && { icon: mark }),
+        ...(color && { colorIcon: color }),
+      },
+      ...(icon && { icon }),
+      ...(colorIcon && { colorIcon }),
     };
   };
 
   app.get("/", async (c) => {
-    const { entries, failures, pending } = await listing();
+    const { entries, failures, pending, owners } = await listing();
     // Default `GET /` stays unfiltered so direct `?plugin=` detail views and installed-package
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing
     // marketplace browsing opt into display filtering via `?browse=1` (or explicit
@@ -563,10 +701,13 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     const plugins = (await Promise.all(visibleEntries.map((entry) => described(entry, here)))).map(
       (d) => {
         const archive = archives.find((a) => a.name === d.entry.name);
+        // Which source listed it: the install guide says where the plugin comes from.
+        const listedBy = owners.get(d.entry.name)?.source;
+        const entry = listedBy !== undefined ? { ...d.entry, listedBy } : d.entry;
         return archive === undefined
-          ? d.entry
+          ? entry
           : {
-              ...d.entry,
+              ...entry,
               offline: {
                 version: archive.version,
                 library: archive.library,
@@ -580,44 +721,43 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   });
   // A listed entry's icon, by the listing's rule: only entries this deployment lists, by a
   // package name, served from local files, embedded SVG, or the winning registry's verified pin.
-  app.get("/icon", async (c) => {
-    const name = c.req.query("name");
-    if (name === undefined || name === "") {
-      return c.json(errorBody("bad_request", "name is required"), 400);
-    }
-    const requestedRev = c.req.query("rev");
-    const { entries, owners } = await listing();
-    const entry = PACKAGE_NAME.test(name) ? entries.find((e) => e.name === name) : undefined;
-    let icon = entry === undefined ? undefined : (await described(entry, bases())).icon;
-    let expectedRev = icon !== undefined ? iconRev(icon) : undefined;
-    if (icon === undefined && entry !== undefined) {
-      const owner = owners.get(name);
-      const verified =
-        owner?.icon !== undefined ? await owner.icon(name, [entry]).catch(() => null) : null;
-      if (verified !== null) {
-        icon = verified;
-        expectedRev =
-          entry.iconIntegrity !== undefined
-            ? createHash("sha256").update(entry.iconIntegrity).digest("hex").slice(0, 12)
-            : iconRev(verified);
+  for (const kind of ["icon", "colorIcon"] as const) {
+    app.get(kind === "icon" ? "/icon" : "/color-icon", async (c) => {
+      const name = c.req.query("name");
+      if (name === undefined || name === "") {
+        return c.json(errorBody("bad_request", "name is required"), 400);
       }
-    }
-    if (icon === undefined) return c.json(errorBody("not_found", "no such plugin icon"), 404);
-    const revMatches =
-      requestedRev !== undefined &&
-      (requestedRev === expectedRev || requestedRev === iconRev(icon));
-    if (!revMatches) {
-      return new Response(new Uint8Array(icon.bytes), {
-        status: 200,
-        headers: {
-          ...ICON_HEADERS,
-          "Content-Type": ICON_CONTENT_TYPES[icon.format],
-          "Cache-Control": "private, no-cache",
-        },
-      });
-    }
-    return iconResponse(icon);
-  });
+      const requestedRev = c.req.query("rev");
+      const { entries, owners } = await listing();
+      const entry = PACKAGE_NAME.test(name) ? entries.find((e) => e.name === name) : undefined;
+      if (!entry) return c.json(errorBody("not_found", "no such plugin icon"), 404);
+      const local = (await described(entry, bases()))[kind];
+      const pin = kind === "icon" ? entry.iconIntegrity : entry.colorIconIntegrity;
+      const icon =
+        local ??
+        (entry[kind] && pin
+          ? await owners
+              .get(name)
+              ?.icon?.(name, [entry], kind)
+              .catch(() => null)
+          : null);
+      if (!icon) return c.json(errorBody("not_found", "no such plugin icon"), 404);
+      const revMatches =
+        requestedRev === iconRev(icon) ||
+        (!local && pin !== undefined && requestedRev === pinnedRev(pin));
+      if (!revMatches) {
+        return new Response(new Uint8Array(icon.bytes), {
+          status: 200,
+          headers: {
+            ...ICON_HEADERS,
+            "Content-Type": ICON_CONTENT_TYPES[icon.format],
+            "Cache-Control": "private, no-cache",
+          },
+        });
+      }
+      return iconResponse(icon);
+    });
+  }
   app.get("/readme", async (c) => {
     const name = c.req.query("name");
     if (name === undefined || name === "") {
@@ -700,14 +840,15 @@ function resolveRegistries(
   // hand the old source's entries to the new one. A further source starts its own cache
   // cold and answers its first fetch like any first page load.
   const seed = options.seed ?? null;
-  const mirrorsKey = JSON.stringify(mirrors);
-  const seedMatches = (url: string): boolean =>
-    seed !== null && seed.url === url && (seed.mirrorsKey ?? "[]") === mirrorsKey;
   const fetchImpl = options.fetchImpl ?? fetch;
   const remote = urls.map((url, i) => {
-    const useSeed = i === 0 && seedMatches(url);
+    // Only addresses that could actually serve this index affect the snapshot.
+    // Enabling an npm mirror must not invalidate an unrelated private catalogue.
+    const alternatives = pluginProxyMirrors(url, mirrors);
+    const mirrorsKey = JSON.stringify(alternatives);
+    const useSeed = i === 0 && seed?.url === url && (seed.mirrorsKey ?? "[]") === mirrorsKey;
     return cachedRegistry(
-      httpPluginRegistry([url, ...pluginProxyMirrors(url, mirrors)], {
+      httpPluginRegistry([url, ...alternatives], {
         fetchImpl,
         mirrors,
         ...(useSeed && seed?.effectiveBase !== undefined

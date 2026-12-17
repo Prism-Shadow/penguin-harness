@@ -1,8 +1,13 @@
 /**
- * Server-wide plugin imports: an Agent reviews any source, while npm, repository links and zip
- * packages can be installed directly. Each tab keeps its own draft; leaving asks before losing
- * typed input, and an install in flight holds the dialog open. Examples only fill the source;
- * the folded prompt becomes a new chat draft when requested.
+ * Server-wide plugin imports: an Agent reviews any source, while npm, repository links and package
+ * files (a zip, or a `.tgz` as npm packs it) can be installed directly. Each tab keeps its own
+ * draft; leaving asks before losing typed input, and an install in flight holds the dialog open.
+ * Examples only fill the source; the folded prompt becomes a new chat draft when requested.
+ *
+ * Every way in installs into the library of the server the Plugins page views: this server, or a
+ * machine picked in its header. A machine's install is sent through that machine's tunnel, so it is
+ * the machine that fetches the link, unpacks the file and keeps the package; the chat path opens on
+ * one of that machine's Agents, which installs into its own server's library.
  */
 import { useId, useState, type ReactNode } from "react";
 
@@ -112,18 +117,20 @@ export type DirectInstallResult =
   | { kind: "refused"; failure: Failure };
 
 /**
- * Installs what the npm or the link tab holds through the Project's plugin route. A value that
- * tab does not take is never sent: the answer is null.
+ * Installs what the npm or the link tab holds through the Project's plugin route, on `server` (null
+ * for this server, else the machine in view). A value that tab does not take is never sent: the
+ * answer is null.
  */
 export async function installFromTab(
   projectId: string,
   tab: DirectTab,
   input: string,
+  server: string | null = null,
 ): Promise<DirectInstallResult | null> {
   const specifier = input.trim();
   if (!tabTakes(tab, specifier)) return null;
   try {
-    const res = await api.installPlugin(projectId, specifier);
+    const res = await api.installPlugin(projectId, specifier, null, server);
     return { kind: "installed", outcome: res.installed ?? null };
   } catch (e) {
     return { kind: "refused", failure: failureOf(e, { what: "a plugin install failed" }) };
@@ -131,25 +138,30 @@ export async function installFromTab(
 }
 
 /**
- * What one zip upload came to: installed, a question about replacing another version, or why not
- * to show — a refusal, or a failure with its report.
+ * What one package file upload came to: installed, a question about replacing another version, or
+ * why not to show — a refusal, or a failure with its report.
  */
 export type PluginUploadResult =
   | { kind: "installed"; outcome: PluginInstallOutcome | null }
   | { kind: "replace"; question: ReplaceQuestion }
   | { kind: "refused"; failure: Failure };
 
-/** Posts one zip to the import route and reads the answer (the 409's question from its message). */
+/**
+ * Posts one package file (a zip or a `.tgz`) to the import route on `server` (null for this server,
+ * else the machine in view) and reads the answer (the 409's question from its message).
+ */
 export async function uploadPluginArchive(
   projectId: string,
   dataBase64: string,
   overwrite: boolean,
+  server: string | null = null,
 ): Promise<PluginUploadResult> {
   try {
-    const res = await api.importPluginArchive(projectId, {
-      dataBase64,
-      ...(overwrite ? { overwrite: true } : {}),
-    });
+    const res = await api.importPluginArchive(
+      projectId,
+      { dataBase64, ...(overwrite ? { overwrite: true } : {}) },
+      server,
+    );
     return { kind: "installed", outcome: res.installed ?? null };
   } catch (e) {
     const question =
@@ -162,14 +174,31 @@ export async function uploadPluginArchive(
   }
 }
 
+/** The file names the file tab offers: a zip, or a tarball as npm packs it. */
+const PACKAGE_FILE_ACCEPT = ".zip,.tgz,.tar.gz";
+
+/** A package file's name without its archive extension: what a toast names before the server answers. */
+export function packageFileStem(fileName: string): string {
+  return fileName.replace(/\.(zip|tgz|tar\.gz)$/i, "");
+}
+
 /** Where the dialog's body opens: a tab, and what its field holds — the npm or the link tab's value, or the agent tab's source. */
 export interface ImportOpening {
   tab: ImportTab;
   value?: string;
 }
 
+/** The machine whose library the dialog installs into, when it is not this server. */
+export interface ImportMachine {
+  machineId: string;
+  /** Its name as the Plugins page shows it. */
+  label: string;
+}
+
 export interface ImportPluginTabsProps {
   projectId: string;
+  /** The machine the Plugins page views; absent or null installs into this server's library. */
+  machine?: ImportMachine | null;
   /** Where the body opens; the agent tab with nothing typed when absent. */
   initial?: ImportOpening;
   /** Opens a new chat draft holding the prompt; null when there is no Agent to send it to. */
@@ -187,11 +216,14 @@ export interface ImportPluginTabsProps {
  */
 export function ImportPluginTabs({
   projectId,
+  machine = null,
   initial = { tab: IMPORT_TABS[0] },
   onOpenChat,
   onLanded,
   onCancel,
 }: ImportPluginTabsProps) {
+  /** The server every install goes to: the machine in view, else this server. */
+  const server = machine?.machineId ?? null;
   const opened = (at: ImportTab) => (initial.tab === at ? (initial.value ?? "") : "");
   const [tab, setTab] = useState<ImportTab>(initial.tab);
   // What each tab holds survives a look at another tab.
@@ -234,7 +266,7 @@ export function ImportPluginTabs({
     if (installing) return;
     setInstalling(true);
     setDirectError(null);
-    const result = await installFromTab(projectId, from, typed[from]);
+    const result = await installFromTab(projectId, from, typed[from], server);
     setInstalling(false);
     if (result?.kind === "installed") onLanded(result.outcome, typed[from].trim());
     else if (result?.kind === "refused") setDirectError(failureWords(result.failure));
@@ -243,7 +275,7 @@ export function ImportPluginTabs({
   const upload = async (dataBase64: string, overwrite: boolean, fallbackName: string) => {
     setUploading(true);
     setUploadError(null);
-    const result = await uploadPluginArchive(projectId, dataBase64, overwrite);
+    const result = await uploadPluginArchive(projectId, dataBase64, overwrite, server);
     setUploading(false);
     if (result.kind === "installed") {
       setReplacing(null);
@@ -259,7 +291,7 @@ export function ImportPluginTabs({
   const uploadZip = (file: File | null) => {
     if (!file || uploading) return;
     setUploadError(null);
-    const fallbackName = file.name.replace(/\.zip$/i, "");
+    const fallbackName = packageFileStem(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = reader.result as string;
@@ -386,7 +418,7 @@ export function ImportPluginTabs({
   const zipPanel = (
     <Field data-invalid={uploadError !== null || undefined}>
       <FileUpload
-        accept=".zip"
+        accept={PACKAGE_FILE_ACCEPT}
         value={zipFile === null ? [] : [zipFile]}
         disabled={uploading}
         onValueChange={(files) => {
@@ -456,12 +488,15 @@ export function ImportPluginTabs({
       </Button>
     );
 
+  /** Where every install goes: this server's library, or the machine's in view, by its name. */
+  const destination =
+    machine === null ? S.plugins.importDestination : S.plugins.importDestinationOn(machine.label);
   return (
     <>
       <DialogBody className="space-y-4">
         <h3 className="flex items-center gap-1 text-sm font-medium">
-          {S.plugins.importDestination}
-          <InfoPopover subject={S.plugins.importDestination}>
+          {destination}
+          <InfoPopover subject={destination}>
             <p>{S.plugins.importServerWide}</p>
             <p className="mt-2">{S.plugins.importMcpNote}</p>
           </InfoPopover>
@@ -541,7 +576,12 @@ export function ImportPluginTabs({
 export interface ImportPluginModalProps {
   open: boolean;
   projectId: string;
-  /** The Agent the chat path opens a draft with — the Project's default; null leaves the path disabled. */
+  /** The machine the Plugins page views; absent or null installs into this server's library. */
+  machine?: ImportMachine | null;
+  /**
+   * The Agent the chat path opens a draft with — the default Agent of the server installed into
+   * (this server's, or the machine's); null leaves the path disabled.
+   */
   agentId: string | null;
   onClose: () => void;
   /** After an install landed: the page reads the library and the Project's list again. */
@@ -551,6 +591,7 @@ export interface ImportPluginModalProps {
 export function ImportPluginModal({
   open,
   projectId,
+  machine = null,
   agentId,
   onClose,
   onInstalled,
@@ -559,11 +600,11 @@ export function ImportPluginModal({
   const requestClose = useGuardedClose(onClose, PLUGIN_IMPORT_SCOPE);
 
   const landed = (outcome: PluginInstallOutcome | null, fallbackName: string) => {
-    toastSuccess(
+    const said =
       outcome === null
         ? S.plugins.deploymentInstalledToast(fallbackName)
-        : installedToastText(outcome),
-    );
+        : installedToastText(outcome);
+    toastSuccess(machine === null ? said : S.plugins.importedOnMachine(said, machine.label));
     onInstalled();
     onClose();
   };
@@ -583,6 +624,7 @@ export function ImportPluginModal({
         </DialogHeader>
         <ImportPluginTabs
           projectId={projectId}
+          machine={machine}
           onCancel={requestClose}
           onOpenChat={
             agentId === null
@@ -591,7 +633,7 @@ export function ImportPluginModal({
                   // The source goes with the chat, so nothing typed is left to lose; forgotten
                   // first, or the leave guard would hold the move to the conversation.
                   discardUnsaved(PLUGIN_IMPORT_SCOPE);
-                  openAiChat({ agentId, text });
+                  openAiChat({ agentId, text, machineId: machine?.machineId ?? null });
                   onClose();
                 }
           }

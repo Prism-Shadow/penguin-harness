@@ -18,7 +18,6 @@ export default defineConfig({
     "src/me-routes.ts",
     "src/middleware.ts",
     "src/password.ts",
-    "src/ports.ts",
     "src/require-human.ts",
     "src/reset-admin-password.ts",
     "src/runtime-state.ts",

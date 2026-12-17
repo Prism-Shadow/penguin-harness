@@ -9,8 +9,9 @@
  * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
  * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
  * the cost, then the token counts), the time it took staying; whatever left is one press away
- * behind the "…" at the line's end, which lists all five by name. Below sm cost/elapsed also
- * lose excess decimals (compact formatter variants).
+ * behind the "…" at the line's end, which lists all five by name. Below sm elapsed also loses
+ * excess decimals (the compact duration variant; cost already carries at most three decimals at
+ * every width).
  * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
  * the reply or the line itself — matching the same convention, font size, and color as the user
  * message footer: the AI's footer sits bottom-left, the user's sits bottom-right, symmetric on
@@ -288,7 +289,6 @@ export function TaskStatsLine({
               <Stat
                 icon={<CircleDollarSignIcon aria-hidden />}
                 value={formatMoney(cost, currency)}
-                compactValue={formatMoney(cost, currency, { compact: true })}
                 label={`${S.common.cost}（${currency}）`}
                 from="lg"
               />

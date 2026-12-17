@@ -43,6 +43,7 @@ export function SkillPickList({
   onSelectNone,
   emptyHint,
   searchPlaceholder,
+  noMatchHint,
 }: {
   skills: PickableItem[];
   /** Selected skill names. */
@@ -55,6 +56,8 @@ export function SkillPickList({
   emptyHint: string;
   /** The search box's placeholder and accessible name; "search skills" unless the rows are something else. */
   searchPlaceholder?: string;
+  /** Shown when the search matches nothing; "no matching skills" unless the rows are something else. */
+  noMatchHint?: string;
 }) {
   const { locale } = useLocale();
   const [query, setQuery] = useState("");
@@ -100,7 +103,7 @@ export function SkillPickList({
         {skills.length === 0 ? (
           <p className="px-2 py-1.5 text-sm text-muted-foreground">{emptyHint}</p>
         ) : filtered.length === 0 ? (
-          <p className="px-2 py-1.5 text-sm text-muted-foreground">{S.chat.skillsNoMatch}</p>
+          <p className="px-2 py-1.5 text-sm text-muted-foreground">{noMatchHint ?? S.chat.skillsNoMatch}</p>
         ) : (
           // A checklist: each row is a label around its checkbox, so a press anywhere on the row
           // flips the pick, and the panel stays open.

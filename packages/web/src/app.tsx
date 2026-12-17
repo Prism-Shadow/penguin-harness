@@ -35,6 +35,7 @@ import { SafeModeMarker } from "./rescue/safe-mode-marker";
 import { ErrorBoundary } from "./rescue/error-boundary";
 import { RescuePanel } from "./rescue/rescue-panel";
 import { writeClipboard } from "./lib/clipboard";
+import { DeletionLeftoversHost } from "./lib/deletion-leftovers";
 import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
@@ -42,6 +43,7 @@ import { WindowChrome } from "./web-app/window-chrome";
 import { contentHint } from "./lib/content-hint";
 import { AppCrashBoundary } from "./lib/app-crash-boundary";
 import { AppToasts } from "./lib/app-toasts";
+import { CornerStack } from "./web-app/corner-stack";
 
 /**
  * `Root`: the shell's root component, which `bootWeb()` returns. `initialPath`: mount the app on
@@ -103,6 +105,11 @@ export function App({
                     </ErrorBoundary>
                     {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                     <ReportHost />
+                    {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
+                    <DeletionLeftoversHost />
+                    {/* The download window, bottom right, kept off the composer
+                      (web-app/corner-stack.tsx). */}
+                    <CornerStack />
                     {/* The one "discard unsaved changes?" prompt every leave asks through, and the
                     unload guard while a form is dirty. Inside LocaleScope, so it reads the
                     dictionary of the language on screen. */}

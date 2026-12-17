@@ -308,9 +308,10 @@ export function isAliveCommand(pid: number): string {
 
 /**
  * Removes the installed program from a POSIX machine — what install.sh put in the layout's
- * program directory (`bin`, `lib`, `web`, `node`, and the staging and backup directories an
- * interrupted install can leave) — and, with `removeData`, the data root inside it. Nothing
- * else in that directory is touched, and the directory itself goes only if it is left empty.
+ * program directory (`bin`, `lib`, `web`, `node`; the working, staging and backup directories,
+ * the lock and the kept download an interrupted install can leave) — and, with `removeData`,
+ * the data root inside it. Nothing else in that directory is touched, and the directory itself
+ * goes only if it is left empty.
  * The release layout also owns the machine's `penguin` command: its symlink goes when it still
  * points into this program directory, and is left alone when something else has taken the name.
  *
@@ -320,7 +321,8 @@ export function uninstallCommand(layout: RemoteLayout, removeData: boolean): str
   const parts = [
     `dir="${layout.programDir.posix}"`,
     `[ -d "$dir" ] || { echo "nothing installed at $dir"; exit 0; }`,
-    `rm -rf "$dir/bin" "$dir/lib" "$dir/web" "$dir/node" "$dir"/.staging.* "$dir"/.old.* || exit 1`,
+    `rm -rf "$dir/bin" "$dir/lib" "$dir/web" "$dir/node" "$dir"/.staging.* "$dir"/.old.* "$dir"/.install.* "$dir/.installer.lock" "$dir/.installer.lock.d" "$dir/.cache/download" || exit 1`,
+    `rmdir "$dir/.cache" 2>/dev/null`,
     `echo "removed $dir/bin, lib, web and node"`,
   ];
   if (layout.ownsCommand) {

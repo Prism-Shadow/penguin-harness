@@ -3,12 +3,14 @@
  * Plugin, Skill and hook package icons as the rows and cards draw them: an image the server
  * serves by URL, never markup in the page.
  *
- * - Given a PNG icon, when its tile is drawn, then the tile shows that image as an `<img>` and no
- *   glyph.
+ * - Given a skill's PNG icon, when its tile is drawn, then the tile shows that image as an `<img>`
+ *   and no glyph.
  * - Given a monochrome SVG icon (`tint`), when it is drawn, then it is a mask of that image
  *   filled with the text colour, and no image is shown as itself.
  * - Given an icon whose image does not load, then the kind's glyph is drawn in its place; given
  *   no icon, the glyph is drawn from the start.
+ * - Given a plugin with a full-colour icon, when its tile is drawn, then that image fills the tile
+ *   before its own icon; when it does not load, the plugin's own tile is drawn in its place.
  * - Given an icon whose SVG carries an `onload` script, when its tile is drawn, then the SVG is
  *   only ever a URL the page asks for: no element in the document carries the handler, and no SVG
  *   element is created from it, so there is nothing for the browser to run.
@@ -71,9 +73,7 @@ describe("an icon", () => {
     ["a PNG", PNG],
     ["a monochrome SVG", LINE],
   ])("falls back to the kind's glyph when %s does not load", async (_label, icon) => {
-    const { container } = await mount(
-      h(SkillTile, { icon, name: "broken", fallback: PuzzleIcon }),
-    );
+    const { container } = await mount(h(SkillTile, { icon, name: "broken", fallback: PuzzleIcon }));
     await failToLoad(container);
     const { images, masks, glyph } = drawn(container);
     expect(images).toEqual([]);
@@ -85,6 +85,34 @@ describe("an icon", () => {
     const { container } = await mount(h(SkillIcon, { fallback: PuzzleIcon }));
     expect(drawn(container).glyph).not.toBeNull();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("draws a plugin's full-colour icon filling its tile, before its own icon", async () => {
+    const color: IconRef = {
+      url: "/api/plugins/registry/color-icon?name=%40acme%2Fnotes&rev=1",
+      tint: false,
+    };
+    const { container } = await mount(
+      h(SkillTile, { icon: LINE, colorIcon: color, name: "@acme/notes", fallback: PuzzleIcon }),
+    );
+    expect([...container.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+      color.url,
+    ]);
+    expect(drawn(container).masks).toEqual([]);
+  });
+
+  it("gives a full-colour icon that does not load the plugin's own tile", async () => {
+    const color: IconRef = {
+      url: "/api/plugins/registry/color-icon?name=%40acme%2Fphoto&rev=1",
+      tint: false,
+    };
+    const { container } = await mount(
+      h(SkillTile, { icon: LINE, colorIcon: color, name: "@acme/photo", fallback: PuzzleIcon }),
+    );
+    await failToLoad(container);
+    const masks = drawn(container).masks;
+    expect(masks).toHaveLength(1);
+    expect(maskOf(masks[0]!)).toContain(LINE.url);
   });
 
   it("never lets a script an SVG icon carries into the page", async () => {

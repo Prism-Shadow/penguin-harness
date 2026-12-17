@@ -21,7 +21,6 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { useOnSystemApp } from "../../lib/system-apps";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 import { navPagesOf, pageTitle, useWebAppPages } from "../index";
-import { useUpdateBadges } from "../../lib/use-update-badges";
 import { useAuth } from "../../state/auth";
 import { useProject } from "../../state/project";
 import { useSessions } from "../../state/sessions";
@@ -30,6 +29,7 @@ import { UserMenu } from "./user-menu";
 import { isCurrentPath } from "./router-link";
 import { AccountAvatar, UpdateDot } from "./account-avatar";
 import { ControlIcon, DestinationIcon } from "./nav-icon";
+import { RailUpdate } from "./update-button";
 import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
 /**
@@ -44,7 +44,8 @@ const RAIL_ITEM = "justify-center";
  * band's sidebar toggle instead, and the rail has none); below it, in product-specified order,
  * last conversation / new chat / Agents / App Center (the system apps are the App Center's tiles,
  * and its entry is lit on their pages); the user avatar at the bottom, opening the same account
- * menu the pinned sidebar's avatar does. No logo.
+ * menu the pinned sidebar's avatar does, with the update button above it while the software
+ * update has something to do or something moving. No logo.
  *
  * In company mode the top slot is the organization's all-hands channel, the slot after it stays
  * empty, the organization's pages replace the development ones, and its other channels, desks
@@ -69,13 +70,6 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
   const navigate = useNavigate();
   const { currentProject, setCurrentAgentId } = useProject();
   const { sessions, loading } = useSessions();
-  /**
-   * Passive: the layout above owns the one fetch per session, so the rail only reads the
-   * shared caches — and gets pushed a result that lands while it is mounted. The avatar
-   * mirrors the pinned sidebar's software dot (the user menu behind it holds the App info row);
-   * every other badge here rides on a page entry, which is where its trail continues.
-   */
-  const badges = useUpdateBadges();
   const { modes, sections, useModes, useNotes } = sidebarDeps.useDeps();
   const modeStates = useModes();
   const currentMode = currentModeIndex(modeStates);
@@ -146,8 +140,8 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
    * since that is the name the account chose to be called. The trigger itself is nothing but an
    * avatar, so without this the collapsed rail offers a control with no name at all; the visible
    * tooltip says what the control does instead, because neither the default person glyph nor a
-   * photograph is a name a reader needs read back. Both carry what the update trail is waiting
-   * on, which from this rail is the only route left to the App info row.
+   * photograph is a name a reader needs read back. Both carry a note a plugin contributed for
+   * the account, when there is one.
    */
   const accountName = user?.displayName ?? user?.userId;
   const avatarName =
@@ -287,6 +281,9 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          {/* The software update's one prompt, above the avatar it sits beside in the pinned
+              sidebar; there only while the update has something to do or something moving. */}
+          <RailUpdate className={RAIL_ITEM} />
           <SidebarMenuItem>
             {/* The account menu opens here, on the rail, off its outer edge, instead of the
                 avatar expanding the sidebar first: Settings, the App info row and signing out all
@@ -304,7 +301,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                 />
               )}
             >
-              <AccountAvatar user={user} dot={badges.software !== null} />
+              <AccountAvatar user={user} />
             </UserMenu>
           </SidebarMenuItem>
         </SidebarMenu>

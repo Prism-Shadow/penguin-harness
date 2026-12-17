@@ -43,6 +43,7 @@ import {
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
+import { PlainLinksProvider } from "./linked-text";
 import { LineAction, NoticeLine, PaneState, ReportAction } from "./body/transcript-parts";
 import type {
   ChatItem,
@@ -87,6 +88,8 @@ const VirtualScrollContext = createContext<{
 const VIRTUALIZE_MIN_BLOCKS = 20;
 const VIRTUAL_ESTIMATE_PX = 240;
 const VIRTUAL_OVERSCAN_PX = 800;
+import { openLinkByContributor } from "./link-actions";
+import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
 /**
  * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
@@ -137,6 +140,14 @@ export interface StreamRenderContext {
    * the route does not target. The button does not render if this isn't wired up.
    */
   onRetry?: () => Promise<void>;
+  /**
+   * "Edit" beside the stop marker's Retry: puts the message that opened the stopped run back in
+   * the composer for the person to change and send again (stopped-turn.ts says which message).
+   * Resolves true once it is there, false when the composer refused it. Offered where Retry is,
+   * and only when that message was one the person sent. The action does not render if this
+   * isn't wired up.
+   */
+  onEditStopped?: (message: StoppedMessage) => Promise<boolean>;
   /**
    * Opens a failed or retrying model request's details — 「[详情]」 on its line: a report to copy
    * or to file as a GitHub issue. On every level (a subagent's request fails the same way). The
@@ -267,6 +278,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   let tailAt = items.length - 1;
   while (tailAt >= 0 && items[tailAt]!.kind === "task_stats") tailAt--;
   const tail = items[tailAt];
+  // A stop marker there may also offer Edit: the message the stopped run holds, if any.
+  const stopped = tail?.kind === "abort" ? stoppedTurnMessage(items, tailAt) : null;
 
   const renderSeg = (seg: Seg, i: number): ReactNode =>
     seg.type === "group" ? (
@@ -300,6 +313,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         item={seg.item}
         ctx={ctx}
         last={seg.item === tail}
+        {...(seg.item === tail && stopped !== null ? { stopped } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />
     );
@@ -324,7 +338,9 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * had manually expanded would collapse the moment the reply finishes.
    *
    * User messages never enter this container: they have their own footer, and including them
-   * would make hovering a user message also light up the AI's stats row.
+   * would make hovering a user message also light up the AI's stats row. A steer is one of them:
+   * it is drawn as the person's message, so the reply around it splits into two containers, and
+   * the Task's stats row surfaces with the part after it.
    */
   type TopBlock = { key: string; anchorId?: number; render: () => ReactNode };
   const blocks: TopBlock[] = [];
@@ -349,6 +365,28 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     const seg = segs[i]!;
     const isUserMsg =
       seg.type === "single" && (seg.item.kind === "user_text" || seg.item.kind === "user_image");
+    if (seg.type === "single" && seg.item.kind === "user_steering") {
+      // The person's message, but no outline entry: a steer starts no Task (outline-model.ts).
+      // A delivery that took the place of its queued row is drawn at once, in the same update
+      // the row leaves, with no entrance.
+      flushTurn();
+      const segIdx = i;
+      const steer = seg.item;
+      const key = `steer-${steer.id}`;
+      const enter = steer.replacesPending === true ? undefined : topEnter;
+      blocks.push({
+        key,
+        render: () =>
+          ctx.origin.length === 0 ? (
+            <div key={key} ref={enter}>
+              {renderSeg(seg, segIdx)}
+            </div>
+          ) : (
+            renderSeg(seg, segIdx)
+          ),
+      });
+      continue;
+    }
     if (isUserMsg) {
       flushTurn();
       const segIdx = i;
@@ -557,6 +595,12 @@ export interface OlderHistoryControls {
    * on: only then does reaching the beginning say so. Absent = true (every window counts).
    */
   beyondTail?: boolean;
+  /**
+   * Older history no longer loads by itself (the page holds as much as it loads unasked, see
+   * HISTORY_AUTO_LOAD_BYTES): scrolling to the top loads nothing, and the row offers Load
+   * earlier, one window per press.
+   */
+  held?: boolean;
 }
 
 /**
@@ -636,8 +680,9 @@ export function MessageStream({
   findRegion?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  // The Router's navigate, handed to the rendered links: an internal route (/chat/<sessionId>,
-  // /org…) is one the Router made, with its history entry and its unsaved-form guard.
+  // The Router's navigate, handed to the rendered links: an internal route (any page of the live
+  // page table — a conversation, /org…, a workbench) is one the Router made, with its history
+  // entry and its unsaved-form guard.
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
@@ -761,7 +806,7 @@ export function MessageStream({
   /** Near the top of loaded history: fetch the previous window (loading/error states gate re-triggering; the retry row is click-driven). */
   const maybeLoadOlder = (el: HTMLDivElement) => {
     const o = olderRef.current;
-    if (!o || !o.hasMore || o.loading || o.error !== null) return;
+    if (!o || !o.hasMore || o.loading || o.error !== null || o.held === true) return;
     if (el.scrollTop < OLDER_TRIGGER_PX) o.onLoad();
   };
 
@@ -1077,7 +1122,9 @@ export function MessageStream({
       {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
-              nothing — scrolling near the top triggers the fetch by itself — but the row keeps
+              nothing — scrolling near the top triggers the fetch by itself — unless the page
+              already holds as much as it loads unasked (`held`): then Load earlier, one window
+              per press. The row keeps
               its height the moment there IS history above: a spinner that took space only
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
@@ -1111,6 +1158,8 @@ export function MessageStream({
             >
               {S.chat.loadEarlierFailed(older.error)}
             </NoticeLine>
+          ) : older.hasMore && older.held === true ? (
+            <LineAction onClick={older.onLoad}>{S.chat.loadEarlier}</LineAction>
           ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
             <Marker variant="separator" className="w-full py-1 text-xs">
               <MarkerContent>{S.chat.historyBeginning}</MarkerContent>
@@ -1123,22 +1172,34 @@ export function MessageStream({
       ) : (
         // Links in replies, reasoning and compaction summaries name files of this Session's
         // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
+        // A web link's plain click goes to the link actions first: in the desktop app, the
+        // built-in browser opens it beside the conversation.
         <WorkspaceLinksProvider
           workspace={ctx.workspace ?? null}
           onOpenFile={ctx.onOpenFile}
+          onOpenWeb={openLinkByContributor}
           navigate={navigate}
         >
-          <FindRevealContext.Provider value={revealedForFind}>
-            <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-              <EnterRefContext.Provider value={enterContextValue}>
-                <VirtualScrollContext.Provider value={virtualScrollValue}>
-                  <ReplyTableRule>
-                    <MessageItems items={items} ctx={ctx} />
-                  </ReplyTableRule>
-                </VirtualScrollContext.Provider>
-              </EnterRefContext.Provider>
-            </ElidedBodiesContext.Provider>
-          </FindRevealContext.Provider>
+          {/* The same handling for the web addresses in plain text: tool output, notices, the
+              person's own messages (linked-text.tsx). */}
+          <PlainLinksProvider
+            workspace={ctx.workspace ?? null}
+            onOpenFile={ctx.onOpenFile}
+            onOpenWeb={openLinkByContributor}
+            navigate={navigate}
+          >
+            <FindRevealContext.Provider value={revealedForFind}>
+              <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
+                <EnterRefContext.Provider value={enterContextValue}>
+                  <VirtualScrollContext.Provider value={virtualScrollValue}>
+                    <ReplyTableRule>
+                      <MessageItems items={items} ctx={ctx} />
+                    </ReplyTableRule>
+                  </VirtualScrollContext.Provider>
+                </EnterRefContext.Provider>
+              </ElidedBodiesContext.Provider>
+            </FindRevealContext.Provider>
+          </PlainLinksProvider>
         </WorkspaceLinksProvider>
       )}
     </MessageScrollerFrame>

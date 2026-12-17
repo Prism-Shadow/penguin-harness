@@ -4,7 +4,7 @@
  * never the text the message will carry. The composer draws one per staged reference, above its
  * text body.
  */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   Attachment,
   AttachmentAction,
@@ -56,6 +56,11 @@ const REFERENCE_ICON: Record<ComposerReference["kind"], ReactNode> = {
   excerpt: <QuoteIcon />,
 };
 
+/** Whether the name is ellipsized: read on hover only, never during render. */
+function nameCutOff(el: HTMLElement | null): boolean {
+  return el !== null && el.scrollWidth > el.clientWidth;
+}
+
 export function ReferenceChip({
   reference,
   onRemove,
@@ -66,16 +71,26 @@ export function ReferenceChip({
 }) {
   const { name, lines } = referenceParts(reference);
   const title = referenceTitle(reference);
+  const repeatsChip = title === `${name}${lines}`;
+  const titleRef = useRef<HTMLSpanElement>(null);
   // The name gives way, the line numbers do not: they are four characters, and they are the half
   // the truncated name cannot tell you. The tooltip carries the whole path and the range together.
   return (
     <Attachment size="xs" className="max-w-64">
       <AttachmentMedia>{REFERENCE_ICON[reference.kind]}</AttachmentMedia>
-      <Tooltip>
+      <Tooltip
+        onOpenChange={(open, details) => {
+          // A top-level file's path is its name, and a short excerpt is its label: the hint then
+          // repeats the chip, so it shows only while the name is cut off.
+          if (open && repeatsChip && !nameCutOff(titleRef.current)) details.cancel();
+        }}
+      >
         <TooltipTrigger
           render={<span className="flex min-w-0 flex-1 items-baseline font-mono text-xs" />}
         >
-          <AttachmentTitle className="min-w-0">{name}</AttachmentTitle>
+          <AttachmentTitle ref={titleRef} className="min-w-0">
+            {name}
+          </AttachmentTitle>
           {lines !== "" && <span className="shrink-0 text-muted-foreground">{lines}</span>}
         </TooltipTrigger>
         <TooltipContent className="max-w-md font-mono wrap-anywhere">{title}</TooltipContent>

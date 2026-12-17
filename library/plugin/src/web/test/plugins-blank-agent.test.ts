@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
 /**
- * The plugin market's 「新建空白 Agent」 (library/plugin/src/web/blank-agent.tsx, in plugin-card.tsx's
- * manage-installs dialog): a new Agent made for one plugin through the Agents page's Create agent
- * dialog, opened over the list.
+ * The plugin market's 「新建空白 Agent」 (library/plugin/src/web/blank-agent.ts): the install
+ * guide's last location choice, a new Agent made for one plugin by the install itself.
  *
- * - Given the manage-installs list of a library plugin, its first row opens Create agent over the
- *   list, named after the plugin's title; Create sends one request that creates the Agent with
- *   the plugin, and nothing else is installed on the side.
- * - Once created, the dialog closes, the list stays open — the page goes nowhere — and the new
- *   Agent is in it, already reading Installed when the list shows again.
- * - One Escape closes the untouched Create agent dialog without asking and leaves the list; the
- *   next closes the list.
- * - A plugin with a stdio MCP server asks before the Agent is created, naming the command it runs
- *   on this server; nothing is created until that is confirmed.
+ * - Given the install guide for a library plugin, 「新建空白 Agent」 is the last choice of the
+ *   location; chosen, Install runs one step that creates the Agent with the plugin in one request,
+ *   named after the plugin's title, its id made from the plugin's name — and nothing else is
+ *   installed on the side. The library's default-install plugins come along.
+ * - Done, the guide says the new Agent has it and the page goes nowhere; the new Agent is in the
+ *   location's list, reading Installed.
+ * - An id the list already shows is not asked for: the next one is.
+ * - A plugin with a stdio MCP server says, with the new Agent chosen, the command it runs on this
+ *   server; nothing is created until Install.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -23,7 +22,6 @@ import {
   PROJECT_ID,
   agentServer,
   buttonIn,
-  fieldIn,
   mountAgentApp,
   topDialog,
   whereIs,
@@ -31,11 +29,7 @@ import {
 import {
   button,
   click,
-  dialogs,
   hasButton,
-  pressEscape,
-  run,
-  type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -74,10 +68,7 @@ const MAIL = {
 
 const AGENTS_PATH = `/api/projects/${PROJECT_ID}/agents`;
 
-/**
- * The plugin market with `plugin`'s manage-installs list open, over the plugin's detail: the
- * market card itself carries no Install on Agent, its detail does.
- */
+/** The plugin market with `plugin`'s install guide over its detail, the location's list open. */
 async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
   // jsdom has no ResizeObserver, which the card grid's container queries do not need here.
   vi.stubGlobal(
@@ -93,42 +84,40 @@ async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
     route: "/plugins",
     at: detailPath(plugin),
   });
+  await openGuide(plugin);
+  return { server, router };
+}
+
+/** Opens the guide from the detail, and its location's list. */
+async function openGuide(plugin: PluginItem) {
   const manage = `${en.plugins.installModel.installAgent} ${plugin.name}`;
   await waitFor(() => hasButton(manage));
   await click(button(manage));
-  await waitFor(() => hasButton(en.plugins.installModel.addToAgent("Helper")));
-  return { server, router };
+  await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
+  await waitFor(() => choice("Helper") !== null);
 }
 
 /** The market's address with `plugin`'s detail open. */
 const detailPath = (plugin: PluginItem) => `/plugins?plugin=${plugin.name}`;
 
-/** The detail, then the list over it: the dialogs open before Create agent. */
-/** An Escape press where focus is, bubbling to the document. */
-async function pressEscapeOnFocus() {
-  const at = document.activeElement ?? document.body;
-  await run(() => at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-}
-const UNDER = 2;
+/** The location's choice of that name. */
+const choice = (name: string) =>
+  topDialog().querySelector<HTMLElement>(`[role="radio"][aria-label="${name}"]`);
+/** Whether a kit radio (a `role="radio"` element) is held. */
+const isDisabled = (radio: Element) =>
+  radio.hasAttribute("data-disabled") || radio.getAttribute("aria-disabled") === "true";
 
-/** One animation frame: a kit dialog moves focus into itself on the frame after it opens. */
-const nextFrame = () =>
-  run(() => new Promise((done) => requestAnimationFrame(() => done(undefined))));
-
-/** Presses the list's first row: Create agent opens over it. */
-async function openBlank() {
-  // A press focuses the row's button first, as a browser's does: the dialog hands focus back there.
-  const opener = buttonIn(topDialog(), en.plugins.blankAgentCreate);
-  opener.focus();
-  await click(opener);
-  await waitFor(() => dialogs().length === UNDER + 1);
-  // Create agent takes the focus, so the keys a reader presses next are its own.
-  await nextFrame();
-  expect(topDialog().contains(document.activeElement)).toBe(true);
+/** Chooses the new Agent, then Install. */
+async function installOnBlank() {
+  await click(choice(en.plugins.blankAgent)!);
+  await click(topDialog().querySelector<HTMLElement>("[data-guide-install]")!);
 }
 
-const listTitle = (plugin: PluginItem) => en.plugins.installModel.flowTitle(plugin.title!);
-const create = () => buttonIn(topDialog(), en.common.create);
+/** The run has ended well. */
+const runDone = () =>
+  [...topDialog().querySelectorAll("li[data-step]")].every(
+    (li) => li.getAttribute("data-state") === "done",
+  ) && topDialog().querySelector("li[data-step]") !== null;
 
 describe("installing a plugin on a new blank Agent", () => {
   beforeAll(() => setActiveStrings(en));
@@ -138,25 +127,26 @@ describe("installing a plugin on a new blank Agent", () => {
     localStorage.clear();
   });
 
-  it("opens Create agent over the list named after the plugin, and creates the Agent with it in one request", async () => {
+  it("is the location's last choice, and creates the Agent with the plugin in one request", async () => {
     const { server } = await openInstalls(CHARTS);
-    await openBlank();
-    expect(fieldIn(topDialog(), en.common.name).value).toBe("Charts");
-
-    await type(fieldIn(topDialog(), en.agent.id), "chart_maker");
-    await click(create());
+    const choices = [...topDialog().querySelectorAll('[role="radio"]')].map((box) =>
+      box.getAttribute("aria-label"),
+    );
+    expect(choices.at(-1)).toBe(en.plugins.blankAgent);
+    await installOnBlank();
     await waitFor(() => server.writes(AGENTS_PATH).length === 1);
     expect(server.writes(AGENTS_PATH)[0]!.body).toEqual({
-      agentId: "chart_maker",
+      agentId: "charts",
       author: "user",
       name: "Charts",
       plugins: ["charts"],
       defaultPlugins: false,
     });
-    expect(server.writes(`${AGENTS_PATH}/chart_maker/plugins`)).toEqual([]);
+    await waitFor(runDone);
+    expect(server.writes(`${AGENTS_PATH}/charts/plugins`)).toEqual([]);
   });
 
-  it("keeps the library's default-install plugins ticked beside the plugin, so the new Agent gets them too", async () => {
+  it("keeps the library's default-install plugins beside the plugin, so the new Agent gets them too", async () => {
     const goal = {
       ...CHARTS,
       name: "goal",
@@ -165,10 +155,7 @@ describe("installing a plugin on a new blank Agent", () => {
       defaultInstall: true,
     } as unknown as PluginItem;
     const { server } = await openInstalls(CHARTS, [goal]);
-    await openBlank();
-
-    await type(fieldIn(topDialog(), en.agent.id), "chart_maker");
-    await click(create());
+    await installOnBlank();
     await waitFor(() => server.writes(AGENTS_PATH).length === 1);
     expect(server.writes(AGENTS_PATH)[0]!.body).toMatchObject({
       plugins: ["goal", "charts"],
@@ -176,59 +163,36 @@ describe("installing a plugin on a new blank Agent", () => {
     });
   });
 
-  it("closes the dialog and keeps the list open, the new Agent in it reading Installed", async () => {
+  it("ends on the new Agent having it, the page where it was and the Agent in the list as Installed", async () => {
     const { router } = await openInstalls(CHARTS);
-    await openBlank();
-    await type(fieldIn(topDialog(), en.agent.id), "chart_maker");
-    await click(create());
-    await waitFor(() => dialogs().length === UNDER);
-    expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
-    // Already Installed when the list shows again: the row never passes through Install.
-    const target = topDialog().querySelector('[data-target="chart_maker"]')!;
-    expect(target.textContent).toContain(en.plugins.installModel.addedToAgent);
-    expect(hasButton(`${en.skills.uninstall} chart_maker`)).toBe(true);
-    expect(hasButton(en.plugins.installModel.addToAgent("Charts"))).toBe(false);
+    await installOnBlank();
+    await waitFor(runDone);
+    expect(topDialog().textContent).toContain(en.plugins.installModel.doneAgents("Charts"));
     expect(whereIs(router)).toBe(detailPath(CHARTS));
+    await click(buttonIn(topDialog(), en.plugins.installModel.finish));
+    await openGuide(CHARTS);
+    const target = choice("Charts")!;
+    expect(target.closest("label")?.textContent).toContain(en.plugins.guide.alreadyInstalled);
+    expect(isDisabled(target)).toBe(true);
   });
 
-  it("closes the untouched dialog on one Escape without asking, and the list on the next", async () => {
-    await openInstalls(CHARTS);
-    await openBlank();
-    // The create dialog is the kit's: it hears Escape where the focus is, as a keyboard sends it.
-    await run(() => {
-      (document.activeElement ?? document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
-    expect(hasButton(en.common.discard)).toBe(false);
-    expect(dialogs()).toHaveLength(UNDER);
-    expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
-    // Focus is back on the row's button that opened the dialog.
-    expect(document.activeElement?.textContent).toBe(en.plugins.blankAgentCreate);
-    // The button's hint (what Create opens) is its tooltip, which the returning focus may open:
-    // an Escape closes that first, as a tooltip's should, and leaves the list.
-    if (document.querySelector('[data-slot="tooltip-content"]') !== null) {
-      await pressEscapeOnFocus();
-      expect(dialogs()).toHaveLength(UNDER);
-    }
-    // The list is the kit's Dialog, which hears Escape where focus is (the window's press is the
-    // older dialogs' way).
-    await pressEscapeOnFocus();
-    // The list is closed; the detail it was opened from stays.
-    expect(dialogs()).toHaveLength(UNDER - 1);
-    expect(topDialog().getAttribute("aria-label")).not.toBe(listTitle(CHARTS));
+  it("skips an id the list already shows", async () => {
+    const { server } = await openInstalls(CHARTS);
+    await installOnBlank();
+    await waitFor(runDone);
+    await click(buttonIn(topDialog(), en.plugins.installModel.finish));
+    await openGuide(CHARTS);
+    await installOnBlank();
+    await waitFor(() => server.writes(AGENTS_PATH).length === 2);
+    expect(server.writes(AGENTS_PATH)[1]!.body).toMatchObject({ agentId: "charts_2" });
   });
 
-  it("asks before creating an Agent whose plugin runs a stdio server, and creates nothing until confirmed", async () => {
+  it("says the stdio command a new Agent's plugin runs, and creates nothing before Install", async () => {
     const { server } = await openInstalls(MAIL);
-    await openBlank();
-    await type(fieldIn(topDialog(), en.agent.id), "mailer");
-    await click(create());
-    expect(dialogs()).toHaveLength(UNDER + 2);
+    await click(choice(en.plugins.blankAgent)!);
     expect(topDialog().textContent).toContain("node mail-server.js");
     expect(server.writes(AGENTS_PATH)).toEqual([]);
-
-    await click(buttonIn(topDialog(), en.common.create));
+    await click(topDialog().querySelector<HTMLElement>("[data-guide-install]")!);
     await waitFor(() => server.writes(AGENTS_PATH).length === 1);
     expect(server.writes(AGENTS_PATH)[0]!.body).toMatchObject({ plugins: ["mail"] });
   });

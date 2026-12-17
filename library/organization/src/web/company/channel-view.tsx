@@ -107,6 +107,8 @@ import { ChannelHeader } from "./channel-header";
 import { ChannelMessageBody, ChannelReaderProvider, MentionChip } from "./channel-markdown";
 import { noticeText } from "./channel-notices";
 import { JoinChannelConfirm } from "./channel-dialogs";
+import { CitedFilePreview, type CitedFile } from "./cited-file-preview";
+import { CitedFileOpenerProvider } from "./path-capsule";
 import { DEFAULT_CHANNEL_ID, channelLabel } from "./channel-list";
 import {
   channelMentionCandidates,
@@ -186,6 +188,14 @@ export function ChannelView() {
     ReadonlyArray<{ agentId: string; name: string; title: string }>
   >([]);
   const [members, setMembers] = useState<string[]>([]);
+  /** The cited file previewed beside the stream, for the channel it was opened in. */
+  const [cited, setCited] = useState<{ channel: string; file: CitedFile } | null>(null);
+  const citedFile =
+    cited !== null && cited.channel === orgKey(projectId, orgId) + channelId ? cited.file : null;
+  const openCited = useCallback(
+    (file: CitedFile) => setCited({ channel: orgKey(projectId, orgId) + channelId, file }),
+    [projectId, orgId, channelId],
+  );
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [joining, setJoining] = useState(false);
   const [confirmJoin, setConfirmJoin] = useState(false);
@@ -458,19 +468,12 @@ export function ChannelView() {
     return (
       <span className="mt-1 flex max-w-full min-w-0 flex-wrap items-center gap-1.5 group-data-[slot=bubble-footer]/footer:contents">
         {ticket !== undefined && (
-          <RefChip
-            onClick={() => openTicket(ticket)}
-            icon={SquareKanbanIcon}
-            title={S.company.channels.openTicketRef}
-          >
+          <RefChip onClick={() => openTicket(ticket)} icon={SquareKanbanIcon}>
             {S.company.channels.ticketRef(ticket)}
           </RefChip>
         )}
         {session !== undefined && (
-          <RefChip
-            onClick={() => navigate(`/chat/${session}`)}
-            title={S.company.channels.sessionRef}
-          >
+          <RefChip onClick={() => navigate(`/chat/${session}`)}>
             {S.company.channels.sessionRef}
           </RefChip>
         )}
@@ -640,6 +643,8 @@ export function ChannelView() {
 
   return (
     <ChannelReaderProvider reader={reader}>
+      {/* A cited file a message names opens in the preview beside the stream. */}
+      <CitedFileOpenerProvider open={openCited}>
       {/* No fill of its own: the shell's column paints the page, and goes clear over a wallpaper. */}
       <div className="flex h-full min-h-0 flex-col">
         <ChannelHeader
@@ -662,7 +667,11 @@ export function ChannelView() {
             </AlertDescription>
           </Alert>
         )}
-        <div ref={gutter.column} className="flex min-h-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4">
+        <div className="relative flex min-h-0 flex-1">
+        <div
+          ref={gutter.column}
+          className="flex min-h-0 min-w-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4"
+        >
           <div
             ref={streamBox}
             className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"
@@ -772,6 +781,21 @@ export function ChannelView() {
             ) : null}
           </div>
         </div>
+        {citedFile !== null && (
+          // Beside the stream from md up; over it on a phone (later in order, so it paints on top).
+          <aside
+            aria-label={S.company.citedFile.panel}
+            className="absolute inset-0 bg-background md:static md:w-[min(36rem,45%)] md:shrink-0 md:border-s"
+          >
+            <CitedFilePreview
+              projectId={projectId}
+              orgId={orgId}
+              file={citedFile}
+              onClose={() => setCited(null)}
+            />
+          </aside>
+        )}
+        </div>
         <JoinChannelConfirm
           open={confirmJoin}
           busy={joining}
@@ -779,6 +803,7 @@ export function ChannelView() {
           onConfirm={() => void join()}
         />
       </div>
+      </CitedFileOpenerProvider>
     </ChannelReaderProvider>
   );
 }
@@ -883,8 +908,8 @@ function ChannelBubble({
 
 /**
  * A small outline chip that opens what a message refers to. The message bubble itself is inert
- * — these chips are the only way out of it — so each says in its hint where it lands, which
- * the chip's own text alone ("工单 T-3", "回复") does not.
+ * — these chips are the only way out of it. A chip whose own text already names where it lands
+ * ("工单 T-3", "查看会话") has no hint; one whose text does not ("回复") says where in its tooltip.
  */
 function RefChip({
   onClick,
@@ -894,25 +919,25 @@ function RefChip({
 }: {
   onClick: () => void;
   icon?: LucideIcon;
-  /** Where the chip goes, as its hint reads it. */
-  title: string;
+  /** Where the chip goes, as its hint reads it, when its text does not say so. */
+  title?: string;
   children: string;
 }) {
+  const chip = (
+    <Button
+      variant="outline"
+      size="xs"
+      onClick={onClick}
+      className="h-auto min-h-6 max-w-full min-w-0 rounded-full bg-background/60 px-2 font-normal"
+    >
+      {Icon !== undefined && <Icon className="shrink-0" />}
+      <span className="min-w-0 wrap-anywhere whitespace-normal">{children}</span>
+    </Button>
+  );
+  if (title === undefined) return chip;
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onClick}
-            className="h-auto min-h-6 max-w-full min-w-0 rounded-full bg-background/60 px-2 font-normal"
-          >
-            {Icon !== undefined && <Icon className="shrink-0" />}
-            <span className="min-w-0 wrap-anywhere whitespace-normal">{children}</span>
-          </Button>
-        }
-      />
+      <TooltipTrigger render={chip} />
       <TooltipContent>{title}</TooltipContent>
     </Tooltip>
   );

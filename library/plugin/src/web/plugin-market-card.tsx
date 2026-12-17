@@ -1,19 +1,20 @@
 /**
- * The plugin market's card, in the kit's parts.
+ * The plugin market's card, in the kit's parts, with exactly one action — the same one in both
+ * layouts (market-action.ts): Install while it is installed nowhere, Open once an Agent carries it,
+ * the step words while its server install runs, "Installed" (quiet words) for a running server
+ * module that adds nothing to an Agent, a placeholder while this server has not said yet.
  *
  * - `cover`: an upright `EntityCard` — the cover as its image media, the title (the card's
  *   opener, stretched over it), a two-line description, the version and the state badge on a
- *   `MetaLine`, and the two actions, install and quick start, as the card's actions.
- * - `row`: an `Item` for the market's list (an `ItemGroup`, plugins-page.tsx `MarketResults`):
- *   the plugin's tile, its title with the version and the state badge on the same line, one line
- *   of description, the two actions at the row's end. The list is ruled, so a row has no gap.
+ *   `MetaLine`, and the action as the card's action.
+ * - `row`: an `Item` for the market's list (the default view, plugins-page.tsx): the plugin's
+ *   tile, its title with the version and the state badge on the same line, one line of
+ *   description, the quiet meta line (who uses it, an update, where it comes from), the action at
+ *   the row's end. The list is ruled, so a row has no gap.
  *
- * A card never names its machine: across machines the page puts each machine's cards under that
- * machine's heading. The actions are verbs; where the plugin stands is the badge.
- *
- * Each action is named `<label> · <title>` so several cards' "Install" are told apart; a hint
- * says on hover (and as the button's description) what the word does not. While the server
- * install the action started runs, its staged bar sits under the card's words.
+ * The action is named `<verb> <title>` so several cards' "Install" are told apart; a hint says on
+ * hover (and as the button's description) what the word does not. While the server install the
+ * action started runs, its staged bar sits under the action.
  */
 import type { ReactNode } from "react";
 import {
@@ -34,6 +35,7 @@ import {
   ItemTitle,
   MetaLine,
   MetaLineItem,
+  Skeleton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -63,7 +65,13 @@ export function StateBadge({ label, tone, hint }: PluginStateBadge) {
 }
 
 interface MarketAction {
+  /** What the action does (`data-market-action`): install, open, busy, batch. */
+  kind?: string | undefined;
   label: string;
+  /** The accessible name, when it says more than the word ("Install Charts"). */
+  ariaLabel?: string | undefined;
+  /** Its own server install is running: it reopens the guide to watch. */
+  busy?: boolean | undefined;
   disabled: boolean;
   onClick: () => void;
   hint?: string | undefined;
@@ -80,34 +88,34 @@ interface MarketPluginCardProps {
   onOpen: () => void;
   /** The id behind the title, on its hover when it differs from the title. */
   detailsLabel: string;
-  /** null: no install here (a machine's section, where installing is not offered). */
-  install: MarketAction | null;
-  quick: MarketAction;
+  /**
+   * The one action: a button, a quiet word (`quiet`), or a placeholder (`"pending"`) while the
+   * row's state is not known yet.
+   */
+  action: MarketAction | { quiet: string } | "pending";
+  /** The quiet line under the description: who uses it, an update, the machine. */
+  meta?: string | undefined;
+  /** Why this build cannot run all of it, on the meta line's hover. */
+  metaHint?: string | undefined;
   name?: string | undefined;
   version?: string | undefined;
   /** Where the plugin stands (incompatible, installed on N Agents…); null for nothing to say. */
   state?: PluginStateBadge | null | undefined;
 }
 
-/** One of the card's two actions: install is the outlined one, quick start the quiet one. */
-function MarketActionButton({
-  action,
-  title,
-  variant,
-}: {
-  action: MarketAction;
-  title: string;
-  variant: "outline" | "ghost";
-}) {
+/** The card's one action: the outlined button, its reason on hover when it is held. */
+function MarketActionButton({ action, title }: { action: MarketAction; title: string }) {
   const hint = action.hint;
   const button = (
     <Button
       size="sm"
-      variant={variant}
+      variant="outline"
+      data-market-action={action.kind}
       // A held action with a hint keeps the pointer, so its reason still shows on hover.
       {...(hint !== undefined ? { focusableWhenDisabled: true, "aria-description": hint } : {})}
+      {...(action.busy === true ? { "aria-busy": true } : {})}
       disabled={action.disabled}
-      aria-label={`${action.label} · ${title}`}
+      aria-label={action.ariaLabel ?? `${action.label} · ${title}`}
       onClick={action.onClick}
     >
       {action.label}
@@ -130,19 +138,45 @@ export function MarketPluginCard({
   icon,
   onOpen,
   detailsLabel,
-  install,
-  quick,
+  action,
+  meta,
+  metaHint,
   name,
   version,
   state = null,
 }: MarketPluginCardProps) {
-  const progress = install?.progress ?? quick.progress ?? null;
-  const actions = (
-    <>
-      {install !== null && <MarketActionButton action={install} title={title} variant="outline" />}
-      <MarketActionButton action={quick} title={title} variant="ghost" />
-    </>
-  );
+  const progress = typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
+  const actions =
+    action === "pending" ? (
+      <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
+    ) : "quiet" in action ? (
+      <span className="text-sm text-muted-foreground" data-market-action="installed">
+        {action.quiet}
+      </span>
+    ) : (
+      <MarketActionButton action={action} title={title} />
+    );
+  const metaLine =
+    meta === undefined ? null : metaHint === undefined ? (
+      <span data-store-meta="" className="text-xs text-muted-foreground">
+        {meta}
+      </span>
+    ) : (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <span
+              data-store-meta=""
+              className="text-xs text-muted-foreground"
+              aria-description={metaHint}
+            />
+          }
+        >
+          {meta}
+        </TooltipTrigger>
+        <TooltipContent className="max-w-72">{metaHint}</TooltipContent>
+      </Tooltip>
+    );
   const titleHint = detailsLabel !== title ? { title: detailsLabel } : {};
 
   if (layout === "row") {
@@ -154,6 +188,7 @@ export function MarketPluginCard({
           <ItemTitle className="w-full items-baseline">
             <Button
               variant="link"
+              data-store-open=""
               className="h-auto min-h-0 min-w-0 shrink justify-start truncate p-0 text-start text-foreground"
               onClick={onOpen}
               {...titleHint}
@@ -171,6 +206,7 @@ export function MarketPluginCard({
             {state !== null && <StateBadge {...state} />}
           </ItemTitle>
           <ItemDescription className="line-clamp-1">{description}</ItemDescription>
+          {metaLine}
           {progress}
         </ItemContent>
         {/* On a phone the actions take their own line under the words. */}
@@ -184,8 +220,11 @@ export function MarketPluginCard({
         {cover}
       </EntityCardMedia>
       <EntityCardContent>
-        {/* kit-native: the card's opener, as the kit's EntityCard grid renders its title */}
-        <EntityCardTitle render={<button type="button" onClick={onOpen} />} {...titleHint}>
+        <EntityCardTitle
+          // kit-native: the card's opener, as the kit's EntityCard grid renders its title
+          render={<button type="button" data-store-open="" onClick={onOpen} />}
+          {...titleHint}
+        >
           {title}
         </EntityCardTitle>
         <EntityCardDescription className="min-h-10">{description}</EntityCardDescription>
@@ -198,6 +237,7 @@ export function MarketPluginCard({
                 {`v${version}`}
               </MetaLineItem>
             ) : null}
+            {metaLine !== null && <MetaLineItem className="min-w-0 truncate">{metaLine}</MetaLineItem>}
             {state !== null && (
               <MetaLineItem>
                 <StateBadge {...state} />

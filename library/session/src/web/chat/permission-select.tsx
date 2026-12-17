@@ -27,7 +27,7 @@
  * Popup direction depends on context: the draft card has room below and opens downward; the
  * chat input docked at the bottom of the screen opens upward.
  */
-import { useState, type ComponentType } from "react";
+import { useId, useState, type ComponentType } from "react";
 import {
   EllipsisIcon,
   SettingsIcon,
@@ -69,6 +69,7 @@ import {
   presetEffects,
   presetPick,
   presetsOf,
+  readOnlyApprovalGuidance,
   sandboxSwitchOff,
   useAuth,
   useLocale,
@@ -78,6 +79,7 @@ import type {
   PermissionLevel,
   PermissionPick,
   PresetBlock,
+  ReadOnlyApprovalGuidance,
 } from "@prismshadow/penguin-web/internal";
 
 /**
@@ -120,6 +122,7 @@ function Choice({
   hint,
   unavailable,
   note,
+  hintId,
 }: {
   value: string;
   label: string;
@@ -128,6 +131,8 @@ function Choice({
   hint: string;
   unavailable: boolean;
   note?: string;
+  /** The id of the row's one line, which describes the row to a screen reader. */
+  hintId: string;
 }) {
   // As the kit's permission-modes pattern: each mode says what it still asks about, in the row.
   return (
@@ -136,6 +141,7 @@ function Choice({
       disabled={unavailable}
       closeOnClick={false}
       onClick={onPick}
+      aria-describedby={hintId}
       className="items-start"
     >
       <LevelIcon level={level} />
@@ -148,7 +154,9 @@ function Choice({
             </span>
           )}
         </span>
-        <span className="text-xs text-muted-foreground">{hint}</span>
+        <span id={hintId} className="text-xs text-muted-foreground">
+          {hint}
+        </span>
       </span>
     </DropdownMenuRadioItem>
   );
@@ -218,16 +226,42 @@ export function PermissionSelect({
                     ? P.maskUnsupported(inUse)
                     : P.noNetworkUnsupported(inUse),
             };
+  // How Approve read-only treats shell commands, where it matters: which preset lets a read-only
+  // command run unasked, or that an administrator has to enable the sandbox first.
+  const formatReadOnlyHint = (g: ReadOnlyApprovalGuidance | null): string | null => {
+    if (g === null) return null;
+    if (g.kind === "pick-preset") {
+      return P.readOnlyPickPresetHint(nameOf(g.preset), g.reopensNetwork);
+    }
+    if (g.kind === "admin-enable-sandbox") {
+      return P.readOnlyAdminEnableHint(nameOf(g.preset), g.reopensNetwork);
+    }
+    return P.readOnlyApprovalRule;
+  };
   // One line per row, as the kit's permission-modes pattern: what the preset stops, or, where
-  // this machine cannot enforce it, why. What it allows is the name's to say.
+  // this machine cannot enforce it, why, or how its Approve read-only treats shell commands.
+  // What it allows is the name's to say.
   const hintOf = (p: SessionSandboxPreset, block: PresetBlock | null) => {
     if (block !== null) return blockText(block).reason;
+    const presetReadOnlyHint = formatReadOnlyHint(
+      readOnlyApprovalGuidance(
+        p.approvalMode,
+        { ...sandbox, mode: p.mode, network: p.network },
+        { approvalModes, isAdmin, current: p },
+      ),
+    );
+    if (presetReadOnlyHint !== null) return presetReadOnlyHint;
     const { blocks } = presetEffects(p);
     return blocks.length === 0
       ? P.blocksNothing
       : P.blocksLine(blocks.map((e) => P.effects[e] ?? e));
   };
+  const baseId = useId();
+  const triggerHintId = `${baseId}-ro-trigger`;
   const level = approvalMode === null ? null : permissionLevel(approvalMode, sandbox);
+  const readOnlyHint = formatReadOnlyHint(
+    readOnlyApprovalGuidance(approvalMode, sandbox, { approvalModes, isAdmin, current }),
+  );
   // With the Sandbox switch off the menu is the approval modes, so the button names the mode.
   const switchOff = sandboxSwitchOff(sandbox);
   const levelName =
@@ -296,6 +330,7 @@ export function PermissionSelect({
                     className="min-w-8 shrink @max-[47rem]/prompt-input:relative @max-[47rem]/prompt-input:w-8 @max-[47rem]/prompt-input:justify-center @max-[47rem]/prompt-input:overflow-clip @max-[47rem]/prompt-input:px-0"
                     // What the level holds, for a screen reader without the hover tip.
                     {...(summary !== null ? { "aria-description": summary } : {})}
+                    {...(readOnlyHint !== null ? { "aria-describedby": triggerHintId } : {})}
                     aria-disabled={inert || undefined}
                     {...(level !== null ? { "data-level": level } : {})}
                   />
@@ -324,7 +359,9 @@ export function PermissionSelect({
             )}
           </TooltipTrigger>
           <TooltipContent className="whitespace-pre-line">
-            {`${P.label}${locale === "en" ? ": " : "："}${levelName}${summary === null ? "" : `\n${summary}`}`}
+            {[`${P.label}${locale === "en" ? ": " : "："}${levelName}`, summary, readOnlyHint]
+              .filter((line) => line !== null)
+              .join("\n")}
           </TooltipContent>
         </Tooltip>
         {/* A row's name does not widen the panel past its widest row; the floor keeps the
@@ -336,31 +373,59 @@ export function PermissionSelect({
           aria-label={P.label}
           className="w-80"
         >
-          {/* The two views say the same policy: what the presets cannot show is flagged here. */}
-          {sandbox.advanced === true && !switchOff && (
-            <Tooltip>
-              <TooltipTrigger render={<DropdownMenuLabel />}>{P.advancedActive}</TooltipTrigger>
-              <TooltipContent side="right" className="max-w-72">
-                {P.advancedHint}
-              </TooltipContent>
-            </Tooltip>
-          )}
           <DropdownMenuRadioGroup
             value={
               switchOff ? (approvalMode ?? "") : current !== null ? `preset:${current.id}` : ""
             }
           >
-            {permissionMenu(sandbox, approvalModes, current).map((row) => {
+            {/* The notes head the group they qualify (a menu label lives in a group). */}
+            {/* The two views say the same policy: what the presets cannot show is flagged here. */}
+            {sandbox.advanced === true && !switchOff && (
+              <Tooltip>
+                <TooltipTrigger render={<DropdownMenuLabel />}>{P.advancedActive}</TooltipTrigger>
+                <TooltipContent side="right" className="max-w-72">
+                  {P.advancedHint}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {readOnlyHint !== null && (
+              <Tooltip>
+                <TooltipTrigger render={<DropdownMenuLabel />}>{P.readOnlyApprovalNote}</TooltipTrigger>
+                <TooltipContent side="right" className="max-w-72">
+                  {readOnlyHint}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {permissionMenu(sandbox, approvalModes, current).map((row, idx) => {
+              const rowHintId = `${baseId}-row-${idx}`;
               if (row.kind === "approval") {
+                // Approve read-only says in the row how it treats shell commands here.
+                const rowHint = formatReadOnlyHint(
+                  readOnlyApprovalGuidance(row.mode, sandbox, { approvalModes, isAdmin, current }),
+                );
                 return (
                   <DropdownMenuRadioItem
                     key={row.mode}
                     value={row.mode}
                     closeOnClick={false}
                     onClick={() => pickMode(row.mode)}
+                    {...(rowHint !== null
+                      ? { className: "items-start", "aria-describedby": rowHintId }
+                      : {})}
                   >
                     <LevelIcon level={menuRowLevel(row, sandbox)} />
-                    {S.chat.approvalModeNames[row.mode] ?? row.mode}
+                    {rowHint === null ? (
+                      (S.chat.approvalModeNames[row.mode] ?? row.mode)
+                    ) : (
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="font-medium">
+                          {S.chat.approvalModeNames[row.mode] ?? row.mode}
+                        </span>
+                        <span id={rowHintId} className="text-xs text-muted-foreground">
+                          {rowHint}
+                        </span>
+                      </span>
+                    )}
                   </DropdownMenuRadioItem>
                 );
               }
@@ -373,6 +438,7 @@ export function PermissionSelect({
                   label={nameOf(p)}
                   level={menuRowLevel(row, sandbox)}
                   hint={hintOf(p, block)}
+                  hintId={rowHintId}
                   unavailable={block !== null}
                   {...(block !== null && blockText(block).note !== undefined
                     ? { note: blockText(block).note }
@@ -400,6 +466,11 @@ export function PermissionSelect({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {readOnlyHint !== null && (
+        <span id={triggerHintId} className="sr-only">
+          {readOnlyHint}
+        </span>
+      )}
       {isAdmin && (
         <SettingsDialog
           open={settingsOpen}

@@ -52,6 +52,8 @@ import {
   PanelBottomIcon,
   PanelRightIcon,
   PlusIcon,
+  Volume2Icon,
+  VolumeXIcon,
 } from "lucide-react";
 import {
   DockActions,
@@ -85,10 +87,13 @@ import {
   pageSessionId,
   sessionAppPair,
   sessionWorkbenchKindAt,
+  setAppMuted,
   shortcutTitle,
+  useAppAudioOf,
   useCoarsePointer,
   useKeymap,
   usePageWorkspace,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
@@ -274,6 +279,11 @@ export function DockPanel({
   // own strip's × is what ends one.
   const workspace = usePageWorkspace();
   const pageOf = (key: string) => workspace?.layout.pages.find((p) => p.id === dockPageId(key));
+  const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
+  const audioOf = useAppAudioOf(
+    projectId,
+    tabs.some((tab) => pageOf(tab.panel)?.id.startsWith("app:") === true),
+  );
   const closeTab = (tab: DockTab) => {
     const page = pageOf(tabKey(tab));
     if (page && workspace) workspace.close(page.id);
@@ -343,7 +353,7 @@ export function DockPanel({
       // between docks, so the merged view keeps taps only (the buttons' own clicks).
       if (merged) return null;
       const target = event.target as HTMLElement;
-      if (target.closest("[data-slot='dock-tab-close']")) return null;
+      if (target.closest("[data-slot='dock-tab-close'], [data-audio]")) return null;
       const id = target.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
       return id ? { id } : null;
     },
@@ -564,15 +574,27 @@ export function DockPanel({
   const overlayCandidate = headerDrag.active ? headerDrag.candidate : tabDrag.candidate;
 
   // The strip's items: panel tabs by their panel's name and mark (the registry's, or the id and
-  // the puzzle piece while no definition is registered).
+  // the puzzle piece while no definition is registered). A docked app's tab wears its speaker
+  // while the app sounds or is muted, as its sidebar row does (lib/app-audio.ts).
   const stripTabs = tabs.map((tab) => {
     const page = pageOf(tab.panel);
     const panel = (page && sessionWorkbenchKindAt(page.path)) ?? tab.panel;
+    const appKey = page?.id.startsWith("app:") ? page.id.slice(4) : null;
+    const audio = appKey === null ? null : audioOf(appKey);
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
       icon: panelIcon(panel),
       badge: panelBadges?.[tab.panel] === true,
+      ...(appKey !== null &&
+        audio !== null &&
+        projectId !== null && {
+          audio: {
+            state: audio,
+            label: audio === "muted" ? S.appAudio.unmute : S.appAudio.mute,
+            onToggle: () => setAppMuted(projectId, appKey, audio !== "muted"),
+          },
+        }),
     };
   });
   // A tab that joins the strip fades in where it lands, and so does its body when it mounts
@@ -779,6 +801,7 @@ export function DockPanel({
           </span>
           <span className="min-w-0 truncate">{tab.label}</span>
           {tab.badge && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />}
+          {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
         </KitDockTab>
       ))}
     </DockTabList>
@@ -873,5 +896,50 @@ export function DockPanel({
     >
       {bodies}
     </DockFrame>
+  );
+}
+
+/**
+ * A docked app's speaker, just before the tab's ×, as a browser tab wears it: a speaker while the
+ * app sounds, a crossed one while it is muted. A click mutes or unmutes and selects nothing. It
+ * sits inside the tab's trigger, so it is a pointer target only (the trigger owns the keyboard;
+ * the sidebar's row offers the same toggle as a button).
+ */
+function TabSpeaker({
+  state,
+  label,
+  onToggle,
+}: {
+  state: "playing" | "muted";
+  label: string;
+  onToggle: () => void;
+}) {
+  const Glyph = state === "muted" ? VolumeXIcon : Volume2Icon;
+  const stop = (event: { stopPropagation: () => void; preventDefault: () => void }) => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            role="button"
+            aria-label={label}
+            data-audio={state}
+            className="-me-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:pointer-events-none [&_svg]:size-3.5"
+            onPointerDown={stop}
+            onMouseDown={stop}
+            onClick={(event) => {
+              stop(event);
+              onToggle();
+            }}
+          />
+        }
+      >
+        <Glyph aria-hidden />
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }

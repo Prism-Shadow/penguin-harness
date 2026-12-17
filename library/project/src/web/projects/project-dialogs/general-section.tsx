@@ -27,6 +27,7 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
+  showDeletionLeftovers,
   toastApiError,
   projectDisplayName,
   useProject,
@@ -79,8 +80,9 @@ export function GeneralSection({
   const doDelete = async () => {
     setDeleting(true);
     try {
-      await api.deleteProject(projectId);
+      const answer = await api.deleteProject(projectId);
       onClose();
+      showDeletionLeftovers("project", answer);
       const next = projects.find((p) => p.projectId !== projectId);
       await reloadProjects();
       if (next) setCurrentProjectId(next.projectId);

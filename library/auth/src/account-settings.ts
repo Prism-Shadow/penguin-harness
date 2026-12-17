@@ -30,10 +30,16 @@ const TOKEN_FIELDS = [
   "terminalTheme",
   "activityDisplayMode",
   "steerMode",
+  "pluginsLayout",
 ] as const;
 
 /** Preferences that are a switch. */
-const FLAG_FIELDS = ["toolAliases", "notifications", "launcherHidden"] as const;
+const FLAG_FIELDS = [
+  "toolAliases",
+  "notifications",
+  "launcherHidden",
+  "uploadOriginalImages",
+] as const;
 
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
 /** A background mode or position: lowercase words ("cover", "center top"). */

@@ -1,21 +1,21 @@
 /**
- * A plugin's cover, wherever one is drawn: a market card, the selected carousel (its slide and
- * its rail), the detail's hero. The picture the market's curation names for the plugin's
- * package (`PluginMarketResponse.art`) when there is one; otherwise — no curation answer yet, no
- * picture for this package, or a picture that does not load — the generated cover: the neutral
- * muted inset, a faint motif, and the plugin's icon on a centred tile in the plugin's tile hue
- * (plugin-market.ts `marketIcon`; the puzzle piece for a plugin with none; slate for a server
- * module with no library part, which has no tile colour of its own). One recipe wherever a
- * plugin has no artwork, and one icon: the same one its row and its detail header draw.
+/**
+ * A plugin's cover, wherever one is drawn: a market card, the detail's hero. A plugin whose
+ * curation opts into a screenshot cover (`art.coverShot`, one of its own screenshots) wears that
+ * screenshot, its small rendition on a card and its full one on the detail. Otherwise — no
+ * screenshot cover, or one that does not load — the generated cover: the neutral muted inset, a
+ * faint motif, and the plugin's icon on a centred tile (the same sources the list and the detail
+ * draw, plugin-market.ts `marketIcons`: its full-colour icon filling the tile when it has one, else
+ * its icon; the puzzle piece for a plugin with none). One recipe wherever a plugin has no
+ * screenshot cover, and one icon.
  *
- * While an authored picture is on its way the box holds a flat field — the picture's own `tone`
- * when the curation knows it, else the hue's — and the picture fades in over it; the generated
- * drawing is never shown first and then replaced. The box keeps its 16:9 ratio in every state,
- * so nothing around it moves. The generated cover measures itself (container units), so its tile
- * keeps its proportions from a rail thumbnail to a hero.
+ * While a screenshot is on its way the box holds a flat field in the plugin's hue and the
+ * picture fades in over it; the generated drawing is never shown first and then replaced. The box
+ * keeps its 16:9 ratio in every state, so nothing around it moves. The generated cover measures
+ * itself (container units), so its tile keeps its proportions from a thumbnail to a hero.
  *
  * The hues are content colour, as a plugin's own icon is: they tint the icon, and the flat field
- * that waits for an authored picture.
+ * that waits for a screenshot.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { PuzzleIcon } from "lucide-react";
@@ -23,16 +23,21 @@ import { cn, useColorMode } from "@prismshadow/penguin-kit";
 import type { IconRef, PluginArt } from "@prismshadow/penguin-library-plugin/types";
 import { SkillTile, skillTileHue } from "@prismshadow/penguin-web/internal-hub";
 import type { PluginRow } from "./plugin-groups";
-import { marketIcon } from "./plugin-market";
-import { rowIcon } from "./plugin-marks";
+import { marketIcons, rowPackage } from "./plugin-market";
 
-/** A plugin's icon on its coloured tile (the Skills' tile), the puzzle piece without an icon. */
+/**
+ * A plugin's icon on its tile (the Skills' tile, shared with the App Center): its full-colour
+ * icon when it has one, else its icon, the puzzle piece without either.
+ */
 export function PluginTile({
   row,
+  art = null,
   size = 36,
   glyph = 20,
 }: {
   row: PluginRow;
+  /** The curation's art for the row's package: the raster icon a remote row borrows. */
+  art?: PluginArt | null;
   /** Box edge in px. */
   size?: number;
   /** Icon edge in px. */
@@ -40,8 +45,8 @@ export function PluginTile({
 }) {
   return (
     <SkillTile
-      icon={rowIcon(row)}
-      name={row.name}
+      {...marketIcons(row, art)}
+      name={rowPackage(row) ?? row.name}
       fallback={PuzzleIcon}
       size={size}
       glyph={glyph}
@@ -49,21 +54,19 @@ export function PluginTile({
   );
 }
 
-/** An authored cover: the full picture, its thumbnail when there is one, and its dominant colour. */
+/** A screenshot cover: the full picture and its thumbnail when there is one. */
 export interface CoverSource {
   src: string;
   thumb?: string;
-  tone?: string;
 }
 
-/** The authored cover the curation names; null without one. */
+/** The screenshot cover the curation opts the plugin into; null without one. */
 export function coverSource(art: PluginArt | null | undefined): CoverSource | null {
-  const cover = art?.cover;
-  if (cover === undefined) return null;
+  const shot = art?.coverShot;
+  if (shot === undefined) return null;
   return {
-    src: cover.url,
-    ...(cover.thumbUrl !== undefined ? { thumb: cover.thumbUrl } : {}),
-    ...(cover.tone !== undefined ? { tone: cover.tone } : {}),
+    src: shot.url,
+    ...(shot.thumbUrl !== undefined ? { thumb: shot.thumbUrl } : {}),
   };
 }
 
@@ -193,7 +196,15 @@ export function PluginIconImage({
  * The generated cover's drawing: the motif, faint, and the plugin's icon on a centred tile (the
  * puzzle piece for a plugin without one, as its row's tile draws it). Nothing else: no second mark.
  */
-function GeneratedArt({ seed, icon }: { seed: string; icon: IconRef | null }) {
+function GeneratedArt({
+  seed,
+  icon,
+  colorIcon,
+}: {
+  seed: string;
+  icon?: IconRef | undefined;
+  colorIcon?: IconRef | undefined;
+}) {
   const puzzle = <PuzzleIcon className="size-full" strokeWidth={1.7} />;
   return (
     <div aria-hidden className="absolute inset-0 grid place-items-center">
@@ -206,10 +217,25 @@ function GeneratedArt({ seed, icon }: { seed: string; icon: IconRef | null }) {
       >
         {MOTIF[motifOf(seed)]}
       </svg>
-      <span className="relative grid aspect-square w-[23cqw] place-items-center overflow-hidden rounded-[24%] bg-card ring-1 ring-foreground/10">
-        <span className="block aspect-square w-[52%]">
-          {icon !== null ? <PluginIconImage icon={icon} fallback={puzzle} /> : puzzle}
-        </span>
+      <span
+        data-part="tile"
+        className="relative grid aspect-square w-[23cqw] place-items-center overflow-hidden rounded-[24%] bg-card ring-1 ring-foreground/10">
+        {colorIcon !== undefined ? (
+          // A full-colour icon fills the tile edge to edge; the tile rounds it.
+          <PluginIconImage
+            icon={colorIcon}
+            className="object-cover"
+            fallback={
+              <span className="block aspect-square w-[52%]">
+                <PluginIconImage icon={icon} fallback={puzzle} />
+              </span>
+            }
+          />
+        ) : (
+          <span className="block aspect-square w-[52%]">
+            <PluginIconImage icon={icon} fallback={puzzle} />
+          </span>
+        )}
       </span>
     </div>
   );
@@ -223,10 +249,11 @@ export function PluginCover({
   className = "",
 }: {
   row: PluginRow;
-  /** The curation's art for the row's package; null or absent draws the generated cover. */
+  /** The curation's art for the row's package: its screenshot cover, its raster icon. */
   art?: PluginArt | null;
+  /** Which rendition of a screenshot cover: a card's small one, or the detail's full one. */
   rendition?: "thumb" | "full";
-  /** Load the picture at once: the slide on show, the hero of an open detail. */
+  /** Load a screenshot cover at once (the detail's hero) rather than lazily. */
   eager?: boolean;
   /** Layout only. */
   className?: string;
@@ -238,31 +265,36 @@ export function PluginCover({
   const [loaded, setLoaded] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const pending = url !== null && failed !== url;
-  const hue = row.library === undefined ? "slate" : skillTileHue(row.name);
+  const icons = marketIcons(row, art);
+  // By the full package name, so another scope's plugin of the same short name is told apart.
+  const hue = row.library === undefined ? "slate" : skillTileHue(rowPackage(row) ?? row.name);
   // The theme picks the hue's step and how much of it tints the field: a dark card needs more.
   const dark = useColorMode() === "dark";
   const [onLight, onDark] = HUES[hue] ?? HUES.slate!;
   const ink = dark ? onDark : onLight;
   const style = {
     color: ink,
-    // Awaiting a picture: its own tone, else the hue's wash. The generated cover is the neutral
+    // Awaiting a screenshot: the hue's wash. The generated cover is the neutral
     // inset; the hue stays on its icon.
     background: !pending
       ? "var(--muted)"
-      : (image?.tone ?? `color-mix(in oklab, ${ink} ${dark ? 22 : 14}%, var(--card))`),
+      : `color-mix(in oklab, ${ink} ${dark ? 22 : 14}%, var(--card))`,
   } satisfies CSSProperties;
   return (
     <div
       data-slot="plugin-cover"
+      data-part="cover"
+      data-kind={pending ? "shot" : icons.colorIcon !== undefined ? "picture" : "icon"}
       data-hue={hue}
       data-state={!pending ? "generated" : loaded === url ? "loaded" : "loading"}
       style={style}
       className={cn("@container relative block aspect-video w-full overflow-hidden", className)}
     >
-      {!pending && <GeneratedArt seed={row.name} icon={marketIcon(row, art) ?? null} />}
+      {!pending && <GeneratedArt seed={row.name} {...icons} />}
       {pending && (
         <img
           key={url}
+          data-part="shot"
           src={url}
           alt=""
           draggable={false}

@@ -167,11 +167,21 @@ it("offers management, Enable and Open without making visibility changes for a h
   expect(server.writes().filter((r) => r.path.endsWith("/app-center"))).toHaveLength(0);
 });
 const row = () => rowOf("Support");
-it("leads the row with the workbench's own App Center icon", async () => {
-  await open([], { icon: { url: "/api/icons/support.png?rev=1", tint: false } });
-  expect(row().querySelector("img")?.getAttribute("src")).toBe("/api/icons/support.png?rev=1");
+// The row's mark is the kit tile (SkillTile): a monochrome icon is a mask in the text colour over
+// a hidden <img> of the same URL; without one, the tile's own glyph (the anvil).
+it("leads the row with the workbench's own monochrome icon, masked on the app tile", async () => {
+  await open([], { icon: { url: "/api/icons/support.svg?rev=1", tint: true } });
+  expect(row().querySelector("span[aria-hidden] > img[hidden]")?.getAttribute("src")).toBe(
+    "/api/icons/support.svg?rev=1",
+  );
+  expect(row().querySelector("svg.lucide-anvil")).toBeNull();
 });
-it("leads the row with the anvil tile when the workbench names no icon", async () => {
+it("leads the row with the default app icon when the workbench's icon is a coloured picture", async () => {
+  await open([], { icon: { url: "/api/icons/support.png?rev=1", tint: false } });
+  expect(row().querySelector("img")).toBeNull();
+  expect(row().querySelector("svg.lucide-anvil")).not.toBeNull();
+});
+it("leads the row with the default app icon when the workbench names no icon", async () => {
   await open();
   expect(row().querySelector("img")).toBeNull();
 });

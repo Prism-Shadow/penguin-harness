@@ -82,8 +82,7 @@ export function FileMenuItems({
   Item,
   target,
   labels,
-  downloadHref,
-  downloadName,
+  onDownload,
   onCopyPath,
   onAddToChat,
   onUploadInto,
@@ -96,9 +95,8 @@ export function FileMenuItems({
   Item: MenuItemPart;
   target: FileMenuTarget;
   labels: FileMenuLabels;
-  /** The file's download URL; never asked for a directory. */
-  downloadHref: (path: string) => string;
-  downloadName: (path: string) => string;
+  /** Downloads the file through the app's downloader, which lists it with its progress; never asked for a directory. */
+  onDownload: (path: string) => void;
   onCopyPath: (target: FileMenuTarget) => void;
   /** Adds the entry to the conversation's composer; offered when given. */
   onAddToChat?: (target: FileMenuTarget) => void;
@@ -155,9 +153,7 @@ export function FileMenuItems({
         </>
       ) : (
         <>
-          <Item
-            render={<a href={downloadHref(target.path)} download={downloadName(target.path)} />}
-          >
+          <Item onSelect={() => onDownload(target.path)}>
             <DownloadIcon />
             {labels.download}
           </Item>

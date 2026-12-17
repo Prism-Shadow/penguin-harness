@@ -3,24 +3,16 @@ import { expect, test } from "@playwright/test";
 const carousel = '[data-part="carousel"]';
 const cards = ".showcase-grid .showcase-card";
 
-test("opens and changes the featured plugin while its directory and artwork are still loading", async ({
+test("opens and changes the featured plugin while its directory is still loading", async ({
   page,
 }) => {
   let releaseDirectory;
   const pendingDirectory = new Promise((resolve) => {
     releaseDirectory = resolve;
   });
-  let releasePictures;
-  const pendingPictures = new Promise((resolve) => {
-    releasePictures = resolve;
-  });
   await page.route(/plugin-directory[^/]*\.json(?:\?|$)/, async (route) => {
     await pendingDirectory;
     await route.continue();
-  });
-  await page.route(/\.webp(?:\?|$)/, async (route) => {
-    await pendingPictures;
-    await route.abort();
   });
   try {
     await page.goto("/plugins/", { waitUntil: "domcontentloaded" });
@@ -31,10 +23,17 @@ test("opens and changes the featured plugin while its directory and artwork are 
     const first = await title.innerText();
     await feature.getByRole("button", { name: /next|下一/i }).click();
     await expect(title).not.toHaveText(first);
-    releasePictures();
-    await expect(feature.locator('[data-part="cover"]')).toHaveAttribute("data-state", "generated");
+    // The cover is the icon one (the plugin's app icon on a tinted field) or, for a plugin the
+    // curation opts in, its screenshot filling the frame — never anything else.
+    const cover = feature.locator('[data-part="cover"]').first();
+    await expect(cover).toBeVisible();
+    if ((await cover.getAttribute("data-kind")) === "shot") {
+      await expect(cover.locator(':scope > img[data-part="shot"]')).toHaveCount(1);
+    } else {
+      await expect(cover.locator('[data-part="tile"]')).toBeVisible();
+      await expect(cover.locator(":scope > img")).toHaveCount(0);
+    }
   } finally {
-    releasePictures();
     releaseDirectory();
   }
   await expect(page.getByRole("searchbox")).toBeVisible();

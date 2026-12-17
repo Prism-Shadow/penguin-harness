@@ -3,7 +3,8 @@
  *
  * The card is the kit's EntityCard: the employee's avatar as its lead, the name and title, a
  * MetaLine of facts — the live state (a kit Status dot), this period's spend against the budget
- * (a warning mark from 80%, an error past it) and the workspace tail — and one kebab in
+ * (a warning mark from the organization's warning ratio, an error from its pause ratio) and the
+ * workspace tail — and one kebab in
  * EntityCardActions. The face carries no primary action: the personnel menu — opening the desk
  * session and every personnel action — is the one thing it can do, so the title is no link. The
  * state the dot draws is passed in rather than read off the employee: the chart is a snapshot
@@ -148,6 +149,8 @@ export function ChartCard({
   employee,
   state,
   currency,
+  warnRatio,
+  pauseRatio,
   x,
   y,
   detached = false,
@@ -155,6 +158,8 @@ export function ChartCard({
   menu,
 }: {
   employee: OrgEmployeeItem;
+  warnRatio: number;
+  pauseRatio: number;
   /** The state the dot draws — the live one, which the chart's own `state` cannot be. */
   state: OrgEmployeeState;
   currency: Currency;
@@ -179,7 +184,7 @@ export function ChartCard({
     setMenuOpen(false);
     setContextOpen(false);
   }, [viewEpoch]);
-  const tone = budgetTone(employee.spend.ratio);
+  const tone = budgetTone(employee.spend.ratio, warnRatio, pauseRatio);
   const spent = formatOrgMoney(employee.spend.cumulative, currency);
   const spend =
     employee.budget === undefined

@@ -46,6 +46,7 @@ import {
   formatBytes,
   formatMonthDay,
   failureNode,
+  startDownload,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import { TraceFileView } from "./trace-file-view";
@@ -216,7 +217,8 @@ export function TracePanel({
         <MetaLineItem>{formatMonthDay(activeFile.date, locale)}</MetaLineItem>
       </MetaLine>
     );
-  // Raw-file download for the selected Trace file: an icon button, named by its tooltip.
+  // Raw-file download for the selected Trace file: an icon button, named by its tooltip, through
+  // the app's downloader (it is listed in the download panel with its progress).
   const exportControl = (
     <Tooltip>
       <TooltipTrigger
@@ -224,18 +226,18 @@ export function TracePanel({
           <Button
             variant="ghost"
             size="icon-sm"
-            nativeButton={false}
             aria-label={S.traces.exportFile}
-            render={
-              <a
-                href={api.agentTraceDownloadUrl(
+            onClick={() =>
+              void startDownload({
+                url: api.agentTraceDownloadUrl(
                   session.projectId,
                   session.agentId,
                   session.sessionId,
                   activeFile.index,
-                )}
-                download
-              />
+                ),
+                // The server's own name for it (routes.ts), which its Content-Disposition carries.
+                name: `${session.sessionId}_${String(activeFile.index).padStart(3, "0")}.jsonl`,
+              })
             }
           />
         }

@@ -508,7 +508,9 @@ export function MemoryTab({
     setEditing({ scope, file });
   };
 
-  const editPrompt = editing ? buildMemoryEditPrompt(editing.file.title, editRequirement) : "";
+  const editPrompt = editing
+    ? buildMemoryEditPrompt(editing.file.title, editRequirement, editing.file.name)
+    : "";
 
   /**
    * The bridge-to-chat jump shared by edit and add: the AI bridge prefills the draft with the
@@ -549,7 +551,7 @@ export function MemoryTab({
     openChatWithDraft(addPrompt, adding.workspacePath);
   };
 
-  /** Downloads one group's folder as a zip (the shared archive download: a failure is a toast, never a saved error body). */
+  /** Downloads one group's folder as a zip (the shared archive download: a failure shows in the download panel, never as a saved error body). */
   const exportScope = async (scope: MemoryScopeInfo) => {
     if (!projectId) return;
     try {

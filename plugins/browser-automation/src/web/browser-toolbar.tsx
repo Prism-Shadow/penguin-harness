@@ -1,13 +1,15 @@
 /**
  * The built-in browser's toolbar: back, forward, reload (stop while the page loads), Home while a
- * homepage is set, the address bar, the mark of an agent at work while one drives the browser, the
- * load warning while the server gives one, the page size control, and the overflow menu: import
- * from a system browser, clear browsing data, set the homepage, open the page in the system
- * browser, developer tools. Which browser the agents drive is chosen in Settings › Browser.
+ * homepage is set, the address bar, the load warning while the server gives one, the page size
+ * control, and the overflow menu: import from a system browser, clear browsing data, set the
+ * homepage, open the page in the system browser, developer tools. Which browser the agents drive
+ * is chosen in Settings › Browser. An agent at work, "Take control" and "Hand back to Agent" are
+ * on the operation bar floating over the page (driving-bar.tsx), not on it; once the user closes
+ * that bar, its mark stands here before the load warning and brings it back.
  *
  * Kit parts: ghost icon `Button`s, each named by its `Tooltip`; the address bar's `Combobox`; a
- * `DropdownMenu` for the overflow. The agent mark and the load warning are icons with their
- * tooltip, never a text badge.
+ * `DropdownMenu` for the overflow. The load warning is an icon with its tooltip, never a text
+ * badge.
  */
 import type { ReactNode, Ref } from "react";
 import {
@@ -46,12 +48,15 @@ import type { BrowserActivity } from "./browser-state";
 export function ToolButton({
   label,
   disabled = false,
+  ink,
   onClick,
   children,
   ...rest
 }: {
   label: string;
   disabled?: boolean;
+  /** A status the button stands for: its glyph takes that tone's ink (`toneInk`) at rest. */
+  ink?: string;
   onClick?: () => void;
   children: ReactNode;
   "data-testid"?: string;
@@ -66,6 +71,7 @@ export function ToolButton({
             aria-label={label}
             disabled={disabled}
             onClick={onClick}
+            className={ink}
             {...rest}
           />
         }
@@ -111,8 +117,6 @@ export interface BrowserToolbarProps {
   tab: BuiltinBrowserTab | null;
   /** What the address bar shows for it: its page's address, or the one it is opening. */
   address: string;
-  /** An agent at work in the browser, if one is. */
-  activity: BrowserActivity | null;
   /** The load warning, worded (load.ts), while the server gives one. */
   loadWarning: string | null;
   /** Whether this window hosts the tab's page (DevTools opens on the element). */
@@ -134,15 +138,29 @@ export interface BrowserToolbarProps {
   onDevTools: () => void;
   /** The page size control (page-size-menu.tsx), before the overflow menu. */
   pageSize?: ReactNode;
+  /** The closed operation bar's mark (driving-bar.tsx `DrivingBarMark`), after the address bar. */
+  barMark?: ReactNode;
 }
 
-/** The mark of an agent at work in the browser: quiet, since it needs nothing from the person. */
-export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }) {
-  if (activity === null) return null;
+/**
+ * The mark of an agent at work in the user's Chrome (chrome-surface.tsx): a quiet icon, named by its tooltip. Shown while a command runs, and between commands while the agent's
+ * turn holds the tab. The built-in browser says the same on its operation bar (driving-bar.tsx).
+ */
+export function AgentBusyMark({
+  activity,
+  leased = false,
+}: {
+  activity: BrowserActivity | null;
+  leased?: boolean;
+}) {
+  if (activity === null && !leased) return null;
   // A server newer than this Web App may name an action the dictionary does not know yet;
   // the raw name still says more than nothing.
   const actions = S.builtinBrowser.actions as Record<string, string | undefined>;
-  const busyLabel = S.builtinBrowser.agentBusy(actions[activity.action] ?? activity.action);
+  const busyLabel =
+    activity === null
+      ? S.builtinBrowser.agentBusyTab
+      : S.builtinBrowser.agentBusy(actions[activity.action] ?? activity.action);
   return (
     <ToolMark label={busyLabel} testId="builtin-browser-agent-busy">
       <BotIcon aria-hidden className="size-4 text-muted-foreground" />
@@ -178,7 +196,7 @@ export function MoreMenuTrigger() {
 }
 
 export function BrowserToolbar(props: BrowserToolbarProps) {
-  const { tab, activity } = props;
+  const { tab } = props;
   return (
     <ToolbarRow>
       <ToolButton
@@ -221,7 +239,7 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         inputRef={props.addressRef}
         disabled={props.addressPending ?? false}
       />
-      <AgentBusyMark activity={activity} />
+      {props.barMark}
       {props.loadWarning !== null && (
         <ToolMark label={props.loadWarning} testId="builtin-browser-load-warning">
           <StatusIcon status="warning" className="size-4" />

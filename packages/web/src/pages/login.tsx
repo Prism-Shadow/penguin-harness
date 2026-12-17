@@ -20,6 +20,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  CopyButton,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -44,6 +45,7 @@ import {
 import { CircleAlertIcon, LanguagesIcon, SunMoonIcon } from "lucide-react";
 import { PenguinLogo } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
+import { isElectronRenderer } from "../lib/desktop-renderer";
 import { S } from "../lib/strings";
 import { useDocumentTitle } from "../lib/use-document-title";
 import { useAuth } from "../state/auth";
@@ -56,26 +58,36 @@ import { usePresence } from "../lib/swap-fade";
 
 /** The docs' first sign-in steps: where the server prints the first-login link, and what it does. */
 const FIRST_LOGIN_DOCS_URL = "https://penguin.ooo/docs/web-app";
+/** The offline rescue for a forgotten admin password; a command, so it is the same in every language. */
 const RESET_ADMIN_COMMAND = "penguin server reset-admin-password";
 
-/** "Forgot the admin password? … run `penguin server reset-admin-password`." with the command in code type. */
+/**
+ * "Forgot the admin password? … run `penguin server reset-admin-password`." with the command in
+ * code type and a copy button beside it, so the command never has to be retyped.
+ */
 function ForgotAdminNote() {
   const [before, after = ""] = S.auth.forgotAdminNote.split("{command}");
   return (
     <>
       {before}
       <code className="font-mono whitespace-nowrap text-foreground">{RESET_ADMIN_COMMAND}</code>
+      <CopyButton
+        value={RESET_ADMIN_COMMAND}
+        aria-label={S.auth.copyCommand}
+        size="icon-xs"
+        className="ms-0.5 align-middle"
+      />
       {after}
     </>
   );
 }
 
-/** Which advice a failed claim asks for; the server decides it from the deployment, not from the token. */
-type ClaimFailure = "desktop" | "server";
+/** What a failed claim reports; the server writes `server` for every refused link. */
+type ClaimFailure = "server";
 
-/** Reads `?claimFailed=`; anything the server did not write is ignored rather than shown. */
+/** Reads `?claimFailed=`; anything the server does not write is ignored rather than shown. */
 function parseClaimFailure(value: string | null): ClaimFailure | null {
-  return value === "desktop" || value === "server" ? value : null;
+  return value === "server" ? value : null;
 }
 
 export function LoginPage() {
@@ -84,6 +96,10 @@ export function LoginPage() {
   const { mode, setMode } = useTheme();
   const { lang, setLang } = useLocale();
   const navigate = useNavigate();
+  // The desktop shell prints no first-login link and signs its window in on every launch, so
+  // its window gets that advice instead of the console's. The user agent cannot change while
+  // the page is open, so this never flips under the reader.
+  const [desktopWindow] = useState(() => isElectronRenderer(navigator.userAgent));
   const [userId, setUserId] = useState("");
   const [password, setPassword] = useState("");
   // Per-field required errors sit next to their input; `form` holds the auth failure (wrong user/password), which isn't specific to one field.
@@ -228,9 +244,15 @@ export function LoginPage() {
           <span>
             <ForgotAdminNote />
           </span>
-          <Link href={FIRST_LOGIN_DOCS_URL} external>
-            {S.auth.firstLoginHelp}
-          </Link>
+          {/* The desktop shell prints no first-login link and signs its window in on every
+              launch, so its window says that instead of pointing at the docs' first steps. */}
+          {desktopWindow ? (
+            <span>{S.auth.firstLoginDesktop}</span>
+          ) : (
+            <Link href={FIRST_LOGIN_DOCS_URL} external>
+              {S.auth.firstLoginHelp}
+            </Link>
+          )}
         </FieldDescription>
         {/* The page's own preferences: the same ones Settings changes once signed in. */}
         <div className="flex flex-wrap justify-center gap-2">
@@ -280,9 +302,7 @@ export function LoginPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{S.auth.claimFailedTitle}</DialogTitle>
-            <DialogDescription>
-              {claimFailure === "desktop" ? S.auth.claimFailedDesktop : S.auth.claimFailedServer}
-            </DialogDescription>
+            <DialogDescription>{S.auth.claimFailedServer}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button onClick={() => setNoticeOpen(false)}>{S.common.gotIt}</Button>

@@ -7,14 +7,28 @@
  *   default, loaded on demand from `/api/me/tasks?idleLimit=…`).
  * - `tree`: grouped as `machine > user` → `app / direct sessions` → `session` → `process`.
  *
- * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions; clicking a session
- * row navigates to `/chat/<sessionId>`; right-clicking (or Shift+F10 / the ContextMenu key / a
- * long press) opens the session context menu; clicking the process toggle expands or folds its
- * active tool calls and background commands.
+ * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions. A row is a line
+ * of a process list, not a link: clicking it (or focusing it) only selects it, and nothing on the
+ * page leaves for another page by itself. Opening a conversation is always an explicit action —
+ * the row's open button (shown on hover, focus and selection), Enter on the selected row, or
+ * 「打开会话」 in its context menu (right-click, Shift+F10 or a long press). The same holds
+ * for a subagent's process row and the subagent's conversation. Up and Down move the selection
+ * between rows; Right and Left, or the leading chevron, expand or fold a session's active tool
+ * calls and background commands. A status reads as words beside its icon, never as a pill.
  *
- * Composition (the kit's dashboard block): PageHeader with a Segmented view switch, a StatGroup
- * of outline Stats for the machine, and a Card per table: a Table with sortable heads, Status in
- * the status column, ContextMenus on the rows, and a CardFooter for more idle sessions.
+ * The tree is read again whenever the user event stream announces a change, every 2.5 s while a
+ * session runs, and on the header's refresh button; a refresh keeps the selection, the expanded
+ * rows and the scroll position, since it only replaces the data under the same rows.
+ *
+ * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
+ * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
+ * drawn, and a notice under the summary offers an administrator to turn it on in place; a member
+ * is told who can.
+ *
+ * Composition (the kit's dashboard block): PageHeader with a Segmented view switch and the
+ * refresh button, a StatGroup of outline Stats for the machine, and a Card per table: a Table
+ * with sortable heads, Status in the status column, ContextMenus on the rows, and a CardFooter
+ * for more idle sessions.
  *
  * The table answers the width the page is given, not the window's (`@container/main`): under
  * 42rem — a phone, or a tablet with the navigation open — the status and figure columns fold into
@@ -22,14 +36,20 @@
  */
 import {
   Fragment,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -94,6 +114,7 @@ import {
   AppWindowIcon,
   ArchiveIcon,
   ArrowDownIcon,
+  ArrowRightIcon,
   ArrowUpIcon,
   ChevronRightIcon,
   CircleStopIcon,
@@ -115,6 +136,7 @@ import {
   navigate,
   subscribeUserEvents,
   toastApiError,
+  useFormatMoney,
 } from "@prismshadow/penguin-web-plugin";
 import type {
   TaskAppInfo,
@@ -125,7 +147,7 @@ import type {
   TaskTreeResponse,
   TaskUserInfo,
 } from "../types";
-import { getTaskTree, killTaskSession, signalTaskProcess } from "./api";
+import { enableSystemUsage, getTaskTree, killTaskSession, signalTaskProcess } from "./api";
 import { S } from "./strings";
 import { formatCost, formatCpu, formatMemory, formatTokens, touchesTaskTree } from "./task-format";
 
@@ -139,6 +161,11 @@ const STAT_GROUP = { "--stat-min": "9rem" } as CSSProperties;
 
 const DEFAULT_IDLE_LIMIT = 5;
 const IDLE_LIMIT_STEP = 10;
+/**
+ * The shortest time the refresh button shows that it is busy: a local read answers in a few
+ * milliseconds, and a spinner that flashes for one frame reads as a flicker, not as a refresh.
+ */
+const MIN_REFRESH_BUSY_MS = 400;
 
 type ViewMode = "flat" | "tree";
 export type SortKey = "status" | "tokens" | "cpu" | "memory";
@@ -147,6 +174,170 @@ export type SortDir = "desc" | "asc";
 export interface SortState {
   key: SortKey;
   dir: SortDir;
+}
+
+/**
+ * Whether the CPU and memory columns are drawn: false while the server collects no figures. A
+ * server older than the setting sends no `systemUsage` and sampled wherever it could.
+ */
+const UsageShown = createContext(true);
+
+/**
+ * The selected row, one across the whole page (flat or tree): a session's key is
+ * `session:<sessionId>`, a process's `process:<sessionId>/<processId>`. Selecting never leaves the
+ * page; it only marks the row an Enter would open.
+ */
+interface RowSelection {
+  selected: string | null;
+  select: (key: string) => void;
+}
+const Selection = createContext<RowSelection>({ selected: null, select: () => undefined });
+
+/** The attribute every selectable row carries, which Up and Down walk in document order. */
+const ROW_ATTRIBUTE = "data-task-row";
+
+/** Moves focus, and with it the selection, to the visible row `step` away from `from`. */
+function stepRowFocus(from: HTMLElement, step: 1 | -1): void {
+  const list = from.closest("[data-task-rows]");
+  if (list === null) return;
+  const rows = Array.from(list.querySelectorAll<HTMLElement>(`[${ROW_ATTRIBUTE}]`));
+  rows[rows.indexOf(from) + step]?.focus();
+}
+
+/**
+ * A row's own keys, acting only when the row itself has focus (not a button inside it): Enter
+ * opens what the row opens, if anything; Up and Down step the selection; Right and Left expand
+ * and fold the row's details, if it has any.
+ */
+function handleRowKeys(
+  e: KeyboardEvent<HTMLElement>,
+  actions: { open?: () => void; expand?: (open: boolean) => void },
+): void {
+  if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "Enter" && actions.open !== undefined) {
+    e.preventDefault();
+    actions.open();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    stepRowFocus(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
+  } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && actions.expand !== undefined) {
+    e.preventDefault();
+    actions.expand(e.key === "ArrowRight");
+  }
+}
+
+/**
+ * A row's open button: the only pointer way into the conversation. It keeps its place while
+ * hidden (opacity only), so the row never shifts as the pointer moves; it shows on hover, while
+ * focus is inside the row, on the selected row, and always on a screen without hover.
+ */
+function OpenRowAction({
+  label,
+  shown,
+  onOpen,
+}: {
+  label: string;
+  shown: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <span
+      data-testid="task-open-session"
+      className={cn(
+        "inline-flex shrink-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100",
+        shown ? "opacity-100" : "opacity-0",
+      )}
+    >
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={label}
+              className="text-muted-foreground"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpen();
+              }}
+            />
+          }
+        >
+          <ArrowRightIcon />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </span>
+  );
+}
+
+/**
+ * The header's refresh: reads the tree at once. While the read runs the glyph turns into the
+ * spinner in the same box, so nothing around it moves.
+ */
+function RefreshButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => void }) {
+  const words = S.tasks;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={words.refresh}
+            data-testid="task-refresh"
+            aria-busy={busy || undefined}
+            onClick={() => {
+              if (!busy) onRefresh();
+            }}
+          />
+        }
+      >
+        {busy ? <Spinner aria-label={words.refreshing} /> : <RefreshCwIcon />}
+      </TooltipTrigger>
+      <TooltipContent>{words.refresh}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * Collection is off: the administrator's offer to turn it on here, or the member's note. Saving
+ * goes through the plugin's settings group, so the Settings dialog shows the same switch.
+ */
+function UsageOffNotice({ canChange, onChanged }: { canChange: boolean; onChanged: () => void }) {
+  const words = S.tasks;
+  const [busy, setBusy] = useState(false);
+  if (!canChange) {
+    return (
+      <Alert>
+        <AlertDescription>{words.usageOffMember}</AlertDescription>
+      </Alert>
+    );
+  }
+  return (
+    <Alert>
+      <AlertDescription>{words.usageOffAdmin}</AlertDescription>
+      <AlertAction>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            enableSystemUsage()
+              .then(onChanged)
+              .catch((err: unknown) =>
+                toastApiError(err, { text: words.turnOnUsageFailed(apiErrorText(err)) }),
+              )
+              .finally(() => setBusy(false));
+          }}
+        >
+          {busy && <Spinner data-icon="inline-start" />}
+          {words.turnOnUsage}
+        </Button>
+      </AlertAction>
+    </Alert>
+  );
 }
 
 /** What the page holds while it reads, and what it shows when the first read fails. */
@@ -261,12 +452,15 @@ export function compareSessionsBySort(
 /**
  * The page's state: read on mount (with `idleLimit = 5` by default) and whenever the user event
  * stream announces a Session or Workbench change. Expanding idle sessions raises `idleLimit` and
- * fetches the next slice from the server on demand.
+ * fetches the next slice from the server on demand. `refresh` asks for a read now and settles once
+ * a read that started after the ask has finished (a read already in flight is followed by one
+ * more, as an event arriving mid-read is).
  */
 function useTaskTree(): Loaded & {
   idleLimit: number;
   loadingMore: boolean;
   retry: () => void;
+  refresh: () => Promise<void>;
   expandIdle: () => void;
   collapseIdle: () => void;
 } {
@@ -278,6 +472,8 @@ function useTaskTree(): Loaded & {
   const mounted = useRef(true);
   const inFlight = useRef(false);
   const dirty = useRef(false);
+  /** Callers of `refresh` waiting for the next read to start and finish. */
+  const waiting = useRef<Array<() => void>>([]);
 
   const read = useCallback(() => {
     if (!mounted.current) return;
@@ -286,6 +482,8 @@ function useTaskTree(): Loaded & {
       return;
     }
     inFlight.current = true;
+    const answered = waiting.current;
+    waiting.current = [];
     setState((prev) => (prev.error === null ? prev : { ...prev, error: null }));
     getTaskTree(idleLimitRef.current)
       .then((tree) => {
@@ -302,6 +500,7 @@ function useTaskTree(): Loaded & {
       })
       .finally(() => {
         inFlight.current = false;
+        for (const done of answered) done();
         if (mounted.current && dirty.current) {
           dirty.current = false;
           read();
@@ -310,6 +509,15 @@ function useTaskTree(): Loaded & {
         }
       });
   }, []);
+
+  const refresh = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waiting.current.push(resolve);
+        read();
+      }),
+    [read],
+  );
 
   const expandIdle = useCallback(() => {
     const next = idleLimitRef.current + IDLE_LIMIT_STEP;
@@ -343,6 +551,7 @@ function useTaskTree(): Loaded & {
     return () => {
       mounted.current = false;
       dirty.current = false;
+      for (const done of waiting.current.splice(0)) done();
       unsubscribe();
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -367,7 +576,7 @@ function useTaskTree(): Loaded & {
     return () => clearInterval(timer);
   }, [hasActiveSession, read]);
 
-  return { ...state, idleLimit, loadingMore, retry: read, expandIdle, collapseIdle };
+  return { ...state, idleLimit, loadingMore, retry: read, refresh, expandIdle, collapseIdle };
 }
 
 /** Copies `text` and confirms it with `done`. */
@@ -412,24 +621,35 @@ function statusWord(status: TaskSessionInfo["status"] | TaskProcessInfo["status"
   return words.idle;
 }
 
-/** The page's title row: the name, the "?" that says what it lists, and the view switch. */
+/** The page's title row: the name, the "?" that says what it lists, the view switch and refresh. */
 function TasksHeader({
   viewMode,
   onViewMode,
   sort,
   onSort,
+  usageShown,
+  refreshing,
+  onRefresh,
 }: {
   viewMode: ViewMode;
   onViewMode: (mode: ViewMode) => void;
   sort: SortState;
   onSort: (next: SortState) => void;
+  /** Whether CPU and memory are collected, and so can sort the rows. */
+  usageShown: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
 }) {
   const words = S.tasks;
   const sortKeys: readonly { value: SortKey; label: string }[] = [
     { value: "status", label: words.colStatus },
     { value: "tokens", label: words.colTokens },
-    { value: "cpu", label: words.colCpu },
-    { value: "memory", label: words.colMemory },
+    ...(usageShown
+      ? [
+          { value: "cpu" as const, label: words.colCpu },
+          { value: "memory" as const, label: words.colMemory },
+        ]
+      : []),
   ];
   const desc = sort.dir === "desc";
   const Arrow = desc ? ArrowDownIcon : ArrowUpIcon;
@@ -438,9 +658,7 @@ function TasksHeader({
       <PageHeaderContent>
         <PageHeaderTitle className="flex items-center gap-1">
           {words.title}
-          <InfoPopover subject={words.title}>
-            {words.info}
-          </InfoPopover>
+          <InfoPopover subject={words.title}>{words.info}</InfoPopover>
         </PageHeaderTitle>
       </PageHeaderContent>
       <PageHeaderActions>
@@ -496,16 +714,30 @@ function TasksHeader({
           <SegmentedItem value="flat">{words.viewFlat}</SegmentedItem>
           <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
         </Segmented>
+        <RefreshButton busy={refreshing} onRefresh={onRefresh} />
       </PageHeaderActions>
     </PageHeader>
   );
 }
 
 export function TaskManagerPage() {
-  const { tree, error, idleLimit, loadingMore, retry, expandIdle, collapseIdle } = useTaskTree();
+  const { tree, error, idleLimit, loadingMore, retry, refresh, expandIdle, collapseIdle } =
+    useTaskTree();
   const [viewMode, setViewMode] = useState<ViewMode>("flat");
   const [sort, setSort] = useState<SortState>({ key: "status", dir: "desc" });
+  const [selected, setSelected] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const formatMoney = useFormatMoney();
   const words = S.tasks;
+
+  const manualRefresh = useCallback(() => {
+    setRefreshing(true);
+    const started = Date.now();
+    void refresh().then(() => {
+      const rest = Math.max(0, MIN_REFRESH_BUSY_MS - (Date.now() - started));
+      setTimeout(() => setRefreshing(false), rest);
+    });
+  }, [refresh]);
 
   const handleSort = useCallback((key: SortKey) => {
     setSort((prev) =>
@@ -514,7 +746,15 @@ export function TaskManagerPage() {
   }, []);
 
   const header = (
-    <TasksHeader viewMode={viewMode} onViewMode={setViewMode} sort={sort} onSort={setSort} />
+    <TasksHeader
+      viewMode={viewMode}
+      onViewMode={setViewMode}
+      sort={sort}
+      onSort={setSort}
+      usageShown={tree?.systemUsage?.collecting ?? true}
+      refreshing={refreshing}
+      onRefresh={manualRefresh}
+    />
   );
   // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
   const frame =
@@ -566,6 +806,7 @@ export function TaskManagerPage() {
   const canCollapseIdle = idleLimit > DEFAULT_IDLE_LIMIT && shownIdleCount > DEFAULT_IDLE_LIMIT;
   const appCount = tree.users.reduce((n, u) => n + u.apps.length, 0);
   const processCount = allShownSessions.reduce((n, s) => n + s.processes.length, 0);
+  const usageShown = tree.systemUsage?.collecting ?? true;
 
   const idleMore = (
     <IdleMore
@@ -578,87 +819,97 @@ export function TaskManagerPage() {
   );
 
   return (
-    <div className={frame}>
-      {header}
-      {/* The machine's readings, as the dashboard block's row of stats. */}
-      <StatGroup columns={4} style={STAT_GROUP}>
-        <Stat variant="outline">
-          <StatLabel>{words.machine}</StatLabel>
-          {/* A name among figures: the UI face, cut with its whole text a hover away. */}
-          <StatValue className="min-w-0">
-            <Truncate>{tree.machine}</Truncate>
-          </StatValue>
-          <StatDescription>
-            <Phrases parts={words.machineSummary(tree.users.length, appCount)} sep={words.listSep} />
-          </StatDescription>
-        </Stat>
-        <Stat variant="outline">
-          <StatLabel>{words.totalTokens}</StatLabel>
-          <StatValue className="tabular-nums">{formatTokens(tree.tokens.total)}</StatValue>
-          <StatDescription>{words.requestCount(tree.tokens.requests)}</StatDescription>
-        </Stat>
-        <Stat variant="outline">
-          <StatLabel>{words.totalCost}</StatLabel>
-          <StatValue className="tabular-nums">
-            {formatCost(tree.tokens.cost, words.unmeasured)}
-          </StatValue>
-        </Stat>
-        <Stat variant="outline">
-          <StatLabel>{words.sessionCount}</StatLabel>
-          <StatValue className="tabular-nums">{totalSessionCount}</StatValue>
-          <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
-            <span>
-              <Phrases
-                parts={words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}
-                sep={words.listSep}
-              />
-            </span>
-            <span className="whitespace-nowrap">{words.processCount(processCount)}</span>
-          </StatDescription>
-        </Stat>
-      </StatGroup>
-
-      {allShownSessions.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{words.empty}</EmptyTitle>
-            <EmptyDescription>{words.emptyHint}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : viewMode === "flat" ? (
-        // The Sessions stat above already counts them, so the table's card has no header.
-        <Card>
-          <CardContent>
-            <Table className="@max-2xl/main:table-fixed">
-              <SessionTableHeader sort={sort} onSort={handleSort} />
-              <TableBody>
-                {allShownSessions.map((session) => (
-                  <SessionRows
-                    key={session.sessionId}
-                    session={session}
-                    onRefresh={retry}
-                    appNames={appNames}
+    <Selection.Provider value={{ selected, select: setSelected }}>
+      <UsageShown.Provider value={usageShown}>
+        <div className={frame} data-task-rows="">
+          {header}
+          {/* The machine's readings, as the dashboard block's row of stats. */}
+          <StatGroup columns={4} style={STAT_GROUP}>
+            <Stat variant="outline">
+              <StatLabel>{words.machine}</StatLabel>
+              {/* A name among figures: the UI face, cut with its whole text a hover away. */}
+              <StatValue className="min-w-0">
+                <Truncate>{tree.machine}</Truncate>
+              </StatValue>
+              <StatDescription>
+                <Phrases
+                  parts={words.machineSummary(tree.users.length, appCount)}
+                  sep={words.listSep}
+                />
+              </StatDescription>
+            </Stat>
+            <Stat variant="outline">
+              <StatLabel>{words.totalTokens}</StatLabel>
+              <StatValue className="tabular-nums">{formatTokens(tree.tokens.total)}</StatValue>
+              <StatDescription>{words.requestCount(tree.tokens.requests)}</StatDescription>
+            </Stat>
+            <Stat variant="outline">
+              <StatLabel>{words.totalCost}</StatLabel>
+              <StatValue className="tabular-nums">
+                {formatCost(tree.tokens.cost, formatMoney, words.unmeasured)}
+              </StatValue>
+            </Stat>
+            <Stat variant="outline">
+              <StatLabel>{words.sessionCount}</StatLabel>
+              <StatValue className="tabular-nums">{totalSessionCount}</StatValue>
+              <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
+                <span>
+                  <Phrases
+                    parts={words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}
+                    sep={words.listSep}
                   />
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-          {idleMore}
-        </Card>
-      ) : (
-        tree.users.map((user, index) => (
-          <UserCard
-            key={user.userId}
-            machine={tree.machine}
-            user={user}
-            sort={sort}
-            onSort={handleSort}
-            onRefresh={retry}
-            footer={index === tree.users.length - 1 ? idleMore : null}
-          />
-        ))
-      )}
-    </div>
+                </span>
+                <span className="whitespace-nowrap">{words.processCount(processCount)}</span>
+              </StatDescription>
+            </Stat>
+          </StatGroup>
+          {!usageShown && (
+            <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
+          )}
+
+          {allShownSessions.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{words.empty}</EmptyTitle>
+                <EmptyDescription>{words.emptyHint}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : viewMode === "flat" ? (
+            // The Sessions stat above already counts them, so the table's card has no header.
+            <Card>
+              <CardContent>
+                <Table className="@max-2xl/main:table-fixed">
+                  <SessionTableHeader sort={sort} onSort={handleSort} />
+                  <TableBody>
+                    {allShownSessions.map((session) => (
+                      <SessionRows
+                        key={session.sessionId}
+                        session={session}
+                        onRefresh={retry}
+                        appNames={appNames}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+              {idleMore}
+            </Card>
+          ) : (
+            tree.users.map((user, index) => (
+              <UserCard
+                key={user.userId}
+                machine={tree.machine}
+                user={user}
+                sort={sort}
+                onSort={handleSort}
+                onRefresh={retry}
+                footer={index === tree.users.length - 1 ? idleMore : null}
+              />
+            ))
+          )}
+        </div>
+      </UsageShown.Provider>
+    </Selection.Provider>
   );
 }
 
@@ -668,11 +919,17 @@ export function TaskManagerPage() {
  */
 function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: SortKey) => void }) {
   const words = S.tasks;
+  const usageShown = useContext(UsageShown);
   const cols: readonly { key: SortKey; label: string; className: string }[] = [
     { key: "status", label: words.colStatus, className: "w-28" },
     { key: "tokens", label: words.colTokens, className: "w-24 text-end" },
-    { key: "cpu", label: words.colCpu, className: "w-20 text-end" },
-    { key: "memory", label: words.colMemory, className: "w-24 text-end" },
+    // While CPU and memory are not collected their columns are not drawn at all.
+    ...(usageShown
+      ? [
+          { key: "cpu" as const, label: words.colCpu, className: "w-20 text-end" },
+          { key: "memory" as const, label: words.colMemory, className: "w-24 text-end" },
+        ]
+      : []),
   ];
   // Stacked, every column but the first folds into its row (RowStatus, RowFigures), so the head
   // would name one column: it goes, and the header's select sorts.
@@ -709,6 +966,22 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
   );
 }
 
+/** A row's CPU and memory cells (wide rows), or nothing while collection is off. */
+function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null }) {
+  const words = S.tasks;
+  if (!useContext(UsageShown)) return null;
+  return (
+    <>
+      <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
+        {formatCpu(cpu, words.unmeasured)}
+      </TableCell>
+      <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
+        {formatMemory(memory, formatBytes, words.unmeasured)}
+      </TableCell>
+    </>
+  );
+}
+
 /**
  * A row's figures as one muted line with their units and no label row ("12.6k Token · 8.1% CPU ·
  * 96 MB"), shown only while the rows are stacked. A figure nobody could take is left out, and a row
@@ -726,17 +999,23 @@ function RowFigures({
   className?: string;
 }) {
   const words = S.tasks;
+  // While CPU and memory are not collected, their figures are not shown at all.
+  const usageShown = useContext(UsageShown);
   const measured = (value: string) => value !== words.unmeasured;
   const figures = [
     measured(tokens) && words.figureTokens(tokens),
-    measured(cpu) && words.figureCpu(cpu),
-    measured(memory) && memory,
+    usageShown && measured(cpu) && words.figureCpu(cpu),
+    usageShown && measured(memory) && memory,
   ].filter((figure): figure is string => typeof figure === "string");
   if (figures.length === 0) return null;
   return (
     <span
       data-testid="row-figures"
-      className={cn("block truncate text-xs text-muted-foreground tabular-nums", STACKED, className)}
+      className={cn(
+        "block truncate text-xs text-muted-foreground tabular-nums",
+        STACKED,
+        className,
+      )}
     >
       {figures.join(" · ")}
     </span>
@@ -744,11 +1023,7 @@ function RowFigures({
 }
 
 /** A row's state at the end of its first line, shown only while the rows are stacked. */
-function RowStatus({
-  status,
-}: {
-  status: TaskSessionInfo["status"] | TaskProcessInfo["status"];
-}) {
+function RowStatus({ status }: { status: TaskSessionInfo["status"] | TaskProcessInfo["status"] }) {
   return <StateMark status={status} className={cn("ms-auto shrink-0 text-xs", STACKED)} />;
 }
 
@@ -967,12 +1242,7 @@ function SessionGroup({
         <TableCell className={cn("text-end tabular-nums", WIDE)}>
           {formatTokens(tokens.total)}
         </TableCell>
-        <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-          {formatCpu(resources.cpu, words.unmeasured)}
-        </TableCell>
-        <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-          {formatMemory(resources.memory, formatBytes, words.unmeasured)}
-        </TableCell>
+        <UsageCells cpu={resources.cpu} memory={resources.memory} />
       </TableRow>
       {open &&
         sessions.map((session) => (
@@ -992,7 +1262,10 @@ function SessionGroup({
  * list the app whose page did. A raw source id is never shown: inside an app's group the header
  * is the page, and any other kind says nothing a reader can use.
  */
-function originWords(source: string, appNames: ReadonlyMap<string, string> | undefined): string | null {
+function originWords(
+  source: string,
+  appNames: ReadonlyMap<string, string> | undefined,
+): string | null {
   if (source === "user") return S.tasks.startedByYou;
   if (source === "cli") return S.tasks.fromCli;
   const app = appNames?.get(source);
@@ -1001,9 +1274,12 @@ function originWords(source: string, appNames: ReadonlyMap<string, string> | und
 
 /**
  * One session's row and, while unfolded, its processes' rows.
- * - Clicking the row (or its title, from the keyboard) opens `/chat/<sessionId>`.
+ * - Clicking or focusing the row selects it; it never navigates.
+ * - The open button after the title, Enter on the row, or 「打开会话」 in the context menu opens
+ *   `/chat/<sessionId>` in this window; the menu also opens it in a new tab.
  * - Right-click, Shift+F10, the ContextMenu key or a long press opens the session's menu.
- * - A session with processes leads with a toggle that folds them in and out.
+ * - A session with processes leads with a toggle (or Right / Left on the row) that folds them in
+ *   and out.
  */
 function SessionRows({
   session,
@@ -1023,18 +1299,20 @@ function SessionRows({
   const [confirmKill, setConfirmKill] = useState(false);
   const longPress = useLongPressGuard();
   const words = S.tasks;
+  const { selected, select } = useContext(Selection);
+  const rowKey = `session:${session.sessionId}`;
+  const isSelected = selected === rowKey;
   const hasProcesses = session.processes.length > 0;
   const sessionTitle = session.title ?? words.untitledSession;
   const origin = showAgent ? originWords(session.source, appNames) : null;
   const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}`;
+  const openSession = () => navigate(sessionPath);
 
-  const toggleProcesses = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) onRefresh();
-      return next;
-    });
+  const setProcessesOpen = (next: boolean) => {
+    if (next && !open) onRefresh();
+    setOpen(next);
   };
+  const toggleProcesses = () => setProcessesOpen(!open);
 
   const handleKillSession = () => {
     killTaskSession(session.sessionId)
@@ -1052,11 +1330,27 @@ function SessionRows({
       <ContextMenu onOpenChange={longPress.onOpenChange}>
         <ContextMenuTrigger
           render={<TableRow />}
+          // The row is the keyboard stop: focus selects it, Enter opens it, Shift+F10 its menu.
+          tabIndex={0}
+          data-task-row=""
+          data-testid="task-session-row"
           data-session-id={session.sessionId}
-          className="cursor-pointer"
+          aria-current={isSelected || undefined}
+          data-state={isSelected ? "selected" : undefined}
+          className="group/row cursor-default"
+          onFocus={(e) => {
+            if (e.target === e.currentTarget) select(rowKey);
+          }}
           onClick={() => {
             if (longPress.consumed()) return;
-            navigate(sessionPath);
+            select(rowKey);
+          }}
+          onKeyDown={(e) => {
+            if (e.defaultPrevented) return;
+            handleRowKeys(e, {
+              open: openSession,
+              ...(hasProcesses ? { expand: setProcessesOpen } : {}),
+            });
           }}
         >
           <TableCell className="whitespace-normal">
@@ -1076,6 +1370,7 @@ function SessionRows({
                         aria-label={words.toggleProcesses}
                         onClick={(event) => {
                           event.stopPropagation();
+                          select(rowKey);
                           toggleProcesses();
                         }}
                         className="text-muted-foreground"
@@ -1090,15 +1385,10 @@ function SessionRows({
                 <span aria-hidden className="size-6 shrink-0" />
               )}
               <div className="flex min-w-0 items-center gap-2">
-                {/* The row's keyboard handle: Enter opens the session (its click reaches the
-                    row), Shift+F10 opens the menu. */}
-                <Button
-                  variant="link"
-                  data-testid="task-session-row"
-                  className="h-auto min-w-0 justify-start p-0 font-medium text-foreground"
-                >
+                <span className="min-w-0 font-medium text-foreground">
                   <Truncate>{sessionTitle}</Truncate>
-                </Button>
+                </span>
+                <OpenRowAction label={words.openSession} shown={isSelected} onOpen={openSession} />
                 <RowStatus status={session.status} />
               </div>
               <span className="col-start-2 flex min-w-0 flex-wrap gap-x-3 text-xs text-muted-foreground">
@@ -1122,15 +1412,10 @@ function SessionRows({
           <TableCell className={cn("text-end font-medium tabular-nums", WIDE)}>
             {formatTokens(session.tokens.total)}
           </TableCell>
-          <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-            {formatCpu(session.cpu, words.unmeasured)}
-          </TableCell>
-          <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-            {formatMemory(session.memory, formatBytes, words.unmeasured)}
-          </TableCell>
+          <UsageCells cpu={session.cpu} memory={session.memory} />
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onClick={() => navigate(sessionPath)}>
+          <ContextMenuItem onClick={openSession}>
             <MessagesSquareIcon />
             {words.openSession}
           </ContextMenuItem>
@@ -1234,8 +1519,9 @@ function formatProcessDisplay(
 
 /**
  * One process under its session: what it is, its command (cut to one line, the whole of it a
- * hover away), and its figures in the session table's columns. A sub-agent's process opens that
- * sub-agent's session; every process has a menu of signals and copies.
+ * hover away), and its figures in the session table's columns. A click or focus selects it; a
+ * sub-agent's process opens that sub-agent's session only through its open button, Enter or its
+ * menu; every process has a menu of signals and copies.
  */
 function ProcessRow({
   sessionId,
@@ -1250,6 +1536,9 @@ function ProcessRow({
   const longPress = useLongPressGuard();
   // SIGKILL leaves the process no chance to save or clean up, and cannot be undone: it confirms first.
   const [confirmKill, setConfirmKill] = useState(false);
+  const { selected, select } = useContext(Selection);
+  const rowKey = `process:${sessionId}/${process.id}`;
+  const isSelected = selected === rowKey;
   const display = formatProcessDisplay(process, words);
   const fullTitle =
     display.subtitle !== undefined ? `${display.code} — ${display.subtitle}` : display.code;
@@ -1261,6 +1550,8 @@ function ProcessRow({
       : null;
   const subagentSessionPath =
     subagentSessionId !== null ? `/chat/${encodeURIComponent(subagentSessionId)}` : null;
+  const openSubagentSession =
+    subagentSessionPath !== null ? () => navigate(subagentSessionPath) : null;
 
   const sendSignal = (signal: TaskProcessSignal, isRemoveExited = false) => {
     signalTaskProcess(sessionId, process.id, signal)
@@ -1283,28 +1574,24 @@ function ProcessRow({
           // A process row is a stop of its own, so its menu opens from the keyboard (Shift+F10).
           tabIndex={0}
           aria-label={fullTitle}
+          data-task-row=""
+          aria-current={isSelected || undefined}
+          data-state={isSelected ? "selected" : undefined}
           data-testid="task-process-row"
           data-process-id={process.id}
           data-subagent-session-id={subagentSessionId ?? undefined}
-          className={cn("bg-muted/30", subagentSessionPath !== null && "cursor-pointer")}
-          onClick={
-            subagentSessionPath !== null
-              ? () => {
-                  if (longPress.consumed()) return;
-                  navigate(subagentSessionPath);
-                }
-              : undefined
-          }
-          onKeyDown={
-            subagentSessionPath !== null
-              ? (e) => {
-                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    navigate(subagentSessionPath);
-                  }
-                }
-              : undefined
-          }
+          className="group/row cursor-default bg-muted/30 data-[state=selected]:bg-muted"
+          onFocus={(e) => {
+            if (e.target === e.currentTarget) select(rowKey);
+          }}
+          onClick={() => {
+            if (longPress.consumed()) return;
+            select(rowKey);
+          }}
+          onKeyDown={(e) => {
+            if (e.defaultPrevented) return;
+            handleRowKeys(e, openSubagentSession !== null ? { open: openSubagentSession } : {});
+          }}
         >
           <TableCell className="whitespace-normal">
             {/* Wide, one line: what it is, its target or command, its pid. A target with no space
@@ -1320,6 +1607,13 @@ function ProcessRow({
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">
                   {shortSessionId(subagentSessionId)}
                 </span>
+              )}
+              {openSubagentSession !== null && (
+                <OpenRowAction
+                  label={words.openSession}
+                  shown={isSelected}
+                  onOpen={openSubagentSession}
+                />
               )}
               <RowStatus status={process.status} />
               <Tooltip>
@@ -1360,17 +1654,12 @@ function ProcessRow({
           <TableCell className={cn("text-end text-muted-foreground", WIDE)}>
             {words.unmeasured}
           </TableCell>
-          <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-            {formatCpu(process.cpu, words.unmeasured)}
-          </TableCell>
-          <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
-            {formatMemory(process.memory, formatBytes, words.unmeasured)}
-          </TableCell>
+          <UsageCells cpu={process.cpu} memory={process.memory} />
         </ContextMenuTrigger>
         <ContextMenuContent>
           {subagentSessionPath !== null && (
             <>
-              <ContextMenuItem onClick={() => navigate(subagentSessionPath)}>
+              <ContextMenuItem onClick={() => openSubagentSession?.()}>
                 <MessagesSquareIcon />
                 {words.openSession}
               </ContextMenuItem>

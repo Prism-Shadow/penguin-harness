@@ -1,8 +1,8 @@
 /**
  * The App info dialog: the app's identity and links, its software update, the release notes of
  * every version, and the credits for the fonts and icons it ships. Opened from the account-menu
- * row and the version line's badge; mounted once by the app layout so it outlives the menu and
- * the page the badge sits on.
+ * row, and at the release notes from the one-time notice after an update; mounted once by the app
+ * layout so it outlives the menu that opens it.
  *
  * Composition: `Dialog` > `DialogHeader` (the title) > an identity `Item` (the logo as its media,
  * the name and the version) and a `DescriptionList` of the two addresses, then kit `Section`s, the
@@ -10,11 +10,11 @@
  *
  * - Identity: the logo, the product name, the running version with its build date, and the two
  *   ways out — the homepage and the GitHub repository, each shown as the address it opens.
- * - Software Update, only where this session can update (see `updateModeFor`), for both backends
- *   (the server release, and the desktop shell's own updater in its window). It walks the flow
+ * - Software Update, in every session, for both backends (see `updateModeFor`): the server
+ *   release, and the desktop shell's own updater in its window. It walks the flow
  *   the way an app updater does: a release offered with its notes and a confirmation before
- *   anything is fetched, a progress bar while it downloads (closing never cancels; the row keeps
- *   reporting and the outcome toasts), then "restart and update" once the release is ready.
+ *   anything is fetched, a progress bar while it downloads (closing never cancels; the update
+ *   button beside the account keeps reporting), then the restart step once the release is ready.
  *   Opening the dialog checks nothing — the section shows what is already known, and its "check
  *   for updates" asks again. Failures show the backend's own text — the update command's output
  *   tail, the shell's updater message — and offer a retry; an install form that cannot update
@@ -28,7 +28,7 @@
  *
  * The flow and the actions live in `use-update-flow.ts`; this file only renders.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import {
   Button,
@@ -57,6 +57,7 @@ import {
   SectionContent,
   SectionHeader,
   SectionTitle,
+  Spinner,
   Status,
   StatusIcon,
   StatusLabel,
@@ -67,11 +68,14 @@ import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
+import type { AppInfoSection } from "../../lib/use-update-flow";
 import {
   checkForUpdates,
   closeAppInfo,
+  desktopLinkRetrying,
   downloadUpdate,
   installUpdate,
+  retryDesktopLink,
   useUpdateFlow,
   useUpdateFlowOwner,
 } from "../../lib/use-update-flow";
@@ -88,7 +92,7 @@ const RELEASES_URL = "https://github.com/Prism-Shadow/penguin-harness/releases";
 
 export function AppInfoDialog() {
   useUpdateFlowOwner();
-  const { mode, flow, modalOpen, currentVersion } = useUpdateFlow();
+  const { mode, flow, modalOpen, appInfoSection, currentVersion } = useUpdateFlow();
   return (
     <Dialog
       open={modalOpen}
@@ -100,7 +104,12 @@ export function AppInfoDialog() {
         <DialogHeader>
           <DialogTitle>{S.appInfo.title}</DialogTitle>
         </DialogHeader>
-        <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} />
+        <AppInfoContent
+          mode={mode}
+          flow={flow}
+          currentVersion={currentVersion}
+          section={appInfoSection}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -108,17 +117,25 @@ export function AppInfoDialog() {
 
 /**
  * The dialog's body while it is open: it reads the locale and the build date, and owns both folds.
- * The dialog mounts it on every opening, so both folds start closed each time.
+ * The dialog mounts it on every opening, so both folds start closed each time, and an opening at
+ * the release notes scrolls them into view once.
  */
 function AppInfoContent({
   mode,
   flow,
   currentVersion,
+  section,
 }: {
   mode: UpdateMode;
   flow: UpdateFlow;
   currentVersion: string | null;
+  section: AppInfoSection;
 }) {
+  const notesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The dialog remounts this body on every opening, so this runs once per opening.
+    if (section === "notes") notesRef.current?.scrollIntoView({ block: "start" });
+  }, [section]);
   const { locale } = useLocale();
   const { version } = useVersionInfo(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -142,6 +159,7 @@ function AppInfoContent({
       licensesExpanded={licensesExpanded}
       onToggleLicenses={() => setLicensesExpanded((v) => !v)}
       licensesPanelId={licensesPanelId}
+      notesRef={notesRef}
     />
   );
 }
@@ -159,6 +177,8 @@ export interface AppInfoBodyProps {
   licensesExpanded: boolean;
   onToggleLicenses: () => void;
   licensesPanelId: string;
+  /** The release notes' wrapper, for an opening that scrolls to them. */
+  notesRef?: Ref<HTMLDivElement>;
 }
 
 /**
@@ -171,24 +191,24 @@ export function AppInfoBody(props: AppInfoBodyProps) {
   return (
     <div className="flex flex-col gap-6">
       <Identity currentVersion={currentVersion} buildDate={props.buildDate} locale={props.locale} />
-      {mode !== "none" && (
-        <Section>
-          <SectionHeader>
-            <SectionTitle render={<h3 />}>{S.update.title}</SectionTitle>
-          </SectionHeader>
-          <SectionContent>
-            <UpdateStatus mode={mode} flow={flow} />
-            <p className="mt-2 text-xs text-muted-foreground">{S.update.unresponsiveHint}</p>
-          </SectionContent>
-        </Section>
-      )}
-      <ReleaseNotesList
-        currentVersion={currentVersion}
-        locale={props.locale}
-        expanded={props.notesExpanded}
-        onToggle={props.onToggleNotes}
-        panelId={props.notesPanelId}
-      />
+      <Section>
+        <SectionHeader>
+          <SectionTitle render={<h3 />}>{S.update.title}</SectionTitle>
+        </SectionHeader>
+        <SectionContent>
+          <UpdateStatus mode={mode} flow={flow} />
+          <p className="mt-2 text-xs text-muted-foreground">{S.update.unresponsiveHint}</p>
+        </SectionContent>
+      </Section>
+      <div ref={props.notesRef} className="scroll-mt-4">
+        <ReleaseNotesList
+          currentVersion={currentVersion}
+          locale={props.locale}
+          expanded={props.notesExpanded}
+          onToggle={props.onToggleNotes}
+          panelId={props.notesPanelId}
+        />
+      </div>
       <Credits
         expanded={props.licensesExpanded}
         onToggle={props.onToggleLicenses}
@@ -264,6 +284,27 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
   switch (flow.kind) {
     case "unknown":
       return <p className="text-sm text-muted-foreground">{S.update.notChecked}</p>;
+    case "unlinked": {
+      // One notice line: the fact, then Retry as a link — there is nothing to check until the app
+      // links.
+      const retrying = desktopLinkRetrying();
+      return (
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+          <span>{S.update.unlinked}</span>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            disabled={retrying}
+            aria-busy={retrying || undefined}
+            onClick={retryDesktopLink}
+          >
+            {retrying && <Spinner />}
+            {retrying ? S.common.loading : S.update.retry}
+          </Button>
+        </p>
+      );
+    }
     case "checking":
       return <StatusLine status="running">{S.update.checkingBody}</StatusLine>;
     case "disabled":
@@ -394,6 +435,7 @@ function UpdateStatus({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }) {
 function isOneLine(flow: UpdateFlow): boolean {
   switch (flow.kind) {
     case "unknown":
+    case "unlinked":
     case "checking":
     case "up-to-date":
     case "restarting":
@@ -431,7 +473,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
       // always be asked again — a restart it did not make leaves the button for another try.
       return flow.restart === "auto" || mode === "client" ? (
         <Button size="sm" onClick={() => void installUpdate()}>
-          {S.update.restartNow}
+          {mode === "client" ? S.update.installAndRestart : S.update.restartNow}
         </Button>
       ) : null;
     case "error":
@@ -449,6 +491,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
       // shell's refusal (a dev run, a package-managed Linux install) is the same whatever a
       // check would say.
       return mode === "release" ? check : null;
+    case "unlinked":
     case "checking":
     case "downloading":
     case "restarting":

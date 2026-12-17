@@ -4,7 +4,7 @@
  * npm installs, Desktop builds, and hot pushes without running the TypeScript compiler at runtime.
  * Active plugins supply their own pre-generated `docs/` directories via contribution slots.
  *
- * Follows the exact same distribution contract as `scripts/market-covers.mjs`:
+ * Its distribution contract:
  * - Built by `pnpm --filter @prismshadow/penguin-docs build:markdown` into `packages/docs/references/dist/docs-bundle/`.
  * - Copied by `packages/server/tsup.config.ts` into `packages/server/dist/docs-bundle/`.
  * - Copied by `packages/desktop/scripts/build-assets.mjs` into desktop `dist/docs-bundle/`.

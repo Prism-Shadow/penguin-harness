@@ -199,8 +199,11 @@ export function RowActionsMenu({
   hasItems,
   label = S.chat.moreActions,
   onOpenChange,
+  className,
 }: {
   items?: readonly RowActionItem[];
+  /** Classes for the "more" button (its place on a row with other actions). */
+  className?: string;
   /** Lazy menu builder: invoked only once the user opens the menu. */
   getItems?: () => readonly RowActionItem[];
   /** Whether any menu item exists when using `getItems`. Defaults to true. */
@@ -230,6 +233,7 @@ export function RowActionsMenu({
     return (
       <SidebarMenuAction
         showOnHover
+        className={className}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={false}
@@ -248,7 +252,7 @@ export function RowActionsMenu({
   const resolved = open ? (getItems ? getItems() : (items ?? [])) : EMPTY_ITEMS;
   return (
     <DropdownMenu open={open} onOpenChange={handleOpenChange}>
-      <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={label} />}>
+      <DropdownMenuTrigger render={<SidebarMenuAction showOnHover className={className} aria-label={label} />}>
         <LineIcon icon={MoreHorizontalIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start">

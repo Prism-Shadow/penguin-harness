@@ -106,8 +106,8 @@ import {
   unitLabel,
 } from "./budget-input";
 import {
-  budgetTone,
   dailyBreaks,
+  financeBudgetTone,
   financeKpis,
   financeSeries,
   groupAlerts,
@@ -146,8 +146,8 @@ function stateMarkLabel(key: SpendStateKey): string {
 }
 
 /**
- * Spend against a budget, the Cost and usage pattern's way: a quiet Progress, and from 80% a
- * warning (from 100% an error) beside the amount. Nothing is drawn as a percent without a
+ * Spend against a budget, the Cost and usage pattern's way: a quiet Progress, and from the
+ * organization's warning ratio a warning (from its pause ratio an error) beside the amount. Nothing is drawn as a percent without a
  * budget. `label` is the full statement, the bar's accessible name and its hint.
  */
 function SpendBar({ ratio, label }: { ratio?: number; label: string }) {
@@ -523,7 +523,10 @@ export function FinancePage() {
   }
 
   const kpis = financeKpis(data);
-  const ratioTone = budgetTone(kpis.ratio);
+  // The total is the CEO's spend against the CEO's budget, so it wears the CEO's marks: the
+  // warned and paused states the server set against the organization's own ratios.
+  const root = data.employees.find((e) => e.reportsTo === null) ?? data.employees[0];
+  const ratioTone = root ? financeBudgetTone(kpis.ratio, root) : "muted";
   /** Spend against a budget as one sentence — what every bar carries as its name. */
   const spendLabel = (
     cost: number,
@@ -596,6 +599,13 @@ export function FinancePage() {
                     ? S.company.noBudget
                     : formatOrgMoney(kpis.budget, currency)
                 }`}
+              </span>
+              {/* The organization's own warning and pause ratios, which every mark here follows. */}
+              <span>
+                {S.company.finance.thresholds(
+                  formatPercent(data.budgetWarnRatio),
+                  formatPercent(data.budgetPauseRatio),
+                )}
               </span>
             </StatDescription>
           </Stat>
@@ -675,7 +685,7 @@ export function FinancePage() {
                 {rows.map(({ employee, depth }) => {
                   const editing = editingId === employee.agentId;
                   const marks = spendStateMarks(employee, states.get(employee.agentId));
-                  const tone = budgetTone(employee.ratio);
+                  const tone = financeBudgetTone(employee.ratio, employee);
                   // Own spend and the budget's full statement ride in the name's hint: columns
                   // the table cannot afford beside the bar.
                   const rowHint = spendRowTooltip(

@@ -56,12 +56,11 @@ function ChangePasswordForm({
   open,
   onOpenChangeComplete,
 }: { onClose: () => void } & Required<DialogPresenceProps>) {
-  const { refresh, desktopMode, sessionVia } = useAuth();
+  const { refresh, sessionVia } = useAuth();
   // The shell's own window and a first-login session set the password without the old one —
-  // for them the current password is random and was never shown (see omitsOldPassword). Both
-  // fields are needed, not the session's origin alone: they are what the server's own gate
-  // reads, and a field it wants but the form leaves out fails the request.
-  const noOldPassword = omitsOldPassword({ desktopMode, sessionVia });
+  // for them the current password is random and was never shown (see omitsOldPassword, which
+  // mirrors the server's own gate: a field it wants but the form leaves out fails the request).
+  const noOldPassword = omitsOldPassword({ sessionVia });
   const form = useFormDraft(EMPTY);
   const { oldPassword, newPassword, confirmPassword } = form.draft;
   /**

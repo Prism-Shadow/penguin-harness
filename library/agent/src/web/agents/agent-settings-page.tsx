@@ -1201,6 +1201,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
         />
         <TextField
           label={S.agent.maxTokens}
+          hint={S.agent.maxTokensHint}
           value={form.draft.maxTokens}
           error={errorOf("maxTokens")}
           onChange={(v) => setNumber("maxTokens", v)}

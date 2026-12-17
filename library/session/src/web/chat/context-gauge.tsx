@@ -65,6 +65,11 @@
  * closing on outside click and Esc. It opens on click only — hovering the ring names its figures
  * through the trigger's accessible name, and a panel that re-reads a Trace shard should not
  * open on a passing pointer.
+ *
+ * The panel stays open under the threshold confirmation it opens, and must never cover it: the
+ * kit's popover and dialog share one layer, and the dialog, portaled after the panel, paints
+ * over it, its scrim covering the panel like the rest of the page (a narrow window, a phone's
+ * bottom sheet) so the dialog's field and its Save button stay reachable.
  */
 import {
   useEffect,

@@ -362,7 +362,7 @@ export function SecurityPolicySection({
           that waits for Save. */}
       <SwitchField
         label={S.project.commandPolicyEnable}
-        description={S.project.commandPolicyEnableDesc}
+        info={S.project.commandPolicyEnableInfo}
         checked={enabled}
         onChange={(next) => void policySwitch.set(next)}
         disabled={!isOwner || busy || policySwitch.busy}
