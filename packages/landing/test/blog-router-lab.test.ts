@@ -112,10 +112,11 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(validation).not.toContain("12.20");
   });
 
-  it("shows question counts and shares separately from first-attempt pass rates", () => {
+  it("shows six dataset shares in the ring chart", () => {
     const chart = html.match(/<figure[^>]*data-figure="dataset"[^>]*>.*?<\/figure>/s)?.[0];
-    const bars = chart?.match(/<button [^>]*aria-pressed="false"[^>]*>.*?<\/button>/gs);
-    expect(bars).toHaveLength(6);
+    const labels = chart?.match(/<button [^>]*aria-pressed="false"[^>]*>.*?<\/button>/gs);
+    expect(chart?.match(/<path [^>]*fill="currentColor"/g)).toHaveLength(6);
+    expect(labels).toHaveLength(6);
     const distribution = [
       ["SuperGPQA", 450, "30%"],
       ["WebInstruct", 345, "23%"],
@@ -125,12 +126,23 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
       ["AIME 2025", 30, "2%"],
     ] as const;
     for (const [i, [source, count, share]] of distribution.entries()) {
-      expect(bars?.[i]).toContain(source);
-      expect(bars?.[i]).toContain(`>${count}</span>`);
-      expect(bars?.[i]).toContain(`>${share}</span>`);
+      expect(labels?.[i]).toContain(source);
+      expect(labels?.[i]).toContain(`>${count}`);
+      expect(labels?.[i]).toContain(`>${share}</span>`);
     }
     for (const value of ["1,500", "905/1500", "60.3%", "1092/1500", "72.8%"]) {
       expect(chart).toContain(value);
+    }
+  });
+
+  it("separates question selection from scoring and labeling", () => {
+    const selection = body.split("### 1.1 ")[1]?.split("### 1.2 ")[0];
+    const labeling = body.split("### 1.2 ")[1]?.split("### 1.3 ")[0];
+    expect(selection).toContain('data-figure="dataset"');
+    expect(selection).toContain("candidates.jsonl");
+    expect(selection).not.toContain("answers.jsonl");
+    for (const value of ["answers.jsonl", "6,000", "905", "60.3%", "1,092", "72.8%"]) {
+      expect(labeling).toContain(value);
     }
   });
 

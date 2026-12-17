@@ -24,15 +24,17 @@ excerpt: "我们用自然语言向 PenguinHarness 描述模型路由需求。Age
 
 Agent 从 SuperGPQA、WebInstruct、Big-Math、MMLU-Pro、MATH-500 和 AIME 2025 这[六个公开数据集](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources)中筛选了 1,500 道题，涵盖数学、自然科学、社会科学和人文等领域。
 
-对于每道题，hy4-flash（下文简称 Flash）独立作答 3 次，hy4 作答 1 次。Agent 共收集了 [6,000 条作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)。每条记录包含模型的回答、得分和推理费用。
+<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>图 1　各题库的题量和占比。点击扇区或题库名称，查看两个模型在该题库的通过率。</figcaption></figure>
 
-按两个模型的**首次作答**统计，Flash 答对了 905 道题，通过率为 60.3%。hy4 答对了 1,092 道题，通过率为 72.8%。
-
-<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>图 1　各题库的题量和占比。点击横条查看两个模型在该题库的通过率，再次点击查看全部题库。</figcaption></figure>
+标注前，**我们需要审核 Agent 筛选的题目**。对照图 1 检查各题库的占比，再从每个题库中抽查[题目和标准答案](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/candidates.jsonl)，确认题型和难度是否符合实际需求。
 
 ### 1.2 数据标注
 
-Agent 使用 Flash 三次作答的错误率作为每道题的难度标签。全部 1,500 道题的标签分布如下。
+每道题由 hy4-flash（下文简称 Flash）独立回答 3 次，hy4 回答 1 次。Agent 共收集了 [6,000 条作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)。每条记录包含模型的回答、得分和推理费用。
+
+统计**通过率**时，Flash 每道题只算第一次回答。1,500 道题中，Flash 答对了 905 道（60.3%），hy4 答对了 1,092 道（72.8%）。
+
+标注**题目难度**时，Agent 用 Flash 三次回答的错误率作为难度标签，分为以下四档。
 
 | hy4-flash 答错次数 | 难度标签 | 题目数量 |
 | ---: | ---: | ---: |
@@ -45,7 +47,7 @@ Agent 使用 Flash 三次作答的错误率作为每道题的难度标签。全�
 
 > 定义运算 a ★ b = 9a + 2b − ab + 5，求 5 ★ 1 的值。
 
-这道题的标准答案是 47。Flash 三次作答的结果分别为 47、37 和 37。其中两次回答错误，难度标签为 0.67。
+Flash 第一次给出的答案是 47，与标准答案一致，因此这道题计入答对的 905 道题中。后两次 Flash 都回答了 37，三次中答错了两次，难度标签为 0.67。
 
 ### 1.3 数据集划分
 
@@ -159,7 +161,7 @@ Agent 在验证集上选择模型检查点和分流阈值。两者确定后，�
 
 选定检查点后，Agent 在 200 道验证题上比较不同分流阈值下的通过率和答题费用。
 
-本次实验采用**离线评估**。每次调整阈值，评估程序直接从第 1.1 节的作答记录中读取所选模型首次作答的得分和费用，无需重新调用答题模型。
+本次实验采用**离线评估**。每次调整阈值，评估程序直接从第 1.2 节的作答记录中读取所选模型首次作答的得分和费用，无需重新调用答题模型。
 
 以验证集中的一道排列组合题为例。
 

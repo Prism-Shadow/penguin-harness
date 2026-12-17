@@ -24,15 +24,17 @@ After fine-tuning, compare and analyze the results on the test set and provide a
 
 The agent selected 1,500 questions from [six public datasets](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources) on Hugging Face — SuperGPQA, WebInstruct, Big-Math, MMLU-Pro, MATH-500 and AIME 2025. The questions cover mathematics, the natural sciences, the social sciences and the humanities.
 
-For each question, the agent collected three independent answers from Flash and one from hy4. The [6,000 records](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl) include each response, its score and its cost.
+<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Question counts and shares by dataset. Select a slice or dataset name to compare the two models’ pass rates on that dataset.</figcaption></figure>
 
-We calculated pass rates using each model’s **first attempt** on each question. Flash answered 905 questions correctly (60.3%) and hy4 answered 1,092 correctly (72.8%).
-
-<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Question counts and shares by dataset. Select a bar to compare both models’ pass rates on that dataset. Select it again to see overall rates.</figcaption></figure>
+**Before labeling, we review the agent’s selection.** We check the share of questions from each dataset in Figure 1 and sample [questions and reference answers](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/candidates.jsonl) from each source to see whether the question types and difficulty match our needs.
 
 ### 1.2 Difficulty labels
 
-The agent used all three Flash attempts to label each question. The fraction of incorrect answers gave one of four difficulty labels.
+The agent collected three independent answers from Flash and one from hy4 for each question. The [6,000 records](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl) include each response, its score and its cost.
+
+To calculate the **pass rate** for Flash, we count only its first answer to each question. Flash answered 905 questions correctly (60.3%) and hy4 answered 1,092 correctly (72.8%).
+
+To label **difficulty**, the agent used all three answers from Flash. The fraction of incorrect answers gave each question one of four labels.
 
 | hy4-flash errors | Difficulty | Questions |
 | ---: | ---: | ---: |
@@ -45,7 +47,7 @@ Consider this question from MATH-500.
 
 > Define a ★ b = 9a + 2b − ab + 5. Find the value of 5 ★ 1.
 
-The correct answer is 47. Flash answered 47, 37 and 37. Two errors in three attempts gave the question a difficulty label of 0.67.
+Flash gave the correct answer, 47, on its first try, so this was one of the 905 questions it got right. It answered 37 on both later attempts. Two errors in three attempts gave the question a difficulty label of 0.67.
 
 ### 1.3 Dataset splits
 
@@ -157,7 +159,7 @@ The agent chose **step 125**, which had the highest validation AUC in the [check
 
 ### 3.3 Routing threshold selection
 
-With the checkpoint fixed, the agent compared pass rates and costs at different thresholds on the 200 validation questions. For each question, the evaluator looked up the score and cost of the selected model’s first attempt in the records from section 1.1. This **offline evaluation** required no new calls to either answering model.
+With the checkpoint fixed, the agent compared pass rates and costs at different thresholds on the 200 validation questions. For each question, the evaluator looked up the score and cost of the selected model’s first attempt in the records from section 1.2. This **offline evaluation** required no new calls to either answering model.
 
 Consider this question from the validation set.
 
