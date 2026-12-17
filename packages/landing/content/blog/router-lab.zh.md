@@ -30,7 +30,7 @@ Agent 从 SuperGPQA、WebInstruct、Big-Math、MMLU-Pro、MATH-500 和 AIME 2025
 
 ### 1.2 数据标注
 
-每道题由 hy4-flash独立回答 3 次，hy4 回答 1 次。Agent 共收集了 [6,000 条作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)。每条记录包含模型的回答、得分和推理费用。
+每道题由 hy4-flash 独立回答 3 次，hy4 回答 1 次。Agent 共收集了 [6,000 条作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)。每条记录包含模型的回答、得分和推理费用。
 
 统计通过率时，hy4-flash 每道题只算第一次回答。1,500 道题中，hy4-flash 答对了 905 道（60.3%），hy4 答对了 1,092 道（72.8%）。
 
