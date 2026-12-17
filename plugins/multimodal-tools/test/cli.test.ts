@@ -1,8 +1,13 @@
 /**
  * `penguin tools …` as an Agent runs it, against a scripted model and a data root on disk.
  *
+ * - In either language, video help points to the bound model's options and keeps the image
+ *   aspect ratios in image help.
+ * - Before a video is generated, `list` shows the bound model's flags and supported values,
+ *   omitting the duration range when unknown. Neither help nor listing sends a request.
  * - Given a bound image model, an Agent's `t2i` inside its Session hands the image back to the
  *   terminal, keeps it in the Session's folder, and the request is marked as this plugin's `t2i`.
+ * - An image request can keep 3:4 when the video model does not accept it.
  * - Raw PCM speech comes back as a WAV file a player opens.
  * - A recording reaches the model only as the bytes the terminal sent; on DeepSeek's recognizer a
  *   container it refuses is turned away before anything is sent.
@@ -46,6 +51,7 @@ const SPEECH = { provider: "google", modelId: "gemini-3.8-flash-tts" };
 const ASR = { provider: "deepseek", modelId: "deepseek-asr" };
 const VISION = { provider: "google", modelId: "gemini-4-argon" };
 const VIDEO = { provider: "google", modelId: "gemini-omni-1.2-flash" };
+const DASH_VIDEO = { provider: "dashscope", modelId: "wan3.0-video" };
 const agent = {
   userId: "u1",
   isAdmin: false,
@@ -79,6 +85,7 @@ async function setup(
         { ...ASR },
         { ...VISION },
         { ...VIDEO, ...(videoVision !== undefined ? { vision: videoVision } : {}) },
+        { ...DASH_VIDEO, clientType: "dashscope-video" },
       ],
       VISION,
     ),
@@ -106,6 +113,42 @@ const image: Reply = answer([{ type: "inline_data.done", mime_type: "image/png",
 });
 
 describe("penguin tools", () => {
+  it.each(["en", "zh"])(
+    "shows video examples and where to check model limits in %s help, keeping 3:4 in image help",
+    async (language) => {
+      const { model, tools } = await setup(() => image);
+      const video = await runCli(tools, ["tools", "t2v", "--help"], agent, {}, language);
+      expect(video.exitCode, video.stderr).toBe(0);
+      expect(video.stdout).toContain("9:16");
+      expect(video.stdout).toContain("16:9");
+      expect(video.stdout).not.toContain("3:4");
+      expect(video.stdout).toContain("penguin tools list --json");
+      const still = await runCli(tools, ["tools", "t2i", "--help"], agent, {}, language);
+      expect(still.exitCode, still.stderr).toBe(0);
+      expect(still.stdout).toContain("3:4");
+      expect(model.received).toEqual([]);
+    },
+  );
+
+  it("lists the bound video model's known options without making a test video", async () => {
+    const omni = await setup(() => image, { t2v: VIDEO });
+    const google = await runCli(omni.tools, ["tools", "list"], agent);
+    expect(google.exitCode, google.stderr).toBe(0);
+    expect(google.stdout).toMatch(/--aspect-ratio\s+.*9:16/);
+    expect(google.stdout).not.toContain("3:4");
+    expect(google.stdout).toMatch(/--resolution\s+.*720p/);
+    expect(google.stdout).toMatch(/--duration\s+3–15 s/);
+    expect(omni.model.received).toEqual([]);
+
+    const wan = await setup(() => image, { t2v: DASH_VIDEO });
+    const dash = await runCli(wan.tools, ["tools", "list"], agent);
+    expect(dash.exitCode, dash.stderr).toBe(0);
+    expect(dash.stdout).toMatch(/--aspect-ratio\s+.*3:4/);
+    expect(dash.stdout).not.toContain("4K");
+    expect(dash.stdout).not.toContain("--duration");
+    expect(wan.model.received).toEqual([]);
+  });
+
   it("hands a generated image back, keeps it in the Session, and marks the request as this plugin's t2i", async () => {
     const { model, tools, sessionDir } = await setup(() => image, { t2i: IMAGE });
     const run = await runCli(
@@ -415,6 +458,13 @@ describe("penguin tools", () => {
     );
     expect(refused.stderr).toContain("bind a video model that does");
     expect(blind.model.received).toEqual([]);
+  });
+
+  it("keeps 3:4 available for images when the video model rejects it", async () => {
+    const { model, tools } = await setup(() => image, { t2i: IMAGE, t2v: VIDEO });
+    const run = await runCli(tools, ["tools", "t2i", "a bird", "--aspect-ratio", "3:4"], agent);
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(model.received[0]!.request.config).toEqual({ image_config: { aspect_ratio: "3:4" } });
   });
 
   it("refuses a tool with no model, a bad option and --detach outside a Session, sending nothing", async () => {
