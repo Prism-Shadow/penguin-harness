@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** feature
 - **Scope:** `web`, `auth`, `server`
+- **PR:** [#2287](https://github.com/Prism-Shadow/penguin-harness/pull/2287)
 
 [English](2026-12-16-message-send-key.md)
 
