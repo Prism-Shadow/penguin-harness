@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** feature
 - **Scope:** `plugin`, `web`
+- **PR:** [#2288](https://github.com/Prism-Shadow/penguin-harness/pull/2288)
 
 [English](2026-12-16-market-update-review.md)
 
