@@ -53,10 +53,10 @@ import type {
   SessionSandbox,
   ApprovalMode,
   SessionInfo,
+  SessionServerEvent,
 } from "@prismshadow/penguin-library-session";
 import type {
   Access,
-  ServerEvent,
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
@@ -486,7 +486,7 @@ export interface SessionManagerDeps {
    * membership repos. Optional: without it only the per-Session channel is served, which is
    * what unit tests that don't wire it get.
    */
-  notifyProjectUsers?: (projectId: string, event: ServerEvent) => void;
+  notifyProjectUsers?: (projectId: string, event: SessionServerEvent) => void;
   /**
    * Clock for persisted timestamps (last_active_at). Injected like the other services' so a
    * stubbed clock moves this and `usage_records.ts` together — the pairing the legacy
@@ -3816,7 +3816,7 @@ export class SessionManager {
     );
   }
 
-  private publishEvent(entry: RuntimeEntry, event: ServerEvent): void {
+  private publishEvent(entry: RuntimeEntry, event: SessionServerEvent): void {
     this.deps.channels.get(entry.sessionId).publish(event, "server_event");
   }
 
@@ -4672,7 +4672,7 @@ export class SessionsModule {
         ),
     };
 
-    const notifyProjectUsers = (projectId: string, event: ServerEvent): void =>
+    const notifyProjectUsers = (projectId: string, event: SessionServerEvent): void =>
       this.projectEvents.notifyProjectUsers(projectId, event);
     const titles = this.titleGenerators.create({
       sessions: sessionsRepo,

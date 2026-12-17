@@ -1,3 +1,6 @@
+import { StorageModule } from "./storage.js";
+import { DbModule } from "@prismshadow/penguin-library-db";
+import { DataRootModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
 import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
@@ -8,7 +11,6 @@ import {
   RuntimeAuthState,
   RuntimeChannels,
   RuntimeConfig,
-  RuntimeDb,
   RuntimeDesktop,
   RuntimeHmr,
   RuntimeHmrControl,
@@ -363,7 +365,7 @@ export class Startup {
 @Module({
   children: [
     RuntimeConfig,
-    RuntimeDb,
+    StorageModule,
     RuntimeChannels,
     RuntimeProxy,
     RuntimeHmr,
@@ -381,6 +383,8 @@ export class Startup {
     Config,
     Db,
     Channels,
+    ServerIdentity,
+    ScopeNodes,
     Proxy,
     Hmr,
     HmrControl,
@@ -790,7 +794,8 @@ export function platformDef(
   });
   const instances = new Map<ModuleClass, object>([
     [RuntimeConfig, new RuntimeConfig(caps)],
-    [RuntimeDb, new RuntimeDb(caps)],
+    [DbModule, new DbModule(caps.db)],
+    [DataRootModule, new DataRootModule(caps.config.root)],
     [RuntimeChannels, new RuntimeChannels(caps)],
     [RuntimeProxy, new RuntimeProxy(caps)],
     [RuntimeHmr, new RuntimeHmr(caps)],
