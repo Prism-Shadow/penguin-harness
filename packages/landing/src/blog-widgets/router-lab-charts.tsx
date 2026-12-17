@@ -277,10 +277,12 @@ export function RouterLabTradeoffs() {
   const [trial, setTrial] = useState<Trial>(trials[0]);
   const [preview, setPreview] = useState<Trial | null>(null);
   const target = {
-    strings: isZh ? "的出错频率（四档）" : "how often Flash gets the answer wrong (four labels)",
-    count: isZh ? "的答错次数" : "how many times Flash gets the answer wrong",
-    "binary>=1": isZh ? "是否至少错 1 次" : "whether Flash misses at least once",
-    "binary>=2": isZh ? "是否至少错 2 次" : "whether Flash misses at least twice",
+    strings: isZh
+      ? "的出错频率（四档）"
+      : "how often hy4-flash gets the answer wrong (four labels)",
+    count: isZh ? "的答错次数" : "how many times hy4-flash gets the answer wrong",
+    "binary>=1": isZh ? "是否至少错 1 次" : "whether hy4-flash misses at least once",
+    "binary>=2": isZh ? "是否至少错 2 次" : "whether hy4-flash misses at least twice",
   }[trial.target];
   const method =
     trial.method === "full" ? (isZh ? "全参数微调" : "Full fine-tuning") : trial.method;
@@ -417,7 +419,7 @@ export function RouterLabTradeoffs() {
       </label>
       <div className="mt-2 text-xs leading-relaxed text-gray-600 sm:text-sm dark:text-gray-400">
         {isZh
-          ? `${method}，学习率 ${trial.rate}，训练 ${trial.epochs} 轮${trial.balanced ? "，过采样" : ""}。预测 Flash ${target}。`
+          ? `${method}，学习率 ${trial.rate}，训练 ${trial.epochs} 轮${trial.balanced ? "，过采样" : ""}。预测 hy4-flash ${target}。`
           : `${method}, learning rate ${trial.rate}, ${trial.epochs} epochs${trial.balanced ? " with oversampling" : ""}. Predicts ${target}.`}
       </div>
       <div
