@@ -206,10 +206,11 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
       html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
     expect(prompts).toHaveLength(2);
     for (const prompt of prompts) {
-      expect(prompt).toContain(lang === "zh" ? "等我确认" : "Wait for my confirmation");
       expect(prompt).toContain(lang === "zh" ? "2 个百分点" : "two percentage points");
     }
     expect(prompts[0]?.split("\n\n")).toHaveLength(3);
+    expect(prompts[0]).toContain(lang === "zh" ? "详细的实验报告" : "detailed experiment report");
+    expect(prompts[1]).toContain(lang === "zh" ? "等我确认" : "Wait for my confirmation");
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
       expect(prompts[0]).toContain(detail);
     }
