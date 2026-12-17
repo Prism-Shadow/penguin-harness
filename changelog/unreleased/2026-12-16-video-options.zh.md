@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `multimodal-tools`
+- **PR:** [#2291](https://github.com/Prism-Shadow/penguin-harness/pull/2291)
 
 [English](2026-12-16-video-options.md)
 
