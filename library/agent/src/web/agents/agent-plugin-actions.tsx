@@ -41,6 +41,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import {
   KeptPluginData,
+  PluginUpdateNotice,
   PluginUpdateParts,
   StdioInstallBody,
   askModuleOnAgent,
@@ -275,7 +276,7 @@ export function useAgentPluginActions({
               : S.plugins.updateConfirmTitle(title)
           }
           tone="primary"
-          // Wide enough for a Skill's name beside its `old → new` versions, read whole.
+          glyph={ICONS.rotateCw}
           widthClass="sm:max-w-lg"
           confirmLabel={
             pending.entry.status === "ahead"
@@ -297,11 +298,13 @@ export function useAgentPluginActions({
                   : S.agentPlugins.useLibraryConfirmVersion(title, pending.entry.libraryVersion)}
               </p>
             )}
-            <p className="text-sm text-fg-muted">
-              {pending.entry.status === "ahead"
-                ? S.agentPlugins.useLibraryConfirmWarning(title)
-                : S.plugins.updateConfirmWarning(title)}
-            </p>
+            {pending.entry.status === "ahead" ? (
+              <p className="text-sm text-fg-muted">
+                {S.agentPlugins.useLibraryConfirmWarning(title)}
+              </p>
+            ) : (
+              <PluginUpdateNotice title={title} />
+            )}
             <PluginUpdateParts
               plugin={plugin}
               agents={[{ key: target.agentId, name: agentName, installs }]}
