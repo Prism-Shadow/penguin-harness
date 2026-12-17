@@ -569,6 +569,10 @@ export interface UiPrefs {
   launcherHidden?: boolean | null;
   /** Mid-run send mode: steer or queue as a follow-up. */
   steerMode?: string | null;
+  /** The send key in chats and channels: Enter or the platform modifier plus Enter. */
+  sendShortcut?: string | null;
+  /** Whether the composer sends picked images at original quality rather than normalized. */
+  uploadOriginalImages?: boolean | null;
   /** The plugin market's view: the list (the default) or the cover cards. */
   pluginsLayout?: string | null;
   /** The custom background's display settings; the image itself is GET|PUT /api/me/background-image. */
@@ -1120,6 +1124,7 @@ export type {
   AgentSkillsResponse,
   HookArchiveInstallRequest,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   SkillArchiveInstallRequest,
 } from "@prismshadow/penguin-library-plugin/types";
 

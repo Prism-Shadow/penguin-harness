@@ -301,10 +301,9 @@ describe("task input file attachments", () => {
   });
 
   it("an inline image over its own cap is a 413, and the cap does not follow the attachment limit", async () => {
-    // Images are bounded separately and far lower: they enter the conversation and the Trace,
-    // where the bytes are paid again on every history page and every resume. Raising the
-    // attachment ceiling must not raise this one — so the image here is well under the
-    // attachment cap that the surrounding suite configured, and still refused.
+    // Each image is bounded separately and far lower: the model is sent the picture itself,
+    // and providers refuse images far smaller than an attachment may be. Raising the
+    // attachment ceiling must not raise this one.
     const me = (await api.get("/api/me")).clone();
     const { uploadLimits } = (await me.json()) as { uploadLimits: { imageMaxMb: number } };
     const oversize = Buffer.alloc(uploadLimits.imageMaxMb * 1024 * 1024 + 1).toString("base64");
@@ -385,6 +384,38 @@ describe("task input file attachments", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
       "payload_too_large",
     );
+    await expect(fs.access(dir)).rejects.toThrow();
+    expect(runs).toHaveLength(0);
+  });
+
+  it("images spend the per-request total with the files: together over it is a 413 and writes nothing", async () => {
+    // An image lands in the scratchpad beside the files, so a legal file plus a legal image
+    // that together cross the total are refused like two files would be.
+    const half = Buffer.alloc(Math.floor(TEST_TOTAL_BYTES / 2) + 1).toString("base64");
+    for (const body of [
+      {
+        input: [
+          {
+            type: "file",
+            fileName: "a.bin",
+            dataUrl: `data:application/octet-stream;base64,${half}`,
+          },
+          { type: "image_url", imageUrl: `data:image/png;base64,${half}` },
+        ],
+      },
+      {
+        input: [
+          { type: "image_url", imageUrl: `data:image/png;base64,${half}` },
+          { type: "image_url", imageUrl: `data:image/png;base64,${half}` },
+        ],
+      },
+    ]) {
+      const res = await api.post(`/api/sessions/${SID}/tasks`, body);
+      expect(res.status).toBe(413);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+        "payload_too_large",
+      );
+    }
     await expect(fs.access(dir)).rejects.toThrow();
     expect(runs).toHaveLength(0);
   });

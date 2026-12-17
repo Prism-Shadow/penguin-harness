@@ -6,7 +6,10 @@
  *    its short description, one muted line of what it adds once that is known, and where it goes:
  *    「安装到」 one Agent, the General Agent to start with (install-history.ts), changed by
  *    opening the list of Agents — one choice, an Agent that has it already shown and fixed, and
- *    「新建空白 Agent」 last, which the install creates (blank-agent.ts). A plugin that runs a
+ *    「新建空白 Agent」 last, which the install creates (blank-agent.ts). The location follows the
+ *    default until a choice is made: opened while this server's Agents are still being read, it
+ *    says it is loading and Install waits, so the install never runs the server's part alone and
+ *    leaves the plugin on no Agent, to be installed a second time (2026-12-16). A plugin that runs a
  *    stdio MCP server says here what it runs where, so pressing Install is the consent. A plugin
  *    known to carry server modules alone has no location; a market package not read yet has
  *    one, since most carry something for Agents. A member facing a plugin an admin must put on
@@ -20,7 +23,9 @@
  *
  * Closing the dialog never stops an install: the caller keeps the guide mounted while it runs
  * (`onRunningChange`), so the run goes on to its end, and opening the guide again shows where it
- * stands.
+ * stands. Cancel does (2026-12-15): until a commit step — the server re-assembling, enabling a
+ * shipped module, handing the plugin to a machine — the footer's Cancel stops the run and undoes
+ * what it did (use-install-run.ts); past one, it is the plain words 「正在完成…」.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -49,7 +54,13 @@ import {
   type RunStep,
 } from "./install-run";
 import { InstallIcon, type InstallFailure, type ServerStep } from "./plugin-install-flow";
-import { useInstallRun, type AppPrepared, type ServerOutcome } from "./use-install-run";
+import {
+  useInstallRun,
+  type AppPrepared,
+  type ServerCancel,
+  type ServerOutcome,
+  type UndoneAgent,
+} from "./use-install-run";
 
 /** What the plugin adds, counted; null while a market package has not been downloaded. */
 export interface GuideAdds {
@@ -117,6 +128,11 @@ export interface InstallGuideProps {
   onAsk: () => Promise<void>;
   /** The server's copy has been read: Agents can take it. */
   libraryReady: boolean;
+  /**
+   * This server's Agents are still being read: where the plugin goes is not known yet. The
+   * location says so and Install waits, rather than running the server's part alone.
+   */
+  locating?: boolean;
   /** Asks for the library to be read again while the run waits for it. */
   refreshLibrary?: () => void;
   targets: readonly GuideTarget[];
@@ -131,8 +147,20 @@ export interface InstallGuideProps {
   disclosure?: (keys: readonly string[]) => ReactNode;
   /** Adds the plugin to one Agent: null once it took it, else why not. */
   addTo: (key: string) => Promise<string | null>;
-  /** Loads the plugin's apps on the Agents that took it. */
-  prepareApps?: (keys: readonly string[], reload: boolean) => Promise<AppPrepared[]>;
+  /** Loads the plugin's apps on the Agents that took it; stops between apps once `signal` aborts. */
+  prepareApps?: (
+    keys: readonly string[],
+    reload: boolean,
+    signal?: AbortSignal,
+  ) => Promise<AppPrepared[]>;
+  /** Whether the server's install under way can still be cancelled; null until (or unless) it says. */
+  serverRun?: { cancellable: boolean } | null;
+  /** Asks the server to cancel its install under way. */
+  cancelServer?: () => Promise<ServerCancel>;
+  /** A cancel's undo: the plugin off one Agent, the blank Agent deleted, the package out of the library. */
+  removeFrom?: (key: string) => Promise<UndoneAgent>;
+  deleteAgent?: (key: string) => Promise<string | null>;
+  removeFromLibrary?: () => Promise<string | null>;
   /** Opens the plugin with the Agents it was just added to; null when there is nothing to open. */
   onOpenPlugin: ((added: readonly string[]) => void) | null;
   /** The guide is installing, or not: the caller keeps it mounted meanwhile. */
@@ -151,10 +179,15 @@ export function InstallGuide(props: InstallGuideProps) {
   // A server install already under way (the card's control was pressed elsewhere) opens on its
   // page, to watch it.
   const [page, setPage] = useState<GuideStep>(props.busy ? "installing" : "about");
-  const [chosen, setChosen] = useState<string | null>(() => {
-    const target = props.targets.find((t) => t.key === props.initialLocation);
-    return target !== undefined && !target.installed && target.held === null ? target.key : null;
-  });
+  // The location follows the caller's default until the person picks one: a guide opened while
+  // the Agents are still being read starts with none, and takes the default once they are in.
+  const [picked, setPicked] = useState<string | null>(null);
+  const initial = props.targets.find((t) => t.key === props.initialLocation);
+  const chosen =
+    picked ??
+    (initial !== undefined && !initial.installed && initial.held === null ? initial.key : null);
+  /** No location yet because the Agents are still being read: Install waits for them. */
+  const locating = props.locating === true && chosen === null;
   const [choosing, setChoosing] = useState(false);
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -178,9 +211,15 @@ export function InstallGuide(props: InstallGuideProps) {
     nameOf,
     stepNameOf: (step: RunStep) => stepName(step, names),
     remote: props.remote === true,
+    serverRun: props.serverRun ?? null,
+    cancelServer: props.cancelServer,
+    removeFrom: props.removeFrom,
+    deleteAgent: props.deleteAgent,
+    removeFromLibrary: props.removeFromLibrary,
   });
 
-  const running = run.phase === "running";
+  // Cancelling is running still: the undo goes on behind a closed dialog too.
+  const running = run.phase === "running" || run.phase === "cancelling";
   useEffect(() => {
     props.onRunningChange?.(running || props.busy);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reports a change of state, not of the callback
@@ -222,6 +261,7 @@ export function InstallGuide(props: InstallGuideProps) {
   const watching = run.phase === "idle" && page === "installing";
   const done = run.phase === "done";
   const failed = run.phase === "failed";
+  const cancelled = run.phase === "cancelled";
   const mark = done ? "done" : running || props.busy ? "running" : failed ? "failed" : null;
 
   const head = (
@@ -290,7 +330,9 @@ export function InstallGuide(props: InstallGuideProps) {
                       <span className="truncate">{targetLabel(chosenTarget, props.targets)}</span>
                     </>
                   ) : (
-                    <span className="text-fg-muted">{words.noAgents}</span>
+                    <span className="text-fg-muted" data-guide-locating={locating ? "" : undefined}>
+                      {locating ? S.common.loading : words.noAgents}
+                    </span>
                   )}
                 </span>
                 <Button
@@ -309,7 +351,7 @@ export function InstallGuide(props: InstallGuideProps) {
                   targets={props.targets}
                   chosen={chosen}
                   newAgentName={props.newAgent != null ? newAgentName : null}
-                  onChoose={setChosen}
+                  onChoose={setPicked}
                 />
               )}
             </div>
@@ -352,7 +394,7 @@ export function InstallGuide(props: InstallGuideProps) {
                   props.forAgents
                     ? !agentsAllowed ||
                       // The server's part alone may be the install: every Agent may have it already.
-                      (needsServer ? props.blocked : chosen === null)
+                      (needsServer ? props.blocked || locating : chosen === null)
                     : !needsServer || props.blocked
                 }
                 onClick={start}
@@ -388,7 +430,9 @@ export function InstallGuide(props: InstallGuideProps) {
               ? flow.doneTitle(props.title)
               : failed
                 ? flow.failedTitle(props.title)
-                : words.installingTitle(props.title)}
+                : cancelled
+                  ? flow.cancelledTitle(props.title)
+                  : words.installingTitle(props.title)}
           </h3>
           <StepLine
             label={runWords.stepsLabel}
@@ -436,9 +480,7 @@ export function InstallGuide(props: InstallGuideProps) {
             </p>
           )}
           {failed && <p className="text-xs text-fg-muted">{runWords.retryHint}</p>}
-          {(running || (watching && props.busy)) && (
-            <p className="text-xs text-fg-muted">{flow.noCancel}</p>
-          )}
+          {cancelled && <p className="break-words text-fg-muted">{flow.cancelledBody}</p>}
           {watching && !props.busy && props.failure != null && (
             <p
               className="whitespace-pre-line break-words text-fg-muted"
@@ -471,10 +513,35 @@ export function InstallGuide(props: InstallGuideProps) {
         </section>
         {footer(
           <>
+            {running && run.cancelView === "available" && (
+              <Button size="sm" variant="ghost" data-guide-cancel="" onClick={run.cancel}>
+                {S.common.cancel}
+              </Button>
+            )}
+            {running && (run.cancelView === "cancelling" || run.cancelView === "finishing") && (
+              <span className="px-1 text-sm text-fg-muted" role="status" data-guide-cancel="">
+                {run.cancelView === "cancelling" ? flow.cancelling : flow.finishing}
+              </span>
+            )}
             {(running || (watching && props.busy)) && (
               <Button size="sm" variant="secondary" onClick={props.onClose}>
                 {flow.background}
               </Button>
+            )}
+            {cancelled && (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mr-auto"
+                  onClick={() => setPage("about")}
+                >
+                  {words.back}
+                </Button>
+                <Button size="sm" variant="primary" onClick={props.onClose}>
+                  {flow.finish}
+                </Button>
+              </>
             )}
             {watching && !props.busy && (
               <Button size="sm" variant="primary" onClick={props.onClose}>

@@ -19,9 +19,12 @@ import {
   restorePanelOpen,
 } from "./download-store";
 import type { DownloadsState } from "./download-store";
+import { downloadView, useDownloadItem } from "./download-view";
+import type { DownloadView } from "./download-view";
 import { shellDownloads } from "./shell-bridge";
 
 export type { DownloadRequest } from "./download-manager";
+export type { DownloadView } from "./download-view";
 export type { DownloadItem, DownloadState } from "./download-store";
 
 const storage = typeof localStorage === "undefined" ? null : localStorage;
@@ -51,9 +54,28 @@ export const downloads = createDownloadManager({
   panelWasOpen,
 });
 
-/** Downloads one file through the app's downloader. Call it from the click itself. */
-export function startDownload(request: DownloadRequest): Promise<void> {
+/**
+ * Downloads one file through the app's downloader. Call it from the click itself. Resolves to the
+ * row's id once it is listed, or to null when the save dialog was dismissed.
+ */
+export function startDownload(request: DownloadRequest): Promise<string | null> {
   return downloads.start(request);
+}
+
+/** One row as the surface that started it shows it in place (download-view.ts); null once it is gone. */
+export function useDownload(id: string | null): DownloadView | null {
+  const item = useDownloadItem(downloadsStore, id);
+  return item === null ? null : downloadView(item);
+}
+
+/** The row's Retry, as the panel offers it. */
+export function retryDownload(id: string): Promise<void> {
+  return downloads.retry(id);
+}
+
+/** The row's Show in folder (the desktop shell's only), as the panel offers it. */
+export function revealDownload(id: string): void {
+  downloads.reveal(id);
 }
 
 /**

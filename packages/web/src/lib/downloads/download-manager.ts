@@ -404,16 +404,20 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
   }
 
   return {
-    /** Downloads one file; resolves once it is listed (or the save dialog was dismissed). */
-    start(request: DownloadRequest): Promise<void> {
+    /**
+     * Downloads one file; resolves once it is listed, to its row's id — or to null when the save
+     * dialog was dismissed, and nothing is downloaded.
+     */
+    start(request: DownloadRequest): Promise<string | null> {
       if (shell !== null) {
-        announce(row(deps.newId(), request, "shell"));
+        const id = deps.newId();
+        announce(row(id, request, "shell"));
         pump();
-        return Promise.resolve();
+        return Promise.resolve(id);
       }
       const picked = pickSink(request.name);
       return picked.then((choice) => {
-        if (choice === null) return;
+        if (choice === null) return null;
         const id = deps.newId();
         transfers.set(id, {
           sink: choice.sink,
@@ -428,6 +432,7 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
         });
         announce(row(id, { ...request, name: choice.name }, "browser"));
         pump();
+        return id;
       });
     },
 

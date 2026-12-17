@@ -103,12 +103,6 @@
   width: 80%;
   aspect-ratio: 1;
 }
-.showcase-art-picture {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 /* A screenshot cover (opt-in): the real UI fills the frame, cropped to it with its top edge
    kept, under a hairline edge inside the frame's own radius; nothing else is drawn. */
 .showcase-cover-shot {

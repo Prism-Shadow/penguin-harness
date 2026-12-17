@@ -48,6 +48,7 @@ import {
   pluginContentVersion,
   listInstalledWorkbenches,
   workbenchesDir,
+  isMergedWorktreeScope,
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
@@ -597,6 +598,8 @@ export class AgentService implements AgentLifecycle {
       scopes
         .filter((d) => d.isDirectory())
         .map(async (d) => {
+          // A worktree scope merged into its main checkout's would count its memories twice.
+          if (await isMergedWorktreeScope(path.join(base, d.name))) return 0;
           try {
             const files = await fs.readdir(path.join(base, d.name), { withFileTypes: true });
             return files.filter((f) => f.isFile() && isTopicFileName(f.name)).length;

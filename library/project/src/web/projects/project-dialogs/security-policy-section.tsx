@@ -300,7 +300,7 @@ export function SecurityPolicySection({
           <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
             <SettingRow
               title={S.project.commandPolicyEnable}
-              description={S.project.commandPolicyEnableDesc}
+              info={S.project.commandPolicyEnableInfo}
             >
               {isOwner ? (
                 <Switch

@@ -1,6 +1,6 @@
 /**
- * The pixel work behind a composer image: one decode, then a thumbnail for the tile and the
- * normalized copy that is sent (image-plan.ts says which and why).
+ * The pixel work behind a composer image: one decode, then a thumbnail for the tile and the copy
+ * that is sent — normalized, or at original quality (image-plan.ts says which and why).
  *
  * It runs on the image worker (image-worker.ts), where `OffscreenCanvas` makes every step
  * off the main thread; prepare-image.ts runs the very same function on the page when no worker
@@ -14,16 +14,15 @@
  * UnreadableImage, which says whether it was a HEIF photo, so the tile can say why.
  */
 import {
-  IMAGE_MAX_EDGE,
-  IMAGE_TARGET_BYTES,
   THUMB_HEIGHT,
   THUMB_MAX_WIDTH,
-  encodeAttempts,
+  encodePlan,
   fitWithin,
+  imageBounds,
   mayHaveAlpha,
   needsReencode,
 } from "./image-plan";
-import type { EncodeAttempt } from "./image-plan";
+import type { EncodeAttempt, ImageQuality } from "./image-plan";
 import { HEADER_BYTES, isHeifBytes, isHeifName, jpegOrientation } from "./image-header";
 
 /** A processed image: the copy to send and the tile's thumbnail. */
@@ -147,10 +146,18 @@ function draw(
 }
 
 /**
- * Decodes `source` once and produces its thumbnail and its normalized copy. Rejects with an
- * UnreadableImage when nothing here can decode it.
+ * Decodes `source` once and produces its thumbnail and the copy to send at `quality` (normalized
+ * unless "Upload original images" is on). Rejects with an UnreadableImage when nothing here can
+ * decode it.
+ *
+ * The copy is the source itself when it needs no re-encoding; otherwise the first step of the
+ * plan (image-plan.ts encodePlan) whose bytes fit, or the smallest when none does. A step the
+ * browser cannot draw or encode — a canvas past what a phone holds — is passed over for the next.
  */
-export async function processImage(source: Blob): Promise<ProcessedImage> {
+export async function processImage(
+  source: Blob,
+  quality: ImageQuality = "normalized",
+): Promise<ProcessedImage> {
   const head = await header(source);
   let decoded: Decoded;
   try {
@@ -169,26 +176,39 @@ export async function processImage(source: Blob): Promise<ProcessedImage> {
       alpha ? { type: "image/png" } : { type: "image/jpeg", quality: 0.8 },
     );
     const orientation = jpegOrientation(head);
-    if (!needsReencode({ type: source.type, size: source.size, width, height, orientation })) {
-      return { blob: source, thumb };
-    }
-    const size = fitWithin(width, height, IMAGE_MAX_EDGE, IMAGE_MAX_EDGE);
+    const facts = { type: source.type, size: source.size, width, height, orientation };
+    if (!needsReencode(facts, quality)) return { blob: source, thumb };
+    const { maxBytes } = imageBounds(quality);
     let best: Blob | null = null;
-    let flat: AnyCanvas | null = null;
-    let clear: AnyCanvas | null = null;
-    for (const attempt of encodeAttempts(source.type)) {
-      const canvas =
-        attempt.type === "image/png"
-          ? (clear ??= draw(bitmap, size, false))
-          : (flat ??= draw(bitmap, size, true));
-      const blob = await encode(canvas, attempt);
+    let failure: unknown = null;
+    // One drawn canvas at a time: a JPEG step is drawn flattened, a PNG step clear, and
+    // consecutive steps of one size and kind encode the same drawing.
+    let canvas: AnyCanvas | null = null;
+    let drawnKey = "";
+    for (const step of encodePlan({ type: source.type, width, height }, quality)) {
+      const flatten = step.type === "image/jpeg";
+      const key = `${step.width}x${step.height}:${flatten}`;
+      let blob: Blob;
+      try {
+        if (canvas === null || drawnKey !== key) {
+          canvas = null; // the last canvas may be freed before the next one is drawn
+          canvas = draw(bitmap, step, flatten);
+          drawnKey = key;
+        }
+        blob = await encode(canvas, step);
+      } catch (err) {
+        failure = err;
+        canvas = null;
+        continue;
+      }
       if (best === null || blob.size < best.size) best = blob;
-      if (blob.size <= IMAGE_TARGET_BYTES) {
+      if (blob.size <= maxBytes) {
         best = blob;
         break;
       }
     }
-    return { blob: best!, thumb };
+    if (best === null) throw failure ?? new Error("encode failed");
+    return { blob: best, thumb };
   } finally {
     decoded.close();
   }

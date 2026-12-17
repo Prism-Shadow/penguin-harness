@@ -188,7 +188,13 @@ jobs:
           if [ ! -f scripts/stage-linux-pty.mjs ]; then echo "Legacy tag: node-pty ships as installed."; exit 0; fi
           node scripts/stage-linux-pty.mjs linux-pty
 
-      - run: pnpm -r build
+      # The whole workspace, as `pnpm -r build` selects it, with each dependency cycle built only
+      # after the cycles it imports (scripts/ci-build.mjs). A ref from before the script builds
+      # as it did.
+      - name: Build the workspace
+        shell: bash
+        run: |
+          if [ -f scripts/ci-build.mjs ]; then node scripts/ci-build.mjs '*'; else pnpm -r build; fi
 
       # Stage the exact target architecture(s) electron-builder packs on this OS (`darwin-arm64`
       # + `darwin-x64` on macOS, `linux-x64` on Linux, `win32-x64` on Windows) before preflight.
@@ -212,7 +218,12 @@ jobs:
           mingit="MinGit-$MINGIT_VERSION-64-bit.zip"
           curl -fsSL -o "$mingit" \
             "https://github.com/git-for-windows/git/releases/download/$MINGIT_TAG/$mingit"
-          unzip -q "$mingit" -d packages/desktop/build/minigit
+          # windows-latest's Git Bash stopped shipping unzip (nightly 2026-12-12 on), so the zip
+          # is read with Windows' own bsdtar. MinGit unzips flat, into its own destination.
+          mkdir -p packages/desktop/build/minigit
+          /c/Windows/System32/tar.exe -xf "$mingit" -C packages/desktop/build/minigit
+          # Fail here rather than ship an app whose bundled shell does not exist.
+          test -f packages/desktop/build/minigit/usr/bin/sh.exe
 
       - name: Prepare macOS signing credentials
         if: runner.os == 'macOS'

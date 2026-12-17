@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/browser-automation",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "type": "module",
   "description": "Drive the agent browser from the shell with penguin browser — the built-in one or your own Chrome — to read pages, click and type, and extract data such as orders or search results, signed in with your own accounts.",
   "keywords": [

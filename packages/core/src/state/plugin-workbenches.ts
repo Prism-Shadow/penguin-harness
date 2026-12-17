@@ -114,7 +114,11 @@ export async function assertPluginWorkbenchesInstallable(
     for (const workbench of plugin.workbenches ?? []) {
       if (
         !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(workbench.name) ||
-        Object.keys(workbench.files).some((file) => !safeSource(file))
+        Object.keys(workbench.files).some((file) => !safeSource(file)) ||
+        Object.keys(workbench.assets ?? {}).some(
+          (file) =>
+            !file.startsWith("ui/") || !safeSource(file) || Object.hasOwn(workbench.files, file),
+        )
       )
         throw new Error("Invalid workbench payload");
       const dir = path.join(workbenchesDir(root, project, agent), workbench.name);
@@ -156,22 +160,24 @@ export async function installPluginWorkbenches(
   for (const workbench of plugin.workbenches ?? []) {
     const dir = path.join(workbenchesDir(root, project, agent), workbench.name);
     const previous = await receipt(dir);
+    const files = { ...workbench.files, ...workbench.assets };
+    const paths = Object.keys(files);
     const finalReceipt = JSON.stringify({
       name: workbench.name,
       plugin: plugin.name,
       version: workbench.version,
       ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
-      files: Object.keys(workbench.files),
+      files: paths,
     } satisfies Receipt);
     // Refuse symlink parents: an editable workbench must not redirect an update outside its
     // folder. Checked for every file, changed or not, before anything is written.
-    for (const rel of Object.keys(workbench.files)) await assertNoLinkedParent(dir, rel);
-    const sources = Object.entries(workbench.files);
+    for (const rel of paths) await assertNoLinkedParent(dir, rel);
+    const sources = Object.entries(files);
     const same = await Promise.all(
       sources.map(([rel, content]) => fileHolds(path.join(dir, rel), content)),
     );
     const changed = sources.filter((_, i) => !same[i]);
-    const retired = (previous?.files ?? []).filter((rel) => !(rel in workbench.files));
+    const retired = (previous?.files ?? []).filter((rel) => !Object.hasOwn(files, rel));
     // A reader can load the new source as soon as it is published. Drop the old authoring types
     // first so a compile against the previous contract cannot be cached for the new revision;
     // an install that changes no file still moves the workbench onto the running harness.
@@ -193,7 +199,7 @@ export async function installPluginWorkbenches(
         name: workbench.name,
         plugin: plugin.name,
         version: "",
-        files: [...new Set([...(previous?.files ?? []), ...Object.keys(workbench.files)])],
+        files: [...new Set([...(previous?.files ?? []), ...paths])],
       } satisfies Receipt),
     );
     await dropAuthoringTypes();

@@ -264,6 +264,13 @@ export interface MemoryOverviewResponse {
   scopes: MemoryScopeInfo[];
 }
 
+/** A chat listing needs the scope label and files, without overview statistics. */
+export interface SessionMemoryScope {
+  info: Pick<MemoryScopeInfo, "scopeKey" | "kind" | "workspacePath">;
+  files: MemoryFileInfo[];
+  orphanFiles: MemoryFolderFile[];
+}
+
 /** GET …/memory/scopes/:key/files */
 export interface MemoryFilesResponse {
   scopeKey: string;
