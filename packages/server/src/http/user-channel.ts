@@ -1,8 +1,5 @@
 /**
- * The user channel's key in ChannelHub: where a user's server events are published, and what the
- * event stream (http/routes/events.ts) subscribes to. Its own module so code plugins reach it
- * through `@prismshadow/penguin-server/plugin` without the event routes coming along.
+ * The user channel's key in ChannelHub — re-exported from `@prismshadow/penguin-library-http/user-channel`
+ * so existing server and plugin imports keep their path.
  */
-export function userChannelKey(userId: string): string {
-  return `user:${userId}`;
-}
+export { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";

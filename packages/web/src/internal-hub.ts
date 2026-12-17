@@ -8,14 +8,10 @@
  * Deliberately a re-export hub and nothing more: no logic, no defaults.
  */
 
-export * from "./features/admin";
-export * from "./features/ai-create";
-export * from "./features/schedules";
 export * from "./features/semantic-id";
-export * from "./features/skills";
-export * from "./features/todos";
 
 export {
+  ConversationCitedFiles,
   PathCapsulesProvider,
   openTempSession,
   parseOrgKey,
@@ -26,6 +22,9 @@ export {
 // Domain halves that already moved out of features/ into library/*/src/web:
 export * from "@prismshadow/penguin-library-session/web";
 export * from "@prismshadow/penguin-library-session/web/chat/history-loading";
+export * from "@prismshadow/penguin-library-agent/web/skills";
+export * from "@prismshadow/penguin-library-agent/web/ai-create";
+export * from "@prismshadow/penguin-library-auth/web";
 export {
   AgentSelect,
   CreateAgentDialog,
@@ -44,13 +43,21 @@ export {
   ModelPickerModal,
   SELECTABLE_THINKING_LEVELS,
   ThinkingLevelSelect,
+  appliedLevel,
   compactionTally,
   effectiveThinkingLevel,
   heldThinkingSwitch,
+  isOnOffLadder,
+  modelDefaultLevel,
   modelLabel,
   needsThinkingSwitchConfirm,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
   sessionThinkingLevel,
   thinkingLevelLabel,
+  thinkingLevelName,
+  thinkingOnOffNames,
   trailingCompaction,
 } from "@prismshadow/penguin-library-model/web";
 export {
@@ -61,6 +68,7 @@ export {
 } from "./lib/model-grouping";
 export type {
   StagedThinkingSwitch,
+  ThinkingRow,
   ThinkingSwitchItem,
 } from "@prismshadow/penguin-library-model/web";
 export { groupShape } from "@prismshadow/penguin-library-model/web/models/connection";

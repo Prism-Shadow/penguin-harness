@@ -1,9 +1,10 @@
 import { AgentOverviewField, AgentStateSection } from "./agent-overview-fields";
 import { useNavigate } from "react-router";
-import type { AgentConfigResponse } from "@prismshadow/penguin-server/api";
-import { Button, GlyphAppIcon, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
+import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
+import { AppTileIcon, Button, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
 import {
-  glyphOf,
+  appArtOfEntry,
+  appIdOf,
   localizedText,
   S,
   useRestoreApp,
@@ -38,11 +39,14 @@ export function SystemAgentApps() {
       <SettingsList label={S.agentPlugins.subPages.workbenches} empty={S.agent.systemAppsEmpty}>
         {apps.map((app) => {
           const title = localizedText(locale, app.title, app.titleZh);
+          const entry = { workbenchId: app.key, system: true };
           return (
             <ListRow
               key={app.key}
               as="li"
-              leading={<GlyphAppIcon appKey={app.key} d={glyphOf(app.icon)} size={MARK_PX} />}
+              leading={
+                <AppTileIcon appId={appIdOf(entry)} art={appArtOfEntry(entry)} size={MARK_PX} />
+              }
               title={title}
               titleTrail={<Pill>{S.agent.systemAppTag}</Pill>}
               trailing={

@@ -34,15 +34,16 @@ import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { ChannelEvent } from "../runtime/channel.js";
-import type { SessionManager } from "../runtime/session-manager.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
-import type { SessionService } from "../services/session-service.js";
-import { assertWorkspaceAllowed } from "../services/workspace-guard.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { reserveStart } from "./admission.js";
 import { sessionNotFound } from "./gate.js";
 import type { AmspEnv } from "./gate.js";
 import { parseRunInput } from "./run-input.js";
+import { scratchpadImageUrlsInFrame } from "./image-urls.js";
 
 /** What the run handler reaches: the seams the messaging bridge and the web routes use. */
 export interface RunStreamDeps {
@@ -117,7 +118,15 @@ function isMainRecord(evt: ChannelEvent): boolean {
   }
 }
 
-export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promise<Response> {
+/**
+ * `imageBase`: where the caller's door serves a Session's routes — a user image the Session
+ * recorded as a scratchpad reference is written as its `trace-image?name=` URL there.
+ */
+export async function runStream(
+  c: Context<AmspEnv>,
+  deps: RunStreamDeps,
+  imageBase: string,
+): Promise<Response> {
   const { projectId, agentId, keyId } = c.var.amsp;
   const body = await readJson(c);
   const sessionField = body.session_id;
@@ -178,6 +187,7 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
     slot.release();
   }
   const session = sessionId;
+  const frameData = scratchpadImageUrlsInFrame(session, imageBase);
 
   const response = streamSSE(c, async (stream) => {
     let ended = false;
@@ -217,7 +227,7 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
           if (!isMainRecord(item)) continue;
           opened = true;
         }
-        await stream.writeSSE({ id: item.id, data: item.data });
+        await stream.writeSSE({ id: item.id, data: frameData(item.data) });
       }
     } catch (err) {
       // A write the caller's departure broke is the disconnect, already handled by onAbort.

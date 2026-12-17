@@ -22,7 +22,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   ConfirmModal,
   DownloadIcon,
@@ -84,7 +84,7 @@ export function useSkillRows({
   // Skill name pending uninstall confirmation (non-null shows the confirm modal).
   const [removing, setRemoving] = useState<string | null>(null);
 
-  /** "Export as zip": the shared archive download (archive-download.ts); a failure surfaces as a toast. */
+  /** "Export as zip": the shared archive download (archive-download.ts); its progress and any failure show in the download panel. */
   const exportSkill = async (name: string) => {
     if (!projectId) return;
     try {

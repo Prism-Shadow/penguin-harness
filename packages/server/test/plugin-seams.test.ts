@@ -46,7 +46,7 @@ import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { Reassembly } from "../src/hmr/capabilities.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UpgradeCaller } from "../src/http/upgrade-endpoints.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "../src/hmr/upgrade-seam.js";
 import type { UpgradeSeamDeps, UpgradeSurface } from "../src/hmr/upgrade-seam.js";

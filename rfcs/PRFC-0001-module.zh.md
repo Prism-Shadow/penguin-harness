@@ -4,6 +4,7 @@
 
 - Feature Name: `module`
 - Start Date: 2026-09-02
+- Category: Modules & Plugins
 
 ## Summary
 [summary]: #summary

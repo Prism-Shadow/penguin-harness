@@ -17,7 +17,7 @@
  * a value that no longer parses, reads as nothing remembered — the editor then shows the notice
  * alone, which is what it did before there was a cache.
  */
-import type { MessagingBindingsResponse } from "@prismshadow/penguin-server/api";
+import type { MessagingBindingsResponse } from "@prismshadow/penguin-library-messaging/vocabulary";
 
 const PREFIX = "penguin.machineMessaging.";
 

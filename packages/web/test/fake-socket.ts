@@ -10,7 +10,7 @@ export class FakeSocket {
   readonly sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event?: Pick<CloseEvent, "code" | "reason" | "wasClean">) => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(readonly url: string) {
     FakeSocket.instances.push(this);
@@ -18,8 +18,8 @@ export class FakeSocket {
   send(data: string) {
     this.sent.push(data);
   }
-  close() {
-    this.onclose?.();
+  close(event?: Pick<CloseEvent, "code" | "reason" | "wasClean">) {
+    this.onclose?.(event);
   }
   // test controls
   open() {
@@ -28,8 +28,8 @@ export class FakeSocket {
   receive(frame: unknown) {
     this.onmessage?.({ data: JSON.stringify(frame) });
   }
-  drop() {
-    this.onclose?.();
+  drop(event?: Pick<CloseEvent, "code" | "reason" | "wasClean">) {
+    this.onclose?.(event);
   }
   frames(): Record<string, unknown>[] {
     return this.sent.map((s) => JSON.parse(s) as Record<string, unknown>);

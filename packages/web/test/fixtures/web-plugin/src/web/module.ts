@@ -19,6 +19,7 @@ export const seen = {
   layouts: 0,
   handovers: [] as Array<[string, string]>,
   pinned: [] as string[],
+  opened: [] as string[],
 };
 
 const FixtureLayer = () => createElement("p", null, "fixture layer");
@@ -29,6 +30,10 @@ const page: SettingsSectionCode = { label: () => "Board", Body: FixturePage };
 const link: LinkAction = {
   row: (href) => ({ glyph: "", label: "Pin to board", onSelect: () => seen.pinned.push(href) }),
   subscribe: () => () => {},
+  open: (href) => {
+    seen.opened.push(href);
+    return true;
+  },
 };
 const handover: SessionHandover = async (from, to) => {
   seen.handovers.push([from, to]);

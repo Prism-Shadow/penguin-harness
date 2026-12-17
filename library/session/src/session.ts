@@ -161,6 +161,11 @@ export interface SessionSandbox {
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
+/**
+ * Why an `approval_request` asks when its approval mode did not send it: a command-policy
+ * `ask` rule matched the call (`rule` is its name). Core's own type, the reason its policy
+ * wrapper hands the approve callback, carried to the card as it is.
+ */
 export type ApprovalReason = CoreApprovalReason;
 
 /** SessionIndex: the mechanism SessionsRepo implements. */
@@ -449,6 +454,11 @@ export interface SessionInfo {
    * channel; list rows and the single-session GET carry the same field.
    */
   backgroundTasks?: SessionBackgroundTasks;
+}
+
+/** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
+export interface SessionResponse {
+  session: SessionInfo;
 }
 
 /** Minimal interface for a runtime Session (satisfied by core Session; tests may inject a fake implementation). */

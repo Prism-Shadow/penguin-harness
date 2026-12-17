@@ -25,7 +25,7 @@ import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
 import { onCommand } from "../lib/shortcuts/dispatcher";
 import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
-import { useAiBridge } from "../features/ai-create";
+import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
@@ -33,8 +33,12 @@ import { useCompletionNotifications } from "../state/use-completion-notification
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { AppInfoDialog } from "../components/account/app-info-dialog";
+import { UpdateDialog } from "../components/account/update-dialog";
+import { UpdateNotice } from "../components/account/update-notice";
+import { HostCommandNotice } from "./host-command-notice";
 
 import { FindBar } from "../components/find/find-bar";
+import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { TitleBand } from "./window-chrome";
 
@@ -63,7 +67,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   const background = useBackground();
-  const { user, desktopMode, sessionVia } = useAuth();
+  const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
   // Desktop shell only (gated inside): system notification when a task finishes while
   // the window is unfocused.
@@ -84,7 +88,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // would show at all; unreachable prefs fail open (treated as not dismissed, banner shows).
   const [passwordBannerDismissed, setPasswordBannerDismissed] = useState<boolean | null>(null);
   const passwordBannerRelevant =
-    Boolean(user?.passwordIsInitial) && nagsAboutInitialPassword({ desktopMode, sessionVia });
+    Boolean(user?.passwordIsInitial) && nagsAboutInitialPassword({ sessionVia });
   useEffect(() => {
     if (!passwordBannerRelevant) return;
     let cancelled = false;
@@ -120,6 +124,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
+  // The command palette's way back to a closed download window (the window itself floats in the
+  // app's corner column, web-app/corner-stack.tsx).
+  useDownloadsPalette();
   // The commands whose surface is this layout. Each declines (returns false, so the browser's
   // own key runs) when its effect could not be seen: the pinned sidebar exists only from the
   // `md` breakpoint up (below it the drawer's own sidebar answers while open), and a contributed
@@ -184,9 +191,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       }
       overlays={
         <>
-          {/* The App info dialog, opened from the account menu's App info row and the draft
-              page's version badge alike; mounted here so it outlives both. */}
+          {/* The App info dialog (opened from the account menu's App info row), the update
+              dialog behind the update button beside the account, and the one-time notice after
+              an update; mounted here so they outlive the menu and the sidebar that open them. */}
           <AppInfoDialog />
+          <UpdateDialog />
+          <UpdateNotice />
           <ChangePasswordDialog
             open={changePasswordOpen}
             onClose={() => setChangePasswordOpen(false)}
@@ -224,7 +234,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       )}
 
       {/* Initial-password notice banner (seed/admin-set password): disappears once passwordIsInitial clears after a successful change.
-          Hidden in desktop mode — the seed password there is random and never shown, so "change it" is meaningless nagging.
+          Hidden in the desktop shell's own window — the seed password there is random and never shown, so "change it" is meaningless nagging.
           The shared notice's banner: the sentence and its "change it now" word centred, the
           close cross at the far edge. Permanently dismissible (per-user ui_prefs); only rendered
           once hydrated prefs confirm it was never dismissed, so it does not flash-then-vanish on
@@ -239,6 +249,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           {S.account.initialPasswordBanner}
         </Notice>
       )}
+
+      {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
+      <HostCommandNotice />
 
       <PageArea
         renderRoute={renderRoute}

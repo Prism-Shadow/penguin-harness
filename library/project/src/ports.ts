@@ -55,3 +55,33 @@ export abstract class ProjectChannels {
   /** The user's open user-channel stream, or undefined when none is open. */
   abstract peekUser(userId: string): ProjectChannel | undefined;
 }
+
+/** One line at a time, as the id-suggestion kinds and route log their findings (the server's `Log` satisfies this structurally; the assembly binds it). */
+@Interface()
+export abstract class IdSuggestLog {
+  abstract line(text: string): void;
+}
+
+/**
+ * The organization service's suggestion half, as the suggest-id route reaches it: the
+ * organization domain sits above this package in the DAG, so the route takes the shape, and
+ * the server's `OrgService` satisfies it structurally (the assembly binds it).
+ */
+@Interface()
+export abstract class IdSuggestOrgService {
+  abstract suggestId(
+    projectId: string,
+    req: { name: string; kind: "org" | "channel"; taken?: string[] },
+  ): Promise<{ id: string; source: "model" | "fallback" | "placeholder"; reason?: string }>;
+}
+
+/**
+ * The machines this Project uses, as the rename and command-policy saves reach them: the one
+ * member they ask is that every machine's copy of the Project's config follows the save
+ * (machines/service.ts). The server's `Machines` satisfies this structurally (the assembly
+ * binds it); the member's name is its own, so no other provider matches.
+ */
+@Interface()
+export abstract class ProjectMachines {
+  abstract syncConfigEverywhere(projectId: string): Promise<void>;
+}

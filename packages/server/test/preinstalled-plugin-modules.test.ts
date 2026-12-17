@@ -37,7 +37,7 @@ import type {
   PluginModuleRequestsResponse,
 } from "../src/api/types.js";
 import type { Reassembly } from "../src/hmr/capabilities.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { shipHybrids, type HybridPackage } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

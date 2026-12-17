@@ -16,7 +16,7 @@ import type {
   MachineSshFailure,
   MachineSocketFact,
   MachinesResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import type { RetryPhase } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { Tone } from "@prismshadow/penguin-web/internal";

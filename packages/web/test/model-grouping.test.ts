@@ -21,6 +21,7 @@ import {
   providerInfo,
 } from "@prismshadow/penguin-server/model-catalog";
 import {
+  cardPriceSlot,
   discountedPrice,
   groupModelRows,
   hasConfiguredKey,
@@ -357,6 +358,38 @@ describe("isFreeModel", () => {
     expect(isFreeModel({ cacheRead: "0", cacheWrite: "", output: "0" })).toBe(false);
     expect(isFreeModel({ cacheRead: "0", cacheWrite: "0", output: "3" })).toBe(false);
   });
+
+  it("a row priced only by modality or per call is not free", () => {
+    expect(isFreeModel({ cacheRead: 0, cacheWrite: 0, output: 0, image: { output: 20 } })).toBe(
+      false,
+    );
+    expect(isFreeModel({ cacheRead: 0, cacheWrite: 0, output: 0, tool: { output: 0.005 } })).toBe(
+      false,
+    );
+    expect(
+      isFreeModel({
+        cacheRead: "0",
+        cacheWrite: "0",
+        output: "0",
+        modalityPrices: { audio: { output: 9 } },
+      }),
+    ).toBe(false);
+    expect(isFreeModel({ cacheRead: 0, cacheWrite: 0, output: 0, image: { output: 0 } })).toBe(
+      true,
+    );
+  });
+});
+
+describe("cardPriceSlot", () => {
+  it("shows the text price, or a modality's where the text price is 0, so a priced row never reads as free", () => {
+    const seedream = { cacheRead: 0, cacheWrite: 0, output: 0, image: { output: 20 } };
+    expect(cardPriceSlot(seedream, "output")).toEqual({ usd: 20, tag: "image" });
+    expect(cardPriceSlot(seedream, "cacheWrite")).toEqual({ usd: 0 });
+    const banana = { cacheRead: 1.5, cacheWrite: 1.5, output: 7.5, image: { output: 30 } };
+    expect(cardPriceSlot(banana, "output")).toEqual({ usd: 7.5 });
+    const search = { cacheRead: 0, cacheWrite: 0, output: 0, tool: { output: 0.005 } };
+    expect(cardPriceSlot(search, "output")).toEqual({ usd: 0.005, tag: "tool" });
+  });
 });
 describe("discountedPrice", () => {
   /**
@@ -504,6 +537,24 @@ describe("discountedPrice", () => {
     const promoted = discountedPrice({ ...row, discount: 0.2 }, OFF_PEAK)!;
     expect(promoted.percent).toBe(20);
     expect(promoted.billed.output).toBeCloseTo(edited * 0.8, 5);
+  });
+
+  it("a row the platform schedules follows the platform's schedule, though its price is not the catalog's", () => {
+    // Penguin Go's sync stores its schedule with the price it writes, which is the catalog's
+    // only to six decimals: the badge must not wait for the two to match to the digit.
+    const row = {
+      ...listPriceRow(entry),
+      cacheRead: String(entry.pricing.cache_read + 1e-9),
+      offPeak: schedule,
+      discount: 0.4,
+    };
+    const off = discountedPrice(row, OFF_PEAK)!;
+    expect(off.percent).toBe(Math.round((0.4 + rate - 0.4 * rate) * 100));
+    expect(off.billed.output).toBeCloseTo(entry.pricing.output * 0.6 * (1 - rate), 5);
+    expect(discountedPrice(row, PEAK)?.percent).toBe(40);
+    // Without the platform's schedule the same edited price is never put on the tier.
+    const { offPeak: _offPeak, ...unscheduled } = row;
+    expect(discountedPrice(unscheduled, OFF_PEAK)?.percent).toBe(40);
   });
 
   it("ignores a discount outside (0, 1)", () => {

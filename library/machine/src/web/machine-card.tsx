@@ -19,7 +19,7 @@
  *   Sync config hands a connected machine on this server's build this Project's config now. A
  *   click anywhere else on the body opens the dialog too (lib/card-open.ts).
  */
-import type { MachineInfo, MachineJob } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachineJob } from "@prismshadow/penguin-library-machine/contract";
 import {
   ICONS,
   MachineCard as MachineCardView,

@@ -2,6 +2,7 @@
  * Reading a file as text for a preview, bounded: shared by the Files panel's browser and the
  * read-only directory browser, both of which read through the Files panel's content routes.
  */
+import { responseFailure } from "../api/client";
 import { TEXT_PREVIEW_LIMIT, looksLikeText, utf8Complete } from "./workspace-tree";
 
 /** Bytes examined to decide whether a file with an unknown extension is text. */
@@ -24,7 +25,9 @@ export async function fetchTextPreview(
   sniff: boolean,
 ): Promise<{ content: string; truncated: boolean; version: string } | null> {
   const res = await fetch(url, { credentials: "same-origin" });
-  if (!res.ok) throw new Error(String(res.status));
+  // A refusal reads as the API's own: its code says whether the file was refused or the machine
+  // it is on never got the request.
+  if (!res.ok) throw await responseFailure(res, url);
   if (res.body === null) throw new Error("no response body");
   const version = res.headers.get("etag");
   if (version === null) throw new Error("no version header");

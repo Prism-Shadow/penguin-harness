@@ -36,6 +36,7 @@ import { SessionsModule } from "./state/sessions.module";
 import {
   ChatModule,
   DockModule,
+  SchedulesModule,
   SessionListModule,
 } from "@prismshadow/penguin-library-session/web";
 import { AgentsWebModule } from "@prismshadow/penguin-library-agent/web";
@@ -47,7 +48,6 @@ import { UsageModule } from "@prismshadow/penguin-library-observability/web/usag
 import { TerminalModule } from "@prismshadow/penguin-library-terminal/web";
 import { CompanyModule } from "@prismshadow/penguin-library-organization/web";
 import { SettingsModule } from "@prismshadow/penguin-library-setting/web";
-import { SchedulesModule } from "./features/schedules/module";
 import { ProjectsWebModule } from "@prismshadow/penguin-library-project/web";
 import { MessagingModule } from "@prismshadow/penguin-library-messaging/web";
 import { WorkspaceModule } from "@prismshadow/penguin-library-workspace/web";

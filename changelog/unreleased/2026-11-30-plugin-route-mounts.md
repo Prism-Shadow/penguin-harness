@@ -5,7 +5,7 @@
 - **Scope:** `server`, `plugins`
 - **PR:** [#2002](https://github.com/Prism-Shadow/penguin-harness/pull/2002)
 
-[中文版](2026-11-30-plugin-route-mounts.zh.md)
+[Chinese](2026-11-30-plugin-route-mounts.zh.md)
 
 A plugin that serves HTTP now binds a mount instead of building its own route group: the host creates every group with its own copy of Hono and hands it to the plugin through `RouteMount` (from the published face `@prismshadow/penguin-server/plugin`), so a plugin's bundle carries no Hono and no `library/*` packages. A contribution whose code half is still a bare Hono app mounts as before, with its errors handed to the App's handler. The face also gains the machine and settings vocabulary the browser plugin used to import from the library packages directly.
 

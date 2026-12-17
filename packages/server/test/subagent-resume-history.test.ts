@@ -1,3 +1,11 @@
+/**
+ * Subagent addressing and revival across parent sessions and cold server restarts.
+ *
+ * - Given child sessions spawned by a parent, when addressed by eight-character suffix,
+ *   `subagent-`-prefixed handle, longer suffix, or full Session ID before and after a cold
+ *   restart, then `input_subagent` and the panel routes reach the original child session,
+ *   enforce project/ownership boundaries, and reject ambiguous suffixes.
+ */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { expect, it } from "vitest";
 import {
@@ -19,7 +27,14 @@ function payloads(records: readonly AmspRecord[]) {
 }
 const project = "default_project";
 const agent = "default_agent";
-const usage = { prompt_tokens: 4, cached_tokens: 0, response_tokens: 4, thoughts_tokens: 0 };
+/** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
+const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+const usage = {
+  prompt_tokens: text(4),
+  cached_tokens: text(0),
+  response_tokens: text(4),
+  thoughts_tokens: text(0),
+};
 
 it("addresses and stops original child Sessions by true ID across authorized parents and a cold restart", async () => {
   const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
@@ -227,6 +242,17 @@ it("addresses and stops original child Sessions by true ID across authorized par
     await deliver("AFTER_RESTART", 0);
     await deliver("SECOND_CHILD", 1);
     await deliver("FULL_ID", 0);
+    // A model passing the legacy `subagent-<suffix>` form resolves the owned child after restart too.
+    await task("PARENT_PREFIXED", "input_subagent", {
+      subagent_id: "subagent-" + handles[0],
+      prompt: "DELIVERY_PREFIXED_HANDLE",
+      yield_time_ms: 1000,
+    });
+    expect(
+      payloads(await trace(ids[0]!)).some(
+        (r) => r.role === "assistant" && r.text?.includes("DELIVERY_PREFIXED_HANDLE"),
+      ),
+    ).toBe(true);
     await fromOtherParent(ids[0]!, "DELIVERY_AFTER_COLD_REOPEN");
     expect(await roster()).toEqual(initial);
 

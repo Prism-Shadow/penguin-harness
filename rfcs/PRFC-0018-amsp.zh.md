@@ -4,6 +4,7 @@
 
 - Feature Name: `amsp`
 - Start Date: 2026-10-07
+- Category: Harness / Agent
 - 相关: PRFC-0001「Module」（路由组即贡献）；MMSP（agenthub）的流协议
 
 ## Summary

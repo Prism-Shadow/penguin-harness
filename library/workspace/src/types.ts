@@ -124,6 +124,25 @@ export interface WorkspaceFileContent {
   /** The file's version at the moment it was read — the service module's `fileVersion` computes it. */
   version: string;
 }
+/**
+ * A file opened for a streamed download: what a read reports, minus the bytes, plus the size —
+ * all taken from one open handle, so the length a response promises and the bytes it streams
+ * describe the same file even when an Agent rewrites the path meanwhile.
+ */
+export interface WorkspaceFileStream {
+  fileName: string;
+  contentType: string;
+  /** The file's version at the moment it was opened (see WorkspaceFileContent). */
+  version: string;
+  size: number;
+  /**
+   * Streams bytes `start` to `end`, both inclusive, and closes the handle when the stream ends,
+   * fails or is cancelled. Called at most once.
+   */
+  stream(start: number, end: number): ReadableStream<Uint8Array>;
+  /** Closes the handle without streaming (a refused range). Safe to call after `stream`. */
+  close(): Promise<void>;
+}
 export interface WorkspaceFileReadOptions {
   /** Return at most this many bytes. Used for bounded text previews. */
   maxBytes?: number;
@@ -133,4 +152,49 @@ export interface WorkspaceFileStat {
   /** The path as it was asked for, not its canonical form. */
   rel: string;
   mtimeMs: number;
+}
+
+/** Server directory browsing (the Workspace picker): starts from the home directory by default, can navigate up to the root. */
+export interface DirEntryInfo {
+  name: string;
+  /** Absolute path of this entry (a folder's can be submitted directly as a Workspace). */
+  path: string;
+  /**
+   * `file` for anything that is not a folder (a symlink counts as what it points to). Absent
+   * means a folder: a machine listed over ssh reports folders only.
+   */
+  kind?: "dir" | "file";
+  /** Last modification, epoch milliseconds; absent when unknown (listings over ssh, an entry stat could not reach). */
+  mtime?: number;
+  /** Hidden by the machine's own rules beyond the dot-name convention (Windows hidden/system attribute). */
+  hidden?: true;
+}
+/** A storage location the machine offers beside its folders: a Windows drive, a macOS volume, a Linux root or mount. */
+export interface DirLocation {
+  /** Absolute path it opens (`C:\\`, `/`, `/Volumes/USB`, `/media/me/USB`, `/mnt/c`). */
+  path: string;
+  kind: "drive" | "removable" | "network" | "optical" | "volume" | "root";
+  /** The machine's own name for it (volume label, volume name, share `\\nas\media`, WSL `C:`); absent when none. */
+  label?: string;
+}
+/** The platform's standard folders as that machine resolves them; only those that exist. */
+export interface DirStandardFolders {
+  desktop?: string;
+  documents?: string;
+  downloads?: string;
+  pictures?: string;
+}
+export interface DirListResponse {
+  /** Absolute path of the current directory (realpath). */
+  path: string;
+  /** Absolute path of the parent directory; null when already at the root. */
+  parent: string | null;
+  /** Entries sorted by name, hidden ones included (the picker drops them). */
+  entries: DirEntryInfo[];
+  /** The listed machine's `process.platform`; absent for a machine listed over ssh. */
+  platform?: string;
+  /** Home request with `places=1` only. */
+  standardFolders?: DirStandardFolders;
+  /** Home request with `places=1` only, in the order the sidebar lists them. */
+  locations?: DirLocation[];
 }

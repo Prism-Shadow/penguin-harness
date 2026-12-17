@@ -43,6 +43,7 @@ import {
   agentsDir,
   isSessionMeta,
   normalizeSessionSource,
+  parseTraceFileName,
   relocatedWorkspace,
   tracesDir,
 } from "@prismshadow/penguin-core";
@@ -57,8 +58,6 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { TracePaths } from "./ports.js";
 import type { TraceIndex, TraceIndexStore } from "./trace.js";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
-
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
 
 /** Absolute path of an indexed shard (reconstructed — rows never store paths; the data root may move). */
 export { traceFilePath };
@@ -242,10 +241,9 @@ export class TraceIndexService implements TraceIndex {
         (knownByDate.get(date) ?? []).map((r) => [`${r.sessionId}\0${r.fileIndex}`, r]),
       );
       for (const file of await listFiles(path.join(dir, date))) {
-        const match = TRACE_FILE_RE.exec(file);
-        if (!match) continue;
-        const sessionId = match[1]!;
-        const fileIndex = Number(match[2]);
+        const parsed = parseTraceFileName(file);
+        if (!parsed) continue;
+        const { sessionId, index: fileIndex } = parsed;
         const fileKey = `${sessionId}\0${fileIndex}`;
         let size = 0;
         try {
@@ -343,6 +341,11 @@ export class TraceIndexService implements TraceIndex {
   removeAgent(projectId: string, agentId: string): void {
     this.repo.deleteByAgent(projectId, agentId);
     this.seen.delete(`${projectId}\0${agentId}`);
+  }
+
+  /** Keys currently cached in the reconcile gate (test observability alongside `counters`). */
+  seenKeys(): string[] {
+    return [...this.seen.keys()];
   }
 
   /** Project deletion. */

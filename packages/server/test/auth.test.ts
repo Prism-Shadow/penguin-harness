@@ -42,7 +42,7 @@ import {
 import { Hono } from "hono";
 import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
-import { handleError } from "../src/http/errors.js";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { generateInitialAdminPassword } from "../src/auth/service.js";
 import {
   apiClient,

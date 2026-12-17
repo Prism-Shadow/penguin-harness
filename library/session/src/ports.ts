@@ -43,6 +43,18 @@ export abstract class SessionDefaultModel {
 }
 
 /**
+ * The Project facts the session runtime reads directly: the driver registry falls back to
+ * the Project's owner when no run has named a driver. The server's `Projects` satisfies
+ * this structurally (the project domain sits above this package, so this port restates
+ * only the one member the runtime reaches for).
+ */
+@Interface()
+export abstract class SessionProjects {
+  /** The Project row, or null when the id names no Project. */
+  abstract findById(projectId: string): { ownerUserId: string } | null;
+}
+
+/**
  * The Session lifecycle events the services publish: the session domain's members of the
  * server's `ServerEvent` union (the project domain's `ServerEvent` reuses these same members,
  * so the two cannot drift; the notifier the assembly passes accepts the full union, so it

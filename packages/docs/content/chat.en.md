@@ -24,7 +24,7 @@ Once the Session exists, its Workspace is locked; its model can still change, se
 
 Good to know:
 
-- The Project's **New chat defaults** (in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. The thinking level shows the agent's own level, else the Project default, else medium.
+- The Project's **New chat defaults** (in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. The thinking level shows the agent's own level, else the Project default, as it applies on the draft's model; the conversation stores that level when it is created.
 - Switching the thinking level or the model in a draft makes it the new default: the level is written back to the selected agent's `model.thinking_level` immediately, and the model carries over to your next conversation.
 - A draft keeps its selections, text and Skills per user and Project. If you select **New chat** while a draft holds typed text, that draft moves to a **Drafts** group in the sidebar.
 
@@ -63,14 +63,16 @@ Press Enter to send, and Shift+Enter for a new line. In an empty composer, the u
 
 An attachment can be any type. Selected images and files show as removable tiles at the top of the composer, in the order you picked them: the images first, each at its own shape, then the files with their name, type and size. A message with attachments and no text can be sent.
 
+Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** at the bottom of the + menu (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
+
 Limits apply at two moments:
 
 - When you pick or drop a file: a file over the per-file size (100MB by default) or an image over 20MB is refused before anything is read, and the message names the limit in force.
 - When you send: a message carries at most 20 files and 120MB in total by default. Over that, the send fails with "Too many files attached to one message." or "The request is too large."
 
-An admin can change both sizes under [Settings › Upload limits](/settings#upload-limits). The 20MB cap for images placed inline does not follow them: an inline image enters the conversation and the Trace, where its size is paid again on every Session resume.
+An admin can change both sizes under [Settings › Upload limits](/settings#upload-limits). The 20MB cap per image does not follow them: the model is sent the picture itself, and providers refuse images far smaller than a file attachment may be. Images do count toward the per-message total.
 
-On send, attached files are written into the Session's scratchpad, which is deleted with the Session. The sent message shows the same tiles above its text, and clicking an image opens it large; the file contents never enter the conversation, and the model opens each file by path with its file tools. On a model without image input, images are saved to the scratchpad the same way and passed as file paths, and a hint above the composer says so.
+On send, attached files are written into the Session's scratchpad, which is deleted with the Session. The sent message shows the same tiles above its text, and clicking an image opens it large; the file contents never enter the conversation, and the model opens each file by path with its file tools. Images are saved to the scratchpad the same way and named by path in the message, so the Agent can open one again later; a model with image input also sees the picture, and a model without it reads the file by path, with a hint above the composer saying so.
 
 ### Drag files onto the chat
 
@@ -115,7 +117,7 @@ While a Task runs, the composer stays live and the toolbar keeps a single action
 
 When you type while a Task runs, the button sends according to the **Mid-run send mode** at the bottom of the + menu. The choice is remembered in this browser.
 
-- **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn, and the message shows as **User steering**.
+- **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn. Until then the message waits in a tray on the top edge of the composer, one row each, marked "Queued"; once delivered, it appears as your bubble, like any message you send, where the agent received it.
 - **Queue**: the button reads **Queue as the next message**. The server holds the message and sends it as an ordinary new message when the run finishes. Until then, a line above the composer shows each queued message ("Follow-up queued — sent when this run finishes: …"). The queue survives a page reload.
 - **Interrupt**: the button reads **Interrupt and send**. The run stops at once and the message goes out right after the turn it cut, carrying whatever the agent had done and written so far. Steering that had not been delivered yet comes back to the composer, as it does on **Stop**. While the run winds down, a line above the composer reads "Interrupting — sent next: …".
 
@@ -127,7 +129,7 @@ Some drafts cannot be steered:
 
 ### Recall a message or send it now
 
-A steering message that has not reached the agent yet ("Steering queued — delivered with the next turn: …") and each queued follow-up end in a **Recall** button, a curved arrow. It puts the message back into the composer, in front of what you have typed, attachments included, so you can edit and send it again.
+A steering message that has not reached the agent yet (a "Queued" row in the tray) and each queued follow-up end in a **Recall** button, a curved arrow. It puts the message back into the composer, in front of what you have typed, attachments included, so you can edit and send it again.
 
 Before the Recall button sits an **Interrupt** text link. It works like sending in Interrupt mode: the run stops and the message goes out right away.
 
@@ -152,7 +154,7 @@ While the error line, or the "[Aborted]" line left when you press **Stop**, is t
 
 ## Change the thinking level
 
-The composer's thinking level picker offers low, medium, high, xhigh and max.
+The composer's thinking level picker offers the levels the conversation's model tells apart (see [Thinking levels](/models#thinking-levels)): `none` only where the model can turn thinking off, and **Off** / **On** for a model that can only do that.
 
 In a started conversation, the picker shows the agent's configured level (or "—" when the agent sets none) and follows it until you pick one yourself. Until then, your sends carry no level, so changes to the agent's settings keep taking effect. A level you pick is stored on the Session:
 
@@ -435,7 +437,7 @@ On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the
 
 | Item | Limit |
 | --- | --- |
-| Inline image | 20MB, separate from the attachment limits |
+| Image | 20MB each, counted toward the per-message total |
 | Attachments per message | 20 files |
 | Attachment size | 100MB per file and 120MB per message by default; set by an admin under [Upload limits](/settings#upload-limits) |
 | Shortcuts | 3 per user; name up to 40 characters, prompt up to 4000 |

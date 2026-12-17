@@ -20,7 +20,7 @@
  * running is started, as for any command that needs one.
  */
 import type { Command } from "commander";
-import type { PluginCliCommandInfo } from "@prismshadow/penguin-server/api";
+import type { PluginCliCommandInfo } from "@prismshadow/penguin-library-plugin/types";
 import type { Language, Messages } from "@prismshadow/penguin-server/cli";
 import { renderTable } from "@prismshadow/penguin-server/cli";
 import { runPluginCommand, serverPluginCommands } from "../plugin-cli-commands.js";

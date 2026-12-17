@@ -75,7 +75,12 @@ export type {
 } from "./plugin/contributions.js";
 export { hasLibraryContributions, isLibraryPackage, libraryParts } from "./plugin/kinds.js";
 export type { LibraryParts } from "./plugin/kinds.js";
-export { iconImage, readInstalledIcon, readPluginIcon } from "./plugin/icon.js";
+export {
+  iconImage,
+  readInstalledIcon,
+  readPluginColorIcon,
+  readPluginIcon,
+} from "./plugin/icon.js";
 export type { IconImage } from "./plugin/icon.js";
 export {
   ICON_CONTENT_TYPES,
@@ -191,7 +196,7 @@ export type {
 } from "./agent.js";
 
 /** SDK version number. */
-export const VERSION = "0.2.20";
+export const VERSION = "0.2.23";
 /** Release build date (UTC yyyy-mm-dd), stamped by the release workflow next to VERSION; null in a dev/source build. */
 export const BUILD_DATE: string | null = null;
 /** Full commit sha the release was built from, stamped by the release workflow next to VERSION; null in a dev/source build. */
@@ -218,6 +223,13 @@ export function userAgent(): string {
 }
 // Version-string helpers (shared by the CLI's `penguin update` and the server's update check).
 export { compareVersions, normalizeVersion } from "./internal/version.js";
+export {
+  formatCompatibility,
+  isCompatibleWithPenguin,
+  isValidCompatibilityRange,
+  parsePenguinCompatibility,
+} from "./plugin/compatibility.js";
+export type { PenguinCompatibility } from "./plugin/compatibility.js";
 
 // PRFC-0027 plugin feature expressions, built-in classifiers, and table parser.
 export type { FeatureEvalEnv, FeatureExpr } from "./plugin/feature-expr.js";

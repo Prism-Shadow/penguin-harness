@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { CommandPolicyDto } from "@prismshadow/penguin-server/api";
 import type {
   CommandPolicyActionDto,
-  CommandPolicyDto,
   CommandPolicyRuleDto,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   Button,
   ConfirmModal,
@@ -300,7 +300,7 @@ export function SecurityPolicySection({
           <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
             <SettingRow
               title={S.project.commandPolicyEnable}
-              description={S.project.commandPolicyEnableDesc}
+              info={S.project.commandPolicyEnableInfo}
             >
               {isOwner ? (
                 <Switch

@@ -2,8 +2,9 @@
  * The App Center across two machines, against the real Web App, login and local server; the two
  * machines are answered at this server's proxy (`/server/<machineId>/…`) over the page's socket.
  *
- * - A slow machine holds back only its own tiles; two machines' same-named apps are two tiles,
- *   and one opens in its own window, read from its own machine.
+ * - The App Center opens on this server's apps and asks no machine; the "Remote machine apps"
+ *   folder asks them when it opens. A slow machine holds back only its own tiles; two machines'
+ *   same-named apps are two tiles, and one opens in its own window, read from its own machine.
  * - A machine out of reach keeps its tiles through a hard reload, greyed and not asked; when it
  *   connects again it is asked once and its tiles open again.
  * - A machine that leaves the Project's list takes its tiles and the tab's copies with it; one
@@ -34,6 +35,14 @@ const shortcut = {
   build: "ready",
   path: "/app/default_project/default_agent/desk",
 };
+
+/** Opens the App Center's remote folder, where the machines' apps are, unless it is open. */
+async function openRemoteFolder(page) {
+  const folder = page.locator('li[data-folder="~remote"] > button');
+  await expect(folder).toBeVisible();
+  if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+}
 
 const machine = (id, alias) => ({
   id: "ssh:" + alias,
@@ -87,6 +96,12 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   const tile = (id) => page.locator('[data-app="' + id + 'default_agent/desk"] button').first();
   await page.goto("/apps");
   await expect(tile("")).toBeEnabled();
+  // Nothing is asked of a machine until the remote folder opens.
+  expect(frame.calls.filter((c) => c.path.startsWith("/server/") && c.path.endsWith(apps))).toEqual(
+    [],
+  );
+  await openRemoteFolder(page);
+  await expect(page).toHaveURL(/folder=%7Eremote|folder=~remote/);
   await expect(tile("fast:")).toBeEnabled();
   await expect(tile("slow:")).toHaveCount(0);
   release();
@@ -254,10 +269,10 @@ test("the market writes a machine's server modules into this server's Project ta
 
   await page.goto("/plugins");
 
-  // Remove: the machine's card offers it, and the removal is this server's.
+  // Remove: the machine's plugin's detail offers it, and the removal is this server's.
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
-  await only.locator(".showcase-card-open").click();
+  await only.locator("[data-store-open]").click();
   const remove = page.getByRole("button", { name: "Remove office-only" }).first();
   await expect(remove).toBeEnabled();
   await remove.click();
@@ -269,8 +284,10 @@ test("the market writes a machine's server modules into this server's Project ta
   // Install: a package only the machine's index offers is listed for it, here.
   const tool = page.locator('[data-plugin="office-tool"]');
   await expect(tool).toContainText("Office");
-  await tool.locator(".showcase-card-bar button").first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
+  // The row's Install opens the guide, whose Install runs it.
+  await tool.locator('[data-market-action="install"]').click();
+  const guide = page.getByRole("dialog");
+  await guide.locator("[data-guide-install]").click();
   await expect.poll(() => listedFor("@example/office-tool")).toEqual([office]);
   expect(writes()).toEqual(["DELETE " + tables, "POST " + tables]);
   expect(sent[1]?.body).toEqual({ specifier: "@example/office-tool@1.0.0", machineId: office });
@@ -318,6 +335,7 @@ test("two machines can open and close the same workbench independently in Apps",
   const frame = (machineId) => page.frameLocator(`iframe[src*="/server/${machineId}${uiPath}"]`);
 
   await page.goto("/apps");
+  await openRemoteFolder(page);
   for (const { machineId } of machines) {
     await expect(tile(machineId)).toBeEnabled();
     await expect(row(machineId)).toHaveCount(0);
@@ -325,6 +343,7 @@ test("two machines can open and close the same workbench independently in Apps",
   await tile("fast").click();
   await expect(frame("fast").getByRole("heading", { name: "Office" })).toBeVisible();
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
+  await openRemoteFolder(page);
   await tile("slow").click();
   await expect(frame("slow").getByRole("heading", { name: "Studio" })).toBeVisible();
   for (const { machineId, alias } of machines) {
@@ -333,9 +352,7 @@ test("two machines can open and close the same workbench independently in Apps",
   const office = group
     .getByRole("listitem")
     .filter({ has: page.locator(`[data-app-row="${key("fast")}"]`) });
-  await office.hover();
-  await office.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+  await office.getByRole("button", { name: "Close", exact: true }).click();
   await expect(row("fast")).toHaveCount(0);
   await expect(row("slow")).toHaveCount(1);
   await expect(page.locator(`iframe[src*="/server/fast${uiPath}"]`)).toHaveCount(0);
@@ -389,6 +406,7 @@ test("workbench avatars identify distinct Agents on the same machine", async ({ 
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/apps");
+    await openRemoteFolder(page);
     await expect(tile("office:default_agent/desk")).toBeVisible();
     for (const id of ["default_agent/desk", "writer/desk"]) {
       const owner = tile(id).locator("[data-workbench-owner]");

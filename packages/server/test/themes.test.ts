@@ -43,10 +43,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { zipSync } from "fflate";
 import { readPackArchive, type ThemePackManifest } from "@prismshadow/penguin-theme-pack";
 import type { ServerEvent, ThemePackImportResponse, ThemePacksResponse } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import {
   apiClient,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
   loginAdmin,
@@ -340,6 +339,24 @@ describe("theme packs", () => {
     expect((await admin.get("/api/themes/nothing-here/export")).status).toBe(404);
   });
 
+  it("answers 400 theme_invalid for non-zip, traversal, and invalid-id uploads", async () => {
+    const invalidId = packFiles("paper-invalid");
+    invalidId["pack.json"] = JSON.stringify({ ...PACK_MANIFEST, id: "../outside" });
+    const uploads = [
+      text("not a zip"),
+      zipOf({ ...packFiles("paper-traversal"), "../outside.txt": "x" }),
+      zipOf(invalidId),
+    ];
+
+    for (const upload of uploads) {
+      const res = await admin.upload("/api/themes", upload);
+      expect(res.status).toBe(400);
+      const { error } = (await res.json()) as { error: { code: string; message: string } };
+      expect(error.code).toBe("theme_invalid");
+      expect(error.message).toBeTruthy();
+    }
+  });
+
   it("refuses a pack the validator refuses, naming where, and stores nothing", async () => {
     const res = await admin.upload(
       "/api/themes",
@@ -521,11 +538,11 @@ describe("theme packs", () => {
   });
 });
 
-describe("theme packs on the desktop app", () => {
+describe("theme packs from the desktop app's window", () => {
   it("lets the person at the app import, as its admin", async () => {
-    const desktop = await createDesktopApp({ config: { webDist: await servedBuild() } });
+    const desktop = await createTestApp({ config: { webDist: await servedBuild() } });
     try {
-      const client = apiClient(desktop.app, await desktopLoginCookie(desktop.app));
+      const client = apiClient(desktop.app, desktopLoginCookie(desktop));
       expect((await client.upload("/api/themes", zipOf(packFiles("desk-paper")))).status).toBe(201);
     } finally {
       await desktop.cleanup();

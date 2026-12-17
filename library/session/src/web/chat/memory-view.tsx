@@ -16,7 +16,8 @@
  * duplicates the bridge-modal flows.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import type { MemoryFolderFile, SessionInfo } from "@prismshadow/penguin-server/api";
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
 import {
   CodeSurface,
   GlyphIcon,

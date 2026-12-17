@@ -4,6 +4,7 @@
 
 - Feature Name: `schema-migrations`
 - Start Date: 2026-09-02
+- Category: Harness / Runtime
 
 ## Summary
 [summary]: #summary

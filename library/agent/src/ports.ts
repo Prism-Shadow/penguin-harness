@@ -19,7 +19,7 @@ import type {
   SessionSandbox,
   SessionStatus,
 } from "@prismshadow/penguin-library-session";
-import type { ModuleActor } from "./types.js";
+import type { Employment, ModuleActor, UnreadableChart } from "./types.js";
 
 /** Where the harness root is. The server's `Paths` capability satisfies this structurally. */
 @Interface()
@@ -168,4 +168,40 @@ export abstract class AgentTaskSessions {
 @Interface()
 export abstract class AgentTaskOutcome {
   abstract result(status: string, messages: readonly AmspRecord[]): WorkbenchResult;
+}
+
+// ---------------------------------------------------------------------------
+// Route-deps ports: what the agent domain's HTTP routes reach, as plain
+// structural shapes. The server passes its own mechanisms here — these exist
+// so the routes can name their seams without importing the server.
+// ---------------------------------------------------------------------------
+
+/**
+ * The session runtime's Agent-scoped counters and invalidation, as the agents and agent-config
+ * routes reach it (the server's `SessionManager` satisfies it structurally). The deletion
+ * half is what `deleteAgentEverywhere` asks for (`AgentDeletionRuns`).
+ */
+export interface AgentRoutesSessions {
+  activeCountForAgent(projectId: string, agentId: string): number;
+  invalidateAgentRuntimes(projectId: string, agentId: string): void;
+  beginAgentDeletion(projectId: string, agentId: string): Promise<void>[];
+  endAgentDeletion(projectId: string, agentId: string): void;
+}
+
+/**
+ * The organization runtime's employment census, as the agents routes' listing and its deletion
+ * guard reach it (the server's `OrgService` satisfies it structurally).
+ */
+export interface AgentEmploymentCensus {
+  /** Who the Project's organizations employ, and which of them cannot say. */
+  employmentCensus(projectId: string): Promise<{
+    employments: Record<string, Employment[]>;
+    unreadableCharts: UnreadableChart[];
+  }>;
+  employersOf(projectId: string, agentId: string): Promise<Employment[]>;
+}
+
+/** What the server holds open in the Agent's folder lets go until an archive import's swap is over (the server's `Workbenches` satisfies it structurally). */
+export interface AgentArchiveWorkbenches {
+  whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
 }

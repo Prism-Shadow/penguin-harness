@@ -13,8 +13,11 @@ import { HEARTBEAT_MS } from "../src/http/sse.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { carryStreamAnswer, StreamAnswer } from "../src/socket/stream-answer.js";
-import type { ServerFrame } from "../src/socket/frames.js";
+import {
+  carryStreamAnswer,
+  StreamAnswer,
+} from "@prismshadow/penguin-library-http/socket-stream-answer";
+import type { ServerFrame } from "@prismshadow/penguin-library-http/socket-frames";
 
 /** Reads until `text` arrives or the stream ends; returns what was read. */
 async function untilTextOrEnd(reader: ReadableStreamDefaultReader<Uint8Array>, text: string) {

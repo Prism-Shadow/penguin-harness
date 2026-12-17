@@ -10,8 +10,9 @@
  * path the error still carries is masked like every report's text.
  *
  * Shared by the workbench domain's web half and the features that hand a failure over ("Fix with
- * AI", features/ai-create) or report it (the Agent settings' workbench rows): the vocabulary both
- * consume, so it lives here, below the domains, and the half reads it through the host seam.
+ * AI", the agent library's ai-create face) or report it (the Agent settings' workbench rows): the
+ * vocabulary both consume, so it lives here, below the domains, and the half reads it through the
+ * host seam.
  */
 import type { ReportFact, ToldFailure } from "@prismshadow/penguin-ui";
 
@@ -24,7 +25,7 @@ export interface WorkbenchLoadError {
   error: string;
 }
 
-/** The same, with what "Fix with AI" names besides (features/ai-create/workbench-repair.tsx). */
+/** The same, with what "Fix with AI" names besides (library/agent/src/web/ai-create/workbench-repair.tsx). */
 export interface FailedWorkbench extends WorkbenchLoadError {
   /** What the surface calls it. */
   name: string;

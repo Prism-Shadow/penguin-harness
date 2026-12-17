@@ -19,11 +19,6 @@ export function appOriginFor(port: number): string {
   return `http://localhost:${port}`;
 }
 
-/** The window's first navigation: redeems the shell's one-shot token for a cookie session. */
-export function desktopLoginUrl(origin: string, token: string): string {
-  return `${origin}/api/auth/claim?token=${encodeURIComponent(token)}`;
-}
-
 /**
  * Whether a navigation target stays inside the app window. Only the app origin itself
  * qualifies; everything else (external sites, and Workspace previews on the 127.0.0.1

@@ -47,7 +47,7 @@ import type {
   MemoryFolderFile,
   MemoryImportMode,
   MemoryScopeInfo,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-agent/types";
 import {
   Button,
   Card,
@@ -446,7 +446,9 @@ export function MemoryTab({
     setEditing({ scope, file });
   };
 
-  const editPrompt = editing ? buildMemoryEditPrompt(editing.file.title, editRequirement) : "";
+  const editPrompt = editing
+    ? buildMemoryEditPrompt(editing.file.title, editRequirement, editing.file.name)
+    : "";
   // Copy feedback lives at the button (the shared copy convention): its glyph flips to
   // the check while copied — no toast, and the button label never changes.
   const editCopy = useCopied();
@@ -482,7 +484,7 @@ export function MemoryTab({
     if (adding) openChatWithDraft(addPrompt, adding.workspacePath);
   };
 
-  /** Downloads one group's folder as a zip (the shared archive download: a failure is a toast, never a saved error body). */
+  /** Downloads one group's folder as a zip (the shared archive download: a failure shows in the download panel, never as a saved error body). */
   const exportScope = async (scope: MemoryScopeInfo) => {
     if (!projectId) return;
     try {

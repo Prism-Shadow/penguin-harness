@@ -137,12 +137,41 @@ describe("effectiveMaxOutputTokens (per-request output clamp)", () => {
     expect(effectiveMaxOutputTokens(0, 32768, 1000)).toBeUndefined();
   });
 
-  it("does not clamp without a configured window: no hard cap from an assumption", () => {
-    // An entry without context_window used to derive a clamp from the assumed 128000;
-    // with compaction disabled that pinned the cap to the floor past ~127k of real
-    // context on a model that used to work. Unconfigured window = configured cap as-is.
-    expect(effectiveMaxOutputTokens(32000, undefined, 500_000)).toBe(32000);
-    expect(effectiveMaxOutputTokens(32000, undefined, 10)).toBe(32000);
+  it("bounds an entry with no window by the assumed DEFAULT_CONTEXT_WINDOW", () => {
+    // The seeded per-Agent cap is the whole assumed window: sent verbatim, every request to a
+    // smaller-window model would be a 400. Bounded, input + cap + margin is the assumed window.
+    for (const input of [10, 50_000, 120_000]) {
+      const cap = effectiveMaxOutputTokens(128000, undefined, input)!;
+      expect(input + cap + OUTPUT_SAFETY_MARGIN).toBe(DEFAULT_CONTEXT_WINDOW);
+    }
+    // At the boundary where a smaller configured cap starts to bind: just under it the
+    // configured cap comes back, just over it the window term takes over token for token.
+    const edge = DEFAULT_CONTEXT_WINDOW - OUTPUT_SAFETY_MARGIN - 32000;
+    expect(effectiveMaxOutputTokens(32000, undefined, edge - 1)).toBe(32000);
+    expect(effectiveMaxOutputTokens(32000, undefined, edge)).toBe(32000);
+    expect(effectiveMaxOutputTokens(32000, undefined, edge + 1)).toBe(31999);
+    // Past the assumed window, the floor — as with a configured window.
+    expect(effectiveMaxOutputTokens(128000, undefined, 500_000)).toBe(MIN_OUTPUT_TOKENS);
+  });
+
+  it("never asks for more than the model's own output cap", () => {
+    // A 128000 ceiling against a model whose provider caps output at 32k sends 32k.
+    expect(effectiveMaxOutputTokens(128000, 1_000_000, 10_000, 32000)).toBe(32000);
+    // A configured cap under the model's comes back as configured.
+    expect(effectiveMaxOutputTokens(16000, 1_000_000, 10_000, 32000)).toBe(16000);
+    // The window still binds below the model's cap.
+    expect(effectiveMaxOutputTokens(128000, 32768, 769, 32000)).toBe(
+      32768 - 769 - OUTPUT_SAFETY_MARGIN,
+    );
+    // Unknown, non-positive or non-numeric (a hand-edited file) takes no part.
+    expect(effectiveMaxOutputTokens(128000, 1_000_000, 10_000, undefined)).toBe(128000);
+    expect(effectiveMaxOutputTokens(128000, 1_000_000, 10_000, 0)).toBe(128000);
+    expect(effectiveMaxOutputTokens(128000, 1_000_000, 10_000, "32000" as unknown as number)).toBe(
+      128000,
+    );
+    // A model cap never turns "no explicit cap" into one.
+    expect(effectiveMaxOutputTokens(undefined, 1_000_000, 10, 32000)).toBeUndefined();
+    expect(effectiveMaxOutputTokens(-1, 1_000_000, 10, 32000)).toBeUndefined();
   });
 
   it("clamps so estimated input + cap + margin fits the window (the issue #218 report)", () => {

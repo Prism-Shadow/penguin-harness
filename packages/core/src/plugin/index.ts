@@ -13,8 +13,9 @@
  * unit the harness itself is built from — are written the same way: a `@Component` (or
  * `@Module`) class whose `@Use` / `@Provide` / `@Bind` fields are its requirements,
  * provisions and contribution code halves. Their manifests are GENERATED, not written:
- * the package's build runs `scripts/gen-ifaces.mjs` over its own tsconfig and ships the
- * resulting `ifaces.json` beside its `package.json` — the same table the harness
+ * the package's build runs `penguin-kit build` (`scripts/penguin-kit.mjs build` in this
+ * repository) over its own tsconfig and ships the resulting `ifaces.json` beside its
+ * `package.json` — the same table the harness
  * generates for itself, holding the manifest of every decorated class and the signature
  * of every interface they name. That table IS the module payload: the host reads it
  * without executing the package, and the package's default export names the classes to
@@ -27,7 +28,7 @@
  *
  *   // package.json
  *   "files": ["dist", "ifaces.json"],
- *   "scripts": { "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup" }
+ *   "scripts": { "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup" }
  *   // src/index.ts
  *   @Component({ contributes: { "SandboxModule.providers": [{ id: "sandbox-bwrap.provider", name: "penguin-bwrap", dimensions: ["fs-write", "network", "mask-paths"] }] } })
  *   export class SandboxBwrap {

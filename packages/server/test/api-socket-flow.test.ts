@@ -23,7 +23,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
 import { serveApiSocket } from "../src/socket/serve.js";
-import type { StreamAnswer } from "../src/socket/stream-answer.js";
+import type { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 
 class StandInSocket extends EventEmitter {
   readonly OPEN = 1;

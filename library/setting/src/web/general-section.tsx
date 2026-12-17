@@ -88,7 +88,7 @@ export function GeneralSection() {
       </PrefRow>
       <ToggleRow
         label={S.settings.notifications}
-        hint={notificationHint}
+        status={notificationHint}
         info={S.settings.notificationsInfo}
         checked={notificationsOn && access === "granted"}
         disabled={access === "unsupported"}
@@ -98,7 +98,7 @@ export function GeneralSection() {
             return;
           }
           // Only a granted request stores the preference, so anything else leaves the
-          // switch where it was and turns the hint on instead.
+          // switch where it was and turns the status line on instead.
           void enableNotifications().then((answer) => {
             setAccess(answer);
             setAsked(true);

@@ -40,6 +40,7 @@ import {
   HMR_CONFIG_RESOURCE_ID,
   HMR_DB_RESOURCE_ID,
   HMR_DESKTOP_RESOURCE_ID,
+  HMR_DESKTOP_LINK_RESOURCE_ID,
   HMR_HOST_RESOURCE_ID,
   HMR_CONTROL_RESOURCE_ID,
   HMR_OVERRIDES_RESOURCE_ID,
@@ -94,28 +95,33 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AuthService } from "./auth/service.js";
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
-import { ensureInstallId } from "./install-id.js";
-import { handleError, HttpError, errorBody } from "./http/errors.js";
+import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
+import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
-import { installRoutes } from "./http/routes/install.js";
-import { ChannelHub } from "./runtime/channel.js";
-import { ErrorRecorder } from "./runtime/error-recorder.js";
+import { installRoutes } from "@prismshadow/penguin-library-setting/install-routes";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
   createCoreSessionLoader,
   SessionLoader,
   SessionManager,
-} from "./runtime/session-manager.js";
-import { SessionSources } from "./runtime/session-sources.js";
-import { Scheduler } from "./runtime/scheduler.js";
-import { TitleGenerator, TitleNotifier } from "./runtime/title-generator.js";
-import { AdminService } from "./services/admin-service.js";
-import { DesktopService } from "./services/desktop-service.js";
+} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
+import {
+  TitleGenerator,
+  TitleNotifier,
+} from "@prismshadow/penguin-library-session/runtime/title-generator";
+import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
+import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
+import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
 import { AgentService } from "./services/agent-service.js";
 import { SnapshotService } from "./services/snapshot-service.js";
 import { ProjectConfigService } from "./services/project-config-service.js";
 import { ProjectService } from "./services/project-service.js";
-import { SessionService } from "./services/session-service.js";
+import { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import { UpdateCheckService } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
@@ -128,8 +134,8 @@ import {
   hostOnly,
   loopbackHostRoles,
   requestAuthority,
-} from "./services/preview-token.js";
-import type { PreviewTokenSigner } from "./services/preview-token.js";
+} from "@prismshadow/penguin-library-platform/preview-token";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 
 import type { ControlEnvContext, ProxyEnvPolicy, SpawnConfiner } from "@prismshadow/penguin-core";
 import { declined } from "./hmr/hono-seam.js";
@@ -139,31 +145,34 @@ import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/project
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { adminUsersRoutes } from "./http/routes/admin.js";
-import { adminSettingsRoutes } from "./http/routes/admin-settings.js";
+import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-settings-routes";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
-import { projectsRoutes } from "./http/routes/projects.js";
-import { membersRoutes } from "./http/routes/members.js";
-import { modelsRoutes } from "./http/routes/models.js";
-import { modelOAuthCallbackRoutes, modelOAuthRoutes } from "./http/routes/model-oauth.js";
+import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
+import { membersRoutes } from "@prismshadow/penguin-library-project/members-routes";
+import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
+import {
+  modelOAuthCallbackRoutes,
+  modelOAuthRoutes,
+} from "@prismshadow/penguin-library-model/model-oauth-routes";
 import { chatDefaultsRoutes } from "./http/routes/chat-defaults.js";
-import { commandPolicyRoutes } from "./http/routes/command-policy.js";
-import { vaultRoutes } from "./http/routes/vault.js";
-import { memoryRoutes } from "./http/routes/memory.js";
+import { commandPolicyRoutes } from "@prismshadow/penguin-library-project/command-policy-routes";
+import { vaultRoutes } from "@prismshadow/penguin-library-project/vault-routes";
+import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
 import { scheduleRoutes } from "@prismshadow/penguin-library-session/schedules";
-import { agentSkillsRoutes } from "./http/routes/skills.js";
-import { agentHooksRoutes } from "./http/routes/hooks.js";
+import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
+import { agentHooksRoutes } from "@prismshadow/penguin-library-plugin/routes/hooks";
 import { agentPluginsRoutes, pluginLibraryRoutes } from "./http/routes/plugins.js";
-import { agentsRoutes } from "./http/routes/agents.js";
-import { dirsRoutes } from "./http/routes/dirs.js";
-import { directorySkillsRoutes } from "./http/routes/directory-skills.js";
-import { agentConfigRoutes } from "./http/routes/agent-config.js";
-import { agentTracesRoutes } from "./http/routes/agent-traces.js";
-import { usageRoutes } from "./http/routes/usage.js";
+import { agentsRoutes } from "@prismshadow/penguin-library-agent/routes/agents";
+import { dirsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
+import { directorySkillsRoutes } from "@prismshadow/penguin-library-workspace/directory-skills-routes";
+import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/agent-config";
+import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
+import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { versionRoutes } from "./http/routes/version.js";
+import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
-import { UsageRecorder } from "./runtime/usage-recorder.js";
+import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";
 import { MachinesService } from "./machines/service.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -183,14 +192,16 @@ export interface ServerBoot {
   hmr: ServerHmrHost;
   /** The frozen operations over `hmr` (packages/hmr's main.ts): the seam and the upgrade route drive it, nothing drives the host directly. */
   control: Hmr<PlatformApi>;
-  desktop: DesktopService | null;
+  desktop: DesktopService;
+  /** The desktop link: the WebSocket a desktop shell opens to this server (index.ts serves it). */
+  desktopLink: DesktopLink;
   /**
    * The current platform instance: re-pointed by the replace hooks at every push. The
    * instance outlives an App re-assembly (a plugin change rebuilds the tree INSIDE it, see
    * hmr/platform.ts), which is why `tree` is derived from it on every read rather than held.
    */
   instance: Instance<PlatformApi>;
-  /** The host's message port as state; index.ts fills it when a port exists. */
+  /** The host's frames as state; index.ts wires them to the desktop link. */
   shellFrames: ShellFrames;
   /**
    * The tree the running App serves — read through `instance` each time, so a plugin
@@ -342,10 +353,25 @@ export async function bootAppDeps(
   hmr.resources.register(HMR_HOST_RESOURCE_ID, hmr);
   hmr.resources.register(HMR_CONTROL_RESOURCE_ID, ctl);
   hmr.resources.register(HMR_OVERRIDES_RESOURCE_ID, replacements);
-  const desktop = config.desktopToken !== null ? new DesktopService(config.desktopToken) : null;
-  hmr.resources.register(HMR_DESKTOP_RESOURCE_ID, desktop);
+  // Every server has the desktop service and its link, whoever started it: a desktop shell
+  // links to it like any client (desktop-link.ts). The older slot stays published as null so a
+  // platform pushed before the link runs as a plain server (see HMR_DESKTOP_RESOURCE_ID).
+  const desktop = new DesktopService();
+  hmr.resources.register(HMR_DESKTOP_LINK_RESOURCE_ID, desktop);
+  hmr.resources.register(HMR_DESKTOP_RESOURCE_ID, null);
   const shellFrames = newShellFrames();
   hmr.resources.register(HMR_SHELL_FRAMES_RESOURCE_ID, shellFrames);
+  const desktopLink = new DesktopLink(
+    desktop,
+    (line) => console.log(line),
+    () => {
+      shellFrames.hostCommands = null;
+    },
+  );
+  // The shell relay rides the link: wired once, here, whoever started this server; a shell
+  // linking or leaving later is the link's business.
+  wireShellUpdatePort(desktop, desktopLink, shellFrames);
+  publishDesktopLink(desktopLink);
   // The registry sweep only STARTS plugin disposal (its disposers are sync) — the
   // fallback for exit paths that skip the graceful shutdown. The graceful path awaits
   // host.dispose() itself, bounded (index.ts); dispose is idempotent, so both may fire.
@@ -369,7 +395,7 @@ export async function bootAppDeps(
   // instance of the moment, so a re-assembly (a plugin change, no push) is never missed.
   // Per-request business dispatch rides the seam.
   booted = liveTree(
-    { config, db, channels, hmr, control: ctl, desktop, instance, shellFrames },
+    { config, db, channels, hmr, control: ctl, desktop, desktopLink, instance, shellFrames },
     tree,
   );
   return booted;

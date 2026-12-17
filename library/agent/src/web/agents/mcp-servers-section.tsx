@@ -46,7 +46,8 @@ import {
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import type { AgentMcpServerItem, McpServerTestResponse } from "@prismshadow/penguin-server/api";
+import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
+import type { AgentMcpServerItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   S,
   apiErrorText,

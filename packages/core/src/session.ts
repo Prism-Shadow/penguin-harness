@@ -132,9 +132,9 @@ export interface SessionConfig {
    * composition layer assembles them from the Agent State as it is then — and the records it
    * produced while opening (its MCP connect pair and tool_list_ready, through `opts.emit`).
    * The Session adopts the meta as its current one (`metaMessage`); the engine yields the
-   * records live, writes meta and records at the head of the rotated Trace file (streaming the
-   * meta as it writes it), and seeds
-   * the new LLM's cumulative session counts itself. Context compaction is unavailable if not
+   * records once the context is open, behind the `compaction_end`, writes meta and records at
+   * the head of the rotated Trace file (streaming the meta as it writes it), and keeps the
+   * Session's cumulative token counts itself. Context compaction is unavailable if not
    * provided. The hooks it answers with become the Session's (see
    * {@link SessionOpenedContext}).
    */
@@ -161,16 +161,17 @@ export interface SessionConfig {
   /** Session resume: the full historical messages of the current context (for rendering, including interrupted turns and their markers), for frontend display. */
   resumedHistory?: AmspRecord[];
   /**
-   * This Session's scratchpad directory: where an input image is saved when it becomes an
-   * `[attached image: <path>]` line instead of riding the request as an image. The model
-   * reads it back with read_file, and the Web turns the path into a
-   * thumbnail again. Always set — each input path decides on its own whether to use it.
+   * This Session's scratchpad directory: where every input image is saved, named in the user
+   * text by an `[attached image: <path>]` line. The model reads it back with read_file, a
+   * vision model's kept image record names it as `penguin-file:<name>`, and the Web turns the
+   * path into a thumbnail again.
    */
   imagesDir: string;
   /**
    * Whether the first context's model accepts image input (from ModelEntry.vision). Prompts and
-   * steering messages fold their images only while the running context's model has none — a
-   * context `openNextContext` opens brings its own answer (SessionOpenedContext.modelHasVision).
+   * steering messages always fold their images into the scratchpad; while the running context's
+   * model takes images the image records stay too, as references — a context `openNextContext`
+   * opens brings its own answer (SessionOpenedContext.modelHasVision).
    */
   modelHasVision: boolean;
   /**
@@ -191,8 +192,8 @@ export interface SessionConfig {
    * the next rotation. `run` wraps the injected approval callback with it — the refusal
    * happens at the approval boundary, above every approval mode and below no Human
    * implementation.
-   * Absent, or a source yielding nothing = the factory rule set applies;
-   * `{ enabled: false }` opts out. Docs: /docs/configuration § "Command policy".
+   * Only a policy that says `enabled: true` applies: absent, a source yielding nothing, or a
+   * policy without the key applies no rule. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
 }
@@ -255,6 +256,12 @@ export interface ModelSwitchSupport {
    * bootstrap builds as usual.
    */
   reassembleInitialContext(ref: ModelRef): Promise<Omit<SessionOpenedContext, "llm">>;
+  /**
+   * The level a request at `level` applies as on `ref`, read from the Project config on disk:
+   * what a switch re-pins the Session's level to, so the level it holds stays the one its
+   * requests go out at. Absent = the level is kept as it is.
+   */
+  thinkingLevelOn?(ref: ModelRef, level: ThinkingLevelName): Promise<ThinkingLevelName>;
 }
 
 /** `Session.switchModel` options: the target's paired reference, and the abort signal for the compaction request. */
@@ -417,12 +424,14 @@ export class Session {
   private metaWritten = false;
   /**
    * The image fold, bound to this Session's scratchpad — Session is the layer that knows both
-   * the directory and the model's capability, so it binds the conversion once and each input
-   * path calls it under its own rule (see `modelHasVision`). The body reads `imagesDir` at call
-   * time, so field ordering in the constructor doesn't matter.
+   * the directory and the model's capability. Every input path runs it whatever the model: the
+   * picture always lands in the scratchpad with an `[attached image: …]` line, and a model that
+   * views images (`modelHasVision`, read at call time — it follows each context) keeps the image
+   * record too, as a `penguin-file:` reference rather than the bytes. The body reads its fields
+   * at call time, so field ordering in the constructor doesn't matter.
    */
   private readonly foldImages = (messages: AmspRecord[]): Promise<AmspRecord[]> =>
-    imagesToScratchpadPaths(messages, this.imagesDir);
+    imagesToScratchpadPaths(messages, this.imagesDir, this.modelHasVision);
   /** Title material (used by `generateTitle` as the default): the user input and model body text of the first Task that contains user text. */
   private titleUserText = "";
   private titleAssistantText = "";
@@ -486,16 +495,15 @@ export class Session {
       ...(config.compaction ? { compaction: config.compaction } : {}),
       ...(config.readCompaction ? { readCompaction: config.readCompaction } : {}),
       ...(config.compactionToolGate ? { compactionToolGate: config.compactionToolGate } : {}),
-      buildHandoff: (template) => this.compactionHandoff(template),
+      buildHandoff: (template, closing) => this.compactionHandoff(template, closing),
       ...(config.initialEngineState ? { initialState: config.initialEngineState } : {}),
       // The engine assembles one input of its own — a steering message with images — and folds
       // it through the same converter `runTask` uses, failures included: a scratchpad that
       // can't be written to ends the run rather than dropping the attachment and carrying on.
       // The picture usually arrives BECAUSE the run is going the wrong way, so continuing
-      // without it spends the rest of the Task heading further that way. A model that takes
-      // images is answered `null` — the model can change with the context, so the question is
-      // asked each time.
-      foldInputImages: async (messages) => (this.modelHasVision ? null : this.foldImages(messages)),
+      // without it spends the rest of the Task heading further that way. Whether the images
+      // stay as references is read when the fold runs — the model can change with the context.
+      foldInputImages: (messages) => this.foldImages(messages),
       // Background completion notices: the engine pulls from the Session's queue at every
       // input-assembly boundary (see pendingNotices for the exactly-once contract). This is
       // the steering delivery path — the notice joins a Task that already exists — so the
@@ -767,8 +775,9 @@ export class Session {
     newMessages: AmspRecord[],
     opts?: RunOptions,
   ): AsyncGenerator<AmspRecord, RunCutoff | null> {
-    // Folded before Trace and title material, so the path lines are what gets recorded.
-    if (!this.modelHasVision) newMessages = await this.foldImages(newMessages);
+    // Folded before Trace and title material, so the path lines and the references are what
+    // gets recorded — never the bytes.
+    newMessages = await this.foldImages(newMessages);
     // A previously aborted bootstrap dropped these before the engine existed: they lead
     // this run's input (already folded by their own run), so the model finally sees them
     // and the engine's run-start write persists them.
@@ -850,8 +859,8 @@ export class Session {
    * per-server outcomes; the wall time is the pair's timestamp difference), then the
    * `tool_list_ready` carrying the resolved toolset (split out of session_meta precisely
    * so the meta never has to wait for this phase) — and a merge queue turns them into
-   * live yields here while it runs: the same pump the engine's post-compaction opener
-   * uses, because opening the first context and opening a later one are one procedure.
+   * live yields here while it runs. Opening a later context is the same procedure, whose
+   * records the engine holds until that context is open.
    *
    * The records are yielded live, but their Trace writes are DEFERRED to the engine
    * (ContextEngineDeps.bootstrapRecords / toolList): the engine writes them right after
@@ -950,9 +959,10 @@ export class Session {
    * that turn's tool outputs, or alone as the continuation input when the turn produced no
    * tool calls — so the model sees it without the loop being interrupted. `input` is an
    * AmspRecord list, the same shape `run` takes a Prompt in: its user text becomes the
-   * block's body, and its images ride behind that message just as a Prompt's do; on a model
-   * without vision they become `[attached image: …]` path lines inside the block instead (see
-   * the engine's steeringMessages). Returns false when no Task is running — the host should
+   * block's body, and its images are folded just as a Prompt's are: written to the scratchpad
+   * and named by `[attached image: …]` path lines inside the block, and on a vision model also
+   * sent behind that message as `penguin-file:` references (see the engine's
+   * steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
    * mode; anything still queued when the run exits (abort included) is discarded.
    */
@@ -1074,6 +1084,7 @@ export class Session {
       this.adoptContext(first.sessionMeta, modelHasVision, hooks);
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
+      await this.repinThinkingLevel(target);
       return "completed";
     }
     // A context to close needs a next one to open.
@@ -1107,6 +1118,9 @@ export class Session {
           (m) => (m.payload as { type?: string }).type === "text",
         );
         // The switch's record: the next context is open in memory, its file not yet.
+        // Re-pinned before the switch's record goes out, so a host that books the new model
+        // on that record reads the level the next request sends.
+        await this.repinThinkingLevel(target);
         yield* this.sessionRecord(
           sessionUpdate({ provider: target.provider, model_id: target.model_id }),
         );
@@ -1117,6 +1131,18 @@ export class Session {
     } finally {
       this.switchTarget = undefined;
     }
+  }
+
+  /**
+   * After a switch, the Session's level as it applies on the model switched to (a level the
+   * target does not list becomes the one it runs as), so what the host stores and shows is what
+   * the next request sends. A Session without a level keeps none, and a config that cannot be
+   * read keeps the level as it was — the switch itself has already happened.
+   */
+  private async repinThinkingLevel(target: ModelRef): Promise<void> {
+    if (this.level === undefined || !this.modelSwitch?.thinkingLevelOn) return;
+    const level = await this.modelSwitch.thinkingLevelOn(target, this.level).catch(() => undefined);
+    if (level !== undefined && level !== this.level) this.thinkingLevel = level;
   }
 
   /**
@@ -1140,15 +1166,19 @@ export class Session {
 
   /**
    * The hand-off note (see ContextEngineDeps.buildHandoff), built from the running Trace file —
-   * the one being closed, since the rotation comes after it; an unreadable file gives the note
-   * without its digest.
+   * the one being closed, since the rotation comes after it — with `closing`, the
+   * `compaction_end` the engine writes next, behind its records: the note reads the file as a
+   * restart will find it. An unreadable file gives the note without its digest.
    */
-  private async compactionHandoff(template?: string): Promise<AmspRecord> {
+  private async compactionHandoff(
+    template: string | undefined,
+    closing: AmspRecord,
+  ): Promise<AmspRecord> {
     const tracePath = this.trace?.currentPath?.();
-    const records =
+    const written =
       tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
     return userText(
-      buildCompactionHandoff(records, {
+      buildCompactionHandoff([...written, closing], {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),

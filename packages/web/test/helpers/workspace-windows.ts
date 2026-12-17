@@ -9,12 +9,22 @@ export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactN
   return h(PageWorkspace, { dock }, h(MainSidebarApps), h(AppCenterWindows), children);
 }
 
+/**
+ * Does what a running app's sidebar row offers under `action`: its own button by that name (the
+ * close button), else the entry of that name in its menu.
+ */
 export async function pageAction(title: string, action: string) {
   const row = [...document.querySelectorAll<HTMLElement>("button[data-app-row]")]
     .find((element) => element.querySelector(".truncate")?.textContent === title)
     ?.closest("li");
-  const trigger = row?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
-  if (!trigger) throw new Error("No running app named " + title);
+  if (!row) throw new Error("No running app named " + title);
+  const direct = row.querySelector<HTMLButtonElement>(`button[aria-label="${action}"]`);
+  if (direct) {
+    await click(direct);
+    return;
+  }
+  const trigger = row.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+  if (!trigger) throw new Error("No menu on the row of " + title);
   await click(trigger);
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
     (el) => el.textContent?.trim() === action,

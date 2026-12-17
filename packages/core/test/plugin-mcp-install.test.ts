@@ -137,15 +137,21 @@ const local = {
 };
 
 describe("a plugin's MCP servers on an Agent", () => {
-  it("appends the plugin's servers with provenance, resolving ${PLUGIN_ROOT} to the package directory and leaving vault references as written", async () => {
+  it("appends the plugin's servers with provenance and its npm version, resolving ${PLUGIN_ROOT} to the package directory and leaving vault references as written", async () => {
     const prefix = await setUp({ "@acme/tools": toolsPackage([cloudflare, local]) });
     await installPlugin(root!, PROJECT, AGENT, libraryPlugin("tools")!);
     const dir = path.join(prefix, "node_modules", "@acme", "tools");
     expect(await storedServers()).toEqual([
-      { name: "cloudflare-api", plugin: "tools", config: cloudflare.config },
+      {
+        name: "cloudflare-api",
+        plugin: "tools",
+        pluginVersion: "1.0.0",
+        config: cloudflare.config,
+      },
       {
         name: "local-tools",
         plugin: "tools",
+        pluginVersion: "1.0.0",
         config: { command: "node", args: [`${dir}/server.mjs`], cwd: dir },
       },
     ]);
@@ -200,7 +206,7 @@ describe("a plugin's MCP servers on an Agent", () => {
 
     expect(await storedServers()).toEqual([
       { name: "mine", config: { url: "https://own.example.com/mcp" } },
-      { name: "cloudflare-api", plugin: "tools", config: moved.config },
+      { name: "cloudflare-api", plugin: "tools", pluginVersion: "1.0.0", config: moved.config },
     ]);
     expect(await fs.readFile(configFile(), "utf8")).toContain("# my own server");
   });
@@ -213,7 +219,12 @@ describe("a plugin's MCP servers on an Agent", () => {
     expect(await uninstallMcpServer(root!, PROJECT, AGENT, "mine")).toBe(true);
     expect(await uninstallMcpServer(root!, PROJECT, AGENT, "mine")).toBe(false);
     expect(await storedServers()).toEqual([
-      { name: "cloudflare-api", plugin: "tools", config: cloudflare.config },
+      {
+        name: "cloudflare-api",
+        plugin: "tools",
+        pluginVersion: "1.0.0",
+        config: cloudflare.config,
+      },
     ]);
   });
 

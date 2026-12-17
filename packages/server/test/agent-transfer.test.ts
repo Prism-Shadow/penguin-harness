@@ -15,7 +15,7 @@ import * as tar from "tar";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import { agentDir, agentStateDir, workbenchesDir } from "@prismshadow/penguin-core";
-import type { Workbenches } from "../src/mechanisms/workbenches.js";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import {
   AgentStateRepo,
   agentStateRepoDir,

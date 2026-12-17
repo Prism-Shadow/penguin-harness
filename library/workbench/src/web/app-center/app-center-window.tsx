@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { Segmented } from "@prismshadow/penguin-ui";
 import type { LocatedShortcut } from "./arrangement";
 import {
@@ -21,7 +21,7 @@ import {
   WorkbenchFrame,
   WorkbenchPageStatus,
 } from "../workbenches";
-import { WorkbenchRepairButton } from "@prismshadow/penguin-web/features/ai-create";
+import { WorkbenchRepairButton } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { FrameAppBody } from "./frame-app-body";
 
 interface WindowProps {

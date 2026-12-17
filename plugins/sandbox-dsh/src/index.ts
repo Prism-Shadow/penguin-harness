@@ -255,6 +255,7 @@ export async function loadDshAdaptor(host: DshLoadHost = {}): Promise<SandboxPro
 @Component({
   contributes: {
     // How the Plugins page shows this backend (read from ifaces.json, never by booting it).
+    "DocsModule.entries": [{ id: "sandbox-dsh.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "sandbox-dsh.card",

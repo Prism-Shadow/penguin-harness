@@ -23,7 +23,6 @@ import type {
   AgentConfig,
   DataLayout,
   DeletingFolders,
-  Desktop,
   FileReveal,
   Log,
   ProjectConfigStore,
@@ -61,7 +60,6 @@ const STORAGE_FS_SLOTS = 2;
 })
 export class StorageModule {
   @Use() private readonly layout!: DataLayout;
-  @Use() private readonly desktop!: Desktop;
   @Use() private readonly log!: Log;
   @Use() private readonly access!: Access;
   @Use() private readonly projects!: Projects;
@@ -145,7 +143,6 @@ export class StorageModule {
       sessions,
       access,
       layout,
-      desktopMode: this.desktop.current() !== null,
       fileReveal: this.fileReveal,
     });
   }

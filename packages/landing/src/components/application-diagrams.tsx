@@ -1,13 +1,15 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { ImageIcon, SiteGlyph, type SiteGlyphName } from "@prismshadow/penguin-ui/site";
+import { SiteGlyph, type SiteGlyphName } from "@prismshadow/penguin-ui/site";
 import { AppIconShape } from "../../../ui/src/components/icons/app-icon-shape/app-icon-shape";
 import { Spinner } from "../../../ui/src/components/icons/spinner/spinner";
-import { sessionToolArt } from "../../../ui/src/components/icons/glyph-app-icon/session-tool-art";
-import slidesIcon from "../../../../plugins/use-bento-slides/workbenches/slides/ui/icon.svg";
-import imagesIcon from "../../../../plugins/multimodal-tools/workbenches/images/ui/icon.svg";
-import supportIcon from "../../../../plugins/penguin-support/workbenches/support/ui/icon.svg";
-// The pinned package's workbench icon, through its `./workbenches/*` export.
-import benchmarkIcon from "@penguinharness/rsi-workbench/workbenches/benchmark/ui/icon.svg";
+import {
+  AppTileIcon,
+  appTileArtPx,
+} from "../../../ui/src/components/icons/app-tile-icon/app-tile-icon";
+import { appArtOf } from "../../../ui/src/components/icons/app-tile-icon/app-art-registry";
+import { appTileMaterial } from "../../../ui/src/components/icons/app-tile-icon/app-tile-material";
+import { markTileOf } from "../../../ui/src/components/icons/app-tile-icon/mark-tile";
+import type { AppArt } from "../../../ui/src/components/icons/app-tile-icon/app-art";
 import { usePrefersReducedMotion } from "../lib/reduced-motion";
 import { useVisibleActivity } from "../lib/visible-activity";
 import { useWidth } from "../lib/use-width";
@@ -25,53 +27,55 @@ export function ScreenBar({ icon, title }: { icon: SiteGlyphName; title: string 
   );
 }
 
-/** A glyph on a two-colour field: the tile the product draws for a system app. */
-function glyphTile(glyph: SiteGlyphName, from: string, to: string) {
-  return { glyph, from, to };
+/** The artwork the product draws for one of the apps it ships, by its App Center id. */
+function shipped(appId: string): { art: AppArt } {
+  const art = appArtOf(appId);
+  if (art === undefined) throw new Error(`no app art for ${appId}`);
+  return { art };
 }
 
 /**
- * Every app the demo project holds, each with an icon of its own, as an app in the App Center has:
- * a shipped workbench and the session tools wear their artwork, the start dashboard's three
- * builder examples their glyph tiles, and every other app a glyph for what it does on a
- * two-colour field, the way the product draws its system apps.
+ * Every app the demo project holds, drawn as the App Center draws it: the system apps, the
+ * session tools and the workbenches our plugins ship wear their own full-colour artwork; every
+ * other app is one an agent built, so it wears its monochrome line icon in white on the saturated
+ * tile its key picks (`markTileOf`), as the product draws a third party's monochrome SVG.
  */
 const appTiles = {
-  models: glyphTile("chip", "violet", "blue"),
-  plugins: glyphTile("puzzle", "pink", "red"),
-  evolution: benchmarkIcon,
-  docs: <SiteGlyph name="bookOpen" />,
-  investment: <SiteGlyph name="barChart" />,
-  legal: <SiteGlyph name="file" />,
-  slides: slidesIcon,
-  images: imagesIcon,
-  support: supportIcon,
-  expenses: glyphTile("coin", "amber", "orange"),
-  terminal: sessionToolArt.get("session-tools-terminal"),
-  browser: sessionToolArt.get("session-tools-builtin-browser"),
-  machines: glyphTile("server", "teal", "blue"),
-  usage: glyphTile("barChart", "green", "teal"),
-  meetings: glyphTile("microphone", "blue", "violet"),
-  data: glyphTile("database", "teal", "green"),
-  board: glyphTile("kanban", "violet", "pink"),
-  review: glyphTile("angleBrackets", "slate", "blue"),
-  mail: glyphTile("paperPlane", "blue", "teal"),
-  sales: glyphTile("dashboard", "orange", "red"),
-  hiring: glyphTile("users", "pink", "violet"),
-  translate: glyphTile("globe", "teal", "blue"),
-  planner: glyphTile("calendar", "red", "orange"),
-  competitor: glyphTile("eye", "violet", "blue"),
-  inventory: glyphTile("archive", "amber", "orange"),
-  weekly: glyphTile("penLine", "green", "teal"),
-  monitor: glyphTile("pulse", "red", "pink"),
-  quotes: glyphTile("percent", "green", "blue"),
-  audit: glyphTile("shieldCheck", "blue", "slate"),
-  alerts: glyphTile("bell", "orange", "amber"),
-  tutor: glyphTile("lightbulb", "amber", "red"),
-  contracts: glyphTile("rectangleCheck", "slate", "violet"),
-};
+  models: shipped("models"),
+  plugins: shipped("plugins"),
+  evolution: shipped("rsi-workbench/benchmark"),
+  docs: { glyph: "bookOpen" },
+  investment: { glyph: "barChart" },
+  legal: { glyph: "file" },
+  slides: shipped("use-bento-slides/slides"),
+  images: shipped("multimodal-tools/images"),
+  support: shipped("penguin-support/support"),
+  expenses: { glyph: "coin" },
+  terminal: shipped("terminal"),
+  browser: shipped("builtin-browser"),
+  machines: shipped("machines"),
+  usage: shipped("usage"),
+  meetings: { glyph: "microphone" },
+  data: { glyph: "database" },
+  board: { glyph: "kanban" },
+  review: { glyph: "angleBrackets" },
+  mail: { glyph: "paperPlane" },
+  sales: { glyph: "dashboard" },
+  hiring: { glyph: "users" },
+  translate: { glyph: "globe" },
+  planner: { glyph: "calendar" },
+  competitor: { glyph: "eye" },
+  inventory: { glyph: "archive" },
+  weekly: { glyph: "penLine" },
+  monitor: { glyph: "pulse" },
+  quotes: { glyph: "percent" },
+  audit: { glyph: "shieldCheck" },
+  alerts: { glyph: "bell" },
+  tutor: { glyph: "lightbulb" },
+  contracts: { glyph: "rectangleCheck" },
+} satisfies Record<string, { art: AppArt } | { glyph: SiteGlyphName }>;
 
-type AppKey = keyof typeof appTiles;
+export type AppKey = keyof typeof appTiles;
 
 /**
  * The apps already on the home screen when a run opens, in home-screen order. A run shows as many
@@ -117,7 +121,7 @@ const GENERATED_APPS = [
 ] as const satisfies readonly AppKey[];
 
 /** The name under a tile. The workbench the next section shows is one of the system apps. */
-function appName(app: AppKey): string {
+export function appName(app: AppKey): string {
   return app === "evolution" ? S.selfImprove.workbench.title : S.cases.workspace.apps[app];
 }
 
@@ -128,37 +132,26 @@ const RING_RADIUS = (RING_PX - 2) / 2;
 /** The arc's share of the ring, as the product's install ring draws it. */
 const RING_ARC = 0.28;
 
-function AppMark({ app }: { app: AppKey }) {
-  const art = appTiles[app];
-  if (typeof art === "string")
-    return (
-      <AppIconShape size={ICON_PX} aria-hidden className="scene-app-mark">
-        <ImageIcon
-          icon={{ url: art, tint: false }}
-          size={ICON_PX}
-          fallback={<SiteGlyph name="layoutGrid" />}
-        />
-      </AppIconShape>
-    );
-  if (typeof art === "object" && art !== null && "from" in art)
-    return (
-      <AppIconShape
-        size={ICON_PX}
-        aria-hidden
-        className="scene-app-mark scene-app-system"
-        style={
-          {
-            "--system-from": `var(--ui-icon-tint-${art.from})`,
-            "--system-to": `var(--ui-icon-tint-${art.to})`,
-          } as CSSProperties
-        }
-      >
-        <SiteGlyph name={art.glyph} />
-      </AppIconShape>
-    );
+/** Below this edge (px) a tile takes the tight shadow, as the product's tiles do. */
+const SMALL_TILE_PX = 28;
+
+/** An app's icon as the App Center draws it, at the home screen's size unless `size` says otherwise. */
+export function AppMark({ app, size = ICON_PX }: { app: AppKey; size?: number }) {
+  const tile: { art: AppArt } | { glyph: SiteGlyphName } = appTiles[app];
+  if ("art" in tile) return <AppTileIcon art={tile.art} size={size} className="scene-app-mark" />;
+  const glyph = appTileArtPx(size);
   return (
-    <AppIconShape size={ICON_PX} aria-hidden className={`scene-app-mark scene-app-${app}`}>
-      {art}
+    <AppIconShape
+      size={size}
+      aria-hidden
+      className="scene-app-mark flex items-center justify-center"
+      style={{
+        ...appTileMaterial(markTileOf(app)),
+        boxShadow:
+          size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)",
+      }}
+    >
+      <SiteGlyph name={tile.glyph} width={glyph} height={glyph} />
     </AppIconShape>
   );
 }

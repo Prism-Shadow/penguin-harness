@@ -27,6 +27,7 @@ import type {
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
 import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -49,6 +50,7 @@ import type {
   SessionBatchResult,
   SessionContextResponse,
   SessionCreateResponse,
+  SessionDeleteResponse,
   SessionForkResponse,
   SessionProcessesResponse,
   SessionResponse,
@@ -59,21 +61,32 @@ import type {
   RetryNowResponse,
   TaskCreateResponse,
 } from "../../api/types.js";
-import { compactionThresholdFor } from "../../services/context-breakdown.js";
-import { sessionMessages, sessionTraceImage } from "../../services/session-history.js";
-import { SESSION_ROUTES_BASE } from "../../services/trace-images.js";
-import { readableSession } from "../session-access.js";
+import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
+import {
+  sessionMessages,
+  sessionTraceImage,
+} from "@prismshadow/penguin-library-trace/session-history";
+import { sessionStreamImage } from "@prismshadow/penguin-library-trace/stream-image";
+import {
+  heldStreamImages,
+  streamImagesOf,
+} from "@prismshadow/penguin-library-session/runtime/stream-images";
+import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
+import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
-import { PREVIEW_TOKEN_TTL_MS, resolvePreviewTarget } from "../../services/preview-token.js";
+import {
+  PREVIEW_TOKEN_TTL_MS,
+  resolvePreviewTarget,
+} from "@prismshadow/penguin-library-platform/preview-token";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { assertWorkspaceAllowed } from "../../services/workspace-guard.js";
-import { isGoalOutcome } from "../../runtime/goal-events.js";
-import { deleteSessionTree } from "../../services/session-deletion.js";
-import type { SessionDeletionDeps } from "../../services/session-deletion.js";
-import { archiveWorkspaceGroup } from "../../services/workspace-archive.js";
-import { HttpError } from "../errors.js";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
+import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal-events";
+import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
+import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
+import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -92,16 +105,19 @@ import {
 } from "../validate.js";
 import type { ServerConfig } from "../../config.js";
 import { normalizePenguinGoOrigin } from "../../config.js";
-import type { ChannelHub } from "../../runtime/channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
-import type { SessionManager, RecallStore } from "../../runtime/session-manager.js";
-import type { PreviewTokenSigner } from "../../services/preview-token.js";
+import type {
+  SessionManager,
+  RecallStore,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
   ActivityCursor,
   SessionListOrder,
   SessionListPaging,
   SessionService,
-} from "../../services/session-service.js";
+} from "@prismshadow/penguin-library-session/session-service";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface SessionsRouteDeps {
@@ -121,8 +137,6 @@ export interface SessionsRouteDeps {
   sessionsRepo: SessionIndex;
   traceService: Traces;
   workspaceFiles: WorkspaceFiles;
-  /** Whether this server was spawned by the desktop shell — half of the reveal route's gate. */
-  desktopMode: boolean;
   /** Opens a Workspace file's directory in the machine's file manager (the reveal route). */
   fileReveal: FileReveal;
   /** The registry that ends a Session stream when the session behind it is revoked. */
@@ -133,6 +147,10 @@ export interface SessionsRouteDeps {
   drivers?: SessionDrivers;
   /** Users' unsent drafts, which go with the Session they were written for. */
   drafts: Pick<UserDraftsStore, "deleteBySession">;
+  /** The composer's staged uploads, which a task or steer input names by `uploadId` (routes/uploads.ts). */
+  uploads: UploadStaging;
+  /** Where a deletion that left files on disk is recorded. */
+  errors: ErrorSink;
 }
 import {
   assertAttachmentBudget,
@@ -142,6 +160,7 @@ import {
   removeAttachments,
 } from "@prismshadow/penguin-library-messaging/task-attachments";
 import type { TaskAttachment } from "@prismshadow/penguin-library-messaging/task-attachments";
+import { UploadStaging } from "@prismshadow/penguin-library-messaging/upload-staging";
 import {
   INLINE_IMAGE_MAX_BYTES,
   INLINE_IMAGE_MAX_MB,
@@ -150,38 +169,54 @@ import {
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Channels, Config, Desktop } from "../../hmr/capabilities.js";
-import { Sessions as ManagerIface, SessionServiceIface } from "../../runtime/session-manager.js";
+import { Channels, Config } from "../../hmr/capabilities.js";
+import {
+  Sessions as ManagerIface,
+  SessionServiceIface,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
 
-import { agentDeletionsRoutes, agentsRoutes } from "./agents.js";
-import { agentConfigRoutes } from "./agent-config.js";
-import { vaultRoutes } from "./vault.js";
-import { modelsRoutes } from "./models.js";
-import { modelOAuthCallbackRoutes, modelOAuthRoutes } from "./model-oauth.js";
-import { platformAuthRoutes } from "./platform-auth.js";
-import { modelScopeAuthRoutes } from "./modelscope-auth.js";
+import {
+  agentDeletionsRoutes,
+  agentsRoutes,
+} from "@prismshadow/penguin-library-agent/routes/agents";
+import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/agent-config";
+import { vaultRoutes } from "@prismshadow/penguin-library-project/vault-routes";
+import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
+import {
+  modelOAuthCallbackRoutes,
+  modelOAuthRoutes,
+} from "@prismshadow/penguin-library-model/model-oauth-routes";
+import { platformAuthRoutes } from "@prismshadow/penguin-library-model/platform-auth-routes";
+import { modelScopeAuthRoutes } from "@prismshadow/penguin-library-model/modelscope-auth-routes";
 import { chatDefaultsRoutes } from "./chat-defaults.js";
-import { commandPolicyRoutes } from "./command-policy.js";
-import { usageRoutes } from "./usage.js";
-import { registerWorkspaceFileRoutes, workspaceFilesRoutes } from "./workspace-files.js";
+import { commandPolicyRoutes } from "@prismshadow/penguin-library-project/command-policy-routes";
+import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
+import {
+  registerWorkspaceFileRoutes,
+  workspaceFilesRoutes,
+} from "@prismshadow/penguin-library-workspace/workspace-files-routes";
 import { archivedSessionsRoutes } from "./archived-sessions.js";
-import { ArchivedSessionsService } from "../../services/archived-sessions-service.js";
+import { uploadsRoutes } from "./uploads.js";
+import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
 import { PreviewTokens } from "./preview.js";
 import type { ModelOAuth } from "@prismshadow/penguin-library-model";
 import type { PlatformAuth } from "../../services/platform-auth-service.js";
 import type { ModelScopeAuth } from "../../services/modelscope-auth-service.js";
-import type { ErrorLog, UsageQueries } from "@prismshadow/penguin-library-observability";
+import type { ErrorLog, Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
+import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
-import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
+import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import type { Workbenches } from "../../mechanisms/workbenches.js";
-import type { OrgService } from "../../runtime/organization/service.js";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
-import { sessionTitle } from "../session-title.js";
+import { sessionTitle } from "@prismshadow/penguin-library-session/session-title";
 
 /** Max path count and per-path length for a single files/stat check (message file-card candidates never exceed this scale). */
 const STAT_MAX_PATHS = 100;
@@ -269,7 +304,7 @@ const IMAGE_DATA_URL = /^data:[^;,]+;base64,[A-Za-z0-9+/=\s]+$/;
 
 /**
  * The image-URL rule every image-carrying request field obeys: a `data:` URL the session
- * keeps (inline, or written to the scratchpad without vision) or an http(s) URL it references.
+ * writes to its scratchpad (and records by reference), or an http(s) URL it references.
  * `field` names the offending value in the error, so each caller reads as if it validated
  * inline.
  */
@@ -277,11 +312,12 @@ function requireImageUrl(url: unknown, field: string): string {
   if (typeof url === "string") {
     if (url.startsWith("http://") || url.startsWith("https://")) return url;
     if (IMAGE_DATA_URL.test(url)) {
-      // An inline image is not an attachment: it enters the conversation and is written verbatim
-      // into the Trace, which is read back whole — into one JS string — on every history page and
-      // every resume. So it gets its own fixed ceiling instead of following the (much larger,
-      // admin-settable) attachment cap up. Measured on the decoded length rather than the data
-      // URL's, so the number in the error is the number a person sees in a file manager.
+      // Each image keeps its own fixed ceiling rather than following the (much larger,
+      // admin-settable) per-file attachment cap up: a model is sent the picture itself, and
+      // providers refuse images far smaller than an attachment may be. Its bytes also count
+      // toward the per-message attachment total (parseTaskInput, the steer route). Measured on
+      // the decoded length rather than the data URL's, so the number in the error is the
+      // number a person sees in a file manager.
       const bytes = dataUrlByteLength(url);
       if (bytes > INLINE_IMAGE_MAX_BYTES) {
         throw new HttpError(
@@ -357,6 +393,7 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
   const attachments: TaskAttachment[] = [];
   const texts: string[] = [];
   const images: string[] = [];
+  let imageBytes = 0;
   input.forEach((item, i) => {
     if (item === null || typeof item !== "object" || Array.isArray(item)) {
       throw badRequest(`input[${i}] must be an object.`);
@@ -374,6 +411,11 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
       const url = requireImageUrl(part.imageUrl, `input[${i}].imageUrl`);
       messages.push(imageUrlMessage(url));
       images.push(url);
+      // An image lands in the scratchpad beside the files: it spends the same total.
+      if (url.startsWith("data:")) {
+        imageBytes += dataUrlByteLength(url);
+        assertAttachmentBudget(attachments, limits, imageBytes);
+      }
       return;
     }
     if (part.type === "file") {
@@ -382,7 +424,7 @@ function parseTaskInput(body: Record<string, unknown>, limits: AttachmentLimits)
       attachments.push(parseAttachmentPart(part, i, limits));
       // Per-request count / total-bytes caps, re-checked on every part so a hostile `input`
       // is cut off at the item that crosses the line (see assertAttachmentBudget).
-      assertAttachmentBudget(attachments, limits);
+      assertAttachmentBudget(attachments, limits, imageBytes);
       return;
     }
     throw badRequest(`input[${i}].type must be one of text / image_url / file.`);
@@ -442,6 +484,7 @@ function parseSteerImages(body: Record<string, unknown>): string[] {
 function parseSteerFiles(
   body: Record<string, unknown>,
   limits: AttachmentLimits,
+  imageBytes: number,
 ): TaskAttachment[] {
   const files = body.files;
   if (files === undefined) return [];
@@ -452,7 +495,7 @@ function parseSteerFiles(
       throw badRequest(`files[${i}] must be an object.`);
     }
     attachments.push(parseAttachmentPart(item as Record<string, unknown>, i, limits, "files"));
-    assertAttachmentBudget(attachments, limits);
+    assertAttachmentBudget(attachments, limits, imageBytes);
   });
   return attachments;
 }
@@ -504,9 +547,11 @@ export function sessionDeletionDeps(
     | "messaging"
     | "sessionSources"
     | "drafts"
+    | "errors"
   >,
 ): SessionDeletionDeps {
   return {
+    errors: deps.errors,
     root: deps.config.root,
     manager: deps.manager,
     traces: deps.traceService,
@@ -1015,10 +1060,10 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // resolving SessionInfo), remove that committed row along with the cloned files so
       // the index cannot retain a Session whose Trace was rolled back.
       deps.sessionsRepo.deleteById(fork.sessionId);
+      // Whatever of the copy the OS will not remove stays: the fork's own failure is the answer.
       await deps.traceService.deleteSessionTraces(row.projectId, row.agentId, fork.sessionId);
-      await fs.rm(
+      await removeTree(
         path.join(scratchpadDir(deps.config.root, row.projectId, row.agentId), fork.sessionId),
-        { recursive: true, force: true },
       );
       throw err;
     }
@@ -1026,17 +1071,19 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.delete("/:sessionId", async (c) => {
     const row = resolveSession(c);
-    // The shared deletion path (services/session-deletion.ts): running work aborted first, new
-    // Tasks refused with 409 meanwhile, then the files, the row and the bindings — and the
-    // subagent children with their parent. Each deleted Session is announced to the Project's
-    // users, so every list and every open page drops it.
-    await deleteSessionTree(sessionDeletionDeps(deps), row, (sessionId) =>
+    // The shared deletion path (library/session's session-deletion.ts): running work aborted
+    // first, new Tasks refused with 409 meanwhile, then the files, the row and the bindings —
+    // and the subagent children with their parent. Each deleted Session is announced to the
+    // Project's users, so every list and every open page drops it. Files the OS would not let
+    // go are named in a 200; a deletion that left nothing answers 204.
+    const skipped = await deleteSessionTree(sessionDeletionDeps(deps), row, (sessionId) =>
       deps.projectEvents.notifyProjectUsers(row.projectId, {
         type: "session_deleted",
         sessionId,
         projectId: row.projectId,
       }),
     );
+    if (skipped.length > 0) return c.json(skippedPaths(skipped) satisfies SessionDeleteResponse);
     return c.body(null, 204);
   });
 
@@ -1049,10 +1096,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.get("/:sessionId/scratchpad/:fileName", async (c) => {
     const row = resolveSession(c);
     const fileName = c.req.param("fileName") ?? "";
-    const filePath = resolveScratchpadFile(
-      path.join(scratchpadDir(deps.config.root, row.projectId, row.agentId), row.sessionId),
-      fileName,
+    const dir = path.join(
+      scratchpadDir(deps.config.root, row.projectId, row.agentId),
+      row.sessionId,
     );
+    // The Agent writes this directory, so a name may be a link it planted: only a regular file
+    // reached through no link is served (containedFile), the same 404 otherwise.
+    const filePath = resolveScratchpadFile(dir, fileName) && (await containedFile(dir, fileName));
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
     let bytes: Buffer;
     try {
@@ -1099,6 +1149,19 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // inline data URL; the Agent API serves the same handler (services/session-history.ts).
   app.get("/:sessionId/trace-image", async (c) => sessionTraceImage(c, deps, resolveSession(c)));
 
+  // One image a link on `/stream` names (stream-images.ts): from the channel, else its Trace.
+  app.get("/:sessionId/stream-image/:digest", async (c) =>
+    sessionStreamImage(
+      c,
+      {
+        images: (sessionId) => heldStreamImages(deps.channels.peek(sessionId)),
+        traceService: deps.traceService,
+      },
+      resolveSession(c),
+      c.req.param("digest"),
+    ),
+  );
+
   // History, windowed or whole, with the live tail while the Session runs; the Agent API serves
   // the same handler, its image references pointing at its own trace-image route.
   app.get("/:sessionId/messages", async (c) =>
@@ -1109,12 +1172,17 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // records and the beat, none of the server events `/stream` adds (amsp/session-stream.ts).
   app.get("/:sessionId/amsp", (c) => {
     const row = resolveSession(c);
-    return amspSessionStream(c, deps.channels.get(row.sessionId), {
-      revocation: streamRevocation(c, c.var.user, deps),
-      authorize: () => {
-        resolveSession(c);
+    return amspSessionStream(
+      c,
+      deps.channels.get(row.sessionId),
+      { sessionId: row.sessionId, imageBase: SESSION_ROUTES_BASE },
+      {
+        revocation: streamRevocation(c, c.var.user, deps),
+        authorize: () => {
+          resolveSession(c);
+        },
       },
-    });
+    );
   });
 
   // The calls waiting on a decision, `?wait=` holding the answer until there is one: the Agent
@@ -1157,6 +1225,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     ];
     return sseEndpoint(c, channel, {
       initialEvents,
+      // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
+      imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);
@@ -1167,6 +1237,15 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.post("/:sessionId/tasks", async (c) => {
     const row = resolveSession(c);
     const body = await readJson(c);
+    // Staged uploads (`{uploadId}` parts) become the inline parts they stand for before anything
+    // validates them, so every rule below reads one shape. The staged copies are deleted only
+    // once the input is accepted: a refused send keeps them for the composer's retry.
+    const staged = await deps.uploads.resolveTaskInput(
+      c.var.user.userId,
+      body.input,
+      toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb()),
+    );
+    body.input = staged.value;
     const goal = parseGoalField(body);
     const promptHooks = parsePromptHooks(body);
     // A goal's round 1 is the goal plugin's protocol; a switch's text behind it would contradict
@@ -1221,6 +1300,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         budget: goal.budget,
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
+      await deps.uploads.consume(c.var.user.userId, staged.consumed);
       return c.json({ sessionId } satisfies TaskCreateResponse, 202);
     }
     const parsed = parseTaskInput(body, limits);
@@ -1265,6 +1345,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         if (steerIfBusy) deps.drivers?.note(row.sessionId, driver);
         if (sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       }
+      await deps.uploads.consume(c.var.user.userId, staged.consumed);
       return c.json(
         { sessionId, queued, ...(steered ? { steered } : {}) } satisfies TaskCreateResponse,
         202,
@@ -1285,13 +1366,21 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // task POST.
   app.post("/:sessionId/steer", async (c) => {
     const row = resolveSession(c);
-    const body = await readJson(c);
-    const text = typeof body.text === "string" ? body.text.trim() : "";
-    const images = parseSteerImages(body);
-    const files = parseSteerFiles(
-      body,
+    // `images` / `files` entries may name staged uploads, resolved as a task's input is.
+    const staged = await deps.uploads.resolveSteer(
+      c.var.user.userId,
+      await readJson(c),
       toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb()),
     );
+    const body = staged.value;
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    const images = parseSteerImages(body);
+    const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
+    // The images spend the per-message total the files do (they land in the same scratchpad).
+    let imageBytes = 0;
+    for (const url of images) if (url.startsWith("data:")) imageBytes += dataUrlByteLength(url);
+    assertAttachmentBudget([], limits, imageBytes);
+    const files = parseSteerFiles(body, limits, imageBytes);
     // Any part can carry the message on its own: an image or a file with no caption is a
     // complete steering message, and so is plain text.
     if (!text && images.length === 0 && files.length === 0) {
@@ -1322,6 +1411,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       await removeAttachments(written);
       throw err;
     }
+    await deps.uploads.consume(c.var.user.userId, staged.consumed);
     return c.body(null, 202);
   });
 
@@ -1909,6 +1999,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         auth: "user",
         order: 275,
       },
+      {
+        id: "session-api.uploads",
+        prefix: "/api/me/uploads",
+        auth: "user",
+        order: 276,
+      },
     ],
   },
 })
@@ -1933,12 +2029,12 @@ export class SessionApiRoutes {
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly workspaceFiles!: WorkspaceFiles;
   @Use() private readonly fileReveal!: FileReveal;
-  @Use() private readonly desktop!: Desktop;
   @Use() private readonly previewTokens!: PreviewTokens;
   @Use() private readonly settings!: Settings;
   @Use() private readonly sessionsRepo!: SessionIndex;
   @Use() private readonly sources!: SessionOrigins;
   @Use() private readonly errorsRepo!: ErrorLog;
+  @Use() private readonly errors!: Errors;
   @Use() private readonly usage!: UsageQueries;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
@@ -1967,6 +2063,7 @@ export class SessionApiRoutes {
   @Bind("session-api.workspace-files") workspaceFilesRoutes!: Hono<AppEnv>;
   @Bind("session-api.sessions") sessionsRoutes!: Hono<AppEnv>;
   @Bind("session-api.archived-sessions") archivedSessionsRoutes!: Hono<AppEnv>;
+  @Bind("session-api.uploads") uploadsRoutes!: Hono<AppEnv>;
   setup() {
     const manager = this.manager as SessionManager;
     const sessionService = this.sessionService as SessionService;
@@ -1975,6 +2072,7 @@ export class SessionApiRoutes {
     const projectConfigService = this.projectConfig;
     const sessionsRepo = this.sessionsRepo;
     const channels = this.channels as ChannelHub;
+    const uploads = new UploadStaging(path.join(this.config.root, "uploads"));
     const sessionsDeps = {
       agentConfigService,
       channels,
@@ -1991,14 +2089,13 @@ export class SessionApiRoutes {
       sessionsRepo,
       traceService: this.traces,
       workspaceFiles: this.workspaceFiles,
-      // Read once per generation, as the desktop routes read it: the shell either spawned
-      // this process or it did not, and that cannot change under a running server.
-      desktopMode: this.desktop.current() !== null,
       fileReveal: this.fileReveal,
       liveStreams: this.liveStreams,
       auth: this.auth,
       drivers: this.drivers,
       drafts: this.drafts,
+      uploads,
+      errors: this.errors,
     };
     const modelOAuthDeps = {
       config: this.config,
@@ -2066,7 +2163,7 @@ export class SessionApiRoutes {
       access,
       config: this.config,
     });
-    this.vaultRoutes = vaultRoutes({ agentConfigService, manager, access });
+    this.vaultRoutes = vaultRoutes({ agentConfigService, access });
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);
     this.sessionsBatchRoutes = sessionsBatchRoutes(sessionsDeps);
     this.sessionsArchiveRoutes = sessionsArchiveRoutes(sessionsDeps);
@@ -2074,10 +2171,13 @@ export class SessionApiRoutes {
     this.workspaceFilesRoutes = workspaceFilesRoutes({
       access,
       workspaceFiles: this.workspaceFiles,
-      desktopMode: sessionsDeps.desktopMode,
       fileReveal: this.fileReveal,
     });
     this.sessionsRoutes = sessionsRoutes(sessionsDeps);
+    this.uploadsRoutes = uploadsRoutes({
+      staging: uploads,
+      serverSettingsRepo: this.settings,
+    });
     const deletion = sessionDeletionDeps(sessionsDeps);
     const projectEvents = this.projectEvents;
     const machines = this.machines;
