@@ -9,10 +9,12 @@
  *   nothing; a status read replaces its backend's leases; lost events drop them all.
  * - The overlay always draws the agent's cursor, named "Agent" with what it is doing, and the
  *   shield only while the user's input is blocked; it says nothing over the page itself.
- * - The driving bar is there the whole time an agent's turn holds the tab: what the agent is
+ * - The operation bar is there the whole time an agent's turn holds the tab: what the agent is
  *   doing (or that it uses the tab, between commands) with "Take control" while input is blocked,
  *   no button with the user's setting on, "Hand back to Agent" once the user holds the tab, and
- *   nothing once the turn lets go.
+ *   nothing once the turn lets go. It is one line whatever it says: a long action is cut with an
+ *   ellipsis, its buttons and its close cross whole. (Where it floats, and closing it:
+ *   builtin-browser-driving-bar.test.ts.)
  * - Taking control posts to the tab and applies the answer at once; a refusal says why and reads
  *   the status again.
  * - The cursor rests in the middle of the page before any gesture; given a gesture the server
@@ -183,7 +185,7 @@ describe("the overlay and the buttons", () => {
   });
 });
 
-describe("the driving bar above the page", () => {
+describe("the operation bar over the page", () => {
   const bar = (state: BrowserState) =>
     renderToStaticMarkup(createElement(DrivingBar, { state, tabId: 3 }));
   const held = run(READY, control(lease()));
@@ -220,6 +222,19 @@ describe("the driving bar above the page", () => {
     expect(user).toContain(B.builtinBrowser.handBack);
     expect(user).not.toContain(B.builtinBrowser.takeControl);
     expect(user).toContain('data-control="user"');
+  });
+
+  it("keeps a long action on one line, cut with an ellipsis, its buttons whole", () => {
+    const long = "replaying-a-recorded-session-from-a-newer-server-with-a-very-long-action-name";
+    const shown = bar(
+      run(
+        held,
+        event({ type: "builtin_browser_activity", tabId: 3, busy: true, action: long as never }),
+      ),
+    );
+    expect(shown).toMatch(new RegExp(`data-slot="body" class="truncate">[^<]*${long}`));
+    expect(shown).toContain(`>${B.builtinBrowser.takeControl}</button>`);
+    expect(shown).toContain(`aria-label="${B.builtinBrowser.hideBar}"`);
   });
 
   it("is gone once the turn lets go, and on a tab no turn holds", () => {

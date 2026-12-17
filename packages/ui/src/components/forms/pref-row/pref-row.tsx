@@ -38,15 +38,16 @@ const FIELD_LINE_TITLE =
 
 /**
  * The label slot of a toggle row's plain and card frames: the title with its "?" beside it, and
- * the hint under it.
+ * the status line under it.
  */
 export function PrefRowLabel({
   label,
-  hint,
+  status,
   info,
 }: {
   label: string;
-  hint?: string;
+  /** The toggle's current condition; what it means is `info`. */
+  status?: string;
   info?: ReactNode;
 }) {
   return (
@@ -55,7 +56,7 @@ export function PrefRowLabel({
         {label}
         {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
       </p>
-      {hint !== undefined && <p className="mt-0.5 text-xs text-fg-muted">{hint}</p>}
+      {status !== undefined && <p className="mt-0.5 text-xs text-fg-muted">{status}</p>}
     </div>
   );
 }
@@ -115,20 +116,36 @@ export function PrefRow({
  * sections, not card boxes). Plainer than {@link PrefRow}: the title is set in the body weight,
  * the description in the subtle ink, and a row may carry no control at all (a fact, or why an
  * action is unavailable).
+ *
+ * The description is for an action row (what the button does, why it is unavailable). A row
+ * whose control is a switch or a checkbox explains itself behind the "?" (`info`) instead: a
+ * toggle's meaning is read once, and a line under it is in the way on every later visit.
  */
 export function SettingRow({
   title,
   description,
+  info,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
+  /** Semantic explanation, disclosed by a "?" beside the title. */
+  info?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className="flex items-center justify-between gap-4 py-3">
       <div className="min-w-0 flex-1">
-        <p className="text-sm">{title}</p>
+        {info === undefined ? (
+          <p className="text-sm">{title}</p>
+        ) : (
+          <p className={`flex items-center ${ICON_GAP.row} text-sm`}>
+            {title}
+            <InfoPopover {...(typeof title === "string" ? { label: title } : {})}>
+              {info}
+            </InfoPopover>
+          </p>
+        )}
         {description !== undefined && (
           <p className="mt-0.5 text-xs text-fg-subtle">{description}</p>
         )}

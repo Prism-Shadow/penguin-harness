@@ -15,6 +15,10 @@ import { useState, useSyncExternalStore } from "react";
 import { PrefRow, Segmented, SettingsGroup, ToggleRow, guardLeave } from "@prismshadow/penguin-ui";
 import {
   S,
+  sendShortcutLabel,
+  setSendShortcut,
+  useSendShortcut,
+  type SendShortcut,
   enableNotifications,
   notificationHintFor,
   notificationPermission,
@@ -36,6 +40,7 @@ import { TraceImportRow } from "./trace-import-row";
 export function GeneralSection() {
   const { lang, locale, setLang } = useLocale();
   const { currency, setCurrency } = useTheme();
+  const sendShortcut = useSendShortcut();
   const { serverEnabled, personalEnabled, setPersonalEnabled } = useCompany();
 
   useSyncExternalStore(subscribeNotificationsEnabled, notificationsEnabledVersion);
@@ -50,6 +55,10 @@ export function GeneralSection() {
     { value: "en", label: S.settings.langEn },
     { value: "zh", label: S.settings.langZh },
     { value: "system", label: S.settings.followSystem },
+  ];
+  const sendOptions: ReadonlyArray<{ value: SendShortcut; label: string }> = [
+    { value: "enter", label: sendShortcutLabel("enter") },
+    { value: "mod-enter", label: sendShortcutLabel("mod-enter") },
   ];
   const currencyOptions: ReadonlyArray<{ value: Currency; label: string }> = [
     { value: "USD", label: S.models.currencyUsd },
@@ -86,9 +95,15 @@ export function GeneralSection() {
       <PrefRow label={S.models.currency} info={S.settings.currencyInfo}>
         <Segmented options={currencyOptions} value={currency} onChange={setCurrency} cols={2} />
       </PrefRow>
+      <PrefRow
+        label={S.settings.sendShortcut}
+        info={S.settings.sendShortcutInfo(sendShortcutLabel("mod-enter"))}
+      >
+        <Segmented options={sendOptions} value={sendShortcut} onChange={setSendShortcut} cols={2} />
+      </PrefRow>
       <ToggleRow
         label={S.settings.notifications}
-        hint={notificationHint}
+        status={notificationHint}
         info={S.settings.notificationsInfo}
         checked={notificationsOn && access === "granted"}
         disabled={access === "unsupported"}
@@ -98,7 +113,7 @@ export function GeneralSection() {
             return;
           }
           // Only a granted request stores the preference, so anything else leaves the
-          // switch where it was and turns the hint on instead.
+          // switch where it was and turns the status line on instead.
           void enableNotifications().then((answer) => {
             setAccess(answer);
             setAsked(true);

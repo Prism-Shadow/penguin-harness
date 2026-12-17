@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-session",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "The sessions domain: the SessionIndex, SessionDrivers, SessionOrigins and Schedules mechanisms, the ApprovalMode vocabulary, the SessionInfo view, the session index/deletion/archive-page services and the listing rule. A library package - the server imports it; nothing here imports the server. The domain's web half (the chat, session-list and dock pages) lives under src/web/, compiled by the Web App's build.",
   "license": "Apache-2.0",
   "author": {
@@ -156,6 +156,10 @@
       "types": "./dist/runtime/prompt-hooks.d.ts",
       "import": "./dist/runtime/prompt-hooks.js"
     },
+    "./runtime/referable-image": {
+      "types": "./dist/runtime/referable-image.d.ts",
+      "import": "./dist/runtime/referable-image.js"
+    },
     "./runtime/session-activity": {
       "types": "./dist/runtime/session-activity.d.ts",
       "import": "./dist/runtime/session-activity.js"
@@ -171,6 +175,10 @@
     "./runtime/stream-error-watcher": {
       "types": "./dist/runtime/stream-error-watcher.d.ts",
       "import": "./dist/runtime/stream-error-watcher.js"
+    },
+    "./runtime/stream-images": {
+      "types": "./dist/runtime/stream-images.d.ts",
+      "import": "./dist/runtime/stream-images.js"
     },
     "./runtime/title-generator": {
       "types": "./dist/runtime/title-generator.d.ts",
@@ -194,6 +202,7 @@
     "./web/chat/child-session-history": "./src/web/chat/child-session-history.ts",
     "./web/chat/compaction-banner": "./src/web/chat/compaction-banner.tsx",
     "./web/chat/compaction-handover": "./src/web/chat/compaction-handover.tsx",
+    "./web/chat/composer-focus-rule": "./src/web/chat/composer-focus-rule.ts",
     "./web/chat/composer-notice": "./src/web/chat/composer-notice.ts",
     "./web/chat/composer-send": "./src/web/chat/composer-send.ts",
     "./web/chat/context-parts": "./src/web/chat/context-parts.ts",

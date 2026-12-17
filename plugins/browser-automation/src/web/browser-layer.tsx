@@ -36,8 +36,10 @@
  * again.
  *
  * While an agent's turn holds the tab on screen, the agent overlay (agent-overlay.tsx) lies over
- * the page like the ring: the agent's cursor, and — while the user's input is blocked — the shield
- * that catches the user's pointer. "Take control" is on the panel's driving bar (driving-bar.tsx).
+ * the page area like the ring: the shield that catches the user's pointer while their input is
+ * blocked, the floating operation bar with "Take control" and "Hand back to Agent"
+ * (driving-bar.tsx), and the agent's cursor. They live here, not in the panel, because the page
+ * paints over everything in the Chat window: only this layer draws over it.
  *
  * And it says once when the browser gets too heavy: each load warning the server starts giving
  * raises one toast, wherever the user is in the app; the toolbar's mark carries it after that.
@@ -65,6 +67,7 @@ import { currentDockScope, isTabShown, openPanel, toneInk } from "@prismshadow/p
 import { isBlankUrl } from "./address";
 import { noteCursorEvent } from "./agent-cursor";
 import { AgentOverlay, type OverlayView } from "./agent-overlay";
+import { DrivingBar } from "./driving-bar";
 import {
   claimGuest,
   closeBrowserTab,
@@ -193,7 +196,8 @@ function fixedSize(state: BrowserState, guest: BrowserGuest): Size | null {
  * Lays every hosted page out for this frame: the active tab over the visible slot, unless its
  * page is blank or crashed (the panel's own surface shows then: the blank state, or the crash
  * with its Reload), and everything else parked. The ring and the agent overlay, when mounted,
- * frame the visible slot, and the overlay hears where the page is drawn inside it (`view`).
+ * frame the visible slot, blank or crashed page or not, and the overlay hears where the page is
+ * drawn inside it (`view`, null without a page: the cursor then hides).
  * What a fullscreen surface of the other dock covers is cut away (coversOf). The server
  * hears which tab is on screen, none while the window is hidden: that tab runs at full speed, and
  * the parked ones may be throttled.
@@ -252,13 +256,11 @@ function placePages(
     host.view.style.transform = placement.scale === 1 ? "" : `scale(${placement.scale})`;
     host.applied = placement;
   }
-  // The overlay only over a page: a blank or crashed tab shows the panel's own surface instead.
-  for (const [box, needsPage] of [
-    [ring, false],
-    [overlay, true],
-  ] as const) {
+  // Over the page area whatever it shows: the bar and the shield belong to the lease, not to the
+  // page, so a blank or crashed tab under a lease (the panel's own surface) is covered alike.
+  for (const box of [ring, overlay]) {
     if (box === null) continue;
-    if (onScreen !== null && onScreen.shown && (showPage || !needsPage)) {
+    if (onScreen !== null && onScreen.shown) {
       box.style.display = "";
       writeRect(box.style, onScreen.frame);
     } else {
@@ -483,13 +485,14 @@ function LayerHost() {
   }, []);
 
   // The agent-at-work ring frames the page on screen while an agent acts in that tab or its turn
-  // holds it; the overlay (cursor, and the shield while the user's input is blocked) with it.
+  // holds it. The overlay is there while a turn holds it, whoever has control: the operation bar
+  // always, and the cursor (with the shield while the user's input is blocked) while the agent has.
   const selected = activeTab(state);
   const lease = selected === null ? null : leaseOfTab(state, selected.id);
   const agentHolds = lease?.control === "agent";
   const ringShown =
     slotShown && selected !== null && (state.activity[selected.id] !== undefined || agentHolds);
-  const overlayShown = slotShown && selected !== null && agentHolds;
+  const overlayShown = slotShown && selected !== null && lease !== null;
 
   return (
     <div ref={rootRef} data-testid="builtin-browser-layer">
@@ -511,6 +514,8 @@ function LayerHost() {
           view={viewRef}
           tabId={selected.id}
           shield={agentHoldsAlone(state, selected.id)}
+          cursor={agentHolds}
+          bar={<DrivingBar state={state} tabId={selected.id} />}
         />
       )}
     </div>

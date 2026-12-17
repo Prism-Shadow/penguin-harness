@@ -394,13 +394,18 @@ export class FakeServer {
    * `agentInstall` for the names it was sent — an install with no server module to report unless a
    * test says otherwise — and DELETE …/plugins/:name answers `agentUninstall` for the name, decoded:
    * every part taken off unless a test says otherwise. POST …/plugins/installed/link answers `link`
-   * for the directory it names (its body: `dir`, `overwrite`, `force`).
+   * for the directory it names (its body: `dir`, `overwrite`, `force`). An install's answer may
+   * be a promise, so a test can hold it open; DELETE …/plugins/installed/runs/:run answers
+   * `cancelRun` for the run — no such run unless a test says otherwise.
    */
   plugins: {
     listed: Json[];
     library: Json[];
     agentHooks: Map<string, string[]>;
-    install: (specifier: string) => { status?: number; body: unknown };
+    install: (
+      specifier: string,
+    ) => { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>;
+    cancelRun: (run: string) => { status?: number; body: unknown };
     archive: (body: Json) => { status?: number; body: unknown };
     agentInstall: (names: string[]) => { status?: number; body: unknown };
     agentUninstall: (name: string) => { status?: number; body: unknown };
@@ -414,6 +419,10 @@ export class FakeServer {
       body: {
         error: { code: "plugin_install_failed", message: `npm: 404 Not Found - ${specifier}` },
       },
+    }),
+    cancelRun: () => ({
+      status: 404,
+      body: { error: { code: "install_not_found", message: "No such install is under way." } },
     }),
     archive: () => ({
       status: 201,
@@ -2056,6 +2065,11 @@ export class FakeServer {
         groups: [{ id: "other", title: "Other", plugins: this.plugins.library }],
       });
     }
+    const runMatch = /^\/api\/projects\/[^/]+\/plugins\/installed\/runs\/([^/]+)$/.exec(apiPath);
+    if (runMatch && method === "DELETE") {
+      const answer = this.plugins.cancelRun(decodeURIComponent(runMatch[1]!));
+      return this.json(answer.body, answer.status ?? 202);
+    }
     const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive|\/link)?$/.exec(
       apiPath,
     );
@@ -2084,7 +2098,7 @@ export class FakeServer {
         );
       }
       if (method === "POST") {
-        const answer = this.plugins.install(String(body?.specifier ?? ""));
+        const answer = await this.plugins.install(String(body?.specifier ?? ""));
         const status = answer.status ?? 200;
         return this.json(
           status === 200 ? { ...view(), ...(answer.body as Json) } : answer.body,

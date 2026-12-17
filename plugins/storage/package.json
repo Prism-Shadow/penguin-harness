@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/storage",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "type": "module",
   "description": "See what the data root holds, by category and per Project and Agent, and clean what can be regenerated (orphan scratchpads, temporary Workspaces, tool environments) after a review. In Settings › Storage, as penguin storage, and as a Skill.",
   "keywords": [

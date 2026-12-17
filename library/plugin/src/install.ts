@@ -34,13 +34,12 @@
  * no install scripts): direct-install.ts fetches, verifies and places it, and records it in the
  * prefix's package.json the way npm would. Which of the two runs is packages.ts's choice.
  */
-import { execFile } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path, { relative } from "node:path";
-import { promisify } from "node:util";
 // `which` is CommonJS exporting the function itself (module.exports = which, plus
 // which.sync): the default import IS the function, and the sync form is what the
 // candidates check uses — a path answer or null, never a thrown ENOENT.
@@ -49,7 +48,9 @@ import { atomicWriteStream } from "@prismshadow/penguin-core";
 import type { IndexChannel } from "./registry.js";
 import { AddressError, fetchStream } from "./registry-fetch.js";
 import { readTarballPackageJson } from "./tarball.js";
-const execFileAsync = promisify(execFile);
+import { isInstallCancelled, throwIfCancelled } from "./install-cancel.js";
+import { MIRRORED_CONNECT_MS } from "./mirror-fetch.js";
+import { runChild } from "./process-tree.js";
 
 /**
  * A registry install's whole npm run (metadata, a small tarball, its dependencies): a
@@ -103,11 +104,26 @@ const CHANNEL_VERSION = /^[A-Za-z0-9._+-]+$/;
 
 /**
  * Per-prefix async mutex coordinating archive publication, npm mutations, and archive pruning
- * so concurrent installs or removals never overwrite or prune a live archive.
+ * so concurrent installs or removals never overwrite or prune a live archive. An install's
+ * transaction (install-transaction.ts) holds it from its snapshot to its commit or rollback, so
+ * no other change to the prefix lands in between and is undone with it; the lock is reentrant
+ * within the async context that holds it, so the removal a refused install runs inside its own
+ * transaction does not wait on itself. Map and context live on `globalThis`: every bundled copy
+ * of this module, and every hot-swapped generation, shares one lock per prefix.
  */
-const prefixLocks = new Map<string, Promise<void>>();
-async function withPrefixLock<T>(prefix: string, fn: () => Promise<T>): Promise<T> {
+const LOCKS_KEY = Symbol.for("@prismshadow/penguin-library-plugin#prefix-locks");
+type LockHolder = {
+  [LOCKS_KEY]?: { locks: Map<string, Promise<void>>; held: AsyncLocalStorage<ReadonlySet<string>> };
+};
+const lockState = ((globalThis as LockHolder)[LOCKS_KEY] ??= {
+  locks: new Map<string, Promise<void>>(),
+  held: new AsyncLocalStorage<ReadonlySet<string>>(),
+});
+export async function withPrefixLock<T>(prefix: string, fn: () => Promise<T>): Promise<T> {
   const key = path.resolve(prefix);
+  const held = lockState.held.getStore();
+  if (held?.has(key) === true) return fn();
+  const prefixLocks = lockState.locks;
   const prev = prefixLocks.get(key) ?? Promise.resolve();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -117,7 +133,7 @@ async function withPrefixLock<T>(prefix: string, fn: () => Promise<T>): Promise<
   prefixLocks.set(key, tail);
   await prev;
   try {
-    return await fn();
+    return await lockState.held.run(new Set([...(held ?? []), key]), fn);
   } finally {
     release();
     if (prefixLocks.get(key) === tail) {
@@ -351,7 +367,8 @@ export async function npm(
 ): Promise<string> {
   const command = npmCommand();
   try {
-    const { stdout } = await execFileAsync(command.file, [...command.argv, ...args], {
+    // Stopped with its scripts when the install it runs for is cancelled (process-tree.ts).
+    const { stdout } = await runChild(command.file, [...command.argv, ...args], {
       cwd,
       timeout: window,
       maxBuffer: 8 * 1024 * 1024,
@@ -359,6 +376,7 @@ export async function npm(
     });
     return stdout;
   } catch (err) {
+    if (isInstallCancelled(err)) throw err;
     const error = err as Error & { code?: string; stderr?: string; killed?: boolean };
     const killed = error.killed === true && window > 0;
     const failure = new PluginInstallError(
@@ -414,9 +432,9 @@ export function npmFailureKind(
 // `--fetch-timeout` and `--fetch-retries` bound how long one registry that does not answer can
 // hold an install: npm's own defaults (five minutes, two retries) outlast the install's window,
 // so a dead registry would read as npm killed rather than as the registry not answering.
-const install = (prefix: string, spec: string, run: NpmRun = npm) =>
+const install = (prefix: string, spec: string, run: NpmRun = npm, registry = npmRegistry) =>
   run(prefix, [
-    ...(npmRegistry !== undefined ? [`--registry=${npmRegistry}`] : []),
+    ...(registry !== undefined ? [`--registry=${registry}`] : []),
     "install",
     "--no-audit",
     "--no-fund",
@@ -441,23 +459,37 @@ export async function checkPluginSource(
   root: string,
   spec: string,
   run: NpmRun = npm,
-): Promise<void> {
+  fallback?: (prefix: string, failedRegistry?: string) => Promise<string | undefined>,
+): Promise<string | void> {
   const prefix = await ensurePrefix(root);
-  await run(
-    prefix,
-    [
-      ...(npmRegistry !== undefined ? [`--registry=${npmRegistry}`] : []),
-      "view",
-      "--json",
-      `--fetch-timeout=${CHECK_FETCH_TIMEOUT_MS}`,
-      "--fetch-retries=0",
-      "--",
-      spec,
-      "version",
-    ],
-    prefix,
-    CHECK_TIMEOUT_MS,
-  );
+  const view = (registry: string | undefined, timeout: number) =>
+    run(
+      prefix,
+      [
+        ...(registry !== undefined ? [`--registry=${registry}`] : []),
+        "view",
+        "--json",
+        `--fetch-timeout=${timeout}`,
+        "--fetch-retries=0",
+        "--",
+        spec,
+        "version",
+      ],
+      prefix,
+      timeout + (CHECK_TIMEOUT_MS - CHECK_FETCH_TIMEOUT_MS),
+    );
+  try {
+    await view(npmRegistry, fallback ? MIRRORED_CONNECT_MS : CHECK_FETCH_TIMEOUT_MS);
+  } catch (err) {
+    if (!fallback || !(err instanceof PluginInstallError) || err.reason !== "unreachable")
+      throw err;
+    throwIfCancelled();
+    const mirror = await fallback(prefix, err.registry);
+    if (!mirror) throw err;
+    throwIfCancelled();
+    await view(mirror, CHECK_FETCH_TIMEOUT_MS);
+    return mirror;
+  }
 }
 
 /**
@@ -486,10 +518,11 @@ export async function installPluginSource(
   root: string,
   source: string,
   run: NpmRun = npm,
+  registry?: string,
 ): Promise<InstalledPackage> {
   const prefix = await ensurePrefix(root);
   const before = await prefixDependencies(prefix);
-  await install(prefix, source, run);
+  await install(prefix, source, run, registry);
   const after = await prefixDependencies(prefix);
   const name = source.includes(":")
     ? (changedDependency(before, after) ?? recordedFor(source, after))
@@ -1033,6 +1066,8 @@ export async function installPluginChannel(
   }
   let lastError: unknown = null;
   for (const address of addresses) {
+    // A cancelled install tries no further address (install-cancel.ts).
+    throwIfCancelled();
     if (run === undefined) {
       const file = assetFileName(expectedDigest!);
       const staging = path.join(prefix, STAGING_DIR);
@@ -1048,6 +1083,7 @@ export async function installPluginChannel(
                 address,
                 {
                   fetch: fetchImpl,
+                  hasFallback: address !== addresses.at(-1),
                   timeoutMs: stallMs,
                   stallMs,
                   ...(maxBytes !== undefined ? { maxBytes } : {}),
@@ -1112,6 +1148,8 @@ export async function installPluginChannel(
                     }
                   }
                 } catch (err) {
+                  // Cancelled: the transaction puts the prefix back (install-transaction.ts).
+                  if (isInstallCancelled(err)) throw err;
                   lastError = err;
                 }
 
@@ -1147,6 +1185,7 @@ export async function installPluginChannel(
           },
         );
       } catch (err) {
+        if (isInstallCancelled(err)) throw err;
         lastError = err;
         continue;
       }
@@ -1162,6 +1201,7 @@ export async function installPluginChannel(
     try {
       await run(prefix, address);
     } catch (err) {
+      if (isInstallCancelled(err)) throw err;
       lastError = err;
       continue;
     }

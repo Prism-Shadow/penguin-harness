@@ -59,6 +59,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -144,7 +145,6 @@ import {
   discountedPrice,
   fractionOff,
   groupModelRows,
-  cardPriceSlot,
   isFreeModel,
   pickModalityPrices,
   sameModelRef,
@@ -251,11 +251,10 @@ import {
   modalityInputsOf,
   modalityPricesOf,
   ModalityPricesEditor,
-  cardPriceText,
-  modalityPricesNote,
   type ModalityPriceInputs,
   type ModalityPrices,
 } from "./model-modality-prices";
+import { cardPriceLine, cardPriceNote } from "./card-price";
 import { CONNECT_PARAM } from "./connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
@@ -339,17 +338,10 @@ function trimNum(v: number): string {
   return String(Math.round(v * 1e6) / 1e6);
 }
 
-/** Trailing-zero-trimmed display/input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. */
+/** Trailing-zero-trimmed input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. The card prints prices through card-price.ts. */
 function trim4(v: number): string {
   if (!Number.isFinite(v)) return "0";
   return String(Math.round(v * 1e4) / 1e4);
-}
-
-/** USD/million-token string -> display string in the selected currency (with symbol). */
-function displayPrice(usdStr: string, currency: Currency): string {
-  const n = Number(usdStr || "0");
-  const v = currency === "CNY" ? n * USD_TO_CNY : n;
-  return `${CURRENCY_SYMBOL[currency]}${trim4(v)}`;
 }
 
 /** USD storage string -> input string in the selected currency (for edit-form initialization; empty value passes through). */
@@ -2991,15 +2983,11 @@ export function ModelCard({
     discount,
   });
 
-  // Text prices, a slot showing a modality's price where its text price is 0 (cardPriceSlot).
-  const show = (usd: string): string => displayPrice(usd, currency);
-  const priceLine = (["cacheRead", "cacheWrite", "output"] as const)
-    .map((b) => cardPriceText(cardPriceSlot(shownPrice, b), show))
-    .join(" / ");
+  // Text prices, a slot showing a modality's price where its text price is 0, and the hover note
+  // listing the modality prices where it adds to the line (card-price.ts).
+  const priceLine = cardPriceLine(shownPrice, currency);
   const modalityNote =
-    row.modalityPrices !== undefined
-      ? modalityPricesNote(pickModalityPrices(shownPrice), show)
-      : undefined;
+    row.modalityPrices !== undefined ? cardPriceNote(shownPrice, currency) : undefined;
   const meta: ReactNode[] = [
     row.contextWindow ? humanizeTokens(Number(row.contextWindow)) : null,
     // Three prices (cache read / cache write / output); units are explained in the config dialog, not repeated on the card.
@@ -3327,6 +3315,8 @@ function ModelDialog({
    * remembered. A wrong field inside it opens it.
    */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The fast-mode switch, which its label names (the "?" beside the label stays outside it). */
+  const fastModeSwitchId = useId();
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
@@ -4472,20 +4462,20 @@ function ModelDialog({
 
         {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
             pricing). Offered only where MMSP's routed client actually puts the parameter on
-            the wire (fastModeProtocol). The one small muted line appears in the non-default
-            (ON) state, and the label's hover title reveals it before toggling. Enabling is
-            confirmed (premium billing), disabling is immediate. */}
+            the wire (fastModeProtocol). What it buys and costs sits behind the "?" beside the
+            label, not under the switch: a toggle's meaning is read once. Enabling is confirmed
+            (premium billing), disabling is immediate. */}
         {showFastMode && (
           <div className={toggleCellClass}>
-            <label
-              className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
-              data-tooltip={S.models.fastModeHint}
-              data-tooltip-extra
-            >
-              <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                {S.models.fastMode}
+            <span className="inline-flex items-center gap-2">
+              <span className={`inline-flex items-center ${ICON_GAP.row}`}>
+                <FieldLabel block={false} htmlFor={fastModeSwitchId}>
+                  {S.models.fastMode}
+                </FieldLabel>
+                <InfoPopover label={S.models.fastMode}>{S.models.fastModeInfo}</InfoPopover>
               </span>
               <Switch
+                id={fastModeSwitchId}
                 checked={form.fastMode}
                 disabled={!canEdit}
                 onChange={(fastMode) => {
@@ -4497,12 +4487,7 @@ function ModelDialog({
                 }}
                 aria-label={S.models.fastMode}
               />
-            </label>
-            {form.fastMode && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.fastModeHint}
-              </p>
-            )}
+            </span>
             {/* Reachable only for a stored annotation the rule would not have offered (a
                 hand-edited config, `--fast-mode`, or an id renamed after the fact): the
                 switch is kept visible precisely so it can be turned off, and says why it

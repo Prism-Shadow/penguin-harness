@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 /**
- * The download panel in the app (components/downloads/downloads-panel.tsx, docked by
- * web-app/app-layout.tsx) and what signing out does to the list (state/auth.tsx, lib/downloads/).
- * The app window is the real layout on the fake server.
+ * The download panel in the app (components/downloads/downloads-panel.tsx, floated by
+ * web-app/corner-stack.tsx), how the account menu brings it back (web-app/sidebar/user-menu.tsx),
+ * and what signing out does to the list (state/auth.tsx, lib/downloads/). The app window is the
+ * real layout on the fake server, with the app's corner column beside it.
  *
- * - Given the panel open in a window 1024px or wider, it is docked on the window's right edge in
- *   the shell's dock column, beside the page rather than in it; in a narrower window it is docked
- *   at the bottom of the main column instead, and there is no dock column.
- * - Given the panel open, a reload opens the window with it open again.
- * - Given the panel closed with its cross, it stays closed across a reload; the next download
- *   opens it again.
+ * - Given the panel open, it floats in the bottom-right corner column over the page — portaled
+ *   out of the shell, not docked in a column of the window — so the shell's columns are the same
+ *   with it open as with it closed: opening it resizes nothing.
+ * - Given the panel open, a reload opens the window with it open again; closed with its cross, it
+ *   stays closed across a reload, and the next download opens it again.
+ * - Given a closed panel and a list with rows, the account menu offers Downloads, which opens it;
+ *   with an empty list the menu has no such row.
  * - The header names the panel and, beside it, counts the running downloads and the waiting ones
  *   apart, naming each only when there are some, and nothing when none is under way.
  * - Signing out empties the list, takes the panel away and removes the stored list
@@ -53,12 +55,31 @@ function row(id: string, state: DownloadItem["state"]): DownloadItem {
 
 const panel = () => document.querySelector<HTMLElement>("[data-download-panel]");
 const header = () => panel()?.querySelector("h2")?.textContent;
+/** The shell's columns, as the window lays them out: which slots, and what each holds. */
+const columns = () =>
+  Array.from(
+    document.querySelector('[data-slot="main"]')?.parentElement?.children ?? [],
+    (child) => `${child.getAttribute("data-slot") ?? child.tagName}:${child.children.length}`,
+  );
 
 /** Opens the app window, or opens it again as a reload does: the list and the store stay. */
-async function load(wide: boolean) {
+async function load() {
   await unmountAll();
-  await mountAppWindow({ wide });
+  await mountAppWindow();
   await waitFor(() => document.querySelector('[data-slot="main"]') !== null);
+}
+
+/** Opens the account menu from the sidebar's account row; resolves to its rows' names. */
+async function openAccountMenu(): Promise<string[]> {
+  const trigger = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-slot="nav"] button[aria-haspopup="menu"]'),
+  ).find((button) => button.textContent?.includes(ADMIN_ME.user.userId));
+  if (trigger === undefined) throw new Error("no account row in the sidebar");
+  await click(trigger);
+  await waitFor(() => document.querySelector('[role="menuitem"]') !== null);
+  return Array.from(document.querySelectorAll('[role="menuitem"]'), (item) =>
+    (item.textContent ?? "").trim(),
+  );
 }
 
 beforeAll(() => setActiveStrings(en));
@@ -70,37 +91,55 @@ afterEach(async () => {
 });
 
 describe("the download panel in the app window", () => {
-  it("docks on the window's right edge beside the page, and at the page's bottom in a narrow window", async () => {
-    downloadsStore.setState({ items: [row("a", "done")], visible: true });
-    await load(true);
-    await waitFor(() => panel() !== null);
-    expect(panel()!.closest('[data-slot="dock"]')).not.toBeNull();
-    expect(panel()!.closest('[data-slot="main"]')).toBeNull();
-    expect(panel()!.dataset.placement).toBe("side");
+  it("floats in the corner column over the page, so opening it resizes none of the window's columns", async () => {
+    downloadsStore.setState({ items: [row("a", "done")], visible: false });
+    await load();
+    const closed = columns();
 
-    await load(false);
+    await run(() => downloadsStore.setState({ visible: true }));
     await waitFor(() => panel() !== null);
+    const column = panel()!.closest<HTMLElement>("[data-corner-column]");
+    expect(column).not.toBeNull();
+    expect(column!.parentElement).toBe(document.body);
+    expect(panel()!.closest('[data-slot="main"]')).toBeNull();
     expect(document.querySelector('[data-slot="dock"]')).toBeNull();
-    expect(panel()!.closest('[data-slot="main"]')).not.toBeNull();
-    expect(panel()!.dataset.placement).toBe("bottom");
+    expect(columns()).toEqual(closed);
   });
 
   it("stays open across a reload until it is closed, then stays closed until the next download", async () => {
     downloadsStore.setState({ items: [row("a", "done")], visible: true });
-    await load(true);
-    await load(true);
+    await load();
+    await load();
     await waitFor(() => panel() !== null);
     expect(localStorage.getItem(PANEL_KEY)).toBe("open");
 
     await click(panel()!.querySelector(`button[aria-label="${en.downloads.close}"]`)!);
     expect(panel()).toBeNull();
-    await load(true);
+    await load();
     expect(panel()).toBeNull();
     expect(localStorage.getItem(PANEL_KEY)).toBe("closed");
 
     await run(() => startDownload({ url: "/api/files/b.bin", name: "b.bin" }));
     await waitFor(() => panel() !== null);
     expect(panel()!.textContent).toContain("b.bin");
+  });
+
+  it("comes back from the account menu's Downloads row, offered only while the list has rows", async () => {
+    downloadsStore.setState({ items: [row("a", "done")], visible: false });
+    await load();
+    expect(panel()).toBeNull();
+    expect(await openAccountMenu()).toContain(en.downloads.menuEntry);
+
+    const entry = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+      (item) => item.textContent?.trim() === en.downloads.menuEntry,
+    );
+    await click(entry!);
+    await waitFor(() => panel() !== null);
+    expect(panel()!.textContent).toContain("a.bin");
+    expect(document.querySelector('[role="menuitem"]')).toBeNull();
+
+    await run(() => downloadsStore.setState({ items: [], visible: false }));
+    expect(await openAccountMenu()).not.toContain(en.downloads.menuEntry);
   });
 });
 
@@ -110,7 +149,7 @@ function SignOut() {
   return null;
 }
 
-/** The panel as the layout shows it: only while it is shown. */
+/** The panel as the corner column shows it: only while it is shown. */
 function Shown() {
   return useDownloadsPanelShown() ? h(DownloadsPanel) : null;
 }

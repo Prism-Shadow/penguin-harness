@@ -223,12 +223,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.downloads.width",
-    scope: "browser",
-    why: "How wide the download panel's dock column was dragged, in px; chrome layout, holds no entity.",
-  },
-  {
-    kind: "exact",
     key: "penguin.dock.launcherY",
     scope: "browser",
     why: "Where the floating dock launcher rests along the chat body's edge; chrome layout, holds no entity.",
@@ -337,9 +331,21 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.sendShortcut",
+    scope: "browser",
+    why: "The account's send key for chats and channels, cached here independently of the data root.",
+  },
+  {
+    kind: "exact",
     key: "penguin.steerMode",
     scope: "browser",
     why: "Steer vs queue-as-follow-up when sending mid-run; a per-user input habit.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.uploadOriginalImages",
+    scope: "browser",
+    why: "Whether the composer sends picked images at original quality — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server.",
   },
   {
     kind: "exact",
