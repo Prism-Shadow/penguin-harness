@@ -1692,11 +1692,14 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       );
       expect(countReservations(t)).toBe(1);
 
-      // 4. External removal while unloaded drops the stale binding so recreating never inherits firstId.
+      // 4. External removal while unloaded drops the stale binding even without list() before recreate.
       expect((await owner.put(`${base}/demo/enabled`, { enabled: false })).status).toBe(200);
       await fs.rm(dir, { recursive: true, force: true });
-      expect(await listOf(owner)).toEqual([]);
+      await expect(wb(t).describe("owner_lifetime-wb", "helper", "demo")).rejects.toThrow(
+        "no such workbench",
+      );
       await writeDemo(dir);
+      expect((await wb(t).describe("owner_lifetime-wb", "helper", "demo")).pageId).toBeUndefined();
       const [afterExternal] = await listOf(owner);
       const secondId = afterExternal!.pageId!;
       expect(secondId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
