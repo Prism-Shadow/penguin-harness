@@ -43,7 +43,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
@@ -64,7 +64,8 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(evaluation).toContain('class="callout-title"');
     expect(figures(evaluation!)).toEqual(["training-config"]);
     expect(intro! + data + plan).not.toContain("17.4%");
-    const [, training, checkpoints, validation, test, runs] = results!.split(/^### 3\.\d+ /m);
+    expect(results?.match(/^### 3\.\d+/gm)).toEqual(["### 3.1", "### 3.2", "### 3.3", "### 3.4"]);
+    const [, training, checkpoints, validation, test] = results!.split(/^### 3\.\d+ /m);
     expect(figures(training!)).toEqual(["training-loss"]);
     expect(training).toContain("150");
     expect(checkpoints).toContain("125");
@@ -77,11 +78,11 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(test).toContain("0.192046");
     expect(test).toContain("17.4%");
     expect(test).toContain('class="callout-title"');
-    expect(figures(runs!)).toEqual(["run-tradeoffs"]);
     expect(cases?.match(/^### 4\.\d+/gm)).toEqual(["### 4.1", "### 4.2"]);
     const [, comparison, thresholds] = cases!.split(/^### 4\.\d+ /m);
     expect(figures(comparison!)).toEqual(["answer-pairs"]);
-    for (const value of ["5.59", "243", "81.0%", "42.6%"]) expect(comparison).toContain(value);
+    for (const value of ["5.59", "243", "81.0%", "42.6%", "87", "212"])
+      expect(comparison).toContain(value);
     expect(figures(thresholds!)).toEqual(["threshold-comparison", "routed-answers"]);
     expect(thresholds).toContain("0.184456");
     for (const value of ["0.182261", "0.184456", "173/200", "6.69", "6.57"]) {
@@ -91,6 +92,9 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(appendix?.match(/^### /gm)).toHaveLength(3);
     expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
     expect(appendix).toContain("Router-Lab-Manual-");
+    expect(appendix?.trim().split("\n").at(-1)).toContain(
+      "https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab)",
+    );
     expect(appendix).toContain("use-llamafactory-v0.4.0");
   });
 
@@ -171,27 +175,6 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(widget).toContain("217/300");
     expect(widget).toContain("6.57");
     expect(widget).toContain("12.57");
-  });
-
-  it("connects only the five Pareto-efficient runs in order of increasing test cost", () => {
-    const trials = html.match(/<figure[^>]*data-figure="run-tradeoffs"[^>]*>.*?<\/figure>/s)?.[0];
-    expect(trials?.match(/<option\b/g)).toHaveLength(14);
-    const frontier = trials?.match(/<optgroup[^>]*>(.*?)<\/optgroup>/s)?.[1];
-    expect(Array.from(frontier!.matchAll(/<option[^>]*>(.*?)<\/option>/g), (m) => m[1])).toEqual([
-      "b1-l64-lr5e5-bal",
-      "b1-l64-lr5e5-e2",
-      "base-1",
-      "b1-lora16",
-      "t-bin2",
-    ]);
-    const points = trials?.match(/<polyline[^>]*points="([^"]+)"/)?.[1]?.split(" ");
-    expect(points).toHaveLength(5);
-    expect(trials).not.toContain('role="tooltip"');
-    expect(trials?.match(/<svg.*?<\/svg>/s)?.[0]).not.toContain("11.80");
-    expect(trials).toMatch(/<option selected="">s-lora16<\/option>/);
-    expect(trials).toContain("212/300");
-    expect(trials).toContain("LoRA r16");
-    expect(trials).toContain("1e-4");
   });
 
   it("shows test costs and savings by source", () => {
