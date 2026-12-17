@@ -40,11 +40,11 @@ export function PluginUpdateParts({
       {agents.map((agent) => (
         <li key={agent.key} className="space-y-1.5 py-2.5">
           <h3 className="text-sm font-semibold text-fg">{agent.name}</h3>
-          <ul className="space-y-1.5 text-xs text-fg-muted">
+          <ul className="@container space-y-1.5 text-xs text-fg-muted">
             {changedParts(plugin, agent.installs).map((part) => (
               <li
                 key={`${part.kind}:${part.name}`}
-                className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5"
+                className="flex flex-col gap-x-3 gap-y-0.5 @sm:flex-row @sm:flex-wrap @sm:items-baseline"
               >
                 <span>
                   {part.kind === "hooks" ? (
@@ -57,9 +57,9 @@ export function PluginUpdateParts({
                   )}
                 </span>
                 {part.kind === "mcp" ? (
-                  <span className="ml-auto">{S.plugins.updatePartReplaced}</span>
+                  <span className="@sm:ml-auto">{S.plugins.updatePartReplaced}</span>
                 ) : partVersions ? (
-                  <span className="ml-auto font-mono">
+                  <span className="font-mono @sm:ml-auto">
                     {part.installed || "?"} → <span className="text-fg">{part.library}</span>
                   </span>
                 ) : null}
