@@ -156,24 +156,16 @@ function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
   );
 }
 
-/**
- * "Edit" beside the stop marker's Retry: the message the stopped run holds goes back to the
- * composer. The same text action as Retry; it spins while the message's images and files are
- * read back, and once the message is in the composer it stays disabled, so a second press
- * cannot put it there twice. A refusal (the composer was mid-send) enables it again.
- */
+/** Edit can restore the same message again as soon as the previous restore settles. */
 function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
-  const [state, setState] = useState<"idle" | "reading" | "done">("idle");
+  const [restoring, setRestoring] = useState(false);
+  const finish = () => setRestoring(false);
   return (
     <TextAction
-      busy={state === "reading"}
-      disabled={state === "done"}
+      busy={restoring}
       onClick={() => {
-        setState("reading");
-        void onEdit().then(
-          (placed) => setState(placed ? "done" : "idle"),
-          () => setState("idle"),
-        );
+        setRestoring(true);
+        void onEdit().then(finish, finish);
       }}
     >
       {S.chat.editStopped}
