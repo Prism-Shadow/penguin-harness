@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `web`, `library/plugin`, `library/agent`
+- **PR:** [#2286](https://github.com/Prism-Shadow/penguin-harness/pull/2286)
 
 [English](2026-12-16-agent-plugin-update-preview.md)
 
