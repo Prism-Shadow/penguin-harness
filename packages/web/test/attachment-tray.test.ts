@@ -8,6 +8,8 @@
  *   with one refusal naming the cap, and the rest are taken.
  * Given an original past the source ceiling, when it is picked, then it is refused by name and
  *   never opened.
+ * Given "Upload original images" on when a batch is picked, then its images are prepared at
+ *   original quality; a batch picked with it off is normalized, whatever is picked after it.
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
@@ -25,7 +27,12 @@
 import { describe, expect, it } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
 import { UnreadableImage } from "../src/lib/attachment-tray/image-process";
-import type { IntakeContext, IntakeRefusal, TrayPorts } from "../src/lib/attachment-tray";
+import type {
+  ImageQuality,
+  IntakeContext,
+  IntakeRefusal,
+  TrayPorts,
+} from "../src/lib/attachment-tray";
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
 
 const LIMITS: UploadLimits = {
@@ -64,7 +71,11 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
  * wraps one exactly as prepare-image.ts does.
  */
 function fakePorts() {
-  const prepares: { name: string; done: ReturnType<typeof deferred<void>> }[] = [];
+  const prepares: {
+    name: string;
+    quality: ImageQuality;
+    done: ReturnType<typeof deferred<void>>;
+  }[] = [];
   const stages: {
     name: string;
     server: string | null;
@@ -77,13 +88,13 @@ function fakePorts() {
   let maxPreparing = 0;
   let waiting: (() => void)[] = [];
   const ports: TrayPorts = {
-    async prepare(source) {
+    async prepare(source, quality) {
       // The same two-slot rule the browser module applies.
       while (preparing >= 2) await new Promise<void>((r) => waiting.push(r));
       preparing++;
       maxPreparing = Math.max(maxPreparing, preparing);
       const done = deferred<void>();
-      prepares.push({ name: (source as File).name, done });
+      prepares.push({ name: (source as File).name, quality, done });
       try {
         await done.promise;
       } finally {
@@ -198,6 +209,22 @@ describe("attachment tray", () => {
     await flush();
     expect(refusals).toEqual([{ kind: "too_large", name: "huge.png", limitMb: 50 }]);
     expect(fake.prepares.map((p) => p.name)).toEqual(["ok.jpg"]);
+  });
+
+  it("prepares a batch picked with Upload original images on at original quality, and only that batch", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    const { ctx } = context();
+
+    tray.addImages([photo("before.jpg")], ctx);
+    tray.addImages([photo("on.jpg")], { ...ctx, quality: "original" });
+    tray.addImages([photo("after.jpg")], { ...ctx, quality: "normalized" });
+    await decodeAll(fake);
+    expect(fake.prepares.map((p) => [p.name, p.quality])).toEqual([
+      ["before.jpg", "normalized"],
+      ["on.jpg", "original"],
+      ["after.jpg", "normalized"],
+    ]);
   });
 
   it("names uploaded images by id for their own server and inlines them for another", async () => {

@@ -1009,6 +1009,9 @@ export const en: Strings = {
     trayIconInfo:
       "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
     currencyInfo: "Display currency for prices; storage is always USD.",
+    sendShortcut: "Send with",
+    sendShortcutInfo: (modified: string) =>
+      `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
     changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "Company mode",
@@ -1264,25 +1267,18 @@ export const en: Strings = {
     building: "Building",
     /** A tile whose app is running behind the grid, its window minimized. */
     running: "Running",
-    /** A tile's hint: its whole title and the Agent that owns it. */
-    tileTip: (title: string, agent: string) => `${title}, from ${agent}`,
+    /** The hint of a building or failed tile: why it does not open, or where its error is. */
     buildingTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Building; it opens once the build is done`,
     failedTip: (title: string, agent: string) =>
       `${title}, from ${agent}. Failed to load; its menu shows the error`,
-    runningTip: (title: string, agent: string) =>
-      `${title}, from ${agent}. Running; a click brings its window back`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}, ${agent}` : `${title}, ${agent}, ${state}`,
     systemTileName: (title: string, state: string | null = null) =>
       state === null ? `${title}, system app` : `${title}, system app, ${state}`,
-    systemRunningTip: (title: string) =>
-      `${title}, system app. Running; a click brings its window back`,
     workbenchesEmptyTitle: "No apps from agents yet",
-    /** A folder's hint and accessible name: its apps, and how many of them are running. */
-    folderTip: (name: string, count: number, running: number) =>
-      `${name}, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
+    /** A folder's accessible name: its apps, and how many of them are running. */
     folderName: (name: string, count: number, running: number) =>
       `${name}, folder, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
@@ -1334,7 +1330,7 @@ export const en: Strings = {
     exitToWindow: "Exit full page (back to the app window)",
     /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
     remoteFolder: "Remote machine apps",
-    remoteFolderTip: (machines: number) =>
+    remoteFolderName: (machines: number) =>
       `Remote machine apps, ${machines} ${machines === 1 ? "machine" : "machines"}, read when opened`,
     /** A machine's section in the remote folder when it shows no apps, and why. */
     remoteOffline: "Not connected",
@@ -1632,7 +1628,6 @@ export const en: Strings = {
         .join(", "),
     list: "Downloads",
     close: "Close downloads panel",
-    resize: "Resize downloads panel",
     clearFinished: "Clear finished",
     waiting: "Waiting",
     starting: "Starting…",
@@ -1651,6 +1646,7 @@ export const en: Strings = {
     open: "Open",
     showInFolder: "Show in folder",
     remove: "Remove from list",
+    menuEntry: "Downloads",
     showPanel: "Show downloads",
   },
 
@@ -1950,8 +1946,8 @@ export const en: Strings = {
     commandPolicyInfo:
       "The command text is normalized for whitespace and quoting, then matched against each enabled rule's regular expression. A hit on a Deny rule is refused outright and a hit on an Ask rule waits for a person's go-ahead, whatever the approval mode allows; a Deny hit wins over an Ask hit. It is an accident guardrail: a command assembled at run time is not covered.",
     commandPolicyEnable: "Enable policy",
-    /** Off unless the Project's config turns it on, so the line says what off means. */
-    commandPolicyEnableDesc:
+    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
@@ -2736,7 +2732,7 @@ export const en: Strings = {
       "Many Chat Completions endpoints reject a thinking parameter (reasoning_effort), so models like this one send none by default. Tick the levels the endpoint accepts: the pickers in chat and settings then list them, and requests carry the chosen level.",
     thinkingLevelsSaveFirst: "Save first to choose from this model's thinking levels",
     fastMode: "Fast mode",
-    fastModeHint:
+    fastModeInfo:
       "Faster output, billed at the provider's premium tier; the Cost center still counts it at the entry's standard prices",
     fastModeUnsupported:
       "This model does not support fast mode — turn it off, or its requests will fail",
@@ -2797,7 +2793,7 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
-    modalityTag: { image: "img", video: "vid", audio: "aud", tool: "call" },
+    modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",
     promotionPriceHint: (pct: number): string =>
@@ -3447,6 +3443,22 @@ export const en: Strings = {
           `App ${app} (${agent}) did not load: ${why}`,
         retry: (step: string) => `Retrying: ${step}`,
         done: "Installed.",
+        cancelRequested: "Cancelling: stopping the current step and undoing the steps done.",
+        pastCommit:
+          "The server has started re-assembling, which cannot be stopped; finishing the install.",
+        serverRolledBack:
+          "The server stopped the download and install; its plugin library is as it was before.",
+        agentUndone: (name: string) => `Removed the plugin from ${name}.`,
+        agentUndoFailed: (name: string, why: string) =>
+          `Could not remove the plugin from ${name}: ${why}`,
+        dataKept: (path: string) => `Kept the data folder ${path}`,
+        newAgentUndone: (name: string) => `Deleted the agent "${name}" the install had created.`,
+        newAgentUndoFailed: (name: string, why: string) =>
+          `Could not delete the agent "${name}": ${why}`,
+        libraryUndone: "Removed the plugin from the plugin library.",
+        libraryUndoFailed: (why: string) =>
+          `Could not remove the plugin from the plugin library: ${why}`,
+        cancelled: "Cancelled",
       },
     },
     uninstallRun: {
@@ -3546,8 +3558,10 @@ export const en: Strings = {
         loading: "Starting…",
       },
       progressLabel: (name: string) => `Install progress of ${name}`,
-      noCancel:
-        "An install cannot be stopped once it starts. If you close this window, it carries on in the background.",
+      cancelling: "Cancelling…",
+      finishing: "Finishing…",
+      cancelledTitle: (name: string) => `Cancelled installing ${name}`,
+      cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
       doneAgents: (agents: string) => `Added to ${agents}.`,
@@ -3594,6 +3608,11 @@ export const en: Strings = {
         statusQueued: "Queued on target",
         statusLoading: "Loading",
         statusFailed: "Failed",
+        statusCancelled: "Cancelled",
+        statusFinishing: "Finishing…",
+        cancelAll: "Cancel all",
+        cancelItem: "Cancel this one",
+        withCancelled: (text: string, cancelled: number) => `${text}, ${cancelled} cancelled`,
         failedRecommendTitle: "Download failed. Configure plugin sources.",
         fold: "Fold download dock",
         expand: "Expand download dock",
@@ -3718,6 +3737,8 @@ export const en: Strings = {
     deploymentFailedToast: (name: string, reason: string) => `${name} failed to load: ${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
     packageUpdateFailed: (name: string, reason: string) => `Couldn’t update ${name}. ${reason}`,
+    packageUpdateCancelled: (name: string, version: string) =>
+      `Cancelled updating ${name}; it is still ${version}.`,
     packageUpdated: (name: string, version: string) =>
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
@@ -4735,7 +4756,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
-    inputPlaceholder: "Type a message. Enter to send, Shift+Enter for newline, paste images",
+    inputPlaceholder: (send: string, newline: string) =>
+      `Type a message or paste an image. ${send} to send, ${newline} for a new line`,
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
     inputPlaceholderShort: "Type a message…",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -4758,6 +4780,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerModeInterrupt: "Interrupt",
     steerModeInterruptHint:
       "Interrupt this run: stop it and send the message right after the turn it cut",
+    uploadOriginal: "Upload original images",
+    uploadOriginalInfo:
+      "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
     interruptPlaceholder: "Interrupt and send — the message follows the turn it cuts",
     interruptPlaceholderShort: "Interrupt and send…",
     interruptSend: "Interrupt and send",
@@ -6876,7 +6901,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
-      placeholder: "Type a message — Enter sends, Shift+Enter breaks the line, @ mentions a member",
+      inputLabel: "Type a message",
+      placeholder: (send: string, newline: string) =>
+        `${send} to send, ${newline} for a new line, @\u00a0to\u00a0mention\u00a0someone`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",
@@ -6887,8 +6914,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticketRef: (id: string): string => `Ticket ${id}`,
       sessionRef: "View session",
       replyTo: "Reply to",
-      /** The ref chips' tooltips: what the chip's own text does not say — where it lands. */
-      openTicketRef: "Open the ticket",
+      /** The reply chip's tooltip: what the chip's own text does not say — where it lands. */
       replyToJump: "Jump to the message this replies to",
       hop: (n: number): string => `Relay · hop ${n}`,
       hopInfo:

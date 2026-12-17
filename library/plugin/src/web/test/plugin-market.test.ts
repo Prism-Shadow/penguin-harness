@@ -34,7 +34,7 @@ import {
   availableSorts,
   initialPluginsSort,
   isSelected,
-  marketIcon,
+  marketIcons,
   popularityOf,
   sortRows,
   storePluginsSort,
@@ -132,10 +132,15 @@ describe("a row's art and selection", () => {
 
   it("borrow the curation's icon only for a row without one, drawn as itself", () => {
     const art = { icon: { url: "/api/plugins/market/asset?path=x/icon.png" } };
-    expect(marketIcon(moduleRow("@acme/studio"), art)).toEqual({ url: art.icon.url, tint: false });
+    expect(marketIcons(moduleRow("@acme/studio"), art)).toEqual({
+      colorIcon: { url: art.icon.url, tint: false },
+    });
     const own = { url: "data:image/svg+xml,own", tint: true };
-    expect(marketIcon(libraryRow("goal", { icon: own }), art)).toEqual(own);
-    expect(marketIcon(moduleRow("@acme/studio"), null)).toBeUndefined();
+    expect(marketIcons(libraryRow("goal", { icon: own }), art)).toEqual({ icon: own });
+    expect(marketIcons(moduleRow("@acme/studio"), null)).toEqual({});
+    const colorIcon = { url: "/api/plugins/registry/color-icon?name=studio", tint: false };
+    const row = moduleRow("@acme/studio", { colorIcon, icon: own });
+    expect(marketIcons(row, art)).toEqual({ colorIcon, icon: own });
   });
 });
 

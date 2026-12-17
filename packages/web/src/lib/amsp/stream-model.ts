@@ -59,6 +59,7 @@
  */
 import {
   isEventMessage,
+  isImageFileReference,
   isModelMessage,
   isPartialPayload,
   isTaskRecord,
@@ -136,11 +137,11 @@ export interface UserSteeringItem {
   id: number;
   text: string;
   /**
-   * Images sent with this steering message: core delivers them as ordinary user image
-   * messages right behind the text, and they are folded in here rather than rendered as
-   * standalone bubbles — they are part of the same message and must not start a Task.
-   * (Without vision the images arrive as `[attached image: …]` lines inside `text` instead,
-   * which the bubble restores at render time like any user message.)
+   * Images sent with this steering message: on a vision model core delivers them as user
+   * image messages right behind the text, and they are folded in here rather than rendered as
+   * standalone bubbles — they are part of the same message and must not start a Task. Every
+   * image is also named by an `[attached image: …]` line inside `text` (a Trace written before
+   * that: only without vision), which the bubble restores at render time like any user message.
    */
   images?: string[];
   /** Message timestamp (milliseconds): shown on footer hover. */
@@ -2822,9 +2823,10 @@ function callArguments(argumentsText: string): Record<string, unknown> | null {
 const IMAGE_IN_KEY = "<image>";
 
 /**
- * An image slot's value as the dedup key sees it: inline bytes (`data:`) and a history page's
- * reference to the same Trace record (`/api/sessions/<id>/trace-image?…`) are one image; any
- * other address (a web URL) is kept, since it is the same string in both copies anyway.
+ * An image slot's value as the dedup key sees it: inline bytes (`data:`), a history page's
+ * reference to the same Trace record (`/api/sessions/<id>/trace-image?…`) and the live stream's
+ * link to it (`/api/sessions/<id>/stream-image/<sha256>`) are one image; any other address (a web
+ * URL) is kept, since it is the same string in both copies anyway.
  */
 function imageInKey(value: unknown): unknown {
   if (typeof value !== "string") return value;
@@ -2832,7 +2834,9 @@ function imageInKey(value: unknown): unknown {
   // carried by reference, so its large image is elided whole): the same picture as its bytes.
   return value === "" ||
     value.startsWith("data:") ||
-    /^\/api\/sessions\/[^/?#]+\/trace-image\?/.test(value)
+    isImageFileReference(value) ||
+    /^\/api\/sessions\/[^/?#]+\/trace-image\?/.test(value) ||
+    /^\/api\/sessions\/[^/?#]+\/stream-image\/[0-9a-f]{64}$/.test(value)
     ? IMAGE_IN_KEY
     : value;
 }
@@ -2846,7 +2850,8 @@ const KEY_SOURCE = { agentId: "", sessionId: "", fileIndex: 0, ordinal: 0 };
  * new, and neither may a value's form:
  *
  * - An image: a windowed history page carries a user `image_url` and a tool output's `images` by
- *   reference while the stream carries the bytes, and an SSE copy that escaped the overlap dedup
+ *   reference while the stream carries the bytes (or, for a user image, the `penguin-file:`
+ *   scratchpad reference the Session recorded), and an SSE copy that escaped the overlap dedup
  *   would draw the person's image twice. Every form stands in as one token, before anything is
  *   folded: the bytes, the reference, and the empty string a window leaves where it folded an
  *   image away — a child's record has no Trace position to carry its image by reference, so a

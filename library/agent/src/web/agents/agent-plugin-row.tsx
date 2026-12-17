@@ -46,6 +46,7 @@ import {
   ModuleStatusMark,
   pluginMcpState,
   pluginTags,
+  rowColorIcon,
   rowIcon,
   rowShortDescription,
   rowVersion,
@@ -356,6 +357,7 @@ export function AgentPluginRow({
       leading={
         <SkillTile
           icon={row === undefined ? undefined : rowIcon(row)}
+          colorIcon={row === undefined ? undefined : rowColorIcon(row)}
           name={entry.name}
           fallback={ICONS.puzzle}
         />

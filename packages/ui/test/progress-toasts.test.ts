@@ -9,6 +9,8 @@
  * - Once closed, the handle says so, and nothing it is told changes the card again.
  * - The stack reads out each shown card's title, never its figures; the bar is named by the
  *   title and carries its reading.
+ * - A window of the caller's (the downloads) stands under the cards in the same column, and the
+ *   column stands where the caller places it (above a composer), held to the height it is given.
  *
  * The portal itself needs a document, which this suite has not; `ProgressStack` is what
  * `ProgressToasts` portals, so the markup is asserted on it.
@@ -134,5 +136,19 @@ describe("ProgressStack", () => {
 
   it("gives every shown card a close cross", () => {
     expect(html.match(/<button type="button" aria-label="Close"/g)).toHaveLength(2);
+  });
+
+  it("stands the caller's window under the cards, and the column where it is placed", () => {
+    const placed = renderStatic(
+      createElement(ProgressStack, {
+        items: CARDS,
+        onClose: () => {},
+        after: createElement("section", { "data-after": "" }, "Downloads"),
+        place: { bottom: 306, maxHeight: 406 },
+      }),
+    );
+    expect(placed.indexOf("data-after")).toBeGreaterThan(placed.indexOf("Some files stayed"));
+    expect(placed).toMatch(/data-corner-column=""[^>]*style="bottom:306px;max-height:406px"/);
+    expect(html).not.toMatch(/data-corner-column=""[^>]*style=/);
   });
 });

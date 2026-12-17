@@ -141,11 +141,19 @@ import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
 import type { RunLogLine } from "./install-run";
-import type { ServerOutcome } from "./use-install-run";
+import type { ServerCancel, ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
-import { rowBuiltin, rowIcon, rowLinked, rowTitle } from "./plugin-marks";
+import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
-import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
+import {
+  ALL_TAB,
+  artOf,
+  isSelected,
+  marketIcons,
+  rowPackage,
+  sortRows,
+  tabRows,
+} from "./plugin-market";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -341,6 +349,17 @@ export function PluginsPage() {
   const [installLog, setInstallLog] = useState<{
     specifier: string;
     lines: readonly RunLogLine[];
+  } | null>(null);
+  /**
+   * The run of the server install under way (05 「中途取消」): its id, for a cancel to name, and
+   * whether the server still lets it stop — null until the server says, and for good on a server
+   * older than cancelling.
+   */
+  const [installRun, setInstallRun] = useState<{
+    specifier: string;
+    run: string;
+    projectId: string;
+    cancellable: boolean | null;
   } | null>(null);
   /** The last server install that failed, per specifier: said under its card with the next steps. */
   const [installFailures, setInstallFailures] = useState<ReadonlyMap<string, InstallFailure>>(
@@ -589,9 +608,11 @@ export function PluginsPage() {
     }
     const { specifier, install } = target;
     setPendingSpecifier(specifier);
+    const run = api.newInstallRun();
     if (install) {
       failInstall(specifier, null);
       setInstallLog({ specifier, lines: [] });
+      setInstallRun({ specifier, run, projectId: target.projectId, cancellable: null });
     }
     // The server's last report, kept for a failure to say where the install stopped.
     let lastStage: api.InstallStage | null = null;
@@ -622,6 +643,11 @@ export function PluginsPage() {
               setInstallLog((l) =>
                 l?.specifier === specifier ? { specifier, lines: [...l.lines, said] } : l,
               );
+            },
+            {
+              run,
+              onRun: ({ cancellable }) =>
+                setInstallRun((r) => (r?.run === run ? { ...r, cancellable } : r)),
             },
           )
         : await api.uninstallPlugin(target.projectId, specifier, target.machineId);
@@ -681,18 +707,39 @@ export function PluginsPage() {
         stage: lastStage,
         progress: lastProgress,
       };
+      // Cancelled and rolled back: nothing failed, and the run that asked says what was undone.
+      if (install && api.isInstallCancelled(e))
+        return { ok: false, failure: failed, cancelled: true };
       if (isCurrentVisit()) {
         if (install) failInstall(specifier, failed);
         else toastApiError(e);
       }
       return { ok: false, failure: failed };
     } finally {
+      setInstallRun((r) => (r?.run === run ? null : r));
       if (isCurrentVisit()) {
         setPendingSpecifier(null);
         setInstallProgress(null);
         setInstallStage(null);
         setPendingApply(null);
       }
+    }
+  };
+
+  /**
+   * Asks the server to cancel the install of `specifier` under way (05 「中途取消」); what it
+   * answered, for the run to go on from.
+   */
+  const cancelServerInstall = async (specifier: string): Promise<ServerCancel> => {
+    const current = installRun;
+    if (current === null || current.specifier !== specifier) return "missing";
+    try {
+      await api.cancelPluginInstall(current.projectId, current.run);
+      return "cancelling";
+    } catch (e) {
+      if (e instanceof api.ApiError && e.code === "install_committing") return "committing";
+      if (e instanceof api.ApiError && e.code === "install_not_found") return "missing";
+      return "failed";
     }
   };
 
@@ -1402,13 +1449,18 @@ export function PluginsPage() {
       targets: live
         ? choices
         : choices.map((t) => (t.machine ? { ...t, machine: { ...t.machine, live: false } } : t)),
-      blankAgent: { library: pickLibrary, onCreated: blankAgentCreated },
+      blankAgent: {
+        library: pickLibrary,
+        onCreated: blankAgentCreated,
+        onDeleted: () => reloadAgents().catch(() => undefined),
+      },
       installed,
       unknown,
       failed: unreadable,
       pending:
         (row.module !== undefined && modulesPendingFor(row)) ||
         (row.library !== undefined && libraryPending),
+      locating: libraryPending,
       canQuickStart: live && !!current,
       isAdmin,
       isOwner,
@@ -1432,6 +1484,33 @@ export function PluginsPage() {
         row.module !== undefined && installLog?.specifier === row.module.specifier
           ? installLog.lines
           : [],
+      serverRun:
+        row.module !== undefined &&
+        installRun?.specifier === row.module.specifier &&
+        installRun.cancellable !== null
+          ? { cancellable: installRun.cancellable }
+          : null,
+      ...(row.module !== undefined
+        ? { onCancelServer: () => cancelServerInstall(row.module!.specifier) }
+        : {}),
+      // A cancelled install's undo of its server step: the package out of this server's library.
+      ...(isAdmin && row.module !== undefined && rowMachine !== undefined && rowMachine === selfId
+        ? {
+            onRemoveFromLibrary: async () => {
+              try {
+                await api.uninstallPluginFromServer(row.module!.specifier, null, false);
+              } catch (e) {
+                return api.apiErrorText(e);
+              }
+              if (projectId !== null) notifyPluginsChanged(projectId);
+              pluginLibrary.invalidate(LIBRARY_KEY);
+              pluginIndex.invalidate(INDEX_KEY);
+              if (projectId !== null)
+                installedPlugins.invalidate(installedPluginsKey(projectId, null));
+              return null;
+            },
+          }
+        : {}),
       onRefreshLibrary: () => {
         // The library the row's plugin lands in: its machine's, else this server's.
         const market =
@@ -1999,12 +2078,12 @@ export function PluginsPage() {
           }
           icon={
             <SkillTile
-              icon={
-                pendingServerUninstall.row !== null
-                  ? rowIcon(pendingServerUninstall.row)
-                  : undefined
+              {...(pendingServerUninstall.row &&
+                marketIcons(pendingServerUninstall.row, artOf(market, pendingServerUninstall.row)))}
+              name={
+                (pendingServerUninstall.row && rowPackage(pendingServerUninstall.row)) ??
+                pendingServerUninstall.name
               }
-              name={pendingServerUninstall.name}
               fallback={ICONS.puzzle}
               size={44}
               glyph={24}
@@ -2058,7 +2137,7 @@ export function PluginsPage() {
             batchRunningRef.current = running;
             setBatchRunning(running);
           }}
-          runInstall={async (item, { onProgress, onStage }) => {
+          runInstall={async (item, { onProgress, onStage, onRun, signal }) => {
             const jobProjectId = batchModal.projectId;
             const targetMachine = item.machineId;
             if (targetMachine === undefined || targetMachine === "") {
@@ -2071,6 +2150,12 @@ export function PluginsPage() {
               targetMachine,
               onProgress,
               onStage,
+              undefined,
+              {
+                run: api.newInstallRun(),
+                ...(onRun !== undefined ? { onRun } : {}),
+                ...(signal !== undefined ? { signal } : {}),
+              },
             );
             notifyPluginsChanged(jobProjectId);
             if (isCurrentVisit() && projectId === jobProjectId) {

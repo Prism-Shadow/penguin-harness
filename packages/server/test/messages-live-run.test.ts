@@ -337,6 +337,9 @@ describe("messages run form: a run that begins during the read", () => {
         readTraceImage: async () => {
           throw new Error("no image was asked for");
         },
+        readScratchpadImage: async () => {
+          throw new Error("no image was asked for");
+        },
       },
     };
     const app = new Hono();

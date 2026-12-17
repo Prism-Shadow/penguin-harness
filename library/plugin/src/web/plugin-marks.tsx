@@ -297,6 +297,11 @@ export function rowIcon(row: PluginRow): IconRef | undefined {
   return row.library?.icon ?? row.module?.entry?.icon;
 }
 
+/** The full-colour icon a row's tile and cover draw before its icon: the card's or the registry's. */
+export function rowColorIcon(row: PluginRow): IconRef | undefined {
+  return row.library?.colorIcon ?? row.module?.entry?.colorIcon;
+}
+
 /** The version a row shows: the plugin's npm version (the library's), else the index entry's. */
 export function rowVersion(row: PluginRow): string | undefined {
   return row.library?.version ?? row.module?.entry?.version;
