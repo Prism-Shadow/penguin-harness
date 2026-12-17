@@ -1009,6 +1009,9 @@ export const en: Strings = {
     trayIconInfo:
       "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
     currencyInfo: "Display currency for prices; storage is always USD.",
+    sendShortcut: "Send with",
+    sendShortcutInfo: (modified: string) =>
+      `Choose ${modified} to send and Enter to start a new line. Shift+Enter starts a new line either way.`,
     changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "Company mode",
@@ -4753,7 +4756,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
-    inputPlaceholder: "Type a message. Enter to send, Shift+Enter for newline, paste images",
+    inputPlaceholder: (send: string, newline: string) =>
+      `Type a message or paste an image. ${send} to send, ${newline} for a new line`,
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
     inputPlaceholderShort: "Type a message…",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -6897,7 +6901,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
-      placeholder: "Type a message — Enter sends, Shift+Enter breaks the line, @ mentions a member",
+      placeholder: (send: string, newline: string) =>
+        `Type a message. ${send} to send, ${newline} for a new line, @ to mention a member`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",

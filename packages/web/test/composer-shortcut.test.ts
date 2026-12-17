@@ -3,6 +3,7 @@
  * - By default, Shift+Enter and IME confirmation leave the draft alone. Enter sends it once.
  * - With Mod+Enter selected, a new chat keeps both newline keys native and creates no Session
  *   until the exact send chord arrives, then submits the whole multiline message.
+ * - Changing the send key in General takes effect on an open channel draft and follows the account.
  * - A slash command takes the send chord without sending the draft.
  * - A Mac channel uses the same account choice. Enter picks a mention first, then only
  *   Command+Enter sends the message.
@@ -10,9 +11,13 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChannelComposer } from "@prismshadow/penguin-library-organization/web/company/channel-composer";
+import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { GeneralSection } from "@prismshadow/penguin-library-setting/web/general-section";
+import { ThemeProvider } from "../src/state/theme";
+import { flushAccountSync } from "../src/lib/account-sync/sync";
 import { setPlatformForTests } from "../src/lib/shortcuts/platform";
 import { S } from "../src/lib/strings";
-import { button, hasButton, run, type, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, hasButton, run, type, unmountAll, waitFor } from "./helpers/dom";
 import { draftWorld, mountDraft, mountInWorld } from "./helpers/draft-world";
 
 // Use the draft world's event stream and request recorder.
@@ -81,6 +86,41 @@ describe("message send shortcut", () => {
     expect(world.tasks().map((task) => task.body)).toMatchObject([
       { input: [{ type: "text", text }] },
     ]);
+  });
+
+  it("changes the send key on an open draft immediately and saves it to the account", async () => {
+    setPlatformForTests("linux");
+    const world = draftWorld({ account: { sendShortcut: "unknown" } });
+    const onSend = vi.fn(async () => true);
+    await mountInWorld(
+      h(
+        ThemeProvider,
+        null,
+        h(
+          CompanyProvider,
+          null,
+          h(GeneralSection),
+          h(ChannelComposer, { candidates: [], names: new Map(), initialText: "Draft", onSend }),
+        ),
+      ),
+    );
+    await waitFor(() => hasButton("Ctrl+Enter"));
+    expect(button("Enter").getAttribute("aria-pressed")).toBe("true");
+    await click(button("Ctrl+Enter"));
+    expect(await press()).toBe(false);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(composer().value).toBe("Draft");
+    await flushAccountSync();
+    const writes = world.fetch.requests.filter(
+      (r) => r.path === "/api/me/prefs" && r.method === "PUT",
+    );
+    expect(writes.map((r) => r.body)).toContainEqual(
+      expect.objectContaining({ sendShortcut: "mod-enter" }),
+    );
+
+    await click(button("Enter"));
+    expect(await press()).toBe(true);
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("Draft");
   });
 
   it("gives a slash command priority over the send chord", async () => {
