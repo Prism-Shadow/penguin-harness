@@ -44,7 +44,9 @@ export function MarketUpdateReview({
       confirmLabel={plan.plugins.length > 1 ? S.todo.updateAllPlugins : S.skills.updateAction}
       cancelLabel={S.common.cancel}
       busy={busy}
-      onClose={onClose}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       onConfirm={onConfirm}
     >
       <div className="space-y-3">

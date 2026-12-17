@@ -13,7 +13,14 @@ import { pluginUpdatePlan } from "@prismshadow/penguin-library-plugin/web/plugin
 import { LocaleProvider, setActiveStrings, en, zh } from "@prismshadow/penguin-web/internal";
 import { CHARTS, NOTES_KIT } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import { topDialog } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  button,
+  click,
+  mount,
+  pressEscape,
+  pressScrim,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const update = (name: string) => ({ name, version: "2026.12.01.1" });
 const plan = pluginUpdatePlan([
@@ -90,7 +97,10 @@ it("keeps targets identifiable when names coincide or a plugin is missing", asyn
 });
 
 it("keeps the scope visible and both actions disabled during the update", async () => {
-  await show({ busy: true });
+  const actions = await show({ busy: true });
+  await pressEscape();
+  await pressScrim();
+  expect(actions.onClose).not.toHaveBeenCalled();
   expect(topDialog().textContent).toContain("Editor");
   expect(button("Cancel").disabled).toBe(true);
   expect(button("Update all").disabled).toBe(true);
