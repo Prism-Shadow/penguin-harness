@@ -44,6 +44,8 @@ export interface PendingSteeringInfo {
   text: string;
   /** Number of images that rode along. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments that rode along. */
   files: number;
 }
@@ -55,6 +57,8 @@ export interface PendingFollowUpInfo {
   text: string;
   /** Number of images in the queued input. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments in the queued input. */
   files: number;
   /** An interrupt waiting for the run it aborted to settle: it starts first, and no other interrupt can move it. */

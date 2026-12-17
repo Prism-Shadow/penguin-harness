@@ -40,6 +40,7 @@ import {
   HMR_CONFIG_RESOURCE_ID,
   HMR_DB_RESOURCE_ID,
   HMR_DESKTOP_RESOURCE_ID,
+  HMR_DESKTOP_LINK_RESOURCE_ID,
   HMR_HOST_RESOURCE_ID,
   HMR_CONTROL_RESOURCE_ID,
   HMR_OVERRIDES_RESOURCE_ID,
@@ -114,6 +115,8 @@ import {
 } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
+import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
+import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
 import { AgentService } from "./services/agent-service.js";
 import { SnapshotService } from "./services/snapshot-service.js";
 import { ProjectConfigService } from "./services/project-config-service.js";
@@ -189,14 +192,16 @@ export interface ServerBoot {
   hmr: ServerHmrHost;
   /** The frozen operations over `hmr` (packages/hmr's main.ts): the seam and the upgrade route drive it, nothing drives the host directly. */
   control: Hmr<PlatformApi>;
-  desktop: DesktopService | null;
+  desktop: DesktopService;
+  /** The desktop link: the WebSocket a desktop shell opens to this server (index.ts serves it). */
+  desktopLink: DesktopLink;
   /**
    * The current platform instance: re-pointed by the replace hooks at every push. The
    * instance outlives an App re-assembly (a plugin change rebuilds the tree INSIDE it, see
    * hmr/platform.ts), which is why `tree` is derived from it on every read rather than held.
    */
   instance: Instance<PlatformApi>;
-  /** The host's message port as state; index.ts fills it when a port exists. */
+  /** The host's frames as state; index.ts wires them to the desktop link. */
   shellFrames: ShellFrames;
   /**
    * The tree the running App serves — read through `instance` each time, so a plugin
@@ -348,10 +353,25 @@ export async function bootAppDeps(
   hmr.resources.register(HMR_HOST_RESOURCE_ID, hmr);
   hmr.resources.register(HMR_CONTROL_RESOURCE_ID, ctl);
   hmr.resources.register(HMR_OVERRIDES_RESOURCE_ID, replacements);
-  const desktop = config.desktopToken !== null ? new DesktopService(config.desktopToken) : null;
-  hmr.resources.register(HMR_DESKTOP_RESOURCE_ID, desktop);
+  // Every server has the desktop service and its link, whoever started it: a desktop shell
+  // links to it like any client (desktop-link.ts). The older slot stays published as null so a
+  // platform pushed before the link runs as a plain server (see HMR_DESKTOP_RESOURCE_ID).
+  const desktop = new DesktopService();
+  hmr.resources.register(HMR_DESKTOP_LINK_RESOURCE_ID, desktop);
+  hmr.resources.register(HMR_DESKTOP_RESOURCE_ID, null);
   const shellFrames = newShellFrames();
   hmr.resources.register(HMR_SHELL_FRAMES_RESOURCE_ID, shellFrames);
+  const desktopLink = new DesktopLink(
+    desktop,
+    (line) => console.log(line),
+    () => {
+      shellFrames.hostCommands = null;
+    },
+  );
+  // The shell relay rides the link: wired once, here, whoever started this server; a shell
+  // linking or leaving later is the link's business.
+  wireShellUpdatePort(desktop, desktopLink, shellFrames);
+  publishDesktopLink(desktopLink);
   // The registry sweep only STARTS plugin disposal (its disposers are sync) — the
   // fallback for exit paths that skip the graceful shutdown. The graceful path awaits
   // host.dispose() itself, bounded (index.ts); dispose is idempotent, so both may fire.
@@ -375,7 +395,7 @@ export async function bootAppDeps(
   // instance of the moment, so a re-assembly (a plugin change, no push) is never missed.
   // Per-request business dispatch rides the seam.
   booted = liveTree(
-    { config, db, channels, hmr, control: ctl, desktop, instance, shellFrames },
+    { config, db, channels, hmr, control: ctl, desktop, desktopLink, instance, shellFrames },
     tree,
   );
   return booted;

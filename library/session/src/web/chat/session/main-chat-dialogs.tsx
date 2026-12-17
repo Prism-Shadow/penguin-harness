@@ -1,6 +1,5 @@
 import { Button, ConfirmModal, Modal } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import { thinkingLevelLabel } from "@prismshadow/penguin-web/internal-hub";
 
 import type { MainChatView } from "../body/main-chat-view";
 
@@ -22,6 +21,7 @@ export function renderMainChatDialogs(scope: MainChatView) {
     applyTurnThinkingLevel,
     compactThenThinkingSwitch,
     modelDisplay,
+    sessionLevelName,
     confirmModelSwitch,
   } = scope;
   return (
@@ -83,9 +83,7 @@ export function renderMainChatDialogs(scope: MainChatView) {
       >
         <p className="text-sm text-gray-600 dark:text-gray-300">
           {S.chat.thinkingSwitchBody(
-            thinkingLevelLabel(S.chat.thinkingLevelNames, thinkingSwitch?.level) ??
-              thinkingSwitch?.level ??
-              "",
+            thinkingSwitch === null ? "" : sessionLevelName(thinkingSwitch.level),
           )}
         </p>
         {stream.taskState !== "idle" && (

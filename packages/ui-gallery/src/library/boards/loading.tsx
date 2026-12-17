@@ -8,13 +8,16 @@
  * and the transfer row in every place a
  * conversation's history coming over from a machine shows it — standing in for the transcript
  * (counting, not yet counted, waiting for the machine), over the transcript (going on, and
- * waiting in the same line), under an unfolded output.
+ * waiting in the same line), under an unfolded output; and the download window with a running, a
+ * waiting, a finished and a failed row, then with eight rows in a corner column held short, its
+ * list scrolling inside.
  *
  * Opened on its `waiting` part (frame.ts), the board is the three waiting samples alone: what
  * each theme's frame shows.
  */
 import { useEffect, useRef, useState } from "react";
 import {
+  DownloadPanel,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
@@ -29,6 +32,7 @@ import {
   Waiting,
 } from "@prismshadow/penguin-ui";
 import type {
+  DownloadRowView,
   ProgressBarSize,
   ProgressStage,
   StagedProgressStatus,
@@ -220,7 +224,91 @@ export function LoadingBoard({ part }: { part?: LibraryPart }) {
           </div>
         </div>
       </BoardGroup>
+      <DownloadSamples />
     </div>
+  );
+}
+
+/** The download window as the Web App fills it: one row in each state; eight rows in a short column. */
+function DownloadSamples() {
+  const { S } = useGallery();
+  const t = S.library.loading;
+  const running: DownloadRowView = {
+    id: "running",
+    name: "dataset-2026-12.tar.gz",
+    phase: "running",
+    status: t.downloadsRunning,
+    ...AMOUNTS.fill,
+    actions: [{ id: "cancel", glyph: ICONS.cross, label: t.downloadsCancel, onClick: noop }],
+  };
+  const waiting: DownloadRowView = {
+    id: "waiting",
+    name: "workbench-support.zip",
+    phase: "waiting",
+    status: t.downloadsWaiting,
+    actions: [{ id: "cancel", glyph: ICONS.cross, label: t.downloadsCancel, onClick: noop }],
+  };
+  const done: DownloadRowView = {
+    id: "done",
+    name: "report.pdf",
+    phase: "done",
+    status: "1.4 MB",
+    actions: [
+      { id: "open", glyph: ICONS.externalLink, label: t.downloadsOpen, onClick: noop },
+      { id: "show", glyph: ICONS.folderOpen, label: t.downloadsShow, onClick: noop },
+      { id: "remove", glyph: ICONS.trash, label: t.downloadsRemove, onClick: noop },
+    ],
+  };
+  const failed: DownloadRowView = {
+    id: "failed",
+    name: "trace-0042.jsonl",
+    phase: "failed",
+    status: t.downloadsFailed,
+    actions: [
+      { id: "retry", glyph: ICONS.rotateCw, label: t.downloadsRetry, onClick: noop },
+      { id: "remove", glyph: ICONS.trash, label: t.downloadsRemove, onClick: noop },
+    ],
+  };
+  const rows = [running, waiting, done, failed];
+  // Eight: three moving and three waiting (the downloader's cap), then the two that ended.
+  const many: DownloadRowView[] = [
+    running,
+    { ...running, id: "r2", name: "model-weights.safetensors" },
+    { ...running, id: "r3", name: "logs-archive.zip" },
+    waiting,
+    { ...waiting, id: "w2", name: "screenshots-batch.zip" },
+    { ...waiting, id: "w3", name: "checkpoint-0042.bin" },
+    done,
+    failed,
+  ];
+  const panel = (shown: readonly DownloadRowView[], counts: string) => (
+    <DownloadPanel
+      title={t.downloadsTitle}
+      counts={counts}
+      rows={shown}
+      listLabel={t.downloadsList}
+      onClose={noop}
+      closeLabel={t.downloadsClose}
+      clear={{ label: t.downloadsClear, onClick: noop }}
+    />
+  );
+  return (
+    <BoardGroup title={t.downloads} aside={t.downloadsHint}>
+      <div className="lib-stack" data-sample="downloads">
+        <div className="grid justify-items-start gap-1">
+          <span className="lib-caption">{t.downloadsCorner}</span>
+          {panel(rows, t.downloadsCounts)}
+        </div>
+        <div className="grid justify-items-start gap-1">
+          <span className="lib-caption">{t.downloadsMany}</span>
+          {/* The corner column lifted above a composer: held to the room it is given, the
+              window under the cards gives way and its list scrolls. */}
+          <div className="flex max-h-72 flex-col items-end">
+            {panel(many, t.downloadsCountsMany)}
+          </div>
+        </div>
+      </div>
+    </BoardGroup>
   );
 }
 

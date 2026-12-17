@@ -14,6 +14,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -81,7 +82,7 @@ function toneWav() {
  * The admin's Project (only an admin turns a server plugin on) with the multimodal tools plugin
  * on, its table plus the mock chat model, and DeepSeek's speech models keyed.
  */
-async function seed(page, asrEndpoint) {
+async function seed(page, asrEndpoint, chatAudio = false) {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -108,6 +109,7 @@ async function seed(page, asrEndpoint) {
   // An earlier test of the run may have added it already: the table holds one row per pair.
   const chat = rows.findIndex((r) => r.provider === CHAT.provider && r.modelId === CHAT.modelId);
   const chatRow = { ...CHAT, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 };
+  if (chatAudio) chatRow.audio = true;
   if (chat === -1) rows.push(chatRow);
   else rows[chat] = chatRow;
   const put = await page.request.put(`${api}/models`, {
@@ -168,6 +170,99 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
   await expect(settings.getByRole("button", { name: /^Speech recognition/ })).toContainText(
     "DeepSeek ASR",
   );
+});
+
+test("Record audio stays beside Upload file and explains when the model cannot use it", async ({
+  page,
+}) => {
+  await seed(page);
+  await page.goto(`${BASE}/chat/new`);
+  await page.getByRole("button", { name: "More input options" }).click();
+  const upload = page.locator("button").filter({ hasText: /^Upload file/ });
+  const record = page.locator("button").filter({ hasText: /^Record audio/ });
+  await expect(upload).toBeEnabled();
+  await expect(record).toBeDisabled();
+  await expect(record).toContainText("doesn't take audio input");
+  await expect(upload.locator("+ button")).toHaveText(await record.innerText());
+});
+
+test("Record audio previews a WAV, cancels cleanly and sends only the chosen clips", async ({
+  page,
+}) => {
+  await microphoneSignal(page, 0.2);
+  const { api } = await seed(page, undefined, true);
+  await bind(page, api, "s2t", ASR);
+  const speech = [];
+  const tasks = [];
+  const socket = await watchSocket(page);
+  socket.onCall(({ method, path, body }) => {
+    if (method !== "POST") return;
+    if (path.endsWith("/multimodal-tools/s2t/run")) speech.push(path);
+    if (path.endsWith("/tasks")) tasks.push(body.input);
+  });
+  page.on("request", (request) => {
+    if (request.url().includes("/multimodal-tools/s2t/run")) speech.push(request.url());
+  });
+  await page.goto(`${BASE}/chat/new`);
+  const more = page.getByRole("button", { name: "More input options" });
+  const record = page.locator("button").filter({ hasText: /^Record audio/ });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const composer = page.locator('[data-slot="composer"]');
+  await composer.locator("textarea").fill("Compare these clips");
+  await more.click();
+  await record.click();
+  await page.getByRole("meter").first().waitFor();
+  await expect(send).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Dictate", exact: true })).toBeVisible();
+  await expect(composer.locator("audio")).toHaveCount(0);
+  await expect(composer.locator("textarea")).toHaveValue("Compare these clips");
+
+  await more.click();
+  await record.click();
+  await page.getByRole("meter").first().waitFor();
+  await page.waitForTimeout(300); // Collect multiple PCM blocks before finishing.
+  await page.getByRole("button", { name: "Finish recording" }).click();
+  await expect(composer.getByText(/^recording-\d{6}\.wav$/)).toBeVisible();
+  await expect(composer.locator("audio")).toHaveCount(1);
+  const play = composer.getByRole("button", { name: "Play", exact: true });
+  await play.click();
+  await expect
+    .poll(() => composer.locator("audio").evaluate((audio) => audio.currentTime))
+    .toBeGreaterThan(0);
+  const upload = async (name) => {
+    await more.click();
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page
+        .locator("button")
+        .filter({ hasText: /^Upload file/ })
+        .click(),
+    ]);
+    await picker.setFiles({ name, mimeType: "audio/x-wav", buffer: toneWav() });
+  };
+  await upload("discard.wav");
+  await composer.getByRole("button", { name: "Remove file discard.wav" }).click();
+  await upload("reference.wav");
+  await expect(composer.locator("audio")).toHaveCount(2);
+  expect(tasks).toHaveLength(0);
+  await send.click();
+  await expect(page).toHaveURL(/\/chat\/(?!new)[^/]+$/);
+  const sent = page.locator('[data-slot="attachment"] audio[src*="/scratchpad/"]');
+  await expect(sent).toHaveCount(2);
+  await expect
+    .poll(() => sent.evaluateAll((clips) => clips.every((clip) => clip.duration > 0)))
+    .toBe(true);
+  expect(speech).toHaveLength(0);
+  expect(tasks).toHaveLength(1);
+  const parts = tasks[0];
+  expect(parts.map((part) => part.type)).toEqual(["text", "audio", "audio"]);
+  expect(parts[1].dataUrl).toMatch(/^data:audio\/wav;base64,/);
+  const wav = Buffer.from(parts[1].dataUrl.split(",")[1], "base64");
+  expect(wav.toString("ascii", 8, 12)).toBe("WAVE");
+  expect(wav.readUInt32LE(24)).toBe(16000);
+  expect(wav.length).toBeGreaterThan(44);
+  expect(parts[2].dataUrl).toBe(`data:audio/wav;base64,${toneWav().toString("base64")}`);
 });
 
 for (const recorder of ["PCM", "MediaRecorder"]) {
@@ -361,7 +456,10 @@ test("cancellation ignores a late transcript and a real recognition failure stay
       const response = await reply();
       expect(response.ok(), await response.text()).toBe(true);
       const run = await response.json();
-      expect(run).toMatchObject({ status: "completed", usage: { prompt_tokens: 1 } });
+      expect(run).toMatchObject({
+        status: "completed",
+        usage: { prompt_tokens: { text: 0, image: 0, audio: 1, video: 0, tool: 0 } },
+      });
       expect(run.text ?? "").toBe(text);
       await expect(
         page.getByText("No speech was recognized.", { exact: true }).last(),

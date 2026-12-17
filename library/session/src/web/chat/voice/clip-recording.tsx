@@ -21,7 +21,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { RECORDING_MAX_SECONDS, recordingFileName } from "../audio-clips";
-import { canRecordSpeech, captureSpeech } from "./recording";
+import { canRecordSpeech, captureSpeech, recordsPcm } from "./recording";
 
 type Phase = "idle" | "permission" | "recording";
 
@@ -81,7 +81,7 @@ export function useClipRecording({ onClip }: { onClip: (file: File) => void }) {
 
   const start = useCallback(async () => {
     if (job.current) return;
-    if (!canRecordSpeech()) {
+    if (!canRecordSpeech() || !recordsPcm()) {
       toastError(S.voice.unsupported);
       return;
     }

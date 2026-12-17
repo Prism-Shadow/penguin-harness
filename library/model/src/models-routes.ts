@@ -22,6 +22,8 @@ import type {
   ModelBalanceResponse,
 } from "./model.js";
 import { Hono } from "hono";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import { providerInfo } from "./model-catalog/catalog.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import {
@@ -257,6 +259,17 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
         throw badRequest(`models[${i}].fastMode must be a boolean.`);
       }
       entry.fastMode = m.fastMode;
+    }
+    if (m.thinkingLevels !== undefined) {
+      if (
+        !Array.isArray(m.thinkingLevels) ||
+        !m.thinkingLevels.every((l) => (THINKING_LEVEL_NAMES as readonly unknown[]).includes(l))
+      ) {
+        throw badRequest(
+          `models[${i}].thinkingLevels must be a list of thinking levels (${THINKING_LEVEL_NAMES.join(", ")}).`,
+        );
+      }
+      entry.thinkingLevels = m.thinkingLevels as ThinkingLevelName[];
     }
     if (m.audio !== undefined) {
       if (typeof m.audio !== "boolean") {

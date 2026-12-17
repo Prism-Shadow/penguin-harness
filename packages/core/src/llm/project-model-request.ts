@@ -21,7 +21,6 @@ import {
   emptyModalityCounts,
   IncompleteStreamError,
   sumModalityCounts,
-  textCounts,
   UpstreamError,
   type AutoLLMClient,
   type ModalityCounts,
@@ -32,10 +31,11 @@ import {
 } from "@prismshadow/mmsp";
 import { userAgent } from "../index.js";
 import { getModel, formatModelRef } from "../state/project-config.js";
-import type { ModelRef, ProjectConfig } from "../state/project-config.js";
+import type { ModelEntry, ModelRef, ProjectConfig } from "../state/project-config.js";
 import { providerConnectionShape, resolveEntryCredential } from "../state/model-connection.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
+import { withholdsThinking } from "./thinking-registry.js";
 
 /** What a request outside a chat turn needs to reach a Project model. */
 export interface ProjectModelClientOptions {
@@ -56,15 +56,7 @@ export interface ProjectModelClientOptions {
  * configured model, and a ModelCredentialError when MMSP refuses a keyless base URL.
  */
 export function projectModelClient(opts: ProjectModelClientOptions): AutoLLMClient {
-  const entry = getModel(opts.config, opts.model);
-  if (entry === undefined) {
-    throw new Error(`Model is not in the Project config: ${formatModelRef(opts.model)}.`);
-  }
-  const credential = resolveEntryCredential(
-    entry,
-    providerConnectionShape(opts.config.providers?.[entry.provider]),
-    opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {},
-  );
+  const { entry, credential } = projectModelConnection(opts);
   return newAutoLLMClient(
     {
       model: entry.model_id,
@@ -76,6 +68,44 @@ export function projectModelClient(opts: ProjectModelClientOptions): AutoLLMClie
     },
     entry.model_id,
   );
+}
+
+/** The configured entry a request names, and the connection chat would reach it with. */
+function projectModelConnection(opts: ProjectModelClientOptions): {
+  entry: ModelEntry;
+  credential: { apiKey?: string; baseUrl?: string; clientType?: string };
+} {
+  const entry = getModel(opts.config, opts.model);
+  if (entry === undefined) {
+    throw new Error(`Model is not in the Project config: ${formatModelRef(opts.model)}.`);
+  }
+  const credential = resolveEntryCredential(
+    entry,
+    providerConnectionShape(opts.config.providers?.[entry.provider]),
+    opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {},
+  );
+  return { entry, credential };
+}
+
+/**
+ * A request's config as it may go out to this row: without a thinking level on a row not opted
+ * in to its client's thinking parameter (withholdsThinking), as chat sends none there either.
+ */
+function gatedConfig(opts: ProjectModelClientOptions, config: UniConfig): UniConfig {
+  if (config.thinking_level === undefined) return config;
+  const { entry, credential } = projectModelConnection(opts);
+  if (
+    !withholdsThinking(
+      entry.model_id,
+      entry.thinking_levels,
+      credential.clientType,
+      credential.baseUrl,
+    )
+  ) {
+    return config;
+  }
+  const { thinking_level: _withheld, ...rest } = config;
+  return rest;
 }
 
 /** The longest wait between two upstream events, as a chat request's (`model.timeoutMs`'s default). */
@@ -151,8 +181,8 @@ function numericUsage(usage: UsageMetadata): ProjectModelUsage {
 
 /**
  * A value shaped as MMSP's usage, each bucket a modality split of non-negative integers or null;
- * null otherwise. A bare count is read as that many text Tokens: a remote MMSP server (the
- * `mmsp` protocol, a relay's error envelope) may still speak the shape before 0.6.0.
+ * null otherwise. A remote MMSP server's older bare counts never reach here: MMSP's `mmsp` client
+ * reads them as text itself, in its events and in its error envelopes alike (MMSP 0.6.1).
  */
 function usageOf(value: unknown): UsageMetadata | null {
   if (value === null || typeof value !== "object") return null;
@@ -162,7 +192,6 @@ function usageOf(value: unknown): UsageMetadata | null {
   // null for an absent bucket, undefined for one that is not a bucket at all.
   const field = (b: unknown): ModalityCounts | null | undefined => {
     if (b === undefined || b === null) return null;
-    if (typeof b === "number") return count(b) === undefined ? undefined : textCounts(b);
     if (typeof b !== "object") return undefined;
     const o = b as Record<string, unknown>;
     const out = emptyModalityCounts();
@@ -222,10 +251,10 @@ export async function* streamProjectModel(
   try {
     if (opts.signal?.aborted) return;
     const client = projectModelClient(opts);
-    const config: UniConfig = {
+    const config: UniConfig = gatedConfig(opts, {
       ...opts.uniConfig,
       ...(opts.sessionId !== undefined ? { session_id: opts.sessionId } : {}),
-    };
+    });
     const upstream = client
       .streamingResponse({ messages: opts.messages, config, signal: ac.signal })
       [Symbol.asyncIterator]();

@@ -19,7 +19,8 @@
  *   empty or unreadable config leaves this machine alone, and no image is said as such.
  * - Given an install, the job narrates, finishes and is remembered per Project; every failure
  *   (far-side words, a refused build, a throw, an unwritten version) ends the job and records
- *   nothing; a machine already on this build is a result, and still gets pushed state.
+ *   nothing; a machine already on this build is a result: a server there on another build is
+ *   restarted onto its disk, with nothing sent, and one the restart leaves behind is a failure.
  * - Given installed machines, status is probed only when asked, once per round, and a stopped
  *   server or an unreachable machine is an answer; a restart follows an install only where a
  *   server was running, and is done when its App answers, not when its port does.
@@ -27,7 +28,8 @@
  *   succeeds. On Linux the same probe failure is reported as a restart failure.
  * - Given a connect, the remembered port is the one used, a dead server is started, a live one
  *   is left alone, and a held session is re-held at start() and at the App's boot — never
- *   after a disconnect.
+ *   after a disconnect. A process behind a disk that already carries this build is restarted
+ *   onto it with nothing installed or sent; only a restart that leaves it behind installs again.
  * - Given a model edit during a sync, it is written once afterwards, never dropped; what travels
  *   is every group connection and every row, a bare preset included. A sync asked for after its
  *   App is gone settles without reading the closed store.
@@ -640,39 +642,6 @@ describe("machines API", () => {
       expect(asked).toBe(false);
       expect(t.deps.machines.job()?.result).toMatchObject({ ok: true });
       expect(t.deps.machines.job()?.log.join(" ")).toContain("next starts");
-    });
-
-    it("a machine already carrying this build still gets it handed over: files are not the process", async () => {
-      // `already-installed` is decided from what is on its disk. What runs there is what it
-      // loaded at start — so a machine whose files were brought forward while it ran reports
-      // a version it is not running until the update channel makes the two agree.
-      let asked = false;
-      await boot({
-        // This server carries a pushed state of its own: there is something to hand over.
-        resolvePlan: () => ({
-          baseVersion: "9.9.9",
-          harness: '{"platform":{"bundle":"store/platform/cafe.mjs"}}',
-          hmrDir: "/nonexistent",
-          version: "9.9.9+hmr.cafe",
-        }),
-        install: async () => ({
-          kind: "already-installed",
-          version: "9.9.9+hmr.cafe",
-          identity: IDENTITY,
-        }),
-        upgrade: async () => {
-          asked = true;
-          return { kind: "upgraded", detail: "", persisted: true };
-        },
-      });
-      await admin.post("/api/projects/default_project/machines/ssh:nas/install");
-      await waitFor(() => t.deps.machines.job()?.running === false);
-
-      expect(asked).toBe(true);
-      expect(t.deps.machines.job()?.result).toMatchObject({
-        ok: true,
-        installed: "already-installed",
-      });
     });
 
     it("hands a push over even though the platform boots before the push is committed", async () => {
@@ -1691,6 +1660,181 @@ describe("machines API", () => {
         expect(machinesRepo.get("ssh:nas")?.version).toBe(IMAGE.version);
         // Handed over once, and only to the build it now serves.
         expect(remote.state.puts).toHaveLength(1);
+      } finally {
+        remote.close();
+      }
+    });
+
+    /**
+     * The machine's own disk, as its identity probe reads it: this hub's release, and this hub's
+     * image as its pushed build — what an install that landed after its settle stopped waiting
+     * leaves behind. Every other command answers as the fake shell always does (a token).
+     */
+    const diskCarriesImage: MachinesEffects["runOn"] = async (_target, command) => ({
+      code: 0,
+      stdout: command.includes("uname -s -m")
+        ? `Linux x86_64\n---penguin---\n{"version":"9.9.9"}\n---penguin---\n${IMAGE.harness}\n`
+        : "---penguin-auth-token---\nremote-token\n",
+      stderr: "",
+      timedOut: false,
+    });
+
+    /** The steps a case's fakes saw, in order: installs, stops, starts and hot updates. */
+    const recording = (
+      remote: Awaited<ReturnType<typeof machineServer>>,
+      done: string[],
+      startsOnto: Runs[],
+    ): Partial<MachinesEffects> => ({
+      install: async (opts) => {
+        done.push(`install(force: ${String(opts.forceInstaller)})`);
+        return { kind: "installed", output: "done", identity: IDENTITY };
+      },
+      stopServer: async () => {
+        done.push("stop");
+        return { ok: true as const };
+      },
+      startServer: async () => {
+        done.push("start");
+        // What each start comes back on, in turn; the last one holds after.
+        remote.state.process = startsOnto.length > 1 ? startsOnto.shift()! : startsOnto[0]!;
+        return { ok: true };
+      },
+      upgrade: async () => {
+        done.push("upgrade");
+        return { kind: "upgraded", detail: "", persisted: true };
+      },
+    });
+
+    it("a process behind a disk that already carries this build is only restarted onto it: nothing is installed or sent", async () => {
+      // The reconnect after an install that landed late: its disk holds every byte of this
+      // build, so a reinstall would only cross a slow link again for nothing.
+      const remote = await machineServer("the image", "an older image");
+      const done: string[] = [];
+      try {
+        await bootOn(remote, {
+          runOn: diskCarriesImage,
+          ...recording(remote, done, ["the image"]),
+        });
+
+        const job = await connect();
+
+        expect(job.result).toEqual({ ok: true, connected: true });
+        expect(done).toEqual(["stop", "start"]);
+        expect(job.log.join("\n")).toContain(
+          "It answers 9.9.9+hmr.0123456789ab, not 9.9.9+hmr.cafe01234567; its disk already carries 9.9.9+hmr.cafe01234567, so restarting its server onto it…",
+        );
+        expect(remote.state.puts).toHaveLength(1);
+      } finally {
+        remote.close();
+      }
+    });
+
+    it("a disk that reads as carrying this build but does not boot it is installed on after all", async () => {
+      // A manifest whose store never landed reads as carried; the restart says otherwise.
+      const remote = await machineServer("the image", "an older image");
+      const done: string[] = [];
+      try {
+        await bootOn(remote, {
+          runOn: diskCarriesImage,
+          ...recording(remote, done, ["an older image", "the image"]),
+        });
+
+        const job = await connect();
+
+        expect(job.result).toEqual({ ok: true, connected: true });
+        expect(done).toEqual(["stop", "start", "install(force: true)", "stop", "start"]);
+        expect(remote.state.puts).toHaveLength(1);
+      } finally {
+        remote.close();
+      }
+    });
+
+    it("Upgrade now on a machine whose disk is already upgraded restarts its server, and sends nothing", async () => {
+      // The report: the disk reached this build, its server still ran the one before, and the
+      // upgrade re-sent 103 MB over a slow tunnel until the machine answered 408.
+      const remote = await machineServer("the image", "an older image");
+      const done: string[] = [];
+      try {
+        await bootOn(remote, {
+          ...recording(remote, done, ["the image"]),
+          install: async () => {
+            done.push("install");
+            return { kind: "already-installed", version: IMAGE.version, identity: IDENTITY };
+          },
+        });
+        machinesRepo.patch("ssh:nas", { version: "9.9.9+hmr.0123456789ab" });
+
+        await admin.post(`/api/projects/${PROJECT}/machines/use`, { machines: ["ssh:nas"] });
+        await waitFor(() => t.deps.machines.job()?.running === false);
+        const job = t.deps.machines.job()!;
+
+        expect(job.result).toEqual({ ok: true, connected: true });
+        expect(done).toEqual(["install", "stop", "start"]);
+        expect(job.log.join("\n")).toContain(
+          "Its disk already carries 9.9.9+hmr.cafe01234567, but its server runs 9.9.9+hmr.0123456789ab; restarting it onto that build…",
+        );
+        expect(machinesRepo.get("ssh:nas")?.version).toBe(IMAGE.version);
+        expect(remote.state.puts).toHaveLength(1);
+      } finally {
+        remote.close();
+      }
+    });
+
+    it("an install that finds this build on the disk and in the process touches nothing", async () => {
+      const remote = await machineServer("the image");
+      const done: string[] = [];
+      try {
+        await bootOn(remote, {
+          ...recording(remote, done, ["the image"]),
+          install: async () => ({
+            kind: "already-installed",
+            version: IMAGE.version,
+            identity: IDENTITY,
+          }),
+        });
+
+        await admin.post(`/api/projects/${PROJECT}/machines/ssh:nas/install`);
+        await waitFor(() => t.deps.machines.job()?.running === false);
+        const job = t.deps.machines.job()!;
+
+        expect(job.result).toEqual({
+          ok: true,
+          installed: "already-installed",
+          version: IMAGE.version,
+        });
+        expect(done).toEqual([]);
+        expect(job.log).toContain(`Its server already runs ${IMAGE.version}.`);
+      } finally {
+        remote.close();
+      }
+    });
+
+    it("a restart onto an upgraded disk that comes back on the old build is a failure, with installing anyway offered", async () => {
+      // A runtime that cannot boot this build falls back to the one its release carries: said,
+      // not recorded as running it.
+      const remote = await machineServer("the image", "an older image");
+      const done: string[] = [];
+      try {
+        await bootOn(remote, {
+          ...recording(remote, done, ["an older image"]),
+          install: async () => ({
+            kind: "already-installed",
+            version: IMAGE.version,
+            identity: IDENTITY,
+          }),
+        });
+
+        await admin.post(`/api/projects/${PROJECT}/machines/ssh:nas/install`);
+        await waitFor(() => t.deps.machines.job()?.running === false);
+
+        expect(done).toEqual(["stop", "start"]);
+        expect(t.deps.machines.job()?.result).toEqual({
+          ok: false,
+          step: "restart its server",
+          message:
+            "restarted, but its server still runs 9.9.9+hmr.0123456789ab where its disk carries 9.9.9+hmr.cafe01234567: its runtime could not start this build.",
+          canReplaceProgram: true,
+        });
       } finally {
         remote.close();
       }

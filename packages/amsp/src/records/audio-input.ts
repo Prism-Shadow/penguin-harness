@@ -33,7 +33,8 @@ export const INPUT_AUDIO_MAX_BYTES = INPUT_AUDIO_MAX_MB * 1024 * 1024;
 
 /** The input audio type `mime` names (parameters ignored, any case), or null for one not taken. */
 export function inputAudioMime(mime: string): "audio/wav" | "audio/mpeg" | null {
-  return INPUT_AUDIO_TYPES[mime.split(";")[0]!.trim().toLowerCase()] ?? null;
+  const key = mime.split(";")[0]!.trim().toLowerCase();
+  return Object.hasOwn(INPUT_AUDIO_TYPES, key) ? INPUT_AUDIO_TYPES[key]! : null;
 }
 
 /** The file extension an input audio type is written with. */

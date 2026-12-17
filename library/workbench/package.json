@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-workbench",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "The workbenches domain: what a workbench is as the server holds it and shows it, the request/response pair its main handler speaks, and the host surface a workbench's SDK calls. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -168,11 +168,11 @@
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "fflate": "^0.8.3",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "isomorphic-git": "1.44.10",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0"
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

@@ -156,6 +156,7 @@ export function pickerRowTags(
     | "fastMode"
     | "pricing"
     | "discount"
+    | "offPeak"
     | "chatEligible"
   >,
   defaultModel: ModelRefValue | null | undefined,
@@ -172,6 +173,7 @@ export function pickerRowTags(
         provider: m.provider,
         modelId: m.modelId,
         ...(m.discount !== undefined ? { discount: m.discount } : {}),
+        ...(m.offPeak !== undefined ? { offPeak: m.offPeak } : {}),
         ...m.pricing,
       },
       now,

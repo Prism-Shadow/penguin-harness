@@ -9,11 +9,26 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { desktopPackTargets } = await import(
+  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "ripgrep-payload.mjs")).href
+);
 const require = createRequire(path.join(pkgDir, "package.json"));
 const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+
+const argv = process.argv.slice(2);
+const targetsFlagIdx = argv.indexOf("--targets");
+const expectedRipgrepTargets =
+  targetsFlagIdx !== -1
+    ? (argv[targetsFlagIdx + 1] ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : argv.includes("--desktop-pack")
+      ? desktopPackTargets(process.platform)
+      : [`${process.platform}-${process.arch}`];
 
 const problems = [];
 
@@ -26,6 +41,29 @@ for (const [what, rel] of [
   // Where the server bundle's `require("node-pty")` lands; without it every terminal
   // session fails to spawn, and only once the user opens a terminal panel.
   ["the staged node-pty package", "dist/node_modules/node-pty/package.json"],
+  ["the staged @vscode/ripgrep package", "dist/node_modules/@vscode/ripgrep/package.json"],
+  ["the staged @vscode/ripgrep license", "dist/node_modules/@vscode/ripgrep/LICENSE"],
+  [
+    "the staged @vscode/ripgrep upstream license",
+    "dist/node_modules/@vscode/ripgrep/LICENSE-RIPGREP-MIT",
+  ],
+  ...expectedRipgrepTargets.flatMap((target) => {
+    const bin = target.startsWith("win32-") ? "rg.exe" : "rg";
+    return [
+      [
+        `the staged @vscode/ripgrep-${target} binary`,
+        `dist/node_modules/@vscode/ripgrep-${target}/bin/${bin}`,
+      ],
+      [
+        `the staged @vscode/ripgrep-${target} license`,
+        `dist/node_modules/@vscode/ripgrep-${target}/LICENSE`,
+      ],
+      [
+        `the staged @vscode/ripgrep-${target} upstream license`,
+        `dist/node_modules/@vscode/ripgrep-${target}/LICENSE-RIPGREP-MIT`,
+      ],
+    ];
+  }),
   // The plugin packages are this package's dependencies, linked by `pnpm install`; the
   // bundled server's loader resolves them from here and refuses to start with a declared
   // one missing. Every declared package is checked, so one added to `dependencies` without
@@ -45,6 +83,22 @@ for (const [what, rel] of [
     problems.push(
       `Missing ${what} (${rel}). Run \`pnpm install\` and \`pnpm -r build\` at the repo root.`,
     );
+  }
+}
+
+for (const target of expectedRipgrepTargets) {
+  if (target.startsWith("win32-")) continue;
+  const targetRg = path.join(
+    pkgDir,
+    "dist",
+    "node_modules",
+    "@vscode",
+    `ripgrep-${target}`,
+    "bin",
+    "rg",
+  );
+  if (fs.existsSync(targetRg) && (fs.statSync(targetRg).mode & 0o111) === 0) {
+    problems.push(`Staged ripgrep binary is not executable (${path.relative(pkgDir, targetRg)}).`);
   }
 }
 

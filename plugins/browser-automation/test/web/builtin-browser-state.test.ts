@@ -21,6 +21,8 @@
  * - Closing a Chrome tab here drops it at once and holds back a stale list, as built-in closes do.
  * - Chrome never gets the new-tab page by itself, and a link opens where the chosen backend can
  *   take it: the built-in browser while it runs here, Chrome while it is connected, else nowhere.
+ *   A plain click on a link opens in the built-in browser only while it runs here and the user
+ *   keeps the in-app choice; the status brings that choice, and the window's own change sets it.
  * - A refused status read stops offering the browser.
  * - Session switches show only their own tabs and remember each active page; background opens
  *   never replace the foreground page, and guest order/identity stay intact for playback.
@@ -49,6 +51,7 @@ import {
   guestForTab,
   guestKey,
   linkTarget,
+  opensLinkClicks,
   reduceBrowser,
   shouldReveal,
   shownActiveTab,
@@ -313,6 +316,19 @@ describe("agent activity", () => {
       }),
     );
     expect(currentActivity(state)?.action).toBe("click");
+  });
+
+  it("keeps the state as it is for the pointer gestures of an action it already shows", () => {
+    const state = run(READY, { type: "scope", scope: "s1" }, busy(4, true, "s1"));
+    const gesture = event({
+      type: "builtin_browser_activity",
+      tabId: 4,
+      busy: true,
+      action: "scan",
+      sessionId: "s1",
+      pointer: { kind: "move", points: [{ x: 1, y: 2, at: 0 }] },
+    });
+    expect(reduceBrowser(state, gesture)).toBe(state);
   });
 
   it("drops the marks of a closed tab, and every mark on a resync", () => {
@@ -819,6 +835,29 @@ describe("where a link opens", () => {
       event({ type: "builtin_browser_extension", state: "disconnected" }),
     );
     expect(linkTarget(gone)).toBeNull();
+  });
+
+  it("takes a plain click in the built-in browser only while it runs here and the user keeps the in-app choice", () => {
+    expect(DESKTOP.links).toBe("builtin");
+    expect(opensLinkClicks(DESKTOP)).toBe(true);
+    // The agents' Chrome is no in-app browser: the click keeps its new tab.
+    expect(opensLinkClicks(WEB_CONNECTED)).toBe(false);
+    const chose = reduceBrowser(DESKTOP, { type: "links", links: "system" });
+    expect(opensLinkClicks(chose)).toBe(false);
+    expect(reduceBrowser(chose, { type: "links", links: "system" })).toBe(chose);
+  });
+
+  it("follows the choice the status brings, and keeps the one it has when an older server names none", () => {
+    const stored = reduceBrowser(DESKTOP, {
+      type: "status",
+      status: { ...status("builtin", [{ backend: "builtin", available: true }]), links: "system" },
+    });
+    expect(stored.links).toBe("system");
+    const older = reduceBrowser(stored, {
+      type: "status",
+      status: status("builtin", [{ backend: "builtin", available: true }]),
+    });
+    expect(older.links).toBe("system");
   });
 });
 

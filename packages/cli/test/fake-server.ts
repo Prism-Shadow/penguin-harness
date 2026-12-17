@@ -283,6 +283,13 @@ export class FakeServer {
     provider: "prov-default",
     modelId: "model-default",
   };
+  /**
+   * The model rows GET models lists, as the server reports them (provider, modelId, the key that
+   * reaches each in `effective`); null lists the default model alone, with its group's key.
+   */
+  projectModels: Json[] | null = null;
+  /** The groups' stored connections GET models reports (`providers`). */
+  projectProviders: Record<string, Json> = {};
   /** When true, a task POST emits `running` + the script's messages but never `idle` — the turn hangs (soft-yield timeout tests). */
   hangTasks = false;
   /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
@@ -387,13 +394,18 @@ export class FakeServer {
    * `agentInstall` for the names it was sent — an install with no server module to report unless a
    * test says otherwise — and DELETE …/plugins/:name answers `agentUninstall` for the name, decoded:
    * every part taken off unless a test says otherwise. POST …/plugins/installed/link answers `link`
-   * for the directory it names (its body: `dir`, `overwrite`, `force`).
+   * for the directory it names (its body: `dir`, `overwrite`, `force`). An install's answer may
+   * be a promise, so a test can hold it open; DELETE …/plugins/installed/runs/:run answers
+   * `cancelRun` for the run — no such run unless a test says otherwise.
    */
   plugins: {
     listed: Json[];
     library: Json[];
     agentHooks: Map<string, string[]>;
-    install: (specifier: string) => { status?: number; body: unknown };
+    install: (
+      specifier: string,
+    ) => { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>;
+    cancelRun: (run: string) => { status?: number; body: unknown };
     archive: (body: Json) => { status?: number; body: unknown };
     agentInstall: (names: string[]) => { status?: number; body: unknown };
     agentUninstall: (name: string) => { status?: number; body: unknown };
@@ -407,6 +419,10 @@ export class FakeServer {
       body: {
         error: { code: "plugin_install_failed", message: `npm: 404 Not Found - ${specifier}` },
       },
+    }),
+    cancelRun: () => ({
+      status: 404,
+      body: { error: { code: "install_not_found", message: "No such install is under way." } },
     }),
     archive: () => ({
       status: 201,
@@ -2049,6 +2065,11 @@ export class FakeServer {
         groups: [{ id: "other", title: "Other", plugins: this.plugins.library }],
       });
     }
+    const runMatch = /^\/api\/projects\/[^/]+\/plugins\/installed\/runs\/([^/]+)$/.exec(apiPath);
+    if (runMatch && method === "DELETE") {
+      const answer = this.plugins.cancelRun(decodeURIComponent(runMatch[1]!));
+      return this.json(answer.body, answer.status ?? 202);
+    }
     const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive|\/link)?$/.exec(
       apiPath,
     );
@@ -2077,7 +2098,7 @@ export class FakeServer {
         );
       }
       if (method === "POST") {
-        const answer = this.plugins.install(String(body?.specifier ?? ""));
+        const answer = await this.plugins.install(String(body?.specifier ?? ""));
         const status = answer.status ?? 200;
         return this.json(
           status === 200 ? { ...view(), ...(answer.body as Json) } : answer.body,
@@ -2092,12 +2113,18 @@ export class FakeServer {
       return this.json(view());
     }
 
-    // The Project's model config: only the default the CLI reads.
+    // The Project's model config: the default and the rows, with the key that reaches each.
     let m = /^\/api\/projects\/([^/]+)\/models$/.exec(apiPath);
     if (m && method === "GET") {
+      const keyed = { apiKeySource: "provider", baseUrlSource: "none", clientTypeSource: "none" };
       return this.json({
         ...(this.defaultModel !== null ? { defaultModel: this.defaultModel } : {}),
-        models: [],
+        providers: this.projectProviders,
+        models:
+          this.projectModels ??
+          (this.defaultModel !== null
+            ? [{ ...this.defaultModel, effective: keyed, isDefault: true }]
+            : []),
       });
     }
 
@@ -2156,6 +2183,22 @@ export class FakeServer {
         // The server's rule: a Session that names no model runs on the Project's default.
         if (typeof body?.modelId !== "string" && this.defaultModel === null) {
           return this.error(400, "no_default_model", "This Project has no default model.");
+        }
+        // The server's rule: a model no key reaches is refused at creation, in its words for the
+        // Web App (a listed row whose `effective.apiKeySource` is `none`).
+        const modelId =
+          typeof body?.modelId === "string" ? body.modelId : this.defaultModel?.modelId;
+        const provider =
+          typeof body?.provider === "string" ? body.provider : this.defaultModel?.provider;
+        const row = this.projectModels?.find(
+          (r) => r.provider === provider && r.modelId === modelId,
+        );
+        if ((row?.effective as Json | undefined)?.apiKeySource === "none") {
+          return this.error(
+            400,
+            "model_credential_missing",
+            `Model ${modelId} has no API key yet. Configure it on the Models page first.`,
+          );
         }
         const s = this.addSession({
           projectId: decodeURIComponent(m[1]!),
@@ -2219,7 +2262,6 @@ export class FakeServer {
           createdAt: "2026-08-01T00:00:00.000Z",
         },
         previewIsolated: true,
-        desktopMode: false,
         sessionVia: "token",
         uploadLimits: {},
         companyMode: true,

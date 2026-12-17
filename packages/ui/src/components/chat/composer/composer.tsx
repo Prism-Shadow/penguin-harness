@@ -5,7 +5,9 @@
  *
  * - `ComposerCard` is one bordered card: the staged images and files (`AttachmentList`), the chip
  *   row, then the text body — a textarea that grows with what is typed, up to about six lines,
- *   then scrolls — then a single toolbar row that never
+ *   then scrolls, with the draft's Markdown highlighted over it (`ComposerText`,
+ *   composer-text.tsx; what is sent is still exactly what was typed) — then a single toolbar
+ *   row that never
  *   shares a line with the text. The toolbar's left group (a tight cluster of icon triggers, then a
  *   muted hint) is the part allowed to give way: it scrolls sideways on a narrow card, so the right
  *   group (status, model, the action button) always stays on screen. While a mode runs inside the
@@ -41,7 +43,7 @@
  * these draw it.
  */
 import { useRef } from "react";
-import type { ReactNode, Ref, TextareaHTMLAttributes } from "react";
+import type { ReactNode, Ref } from "react";
 import { Button } from "../../actions/button/button";
 import { hasCover, useCoverFocus } from "../../feedback/away-cover/away-cover";
 import {
@@ -54,12 +56,9 @@ import { ICONS } from "../../icons/icons";
 import { menuPanelClass } from "../../overlays/menu-panel/menu-panel";
 import { TagInput } from "../../forms/tag-input/tag-input";
 import { MenuTitle } from "../menu-select/menu-select";
+import { ComposerText, type ComposerTextareaProps } from "./composer-text";
 
-/** The text body's attributes: everything but its look and its starting height. */
-export type ComposerTextareaProps = Omit<
-  TextareaHTMLAttributes<HTMLTextAreaElement>,
-  "className" | "rows"
-> & { ref?: Ref<HTMLTextAreaElement> };
+export type { ComposerTextareaProps } from "./composer-text";
 
 export function ComposerCard({
   banner,
@@ -97,7 +96,6 @@ export function ComposerCard({
    */
   cover?: ReactNode;
 }) {
-  const { ref, ...text } = textarea;
   const covered = hasCover(cover);
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
@@ -129,14 +127,7 @@ export function ComposerCard({
           <div className="mb-2">{attachments}</div>
         )}
         {chips}
-        {/* The body rung rather than the form controls' small one: this is a typing surface for
-          prose the user composes and re-reads, and the toolbar under it is the small rung. */}
-        <textarea
-          ref={ref}
-          rows={2}
-          {...text}
-          className={`${resizeHandle ? "" : "max-h-44"} block min-h-[60px] w-full resize-none bg-transparent px-1 py-0.5 font-sans text-base leading-6 placeholder:text-fg-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60`}
-        />
+        <ComposerText textarea={textarea} capped={!resizeHandle} />
         {resizeHandle}
         <div className="mt-1 flex items-center justify-between gap-2 text-xs">
           <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">

@@ -927,6 +927,11 @@ describe("Agent API: runs", () => {
       "input[0].data",
     ],
     [
+      "malformed audio padding",
+      { input: [{ type: "inline_data", data: "YQ==YQ==", mime_type: "audio/wav" }] },
+      "input[0].data",
+    ],
+    [
       "an audio clip over its cap",
       {
         input: [

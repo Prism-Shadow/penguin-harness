@@ -72,6 +72,14 @@ function resolveAttachment(value: string): string | null {
 }
 
 /**
+ * Where an attached file's bytes are read from: its Session's scratchpad endpoint, routed to the
+ * machine the Session lives on, or null for a path that is not in a scratchpad.
+ */
+export function attachedFileUrl(filePath: string): string | null {
+  return SCRATCHPAD_PATH.test(filePath) ? resolveAttachment(filePath) : null;
+}
+
+/**
  * An image record's address as an `<img>` takes it: a scratchpad reference
  * (`penguin-file:<name>`, what a Session records for an input image) becomes that Session's
  * scratchpad endpoint, fetched from the machine the Session lives on; any other value is
@@ -120,15 +128,6 @@ export function splitAttachments(text: string): ParsedAttachments {
   }
   // Attachment lines are appended as a block at the end; clean up extra trailing blank lines after removal.
   return { text: kept.join("\n").replace(/\n+$/, ""), images, files };
-}
-
-/**
- * Where an attached file's bytes are served (its Session's scratchpad endpoint, on the machine
- * the Session lives on), or null for a path outside a Session scratchpad. The transcript's
- * audio tiles play from it (PRFC-0041).
- */
-export function attachmentFileUrl(filePath: string): string | null {
-  return SCRATCHPAD_PATH.test(filePath) ? resolveAttachment(filePath) : null;
 }
 
 /** Display name of an attached file: the last path segment (both separators, since the path comes from the server's filesystem). */

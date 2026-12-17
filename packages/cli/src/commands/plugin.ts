@@ -5,6 +5,7 @@
  *   penguin plugin build [directory]
  *   penguin plugin list [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin install <specifier> [--overwrite] [--project-id <id>] [--json] [--server <url>]
+ *     (Ctrl-C cancels the install on the server, which rolls it back: plugin-install-cancel.ts)
  *   penguin plugin link <directory> [--overwrite] [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin remove <name> [--project-id <id>] [--json] [--server <url>]
  *
@@ -83,6 +84,7 @@ import {
   zipFolder,
 } from "@prismshadow/penguin-server/cli";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { cancellableInstall, newRunId } from "./plugin-install-cancel.js";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 const installedPath = (projectId: string) =>
@@ -267,6 +269,8 @@ async function uploadDirectory(
   projectId: string,
   dir: string,
   overwrite: boolean,
+  /** The install's run, which Ctrl-C cancels (plugin-install-cancel.ts). */
+  run: string,
   /** What a refusal names: the directory, or the tarball it was unpacked from. */
   shown: string = dir,
 ): Promise<{ res: InstalledPluginsResponse; mcpServers: PluginMcpServer[] }> {
@@ -300,6 +304,7 @@ async function uploadDirectory(
       {
         dataBase64: Buffer.from(packed.zip).toString("base64"),
         ...(overwrite ? { overwrite: true } : {}),
+        run,
       },
     );
     return { res, mcpServers };
@@ -396,21 +401,26 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
       const dir = packageDirectory(specifier);
       const tarball = dir === null ? packageTarball(specifier) : null;
       const overwrite = opts.overwrite === true;
-      const { res, mcpServers } =
+      // Ctrl-C cancels the install on the server and waits for its rollback (05 「中途取消」).
+      const run = newRunId();
+      const outcome = await cancellableInstall(client, t, projectId, run, async () =>
         dir !== null
-          ? await uploadDirectory(client, t, projectId, dir, overwrite)
+          ? await uploadDirectory(client, t, projectId, dir, overwrite, run)
           : tarball !== null
             ? await withUnpackedTarball(t, tarball, (unpacked) =>
-                uploadDirectory(client, t, projectId, unpacked, overwrite, tarball),
+                uploadDirectory(client, t, projectId, unpacked, overwrite, run, tarball),
               )
             : {
                 res: await client.request<InstalledPluginsResponse>(
                   "POST",
                   installedPath(projectId),
-                  { specifier },
+                  { specifier, run },
                 ),
-                mcpServers: [],
-              };
+                mcpServers: [] as PluginMcpServer[],
+              },
+      );
+      if (outcome === null) return;
+      const { res, mcpServers } = outcome;
       if (opts.json === true) {
         process.stdout.write(`${JSON.stringify(res)}\n`);
         return;

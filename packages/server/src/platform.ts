@@ -86,6 +86,7 @@ import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/ba
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { ModelPromotionsRepo } from "@prismshadow/penguin-library-model/repos/model-promotions";
+import { ModelOffPeakRepo } from "@prismshadow/penguin-library-model/repos/model-off-peak";
 import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/repos/model-provider-auth-tokens";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
@@ -175,12 +176,17 @@ import {
   configurePluginLibraryHost,
 } from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
-import { pushedLibraryDir } from "./hmr/asset-archives.js";
+import { pushedLibraryDir, unpackedAssetsDir } from "./hmr/asset-archives.js";
+import { listProjectDirs, setRipgrepAssetsSource } from "@prismshadow/penguin-core";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
+import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import { migrateThinkingLevelsOnce } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
@@ -205,7 +211,11 @@ import {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
+import {
+  ModelOAuth,
+  ModelOffPeakSchedules,
+  ModelProviderAuthTokens,
+} from "@prismshadow/penguin-library-model";
 import {
   AgentState,
   Schedules,
@@ -234,7 +244,11 @@ import {
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
-import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
+import {
+  ProjectDataMigrations,
+  Settings,
+  UiPrefsStore,
+} from "@prismshadow/penguin-library-setting";
 import {
   Admin,
   Auth,
@@ -274,6 +288,10 @@ export class Startup {
   @Use() private readonly errors!: Errors;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly agents!: AgentLifecycle;
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly sessionIndex!: SessionIndex;
+  @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly dataMigrations!: ProjectDataMigrations;
 
   async setup() {
     // Every Project's config through the server's read path once, before anything opens one:
@@ -284,6 +302,22 @@ export class Startup {
     await this.projectConfig.migrateStoredConfigs().catch((err: unknown) => {
       this.errors.record({ source: "process", err, code: "config_migration_failed" });
     });
+    // Every thinking level a Project left unset, written out once (thinking-level-migration.ts;
+    // kept until 1.0), after the config migrations above and before anything opens a Session.
+    // A Project that fails is left unfinished for the next start; the others go on.
+    for (const { id } of await listProjectDirs(this.paths.root).catch(() => [])) {
+      await migrateThinkingLevelsOnce({
+        ledger: this.dataMigrations,
+        root: this.paths.root,
+        projectId: id,
+        projectConfig: this.projectConfig,
+        sessions: this.sessionIndex,
+        agentApi: this.agentApi,
+        now: () => new Date().toISOString(),
+      }).catch((err: unknown) => {
+        this.errors.record({ source: "process", err, code: "thinking_level_migration_failed" });
+      });
+    }
     // Schedule scheduler: startup reconciliation (missed, don't backfill) + periodic scan; and
     // company mode's scheduler, with the same lifetime and the same startup rule (reconcile
     // once, no backfill), only active while this App is. Neither first pass is on the boot
@@ -385,6 +419,7 @@ export class IdentityModule {}
   children: [
     ProjectsRepo,
     ModelPromotionsRepo,
+    ModelOffPeakRepo,
     ModelProviderAuthTokensRepo,
     MembersRepo,
     AgentsRepo,
@@ -409,6 +444,7 @@ export class IdentityModule {}
     ProjectLifecycle,
     ProjectConfigStore,
     ModelProviderAuthTokens,
+    ModelOffPeakSchedules,
     ModelOAuth,
     PlatformAuth,
     ModelScopeAuth,
@@ -416,6 +452,8 @@ export class IdentityModule {}
     ProjectEvents,
     AppData,
     AppSeeds,
+    // The one-time migrations' ledger: Startup runs the thinking-level one with it.
+    ProjectDataMigrations,
   ],
 })
 export class ProjectsModule {}
@@ -744,6 +782,11 @@ export function platformDef(
     pushed: pushedLibraryDir(caps.hmr.assetsDir()),
     host: serverPackageDir(),
     installedPrefix: pluginsPrefix(caps.config.root),
+  });
+  setRipgrepAssetsSource(() => {
+    const pushed = caps.hmr.assetsDir() ?? null;
+    if (pushed === null) throw new Error("no assets directory available");
+    return createRequire(path.join(unpackedAssetsDir(pushed), "index.mjs"));
   });
   const instances = new Map<ModuleClass, object>([
     [RuntimeConfig, new RuntimeConfig(caps)],

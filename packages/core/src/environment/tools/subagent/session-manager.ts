@@ -244,13 +244,18 @@ export class SubagentSessionManager {
 
   /** The resume clue for a subagent_id no longer in the registry; undefined for ids this parent session never allocated. */
   releasedInfo(subagentId: string): { sessionId: string; agentId?: string } | undefined {
-    return this.registered.get(subagentId);
+    return (
+      this.registered.get(subagentId) ?? this.registered.get(subagentId.replace(/^subagent-/, ""))
+    );
   }
 
   /** Resolve a real id/suffix against this environment when there is no wider host index. */
   localTarget(address: string): { sessionId: string; agentId?: string } | undefined {
-    if (address.startsWith("subagent-")) return this.releasedInfo(address);
-    const suffix = address;
+    // A legacy `subagent-…` alias this parent registered is an exact identity; otherwise the
+    // prefix is dropped and the rest resolves like any id or suffix.
+    const exact = address.startsWith("subagent-") ? this.registered.get(address) : undefined;
+    if (exact) return exact;
+    const suffix = address.replace(/^subagent-/, "");
     const ids = new Map<string, { sessionId: string; agentId?: string }>();
     for (const child of this.live) {
       if (!child.disposed) ids.set(child.sessionId, { sessionId: child.sessionId });

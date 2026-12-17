@@ -27,14 +27,13 @@ export function isAudioFileName(name: string): boolean {
   return AUDIO_EXTENSIONS.includes(extensionOf(name));
 }
 
+type ClipMime = "audio/wav" | "audio/mpeg";
+
 /**
  * The MIME a picked file is sent as audio under, or null when it is not WAV / MP3. The browser's
  * own type is trusted first; a file it could not type (an empty `type`) is judged by extension.
  */
-export function audioClipMime(file: {
-  name: string;
-  type: string;
-}): "audio/wav" | "audio/mpeg" | null {
+export function audioClipMime(file: { name: string; type: string }): ClipMime | null {
   const type = file.type.toLowerCase();
   if (["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"].includes(type))
     return "audio/wav";
@@ -47,20 +46,16 @@ export function audioClipMime(file: {
 /** Splits picked files into the ones the model hears as audio and the rest (order kept in each). */
 export function splitAudioClips<T extends { name: string; type: string; size: number }>(
   files: readonly T[],
-): { clips: T[]; rest: T[] } {
-  const clips: T[] = [];
+) {
+  const clips: { file: T; mime: ClipMime }[] = [];
   const rest: T[] = [];
   for (const file of files) {
-    const fits = file.size <= AUDIO_CLIP_MAX_MB * 1024 * 1024;
-    (fits && audioClipMime(file) !== null ? clips : rest).push(file);
+    const mime = audioClipMime(file);
+    if (mime && file.size > 0 && file.size <= AUDIO_CLIP_MAX_MB * 1024 * 1024) {
+      clips.push({ file, mime });
+    } else rest.push(file);
   }
   return { clips, rest };
-}
-
-/** A base64 data URL relabelled with `mime`, so the server reads the type it accepts. */
-export function withAudioMime(dataUrl: string, mime: string): string {
-  const comma = dataUrl.indexOf(",");
-  return `data:${mime};base64,${dataUrl.slice(comma + 1)}`;
 }
 
 /** `recording-<hhmmss>.wav`, by the local clock. */

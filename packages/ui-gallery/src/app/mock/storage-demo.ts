@@ -371,8 +371,6 @@ export function storageUsage(store: DemoStore): StorageUsage {
     bytes: total(mine),
     categories: mine,
     projects,
-    // The demo is not the desktop shell: there is no file manager to show a folder in.
-    reveal: false,
     server: {
       root: "/home/demo/.penguin/data",
       bytes: total(all),

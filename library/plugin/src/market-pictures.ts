@@ -21,6 +21,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile, sniffIconFormat, userAgent } from "@prismshadow/penguin-core";
 import { readCapped } from "./market.js";
+import { fetchWithFallback } from "./mirror-fetch.js";
 import { pluginProxyMirrors } from "./registry.js";
 import type { PluginProxyRule } from "./registry.js";
 
@@ -167,16 +168,22 @@ export function marketPictures({
   };
 
   const fetchPicture = async (url: string, etag: string | null): Promise<Fetched> => {
-    for (const address of [url, ...pluginProxyMirrors(url, proxy())]) {
+    const addresses = [url, ...pluginProxyMirrors(url, proxy())];
+    for (const address of addresses) {
       await acquire();
       try {
-        const res = await fetchImpl(address, {
-          headers: {
-            "user-agent": userAgent(),
-            ...(etag !== null ? { "if-none-match": etag } : {}),
+        const res = await fetchWithFallback(
+          fetchImpl,
+          address,
+          {
+            headers: {
+              "user-agent": userAgent(),
+              ...(etag !== null ? { "if-none-match": etag } : {}),
+            },
+            signal: AbortSignal.timeout(PICTURE_TIMEOUT_MS),
           },
-          signal: AbortSignal.timeout(PICTURE_TIMEOUT_MS),
-        });
+          address !== addresses.at(-1),
+        );
         if (res.status === 304 && etag !== null) {
           await res.body?.cancel().catch(() => undefined);
           return { kind: "unchanged", etag: res.headers.get("etag") ?? etag };

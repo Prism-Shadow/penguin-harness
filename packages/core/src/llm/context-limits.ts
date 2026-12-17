@@ -7,7 +7,7 @@
  * the model's `context_window` minus whatever the input already occupies. Small-window
  * models (a local vLLM with `--max-model-len 32768`, say) reject any request whose
  * `input + max_tokens` exceeds the window with a non-retryable 400 — with the seeded
- * per-Agent `max_tokens` of 32000 that is *every* request, before compaction ever gets a
+ * per-Agent `max_tokens` (128000) that is *every* request, before compaction ever gets a
  * chance to run. Everything here is derived at use from the configured values; stored
  * config is never rewritten.
  *
@@ -28,8 +28,8 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
  * Assumed context window when a model entry has no usable `context_window` configured.
  * Mirrors the web app's display default (`packages/web/src/lib/context.ts`,
  * `DEFAULT_CONTEXT_WINDOW`) so every consumer of an unknown window reasons from the same
- * number. Only the compaction-threshold derivation uses this assumption; the per-request
- * output clamp is disabled without a configured window (see effectiveMaxOutputTokens).
+ * number. Both derivations reason from it when the entry has no usable window: the
+ * compaction threshold and the per-request output clamp (see effectiveMaxOutputTokens).
  * Models with a *smaller* real window still need `context_window` set on their entry —
  * no derivation can protect a window it doesn't know about.
  *
@@ -122,9 +122,8 @@ const IMAGE_TOKEN_ESTIMATE = 1600;
 /**
  * Resolves a model entry's `context_window` to a usable number: a finite number at or
  * above {@link MIN_USABLE_CONTEXT_WINDOW} wins; anything else — unset, non-numeric,
- * non-positive, or implausibly small — is `undefined` ("unconfigured"). Callers decide
- * what unconfigured means for them: the output clamp switches itself off, the compaction
- * derivation falls back to {@link DEFAULT_CONTEXT_WINDOW}.
+ * non-positive, or implausibly small — is `undefined` ("unconfigured"), and both the output
+ * clamp and the compaction derivation then fall back to {@link DEFAULT_CONTEXT_WINDOW}.
  */
 export function resolveContextWindow(contextWindow: unknown): number | undefined {
   return typeof contextWindow === "number" &&
@@ -186,31 +185,45 @@ export function approximateMessagesTokens(messages: AmspRecord[]): number {
 }
 
 /**
- * Effective output-token cap for one request:
- * `min(configured max_tokens, max(context_window − estimated input − OUTPUT_SAFETY_MARGIN,
- * MIN_OUTPUT_TOKENS))` — floor the remaining window, then never exceed the configured cap,
- * so the clamp only ever *lowers* a cap (a configured cap already below the floor, e.g. a
- * pinned meta budget, comes back verbatim).
+ * Effective output-token cap for one request: the smallest of three ceilings —
+ * `min(configured max_tokens, the model's own output cap, max(window − estimated input −
+ * OUTPUT_SAFETY_MARGIN, MIN_OUTPUT_TOKENS))`. Each term only ever *lowers* the cap: the floor
+ * applies to the window term alone, so a configured cap already below it (a pinned meta
+ * budget) comes back verbatim, and so does one under the model's own cap.
  *
  * `undefined` when no positive cap is configured — the "no explicit cap" contract (`-1` /
  * unset) is preserved: the key stays off the wire and the provider's own default applies
- * (OpenAI-compatible servers, vLLM included, then bound the output by the remaining window
- * themselves). With no usable `contextWindow` the configured cap is returned unchanged:
- * a hard per-request clamp must not be derived from an assumption — a large-window model
- * whose entry simply omits `context_window` would otherwise get its outputs floored past
- * the assumed mark when compaction is disabled (PR #235 review). For big-window models the
- * subtraction stays far above the configured cap, so `min` returns it unchanged — a no-op
- * in practice.
+ * (which is bounded by the model's limit and, on OpenAI-compatible servers, vLLM included,
+ * by the remaining window).
+ *
+ * `modelOutputCap` is the provider's limit on output tokens as the model entry records it
+ * (`max_output_tokens`, written by the catalog or a Penguin Go delivery); unset, non-numeric
+ * or non-positive, it takes no part. Core knows no model: the number only ever comes from the
+ * entry.
+ *
+ * With no usable `contextWindow` the window term derives from {@link DEFAULT_CONTEXT_WINDOW}
+ * rather than switching off. The configured cap may be the full assumed window (the seeded
+ * 128000), and sent verbatim it would make every request to a smaller-window model a
+ * non-retryable 400; bounded by the assumption, the cost is that a large-window model whose
+ * entry omits `context_window`, with compaction disabled, has its outputs narrowed as the
+ * context nears the assumed mark. With compaction on it never gets there: the threshold
+ * derives from the same assumption and fires {@link compactionReserve} below it.
  */
 export function effectiveMaxOutputTokens(
   configured: number | undefined,
   contextWindow: number | undefined,
   estimatedInputTokens: number,
+  modelOutputCap?: number,
 ): number | undefined {
   if (configured === undefined || configured <= 0) return undefined;
-  if (contextWindow === undefined) return configured;
-  const remaining = contextWindow - estimatedInputTokens - OUTPUT_SAFETY_MARGIN;
-  return Math.min(configured, Math.max(remaining, MIN_OUTPUT_TOKENS));
+  // A hand-edited file can hold anything: only a finite positive number takes part.
+  const ceiling =
+    typeof modelOutputCap === "number" && Number.isFinite(modelOutputCap) && modelOutputCap > 0
+      ? Math.min(configured, modelOutputCap)
+      : configured;
+  const window = contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+  const remaining = window - estimatedInputTokens - OUTPUT_SAFETY_MARGIN;
+  return Math.min(ceiling, Math.max(remaining, MIN_OUTPUT_TOKENS));
 }
 
 /**
@@ -219,8 +232,8 @@ export function effectiveMaxOutputTokens(
  * hard window limit by enough to fit the compaction itself, otherwise small-window models get
  * rejected by the provider (a non-retryable 400) before compaction even triggers, or their
  * summary is clamped to a stub. An unconfigured window (unset, or below
- * {@link MIN_USABLE_CONTEXT_WINDOW}) derives from {@link DEFAULT_CONTEXT_WINDOW}: unlike
- * the output clamp, a threshold derived from the assumption is harmless-to-helpful — it
+ * {@link MIN_USABLE_CONTEXT_WINDOW}) derives from {@link DEFAULT_CONTEXT_WINDOW}, as the
+ * output clamp does: a threshold derived from the assumption is harmless-to-helpful — it
  * only makes compaction fire by the assumed mark. Not clamped when `<=0` (compaction
  * disabled — the value keeps its "off" meaning); with every usable window at least
  * `MIN_USABLE_CONTEXT_WINDOW`, the derived threshold is always positive and can never

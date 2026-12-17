@@ -82,6 +82,10 @@ describe("task input audio clips", () => {
       `data:audio/ogg;base64,${WAV_B64}`,
       "https://example.com/a.wav",
       "data:audio/wav,raw-bytes",
+      "data:audio/wav;base64,  ",
+      "data:audio/wav;base64,AA==BB==",
+      "data:audio/mpeg;base64,AAAAA",
+      "data:constructor;base64,AA==",
       `data:audio/wav;base64,penguin-file:upload-00000001.wav`,
     ]) {
       const res = await api.post(`/api/sessions/${SID}/tasks`, {

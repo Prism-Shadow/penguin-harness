@@ -101,8 +101,10 @@ import {
 } from "./ports.js";
 import {
   agentShortcuts,
+  appCenterColorIconRef,
   appCenterIconRef,
   AppCenterManifestInvalid,
+  readAppCenterColorIcon,
   readAppCenterIcon,
   readAppCenterManifest,
   writeAppCenterShow,
@@ -126,6 +128,7 @@ import {
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
@@ -662,8 +665,10 @@ export class WorkbenchService implements Workbenches {
     await this.refuseIfOff(projectId, agentId, workbenchId, dir);
     // No default document: which page a tab shows is what its contribution says.
     if (!isSafeRelPath(rel)) return null;
-    const onDisk = path.join(dir, UI_DIR, rel);
-    if (await isFile(onDisk)) {
+    // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
+    // made a link) would otherwise serve whatever it points at.
+    const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
+    if (onDisk !== null) {
       // Only a page needs to know whether it is compiled; every other file is served as it is.
       if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
       const build = await this.uiBuild(projectId, agentId, workbenchId);
@@ -673,8 +678,8 @@ export class WorkbenchService implements Workbenches {
     if (!rel.endsWith(".js")) return null;
     const build = await this.uiBuild(projectId, agentId, workbenchId);
     if (build === null) return null;
-    const emitted = path.join(dir, BUILD_DIR, build, UI_DIR, rel);
-    return (await isFile(emitted)) ? { path: emitted, compiled: null } : null;
+    const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
+    return emitted === null ? null : { path: emitted, compiled: null };
   }
 
   async uiRuntimeFile(
@@ -866,6 +871,17 @@ export class WorkbenchService implements Workbenches {
     return readAppCenterIcon(dir, workbenchId);
   }
 
+  async appCenterColorIcon(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<IconImage | null> {
+    if (!isWorkbenchId(workbenchId)) return null;
+    await this.migrate(projectId, agentId);
+    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
+    return readAppCenterColorIcon(dir, workbenchId);
+  }
+
   async sidebar(projectId: string, agentId: string): Promise<AppCenterShortcut[]> {
     await this.migrate(projectId, agentId);
     // An edit made while the list is shown loads, and the load is announced.
@@ -1044,7 +1060,7 @@ export class WorkbenchService implements Workbenches {
     id: string,
     l: Loaded,
   ): Promise<WorkbenchInfo> {
-    const { icon } = l.appCenter;
+    const { icon, colorIcon } = l.appCenter;
     return {
       id,
       name: l.folder.pkg.name,
@@ -1060,6 +1076,9 @@ export class WorkbenchService implements Workbenches {
       enabled: true,
       ...(l.appCenter.appCenter !== undefined ? { appCenter: l.appCenter.appCenter } : {}),
       ...(icon !== undefined ? { icon: appCenterIconRef(projectId, agentId, id, icon) } : {}),
+      ...(colorIcon !== undefined
+        ? { colorIcon: appCenterColorIconRef(projectId, agentId, id, colorIcon) }
+        : {}),
     };
   }
 
@@ -1071,7 +1090,7 @@ export class WorkbenchService implements Workbenches {
     enabled: boolean,
     declared: AppCenterManifest,
   ): Promise<WorkbenchInfo> {
-    const { appCenter, icon } = declared;
+    const { appCenter, icon, colorIcon } = declared;
     return {
       id: folder.id,
       name: folder.pkg.name,
@@ -1088,6 +1107,9 @@ export class WorkbenchService implements Workbenches {
       ...(appCenter !== undefined ? { appCenter } : {}),
       ...(icon !== undefined
         ? { icon: appCenterIconRef(projectId, agentId, folder.id, icon) }
+        : {}),
+      ...(colorIcon !== undefined
+        ? { colorIcon: appCenterColorIconRef(projectId, agentId, folder.id, colorIcon) }
         : {}),
     };
   }

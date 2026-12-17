@@ -17,7 +17,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { PLUGIN_NAME_PATTERN, unscopedPackageName } from "./package-json.js";
 import { hasLibraryContributions } from "./kinds.js";
-import { readPluginTable } from "./table.js";
+import { fileStamp } from "./dir-stamp.js";
+import { IFACES_FILE, readPluginTable } from "./table.js";
 import type { PluginTable } from "./table.js";
 
 /** npm-name prefix of the per-plugin packages (the host package's dependencies name them). */
@@ -318,6 +319,13 @@ function installedPluginRoots(shipped: ReadonlyMap<string, LibraryRoot>): Map<st
     const name = unscopedPackageName(packageName);
     if (!PLUGIN_NAME_PATTERN.test(name) || shipped.has(name) || roots.has(name)) continue;
     const dir = path.join(installedPrefix, "node_modules", ...packageName.split("/"));
+    // A table that has not changed since it was found to carry library contributions still does.
+    const stamp = fileStamp(path.join(dir, IFACES_FILE));
+    if (stamp !== null && contributing.get(dir) === stamp.stamp) {
+      roots.set(name, { dir, packageName, installed: true });
+      continue;
+    }
+    contributing.delete(dir);
     let table: PluginTable | null;
     try {
       table = readPluginTable(dir);
@@ -336,10 +344,18 @@ function installedPluginRoots(shipped: ReadonlyMap<string, LibraryRoot>): Map<st
       continue;
     }
     if (!hasLibraryContributions(table)) continue;
+    if (stamp !== null && stamp.settled) contributing.set(dir, stamp.stamp);
     roots.set(name, { dir, packageName, installed: true });
   }
   return roots;
 }
+
+/**
+ * The installed packages whose table was last read to carry library contributions, by package
+ * directory, with the stamp of that `ifaces.json` then: listing the library reads every installed
+ * package's table, and the generated tables are the largest files a listing would parse.
+ */
+const contributing = new Map<string, string>();
 
 /** Every library plugin's root: the shipped ones, then the installed ones. */
 export function libraryRoots(): Map<string, LibraryRoot> {

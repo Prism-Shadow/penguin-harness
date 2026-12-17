@@ -108,6 +108,11 @@ Where a general guideline disagrees with them, the repo rules win.
   prose or a bare dot. Icon buttons are flat. A menu holds the actions that are actually used, and
   each must work. Secondary actions live where they belong (settings, the detail page), not in
   every row.
+- **Toggles explain behind the "?".** For every switch and checkbox the diff touches: nothing
+  under its name says what it means, changes or when it applies — that is in the "?" beside the
+  name, and the only visible line is its current state or a caution. Shoot the "?" open as well as
+  closed. `test/toggle-explanation.test.ts` catches the hand-built shapes; this catches wording
+  that slipped into a `status`.
 - **Empty, loading and error states.** Shoot each one. Empty says what to do. Loading reserves the
   final layout (no skeleton for a local read that answers at once). An error says what happened in
   plain words and offers the report. Local data never waits for a remote read.

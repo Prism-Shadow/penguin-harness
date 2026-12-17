@@ -23,6 +23,7 @@ import type {
 import { ICON_GAP } from "../../../icon-scale";
 import { APP_ICON_PX } from "../../icons/app-icon-shape/app-icon-shape";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { PhraseText } from "./phrase-breaks";
 
 /** Edge of an app icon in a launch row, in px: a glyph still reads in it, and a row stays one line. */
 export const LAUNCH_ROW_ICON_PX = 28;
@@ -33,8 +34,13 @@ export type LaunchTileLayout = "tile" | "row";
  * Both layouts take the hover fill and the focus ring on the button itself, so the theme's radius
  * paints every state. A tile's name keeps nearly the whole column, so a dock's narrowest column
  * still holds a long one-word name unbroken, and a row stays short enough for a phone's bottom
- * band to show every choice. A press is held for a menu on touch (the App Center's), so neither a
- * text selection nor the picture's own long-press sheet (save, share) may answer the hold instead.
+ * band to show every choice. A tile's two lines break a Chinese name at a space or a punctuation
+ * mark (`keep-all`), never between two characters of a word: a name of two words around a spaced
+ * dot breaks after the dot, not one character into the second word. A phrase (its text between
+ * two spaces) too wide for the line breaks between two of its words (`PhraseText`), and only a
+ * single word too wide for the line breaks inside it (`break-words`). Latin wraps at its spaces either way. A press is held
+ * for a menu on touch (the App Center's), so neither a text selection nor the picture's own
+ * long-press sheet (save, share) may answer the hold instead.
  */
 const LAYOUT: Record<LaunchTileLayout, string> = {
   tile: "flex-col items-center gap-2 px-1 py-2 text-center",
@@ -44,7 +50,7 @@ const BUTTON =
   // deslop-ignore-next-line 17: the WebKit property names the long-press sheet, not an aside.
   "flex w-full select-none rounded-lg transition-colors duration-150 [-webkit-touch-callout:none] hover:bg-fg/5 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none";
 const NAME: Record<LaunchTileLayout, string> = {
-  tile: "line-clamp-2 w-full break-words text-sm leading-snug text-fg",
+  tile: "line-clamp-2 w-full break-keep break-words text-sm leading-snug text-fg",
   row: "min-w-0 flex-1 truncate text-sm text-fg",
 };
 
@@ -80,7 +86,7 @@ export function LaunchTile({
     >
       {icon}
       <span data-unfold-fade={unfoldFade || undefined} className={NAME[layout]}>
-        {name}
+        {layout === "tile" && typeof name === "string" ? <PhraseText text={name} /> : name}
       </span>
       {children}
     </button>

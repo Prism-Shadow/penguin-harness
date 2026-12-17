@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-http",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "The server's HTTP vocabulary: the unified error shape, the request-validation helpers, the JSON answer rules (validators, compression), the public origin and page CSP, and the Hono env the auth middleware fills. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -35,9 +35,17 @@
       "types": "./dist/avatar-limits.d.ts",
       "import": "./dist/avatar-limits.js"
     },
+    "./contained-file": {
+      "types": "./dist/contained-file.d.ts",
+      "import": "./dist/contained-file.js"
+    },
     "./data-dirs": {
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
+    },
+    "./declaration-files": {
+      "types": "./dist/declaration-files.d.ts",
+      "import": "./dist/declaration-files.js"
     },
     "./errors": {
       "types": "./dist/errors.d.ts",
@@ -92,6 +100,10 @@
       "import": "./dist/observability-ports.js"
     },
     "./package.json": "./package.json",
+    "./page-audio": {
+      "types": "./dist/page-audio.d.ts",
+      "import": "./dist/page-audio.js"
+    },
     "./page-csp": {
       "types": "./dist/page-csp.d.ts",
       "import": "./dist/page-csp.js"
@@ -104,6 +116,10 @@
       "types": "./dist/public-origin.d.ts",
       "import": "./dist/public-origin.js"
     },
+    "./remove-tree": {
+      "types": "./dist/remove-tree.d.ts",
+      "import": "./dist/remove-tree.js"
+    },
     "./settle": {
       "types": "./dist/settle.d.ts",
       "import": "./dist/settle.js"
@@ -111,6 +127,10 @@
     "./skill-import-limits": {
       "types": "./dist/skill-import-limits.d.ts",
       "import": "./dist/skill-import-limits.js"
+    },
+    "./skipped-paths": {
+      "types": "./dist/skipped-paths.d.ts",
+      "import": "./dist/skipped-paths.js"
     },
     "./socket-compression": {
       "types": "./dist/socket-compression.d.ts",
@@ -163,7 +183,7 @@
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "fflate": "^0.8.3"
   },
   "devDependencies": {
@@ -171,7 +191,7 @@
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
-    "ws": "^8.18.3"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=24"

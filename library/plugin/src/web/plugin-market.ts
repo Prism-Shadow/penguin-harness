@@ -5,7 +5,7 @@
  * - **The package a row is** (`rowPackage`): the curation names plugins by npm package name,
  *   never by the bare plugin name, since two scopes may share one. Its art (`artOf`), whether it
  *   is selected (`isSelected`) and the icon an uninstalled index row borrows from the curation
- *   (`marketIcon`) are looked up by it.
+ *   (`marketIcons`) are looked up by it.
  * - **The sorts** (`sortRows`): the curation's order, recency, how many Agents of this Project
  *   use a plugin, the name, and — only while popularity figures exist — installs
  *   (`availableSorts`; a stored "popular" reads as the curation's order without them).
@@ -15,7 +15,6 @@
  * The sort is remembered per browser (`penguin.pluginsSort`), like the grouping.
  */
 import type {
-  IconRef,
   MarketPopularity,
   PluginArt,
   PluginMarketResponse,
@@ -26,7 +25,7 @@ import {
   type PluginRow,
   type PluginsPageStorage,
 } from "./plugin-groups";
-import { rowIcon } from "./plugin-marks";
+import { rowIcon, rowColorIcon } from "./plugin-marks";
 
 /**
  * The npm package a row is: a server module's specifier, else the library plugin's package —
@@ -48,15 +47,13 @@ export function isSelected(market: PluginMarketResponse | null, row: PluginRow):
   return market !== null && name !== undefined && market.selected.includes(name);
 }
 
-/**
- * The icon a row is drawn with: its own (the library plugin's, else its index entry's), else
- * the raster icon the curation names for a package this server does not have yet (a remote
- * index row carries no icon of its own). Drawn as itself, never tinted.
- */
-export function marketIcon(row: PluginRow, art: PluginArt | null): IconRef | undefined {
-  const own = rowIcon(row);
-  if (own !== undefined) return own;
-  return art?.icon === undefined ? undefined : { url: art.icon.url, tint: false };
+/** One set of sources for the result, cover, detail and install flow. A curated raster
+ * fills a tile only when neither the package nor its registry has an icon. */
+export function marketIcons(row: PluginRow, art?: PluginArt | null) {
+  const icon = rowIcon(row);
+  const colorIcon =
+    rowColorIcon(row) ?? (!icon && art?.icon ? { url: art.icon.url, tint: false } : undefined);
+  return { ...(icon && { icon }), ...(colorIcon && { colorIcon }) };
 }
 
 /**

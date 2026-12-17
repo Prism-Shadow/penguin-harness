@@ -54,13 +54,12 @@ import {
   assistantText,
   emptyModalityCounts,
   isAudioFileReference,
-  isImageFileReference,
   emptyTokenCounts,
+  isImageFileReference,
   partialText,
   partialThinking,
   partialToolCall,
   thinkingMessage,
-  textModalityCounts,
   tokenCountsOf,
   tokenUsage,
   toolCall,
@@ -97,6 +96,7 @@ import {
 import {
   approximateMessagesTokens,
   approximateTokens,
+  DEFAULT_CONTEXT_WINDOW,
   effectiveMaxOutputTokens,
   resolveContextWindow,
 } from "./context-limits.js";
@@ -298,14 +298,13 @@ export function mergeRecordsToUniMessage(
  * breakdown rides along as `modalities` only when something is not text (see tokenCountsOf).
  */
 export function usageToTokenCounts(usage: UsageMetadata): TokenCounts {
-  // The five keys picked one by one: a key MMSP adds later is not written into every Trace. A
-  // bare count is text: a remote MMSP server older than 0.6.0 still sends one per bucket.
-  const bucket = (c: MmspModalityCounts | number | null): ModalityCounts =>
+  // The five keys picked one by one: a key MMSP adds later is not written into every Trace.
+  // Every bucket is a modality split: MMSP's `mmsp` client reads a remote server's older bare
+  // counts as text itself (MMSP 0.6.1).
+  const bucket = (c: MmspModalityCounts | null): ModalityCounts =>
     c === null
       ? emptyModalityCounts()
-      : typeof c === "number"
-        ? textModalityCounts(c)
-        : { text: c.text, image: c.image, video: c.video, audio: c.audio, tool: c.tool };
+      : { text: c.text, image: c.image, video: c.video, audio: c.audio, tool: c.tool };
   return tokenCountsOf({
     cache_read: bucket(usage.cached_tokens),
     cache_write: bucket(usage.prompt_tokens),
@@ -777,6 +776,8 @@ export class GenerativeModel implements LLMInterface {
    * `requestConfig` still serves callers outside the engine (titles, the vision describer).
    */
   readonly defaultThinkingLevel: ThinkingLevelName | undefined;
+  /** No thinking level goes on the wire, whatever the default or a request names. */
+  readonly withholdsThinking: boolean;
   /** Streaming idle timeout (milliseconds); <= 0 disables it. A timeout is treated as needing reconnection. */
   private readonly requestTimeoutMs: number;
   /**
@@ -788,7 +789,9 @@ export class GenerativeModel implements LLMInterface {
   private readonly toolCallIds: ToolCallIdAllocator;
   /** Configured output cap (`GenerativeModelConfig.maxTokens`); the per-request clamp derives the effective cap from it (see effectiveMaxTokens). */
   private readonly configuredMaxTokens: number | undefined;
-  /** Model context window; `undefined` when unconfigured (or implausibly small, see resolveContextWindow) — the per-request clamp then disables itself rather than clamp against an assumption. */
+  /** The model's own output limit (`GenerativeModelConfig.maxOutputTokens`); a third ceiling in the per-request clamp. */
+  private readonly modelOutputCap: number | undefined;
+  /** Model context window; `undefined` when unconfigured (or implausibly small, see resolveContextWindow) — the per-request clamp then reasons from DEFAULT_CONTEXT_WINDOW. */
   private readonly contextWindow: number | undefined;
   /**
    * Construction-time estimate of the fixed request prefix (system prompt + tool schemas):
@@ -852,11 +855,13 @@ export class GenerativeModel implements LLMInterface {
 
     this.uniConfig = buildUniConfig(config);
     this.defaultThinkingLevel = config.thinkingLevel;
+    this.withholdsThinking = config.withholdThinking === true;
     this.requestTimeoutMs = config.requestTimeoutMs ?? 600000;
     this.toolCallIds = config.toolCallIds ?? new ToolCallIdAllocator();
     this.scratchpadDir = config.scratchpadDir;
     this.audioInput = config.audioInput ?? true;
     this.configuredMaxTokens = config.maxTokens;
+    this.modelOutputCap = config.maxOutputTokens;
     this.contextWindow = resolveContextWindow(config.contextWindow);
     this.baseInputTokens =
       approximateTokens(config.systemPrompt ?? "") +
@@ -890,7 +895,9 @@ export class GenerativeModel implements LLMInterface {
     override: ThinkingLevelName | undefined,
     newMessages: AmspRecord[],
   ): UniConfig {
-    const thinking = mapThinkingLevel(override ?? this.defaultThinkingLevel);
+    const thinking = this.withholdsThinking
+      ? undefined
+      : mapThinkingLevel(override ?? this.defaultThinkingLevel);
     const maxTokens = this.effectiveMaxTokens(newMessages);
     let cfg = this.uniConfig;
     if (thinking !== undefined) cfg = { ...cfg, thinking_level: thinking };
@@ -901,12 +908,12 @@ export class GenerativeModel implements LLMInterface {
   }
 
   /**
-   * Per-request output cap: `min(configured max_tokens, context_window − estimated input −
-   * safety margin)`, floored — recomputed for every request (compaction requests included:
+   * Per-request output cap: `min(configured max_tokens, the model's own output cap,
+   * context_window − estimated input − safety margin)`, the window term floored — recomputed for every request (compaction requests included:
    * they run through the same path, exactly when the context is largest) from the freshest
    * input knowledge this object has: the last completed request's real `token_usage` total
    * plus a character-heuristic estimate of the newly appended messages (no tokenizer;
-   * see context-limits.ts). Fixes issue #218: a fixed cap (the seeded 32000) that ignores
+   * see context-limits.ts). Fixes issue #218: a fixed cap (then the seeded 32000) that ignored
    * the input made every request to a small-window model (e.g. a 32k vLLM) fail provider
    * validation with a non-retryable 400.
    *
@@ -917,11 +924,14 @@ export class GenerativeModel implements LLMInterface {
    * is misconfigured, where a deterministic small cap beats a provider rejection.
    * `undefined` = no positive cap configured: the key stays off the wire and the provider's
    * own remaining-window default applies (the existing `-1` contract). Without a configured
-   * `contextWindow` the clamp is off entirely (see effectiveMaxOutputTokens).
+   * `contextWindow` the window term uses the assumed DEFAULT_CONTEXT_WINDOW (see
+   * effectiveMaxOutputTokens).
    *
-   * A hard clamp — the derived cap dropping below half the configured one — is announced
-   * once per distinct value on stderr with the numbers involved, so a shaved `max_tokens`
-   * is diagnosable from the log instead of surfacing only as an opaque failed/short turn.
+   * A hard clamp — the window term dropping the cap below half of the smaller of the
+   * configured cap and the model's own (the model's cap binding is the normal state, not
+   * news) — is announced once per distinct value on stderr with the numbers involved, so a
+   * shaved `max_tokens` is diagnosable from the log instead of surfacing only as an opaque
+   * failed/short turn.
    */
   private effectiveMaxTokens(newMessages: AmspRecord[]): number | undefined {
     const estimatedInput = this.lastRequestTotal + approximateMessagesTokens(newMessages);
@@ -929,17 +939,27 @@ export class GenerativeModel implements LLMInterface {
       this.configuredMaxTokens,
       this.contextWindow,
       estimatedInput,
+      this.modelOutputCap,
     );
+    // The ceiling the window term is measured against: same rule as effectiveMaxOutputTokens.
+    const ceiling =
+      derived === undefined
+        ? undefined
+        : effectiveMaxOutputTokens(this.configuredMaxTokens, Infinity, 0, this.modelOutputCap);
     if (
       derived !== undefined &&
-      this.configuredMaxTokens !== undefined &&
-      derived < this.configuredMaxTokens / 2 &&
+      ceiling !== undefined &&
+      derived < ceiling / 2 &&
       derived !== this.lastWarnedCap
     ) {
       this.lastWarnedCap = derived;
+      const window =
+        this.contextWindow !== undefined
+          ? `context_window ${this.contextWindow}`
+          : `assumed context_window ${DEFAULT_CONTEXT_WINDOW}`;
       process.stderr.write(
-        `[penguin] output cap clamped hard: max_tokens ${this.configuredMaxTokens} -> ${derived} ` +
-          `(context_window ${this.contextWindow}, estimated input ${estimatedInput})\n`,
+        `[penguin] output cap clamped hard: max_tokens ${ceiling} -> ${derived} ` +
+          `(${window}, estimated input ${estimatedInput})\n`,
       );
     }
     return derived;

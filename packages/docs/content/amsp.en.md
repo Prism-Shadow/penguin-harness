@@ -150,7 +150,7 @@ Both doors serve one handler. A Session stream follows the Session across runs, 
 - with `tailLimit=n`, the newest n Tasks;
 - with `before=<cursor>&limit=n`, the n Tasks before a cursor, `<file>:<ordinal>` from the previous page's `page.before`. `limit` defaults to 200, and n is between 1 and 1000.
 
-A window never splits a Task and stays within 4 MiB, holding at least one Task. Records outside any Task, such as a manual compaction or a model switch, go with the Task before them.
+A window cuts between Tasks and stays within 4 MiB, the subagent records it expands included. A Task too large for 4 MiB on its own is cut between steps instead, at a request that carries the previous request's tool outputs, so a tool call and its output are never apart; such a window carries `taskStartedAt`, when the Task it starts inside began. A subagent whose records would take the window past 4 MiB is not expanded: its `subagent` pointer record stays, and its history is read from its own Session. Records outside any Task, such as a manual compaction or a model switch, go with the Task before them. A full read larger than 256 MiB is answered `413` `history_too_large`; read such a history in windows.
 
 The answer is the Web App's own history read, shared by both doors, so its own fields are camelCase while each record stays snake_case:
 
@@ -162,6 +162,7 @@ interface MessagesResponse {
     before?: string; // pass back as `before`; absent at the beginning
     earlierTurns: number;
     units: number; // the Tasks the window holds, counted as it was cut
+    taskStartedAt?: string; // set when the window starts partway into a Task
     prior: Record<string, number>;
     contextModel?: { provider: string; modelId: string };
     agentState?: string;

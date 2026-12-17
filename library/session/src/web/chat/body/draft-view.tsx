@@ -537,8 +537,8 @@ export function DraftView({
   // —— Conversation-time thinking level (backed by the Agent settings) ——
   // The picker DISPLAYS the effective level, resolved by the same chain core applies when
   // the Session is created (core agent.ts `configuredThinkingLevel`): the Agent's explicit
-  // `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-  // "medium" (see effectiveThinkingLevel). `agentThinkingLevel` keeps the raw agent value
+  // `model.thinking_level` > the Project's `default_chat.thinking_level` > the unset level
+  // (see effectiveThinkingLevel), which core pins on the Session it creates. `agentThinkingLevel` keeps the raw agent value
   // ("" = no explicit override); the derived value below waits for BOTH fetches. Picking a
   // level immediately persists it via the agent-config API (the PUT carries only that key —
   // the server merges per-key into the YAML, so nothing else is clobbered): the session
@@ -771,13 +771,11 @@ export function DraftView({
       removeDraftSession(userId, projectId, draftId);
       return;
     }
-    if (uploads) {
-      uploads.images = [];
-      uploads.files = [];
-    }
+    // The server consumed what the message named on its machine; anything sent inline is dropped.
+    uploads?.tray.clear({ consumedOn: workspaceMachine });
     if (modelRef) saveDraft(draftKey(userId, projectId), { modelRef });
     else clearDraft(draftKey(userId, projectId));
-  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads]);
+  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads, workspaceMachine]);
 
   const selectAgent = (a: AgentSummary) => {
     setAgentId(a.agentId);

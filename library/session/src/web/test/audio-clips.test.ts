@@ -9,7 +9,6 @@ import {
   isAudioFileName,
   recordingFileName,
   splitAudioClips,
-  withAudioMime,
 } from "@prismshadow/penguin-library-session/web/chat/audio-clips";
 
 const MB = 1024 * 1024;
@@ -39,17 +38,11 @@ describe("audio clips from picked files", () => {
       file("two.mp3", "audio/mpeg", 20 * MB),
     ];
     const { clips, rest } = splitAudioClips(batch);
-    expect(clips.map((f) => f.name)).toEqual(["one.wav", "two.mp3"]);
+    expect(clips).toEqual([
+      { file: batch[0], mime: "audio/wav" },
+      { file: batch[3], mime: "audio/mpeg" },
+    ]);
     expect(rest.map((f) => f.name)).toEqual(["report.pdf", "long.wav"]);
-  });
-
-  it("relabels a clip's data URL with the type the server accepts", () => {
-    expect(withAudioMime("data:audio/mp3;base64,SUQz", "audio/mpeg")).toBe(
-      "data:audio/mpeg;base64,SUQz",
-    );
-    expect(withAudioMime("data:application/octet-stream;base64,UklG", "audio/wav")).toBe(
-      "data:audio/wav;base64,UklG",
-    );
   });
 
   it("names a recording by the time it started, and plays audio file names in the transcript", () => {

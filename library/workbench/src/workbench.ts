@@ -53,6 +53,11 @@ export interface WorkbenchInfo {
    */
   icon?: IconRef;
   /**
+   * The full-colour icon that declaration names (`appCenter.colorIcon`), shown in the App Center or
+   * not: the same `IconRef` its shortcut carries. Absent without one that holds up.
+   */
+  colorIcon?: IconRef;
+  /**
    * Its own switch: false while a `.disabled` marker sits in its folder. It runs only while this
    * and the Agent-wide switch (`WorkbenchesResponse.enabled`) are both on; a disabled one is not
    * loaded, serves nothing and shows no tab, but is still listed here. Absent from a server that
@@ -129,6 +134,12 @@ export interface WorkbenchAppCenter {
    * The default app icon when absent.
    */
   icon?: string;
+  /**
+   * A full-colour square icon under `ui/`, in the formats and size `icon` takes but never a
+   * monochrome SVG: the App Center's tile and the sidebar's round mark draw it filling the shape.
+   * Kept only when it holds up; one that does not is dropped with a hint, and the shortcut stays.
+   */
+  colorIcon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
 }
@@ -148,6 +159,12 @@ export interface AppCenterShortcut {
    * is a monochrome SVG drawn in the text colour. Absent without a declared icon that reads clean.
    */
   icon?: IconRef;
+  /**
+   * The declared full-colour icon (`…/app-center/color-icon?rev=<hash>`, `tint` false): drawn
+   * filling the App Center's tile and the sidebar's round mark, before `icon`. Absent without a
+   * declared one that holds up.
+   */
+  colorIcon?: IconRef;
   /**
    * The library plugin that installed the workbench, by its name (the folder's `.plugin.json`
    * receipt); absent for one the Agent or a person wrote. The App Center links such a tile to its

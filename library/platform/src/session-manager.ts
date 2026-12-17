@@ -575,6 +575,7 @@ function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
     id: f.id,
     text: f.recall.text,
     images: f.recall.images.length,
+    ...(f.recall.audio?.length ? { audio: f.recall.audio.length } : {}),
     files: f.recall.files.length,
     ...(f.interrupt ? { interrupt: true as const } : {}),
   };
@@ -1230,11 +1231,18 @@ export class SessionManager {
     // A non-user drive has no Project-wide authority. It can continue its own verified children.
     if (!allowed() || address.startsWith("subagent-")) {
       const own = (await this.deps.traces?.ownedSubagents(caller)) ?? [];
-      const matching = own.filter((child) =>
-        address.startsWith("subagent-")
-          ? child.alias === address
-          : child.sessionId === suffix || (suffix.length >= 8 && child.sessionId.endsWith(suffix)),
-      );
+      // A recorded handle is an exact identity; otherwise `subagent-` is dropped and the rest
+      // resolves as a handle, a full Session ID or a suffix.
+      const exact = own.filter((child) => child.alias === address);
+      const matching =
+        exact.length === 1
+          ? exact
+          : own.filter(
+              (child) =>
+                child.alias === suffix ||
+                child.sessionId === suffix ||
+                (suffix.length >= 8 && child.sessionId.endsWith(suffix)),
+            );
       if (matching.length > 1)
         throw new Error("Ambiguous Session suffix. Supply more characters or the full Session ID.");
       const child = matching[0];
@@ -2241,6 +2249,14 @@ export class SessionManager {
     const ctx = { projectId: entry.projectId, agentId: entry.agentId, sessionId: entry.sessionId };
     try {
       this.deps.sessions.updateModel(entry.sessionId, model.provider, model.modelId);
+      // A switch re-pins a level the new model does not list to the one it runs as (core
+      // Session.switchModel); the row follows, so the picker shows what is sent. A row that
+      // never held a level keeps none.
+      const level = entry.session.thinkingLevel;
+      const stored = this.deps.sessions.findById(entry.sessionId)?.thinkingLevel;
+      if (stored && level !== undefined && level !== stored) {
+        this.deps.sessions.updateThinkingLevel(entry.sessionId, level);
+      }
     } catch (err) {
       this.log(
         `[session] model bookkeeping failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -2334,6 +2350,7 @@ export class SessionManager {
         id: randomUUID(),
         text: recall.text,
         images: recall.images.length,
+        ...(recall.audio?.length ? { audio: recall.audio.length } : {}),
         files: recall.files.length,
       },
       input,

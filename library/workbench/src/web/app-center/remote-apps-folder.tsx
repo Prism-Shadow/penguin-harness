@@ -51,8 +51,7 @@ export function RemoteFolderTile({
         id={folderTriggerId(REMOTE_FOLDER_ID)}
         aria-expanded={expanded}
         aria-controls={expanded ? folderPanelId(REMOTE_FOLDER_ID) : undefined}
-        aria-label={S.appCenter.remoteFolderTip(count)}
-        data-tooltip={S.appCenter.remoteFolderTip(count)}
+        aria-label={S.appCenter.remoteFolderName(count)}
         onClick={onOpen}
         icon={
           <AppIconShape

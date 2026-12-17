@@ -12,6 +12,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import { audioBase64 } from "./audio-input.js";
 import { badRequest } from "../http/validate.js";
 import {
   INLINE_IMAGE_MAX_BYTES,
@@ -106,11 +107,12 @@ export function parseRunInput(input: unknown, totalImageBytes: number): AmspReco
         throw badRequest(`input[${i}].data exceeds the ${INPUT_AUDIO_MAX_MB}MB audio limit.`);
       }
       // A `penguin-file:` reference fails here too: only core's Session writes one.
-      if (!/^[A-Za-z0-9+/=\s]+$/.test(data)) {
+      const clip = audioBase64(data);
+      if (!clip) {
         throw badRequest(`input[${i}].data must be the clip's bytes in base64.`);
       }
       imageBytes += bytes;
-      audio.push(inlineData("user", data.replace(/\s+/g, ""), mime));
+      audio.push(inlineData("user", clip, mime));
       return;
     }
     if (part.type === "file") {

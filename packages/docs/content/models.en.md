@@ -89,9 +89,19 @@ The base URL, the protocol and the key you entered are saved once, as the group'
 
 Some ids are never offered in the list, and the result says how many: "Imported {added} models, skipped {skipped} entries". An id is skipped when it is empty, longer than 200 characters, contains control characters, or repeats an id already listed. Models you untick are not counted as skipped.
 
-If the protocol cannot list models ("This protocol cannot list models — add them manually") or the list is empty, nothing is saved and the dialog stays open. A failed detection only turns the protocol suffix amber; you can still pick the protocol by hand or switch back to **Create only**.
+A failed detection only turns the protocol suffix amber; you can still pick the protocol by hand or switch back to **Create only**.
 
 The listing uses `POST /api/projects/:id/models/list` (owner only), which calls MMSP's `listModels()` on that protocol's client with a 20-second limit.
+
+### Type model IDs when the endpoint cannot list them
+
+Many OpenAI-compatible gateways and private deployments do not serve `/models`, or need a different key for it, yet serve completions fine. When fetching the model list comes to nothing — the protocol cannot list models, the request fails, or the list holds no usable id — the dialog says why under the fields and asks you to type the model IDs below (for example "Fetching the model list failed (404 Not Found) — type the model IDs below"), and a **Model IDs** box appears. Nothing is saved yet.
+
+1. In **Model IDs**, type one model id per line (commas or spaces also separate them). Each uses this group's base URL, API key and protocol.
+2. Optionally, select **Test connection** at the box's top-right. It sends one request for the first id with the base URL, key and protocol as typed, says the result in a toast, and saves nothing.
+3. Select **Add {n} models**. They are saved the way an import saves: the connection once, as the group's settings, and the models carry none of it and follow the group. A repeated or unusable id is not added and is counted as skipped ("Added {added} models, skipped {skipped} entries").
+
+**Fetch model list** stays beside that button, so you can fetch again after changing the key or the URL; a list that lands is shown instead of the box, and what you typed stays until the dialog closes. Models added this way can be edited, tested and deleted like imported ones.
 
 ### Delete a group
 
@@ -115,7 +125,7 @@ All of the group's models, their API keys and the group's settings are removed. 
    - **Max output tokens**: the most output Tokens per request. Leave it empty to use the agent's setting; lower it for models with a small context.
    - **Cache read price**, **Cache write price**, and **Output price**: per million Tokens, in the display currency; they are stored in USD. Fill in all three or none; with none, the model's usage is not costed.
    - **Vision support**, if the model accepts images, or **Detect**; see [Detect vision support](#detect-vision-support). New models in **Custom** and in groups you created start with vision off; models you add to **vLLM** start with it on.
-   - **Audio input**, if the model takes audio: WAV and MP3 clips from the chat input are then sent to it. Every model has the switch, presets included, and it is off unless you turn it on; only in a new Project do the presets that take audio (GPT-6.3 Astra, and the Gemini chat models in Google and OpenCode Go) start with it on. While off, the dialog says "Audio is attached as a file for the Agent".
+   - **Audio input**, if the model takes audio: WAV and MP3 clips from the chat input are then sent to it. Every model has the switch, presets included, and it is off unless you turn it on; only in a new Project do the presets that take audio (GPT-6.3 Astra, and the Gemini chat models in Google and OpenCode Go) start with it on. When it is off, the agent receives audio as a file.
    - **Fast mode**; see [Fast mode](#fast-mode).
    - **Test connection**; see [Test a connection](#test-a-connection).
 6. Select **Confirm**. If a required field inside **Details** is missing or invalid, for example a **Custom** model with no base URL of its own or its group's, **Confirm** opens **Details** and moves to that field.
@@ -139,7 +149,7 @@ Every built-in group except **Custom**, **vLLM**, **OpenRouter**, **TokenDance**
 
 Select the model's card to open **Model settings**. Change the fields, select **Confirm**, and confirm the save. From the same dialog you can **Test connection**, **Set as default model** (a chat model) or **Use model** (any other model), or **Delete model**.
 
-The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Vision support**, **Audio input** and **Fast mode** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
+The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Vision support**, **Audio input**, **Fast mode** and **Thinking levels** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
 
 Changing **Model ID** or **Group** renames the entry; its credential and its default or proxy vision role move with it. **Delete model** removes the model's configuration and API key.
 
@@ -349,7 +359,7 @@ PenguinHarness updates can add preset models to the built-in catalog. While the 
 - a notice on the page, "{n} new preset models to add", with **Update now** and **Dismiss**;
 - **Add new models** in the page header, which appears only while there are models to add.
 
-**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice until a later catalog change.
+**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice and the red dot until a later catalog change; **Add new models** stays in the header while there are models to add.
 
 Adding:
 
@@ -377,7 +387,11 @@ Both actions run on the server, as `POST /api/projects/:id/models/sync-presets` 
 
 The thinking level sets how much the model reasons before it answers. There are six levels: `none | low | medium | high | xhigh | max`. Each agent has a default, `model.thinking_level` in `system_config.yaml` (see [Agent config](/configuration#agent-config)). A new agent starts at `medium`.
 
-The pickers offer `low` and above. Many models cannot turn thinking off, but a stored `none` is still valid and still displays. Every level is labeled with the value it sends, so the label names exactly what goes on the request.
+Each picker offers only the levels its model tells apart. MMSP derives them from what the model's client actually sends: levels that send the same thing upstream are listed once, and `none` is listed only where it turns thinking off, so it always reads **off**. A stored `none` on a model that cannot turn thinking off shows as the lowest level the model runs it as. A custom model gets its levels the same way, from its model id and protocol. A model that can only turn thinking off or on reads **Off** / **On**; a model with fewer than two levels shows no picker. A Penguin Go model lists the levels of the model it serves. The Agent settings page is not tied to a model, so it offers `low` through `max`.
+
+A stored level the model does not list displays as the level it applies as there, for example `medium` as `high` on DeepSeek V4. The request still carries the stored level, and nothing stored is rewritten.
+
+Every level is labeled with the value it sends, so the label names exactly what goes on the request.
 
 - `max` is the deepest tier. Each client maps it to the deepest effort its vendor accepts and falls back silently where there is no such tier, so picking it never fails. On Gemini and MiniMax M3 it lands on the same effort as `xhigh`.
 - For MiniMax M3, `none` maps directly to `reasoning.effort = "none"`.
@@ -387,6 +401,14 @@ The pickers offer `low` and above. Many models cannot turn thinking off, but a s
 - For Gemini 4 Argon on Google's official client, `none` maps to `low`, and `xhigh` and `max` map to `high`. `low`, `medium` and `high` keep their values; omitting the level preserves Google's default `medium`.
 - For Gemini 4 Neon on Google's official client, `none` maps to `low` and `max` to `xhigh`. `low`, `medium`, `high` and `xhigh` keep their values.
 - DeepSeek V4 accepts `low`, `high` and `max`, and folds `medium` and `xhigh` into `high` on its side. Pick `max` for DeepSeek's deepest effort.
+
+### Narrow a model's levels
+
+In a model's settings dialog, **Thinking levels** under **Details** lists the levels derived for the saved model. Turn levels off to keep them out of every picker for that model; at least two stay on. With all of them on, nothing is stored. The choice narrows the pickers only, never a request, and is saved as `thinking_levels` on the model's entry. **Restore defaults** clears it. After changing the model id, group, protocol or base URL, save first: the levels follow the saved connection.
+
+### Chat Completions models
+
+Many Chat Completions endpoints reject a thinking parameter (`reasoning_effort`), so a model on the Chat Completions protocol sends one only once it is opted in. A preset row is opted in where MMSP has verified that its endpoint accepts the parameter. A model you add yourself starts with no thinking parameter and shows no picker: in its settings dialog, **Thinking levels** starts with nothing ticked, and ticking at least two levels opts it in. Until then no level goes out for that model, whatever an agent, a conversation or the Project default has stored.
 
 ### In a new chat
 
@@ -493,7 +515,7 @@ Whichever way you add the model, check two settings:
 The per-request output limit and the compaction threshold both follow this window. Requests limit `max_tokens` to what the window still fits, and compaction runs before the window overflows, so you do not need to tune `max_tokens` by hand.
 
 > [!NOTE]
-> If the field is left unset, the per-request output limit is off and compaction assumes a 128000 window, so a server with a smaller real window rejects requests.
+> If the field is left unset, the per-request output limit and compaction both assume a 128000 window, so a server with a smaller real window rejects requests.
 
 ## Built-in provider groups
 
@@ -543,10 +565,11 @@ The group's protocol is fixed to MMSP. Neither the group settings nor a model's 
 The group's key comes from its header; see [Connect an account](#connect-an-account). It is the only key the group uses: `PENGUIN_GO_API_KEY` and `PENGUIN_GO_BASE_URL` are no longer read, so if you set only those, reconnect from the group header or paste the key in its group settings. Connecting, and **Sync models** in the **Connected** menu, also read the platform's own model catalog:
 
 - Models the platform offers and the Project does not have are added, with their protocol, display name, context window, vision flag, list price and promotion. While the group's settings hold a base URL, an added model stores an endpoint only where it differs from the platform's relay URL, so a group you pointed at a proxy takes it along; with no base URL there, the model stores the platform's in full. They carry no key and use the group key. Pure embedding models are left out.
-- Existing models listed by the platform receive its latest list prices and promotions, replacing any you edited by hand; a promotion the platform has ended is cleared. Their ids, display names, context and vision settings, keys and current selections stay as they are. Go-managed routing is refreshed; user-redirected endpoints stay as configured. Models absent from the response keep their prices and promotions, and nothing is deleted. The detailed catalog remains `/api/client/models`, because `/api/v1/models` contains only the basic model list.
-- As in every other group, `.project_config.toml` holds the list price and the promotion lives in the server's database. **Restore defaults** resets this group like any other and clears its promotions; **Sync models** brings the platform's models and promotions back. If that record is lost, usage is priced at the list price.
+- Existing models listed by the platform receive its latest list prices, promotions and off-peak schedules, replacing any you edited by hand; a promotion the platform has ended, or a schedule it no longer sends, is cleared. Their ids, display names, context and vision settings, keys and current selections stay as they are. Go-managed routing is refreshed; user-redirected endpoints stay as configured. Models absent from the response keep their prices and promotions, and nothing is deleted. The detailed catalog remains `/api/client/models`, because `/api/v1/models` contains only the basic model list.
+- Built-in models of this group that the Project lacks and the platform's catalog does not list, such as Nano Banana 2.1, are not added: **Sync models** says how many there are, and **Add new models** adds them.
+- As in every other group, `.project_config.toml` holds the list price, and the promotion and the off-peak schedule live in the server's database. **Restore defaults** resets this group like any other and clears its promotions and schedules; **Sync models** brings the platform's models, promotions and schedules back. If that record is lost, usage is priced at the list price.
 
-The platform quotes peak rates in USD per million Tokens. The group's DeepSeek rows follow DeepSeek's current line-up, `deepseek-flash` and `deepseek-v4-pro`, and declare the same off-peak schedule as the direct DeepSeek group, so their cards and cost records use half price outside Beijing weekday 9:00–12:00 and 14:00–18:00.
+The platform quotes peak rates in USD per million Tokens. The group's DeepSeek rows follow DeepSeek's current line-up, `deepseek-flash` and `deepseek-v4-pro`, and the platform sends their off-peak schedule with its catalog: once you connect or sync, their cards and cost records use half price outside Beijing weekday 9:00–12:00 and 14:00–18:00, on top of any promotion. Saving a new price for one of these models drops its schedule along with its promotion, until the next sync. A Project connected before schedules were stored gets them once, as the App starts.
 
 ### The OpenCode Go group
 
@@ -617,12 +640,12 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
 ### Prices and promotions
 
 - **Three price buckets.** Each model records `cache_read`, `cache_write` and `output` prices in USD per million Tokens. The cost center bills usage against them.
-- **Prices by modality.** Those three are the price of text. A row can also price image, video and audio Tokens per bucket, and a billed tool call (a web search, a fetch) per call: an image model's output, a speech model's audio. A modality without its own price is billed at the text price; a tool call without one is not billed. The card shows the text prices; where a text price is 0 and a modality has one, it shows that one with a short tag (`img`, `vid`, `aud`, or `/call`), and hovering lists every modality price. The model dialog edits them under **Price by modality**, which opens on its own when the row has any. A discount takes the same share off every one of them.
+- **Prices by modality.** Those three are the price of text. A row can also price image, video and audio Tokens per bucket, and a billed tool call (a web search, a fetch) per call: an image model's output, a speech model's audio. A modality without its own price is billed at the text price; a tool call without one is not billed. The card shows the text prices the way MMSP's model page reads them: per million Tokens, two decimals from 1 up and three significant digits below. Where a text price is 0 and a modality has one, it shows that one after the modality's name (`audio $30.95`), a per-call price as `$0.000714/call`, and hovering lists every modality price unless the card already shows them all. The model dialog edits them under **Price by modality**, which opens on its own when the row has any. A discount takes the same share off every one of them.
 - **Rows with no price.** The pricing block can be absent altogether, which records "nobody has looked this vendor's price up" rather than "free": such a row shows no price badge on the **Models** page, and the cost center reports its usage as uncosted. ModelScope's preset rows are the catalog's only ones — ModelScope bills for api-inference, but its model pages are client-rendered and carry no read-able rate. Three zeros would be worse than absent: they would read as the free tier and badge a billed gateway "Free".
 - **Base tier only.** Where a vendor's prices step up with input size, the catalog records the base tier. MiniMax M3 records MiniMax's standard pay-as-you-go tier at 512K input tokens or below; above that, every rate doubles, and the priority tier is 1.5x, so long-context and priority usage is underestimated. OpenAI (above 272K), Gemini 3.1 Pro (above 200K) and Claude Haiku 5.5 (above 100K, where every rate is 5x) follow the same convention.
 - **DeepSeek off-peak.** The direct DeepSeek rows record the official peak prices and declare DeepSeek's off-peak schedule: outside Beijing time 9:00–12:00 and 14:00–18:00 on weekdays, every bucket is halved. The **Models** page shows a `50% off` tag during those hours, and the cost center bills at that rate.
-  - Twelve resold rows follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
-  - TokenDance also takes 20% off those four at peak, and off-peak too on `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017`. Those rows declare the 20% as a promotion beside their schedule, so their cards show `20% off` at peak and `60% off` off-peak, and the cost center bills what TokenDance bills. On `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813` the 20% applies at peak only, which a promotion beside the schedule cannot express, so their peak hours are priced at the list rate, 25% above what TokenDance bills.
+  - Fifteen resold rows follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1214`, `deepseek-flash-latest`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1214` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
+  - TokenDance also runs promotions on four of its six: 20% off `deepseek-v4.1-flash` and 25% off `deepseek-v4.1-flash-1017` at every hour, and 20% off `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813` at peak only; `deepseek-v4.1-flash-1214` and `deepseek-flash-latest` bill the list price. The first two declare the promotion beside their schedule, so their cards add it to the off-peak half (`deepseek-v4.1-flash` shows `20% off` at peak and `60% off` off-peak), and the cost center bills what TokenDance bills. A peak-only promotion cannot be expressed beside the schedule, so the 0731 and 0813 rows price their peak hours at the list rate, 25% above what TokenDance bills.
   - Qwen bills the DeepSeek models it resells on a schedule of its own, half price from 22:00 to 8:00 Beijing time every day. `deepseek-v4.1-flash` in both Qwen groups, and the Token Plan's `deepseek-v4-pro-0813`, declare that one instead, and the tag's tooltip names the windows of whichever schedule the row follows.
   - The stored price is always the peak price, so what is on disk does not depend on the hour a Project was created or synced.
 - **Flat promotions.** TokenDance examples include:
@@ -631,7 +654,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
   - `glm-5.2` at 20%
   - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
-  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records $2, $10 and $0.10 as its own list prices, with any further promotion supplied by the platform on connection or **Sync models**.
+  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
 
   Gemini 3.8 Flash and 3.6 Flash are also 50% off, both in the google group and on OpenRouter (`google/gemini-3.8-flash`, `google/gemini-3.6-flash`), because Google halves them through 2026-12-31. Atlas Cloud's `qwen/qwen3.6-35b-a3b` is 25% off. A Project is preset with the **list** price: the server keeps the promotion beside it, in its own database rather than in `.project_config.toml`, and takes it off when usage is priced, so the cost center charges what the seller charges. The model card shows the rate being billed right now as a tag, and the model dialog says **These are list prices. A running promotion takes N% off them; changing a price cancels it**.
 - **Your own prices.** Editing a row's price cancels its promotion and takes the discount tag off the card: the figure is then yours, not the seller's.
@@ -649,8 +672,9 @@ Each `ModelEntry` has these fields:
 | --- | --- |
 | `provider` | Config group name; paired with `model_id` it forms the unique key |
 | `model_id` | Upstream request id |
-| `context_window` | Context window (tokens). Load-bearing, not just display: each request's effective output cap and the compaction threshold are derived from it, so requests never ask for more output than the window still fits. Unset (or implausibly small, under 4096): the output clamp turns off and compaction derives from an assumed 128000 — set the real value for models with smaller windows. The Web dialog writes 1,000,000 when a model that is not in the catalog leaves the field blank (a hand-added entry is a known model, not an unknown window); narrow it when the endpoint serves less. `penguin config model add` writes no default at all when `--context-window` is omitted |
-| `max_tokens` | Optional per-model output cap (max output tokens per request). When set it overrides the agent's `model.max_tokens`; unset inherits it. The cap is a ceiling, not the literal wire value: each request sends `min(max_tokens, context_window − estimated input − safety margin)`, so small-window models work without hand-tuning it. Omitting the field on a Web full-table save clears it |
+| `context_window` | Context window (tokens). Load-bearing, not just display: each request's effective output cap and the compaction threshold are derived from it, so requests never ask for more output than the window still fits. Unset (or implausibly small, under 4096): the output clamp and compaction both derive from an assumed 128000 — set the real value for models with smaller windows. The Web dialog writes 1,000,000 when a model that is not in the catalog leaves the field blank (a hand-added entry is a known model, not an unknown window); narrow it when the endpoint serves less. `penguin config model add` writes no default at all when `--context-window` is omitted |
+| `max_tokens` | Optional per-model output cap (max output tokens per request). When set it overrides the agent's `model.max_tokens`; unset inherits it. The cap is a ceiling, not the literal wire value: each request sends `min(max_tokens, max_output_tokens, context_window − estimated input − safety margin)`, so small-window models work without hand-tuning it. Omitting the field on a Web full-table save clears it |
+| `max_output_tokens` | The model's own output limit (tokens), as its provider publishes it: a fact about the model, like `context_window`, written from the built-in catalog (or a Penguin Go delivery) onto the rows a new Project, **Add new models** and **Restore defaults** store, and once onto the built-in rows of a Project created before the field existed. No request asks for more. Unset: unknown, and only `max_tokens` and the window bound the request |
 | `client_type` | MMSP client type: a generic protocol client (`openai-chat` for Chat Completions, `openai-responses` for the Responses API, `ant-messages` for Anthropic Messages, …) or a vendor's official client (`deepseek-official`, `anthropic-official`, …). When omitted, the model follows its group's; with neither, MMSP routes the model id by the vendor family it begins with (`gpt-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`). Custom endpoints use one of the generic protocol clients the Web dialog offers: those three, `google-genai` (Google's generateContent) or `mmsp` (an MMSP server). The dialog can detect the OpenAI protocols, Anthropic Messages, and Google GenAI. The pre-0.4.2 spelling `openai` is a deprecated alias and is normalized to `openai-chat` when the config is read |
 | `display_name` | Display name |
 | `vision` | Whether image input is supported, default true |
