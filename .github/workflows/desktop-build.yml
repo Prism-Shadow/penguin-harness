@@ -159,32 +159,18 @@ jobs:
           D="$(date -u +%Y-%m-%d)"
           V="$V" D="$D" GITHUB_SHA="$(git rev-parse HEAD)" node -e '
             const fs = require("fs");
-            const candidates = ["packages/core/src/internal/version.ts", "packages/core/src/index.ts"];
-            const existing = candidates
-              .filter((file) => fs.existsSync(file))
-              .map((file) => ({ file, text: fs.readFileSync(file, "utf8") }));
-            const matches = existing.filter(({ text }) => /export const VERSION = "/.test(text));
-            if (matches.length === 0) throw new Error("VERSION const not found");
-            if (matches.length > 1) throw new Error("VERSION const defined in multiple files");
-            const target = matches[0];
-            if (
-              existing.some(
-                ({ file, text }) =>
-                  file !== target.file &&
-                  (/export const BUILD_DATE: string \| null = /.test(text) ||
-                    /export const BUILD_COMMIT: string \| null = /.test(text)),
-              )
-            ) {
-              throw new Error("Core build metadata constants are split across files");
-            }
-            let s = target.text;
+            const v = "packages/core/src/internal/version.ts";
+            const p = fs.existsSync(v) && /export const VERSION = "/.test(fs.readFileSync(v, "utf8"))
+              ? v : "packages/core/src/index.ts";
+            let s = fs.readFileSync(p, "utf8");
+            if (!/export const VERSION = "/.test(s)) throw new Error("VERSION const not found");
             s = s.replace(/export const VERSION = "[^"]*"/, `export const VERSION = "${process.env.V}"`);
             if (!/export const BUILD_DATE: string \| null = /.test(s)) throw new Error("BUILD_DATE const not found");
             s = s.replace(/export const BUILD_DATE: string \| null = [^;]*/, `export const BUILD_DATE: string | null = "${process.env.D}"`);
             if (/export const BUILD_COMMIT: string \| null = /.test(s) && process.env.GITHUB_SHA) {
               s = s.replace(/export const BUILD_COMMIT: string \| null = [^;]*/, `export const BUILD_COMMIT: string | null = "${process.env.GITHUB_SHA}"`);
             }
-            fs.writeFileSync(target.file, s);
+            fs.writeFileSync(p, s);
           '
           (cd packages/desktop && npm version --no-git-tag-version --allow-same-version "$V")
 

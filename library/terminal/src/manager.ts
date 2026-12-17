@@ -38,7 +38,6 @@ const KILL_GRACE_MS = 2000;
 export const MAX_TERMINALS_PER_USER = DEFAULT_TERMINAL_LIMIT;
 
 /**
- * @pinnedKey "@prismshadow/penguin-server#CreateTerminalRequest"
  */
 export interface CreateTerminalRequest {
   /** The scoped panel's first open reuses a live shell before allocating a new one. */
@@ -357,17 +356,11 @@ function resourceId(sessionId: string): string {
   return `terminal:${sessionId}`;
 }
 
-/** A live pty: a host-like object (it owns a process), compared by name.
- *
- * The `@pinnedKey` keeps the by-name identity the server's published table already
- * wrote (`@prismshadow/penguin-server#TerminalSession`) after the move — a hot update
- * from an earlier build compares the sessions it holds by this name.
- * @pinnedKey "@prismshadow/penguin-server#TerminalSession"
- */
+/** A live pty: a host-like object (it owns a process), compared by name (`penguin#TerminalSession`). */
 export type Terminal = Opaque<"TerminalSession", TerminalSession>;
 
 /** Live ptys: the spawn primitive behind /api/terminals and the terminal WebSocket. */
-@Interface("@prismshadow/penguin-server#Terminals")
+@Interface()
 export abstract class Terminals {
   abstract create(request: CreateTerminalRequest): Promise<Terminal>;
   abstract adopt(ids: readonly string[]): void;

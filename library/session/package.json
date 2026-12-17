@@ -14,12 +14,20 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
+    "./sdk-agent": {
+      "types": "./dist/sdk-agent.d.ts",
+      "import": "./dist/sdk-agent.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -305,7 +313,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup && node ../../scripts/lib/platform-plugins.mjs plugin"
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

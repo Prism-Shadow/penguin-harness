@@ -618,8 +618,7 @@ export interface PendingApproval {
   reason?: ApprovalReason;
 }
 
-import type { ChannelEvent } from "@prismshadow/penguin-library-http/channel";
-/** A numbered channel event; `id` is `<epoch>-<seq>`, `data` is serialized single-line JSON. */
+import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
 export type { ChannelEvent };
 
 /** One run start folded into a fragment: where in the channel it went out, and by what digest. */

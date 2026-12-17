@@ -159,13 +159,14 @@ import {
 } from "@prismshadow/penguin-library-sandbox/policy";
 import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
-  SessionService,
   SdkAgentAcquisition,
   bindSdkAgentOpener,
   isAgentNotFoundError,
-  type ArchivedRow,
-  type SdkAgentBindings,
   type SdkAgentOpener,
+} from "@prismshadow/penguin-library-session/sdk-agent";
+import {
+  SessionService,
+  type ArchivedRow,
   type SessionListOrder,
   type SessionListPaging,
   type SessionService as SessionServiceImpl,
@@ -314,33 +315,17 @@ export interface SessionLoader {
 }
 
 /**
- * Production loader: the core SDK's resumeSession / createSession. `sources` (when given)
- * lets the no-Trace self-heal rebuild re-record a known origin into the fresh session_meta;
- * with no registry entry (e.g. the process restarted and no Trace was ever written) the
- * rebuilt Session is unsourced — session_meta is the single source of truth, and none survived.
- * `opts.proxyEnv` threads the admin proxy settings into core (a live getter returning the
- * agent-command-subprocess policy: strip the proxy variables, inject the explicit proxy
- * address, or null = pass the environment through). `opts.controlEnv` threads the
- * harness-control injection the same way (the server's API URL/token plus the Session's
- * coordinates; core evaluates it per Session — see CreateAgentOptions.controlEnv), and
- * `opts.pathPrepend` the directories every command of a resumed Session finds at the front
- * of its PATH (the harness's own CLI shim — see CreateAgentOptions.pathPrepend).
+ * Production loader: resumes or rebuilds a Session via `openAgent` (bound to the injected
+ * `SdkAgentAcquisition` capability). `sources` (when given) lets the no-Trace self-heal
+ * rebuild re-record a known origin into the fresh `session_meta`.
  */
-export interface CoreSessionLoaderOptions extends SdkAgentBindings {}
-
 export function createCoreSessionLoader(
   root: string,
+  openAgent: SdkAgentOpener,
   sources?: SessionOrigins,
-  _opts: CoreSessionLoaderOptions = {},
-  openAgent?: SdkAgentOpener,
 ): SessionLoader {
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
-      if (openAgent === undefined) {
-        throw new Error(
-          "createCoreSessionLoader requires an SdkAgentOpener bound to SdkAgentAcquisition",
-        );
-      }
       const { switchTo } = loadOpts;
       let agent: Agent;
       try {
@@ -4692,16 +4677,13 @@ export class SessionsModule {
       log,
       notifyProjectUsers,
     });
-    // Single host L2 SDK Agent acquisition boundary shared by new Session creation
-    // (`SessionService`) and cold restore (`CoreSessionLoaders` / `createCoreSessionLoader`).
-    const agentBindings: SdkAgentBindings = {
+    const openAgent = bindSdkAgentOpener(this.sdkAgents, config.root, {
       proxyEnv: env.proxyEnv,
       controlEnv: env.controlEnv,
       pathPrepend: env.pathPrepend,
       confineSpawn: env.confineSpawn,
       assembly,
-    };
-    const openAgent = bindSdkAgentOpener(this.sdkAgents, config.root, agentBindings);
+    });
     const manager = new SessionManager({
       state: this.state as AgentStateStore,
       sessions: sessionsRepo,
@@ -4719,7 +4701,7 @@ export class SessionsModule {
       },
       channels,
       root: config.root,
-      loader: this.sessionLoaders.create(config.root, sources, agentBindings, openAgent),
+      loader: this.sessionLoaders.create(config.root, openAgent, sources),
       sources,
       recorder,
       errors,
@@ -4797,26 +4779,14 @@ export class SessionsModule {
 export abstract class SessionLoaders {
   abstract create(
     root: string,
+    openAgent: Opaque<"SdkAgentOpener", SdkAgentOpener>,
     sources: Opaque<"SessionOrigins", SessionOrigins>,
-    env: Opaque<"SessionLoaderEnv", Parameters<typeof createCoreSessionLoader>[2]>,
-    openAgent?: Opaque<"SdkAgentOpener", SdkAgentOpener>,
   ): Opaque<"SessionLoader", SessionLoader>;
 }
 @Component()
 export class CoreSessionLoaders implements SessionLoaders {
-  @Use() private readonly sdkAgents!: SdkAgentAcquisition;
-  create(
-    root: string,
-    sources: SessionOrigins,
-    env: Parameters<typeof createCoreSessionLoader>[2],
-    openAgent?: SdkAgentOpener,
-  ): SessionLoader {
-    return createCoreSessionLoader(
-      root,
-      sources,
-      env,
-      openAgent ?? bindSdkAgentOpener(this.sdkAgents, root, env),
-    );
+  create(root: string, openAgent: SdkAgentOpener, sources: SessionOrigins): SessionLoader {
+    return createCoreSessionLoader(root, openAgent, sources);
   }
 }
 

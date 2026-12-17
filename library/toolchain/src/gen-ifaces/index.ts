@@ -146,8 +146,8 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
     errors: [],
     fatalErrors: [],
     table: {},
-    exportAliases: new Map(),
     ownerByKey: new Map(),
+    typeOwnerByKey: new Map(),
     implementationDeps: [],
     types: {},
     manifests: {},
@@ -201,7 +201,11 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
       const decl = symbol.declarations?.[0];
       if (!decl) continue;
       const name = symbol.getName();
-      if (tsMod.isInterfaceDeclaration(decl) && name.endsWith("Slots")) {
+      if (
+        tsMod.isInterfaceDeclaration(decl) &&
+        name.endsWith("Slots") &&
+        state.projectsFile(decl.getSourceFile())
+      ) {
         slotCompanions.push({ symbol, decl, owner: name.slice(0, -"Slots".length), sf });
         continue;
       }
@@ -211,7 +215,7 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
         continue;
       }
       checkDecoratedInterface(tsMod, decl, path.relative(process.cwd(), sf.fileName), state.errors);
-      projector.keyOf(symbol, decl, sf);
+      projector.keyOf(symbol, decl);
     }
   }
   for (const [sym, { node }] of state.moduleClasses) {
@@ -242,10 +246,6 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   projector.drainPending();
 
   resolveDeferredChildrenAndWiring(state);
-
-  for (const [alias, primary] of state.exportAliases) {
-    if (state.table[primary] !== undefined) state.table[alias] = state.table[primary]!;
-  }
 
   const extractedFeatures = extractFeatureTable(state, host);
   if (extractedFeatures.features !== undefined) state.features = extractedFeatures.features;

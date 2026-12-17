@@ -8,43 +8,39 @@ beforeEach(async () => {
 });
 afterEach(() => t.cleanup());
 
-it("keeps Reassembly, PluginReassembly and AppReassembly off the tree, metadata and plugin service", () => {
+it("keeps reassembly private off the tree, metadata, and plugin service", () => {
   expect(t.boot.tree.api("RuntimeModule", "Reassembly")).toBeUndefined();
   expect(() => t.boot.tree.api("AppReassembly", "reassembly")).toThrow(/no api/);
   expect(t.boot.tree.api("PluginModulesService", "pluginModules")).not.toHaveProperty("apply");
   expect(t.boot.instance.api).not.toHaveProperty("reassemble");
+  expect(ifaceTable.ifaces).not.toHaveProperty("penguin.server#Reassembly");
+  expect(ifaceTable.ifaces).not.toHaveProperty("penguin#Reassembly");
+  expect(ifaceTable.ifaces).not.toHaveProperty("penguin#PluginReassembly");
   expect(ifaceTable.ifaces).not.toHaveProperty("@prismshadow/penguin-server#Reassembly");
-  expect(ifaceTable.ifaces).not.toHaveProperty(
-    "@prismshadow/penguin-library-http#PluginReassembly",
-  );
-  expect(ifaceTable.ifaces).not.toHaveProperty(
-    "@prismshadow/penguin-library-plugin#PluginReassembly",
-  );
   expect(ifaceTable.modules).not.toHaveProperty("AppReassembly");
 });
 
-it("follows two successive live generations", async () => {
-  const generations = new Set([t.boot.tree]);
-  for (let i = 0; i < 2; i++) {
-    expect(await t.reload()).toBe(true);
-    expect(t.boot.tree).toBe(t.boot.instance.api.business());
-    generations.add(t.boot.tree);
-  }
-  expect(generations.size).toBe(3);
-  expect(t.boot.tree.api("PluginModulesService", "pluginModules")).not.toHaveProperty("apply");
-});
-
-it("recovers an inner dispose but never writes after host disposal", async () => {
-  const previous = t.boot.tree;
-  previous.dispose();
-  expect(() => previous.api("HttpModule", "http")).toThrow();
+it("follows live generations, recovers an inner dispose, and stops writing after host disposal", async () => {
+  const first = t.boot.tree;
   expect(await t.reload()).toBe(true);
-  expect(t.boot.tree).not.toBe(previous);
+  const second = t.boot.tree;
+  expect(second).not.toBe(first);
+  expect(second).toBe(t.boot.instance.api.business());
+  expect(second.api("PluginModulesService", "pluginModules")).not.toHaveProperty("apply");
+
+  second.dispose();
+  expect(() => second.api("HttpModule", "http")).toThrow();
+  expect(await t.reload()).toBe(true);
+  expect(t.boot.tree).not.toBe(second);
   expect(t.boot.tree.api("HttpModule", "http")).toBeDefined();
-  const host = t.boot.instance;
-  host.dispose();
-  const write = async () => {
-    throw new Error("write after dispose");
-  };
-  expect(await t.reload({ write, undo: async () => {} })).toBe(false);
+
+  t.boot.instance.dispose();
+  expect(
+    await t.reload({
+      write: async () => {
+        throw new Error("write after dispose");
+      },
+      undo: async () => {},
+    }),
+  ).toBe(false);
 });

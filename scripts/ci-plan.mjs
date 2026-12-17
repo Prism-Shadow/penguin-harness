@@ -1117,7 +1117,7 @@ export function planCI({
         /^(packages|plugins|library)\/[^/]+\/(package\.json|tsup\.config\.[^/]+|vite\.config\.[^/]+)$/.test(
           file,
         ) ||
-        /^(packages\/core\/src\/index\.ts|packages\/server\/src\/plugin\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry)\.test\.ts)/.test(
+        /^(packages\/core\/src\/(index|internal\/version)\.ts|packages\/server\/src\/plugin\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry)\.test\.ts)/.test(
           file,
         ),
     );

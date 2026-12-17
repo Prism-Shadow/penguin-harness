@@ -1,13 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
-import {
-  decoratorCall,
-  ifaceKeyOverrideOf,
-  isInterfaceClassDecl,
-  unwrap,
-  type LiteralReaders,
-} from "./literals.js";
+import { decoratorCall, isInterfaceClassDecl, unwrap, type LiteralReaders } from "./literals.js";
 import type { ExternalIfaceResolver } from "./external-ifaces.js";
 import type { TypeProjector } from "./type-projector.js";
 import type { GenState, ManifestEntry, RefToken } from "./types.js";
@@ -80,17 +74,16 @@ export function collectModuleClasses(
     state.moduleNameBySymbol.set(sym, nodeName);
     moduleNameByClassName.set(className, nodeName);
     // `export default class X` names its symbol "default"; the class keeps its own name.
-    // An explicit `key` pins the manifest key the component keeps while its declaration
-    // moves between packages (`pkg#Name`), the way `@Interface("pkg#Name")` does.
     if (kind === "component") {
-      if (meta.key !== undefined && (typeof meta.key !== "string" || !meta.key.includes("#"))) {
-        errors.push(`${file}: @Component key must be a 'pkg#Name' string on '${className}'`);
+      if (meta.key !== undefined) {
+        errors.push(
+          `${file}: @Component key override is not allowed on '${className}'; namespace is owned by the declaring package`,
+        );
         continue;
       }
       componentKeyBySymbol.set(
         sym,
-        (meta.key as string | undefined) ??
-          `${names.moduleNameOf(node.getSourceFile().fileName)}#${className}`,
+        `${names.namespaceOf(node.getSourceFile().fileName)}#${className}`,
       );
     }
   }
@@ -238,9 +231,7 @@ export function buildModuleManifests(
     if (state.isExternalHostSource(declFile)) {
       return projector.keyOf(sym, decl);
     }
-    return (
-      ifaceKeyOverrideOf(tsMod, decl) ?? `${names.moduleNameOf(declFile.fileName)}#${sym.getName()}`
-    );
+    return `${names.namespaceOf(declFile.fileName)}#${sym.getName()}`;
   };
 
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */

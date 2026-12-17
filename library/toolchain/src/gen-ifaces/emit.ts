@@ -14,11 +14,8 @@ function sortKeys<T>(o: Record<string, T>): Record<string, T> {
 }
 
 export function formatTableJson(state: GenState): string {
-  const aliases =
-    state.exportAliases.size > 0 ? sortKeys(Object.fromEntries(state.exportAliases)) : undefined;
   const body = {
     ifaces: sortKeys(state.table),
-    ...(aliases !== undefined ? { aliases } : {}),
     types: sortKeys(state.types),
     modules: sortKeys(state.manifests),
     ...(state.pluginDecl === null ? {} : { plugin: state.pluginDecl }),

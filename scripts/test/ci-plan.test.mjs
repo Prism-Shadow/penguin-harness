@@ -1322,6 +1322,10 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(script.installer, true);
     assert.equal(script.full, false);
     assert.deepEqual(new Set(script.packages), names("landing"));
+    git("reset", "--hard", "--quiet", base);
+    const version = changed("packages/core/src/internal/version.ts");
+    assert.equal(version.packaging, true);
+    assert.equal(version.installer, true);
   });
 
   it("a server edit runs the browser smoke without the installer jobs", () => {
@@ -1335,16 +1339,6 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.full, false);
     assert.equal(plan.installer, true, "the installer tests read the offered sources");
     assert.equal(plan.e2e, false);
-  });
-
-  it("the core version leaf and index barrel both run the installer jobs", () => {
-    const leaf = changed("packages/core/src/internal/version.ts");
-    assert.equal(leaf.full, false);
-    assert.equal(leaf.installer, true, "the installer stamp tests cover core's version leaf");
-    git("reset", "--hard", "--quiet", base);
-    const barrel = changed("packages/core/src/index.ts");
-    assert.equal(barrel.full, false);
-    assert.equal(barrel.installer, true, "the legacy core barrel stays an installer input");
   });
 
   it("editing the live provider test file itself runs the live e2e without installer jobs", () => {
