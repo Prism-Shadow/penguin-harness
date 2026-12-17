@@ -138,8 +138,15 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
       /<figure[^>]*data-figure="validation-choice"[^>]*>.*?<\/figure>/s,
     )?.[0];
     const options = [...validation!.matchAll(/<input[^>]*type="radio"[^>]*value="([^"]+)"[^>]*>/g)];
-    expect(options.map((match) => match[1])).toEqual(["0.00", "0.15", "0.192046", "0.20", "0.25"]);
-    expect(options[2]?.[0]).toContain("checked");
+    expect(options.map((match) => match[1])).toEqual([
+      "0.00",
+      "0.15",
+      "0.184456",
+      "0.192046",
+      "0.20",
+      "0.25",
+    ]);
+    expect(options[3]?.[0]).toContain("checked");
     expect(validation).not.toContain('type="range"');
     expect(validation).not.toContain("<button");
     expect(validation).toContain("hy4-flash (58)");

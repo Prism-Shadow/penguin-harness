@@ -118,14 +118,16 @@ function ValidationSweep({
 
 // The threshold is chosen before the test split is opened. Keep this figure validation-only.
 const selected = sweep[bestThresholdIndex(defaultTarget)]!;
+const peak = sweep[bestThresholdIndex(highest)]!;
 const validationSize = 200;
 const choices = sweep.filter(({ threshold }) =>
-  [0, 0.15, selected.threshold, 0.2, 0.25].includes(threshold),
+  [0, 0.15, peak.threshold, selected.threshold, 0.2, 0.25].includes(threshold),
 );
 
 export function RouterLabValidation() {
   const isZh = S === zh;
   const [sample, setSample] = useState(selected);
+  const peakLabel = isZh ? "最高通过率下费用最低的阈值" : "Lowest cost at the highest pass rate";
   const flash = validationSize - sample.hy4;
   const shortfall = defaultTarget - sample.correct;
   const status = isZh
@@ -145,9 +147,13 @@ export function RouterLabValidation() {
               ? `为 ${validationSize} 道验证题选择分流阈值`
               : `Choose a threshold for ${validationSize} validation questions`}
           </legend>
-          <div className="grid grid-cols-[1fr_1fr_1.6fr_1fr_1fr] gap-1">
+          <div className="grid grid-cols-3 gap-1 sm:grid-cols-[1fr_1fr_1.6fr_1.6fr_1fr_1fr]">
             {choices.map((row) => (
-              <label key={row.threshold} className="cursor-pointer">
+              <label
+                key={row.threshold}
+                className="cursor-pointer"
+                title={row === peak ? peakLabel : undefined}
+              >
                 <input
                   className="peer sr-only"
                   type="radio"
