@@ -47,27 +47,36 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
-    const [intro, data, training, results, cases, summary, appendix] = body.split(
+    const [intro, data, plan, results, cases, summary, appendix] = body.split(
       /^## (?:\d+\. |附录|Appendix)/m,
     );
     const figures = (section: string) =>
       [...section.matchAll(/data-figure="([^"]+)"/g)].map((match) => match[1]);
-    expect(intro).toContain("AutoResearch");
+    const opening = intro!.split("\n---\n")[1]?.trimStart().split("\n")[0];
+    expect(opening).toContain("AutoResearch");
     expect(figures(data!)).toEqual(["dataset"]);
+    expect(data).toContain('class="callout-title"');
     for (const count of ["1,500", "6,000", "800", "200", "300"]) expect(data).toContain(count);
-    expect(figures(training!)).toEqual(["routing-flow"]);
-    expect(intro! + data + training).not.toContain("17.4%");
-    const [, config, checkpoints, validation, test, runs] = results!.split(/^### 3\.\d+ /m);
-    expect(figures(config!)).toEqual(["training-config"]);
-    expect(figures(checkpoints!)).toEqual(["training-loss"]);
+    expect(figures(plan!)).toEqual(["routing-flow", "training-config"]);
+    const [, , , config, evaluation] = plan!.split(/^### 2\.\d+ /m);
+    expect(config).toContain("s-lora16");
+    expect(evaluation).toContain("AUC");
+    expect(evaluation).toContain('class="callout-title"');
+    expect(figures(evaluation!)).toEqual(["training-config"]);
+    expect(intro! + data + plan).not.toContain("17.4%");
+    const [, training, checkpoints, validation, test, runs] = results!.split(/^### 3\.\d+ /m);
+    expect(figures(training!)).toEqual(["training-loss"]);
+    expect(training).toContain("150");
     expect(checkpoints).toContain("125");
-    expect(training! + config + checkpoints).not.toContain("0.192046");
+    expect(checkpoints).toContain("0.688");
+    expect(plan! + training + checkpoints).not.toContain("0.192046");
     expect(figures(validation!)).toEqual(["round-table", "validation-choice"]);
     expect(validation).toContain("0.192046");
     expect(validation).not.toContain("17.4%");
     expect(figures(test!)).toEqual(["test-cost", "source-savings"]);
     expect(test).toContain("0.192046");
     expect(test).toContain("17.4%");
+    expect(test).toContain('class="callout-title"');
     expect(figures(runs!)).toEqual(["run-tradeoffs"]);
     const [, tuning, comparison, thresholds] = cases!.split(/^### 4\.\d+ /m);
     expect(tuning).toContain("penguin-harness-llm-dev/pull/2");
@@ -75,7 +84,8 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(figures(comparison!)).toEqual(["answer-pairs"]);
     for (const value of ["5.59", "243", "81.0%", "42.6%"]) expect(comparison).toContain(value);
     expect(figures(thresholds!)).toEqual(["validation-sweep", "routed-answers"]);
-    expect(summary).toContain("26");
+    expect(tuning).toContain("26");
+    expect(summary).toContain("AutoResearch");
     expect(appendix?.match(/^### /gm)).toHaveLength(3);
     expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
     expect(appendix).toContain("Router-Lab-Manual-");
@@ -199,6 +209,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     for (const detail of ["<button", "router-lab-manual-v1.3.2", "s-lora16", "LoRA", "300"]) {
       expect(prompts[1]).toContain(detail);
     }
+    expect(prompts[0]).not.toMatch(/分流阈值|threshold/i);
     expect(prompts[1]).not.toContain("Hugging Face");
   });
 });

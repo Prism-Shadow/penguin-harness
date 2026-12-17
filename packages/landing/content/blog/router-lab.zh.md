@@ -3,19 +3,19 @@ title: "用 PenguinHarness 开展模型微调的 AutoResearch 实验"
 date: 2026-12-14
 category: practice
 author: "Zhihao Liu (Prism Shadow AI)"
-excerpt: "让 Agent 用 LoRA 微调 Qwen3.5-0.8B，按题选择 hy4 或 hy4-flash。从六个公开题库到两轮自主调整，看看 Agent 如何选择训练方案，以及换一批题后能省多少钱。"
+excerpt: "我们给出准确率要求，Agent 用 LoRA 微调 Qwen3.5-0.8B，在 hy4-flash 和 hy4 之间分流。本文介绍如何审核数据和微调方案、验收测试结果，以及 Agent 如何根据验证结果调整参数。"
 ---
 
-本文介绍如何使用 PenguinHarness 0.2.22 开展一次模型微调实验。我们用自然语言说明微调需求和验收标准。Agent 负责准备数据、设计并执行微调方案，在测试集上评估效果并分析结果。
+本文以模型微调为例，介绍如何使用 PenguinHarness 0.2.22 开展 AutoResearch 实验。实验中，我们通过自然语言描述需求，由 Agent 完成数据处理、设计并执行微调方案，在测试集上评估微调效果并分析实验结果。
 
-我们指定用 LoRA 微调 Qwen3.5-0.8B，让它根据题目难度选择答题模型。简单题交给费用较低的 hy4-flash（下文简称 Flash），复杂题交给 hy4。按[实验配置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answer.json)，Flash 关闭思考，直接作答。hy4 沿用默认设置，[官方文档](https://github.com/Tencent-Hunyuan/Hy4/blob/main/README_CN.md#快速开始)注明默认思考强度为高（`high`）。
+本次实验的需求是微调 Qwen3.5-0.8B，使其能够根据输入问题的难度自动选择答题模型。对于简单问题，使用费用较低的 hy4-flash（关闭思考模式）直接作答。对于复杂问题，则交给推理能力更强的 hy4（思考强度为 high）作答。我们希望通过模型路由（Model Routing），在尽可能保持回答准确率的同时降低推理费用。
 
-我们使用 DeepSeek-V4.1-Flash-1017 作为 Agent 的基座模型。**我们先明确能接受的准确率降幅，再让 Agent 尽量降低答题费用。** 下面的提示词以 2 个百分点为例。
+我们使用 DeepSeek-V4.1-Flash-1017 作为 Agent 的基座模型。向 Agent 提出的需求可以表述如下。
 
 <figure class="post-figure" data-widget="router-lab-prompt" aria-label="微调需求">
-请用 LoRA 微调 Qwen3.5-0.8B，让它只看题面就能决定由 hy4-flash（关闭思考）还是 hy4（默认思考强度）作答。与全部使用 hy4 相比，测试集准确率最多下降 2 个百分点。在此范围内，尽量降低答题费用。
-请从 Hugging Face 选择开源数据集，处理数据并设计微调方案。把数据集划分、标注样例和训练配置发给我，等我确认后再启动微调。
-只用验证集选择模型和分流阈值。最后在独立测试集上比较全用 hy4、全用 hy4-flash 和分流三种方案的准确率与费用，在实验报告中说明是否达标。
+请使用 LoRA 微调 Qwen3.5-0.8B，使其能够根据输入问题的内容，判断该问题应由 hy4-flash 还是 hy4 作答。与全部使用 hy4 相比，在回答准确率下降不超过 2 个百分点的前提下，尽可能降低推理费用。
+请从 Hugging Face 上寻找合适的开源数据集，自行完成数据处理并设计微调方案。把数据集和微调方案发给我，等我确认后再开始微调。
+微调完成后，请在测试集上对比不同方案的准确率和推理费用，分析实验结果，并给出详细的实验报告。
 </figure>
 
 ## 1. 数据集构建
@@ -24,7 +24,7 @@ excerpt: "让 Agent 用 LoRA 微调 Qwen3.5-0.8B，按题选择 hy4 或 hy4-flas
 
 Agent 使用了来自 Hugging Face 的六个[公开数据集](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources)，包括 SuperGPQA、WebInstruct、Big-Math、MMLU-Pro、MATH-500 和 AIME 2025，共计 1,500 道题。
 
-这些数据集涵盖数学、自然科学、社会科学和人文等多个领域。所选题目均有标准答案，Agent 可以通过程序自动判断模型的回答是否正确。
+为了给每道题自动判分，Agent 选择了有标准答案的题目。六个题库涵盖数学、自然科学、社会科学和人文等领域。
 
 <figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>图 1　数据集来源及题目数量分布。选择扇区或数据集名称，查看两个模型在该题库的首次作答准确率。</figcaption></figure>
 
@@ -32,9 +32,11 @@ Agent 使用了来自 Hugging Face 的六个[公开数据集](https://github.com
 
 原始数据集提供了题目和标准答案，缺少路由模型所需的难度标签。
 
-Agent 使用 hy4-flash 在每道题上的实际出错频率来衡量题目难度。每道题包含 hy4-flash 的 3 次独立作答记录和 hy4 的 1 次作答记录，共计 6,000 条。
+Agent 用 hy4-flash（下文简称 Flash）在每道题上的出错频率衡量题目难度。
 
-根据 hy4-flash 三次作答的错误率，全部 1,500 道题的难度标签分为以下四档。
+每道题由 Flash 独立作答 3 次，hy4 作答 1 次，共得到 6,000 条作答记录。Agent 根据 Flash 答错的次数标注难度，同时保留两个模型的答案、得分和费用，供后续评估分流效果时使用。
+
+全部 1,500 道题的难度标签分布如下。
 
 | hy4-flash 答错次数 | 难度标签 | 题目数量 |
 | ---: | ---: | ---: |
@@ -53,7 +55,7 @@ Agent 使用 hy4-flash 在每道题上的实际出错频率来衡量题目难度
 
 Agent 先按题目来源、hy4-flash 答对的次数以及 hy4 是否答对进行分组，从各组中按比例抽取约 20% 的题目，共 300 道，作为独立测试集。
 
-余下的 1,200 道题中，有 200 道题两个模型的四次作答全错。由于切换模型也无法答对这些题，Agent 将它们排除在训练集和验证集之外。测试集保留了这类题目。
+余下的 1,200 道题中，有 200 道题 Flash 三次都答错，hy4 也答错了。由于换用 hy4 没有带来额外得分，Agent 将这 200 道题排除在训练集和验证集之外。测试集保留了这类题目。
 
 剩余 1,000 道题按 8∶2 划分为训练集和验证集。
 
@@ -64,17 +66,17 @@ Agent 先按题目来源、hy4-flash 答对的次数以及 hy4 是否答对进�
 | 测试集 | 300 | 评估分流后的准确率和答题费用 |
 
 <div class="callout callout-info">
-<div class="callout-title">核对数据集</div>
-<p>先看题型和占比是否符合实际需求，再抽查几道题。对照标准答案，检查 Flash 三次作答的判分是否正确，难度标签是否与答错次数一致。</p>
+<div class="callout-title">数据集审核</div>
+<p>核对题型和占比是否符合实际需求，抽查判分和难度标签，检查各集合之间是否有重复题目。尤其要留意数据筛选的范围。例如，如果从测试集中也删掉两个模型都答错的题，就会高估实际准确率。</p>
 </div>
 
 ## 2. 微调方案设计
 
 ### 2.1 微调目标
 
-按照我们的要求，Agent 使用 LoRA 微调 Qwen3.5-0.8B，让模型根据题面预测 hy4-flash 的出错频率。
+我们指定用 LoRA 微调 Qwen3.5-0.8B。Agent 根据第 1 章的标注数据设计了微调任务，让模型只看题面就能预测 Flash 的出错频率。
 
-Agent 将题目内容作为输入，对应的难度标签作为目标输出。训练样本示例如下（译自英文）。
+每条训练样本以题目为输入，以难度标签为目标输出。下面是第 1.2 节中那道数学题对应的训练样本（译自英文）。
 
 | 字段 | 内容 |
 | :--- | :--- |
@@ -86,7 +88,7 @@ Agent 将题目内容作为输入，对应的难度标签作为目标输出。�
 
 对于一道新题，路由模型会分别计算四个难度标签（0.00、0.33、0.67、1.00）的预测概率。用这些概率对标签值做[加权平均](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/tools/score.py)，就得到一个介于 0 和 1 之间的连续难度分。难度分越高，表示 hy4-flash 越容易答错这道题。
 
-为了决定哪些题可以交给 hy4-flash，需要为它设定一个难度分上限。这个上限称为**分流阈值**，具体数值要等微调结束、选好模型检查点后再确定。
+Agent 为交给 Flash 的题目设定一个难度分上限，称为**分流阈值**。具体数值等微调结束、选好模型检查点后再确定。
 
 - 难度分低于或等于阈值，由 hy4-flash 作答。
 - 难度分高于阈值，由 hy4 作答。
@@ -95,29 +97,9 @@ Agent 将题目内容作为输入，对应的难度标签作为目标输出。�
 
 <figure class="post-figure" data-figure="routing-flow" data-widget="router-lab-flow"><figcaption>图 2　路由模型只读题面，给每道题打分。同一批题共用一个分流阈值。</figcaption></figure>
 
-### 2.3 模型检查点与分流阈值的选择
+### 2.3 微调参数配置
 
-微调过程中，训练程序定期保存模型检查点（Checkpoint）。
-
-微调完成后，Agent 用各个检查点分别给 200 道验证题打分，保留验证集 AUC 最高的检查点。AUC 衡量模型对题目难度的排序能力。随机取一道 hy4-flash 首次答错的题和一道首次答对的题，路由模型给前者更高难度分的概率越大，AUC 就越高。
-
-**选定检查点后，Agent 才在验证集上确定分流阈值。** 公开实验沿用[评估程序的默认设置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31)，要求验证集准确率比全用 hy4 最多低 1 个百分点。Agent 在满足要求的阈值中选出答题费用最低的一个。
-
-这里的 1 个百分点用于筛选阈值。开头示例中的 2 个百分点用于验收最终结果，只有在独立测试集上才能判断是否达标。
-
-### 2.4 离线评估
-
-数据标注阶段已经保存了两个模型对每道题的作答结果、判分结果和费用。每次调整阈值，评估程序只需按题号读取所选模型的作答记录，累加答对题数和费用，无需再次调用两个答题模型。
-
-标注时让 hy4-flash 独立作答三次，用来估计它的出错频率。实际分流时，每道题只交给一个模型作答一次，因此评估时统一使用所选模型的**首次作答记录**。
-
-## 3. 模型微调与实验结果
-
-### 3.1 微调参数配置
-
-Agent 通过 PenguinHarness 的 LlamaFactory 插件执行微调。下文以实验仓库公开的 [s-lora16 配置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/configs/train/sweep/s-lora16.yaml)为例，介绍训练和评估过程。
-
-微调时冻结 Qwen3.5-0.8B 的原始权重，只更新 LoRA 参数。主要配置如下。
+Agent 通过 PenguinHarness 的 LlamaFactory 插件生成微调配置。以实验仓库公开的 [s-lora16](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/configs/train/sweep/s-lora16.yaml) 为例，微调时冻结 Qwen3.5-0.8B 的原始权重，只更新 LoRA 参数。
 
 | 参数 | 取值 |
 | :--- | :--- |
@@ -133,30 +115,61 @@ Agent 通过 PenguinHarness 的 LlamaFactory 插件执行微调。下文以实�
 | 梯度累积步数 | 8 |
 | 最大序列长度 | 2,048 个 token |
 
+### 2.4 评估方案
+
+我们给出可接受的准确率降幅，Agent 据此设计评估方案。下表列出了训练、验证和测试各阶段关注的指标。
+
+<div style="--md-table-prose-min:0">
+
+| 评估指标 | 用途 |
+| :--- | :--- |
+| 训练与验证损失 | 对照两条损失曲线，判断模型是否收敛或出现过拟合 |
+| 验证集 AUC | 衡量题目难度排序的准确程度，选择模型检查点 |
+| 准确率 | 比较全用 hy4、全用 Flash 和按难度分流时的准确率 |
+| 答题费与节省率 | 统计答题费用，计算与全用 hy4 相比节省的比例 |
+
+</div>
+
+Agent 只用验证集选择模型检查点和分流阈值。两者确定后，再用独立测试集评估最终效果。
+
 <div class="callout callout-info">
-<div class="callout-title">确认训练配置</div>
-<p>先核对模型、数据集和微调方式，再检查 Agent 设置的学习率和训练轮数。确认所选 GPU 和预计用时符合预算后，点击「确认并开始训练」。</p>
+<div class="callout-title">微调方案确认</div>
+<p>先确认微调目标和评估指标符合需求，再核对学习率、训练轮数和 LoRA 参数。检查所选 GPU 和预计用时是否符合预算，确认无误后点击「确认并开始训练」。</p>
 </div>
 
 <figure class="post-figure" data-figure="training-config">
 <img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-checklist-zh.webp" width="882" height="1000" style="aspect-ratio:882/1000;width:min(100%,540px)" loading="lazy" alt="Agent 生成的训练配置清单，包括模型、数据集、LoRA 参数、GPU 和预计用时" />
-<figcaption>图 3　Agent 生成的训练配置清单。图 3、图 4 展示用同一配置重新训练的任务 router-lora-1，本章的评估数据来自公开的 s-lora16 实验。</figcaption>
+<figcaption>图 3　Agent 生成的训练配置清单。图 3、图 4 展示工作台重训任务 router-lora-1，第 3 章的评估数据来自公开的 s-lora16 实验。</figcaption>
 </figure>
 
-### 3.2 模型微调与检查点选择
+## 3. 模型微调与实验结果
 
-训练集共 800 道题，每批处理 2 道题，累积 8 批后更新一次参数，相当于每次使用 16 道题。每轮训练更新 50 次，3 轮共 150 步。训练程序每 25 步验证一次并保存检查点，共保存 6 个检查点。
+### 3.1 模型微调
+
+确认方案后，Agent 启动微调。训练集共 800 道题，每批处理 2 道，累积 8 批后更新一次参数，相当于每步使用 16 道题。每轮训练 50 步，3 轮共 150 步。
+
+每隔 25 步，训练程序在 200 道验证题上计算损失，并将当前模型保存为一个检查点（Checkpoint），3 轮共保存 6 个检查点。
+
+图 4 中，训练损失整体下降，验证损失在第 75 步短暂回升，之后继续下降。
 
 <figure class="post-figure" data-figure="training-loss">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-curves-zh.webp" width="1440" height="688" style="aspect-ratio:1440/688" loading="lazy" alt="150 步训练结束后的两条曲线，验证损失在第 75 步短暂回升后继续下降" />
-<figcaption>图 4　工作台中的训练损失和验证损失曲线。验证损失在第 75 步短暂回升，随后继续下降。</figcaption>
+<figcaption>图 4　工作台中的训练损失和验证损失曲线。</figcaption>
 </figure>
 
-在 s-lora16 的 [6 个检查点](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json)中，第 125 步的验证集 AUC 最高。继续训练到第 150 步，验证损失略有下降，AUC 却有所降低。因此，Agent 保留了**第 125 步的检查点**。
+### 3.2 模型检查点选择
 
-### 3.3 在验证集上确定分流阈值
+Agent 分别用 [6 个检查点](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json) 给 200 道验证题打分，比较各自的验证集 AUC。从 Flash 首次答错和首次答对的题目中各随机抽一道。路由器给前者更高难度分的概率越大，AUC 就越高。
 
-选定第 125 步的检查点后，Agent 在 200 道验证题上确定分流阈值。这是测试集评估前的最后一步。
+第 125 步的 AUC 最高。继续训练到第 150 步，验证损失略有下降，难度排序却不如之前准确。因此，**Agent 保留了第 125 步的检查点**。用公开预测记录复算，该版本的[验证集 AUC 为 0.688](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json)。
+
+### 3.3 分流阈值选择
+
+选定第 125 步的检查点后，Agent 比较了不同分流阈值下的准确率和答题费用。
+
+标注数据时，Agent 已经保存了两个模型的作答记录。每换一个阈值，评估程序就按题号读取所选模型的得分和费用，无需再次调用答题模型。这种做法称为**离线评估**。
+
+Flash 的 3 次作答用于估计题目难度。实际分流时，每道题只交给一个模型回答一次，因此评估时统一取所选模型的**首次作答**。
 
 以验证集中的一道排列组合题为例。
 
@@ -166,9 +179,11 @@ Agent 通过 PenguinHarness 的 LlamaFactory 插件执行微调。下文以实�
 
 <figure class="post-figure" data-figure="round-table" data-widget="router-lab-example"><figcaption>图 5　圆桌排座题的四个标签概率与难度分。切换阈值，查看同一道题由谁回答、花费多少。</figcaption></figure>
 
-在全部 200 道验证题上，如果每道题都交给 hy4，可以答对 172 道，准确率为 86.0%，费用为 8.27 元。按第 2.3 节的标准，分流后准确率至少要达到 85.0%，即**至少答对 170 道题**。
+公开实验采用[评估程序的默认设置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31)，在验证集准确率比全用 hy4 最多低 1 个百分点的方案中，选择答题费用最低的阈值。开头提示词中的 2 个百分点用于验收测试集结果。
 
-[评估程序](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/evaluate.py)根据验证题的难度分和一组间隔为 0.05 的固定取值，共比较了 219 个候选阈值。
+全用 hy4 时，200 道验证题答对了 172 道，准确率为 86.0%，费用为 8.27 元。每少答对 1 道题，准确率就下降 0.5 个百分点。因此，分流后**至少要答对 170 道题**。
+
+Agent 先把每道验证题的难度分作为候选阈值，再从 0 到 1 每隔 0.05 补充一个候选值。去重后共有 219 个候选阈值。[评估程序](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/evaluate.py)逐一计算了每个阈值对应的费用和答对题数。
 
 <figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>最低费用的达标方案是阈值 0.192046，答对 170 题，花 6.43 元。</li></ol><figcaption>图 6　切换阈值，蓝点会标出对应的答题费和答对题数。虚线表示答对 170 道。</figcaption></figure>
 
@@ -200,14 +215,14 @@ Agent 将模型固定在第 125 步，分流阈值固定为 0.192046，在 300 �
 
 hy4-flash 在全部测试题上的准确率为 60.7%，在路由模型分给它的 88 道题上达到了 76.1%。这说明路由模型筛选出了一批 hy4-flash 更擅长回答的题目。
 
-<div class="callout callout-info">
-<div class="callout-title">验收实验结果</div>
-<p>全用 hy4 答对了 217 道题。按开头示例，300 道题最多可以少答对 6 道。分流后少答对 5 道，准确率下降约 1.7 个百分点，答题费用节省 17.4%，符合要求。如果只允许下降 1 个百分点，最多就只能少答对 3 道，这个方案便不达标。</p>
-</div>
-
-省下的 2.56 元中，约六成来自 WebInstruct。这个题库有 26 道题改用 hy4-flash，节省 1.55 元。Big-Math 改用 hy4-flash 的题更多，共 36 道，却只省了 0.36 元。每道题的调用费用不同，分流题数相近的两个题库，节省的金额也可能相差很大。
+分流共节省 2.56 元，其中约六成来自 WebInstruct。这个题库有 26 道题改用 hy4-flash，节省 1.55 元。Big-Math 改用 hy4-flash 的题更多，共 36 道，却只省了 0.36 元。每道题的调用费用不同，分流题数相近的两个题库，节省的金额也可能相差很大。
 
 <figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>图 8　按题库统计改用 Flash 的题数、节省的答题费，以及相对全用 hy4 多答对或少答对的题数。</figcaption></figure>
+
+<div class="callout callout-info">
+<div class="callout-title">实验结果验收</div>
+<p>在 300 道测试题上，分流后的准确率为 70.7%。与全用 hy4 相比，少答对 5 道题，准确率下降约 1.7 个百分点，符合开头「最多下降 2 个百分点」的要求。答题费用从 14.76 元降至 12.20 元，节省 17.4%。</p>
+</div>
 
 ### 3.5 不同微调配置的对比
 
@@ -241,6 +256,8 @@ Agent 从损失曲线中发现了过拟合的迹象。训练损失降至 0.0006�
 
 Agent 只对选中的模型做了一次测试，随后完成部署。这个版本在 300 道测试题上的准确率为 69.3%，比全用 hy4 低 3 个百分点，答题费节省了 24.4%。
 
+这次自主实验中，我们只向 Agent 发送了一条消息。**从提出需求到收到三轮实验的报告，整个过程约 26 分钟。**
+
 ### 4.2 两个模型的得分差异
 
 同样是 300 道测试题，hy4 答对 217 道，Flash 答对 182 道。两者相差 35 道。逐题对照后可以看到，**61 道题只有 hy4 得分，另有 26 道题只有 Flash 得分**。
@@ -258,7 +275,7 @@ Agent 只对选中的模型做了一次测试，随后完成部署。这个版�
 
 ### 4.3 不同准确率要求下的分流结果
 
-如果业务更看重准确率，可以提高验证集最低答对题数，让 Agent 重新选阈值，无需重新微调。以第 3 章的 `s-lora16` 为例，全用 hy4 能答对 172 道验证题。允许准确率下降 1 个百分点，至少要答对 170 道。放宽到 3 个百分点，最低要求就变成 166 道。
+如果我们更看重准确率，就可以提高验证集最低答对题数，让 Agent 重新选择分流阈值，无需重新微调。以第 3 章的 `s-lora16` 为例，全用 hy4 能答对 172 道验证题。允许准确率下降 1 个百分点，至少要答对 170 道。放宽到 3 个百分点，最低要求就变成 166 道。
 
 图 11 列出了五种要求下的结果。每一行都先在验证集上选出满足要求且费用最低的阈值，再用这个阈值评估 300 道测试题。
 
@@ -280,9 +297,9 @@ Agent 只对选中的模型做了一次测试，随后完成部署。这个版�
 
 ## 5. 总结
 
-本次实验验证了 PenguinHarness 在模型微调任务中的 AutoResearch 能力。Agent 可以自主处理数据、设计并执行微调方案、评估模型并分析结果。**我们需要决定的是，为了节省答题费用，可以接受多大的准确率损失。** 有了这项标准，才能判断 Agent 给出的方案是否适合实际业务。
+本次实验验证了 PenguinHarness 在模型微调任务中的 AutoResearch 能力。Agent 能够自主选择和处理开源数据，设计并执行微调方案，评估模型表现、分析实验结果，还能根据验证结果调整学习率和训练目标。
 
-在第 4.1 节的自主实验中，我们只向 Agent 发送了一条消息。Agent 使用 LoRA 微调 Qwen3.5-0.8B，并根据验证结果先后调整了学习率和训练目标。对比三轮实验的表现后，Agent 选出一个版本，完成了测试和部署。**从提出需求到收到实验报告，整个过程约 26 分钟，无需人工干预。**
+我们主要负责明确微调需求，审核数据集和微调方案，并根据实际业务决定准确率与推理费用如何取舍。最终验收时，再对照这项要求判断测试结果是否达标。
 
 ## 附录：在 PenguinHarness 中开展 AutoResearch 实验
 
@@ -306,12 +323,12 @@ Agent 只对选中的模型做了一次测试，随后完成部署。这个版�
 打开这个 Agent 的新对话，选择一个空文件夹作为工作区，发送下面这段话。
 
 <figure class="post-figure" data-widget="router-lab-prompt" aria-label="使用公开数据开展微调实验">
-请用 LoRA 微调 Qwen3.5-0.8B，让它根据题面在 hy4-flash（关闭思考）和 hy4（默认思考强度） 之间分流。请使用 https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab 中的数据划分、作答记录和评估程序。
+请用 LoRA 微调 Qwen3.5-0.8B，让它根据题面在 hy4-flash（关闭思考）和 hy4（默认思考强度）之间分流。请使用 https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab 中的数据划分、作答记录和评估程序。
 先把数据集划分、标注样例和 s-lora16 训练配置发给我，等我确认后再开始微调。根据损失曲线和验证结果，自行决定是否再做一到两轮实验。每轮只改一项，记录调整的理由和效果。
 只用验证集选择模型和分流阈值。与全用 hy4 相比，验证集准确率最多下降 1 个百分点，请选出达标方案中答题费用最低的一个。在 300 道测试题上评估一次。报告各轮验证结果和选择依据，比较全用 hy4、全用 hy4-flash 和分流三种方案的测试准确率与费用，并判断分流后的测试准确率降幅是否在 2 个百分点以内。
 </figure>
 
-Agent 提交训练清单后，核对模型、数据集和 GPU，点击「确认并开始训练」。点击对话中的任务链接即可查看训练进度和损失曲线。
+Agent 提交数据集和微调方案后，按第 1、2 章的审核要点核对数据、评估标准和训练配置。点击「确认并开始训练」，再打开对话中的任务链接，查看训练进度和损失曲线。
 
 ### 第三步：查看实验报告
 
@@ -322,7 +339,7 @@ Agent 提交训练清单后，核对模型、数据集和 GPU，点击「确认�
 <figcaption>图 14　「RSI 自进化」任务记录了每轮的学习率、最佳验证损失和下一轮的调整理由。</figcaption>
 </figure>
 
-再看测试集上的准确率和答题费用。即使训练参数相同，重训后选出的检查点和分流阈值也可能变化。图 15 中，重训的路由器把更多题交给了 hy4，准确率更高，节省的费用也更少。
+最后对照提示词中的准确率要求验收测试结果，再看节省了多少答题费用。即使参数相同，重训后选出的检查点和分流阈值也可能变化。图 15 中，重训的路由器把更多题交给了 hy4，准确率更高，节省的费用也更少。
 
 <figure class="post-figure" data-figure="rerun-report">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-zh.webp" width="1440" height="799" style="aspect-ratio:1440/799" loading="lazy" alt="Agent 对比工作台重训任务 router-lora-1 和仓库中 s-lora16 的检查点、阈值、测试准确率和费用节省率" />
