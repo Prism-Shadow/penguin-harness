@@ -40,7 +40,6 @@ import type {
   Manifest,
   ModuleDef,
   ModuleTree,
-  Requirement,
 } from "@prismshadow/penguin-core/kernel";
 import {
   agentDir,
@@ -127,6 +126,10 @@ import {
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
+import {
+  normalizeLegacyHarnessTable,
+  normalizeLegacyWorkbenchManifest,
+} from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
@@ -158,50 +161,6 @@ export const HOST_MODULE = "Host";
 export const ROOT_MODULE = "Workbench";
 export const HOST_IFACE = "penguin#WorkbenchHost";
 export const MAIN_IFACE = "penguin#WorkbenchMain";
-// BACKWARD COMPATIBILITY: remove at 0.3.0 — 0.2.x workbenches (including
-// @penguinharness/rsi-workbench@0.2.1) name these two contracts under @prismshadow/penguin-server#.
-const LEGACY_HOST_IFACE = "@prismshadow/penguin-server#WorkbenchHost";
-const LEGACY_MAIN_IFACE = "@prismshadow/penguin-server#WorkbenchMain";
-
-function normalizeLegacyWorkbenchIface(ref: string): string {
-  if (ref === LEGACY_HOST_IFACE) return HOST_IFACE;
-  if (ref === LEGACY_MAIN_IFACE) return MAIN_IFACE;
-  return ref;
-}
-
-function normalizeLegacyWorkbenchManifest(manifest: Manifest): Manifest {
-  let changed = false;
-  const requires: Record<string, Requirement> = {};
-  for (const [alias, need] of Object.entries(manifest.requires)) {
-    const iface = normalizeLegacyWorkbenchIface(need.iface);
-    if (iface !== need.iface) changed = true;
-    requires[alias] = iface === need.iface ? need : { ...need, iface };
-  }
-  const provides: Record<string, string> = {};
-  for (const [alias, ref] of Object.entries(manifest.provides)) {
-    const next = normalizeLegacyWorkbenchIface(ref);
-    if (next !== ref) changed = true;
-    provides[alias] = next;
-  }
-  return changed ? { ...manifest, requires, provides } : manifest;
-}
-
-function normalizeLegacyHarnessTable(table: IfaceTable): IfaceTable {
-  if (
-    !Object.hasOwn(table.ifaces, LEGACY_HOST_IFACE) &&
-    !Object.hasOwn(table.ifaces, LEGACY_MAIN_IFACE)
-  ) {
-    return table;
-  }
-  const ifaces: Record<string, IfaceDecl> = {};
-  for (const [ifaceKey, decl] of Object.entries(table.ifaces)) {
-    const next = normalizeLegacyWorkbenchIface(ifaceKey);
-    if (next === ifaceKey || !Object.hasOwn(table.ifaces, next)) {
-      ifaces[next] = decl;
-    }
-  }
-  return { ifaces, types: table.types };
-}
 /** The platform module whose slots the host opens to workbenches, and the slots it opens. */
 export const WEB_MODULE = "WebModule";
 export const WEB_IFACE = "penguin.server#WebShell";
@@ -266,7 +225,7 @@ async function readManifests(folder: WorkbenchFolder): Promise<Manifest[]> {
   }
   return list.map((doc, i) => {
     try {
-      return normalizeLegacyWorkbenchManifest(parseManifest(doc));
+      return normalizeLegacyWorkbenchManifest(parseManifest(doc), HOST_IFACE, MAIN_IFACE);
     } catch (err) {
       throw new Error(`package.json#penguin.modules[${i}]: ${messageOf(err)}`);
     }
@@ -1337,7 +1296,7 @@ export class WorkbenchService implements Workbenches {
       const fit = checkIfaces(
         ts,
         this.platformTable.table(),
-        normalizeLegacyHarnessTable(written),
+        normalizeLegacyHarnessTable(written, HOST_IFACE, MAIN_IFACE),
         ifaceQuestions(manifests),
       );
       // An interface the workbench names but holds no types for cannot be compared, and for a

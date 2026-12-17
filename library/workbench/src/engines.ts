@@ -30,9 +30,7 @@ export interface AgentStateEnginesSlots {
   engines: Slot<{ name: string }, AgentStateEngineSource>;
 }
 
-/** Which engine records Agent State versions. */
-// The key is pinned: the class moved here from the server (workbenches domain split) and the
-// platform's interface table carries it under the server's name.
+/** Which engine records Agent State versions (published under the stable `penguin#AgentStateEngines` key). */
 @Interface()
 export abstract class AgentStateEngines {
   /** The first contributed engine that is ready and has not failed to run; null: the built-in one. */
