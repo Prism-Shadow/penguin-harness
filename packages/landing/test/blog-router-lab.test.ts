@@ -112,22 +112,29 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(validation).not.toContain("12.20");
   });
 
-  it("shows six sources and distinct validation and test results", () => {
+  it("shows question counts and shares separately from first-attempt pass rates", () => {
     const chart = html.match(/<figure[^>]*data-figure="dataset"[^>]*>.*?<\/figure>/s)?.[0];
-    expect(chart?.match(/aria-pressed=/g)).toHaveLength(6);
-    expect(chart).toContain("1,500");
-    for (const source of [
-      "SuperGPQA",
-      "WebInstruct",
-      "Big-Math",
-      "MMLU-Pro",
-      "MATH-500",
-      "AIME 2025",
-    ]) {
-      expect(chart).toContain(source);
+    const bars = chart?.match(/<button [^>]*aria-pressed="false"[^>]*>.*?<\/button>/gs);
+    expect(bars).toHaveLength(6);
+    const distribution = [
+      ["SuperGPQA", 450, "30%"],
+      ["WebInstruct", 345, "23%"],
+      ["Big-Math", 300, "20%"],
+      ["MMLU-Pro", 225, "15%"],
+      ["MATH-500", 150, "10%"],
+      ["AIME 2025", 30, "2%"],
+    ] as const;
+    for (const [i, [source, count, share]] of distribution.entries()) {
+      expect(bars?.[i]).toContain(source);
+      expect(bars?.[i]).toContain(`>${count}</span>`);
+      expect(bars?.[i]).toContain(`>${share}</span>`);
     }
-    expect(chart).toContain("905/1500");
-    expect(chart).toContain("1092/1500");
+    for (const value of ["1,500", "905/1500", "60.3%", "1092/1500", "72.8%"]) {
+      expect(chart).toContain(value);
+    }
+  });
+
+  it("shows distinct validation and test results for each pass rate target", () => {
     const widget = html.match(
       /<figure[^>]*data-figure="validation-sweep"[^>]*>.*?<\/figure>/s,
     )?.[0];

@@ -255,8 +255,8 @@ function Readout({ row, total }: { row: Point; total: number }) {
 
 // One percentage point corresponds to two questions on the 200-question validation set.
 const presets = [
-  { count: highest, zh: "准确率最高", en: "Best accuracy", shortZh: "最高分", shortEn: "Best" },
-  { count: baseline, zh: "准确率不降", en: "No drop" },
+  { count: highest, zh: "通过率最高", en: "Highest pass rate", shortZh: "最高分", shortEn: "Best" },
+  { count: baseline, zh: "通过率不降", en: "No drop" },
   { count: defaultTarget, zh: "最多降 1 个百分点", en: "Allow 1 pt drop" },
   { count: baseline - 6, zh: "最多降 3 个百分点", en: "Allow 3 pt drop" },
   { count: cheapest, zh: "费用最低", en: "Lowest cost", shortZh: "最低费", shortEn: "Min cost" },
@@ -283,7 +283,7 @@ function ThresholdComparison({
         <span>{isZh ? "分流阈值" : "Threshold"}</span>
         <span>
           <span className="hidden sm:inline">{isZh ? "测试集答对" : "Test correct"}</span>
-          <span className="sm:hidden">{isZh ? "答对" : "Test"}</span>
+          <span className="sm:hidden">{isZh ? "测试集" : "Test"}</span>
         </span>
         <span>{isZh ? "费用/元" : "CNY"}</span>
         <span>{isZh ? "节省率" : "Saved"}</span>

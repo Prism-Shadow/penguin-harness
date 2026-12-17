@@ -426,7 +426,7 @@ export function RouterLabTradeoffs() {
         aria-atomic="true"
       >
         <div>
-          {isZh ? "测试准确率" : "Test accuracy"}
+          {isZh ? "测试集通过率" : "Test pass rate"}
           <div className="font-semibold text-gray-900 dark:text-gray-100">
             {percent(trial.correct)} ({trial.correct}/300)
           </div>
