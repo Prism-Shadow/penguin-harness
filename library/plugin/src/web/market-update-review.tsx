@@ -63,7 +63,7 @@ export function MarketUpdateReview({
                   {...(plugin?.icon && { icon: plugin.icon })}
                   colorIcon={plugin?.colorIcon}
                 />
-                <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
+                <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
                   <p className="text-sm font-semibold text-fg">
                     {localizedText(locale, plugin?.title || name, plugin?.titleZh)}
                   </p>
