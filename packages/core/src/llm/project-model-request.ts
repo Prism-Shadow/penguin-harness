@@ -29,7 +29,7 @@ import {
   type UniMessage,
   type UsageMetadata,
 } from "@prismshadow/mmsp";
-import { userAgent } from "../index.js";
+import { userAgent } from "../internal/version.js";
 import { getModel, formatModelRef } from "../state/project-config.js";
 import type { ModelEntry, ModelRef, ProjectConfig } from "../state/project-config.js";
 import { providerConnectionShape, resolveEntryCredential } from "../state/model-connection.js";
