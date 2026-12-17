@@ -8,7 +8,7 @@ excerpt: "We set a pass rate target and reviewed the data and plan. The agent fi
 
 This article shows how to use PenguinHarness 0.2.22 to run an AutoResearch experiment in model fine-tuning. We described the task in plain language. The agent prepared the data, designed and ran the fine-tuning experiment, evaluated the model on a held-out test set and analyzed the results.
 
-We wanted Qwen3.5-0.8B to route simple questions to the less expensive hy4-flash (Flash) with thinking disabled and harder questions to hy4 at its default high reasoning effort. The goal was to spend less while keeping the pass rate close to that of hy4 alone.
+The task was to fine-tune Qwen3.5-0.8B to automatically choose which model should answer each question based on its difficulty. For simple questions, the less expensive hy4-flash (Flash) answers directly with thinking disabled. For complex questions, the router selects hy4, which has stronger reasoning capabilities and uses high reasoning effort. Our goal was to use model routing to lower inference costs while preserving as much answer accuracy as possible.
 
 We used DeepSeek-V4.1-Flash-1017 as the agent’s base model. Here is a sample prompt.
 
