@@ -44,7 +44,7 @@ export function PluginUpdateParts({
             {changedParts(plugin, agent.installs).map((part) => (
               <li
                 key={`${part.kind}:${part.name}`}
-                className="flex flex-col gap-x-3 gap-y-0.5 @sm:flex-row @sm:flex-wrap @sm:items-baseline"
+                className="flex flex-col gap-x-3 @sm:flex-row @sm:flex-wrap @sm:items-baseline"
               >
                 <span>
                   {part.kind === "hooks" ? (
