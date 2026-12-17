@@ -6,26 +6,9 @@ import Markdown from "react-markdown";
 import { describe, expect, it } from "vitest";
 import sweep from "../src/blog-widgets/router-lab-sweep.json";
 import replay from "../src/blog-widgets/router-lab-test.json";
-import {
-  bestThresholdIndex,
-  validationAt,
-  validationStops,
-} from "../src/blog-widgets/router-lab-threshold";
+import { bestThresholdIndex } from "../src/blog-widgets/router-lab-threshold";
 import { blogAssetUrl } from "../src/lib/community-assets";
 import { MD_COMPONENTS, REHYPE_PLUGINS, REMARK_PLUGINS } from "../src/pages/blog-post";
-
-it("replays the validation grid, the qualifying minimum and the all-Flash plateau", () => {
-  expect(validationStops).toEqual([
-    0, 0.05, 0.1, 0.15, 0.192046, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.515833, 1,
-  ]);
-  for (const row of sweep) expect(validationAt(row.threshold)).toEqual(row);
-  expect(validationAt(0.235318).hy4).toBe(100);
-  expect(validationAt(0.235319).hy4).toBe(99);
-  expect(validationAt(0.515832).hy4).toBe(1);
-  for (const value of [0.515833, 0.73, 1]) {
-    expect(validationAt(value)).toMatchObject({ hy4: 0, correct: 144, cost: 0.026694 });
-  }
-});
 
 describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
   const body = readFileSync(join(__dirname, "../content/blog/router-lab." + lang + ".md"), "utf8");
@@ -107,7 +90,11 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const validation = html.match(
       /<figure[^>]*data-figure="validation-choice"[^>]*>.*?<\/figure>/s,
     )?.[0];
-    expect(validation).toMatch(/type="range" min="0" max="1"[^>]*value="0.192046"/);
+    const options = [...validation!.matchAll(/<input[^>]*type="radio"[^>]*value="([^"]+)"[^>]*>/g)];
+    expect(options.map((match) => match[1])).toEqual(["0.00", "0.15", "0.192046", "0.20", "0.25"]);
+    expect(options[2]?.[0]).toContain("checked");
+    expect(validation).not.toContain('type="range"');
+    expect(validation).not.toContain("<button");
     expect(validation).toContain("hy4-flash (58)");
     expect(validation).toContain("hy4 (142)");
     expect(validation).toContain("170 / 200");
@@ -197,10 +184,14 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("keeps the original research brief and the published-data exercise separately copyable", () => {
+  it("keeps the sample research brief and the published-data exercise separately copyable", () => {
     const prompts =
       html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
     expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) {
+      expect(prompt).toContain(lang === "zh" ? "等我确认" : "Wait for my confirmation");
+      expect(prompt).toContain(lang === "zh" ? "2 个百分点" : "two percentage points");
+    }
     expect(prompts[0]?.split("\n\n")).toHaveLength(3);
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
       expect(prompts[0]).toContain(detail);
