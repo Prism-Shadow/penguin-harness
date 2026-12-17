@@ -32,9 +32,9 @@ Before the agent processes the data further, we review the questions it selected
 
 The agent collected three independent answers from Flash and one from hy4 for each question. The [6,000 records](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl) include each response, its score and its cost.
 
-To calculate the **pass rate** for Flash, we count only its first answer to each question. Flash answered 905 questions correctly (60.3%) and hy4 answered 1,092 correctly (72.8%).
+To calculate the pass rate for Flash, we count only its first answer to each question. Flash answered 905 questions correctly (60.3%) and hy4 answered 1,092 correctly (72.8%).
 
-To label **difficulty**, the agent used all three answers from Flash. The fraction of incorrect answers gave each question one of four labels.
+To label difficulty, the agent used all three answers from Flash. The fraction of incorrect answers gave each question one of four labels.
 
 | hy4-flash errors | Difficulty | Questions |
 | ---: | ---: | ---: |
@@ -82,7 +82,7 @@ We wanted Qwen3.5-0.8B to predict how often Flash would answer incorrectly given
 
 For a new question, the router estimates the probability of each label (0.00, 0.33, 0.67 and 1.00). The [probability-weighted average](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/tools/score.py) of these labels gives a difficulty score between 0 and 1. A higher score means the router expects Flash to make more mistakes.
 
-The **routing threshold** is the highest difficulty score a question can have and still go to Flash. The agent sets it on the validation set after fine-tuning and checkpoint selection.
+The routing threshold is the highest difficulty score a question can have and still go to Flash. The agent sets it on the validation set after fine-tuning and checkpoint selection.
 
 - At or below the threshold, hy4-flash answers.
 - Above the threshold, hy4 answers.
@@ -155,27 +155,27 @@ After fine-tuning, the agent scored all 200 validation questions with each of th
 
 Consider two questions drawn at random, one that Flash missed on its first attempt and one that it got right. The more often the router assigns a higher difficulty score to the question Flash missed, the higher its AUC.
 
-The agent chose **step 125**, which had the highest validation AUC in the [checkpoint log](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json) (0.6975). Recalculating from the published per-question predictions gives a [validation AUC of 0.688](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json). Figure 9 uses the recalculated value.
+The agent chose step 125, which had the highest validation AUC in the [checkpoint log](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json) (0.6975). Recalculating from the published per-question predictions gives a [validation AUC of 0.688](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json). Figure 9 uses the recalculated value.
 
 ### 3.3 Routing threshold selection
 
-With the checkpoint fixed, the agent compared pass rates and costs at different thresholds on the 200 validation questions. For each question, the evaluator looked up the score and cost of the selected model’s first attempt in the records from section 1.2. This **offline evaluation** required no new calls to either answering model.
+With the checkpoint fixed, the agent compared pass rates and costs at different thresholds on the 200 validation questions. For each question, the evaluator looked up the score and cost of the selected model’s first attempt in the records from section 1.2. This offline evaluation required no new calls to either answering model.
 
 Consider this question from the validation set.
 
 > Eight people sit around a round table. Three specific people must sit together. How many seating arrangements are possible if rotations count as the same arrangement?
 
-The router gave this question a score of about **0.1823**. At a threshold of 0.15, hy4 answers it. Raising the threshold to 0.20 sends it to Flash. Both gave the correct answer of 720 on their first attempt. The hy4 response cost about CNY 0.013 and the Flash response cost about CNY 0.00013.
+The router gave this question a score of about 0.1823. At a threshold of 0.15, hy4 answers it. Raising the threshold to 0.20 sends it to Flash. Both gave the correct answer of 720 on their first attempt. The hy4 response cost about CNY 0.013 and the Flash response cost about CNY 0.00013.
 
 <figure class="post-figure" data-figure="round-table" data-widget="router-lab-example"><figcaption>Figure 5. Label probabilities and difficulty score for the seating question. Switch thresholds to see which model answers and how much it costs.</figcaption></figure>
 
-On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. For [threshold selection](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31), this experiment allowed the validation pass rate to drop by at most one percentage point. That required **at least 170 correct answers (85.0%)**.
+On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. For [threshold selection](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31), this experiment allowed the validation pass rate to drop by at most one percentage point. That required at least 170 correct answers (85.0%).
 
 The agent considered each validation question’s difficulty score as a possible threshold. It also included values from 0 to 1 in steps of 0.05. After removing duplicates, the [evaluator](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/evaluate.py) calculated the number of correct answers and the cost at each of the 219 thresholds.
 
 <figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 6. Switch thresholds to move the blue point. The dashed line marks 170 correct answers.</figcaption></figure>
 
-**A threshold of 0.192046 gave the lowest cost among the options with at least 170 correct answers.** Flash answered 58 questions and hy4 answered 142. Together they got 170 right for CNY 6.43. Raising the threshold to 0.20 brought the cost down to CNY 6.08, but the models got only 166 right.
+A threshold of 0.192046 gave the lowest cost among the options with at least 170 correct answers. Flash answered 58 questions and hy4 answered 142. Together they got 170 right for CNY 6.43. Raising the threshold to 0.20 brought the cost down to CNY 6.08, but the models got only 166 right.
 
 ### 3.4 Test results
 
@@ -240,7 +240,7 @@ In round three, the agent changed the objective to predicting the four difficult
 | 2 | Learning rate of 2.5e-5 | 0.730 | 170/200 | 22.1% |
 | 3 | Four difficulty labels | 0.726 | 170/200 | **28.7%** |
 
-The agent used validation AUC to select a checkpoint within each round. Across rounds, it compared validation pass rates first and used cost to break ties. All three models got 170 questions right, so **the agent chose the least expensive model, from round three**.
+The agent used validation AUC to select a checkpoint within each round. Across rounds, it compared validation pass rates first and used cost to break ties. All three models got 170 questions right, so the agent chose the least expensive model, from round three.
 
 The agent evaluated the third model on the 300 test questions and deployed it. The test pass rate was 69.3%, three percentage points below hy4 alone. Routing reduced answer costs by 24.4%.
 
@@ -248,18 +248,18 @@ We sent the agent one message. About 26 minutes later, we received a report cove
 
 ### 4.2 Where the two models earned different scores
 
-In section 3.4, hy4 answered 35 more test questions correctly than Flash. Comparing their first attempts question by question, we found **61 questions that only hy4 got right and 26 that only Flash got right**.
+In section 3.4, hy4 answered 35 more test questions correctly than Flash. Comparing their first attempts question by question, we found 61 questions that only hy4 got right and 26 that only Flash got right.
 
 <figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 10. Rows show the first attempt by Flash and columns show the first attempt by hy4. Select a cell to compare what the two models cost on those questions.</figcaption></figure>
 
-On the 156 questions both models got right, hy4 cost CNY 3.48 and Flash cost CNY 0.03. On the 57 both missed, hy4 cost CNY 5.59 and Flash cost less than CNY 0.01. Switching to Flash would leave the score unchanged on **213 questions (71%)**.
+On the 156 questions both models got right, hy4 cost CNY 3.48 and Flash cost CNY 0.03. On the 57 both missed, hy4 cost CNY 5.59 and Flash cost less than CNY 0.01. Switching to Flash would leave the score unchanged on 213 questions (71%).
 
 We reviewed the [responses](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl) to the 26 questions that only Flash got right. Two examples show how output length and answer format affected the score.
 
-- **Truncated responses.** On 12 questions, hy4 reached the limit of 16,384 output tokens. One question asked for the probability of winning a game of tic-tac-toe after opening in the center. Flash used 49 tokens to give the accepted answer, 0. The hy4 response ended before it gave a final answer.
-- **Answer format.** A history question asked whether the Fifteenth Amendment to the US Constitution was part of the women’s suffrage movement. The reference answer was `No`. Flash returned just `No`. The hy4 answer also began with `No`, followed by an explanation. Only Flash passed the short-answer check.
+- Truncated responses. On 12 questions, hy4 reached the limit of 16,384 output tokens. One question asked for the probability of winning a game of tic-tac-toe after opening in the center. Flash used 49 tokens to give the accepted answer, 0. The hy4 response ended before it gave a final answer.
+- Answer format. A history question asked whether the Fifteenth Amendment to the US Constitution was part of the women’s suffrage movement. The reference answer was `No`. Flash returned just `No`. The hy4 answer also began with `No`, followed by an explanation. Only Flash passed the short-answer check.
 
-If we knew the outcomes in advance, we could send Flash the 182 questions it got right. Of the remaining 118, hy4 would get 61 right. This [oracle baseline](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/main.md) gives **243 correct answers (81.0%)** for CNY 8.47, a saving of 42.6%. At routing time, the model sees only the question.
+If we knew the outcomes in advance, we could send Flash the 182 questions it got right. Of the remaining 118, hy4 would get 61 right. This [oracle baseline](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/main.md) gives 243 correct answers (81.0%) for CNY 8.47, a saving of 42.6%. At routing time, the model sees only the question.
 
 ### 4.3 How the pass rate target affects routing
 
@@ -299,9 +299,9 @@ The experiment in section 4.1 used the [Router Lab plugin and its bundled datase
 
 In the [PenguinHarness desktop app](https://penguin.ooo/download), enter your API key in the model library and select the agent’s model. We used DeepSeek V4.1 Flash.
 
-Under **Agents**, create an agent manually and select a Linux machine with an NVIDIA GPU. For a remote GPU, add the server over SSH in the machine manager first.
+Under Agents, create an agent manually and select a Linux machine with an NVIDIA GPU. For a remote GPU, add the server over SSH in the machine manager first.
 
-Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) as a `.tgz` file. On the **Plugins** page, select the same machine, choose **Import plugin → File**, and install the plugin on the new agent.
+Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/tag/use-llamafactory-v0.4.0) as a `.tgz` file. On the Plugins page, select the same machine, choose Import plugin → File, and install the plugin on the new agent.
 
 <figure class="post-figure" data-figure="agent-plugin">
 <img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-en.webp" width="896" height="716" style="aspect-ratio:896/716;width:min(100%,448px)" loading="lazy" alt="LlamaFactory installed on the LlamaFactory Lab agent on my-gpu-server" />
