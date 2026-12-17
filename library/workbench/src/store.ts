@@ -78,6 +78,8 @@ export async function writeSwitch(
 export interface WorkbenchFolder {
   id: string;
   dir: string;
+  /** Directory identity (`dev:ino:birthtimeNs`), stable across in-place edits and markers. */
+  identity: string;
   /** Relative paths of the source, sorted (no state.json). */
   files: string[];
   /** Files left out of the source because git refuses their names; a load logs them. */
@@ -162,6 +164,18 @@ function revisionOf(files: readonly SourceFile[]): string {
   return treeId(files.map((f) => ({ rel: f.rel, oid: blobOid(f.body) })));
 }
 
+/** Directory identity (`dev:ino:birthtimeNs`), or null when the directory is gone. */
+export async function folderIdentity(dir: string): Promise<string | null> {
+  try {
+    const stat = await fs.stat(dir, { bigint: true });
+    return stat.isDirectory() ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : null;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw error;
+  }
+}
+
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
   let raw: string;
@@ -170,6 +184,8 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
   } catch {
     return null;
   }
+  const identity = await folderIdentity(dir);
+  if (identity === null) return null;
   let pkg: { name?: unknown; version?: unknown; penguin?: { icon?: unknown } } = {};
   try {
     pkg = JSON.parse(raw) as typeof pkg;
@@ -186,6 +202,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
   return {
     id,
     dir,
+    identity,
     files,
     refused: refused.sort(),
     revision: revisionOf(source),
