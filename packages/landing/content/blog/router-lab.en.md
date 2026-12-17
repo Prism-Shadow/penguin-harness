@@ -301,10 +301,9 @@ Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harne
 Start a new chat with the agent, select an empty folder as the workspace and send the following prompt.
 
 <figure class="post-figure" data-widget="router-lab-prompt" aria-label="Run the experiment on the published dataset">
-Fine-tune Qwen3.5-0.8B with LoRA to route questions between hy4-flash with thinking disabled and hy4 with its default reasoning mode based on the question alone. Use the data splits, recorded answers and evaluator at https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab
-Show me the data splits, sample labels and s-lora16 settings. Wait for my confirmation before starting the first run. Use the loss curves and validation results to decide whether to run one or two more experiments. Change one thing per run and record the reason and outcome.
-Use only validation results to choose the model and threshold. Select the least expensive option whose validation pass rate is no more than one percentage point below that of hy4 alone.
-Evaluate the selected option once on the 300 test questions. Report each round’s validation results and explain your choice. Compare test pass rates and costs for hy4 alone, hy4-flash alone and routing by difficulty. Check whether the pass rate fell by at most two percentage points relative to hy4 alone.
+Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the pass rate no more than two percentage points below that of hy4 alone.
+Find suitable open datasets on Hugging Face, prepare the data, design the fine-tuning plan and fine-tune the model.
+After fine-tuning, compare and analyze the results on the test set and provide a detailed experiment report.
 </figure>
 
 Use the checks in sections 1 and 2 to review the dataset and approve the plan. Click “Confirm and start training” and open the task link to see progress and loss curves.
