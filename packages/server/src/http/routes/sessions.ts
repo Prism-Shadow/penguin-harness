@@ -33,6 +33,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import {
+  CHAT_APPROVAL_MODES,
   THINKING_LEVEL_NAMES,
   imageUrlMessage,
   isValidId,
@@ -249,13 +250,8 @@ function parseSandboxPick(body: unknown): Partial<SessionSandbox> | undefined {
   return pick;
 }
 
-/** The four approval modes (shared with the chat-defaults route's validation). */
-export const APPROVAL_MODES: readonly ApprovalMode[] = [
-  "allow-all",
-  "deny-all",
-  "read-only",
-  "always-ask",
-];
+/** The four approval modes (re-exported from core for route validation). */
+export const APPROVAL_MODES: readonly ApprovalMode[] = CHAT_APPROVAL_MODES;
 
 /**
  * Where compaction will fire for one Session, in tokens of occupancy: the Agent's configured

@@ -11,8 +11,6 @@ import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { createTestApp, loginAdmin, type TestApp } from "./helpers.js";
 
-const LIB = "@prismshadow/penguin-library-setting";
-
 function replacing(
   name: string,
   provides: Record<string, string>,
@@ -75,7 +73,7 @@ describe("hot replacement by a plugin", () => {
     const settings = memorySettings(7);
     t = await createTestApp({
       plugins: hostWith(
-        replacing("ServerSettingsRepo", { Settings: `${LIB}#Settings` }, { Settings: settings }),
+        replacing("ServerSettingsRepo", { Settings: "penguin#Settings" }, { Settings: settings }),
       ),
     });
     // The node and the group's export are the stand-in itself …
@@ -96,7 +94,7 @@ describe("hot replacement by a plugin", () => {
     await expect(
       createTestApp({
         plugins: hostWith(
-          replacing("ServerSettingsRepo", { Settings: `${LIB}#Settings` }, { Settings: hollow }),
+          replacing("ServerSettingsRepo", { Settings: "penguin#Settings" }, { Settings: hollow }),
         ),
       }),
     ).rejects.toThrow(
@@ -114,7 +112,7 @@ describe("hot replacement by a plugin", () => {
     const stand = memorySettings(9);
     t = await createTestApp({
       plugins: hostWith(
-        replacing("ServerSettingsRepo", { Settings: `${LIB}#Nope` }, { Settings: stand }),
+        replacing("ServerSettingsRepo", { Settings: "penguin#Nope" }, { Settings: stand }),
       ),
     });
     expect(t.deps.tree.api("ServerSettingsRepo", "Settings")).not.toBe(stand);
@@ -131,17 +129,17 @@ describe("hot replacement by a plugin", () => {
       manifest: parseManifest({
         name: "SettingsModule",
         requires: {},
-        provides: { Settings: `${LIB}#Settings`, UiPrefsStore: `${LIB}#UiPrefsStore` },
+        provides: { Settings: "penguin#Settings", UiPrefsStore: "penguin#UiPrefsStore" },
         exports: ["Settings", "UiPrefsStore"],
         contributes: {},
         children: ["MemorySettings", "MemoryPrefs"],
       }),
       create: () => ({ api: {} }),
       children: [
-        replacing("MemorySettings", { Settings: `${LIB}#Settings` }, { Settings: settings }),
+        replacing("MemorySettings", { Settings: "penguin#Settings" }, { Settings: settings }),
         replacing(
           "MemoryPrefs",
-          { UiPrefsStore: `${LIB}#UiPrefsStore` },
+          { UiPrefsStore: "penguin#UiPrefsStore" },
           { UiPrefsStore: uiPrefs },
         ),
       ],
@@ -162,7 +160,7 @@ describe("hot replacement by a plugin", () => {
     const host = hostWith(
       replacing(
         "ServerSettingsRepo",
-        { Settings: `${LIB}#Settings` },
+        { Settings: "penguin#Settings" },
         { Settings: memorySettings() },
       ),
     );
@@ -173,7 +171,7 @@ describe("hot replacement by a plugin", () => {
         replaces: [
           replacing(
             "ServerSettingsRepo",
-            { Settings: `${LIB}#Settings` },
+            { Settings: "penguin#Settings" },
             { Settings: memorySettings() },
           ),
         ],

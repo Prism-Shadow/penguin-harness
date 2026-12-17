@@ -236,8 +236,8 @@ The root manifest is named `Workbench`; it requires the host, provides the handl
     "modules": [
       {
         "name": "Workbench",
-        "requires": { "host": { "iface": "@prismshadow/penguin-server#WorkbenchHost", "from": "Host" } },
-        "provides": { "main": "@prismshadow/penguin-server#WorkbenchMain" },
+        "requires": { "host": { "iface": "penguin#WorkbenchHost", "from": "Host" } },
+        "provides": { "main": "penguin#WorkbenchMain" },
         "contributes": {
           "WebModule.sessionTabs": [
             { "id": "demo.main", "key": "main", "title": "Demo", "titleZh": "演示", "renderer": { "iframe": { "src": "ui/index.html" } } }

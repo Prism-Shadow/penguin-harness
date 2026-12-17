@@ -51,7 +51,7 @@ import { libraryContributions, readPluginTable } from "@prismshadow/penguin-core
 import type { LibraryContributions } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginIndexResponse } from "../src/api/types.js";
-import type { PluginBase } from "../src/plugin/loader.js";
+import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
 import {
   INDEX_RETRY_MS,
   builtinPluginRegistry,

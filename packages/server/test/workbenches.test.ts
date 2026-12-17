@@ -119,8 +119,8 @@ import { MOCK_MODEL_ID, requestText, startMockLLM } from "./live-session.js";
 const PROJECT = "owner-wf";
 const AGENT = "default_agent";
 const BASE = `/api/projects/${PROJECT}/agents/${AGENT}/workbenches`;
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
 
 const TAB = {
   id: "demo.board",
@@ -1157,7 +1157,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       packageJson([
         {
           ...MANIFEST,
-          requires: { host: { iface: "@prismshadow/penguin-server#Workbenches", from: "Host" } },
+          requires: { host: { iface: "penguin#Workbenches", from: "Host" } },
         },
       ]),
     );
@@ -1165,7 +1165,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     const broken = ((await res.json()) as { workbench: WorkbenchInfo }).workbench;
     // Named before anything runs: the host gave this workbench no types for that interface.
     expect(broken.error).toContain(
-      "requires.host '@prismshadow/penguin-server#Workbenches': not among the types this workbench was written against",
+      "requires.host 'penguin#Workbenches': not among the types this workbench was written against",
     );
     expect(await (await owner.get(`${base}/demo/api/`)).json()).toMatchObject({
       greeting: "hello",

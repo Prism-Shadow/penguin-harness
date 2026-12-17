@@ -19,6 +19,7 @@ import zlib from "node:zlib";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import type { HttpBindings } from "@hono/node-server";
@@ -60,9 +61,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
-import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import {
@@ -99,7 +98,6 @@ import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
-import { installRoutes } from "@prismshadow/penguin-library-setting/install-routes";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
@@ -127,7 +125,14 @@ import { UpdateJobService } from "./services/update-job.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
-import { packagedPlatform } from "./hmr/platform.js";
+import {
+  APP_PLUGINS_DIR,
+  APP_PLUGINS_DIR_RESOURCE_ID,
+  packagedPlatform,
+  readAppPluginNames,
+  type AppPluginsRoot,
+} from "./hmr/platform.js";
+import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
 import {
   createPreviewTokenSigner,
@@ -145,7 +150,6 @@ import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/project
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { adminUsersRoutes } from "./http/routes/admin.js";
-import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-settings-routes";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
@@ -170,7 +174,6 @@ import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/age
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";
@@ -234,7 +237,7 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * `plugins` is what index.ts's loadPlugins shim imported — handed in rather than registered
  * by the caller because the platform boots inside this function, and everything it claims has
  * to be in the registry first. The platform builds its own host from the Projects' closure
- * either way (plugin/loader.ts); this only lets it reuse objects already imported, and lets a
+ * either way (loadPluginHost); this only lets it reuse objects already imported, and lets a
  * platform older than that move find a host at all.
  *
  * `testPlugins` is the other half of that: entries a TEST stands up in process, which no
@@ -242,6 +245,22 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * production path stays "what the Projects ask for, imported", with no way for a fake to
  * enter it.
  */
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+/** Installed `app-plugins/` directory owned by this host (`dist/` when packaged, checkout staging in `src/`). */
+function defaultAppPluginsDir(): string {
+  const serverDir = serverPackageDir();
+  if (serverDir !== null) {
+    const rel = path.relative(path.resolve(serverDir), path.resolve(APP_DIR));
+    const packaged = rel === "dist" || rel.startsWith(`dist${path.sep}`);
+    if (packaged) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
+    const devDir = path.join(serverDir, "plugins", APP_PLUGINS_DIR);
+    return fs.existsSync(devDir) ? devDir : path.join(serverDir, "dist", APP_PLUGINS_DIR);
+  }
+  const sibling = path.join(APP_DIR, APP_PLUGINS_DIR);
+  return fs.existsSync(sibling) ? sibling : path.join(APP_DIR, "..", "plugins", APP_PLUGINS_DIR);
+}
+
 export async function bootAppDeps(
   config: ServerConfig,
   replacements: Replacements = [],
@@ -249,6 +268,7 @@ export async function bootAppDeps(
   testPlugins?: PluginHost,
   host?: ServerHmrHost,
   control?: Hmr<PlatformApi>,
+  appPluginsDir?: string,
 ): Promise<ServerBoot> {
   const db = openDatabase(config.dbPath);
   const ownedHmr = host === undefined;
@@ -392,6 +412,12 @@ export async function bootAppDeps(
     if (testPlugins !== undefined) {
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
+    const hostAppPluginsDir = defaultAppPluginsDir();
+    const appPlugins: AppPluginsRoot = {
+      dir: appPluginsDir ?? hostAppPluginsDir,
+      required: readAppPluginNames(hostAppPluginsDir),
+    };
+    unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
     // Boot the platform now rather than on the first request: the business surface —
     // services, routes, the scheduler — is assembled inside its create(). The check reads

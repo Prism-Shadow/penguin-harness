@@ -14,7 +14,6 @@ import {
   RuntimeDesktop,
   RuntimeHmr,
   RuntimeHmrControl,
-  AppReassembly,
   RuntimeProxy,
   RuntimeResourceGroups,
   SystemClock,
@@ -25,7 +24,6 @@ import {
   Db,
   Desktop,
   Hmr,
-  Reassembly,
   HmrControl,
   Log,
   Paths,
@@ -81,8 +79,6 @@ import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
-import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -154,7 +150,6 @@ import { ProjectAdminRoutes } from "./http/routes/projects.js";
 import { AdminRoutes } from "./http/routes/admin.js";
 import { MeRoutes } from "./http/routes/me.js";
 import { AuthRoutes } from "./http/routes/auth.js";
-import { RemoteRoutes } from "@prismshadow/penguin-library-setting/remote-routes";
 import {
   DesktopPrivacySettingsRoutes,
   DesktopRoutes,
@@ -163,7 +158,6 @@ import {
   DesktopWindowRoutes,
 } from "./http/routes/desktop.js";
 import { CommandRoutes } from "./http/routes/command.js";
-import { InstallRoutes } from "@prismshadow/penguin-library-setting/install-routes";
 import { HandshakeRoutes } from "./http/routes/handshake.js";
 import { HmrRoutes } from "./hmr/routes.js";
 import { EventsRoutes } from "./http/routes/events.js";
@@ -184,9 +178,6 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
-import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
-import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
-import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import { migrateThinkingLevelsOnce } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
@@ -195,13 +186,10 @@ import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/p
 import { SuggestIdRoutes } from "@prismshadow/penguin-library-project/suggest-id";
 import { PluginMarketRoutes } from "./http/routes/plugin-market.js";
 import { SemanticIdModule } from "@prismshadow/penguin-library-project/semantic-id-kinds";
-import { StartPageModule } from "@prismshadow/penguin-library-setting/start-page";
 import { AppData, SystemAgentAppData } from "@prismshadow/penguin-library-setting/app-data";
 import { AppSeeds, HostAppSeeds } from "./services/app-seeds.js";
 import { AgentTasks, HostAgentTasksProvider } from "./services/agent-tasks.js";
 import { AgentSkills, InstalledAgentSkillsProvider } from "./services/agent-skills.js";
-import { LanguageRoutes } from "@prismshadow/penguin-library-setting/languages-routes";
-import { Languages, LanguagesModule } from "@prismshadow/penguin-library-setting/languages-service";
 import { TerminalModule } from "./terminal/manager.js";
 import { SessionApiRoutes } from "./http/routes/sessions.js";
 import {
@@ -246,11 +234,7 @@ import {
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
-import {
-  ProjectDataMigrations,
-  Settings,
-  UiPrefsStore,
-} from "@prismshadow/penguin-library-setting";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Admin,
   Auth,
@@ -370,7 +354,6 @@ export class Startup {
     RuntimeProxy,
     RuntimeHmr,
     RuntimeHmrControl,
-    AppReassembly,
     RuntimeDesktop,
     RuntimeAuthState,
     RuntimeResourceGroups,
@@ -388,7 +371,6 @@ export class Startup {
     Proxy,
     Hmr,
     HmrControl,
-    Reassembly,
     Desktop,
     AuthState,
     ResourceGroups,
@@ -412,7 +394,6 @@ export class RuntimeModule {}
     AdminRoutes,
     MeRoutes,
     AuthRoutes,
-    RemoteRoutes,
   ],
   exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
 })
@@ -431,7 +412,6 @@ export class IdentityModule {}
     ProjectNotifierProvider,
     SystemAgentAppData,
     HostAppSeeds,
-    ProjectDataMigrationsRepo,
     ProjectServiceProvider,
     ProjectConfigServiceProvider,
     ModelOAuthProvider,
@@ -456,8 +436,6 @@ export class IdentityModule {}
     ProjectEvents,
     AppData,
     AppSeeds,
-    // The one-time migrations' ledger: Startup runs the thinking-level one with it.
-    ProjectDataMigrations,
   ],
 })
 export class ProjectsModule {}
@@ -500,13 +478,6 @@ export class ProjectsModule {}
   ],
 })
 export class SessionRuntimeModule {}
-
-/** Server-wide settings and per-user UI preferences repositories. */
-@Module({
-  children: [ServerSettingsRepo, UiPrefsRepo],
-  exports: [Settings, UiPrefsStore],
-})
-export class SettingsModule {}
 
 /**
  * What an account keeps on the server beside its preferences: unsent drafts and the custom
@@ -637,9 +608,7 @@ export class CompanyModule {}
     UpdateJobService,
     HarnessHistoryServiceProvider,
     HttpModule,
-    StartPageModule,
     WebModule,
-    InstallRoutes,
     HandshakeRoutes,
     VersionRoutes,
     HmrRoutes,
@@ -658,8 +627,6 @@ export class CompanyModule {}
     PluginMarketRoutes,
     SemanticIdModule,
     SuggestIdRoutes,
-    LanguagesModule,
-    LanguageRoutes,
   ],
   exports: [Http, WebShell, UpdateCheck],
 })
@@ -710,13 +677,7 @@ export class ThemesModule {}
  * reach it as `PluginModules`, and nothing else reads the ledger.
  */
 @Module({
-  children: [
-    PluginModuleRequestsRepo,
-    PluginModulePreinstallsRepo,
-    PluginModulesServiceProvider,
-    PluginModuleRoutes,
-    SystemAppModule,
-  ],
+  children: [PluginModulesServiceProvider, PluginModuleRoutes, SystemAppModule],
   exports: [PluginModules],
 })
 export class PluginModulesModule {}
@@ -725,7 +686,6 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
-    SettingsModule,
     AccountDataModule,
     PluginConfigModule,
     PluginSourceSettingsModule,
@@ -800,7 +760,10 @@ export function platformDef(
     [RuntimeProxy, new RuntimeProxy(caps)],
     [RuntimeHmr, new RuntimeHmr(caps)],
     [RuntimeHmrControl, new RuntimeHmrControl(caps)],
-    [AppReassembly, new AppReassembly(reassemble)],
+    // Only these plugin adapters get the host callback. It is not a tree capability.
+    [AdminPluginRoutes, new AdminPluginRoutes(reassemble)],
+    [InstalledPluginRoutes, new InstalledPluginRoutes(reassemble)],
+    [PluginModulesServiceProvider, new PluginModulesServiceProvider(reassemble)],
     [RuntimeDesktop, new RuntimeDesktop(caps)],
     [RuntimeAuthState, new RuntimeAuthState(caps)],
     [RuntimeResourceGroups, new RuntimeResourceGroups(adoptable)],

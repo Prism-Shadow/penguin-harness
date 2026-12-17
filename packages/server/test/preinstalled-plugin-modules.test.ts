@@ -36,7 +36,6 @@ import type {
   InstalledPluginsResponse,
   PluginModuleRequestsResponse,
 } from "../src/api/types.js";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { shipHybrids, type HybridPackage } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
@@ -95,7 +94,7 @@ describe("a preinstalled built-in module, listed in Project config", () => {
   });
 
   /** A generation boots, as a push or a restart boots one; answers whether it took. */
-  const boot = () => t.boot.tree.api<Reassembly>("RuntimeModule", "Reassembly").reassemble();
+  const boot = () => t.reload();
 
   /** The Project's plugin tables as its config file stores them. */
   const stored = (projectId: string): Promise<PluginTables> =>
