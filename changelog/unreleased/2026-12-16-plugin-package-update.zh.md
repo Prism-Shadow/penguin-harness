@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2285](https://github.com/Prism-Shadow/penguin-harness/pull/2285)
 
 [English](2026-12-16-plugin-package-update.md)
 
