@@ -6903,7 +6903,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
       inputLabel: "Type a message",
       placeholder: (send: string, newline: string) =>
-        `${send} to send, ${newline} for a new line, @ to mention someone`,
+        `${send} to send, ${newline} for a new line, @\u00a0to\u00a0mention\u00a0someone`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",
