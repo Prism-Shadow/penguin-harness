@@ -43,6 +43,7 @@ import { reserveStart } from "./admission.js";
 import { sessionNotFound } from "./gate.js";
 import type { AmspEnv } from "./gate.js";
 import { parseRunInput } from "./run-input.js";
+import { scratchpadImageUrlsInFrame } from "./image-urls.js";
 
 /** What the run handler reaches: the seams the messaging bridge and the web routes use. */
 export interface RunStreamDeps {
@@ -117,7 +118,15 @@ function isMainRecord(evt: ChannelEvent): boolean {
   }
 }
 
-export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promise<Response> {
+/**
+ * `imageBase`: where the caller's door serves a Session's routes — a user image the Session
+ * recorded as a scratchpad reference is written as its `trace-image?name=` URL there.
+ */
+export async function runStream(
+  c: Context<AmspEnv>,
+  deps: RunStreamDeps,
+  imageBase: string,
+): Promise<Response> {
   const { projectId, agentId, keyId } = c.var.amsp;
   const body = await readJson(c);
   const sessionField = body.session_id;
@@ -178,6 +187,7 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
     slot.release();
   }
   const session = sessionId;
+  const frameData = scratchpadImageUrlsInFrame(session, imageBase);
 
   const response = streamSSE(c, async (stream) => {
     let ended = false;
@@ -217,7 +227,7 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
           if (!isMainRecord(item)) continue;
           opened = true;
         }
-        await stream.writeSSE({ id: item.id, data: item.data });
+        await stream.writeSSE({ id: item.id, data: frameData(item.data) });
       }
     } catch (err) {
       // A write the caller's departure broke is the disconnect, already handled by onAbort.

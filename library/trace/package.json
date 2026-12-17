@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-trace",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "description": "The traces domain: the TraceIndexStore mechanism and its reading interfaces, and the trace-index repo. A library package - the server imports it; nothing here imports the server. Its web half (./web, the trace panel and its dock panel) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -118,6 +118,10 @@
     "./session-history": {
       "types": "./dist/session-history.d.ts",
       "import": "./dist/session-history.js"
+    },
+    "./stream-image": {
+      "types": "./dist/stream-image.d.ts",
+      "import": "./dist/stream-image.js"
     },
     "./history-lines": {
       "types": "./dist/history-lines.d.ts",

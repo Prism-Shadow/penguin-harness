@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 /**
- * Edit on a stopped run: the stop marker that ends the conversation offers 「[修改]」 beside
- * 「[重试]」, and a press hands the page the message the stopped run still holds, to put back in
- * the composer (the transcript is rendered for real; the page's composer is the recorded
- * `onEditStopped`).
+ * The stop marker that ends the conversation offers Edit beside Retry. A press hands
+ * the page the message the stopped run still holds. The transcript is rendered for real,
+ * with `onEditStopped` recording what the composer receives.
  *
  * Which message, and when there is one:
  * - Given a prompt sent with Skills, images and attached files, then stopped, as the last line
  *   while no Task runs, the marker offers Retry then Edit, and Edit hands over the text the
  *   person sent, its images, its files and its Skills — not the Skills block or the attachment
  *   lines.
+ * - Given a prompt whose image is named by a path line and also sent as a reference record to
+ *   the same file, Edit hands the image over once, from its line; given an older prompt with no
+ *   line, the image record behind it is the image.
  * - Given a run that was itself a Retry of an earlier stopped one, Edit hands over the message
  *   that opened the first: it is the input both runs held.
  * - Given a prompt of images alone, Edit hands over the images and no text.
@@ -20,8 +22,9 @@
  *   subagent's stream, there is no Edit.
  *
  * Pressing it:
- * - Given the composer took the message, Edit stays disabled: a second press cannot put it
- *   there twice. Given the composer refused it (a send in flight), Edit can be pressed again.
+ * - While the message is being read, another press cannot start a second read. Once the
+ *   composer accepts or refuses the message, or the read fails, pressing Edit on the same
+ *   marker hands over the original message again.
  *
  * Reading the message back:
  * - Given images by Trace reference and files in the scratchpad, they come back as `data:` URLs
@@ -39,7 +42,7 @@ import { buildSkillsMessage } from "@prismshadow/penguin-library-session/web/cha
 import type { StoppedMessage } from "@prismshadow/penguin-library-session/web/chat/stopped-turn";
 import { readStoppedMessage } from "@prismshadow/penguin-library-session/web/chat/stopped-turn-content";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
-import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { button, click, mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
@@ -138,14 +141,24 @@ describe("Edit on a stopped run — which message", () => {
       ["deploy", "review"],
       `Ship it to EU\n\n[attached file: ${DIR}/plan.md]\n[attached image: ${DIR}/shot.png]`,
     );
-    const items = [user(1, sent), image(2, "data:image/png;base64,AAAA"), reply(3), stop];
+    const items = [user(1, sent), image(2, "penguin-file:shot.png"), reply(3), stop];
     // The marker's presses close the transcript: Retry, then Edit.
     expect(render(items).slice(-2)).toEqual([S.chat.retryRun, S.chat.editStopped]);
     expect(await edited(items)).toEqual({
       text: "Ship it to EU",
-      images: [`/api/sessions/s1/scratchpad/shot.png`, "data:image/png;base64,AAAA"],
+      images: [`/api/sessions/s1/scratchpad/shot.png`],
       files: [`${DIR}/plan.md`],
       skills: ["deploy", "review"],
+    });
+  });
+
+  it("hands over the image record of an older prompt that names no image by line", async () => {
+    const items = [user(1, "Describe this"), image(2, "data:image/png;base64,AAAA"), stop];
+    expect(await edited(items)).toEqual({
+      text: "Describe this",
+      images: ["data:image/png;base64,AAAA"],
+      files: [],
+      skills: [],
     });
   });
 
@@ -218,22 +231,31 @@ describe("Edit on a stopped run — which message", () => {
 });
 
 describe("Edit on a stopped run — pressing it", () => {
-  it("stays disabled once the composer took the message, and comes back after a refusal", async () => {
-    let placed = true;
-    const onEditStopped = vi.fn(async () => placed);
-    const items = [user(1, "Hi"), stop];
-    const props = { items, version: 1, ctx: { ...base, onEditStopped }, onAddExcerpt: () => {} };
+  it.each(["accepted", "refused", "failed"] as const)(
+    "first restore %s — ignores overlapping presses and offers the same message again",
+    async (outcome) => {
+      const pending = Promise.withResolvers<boolean>();
+      const onEditStopped = vi
+        .fn(async (_message: StoppedMessage) => true)
+        .mockReturnValueOnce(pending.promise);
+      const items = [user(1, "Hi"), stop];
+      const props = { items, version: 1, ctx: { ...base, onEditStopped }, onAddExcerpt: () => {} };
+      await mount(createElement(RouterStream, props));
 
-    await mount(createElement(RouterStream, props));
-    await click(button(S.chat.editStopped));
-    expect(button(S.chat.editStopped).disabled).toBe(true);
-    await unmountAll();
+      await click(button(S.chat.editStopped));
+      expect(button(S.chat.editStopped).disabled).toBe(true);
+      await click(button(S.chat.editStopped));
+      expect(onEditStopped).toHaveBeenCalledOnce();
 
-    placed = false;
-    await mount(createElement(RouterStream, props));
-    await click(button(S.chat.editStopped));
-    expect(button(S.chat.editStopped).disabled).toBe(false);
-  });
+      await run(() => {
+        if (outcome === "failed") pending.reject(new Error("Read failed"));
+        else pending.resolve(outcome === "accepted");
+      });
+      await click(button(S.chat.editStopped));
+      expect(onEditStopped.mock.calls.map(([message]) => message.text)).toEqual(["Hi", "Hi"]);
+      expect(button(S.chat.editStopped).disabled).toBe(false);
+    },
+  );
 });
 
 describe("Edit on a stopped run — reading the message back", () => {

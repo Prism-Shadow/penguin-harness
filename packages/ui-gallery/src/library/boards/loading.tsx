@@ -8,8 +8,9 @@
  * and the transfer row in every place a
  * conversation's history coming over from a machine shows it — standing in for the transcript
  * (counting, not yet counted, waiting for the machine), over the transcript (going on, and
- * waiting in the same line), under an unfolded output; and the download panel with a running, a
- * waiting, a finished and a failed row, unfolded and folded.
+ * waiting in the same line), under an unfolded output; and the download window with a running, a
+ * waiting, a finished and a failed row, then with eight rows in a corner column held short, its
+ * list scrolling inside.
  *
  * Opened on its `waiting` part (frame.ts), the board is the three waiting samples alone: what
  * each theme's frame shows.
@@ -228,54 +229,63 @@ export function LoadingBoard({ part }: { part?: LibraryPart }) {
   );
 }
 
-/** The download panel as the Web App fills it: one row in each state, docked on the right and as a bottom band. */
+/** The download window as the Web App fills it: one row in each state; eight rows in a short column. */
 function DownloadSamples() {
   const { S } = useGallery();
   const t = S.library.loading;
-  const rows: DownloadRowView[] = [
-    {
-      id: "running",
-      name: "dataset-2026-12.tar.gz",
-      phase: "running",
-      status: t.downloadsRunning,
-      ...AMOUNTS.fill,
-      actions: [{ id: "cancel", glyph: ICONS.cross, label: t.downloadsCancel, onClick: noop }],
-    },
-    {
-      id: "waiting",
-      name: "workbench-support.zip",
-      phase: "waiting",
-      status: t.downloadsWaiting,
-      actions: [{ id: "cancel", glyph: ICONS.cross, label: t.downloadsCancel, onClick: noop }],
-    },
-    {
-      id: "done",
-      name: "report.pdf",
-      phase: "done",
-      status: "1.4 MB",
-      actions: [
-        { id: "open", glyph: ICONS.externalLink, label: t.downloadsOpen, onClick: noop },
-        { id: "show", glyph: ICONS.folderOpen, label: t.downloadsShow, onClick: noop },
-        { id: "remove", glyph: ICONS.trash, label: t.downloadsRemove, onClick: noop },
-      ],
-    },
-    {
-      id: "failed",
-      name: "trace-0042.jsonl",
-      phase: "failed",
-      status: t.downloadsFailed,
-      actions: [
-        { id: "retry", glyph: ICONS.rotateCw, label: t.downloadsRetry, onClick: noop },
-        { id: "remove", glyph: ICONS.trash, label: t.downloadsRemove, onClick: noop },
-      ],
-    },
+  const running: DownloadRowView = {
+    id: "running",
+    name: "dataset-2026-12.tar.gz",
+    phase: "running",
+    status: t.downloadsRunning,
+    ...AMOUNTS.fill,
+    actions: [{ id: "cancel", glyph: ICONS.cross, label: t.downloadsCancel, onClick: noop }],
+  };
+  const waiting: DownloadRowView = {
+    id: "waiting",
+    name: "workbench-support.zip",
+    phase: "waiting",
+    status: t.downloadsWaiting,
+    actions: [{ id: "cancel", glyph: ICONS.cross, label: t.downloadsCancel, onClick: noop }],
+  };
+  const done: DownloadRowView = {
+    id: "done",
+    name: "report.pdf",
+    phase: "done",
+    status: "1.4 MB",
+    actions: [
+      { id: "open", glyph: ICONS.externalLink, label: t.downloadsOpen, onClick: noop },
+      { id: "show", glyph: ICONS.folderOpen, label: t.downloadsShow, onClick: noop },
+      { id: "remove", glyph: ICONS.trash, label: t.downloadsRemove, onClick: noop },
+    ],
+  };
+  const failed: DownloadRowView = {
+    id: "failed",
+    name: "trace-0042.jsonl",
+    phase: "failed",
+    status: t.downloadsFailed,
+    actions: [
+      { id: "retry", glyph: ICONS.rotateCw, label: t.downloadsRetry, onClick: noop },
+      { id: "remove", glyph: ICONS.trash, label: t.downloadsRemove, onClick: noop },
+    ],
+  };
+  const rows = [running, waiting, done, failed];
+  // Eight: three moving and three waiting (the downloader's cap), then the two that ended.
+  const many: DownloadRowView[] = [
+    running,
+    { ...running, id: "r2", name: "model-weights.safetensors" },
+    { ...running, id: "r3", name: "logs-archive.zip" },
+    waiting,
+    { ...waiting, id: "w2", name: "screenshots-batch.zip" },
+    { ...waiting, id: "w3", name: "checkpoint-0042.bin" },
+    done,
+    failed,
   ];
-  const panel = (placement: "side" | "bottom") => (
+  const panel = (shown: readonly DownloadRowView[], counts: string) => (
     <DownloadPanel
-      placement={placement}
       title={t.downloadsTitle}
-      counts={t.downloadsCounts}
-      rows={rows}
+      counts={counts}
+      rows={shown}
       listLabel={t.downloadsList}
       onClose={noop}
       closeLabel={t.downloadsClose}
@@ -285,14 +295,17 @@ function DownloadSamples() {
   return (
     <BoardGroup title={t.downloads} aside={t.downloadsHint}>
       <div className="lib-stack" data-sample="downloads">
-        <div className="grid gap-1">
-          <span className="lib-caption">{t.downloadsSide}</span>
-          {/* The dock column's own box: its theme width, a window's height, ruled off on its start. */}
-          <div className="flex h-96 w-72 flex-col border-l border-line">{panel("side")}</div>
+        <div className="grid justify-items-start gap-1">
+          <span className="lib-caption">{t.downloadsCorner}</span>
+          {panel(rows, t.downloadsCounts)}
         </div>
-        <div className="grid gap-1" style={{ maxWidth: "26rem" }}>
-          <span className="lib-caption">{t.downloadsBottom}</span>
-          {panel("bottom")}
+        <div className="grid justify-items-start gap-1">
+          <span className="lib-caption">{t.downloadsMany}</span>
+          {/* The corner column lifted above a composer: held to the room it is given, the
+              window under the cards gives way and its list scrolls. */}
+          <div className="flex max-h-72 flex-col items-end">
+            {panel(many, t.downloadsCountsMany)}
+          </div>
         </div>
       </div>
     </BoardGroup>

@@ -1,25 +1,18 @@
 /**
- * The published index's CDN mirrors, as a settings group: which third-party mirrors the
- * two fetches of the plugin chain (the index document and the release assets npm installs)
- * try after the source's own URL. Declared on `PluginConfigProvider.groups` like any
- * module's settings, drawn on the Settings dialog's Plugins page and stored under
- * `plugin-config:plugin-mirrors`, so a restart keeps it — and a change lands without a
- * restart (the watch).
- *
- * The group offers the mirrors this build knows, not a rule editor: each choice names a
- * service that serves GitHub content or npm packages over its own domain, and the built-in
- * rules (see `MIRROR_RULES`) map the two fetches' URLs onto the chosen service's shape.
- * A mirror changes only where bytes come from — the index document and every release asset
- * are verified exactly as the canonical source's are, and the install verifies npm's
- * record against the entry's sha512 after the fact — so an untrustworthy mirror costs a
- * failed fetch, not tampered bytes on disk.
+ * Plugin download mirrors. The settings group applies its ordered list at boot and
+ * after every save. Each selected mirror is a source of metadata as well as bytes.
+ * Assets remain subject to the integrity pins in their corresponding documents.
  */
+import { NIGHTLY_INDEX_URL } from "@prismshadow/penguin-core/plugin-index";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { PluginConfig } from "./config.js";
 import type { PluginProxyRule } from "./registry.js";
 
 /** The group's name (its contribution id), and what the stored document is keyed by. */
 export const PLUGIN_MIRRORS_GROUP = "plugin-mirrors";
+
+/** Published by the same project on every push, independently of the nightly release. */
+export const PAGES_INDEX_URL = "https://prism-shadow.github.io/penguin-harness-plugins/index.json";
 
 /**
  * The rules the built-in mirrors run as, in try order: each mirror's rules follow the
@@ -28,9 +21,7 @@ export const PLUGIN_MIRRORS_GROUP = "plugin-mirrors";
  * could pin a match never reaches a fetch.
  */
 export const MIRROR_RULES: readonly (readonly PluginProxyRule[])[] = [
-  // npm registry mirror: the packages npm fetches — and the release tarballs the index's
-  // npm channels install — served from npmmirror's own domain, byte-identical to the
-  // official registry (verified against the registry's published sha512).
+  // Registry documents and npm tarballs.
   [
     {
       kind: "rewrite",
@@ -38,22 +29,26 @@ export const MIRROR_RULES: readonly (readonly PluginProxyRule[])[] = [
       rewrite: "https://registry.npmmirror.com/$1",
     },
   ],
-  // GitHub release assets and repository files through jsDelivr's multi-CDN (Cloudflare,
-  // Fastly and Gcore behind one origin): files a release tag carries, not the release
-  // assets themselves — npm's registry mirror above is what serves the npm-published
-  // tarballs the channels install.
+  // Public repository files, including the market document and its pictures.
   [
     {
       kind: "rewrite",
       match: "^https:\\/\\/raw\\.githubusercontent\\.com\\/([^/]+)\\/([^/]+)\\/(.*)$",
       rewrite: "https://fastly.jsdelivr.net/gh/$1/$2@$3",
     },
+    {
+      kind: "rewrite",
+      match: "^https://github\\.com/([^/]+)/([^/]+)/raw/refs/heads/([^/]+)/(.+)$",
+      rewrite: "https://fastly.jsdelivr.net/gh/$1/$2@$3/$4",
+    },
   ],
-  // GitHub content through a Cloudflare-fronted community proxy, for the deployment
-  // domains jsDelivr does not serve (release assets among them). Bytes are not promised
-  // to match the canonical ones — the post-install check refuses what does not, and the
-  // walk moves to the next address.
+  // GitHub release downloads, including the published plugin index.
   [
+    {
+      kind: "rewrite",
+      match: `^${NIGHTLY_INDEX_URL.replaceAll(".", "\\.")}$`,
+      rewrite: PAGES_INDEX_URL,
+    },
     {
       kind: "rewrite",
       match: "^https:\\/\\/github\\.com\\/(.+)$",
@@ -71,7 +66,7 @@ export const MIRROR_IDS: readonly MirrorId[] = ["npm-registry", "github-raw", "g
 /** The rule table the two fetches read, as the last apply left it. */
 let activeRules: readonly PluginProxyRule[] = [];
 
-/** What the two fetches try after the source's own URL; empty — the default — is none. */
+/** The installed mirror policy. An empty list disables all mirror requests. */
 export function indexMirrorRules(): readonly PluginProxyRule[] {
   return activeRules;
 }
@@ -89,9 +84,7 @@ export function setIndexMirrors(rules: readonly PluginProxyRule[]): void {
  */
 export function mirrorRulesOf(value: unknown): readonly PluginProxyRule[] {
   if (!Array.isArray(value)) return [];
-  const chosen = value.filter((id): id is MirrorId =>
-    (["npm-registry", "github-raw", "github-proxy"] as const).includes(id as MirrorId),
-  );
+  const chosen = value.filter((id): id is MirrorId => MIRROR_IDS.includes(id as MirrorId));
   const rules = chosen.flatMap((id) => MIRROR_RULES[MIRROR_IDS.indexOf(id)] ?? []);
   return rules;
 }
@@ -113,10 +106,10 @@ export function mirrorRulesOf(value: unknown): readonly PluginProxyRule[] {
             title: "Plugin mirrors",
             titleZh: "插件镜像",
             description:
-              "The mirrors to try after each source's own URL when GitHub or the npm registry is unreachable, in order: the npm registry mirror serves npm packages and the index's npm-published tarballs; the GitHub mirrors serve the published index and its release assets. Everything a mirror serves is verified against the entry's sha512, just like the canonical source. Empty (the default) tries the source's own URL only.",
+              "If a source is slow or unreachable, try these mirrors in order. For the official index, try the project’s GitHub Pages copy before gh-proxy.com. Use only trusted mirrors, as they can supply package metadata. Clear the list to use the original sources only.",
             descriptionZh:
-              "GitHub 或 npm registry 不可达时，在每个源地址之后按顺序尝试的镜像：npm registry 镜像供给 npm 包与索引发布到 npm 的 tarball；GitHub 镜像供给发布索引与其 release 资产。镜像供给的一切同样按条目的 sha512 核验。留空（默认）只走源自己的地址。",
-            default: [],
+              "原地址响应慢或连接失败时，按顺序尝试这些镜像。下载官方索引时，先试项目的 GitHub Pages 副本，再试 gh-proxy.com。镜像可提供包信息，请只保留信任的镜像。清空列表后只使用原地址。",
+            default: ["npm-registry", "github-raw", "github-proxy"],
             // The page draws one picker per entry from these choices (items.options); the
             // server still holds a list of ids and `mirrorRulesOf` filters what it reads.
             items: {
@@ -133,8 +126,8 @@ export function mirrorRulesOf(value: unknown): readonly PluginProxyRule[] {
                 },
                 {
                   value: "github-proxy",
-                  title: "GitHub proxy (gh-proxy.com)",
-                  titleZh: "GitHub 代理（gh-proxy.com）",
+                  title: "GitHub downloads (gh-proxy.com)",
+                  titleZh: "GitHub 下载（gh-proxy.com）",
                 },
               ],
             },

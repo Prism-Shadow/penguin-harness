@@ -1,3 +1,4 @@
+import type { SessionMemoryScope } from "@prismshadow/penguin-library-agent/types";
 import type {
   AdminPasswordResetRequest,
   AdminUserCreateRequest,
@@ -250,6 +251,7 @@ import type {
   VaultUpdateRequest,
   InstalledPluginsResponse,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   VersionHistoryDiffResponse,
   VersionHistoryResponse,
   WorkbenchAppCenterRequest,
@@ -281,6 +283,7 @@ import { iconsOn } from "./machine-icons";
 import { ApiError, apiFetch, apiFetchStream, apiFetchWithMeta, apiUpload } from "./client";
 import { machineForSession, rememberSessionMachine } from "../lib/session-machines";
 import { apiUrl } from "../lib/server-context";
+import { randomHex } from "../lib/random-id";
 import { activityCursorParam, type ActivityKey } from "../lib/session-grouping";
 import type {
   SpokenReply,
@@ -798,6 +801,21 @@ const memoryBase = (projectId: string, agentId: string) =>
 
 const memoryFilesBase = (projectId: string, agentId: string, scopeKey: string) =>
   `${memoryBase(projectId, agentId)}/scopes/${encodeURIComponent(scopeKey)}/files`;
+
+export function getSessionMemory(
+  projectId: string,
+  agentId: string,
+  sessionId: string,
+  machineId: string | null,
+  changed: Set<string>,
+) {
+  const query = new URLSearchParams();
+  for (const key of changed) query.append("scope", key);
+  return apiFetch<SessionMemoryScope[]>(
+    `${memoryBase(projectId, agentId)}/sessions/${encodeURIComponent(sessionId)}${query.size ? `?${query}` : ""}`,
+    { server: machineId },
+  );
+}
 
 export const getMemoryOverview = (projectId: string, agentId: string, machineId: string | null) =>
   apiFetch<MemoryOverviewResponse>(memoryBase(projectId, agentId), { server: machineId });
@@ -3340,15 +3358,92 @@ export const installPluginStream = async (
   onProgress: InstallProgressListener,
   onStage?: (stage: InstallStage) => void,
   onLog?: (line: string) => void,
+  cancel?: {
+    /** The run's id, minted here, so {@link cancelPluginInstall} can name it. */
+    run: string;
+    /** The server can (still) cancel it, or no longer can: past its commit point. */
+    onRun?: (run: InstallRunState) => void;
+    /**
+     * Aborting it asks the server to cancel the run — again while the server has not registered
+     * it yet — and the stream then ends as the server says: 409 `install_cancelled` once rolled
+     * back, or the install's result when it was past its commit point.
+     */
+    signal?: AbortSignal;
+  },
+): Promise<InstalledPluginsResponse> => {
+  const settled = cancelOnAbort(cancel?.signal, () => cancelPluginInstall(projectId, cancel!.run));
+  try {
+    return await readInstallStream(
+      projectId,
+      specifier,
+      machineId,
+      onProgress,
+      onStage,
+      onLog,
+      cancel,
+    );
+  } finally {
+    settled();
+  }
+};
+
+/** How often a cancel that found no run yet (the server has not registered it) is asked again. */
+const CANCEL_RETRY_MS = 500;
+
+/**
+ * Asks `cancel` once `signal` aborts, again on 404 `install_not_found` until the install has
+ * settled — what the returned function says, and stops listening.
+ */
+function cancelOnAbort(signal: AbortSignal | undefined, cancel: () => Promise<unknown>) {
+  if (signal === undefined) return () => {};
+  let settled = false;
+  const ask = async () => {
+    while (!settled) {
+      try {
+        await cancel();
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "install_not_found")) return;
+        await new Promise((resolve) => setTimeout(resolve, CANCEL_RETRY_MS));
+      }
+    }
+  };
+  const onAbort = () => void ask();
+  if (signal.aborted) onAbort();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  return () => {
+    settled = true;
+    signal.removeEventListener("abort", onAbort);
+  };
+}
+
+const readInstallStream = async (
+  projectId: string,
+  specifier: string,
+  machineId: string | null,
+  onProgress: InstallProgressListener,
+  onStage: ((stage: InstallStage) => void) | undefined,
+  onLog: ((line: string) => void) | undefined,
+  cancel: { run: string; onRun?: (run: InstallRunState) => void } | undefined,
 ): Promise<InstalledPluginsResponse> => {
   const response = await apiFetchStream(pluginsPath(projectId), {
     method: "POST",
-    body: machineId === null ? { specifier } : { specifier, machineId },
+    body: {
+      specifier,
+      ...(machineId === null ? {} : { machineId }),
+      ...(cancel !== undefined ? { run: cancel.run } : {}),
+    },
     headers: { accept: "text/event-stream" },
   });
   for await (const { event, data } of sseEvents(response)) {
     if (event === "result") return JSON.parse(data) as InstalledPluginsResponse;
-    if (event === "download") {
+    if (event === "run") {
+      // A server older than cancelling never says it: the page offers no cancel for its part.
+      const said = JSON.parse(data) as Partial<InstallRunState>;
+      if (typeof said.id === "string" && typeof said.cancellable === "boolean") {
+        cancel?.onRun?.({ id: said.id, cancellable: said.cancellable });
+      }
+    } else if (event === "download") {
       const progress = JSON.parse(data) as { received: number; total: number | null };
       onProgress(progress.received, progress.total);
     } else if (event === "stage") {
@@ -3365,6 +3460,31 @@ export const installPluginStream = async (
   }
   throw new ApiError(0, "network_error", "the stream ended with no result.");
 };
+
+/** An install run as its stream says it (05 「中途取消」): whether it can still be cancelled. */
+export interface InstallRunState {
+  id: string;
+  cancellable: boolean;
+}
+
+/** A fresh id for an install run, for {@link installPluginStream} and {@link cancelPluginInstall}. */
+export const newInstallRun = (): string => randomHex(32);
+
+/**
+ * Cancels an install run (admin; 05 「中途取消」): 202 while it can still stop — it is rolled back,
+ * and its own answer then fails with 409 `install_cancelled` — 409 `install_committing` past its
+ * commit point, 404 `install_not_found` when none is under way. `server` is the server the
+ * install was sent to: null for this one.
+ */
+export const cancelPluginInstall = (projectId: string, run: string, server: string | null = null) =>
+  apiFetch<PluginInstallCancelResponse>(
+    `${pluginsPath(projectId)}/runs/${encodeURIComponent(run)}`,
+    { method: "DELETE", server },
+  );
+
+/** Whether an install's failure is its cancellation: rolled back, not failed. */
+export const isInstallCancelled = (err: unknown): boolean =>
+  err instanceof ApiError && err.code === "install_cancelled";
 
 /**
  * Reads a `text/event-stream` answer one event at a time: a blank line ends an event, whose

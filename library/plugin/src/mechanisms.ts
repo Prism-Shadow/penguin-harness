@@ -19,11 +19,11 @@ import type { IndexChannel } from "./registry.js";
 export abstract class PluginPackages {
   /**
    * Asks the registry whether it has a name (`name`, `name@range`) before it is installed, within
-   * a short window; throws npm's failure.
+   * a short window. Returns a fallback registry only for this install, or throws npm's failure.
    */
-  abstract check(root: string, spec: string): Promise<void>;
+  abstract check(root: string, spec: string): Promise<string | void>;
   /** A registry name (`name`, `name@range`) or a link npm fetches; answers which package that was. */
-  abstract install(root: string, source: string): Promise<InstalledPackage>;
+  abstract install(root: string, source: string, registry?: string): Promise<InstalledPackage>;
   /** An uploaded package's files, relative path → bytes (checked by the caller). */
   abstract installFiles(root: string, files: Record<string, Uint8Array>): Promise<InstalledPackage>;
   /** A package tarball already on this machine, verified by the caller (an offline archive). */

@@ -20,7 +20,7 @@
  * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its call in
  * ProjectConfigService.migrateStoredConfigs, the IMAGE_INPUT_MIGRATION line in the server's
  * ProjectServiceProvider, and test/image-input-migration.test.ts; see
- * changelog/unreleased/2026-12-11-backward-compatibility.md.
+ * changelog/0.2.23/2026-12-11-backward-compatibility.md.
  */
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 

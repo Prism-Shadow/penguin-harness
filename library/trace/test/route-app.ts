@@ -22,6 +22,8 @@ import {
   type HistorySessions,
   type SessionHistoryDeps,
 } from "../src/session-history.js";
+import { sessionStreamImage } from "../src/stream-image.js";
+import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
 /** The user shape the auth middleware injects, as the http package's AppEnv carries it. */
@@ -143,13 +145,16 @@ export interface TraceApp {
   traceIndex: ReturnType<typeof makeTraceHarness>["traceIndex"];
   /** The TraceService behind every route (a scenario sets its byte caps small). */
   service: ReturnType<typeof makeTraceHarness>["service"];
+  /** Each Session channel's linked images, as `stream-image` reads them (none: no channel). */
+  streamImages: Map<string, StreamImages>;
   removeRoot: () => Promise<void>;
 }
 
 /**
  * The trace domain's own route groups on one standalone app over a temp root: the Agent-level
  * browsing group, the `history` stream, the machine leg (`history-lines`, `trace-body`), and
- * the `/messages` + `/trace-image` handlers the server's session doors serve. Users are the
+ * the `/messages` + `/trace-image` handlers the server's session doors serve, and the Web App
+ * stream's `/stream-image` handler over a table per Session ({@link TraceApp.streamImages}). Users are the
  * ids of `users` (any `x-test-user` outside it is refused the way a bad cookie is).
  */
 export async function makeTraceApp(opts: {
@@ -190,6 +195,15 @@ export async function makeTraceApp(opts: {
   app.get("/api/sessions/:sessionId/trace-image", (c) =>
     sessionTraceImage(c, sessionDeps, resolveSession(c)),
   );
+  const streamImages = new Map<string, StreamImages>();
+  app.get("/api/sessions/:sessionId/stream-image/:digest", (c) =>
+    sessionStreamImage(
+      c,
+      { images: (sessionId) => streamImages.get(sessionId), traceService: service },
+      resolveSession(c),
+      c.req.param("digest"),
+    ),
+  );
   app.route(
     "/api/projects/:projectId/agents/:agentId/traces",
     agentTracesRoutes({ agentConfigService: agents, access, traceService: service }),
@@ -203,6 +217,7 @@ export async function makeTraceApp(opts: {
     agents,
     traceIndex,
     service,
+    streamImages,
     removeRoot: async () => {
       close();
       await removeTempRoot(root);

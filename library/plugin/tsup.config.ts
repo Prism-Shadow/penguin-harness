@@ -15,6 +15,7 @@ export default defineConfig({
     "src/iface-check.ts",
     "src/index-config.ts",
     "src/install.ts",
+    "src/install-transaction.ts",
     "src/library-host.ts",
     "src/library-module.ts",
     "src/loader.ts",
