@@ -1116,7 +1116,7 @@ export const zh = {
     currencyInfo: "价格显示币种；存储始终为美元。",
     sendShortcut: "发送消息",
     sendShortcutInfo: (modified: string) =>
-      `选择 ${modified} 发送后，单按 Enter 即可换行。两种模式下都可以用 Shift+Enter 换行。`,
+      `选用 ${modified} 后，单按 Enter 即可换行。Shift+Enter 始终换行。`,
     changePasswordInfo: "更改当前账号的登录密码。",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "公司模式",
@@ -7176,8 +7176,8 @@ export const zh = {
       empty: "还没有消息",
       emptyHint:
         "只有 @ 才会打扰员工：@某位员工 送进它的工位会话，@all 送给频道里所有成员；不带 @ 的消息只是留言。",
-      placeholder: (send: string, newline: string) =>
-        `输入消息，${send} 发送，${newline} 换行，@ 提及成员`,
+      inputLabel: "输入消息",
+      placeholder: (send: string, newline: string) => `${send} 发送，${newline} 换行，@ 提及成员`,
       send: "发送",
       you: "你",
       mentionAll: "所有人",

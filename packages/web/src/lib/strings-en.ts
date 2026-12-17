@@ -1011,7 +1011,7 @@ export const en: Strings = {
     currencyInfo: "Display currency for prices; storage is always USD.",
     sendShortcut: "Send with",
     sendShortcutInfo: (modified: string) =>
-      `Choose ${modified} to send and Enter to start a new line. Shift+Enter starts a new line either way.`,
+      `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
     changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "Company mode",
@@ -6901,8 +6901,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
+      inputLabel: "Type a message",
       placeholder: (send: string, newline: string) =>
-        `Type a message. ${send} to send, ${newline} for a new line, @ to mention a member`,
+        `${send} to send, ${newline} for a new line, @ to mention someone`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",

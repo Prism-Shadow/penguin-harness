@@ -411,7 +411,8 @@ export function ChannelComposer({
                 rows={1}
                 value={text}
                 placeholder={placeholder}
-                aria-label={placeholder}
+                aria-label={S.company.channels.inputLabel}
+                aria-description={placeholder}
                 aria-autocomplete="list"
                 aria-expanded={panelOpen}
                 aria-controls={panelOpen ? listId : undefined}
