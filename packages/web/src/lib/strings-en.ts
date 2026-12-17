@@ -3377,7 +3377,7 @@ export const en: Strings = {
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
-      updatable: "update available",
+      updatable: "new version",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "not fully supported by this build",
       noticeUnsatisfied: (n: number) =>
