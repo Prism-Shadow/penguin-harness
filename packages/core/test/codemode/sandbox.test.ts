@@ -950,4 +950,75 @@ describe("CodeMode M2 — QuickJS-NG WASM Sandbox, Pool, Dual-Clock & Offline As
       limitZeroHits: 0,
     });
   });
+
+  it("forwards custom maxToolCalls, maxToolArgsBytes, and maxResultBytes limits to the Worker", async () => {
+    const pool = createPool();
+    const executor = new CodemodeExecutor({ pool });
+
+    // Lower maxToolCalls (2) enforced inside Worker
+    const lowCapRes = await executor.execute(
+      {
+        code: `
+          await tools.read_file({ file_path: "a" });
+          await tools.read_file({ file_path: "b" });
+          await tools.read_file({ file_path: "c" });
+          return "unreachable";
+        `,
+      },
+      {
+        catalog: SAMPLE_CATALOG,
+        maxToolCalls: 2,
+        dispatchTool: async () => ({ ok: true, structured: { ok: true } }),
+      },
+    );
+    expect(lowCapRes.status).toBe("fatal");
+    expect(lowCapRes.error?.code).toBe("tool_limit_exceeded");
+    expect(lowCapRes.error?.message).toContain("2");
+
+    // Higher maxToolCalls (205 > default 200) allowed inside Worker
+    const highCapRes = await executor.execute(
+      {
+        code: `
+          for (let i = 0; i < 205; i++) {
+            await tools.read_file({ file_path: "f" + i });
+          }
+          return 205;
+        `,
+      },
+      {
+        catalog: SAMPLE_CATALOG,
+        maxToolCalls: 205,
+        dispatchTool: async () => ({ ok: true, structured: 1 }),
+      },
+    );
+    expect(highCapRes.status).toBe("completed");
+    expect(highCapRes.output).toBe(205);
+
+    // Custom maxToolArgsBytes (64) enforced inside Worker
+    const argsCapRes = await executor.execute(
+      {
+        code: `
+          await tools.read_file({ file_path: "${"x".repeat(80)}" });
+          return "unreachable";
+        `,
+      },
+      {
+        catalog: SAMPLE_CATALOG,
+        maxToolArgsBytes: 64,
+        dispatchTool: async () => ({ ok: true, structured: 1 }),
+      },
+    );
+    expect(argsCapRes.status).toBe("fatal");
+    expect(argsCapRes.error?.code).toBe("invalid_arguments");
+    expect(argsCapRes.error?.message).toContain("64 bytes");
+
+    // Custom maxResultBytes (64) enforced inside Worker
+    const resCapRes = await executor.execute(
+      { code: `return { text: "${"y".repeat(80)}" };` },
+      { maxResultBytes: 64 },
+    );
+    expect(resCapRes.status).toBe("fatal");
+    expect(resCapRes.error?.code).toBe("result_too_large");
+    expect(resCapRes.error?.message).toContain("exceeds hard");
+  });
 });

@@ -45,14 +45,16 @@ export const CODEMODE_PARAMETERS_SCHEMA: Record<string, unknown> = {
 
 const CODEMODE_DESCRIPTION_HEADER =
   "Execute a JavaScript orchestration script in an isolated QuickJS-WASM sandbox with direct access " +
-  'to this Session\'s enabled file tools (`tools.<name>(args)` or `tools["<name>"](args)`), read-only `input`, ' +
-  "and discovery helpers (`ALL_TOOLS`, `searchTools(query, limit?)`, `describeTool(name)`). " +
-  "Await every file change you stage with edit_file or write_file. After the script returns, " +
-  "the user reviews the complete diff before files are written. read_file reads the current filesystem. " +
-  "Top-level `await` and `return` are supported; return a finite JSON value.";
+  'to this Session\'s enabled file tools (`tools.<name>(args)` or `tools["<name>"](args)`) and read-only `input`. ' +
+  "Await every edit_file/write_file call; staged changes are reviewed as one diff before writing. " +
+  "read_file reads current disk. Top-level `await` and `return` are supported; return a finite JSON value.";
 
 export function buildCodemodeToolDescription(catalog: CodemodeToolCatalog): string {
-  return `${CODEMODE_DESCRIPTION_HEADER}\n\n\`\`\`ts\n${catalog.compiledDts.dts}\n\`\`\``;
+  const discoveryNote =
+    catalog.compiledDts.omittedToolNames.length > 0
+      ? " Use `ALL_TOOLS`, `searchTools(query, limit?)`, and `describeTool(name)` to discover omitted tools."
+      : "";
+  return `${CODEMODE_DESCRIPTION_HEADER}${discoveryNote}\n\n\`\`\`ts\n${catalog.compiledDts.dts}\n\`\`\``;
 }
 
 /** Environment adds the declarations after assembling the enabled tools. */

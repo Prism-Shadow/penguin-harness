@@ -176,6 +176,9 @@ export interface ExecuteScriptMessage {
   inputJson: string;
   catalog: readonly CodemodeCatalogEntry[];
   globalsJson?: string;
+  maxToolCalls?: number;
+  maxToolArgsBytes?: number;
+  maxResultBytes?: number;
 }
 
 export interface ToolResultMessage {
@@ -622,6 +625,14 @@ export function validateHostToWorkerMessage(
       ) {
         return { ok: false, reason: "Invalid globalsJson in execute_script" };
       }
+      for (const limitKey of ["maxToolCalls", "maxToolArgsBytes", "maxResultBytes"] as const) {
+        if (Object.hasOwn(raw, limitKey) && raw[limitKey] !== undefined) {
+          const val = raw[limitKey];
+          if (typeof val !== "number" || !Number.isSafeInteger(val) || val < 1) {
+            return { ok: false, reason: `Invalid ${limitKey} in execute_script` };
+          }
+        }
+      }
       return {
         ok: true,
         message: {
@@ -631,6 +642,13 @@ export function validateHostToWorkerMessage(
           inputJson: raw.inputJson,
           catalog: raw.catalog as CodemodeCatalogEntry[],
           globalsJson: raw.globalsJson as string | undefined,
+          ...(raw.maxToolCalls !== undefined ? { maxToolCalls: raw.maxToolCalls as number } : {}),
+          ...(raw.maxToolArgsBytes !== undefined
+            ? { maxToolArgsBytes: raw.maxToolArgsBytes as number }
+            : {}),
+          ...(raw.maxResultBytes !== undefined
+            ? { maxResultBytes: raw.maxResultBytes as number }
+            : {}),
         },
       };
     }

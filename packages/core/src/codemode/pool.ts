@@ -51,6 +51,9 @@ export interface PoolExecutionRunRequest {
   inputJson: string;
   catalog: readonly CodemodeCatalogEntry[];
   globalsJson?: string;
+  maxToolCalls?: number;
+  maxToolArgsBytes?: number;
+  maxResultBytes?: number;
   budget: PoolBudget;
   signal?: AbortSignal;
   onToolCall: (
@@ -521,6 +524,11 @@ export class CodemodeWorkerPool {
         inputJson: request.inputJson,
         catalog: request.catalog,
         globalsJson: request.globalsJson,
+        ...(request.maxToolCalls !== undefined ? { maxToolCalls: request.maxToolCalls } : {}),
+        ...(request.maxToolArgsBytes !== undefined
+          ? { maxToolArgsBytes: request.maxToolArgsBytes }
+          : {}),
+        ...(request.maxResultBytes !== undefined ? { maxResultBytes: request.maxResultBytes } : {}),
       });
     });
   }

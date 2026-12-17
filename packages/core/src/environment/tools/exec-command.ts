@@ -28,8 +28,6 @@ import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/in
 import type { ManagedSession } from "./command/index.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
-import { commandProjection } from "./command/projection.js";
-import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
 
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
 export const EXEC_COMMAND_NAME = "exec_command";
@@ -66,10 +64,9 @@ export function createExecCommandTool(
   services?: EnvironmentServices,
 ): BuiltinTool {
   const manager = services?.commandSessions;
-  const enrichedDefinition = withBuiltinCodemodeMetadata(definition, EXEC_COMMAND_NAME);
   return {
-    name: enrichedDefinition.name,
-    definition: enrichedDefinition,
+    name: definition.name,
+    definition,
     detachable: true,
     async *execute(
       args: Record<string, unknown>,
@@ -80,21 +77,21 @@ export function createExecCommandTool(
         partialToolCallOutput({ eventType: "delta", output, toolCallId });
 
       if (!manager) {
-        const message = `[${definition.name} unavailable: no command session manager configured]`;
-        yield delta(message);
-        return { status: "fatal", error: { code: "service_unavailable", message } };
+        yield delta(`[${definition.name} unavailable: no command session manager configured]`);
+        return { status: "fatal" };
       }
 
       const text = stringArgument(args, EXEC_COMMAND_TEXT_ARGUMENTS);
       if (text === undefined || text.value.length === 0) {
-        const message = describeArgumentError(
-          definition,
-          args,
-          { argument: "cmd", kind: "missing" },
-          { aliases: EXEC_COMMAND_ALIASES },
+        yield delta(
+          describeArgumentError(
+            definition,
+            args,
+            { argument: "cmd", kind: "missing" },
+            { aliases: EXEC_COMMAND_ALIASES },
+          ),
         );
-        yield delta(message);
-        return { status: "fatal", error: { code: "invalid_arguments", message } };
+        return { status: "fatal" };
       }
       const cmd = text.value;
       // workdir defaults to workspaceDir; relative paths are resolved against workspaceDir.
@@ -119,11 +116,8 @@ export function createExecCommandTool(
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         yield delta(`[spawn error: ${message}]`);
-        return { status: "fatal", error: { code: "spawn_error", message } };
+        return { status: "fatal" };
       }
-
-      const projection =
-        ctx.projection === "codemode" ? commandProjection(definition.maxOutputLength) : undefined;
 
       // run_in_background: no collect window at all — register immediately, arm the completion
       // report, and hand back the process_id. When the foreground process exits, the report
@@ -137,7 +131,6 @@ export function createExecCommandTool(
           note:
             `[command running in background with process_id ${id}; its completion will arrive ` +
             `as a user message — no need to poll. Use input_command to interact (kill: true stops it)]`,
-          ...projection?.running(id),
         };
       }
 
@@ -152,7 +145,6 @@ export function createExecCommandTool(
       try {
         // Either an interruption or a detach ends collection; which one fired is read below.
         for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
-          projection?.append(chunk);
           yield delta(chunk);
         }
 
@@ -175,28 +167,19 @@ export function createExecCommandTool(
                 `do not poll it or send it input — its completion will arrive on its own as a ` +
                 `[background_task_done] user message. Move on to other work, or end the turn if ` +
                 `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
-              ...projection?.running(id, true),
             };
           }
           return {
             status: "completed",
             note: `[process running with process_id ${id}; use input_command to send input or poll for output]`,
-            ...projection?.running(id),
           };
         }
         // Already exited: report exit status; process group cleanup (reaping any leftover
         // background children) is handled uniformly in finally.
         if (session.error) {
-          return {
-            status: "fatal",
-            note: `[spawn error: ${session.error.message}]`,
-            error: { code: "spawn_error", message: session.error.message },
-          };
+          return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
         }
-        return {
-          ...resultForExit(session.exit),
-          ...projection?.exited(session.exit),
-        };
+        return resultForExit(session.exit);
       } finally {
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();

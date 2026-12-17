@@ -2,7 +2,6 @@
  * - CodeMode lists only tools assembled for the script and respects visibility settings.
  * - Direct calls keep the model's schemas and streaming output, with no structured projection.
  * - Structured reads preserve line endings and expose only image metadata.
- * - Projected commands retain output and process handles, including background termination.
  * - Projected MCP results preserve block boundaries, enforce size limits and report errors.
  * - Recursive calls are rejected and listing a file catalog never connects an MCP server.
  */
@@ -246,83 +245,6 @@ describe("CodeMode tool catalog and projections", () => {
       const directImage = await driveExecuteTool(env, "read_file", { file_path: "pixel.png" });
       expect(createLLMSpy).toHaveBeenCalledTimes(1);
       expect(directImage.finalOutput).toContain("A tiny pixel image.");
-
-      await env.dispose();
-    });
-
-    it("streams direct command output without retaining a second structured copy", async () => {
-      const env = new Environment({
-        workspaceDir,
-        toolConfig: { customTools: builtinTools, mcpServers: [] },
-      });
-      try {
-        const direct = await driveExecuteTool(env, "exec_command", { cmd: "echo direct_output" });
-        expect(direct.finalOutput).toContain("direct_output");
-        expect(direct.outcome.structured).toBeUndefined();
-      } finally {
-        await env.dispose();
-      }
-    });
-
-    it("exec_command and input_command: return structured exited and running payloads", async () => {
-      const env = new Environment({
-        workspaceDir,
-        toolConfig: { customTools: builtinTools, mcpServers: [] },
-      });
-
-      expect(env.getToolConfig("exec_command")?.sequential).toBe(true);
-
-      // Fast exiting command
-      const exited = await driveExecuteTool(
-        env,
-        "exec_command",
-        {
-          description: "echo test",
-          cmd: "echo hello_cm",
-        },
-        { projection: "codemode" },
-      );
-      expect(exited.outcome.structured).toEqual({
-        running: false,
-        output: expect.stringMatching(/^hello_cm\r?\n$/),
-        truncated: false,
-        exit_code: 0,
-        signal: null,
-      });
-
-      // Background command + input_command kill
-      const bg = await driveExecuteTool(
-        env,
-        "exec_command",
-        {
-          description: "background sleep",
-          cmd: 'node -e "setTimeout(() => {}, 30000)"',
-          run_in_background: true,
-        },
-        { projection: "codemode" },
-      );
-      const bgStructured = bg.outcome.structured as {
-        running: boolean;
-        process_id: string;
-      };
-      expect(bgStructured.running).toBe(true);
-      expect(typeof bgStructured.process_id).toBe("string");
-
-      const killed = await driveExecuteTool(
-        env,
-        "input_command",
-        {
-          description: "kill background sleep",
-          process_id: bgStructured.process_id,
-          kill: true,
-        },
-        { projection: "codemode" },
-      );
-      expect(killed.outcome.structured).toMatchObject({
-        running: false,
-        process_id: bgStructured.process_id,
-        killed: true,
-      });
 
       await env.dispose();
     });

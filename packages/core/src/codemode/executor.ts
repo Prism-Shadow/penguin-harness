@@ -342,6 +342,9 @@ export class CodemodeExecutor {
         inputJson,
         catalog,
         globalsJson,
+        maxToolCalls,
+        maxToolArgsBytes,
+        maxResultBytes,
         budget,
         signal: executionAbortController.signal,
         onConsoleChunk: (chunk) => {

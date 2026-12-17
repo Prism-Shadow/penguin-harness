@@ -476,5 +476,54 @@ describe("PRFC-0044 M3: Deterministic .d.ts Contract Compiler", () => {
       expect(compareCodePoint("a", "A")).toBe(1);
       expect(compareCodePoint("same", "same")).toBe(0);
     });
+
+    it("omits discovery helper declarations when all tools are inlined and strips input comments when configured", () => {
+      const tool: CodemodeToolContractEntry = {
+        name: "read_file",
+        namespace: "builtin",
+        description: "Read a file",
+        parameters: {
+          type: "object",
+          properties: {
+            file_path: { type: "string", description: "Verbose input parameter note" },
+          },
+          required: ["file_path"],
+        },
+        outputSchema: {
+          type: "object",
+          properties: {
+            content: { type: "string", description: "Returned file content" },
+          },
+          required: ["content"],
+        },
+      };
+
+      const full = compileCodemodeDts([tool]);
+      expect(full.omittedToolNames).toEqual([]);
+      expect(full.dts).not.toContain("ALL_TOOLS");
+      expect(full.dts).not.toContain("searchTools");
+      expect(full.dts).not.toContain("describeTool");
+      expect(full.dts).not.toContain("mcp__...");
+      expect(full.dts).toContain("// Verbose input parameter note");
+      expect(full.dts).toContain("// Returned file content");
+
+      const compact = compileCodemodeDts([tool], { includeInputPropertyComments: false });
+      expect(compact.dts).not.toContain("// Verbose input parameter note");
+      expect(compact.dts).toContain("// Returned file content");
+
+      const omitted = compileCodemodeDts([
+        tool,
+        {
+          name: "huge_tool",
+          namespace: "builtin",
+          description: "Overflow " + "x".repeat(13_000),
+          parameters: { type: "object", properties: {} },
+        },
+      ]);
+      expect(omitted.omittedToolNames).toContain("huge_tool");
+      expect(omitted.dts).toContain("ALL_TOOLS");
+      expect(omitted.dts).toContain("searchTools");
+      expect(omitted.dts).toContain("describeTool");
+    });
   });
 });

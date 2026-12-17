@@ -1062,6 +1062,9 @@ async function handleExecuteScript(
 
   // Only the host resets the flag. An abort may already be pending.
   const interruptView = new Int32Array(defaultInterruptBuffer);
+  const maxToolCalls = msg.maxToolCalls ?? MAX_TOOL_CALLS;
+  const maxToolArgsBytes = msg.maxToolArgsBytes ?? MAX_TOOL_ARGS_BYTES;
+  const maxResultBytes = msg.maxResultBytes ?? MAX_RESULT_BYTES;
 
   const sliceStart = performance.now();
 
@@ -1170,10 +1173,10 @@ async function handleExecuteScript(
       const callSeq = ++session.nextCallSeq;
       const deferred = vm.newPromise();
 
-      if (callSeq > MAX_TOOL_CALLS) {
+      if (callSeq > maxToolCalls) {
         const createErrFn = vm.getProp(helpersHandle!, "createToolError");
         const codeH = vm.newString("tool_limit_exceeded");
-        const msgH = vm.newString(`Exceeded maximum of ${MAX_TOOL_CALLS} tool calls per execution`);
+        const msgH = vm.newString(`Exceeded maximum of ${maxToolCalls} tool calls per execution`);
         const errRes = vm.callFunction(createErrFn, vm.undefined, codeH, msgH);
         codeH.dispose();
         msgH.dispose();
@@ -1220,8 +1223,8 @@ async function handleExecuteScript(
     const catalogStrHandle = vm.newString(JSON.stringify(msg.catalog));
     const inputStrHandle = vm.newString(msg.inputJson || "{}");
     const globalsStrHandle = vm.newString(msg.globalsJson || "");
-    const maxArgsHandle = vm.newNumber(MAX_TOOL_ARGS_BYTES);
-    const maxResHandle = vm.newNumber(MAX_RESULT_BYTES);
+    const maxArgsHandle = vm.newNumber(maxToolArgsBytes);
+    const maxResHandle = vm.newNumber(maxResultBytes);
 
     const initRes = vm.callFunction(
       initFn,

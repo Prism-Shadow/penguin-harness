@@ -503,6 +503,7 @@ export function compileToolDeclaration(
         maxDescribeChars?: number;
         maxRefExpansions?: number;
         maxDepth?: number;
+        includeInputPropertyComments?: boolean;
       },
 ): CompiledToolDeclaration {
   const options = typeof modeOrOptions === "string" ? { mode: modeOrOptions } : modeOrOptions;
@@ -512,6 +513,7 @@ export function compileToolDeclaration(
   const maxDescribeChars = options?.maxDescribeChars ?? MAX_DESCRIBE_DECLARATION_CHARS;
   const maxRefExpansions = options?.maxRefExpansions ?? MAX_REF_EXPANSIONS;
   const maxDepth = options?.maxDepth ?? MAX_SCHEMA_DEPTH;
+  const includeInputPropertyComments = options?.includeInputPropertyComments ?? true;
   const namespace = resolveToolNamespace(tool);
 
   const paragraphs: string[] = [];
@@ -533,7 +535,7 @@ export function compileToolDeclaration(
           maxRefExpansions,
           maxDepth,
           indent,
-          includePropertyComments: true,
+          includePropertyComments: includeInputPropertyComments,
         })
       : "Record<string, unknown>";
 
@@ -598,6 +600,8 @@ export interface CompileCodemodeDtsOptions {
   maxDepth?: number;
   /** Optional custom global bindings exposed to the script alongside standard CodeMode globals. */
   globals?: Readonly<Record<string, CodemodeGlobalEntry>>;
+  /** Whether to emit `//` property comments inside inline input parameter types (defaults to `true`). */
+  includeInputPropertyComments?: boolean;
 }
 
 export interface NamespaceSelectionSummary {
@@ -663,6 +667,7 @@ export function selectInlineToolsByNamespace(
       maxInlineInputChars,
       maxRefExpansions,
       maxDepth,
+      includeInputPropertyComments: options?.includeInputPropertyComments,
     });
     let list = byNamespace.get(compiled.namespace);
     if (!list) {
@@ -769,31 +774,37 @@ export function compileCodemodeDts(
   const selection = selectInlineToolsByNamespace(tools, options);
   const maxRefExpansions = options?.maxRefExpansions ?? MAX_REF_EXPANSIONS;
   const maxDepth = options?.maxDepth ?? MAX_SCHEMA_DEPTH;
+  const hasOmitted = selection.omittedToolNames.length > 0;
 
   const lines: string[] = [
     "type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };",
     "",
-    "interface ToolCatalogEntry {",
-    "  readonly name: string;",
-    "  readonly description: string;",
-    "  readonly namespace: string;",
-    "}",
-    "",
-    "interface ToolDescription extends ToolCatalogEntry {",
-    "  readonly guidance?: string;",
-    "  readonly declaration: string;",
-    "  readonly truncated: boolean;",
-    "}",
-    "",
     "/** Read-only JSON input object passed to this CodeMode execution (defaults to `{}`). */",
     "declare const input: Readonly<Record<string, JsonValue>>;",
-    "/** Frozen list of all tools available in this session's CodeMode catalog. */",
-    "declare const ALL_TOOLS: ReadonlyArray<ToolCatalogEntry>;",
-    "/** Searches the session tool catalog by keyword across name, namespace, description, and guidance. */",
-    "declare function searchTools(query: string, limit?: number): ReadonlyArray<ToolCatalogEntry>;",
-    "/** Returns the full TypeScript declaration and usage guidance for a tool by its exact name. */",
-    "declare function describeTool(name: string): ToolDescription;",
   ];
+  if (hasOmitted) {
+    lines.push(
+      "",
+      "interface ToolCatalogEntry {",
+      "  readonly name: string;",
+      "  readonly description: string;",
+      "  readonly namespace: string;",
+      "}",
+      "",
+      "interface ToolDescription extends ToolCatalogEntry {",
+      "  readonly guidance?: string;",
+      "  readonly declaration: string;",
+      "  readonly truncated: boolean;",
+      "}",
+      "",
+      "/** Frozen list of all tools available in this session's CodeMode catalog. */",
+      "declare const ALL_TOOLS: ReadonlyArray<ToolCatalogEntry>;",
+      "/** Searches the session tool catalog by keyword across name, namespace, description, and guidance. */",
+      "declare function searchTools(query: string, limit?: number): ReadonlyArray<ToolCatalogEntry>;",
+      "/** Returns the full TypeScript declaration and usage guidance for a tool by its exact name. */",
+      "declare function describeTool(name: string): ToolDescription;",
+    );
+  }
 
   // Optional custom globals with escaped JSDoc
   if (options?.globals) {
@@ -841,7 +852,7 @@ export function compileCodemodeDts(
   lines.push("}");
   lines.push("");
   lines.push(
-    '/** Session tools indexed by exact tool name (`tools.read_file(...)` or `tools["mcp__..."](...)`). */',
+    '/** Session tools indexed by exact tool name (`tools.read_file(...)` or `tools["<name>"](...)`). */',
   );
   lines.push("declare const tools: Readonly<SessionTools>;");
 

@@ -43,65 +43,8 @@ const READ_FILE_OUTPUT_SCHEMA: Record<string, unknown> = {
   ],
 };
 
-function commandOutputSchema(tool: "exec_command" | "input_command") {
-  const polling = tool === "input_command";
-  const process_id = {
-    type: "string",
-    description: "Background process handle for input_command.",
-  };
-  const killed = { type: "boolean", description: "True for a kill request." };
-  const stream = {
-    output: { type: "string", description: "Combined stdout and stderr from this call." },
-    truncated: { type: "boolean", description: "True when output exceeded the per-call budget." },
-  };
-  return {
-    oneOf: [
-      {
-        type: "object",
-        properties: {
-          running: { const: true },
-          process_id,
-          ...stream,
-          ...(polling
-            ? { killed }
-            : { detached: { type: "boolean", description: "Detached by user action." } }),
-        },
-        required: ["running", "process_id", "output", "truncated"],
-        additionalProperties: false,
-      },
-      {
-        type: "object",
-        properties: {
-          running: { const: false },
-          ...(polling ? { process_id, killed } : {}),
-          ...stream,
-          exit_code: {
-            type: ["number", "null"],
-            description: "Exit code, or null for termination by signal.",
-          },
-          signal: {
-            type: ["string", "null"],
-            description: "Termination signal, or null for a normal exit.",
-          },
-        },
-        required: [
-          "running",
-          ...(polling ? ["process_id"] : []),
-          "output",
-          "truncated",
-          "exit_code",
-          "signal",
-        ],
-        additionalProperties: false,
-      },
-    ],
-  };
-}
-
 const BUILTIN_CODEMODE_METADATA = {
   read_file: { outputSchema: READ_FILE_OUTPUT_SCHEMA, sequential: false },
-  exec_command: { outputSchema: commandOutputSchema("exec_command"), sequential: true },
-  input_command: { outputSchema: commandOutputSchema("input_command"), sequential: false },
 };
 
 /**
@@ -156,7 +99,7 @@ export function buildCodemodeToolCatalog(
   return Object.freeze({
     entries,
     byName,
-    compiledDts: compileCodemodeDts(entries),
+    compiledDts: compileCodemodeDts(entries, { includeInputPropertyComments: false }),
     describeTool(name: string) {
       const cached = descriptions.get(name);
       if (cached) return cached;
