@@ -3,6 +3,7 @@
 - **Date:** 2026-12-17
 - **Type:** refactor
 - **Scope:** `library/workspace`, `server`
+- **PR:** [#2293](https://github.com/Prism-Shadow/penguin-harness/pull/2293)
 
 [English](2026-12-17-workspace-files-plugin.md)
 
