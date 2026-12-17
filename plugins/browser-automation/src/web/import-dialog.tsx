@@ -6,14 +6,35 @@
  * all worded here from the server's codes. The browser imported from is only read.
  */
 import { browserState } from "./browser-store";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
 } from "@prismshadow/penguin-server/api";
-import { Button, Checkbox, FieldLabel, Input, Modal, Radio } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  Input,
+  RadioGroup,
+  RadioGroupItem,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import * as api from "./api";
-import { apiErrorText, failureNode, toneInk } from "@prismshadow/penguin-web-plugin";
+import { apiErrorText, failureNode } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
 import {
   appBoundLikely,
@@ -26,12 +47,8 @@ import {
   type ImportExtensionRoute,
 } from "./import-options";
 
-/** The option rows' ink. */
-const optionInk = "text-gray-700 dark:text-gray-300";
-/** Secondary lines: the intro, the notes under the fields. */
-const noteInk = "text-xs text-gray-500 dark:text-gray-400";
-
 export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const id = useId();
   const [sources, setSources] = useState<BuiltinBrowserImportSource[] | null>(null);
   const [route, setRoute] = useState<ImportExtensionRoute>("off");
   const [loadError, setLoadError] = useState<ReactNode>(null);
@@ -119,25 +136,19 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     result !== null ? (
       <>
         {retryThroughExtension !== null && (
-          <Button size="sm" onClick={retryThroughExtension}>
+          <Button variant="outline" onClick={retryThroughExtension}>
             {S.builtinBrowser.importUseExtension}
           </Button>
         )}
-        <Button size="sm" variant="primary" onClick={onClose}>
-          {S.builtinBrowser.importDone}
-        </Button>
+        <Button onClick={onClose}>{S.builtinBrowser.importDone}</Button>
       </>
     ) : (
       <>
-        <Button size="sm" onClick={onClose} disabled={running}>
+        <Button variant="outline" onClick={onClose} disabled={running}>
           {S.common.cancel}
         </Button>
-        <Button
-          size="sm"
-          variant="primary"
-          onClick={() => void run()}
-          disabled={running || request === null}
-        >
+        <Button onClick={() => void run()} disabled={running || request === null}>
+          {running && <Spinner />}
           {!running
             ? S.builtinBrowser.importRun
             : source?.via === "extension"
@@ -148,100 +159,131 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     );
 
   return (
-    <Modal open={open} title={S.builtinBrowser.importTitle} onClose={onClose} footer={footer}>
-      {result !== null ? (
-        <ImportOutcome result={result} route={route} />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <p className={noteInk}>{S.builtinBrowser.importIntro}</p>
-          {loadError !== null ? (
-            <p className={`text-xs ${toneInk.danger}`}>{loadError}</p>
-          ) : sources === null ? (
-            <p className={noteInk}>{S.builtinBrowser.importLoading}</p>
-          ) : sources.length === 0 ? (
-            <p className={noteInk}>{S.builtinBrowser.importNone}</p>
-          ) : (
-            <>
-              <div role="radiogroup" aria-label={S.builtinBrowser.importSource}>
-                <FieldLabel>{S.builtinBrowser.importSource}</FieldLabel>
-                <div className="flex flex-col gap-2">
-                  {groupSources(sources).map((group) => (
-                    <div key={group.key} className="flex flex-col gap-1">
-                      <span className="text-xs font-medium text-gray-800 dark:text-gray-200">
-                        {group.key === "extension"
-                          ? S.builtinBrowser.importExtensionGroup
-                          : group.browserName}
-                      </span>
-                      {group.sources.map((s) => (
-                        <Radio
-                          key={s.id}
-                          name="builtin-browser-import-source"
-                          checked={s.id === sourceId}
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !running) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.builtinBrowser.importTitle}</DialogTitle>
+          {result === null && <DialogDescription>{S.builtinBrowser.importIntro}</DialogDescription>}
+        </DialogHeader>
+        {result !== null ? (
+          <ImportOutcome result={result} route={route} />
+        ) : loadError !== null ? (
+          <FieldError>{loadError}</FieldError>
+        ) : sources === null ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner aria-hidden />
+            {S.builtinBrowser.importLoading}
+          </p>
+        ) : sources.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{S.builtinBrowser.importNone}</p>
+        ) : (
+          <FieldGroup className="gap-6">
+            <FieldSet>
+              <FieldLegend variant="label">{S.builtinBrowser.importSource}</FieldLegend>
+              <RadioGroup
+                aria-label={S.builtinBrowser.importSource}
+                value={sourceId}
+                onValueChange={(next) => setSourceId(next as string)}
+                className="gap-4"
+              >
+                {groupSources(sources).map((group) => (
+                  <div key={group.key} className="flex flex-col gap-2">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {group.key === "extension"
+                        ? S.builtinBrowser.importExtensionGroup
+                        : group.browserName}
+                    </p>
+                    {group.sources.map((s) => (
+                      <Field
+                        key={s.id}
+                        orientation="horizontal"
+                        data-disabled={!sourceImportable(s) || running || undefined}
+                      >
+                        <RadioGroupItem
+                          id={`${id}-${s.id}`}
+                          value={s.id}
                           disabled={!sourceImportable(s) || running}
-                          onChange={() => setSourceId(s.id)}
-                          className={`${optionInk} pl-3`}
-                          {...(s.via === "extension"
-                            ? { hint: S.builtinBrowser.importExtensionHint }
-                            : {})}
-                          label={
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span className="min-w-0 truncate">{s.profileName}</span>
-                              {s.profileName !== s.profile && (
-                                <span className="shrink-0 text-gray-400 dark:text-gray-500">
-                                  {s.profile}
-                                </span>
-                              )}
-                            </span>
-                          }
                         />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div role="group" aria-label={S.builtinBrowser.importWhat}>
-                <FieldLabel>{S.builtinBrowser.importWhat}</FieldLabel>
-                <div className="flex flex-col gap-1.5">
+                        <FieldContent>
+                          <FieldLabel htmlFor={`${id}-${s.id}`} className="font-normal">
+                            <span className="min-w-0 wrap-anywhere">{s.profileName}</span>
+                            {s.profileName !== s.profile && (
+                              <span className="text-muted-foreground">{s.profile}</span>
+                            )}
+                          </FieldLabel>
+                          {s.via === "extension" && (
+                            <FieldDescription>
+                              {S.builtinBrowser.importExtensionHint}
+                            </FieldDescription>
+                          )}
+                        </FieldContent>
+                      </Field>
+                    ))}
+                  </div>
+                ))}
+              </RadioGroup>
+            </FieldSet>
+            <FieldSet>
+              <FieldLegend variant="label">{S.builtinBrowser.importWhat}</FieldLegend>
+              <FieldGroup className="gap-3">
+                <Field orientation="horizontal">
                   <Checkbox
+                    id={`${id}-cookies`}
                     checked={cookies && source?.hasCookies === true}
                     disabled={source?.hasCookies !== true || running}
-                    onChange={setCookies}
-                    label={S.builtinBrowser.importCookies}
-                    className={optionInk}
+                    onCheckedChange={(on) => setCookies(on)}
                   />
+                  <FieldLabel htmlFor={`${id}-cookies`} className="font-normal">
+                    {S.builtinBrowser.importCookies}
+                  </FieldLabel>
+                </Field>
+                <Field orientation="horizontal">
                   <Checkbox
+                    id={`${id}-history`}
                     checked={history && source?.hasHistory === true}
                     disabled={source?.hasHistory !== true || running}
-                    onChange={setHistory}
-                    label={S.builtinBrowser.importHistory}
-                    className={optionInk}
+                    onCheckedChange={(on) => setHistory(on)}
                   />
-                </div>
-              </div>
-              {/* Filters cookies only: history is small and not a credential. */}
+                  <FieldLabel htmlFor={`${id}-history`} className="font-normal">
+                    {S.builtinBrowser.importHistory}
+                  </FieldLabel>
+                </Field>
+              </FieldGroup>
+            </FieldSet>
+            {/* Filters cookies only: history is small and not a credential. */}
+            <Field data-disabled={!cookiesChosen || running || undefined}>
+              <FieldLabel htmlFor={`${id}-domains`}>{S.builtinBrowser.importDomains}</FieldLabel>
               <Input
-                size="sm"
-                label={S.builtinBrowser.importDomains}
-                hint={S.builtinBrowser.importDomainsHint}
+                id={`${id}-domains`}
+                aria-describedby={`${id}-domains-hint`}
                 placeholder={S.builtinBrowser.importDomainsPlaceholder}
                 value={domains}
                 disabled={!cookiesChosen || running}
                 onChange={(e) => setDomains(e.target.value)}
               />
-              {source !== null &&
-                cookiesChosen &&
-                keychainPromptLikely(navigator.userAgent, source.browser) && (
-                  <p className={noteInk}>{S.builtinBrowser.importKeychainNote}</p>
-                )}
-              {source !== null && cookiesChosen && appBoundLikely(navigator.userAgent, source) && (
-                <p className={noteInk}>{S.builtinBrowser.importAppBoundHint(route)}</p>
+              <FieldDescription id={`${id}-domains-hint`}>
+                {S.builtinBrowser.importDomainsHint}
+              </FieldDescription>
+            </Field>
+            {source !== null &&
+              cookiesChosen &&
+              keychainPromptLikely(navigator.userAgent, source.browser) && (
+                <FieldDescription>{S.builtinBrowser.importKeychainNote}</FieldDescription>
               )}
-              {error !== null && <p className={`text-xs ${toneInk.danger}`}>{error}</p>}
-            </>
-          )}
-        </div>
-      )}
-    </Modal>
+            {source !== null && cookiesChosen && appBoundLikely(navigator.userAgent, source) && (
+              <FieldDescription>{S.builtinBrowser.importAppBoundHint(route)}</FieldDescription>
+            )}
+            {error !== null && <FieldError>{error}</FieldError>}
+          </FieldGroup>
+        )}
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -262,23 +304,17 @@ export function ImportOutcome({
   );
   const notes = result.notes.map((note) => S.builtinBrowser.importNote(note, result.browserName));
   return (
-    <div className="flex flex-col gap-2 text-xs">
+    <div className="flex flex-col gap-2 text-sm">
       {result.cookies !== undefined && (
-        <p className="font-medium text-gray-800 dark:text-gray-200">
-          {S.builtinBrowser.importCookiesResult(result.cookies)}
-        </p>
+        <p className="font-medium">{S.builtinBrowser.importCookiesResult(result.cookies)}</p>
       )}
       {/* Why the cookies were skipped sits under their count, with the way round app-bound ones. */}
       <OutcomeLines lines={skips} />
       {appBoundSkips(result) > 0 && (
-        <p className="text-gray-500 dark:text-gray-400">
-          {S.builtinBrowser.importAppBoundAdvice(route)}
-        </p>
+        <p className="text-muted-foreground">{S.builtinBrowser.importAppBoundAdvice(route)}</p>
       )}
       {result.history !== undefined && (
-        <p className="font-medium text-gray-800 dark:text-gray-200">
-          {S.builtinBrowser.importHistoryResult(result.history)}
-        </p>
+        <p className="font-medium">{S.builtinBrowser.importHistoryResult(result.history)}</p>
       )}
       <OutcomeLines lines={notes} />
     </div>
@@ -288,7 +324,7 @@ export function ImportOutcome({
 function OutcomeLines({ lines }: { lines: string[] }) {
   if (lines.length === 0) return null;
   return (
-    <ul className="flex list-disc flex-col gap-1 pl-4 text-gray-500 dark:text-gray-400">
+    <ul className="flex list-disc flex-col gap-1 ps-4 text-muted-foreground">
       {lines.map((line, index) => (
         // A fixed list that may repeat a line, so the position is the identity.
         <li key={index}>{line}</li>

@@ -1,7 +1,7 @@
 /**
  * Settings dialog: one popup holding the settings that used to sit as separate rows
- * in the sidebar user menu, on the PagedDialog shell (left rail of pages, ChatGPT-style
- * rows on the right). The rail is grouped — Personal for the viewer's own preferences,
+ * in the sidebar user menu, on the kit's paged dialog (settings-kit.tsx: a rail of pages beside
+ * one scrolling pane). The rail is grouped — Personal for the viewer's own preferences,
  * Server for the server-global settings an admin writes — and both the rail and the pane
  * go through visibleSettingsSections, so a viewer neither sees a page they may not open
  * nor lands on one: the active page is re-resolved against that list on every render, and
@@ -24,22 +24,13 @@
  * registers under the same scope while it is in flight (`useSaving`), and the dialog's close
  * does nothing until it answers; an instant control's write holds nothing.
  */
-import { useEffect, useState } from "react";
-import {
-  Count,
-  ICON_SIZE,
-  ICONS,
-  PagedDialog,
-  guardLeave,
-  useGuardedClose,
-  type PagedDialogGroup,
-  type PagedDialogItem,
-} from "@prismshadow/penguin-ui";
+import { useState } from "react";
+import { Badge } from "@prismshadow/penguin-kit";
+import { guardLeave, useGuardedClose } from "@prismshadow/penguin-ui";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 
 import {
   S,
-  glyphOf,
   useModuleGates,
   resolveSettingsSection,
   settingsGroups,
@@ -70,41 +61,15 @@ import { PluginsSection } from "./plugins-section";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
 import { shownSections } from "./contributed-sections";
 import { usePluginPagesIndex } from "./plugin-pages-index";
-import { PluginPageBody, PluginPageHeading, PluginPageIcon } from "./plugin-page";
+import {
+  PluginPageBody,
+  PluginPageHeading,
+  PluginRailIcon,
+  pluginVersionLabel,
+} from "./plugin-page";
 import { SettingsNavigationProvider } from "./settings-navigation";
 import { SANDBOX_GROUP } from "./plugin-config-groups";
-
-/** Rail glyphs of the app's own pages (see NAV_ICONS' conventions); a contributed page names its own. */
-const SECTION_ICONS: Record<HostSettingsSectionKey, string> = {
-  /** Person in a circle: the account's own identity, distinct from the bust used for credentials. */
-  profile: ICONS.userCircle,
-  general: ICONS.gear,
-  /** Sun: appearance. */
-  appearance: ICONS.sun,
-  /** Keyboard: shortcuts. */
-  shortcuts: ICONS.keyboard,
-  /** The archive box the sidebar row's archive action wears: archived chats. */
-  archived: ICONS.archive,
-  /** Single person: the signed-in account. */
-  account: ICONS.user,
-  /** Globe: outbound traffic. */
-  proxy: ICONS.globe,
-  /** Up arrow over a base: uploads. */
-  uploads: ICONS.arrowUpFromLine,
-  resourceLimits: ICONS.terminalPrompt,
-  /** The building the mode switch wears: company mode. */
-  company: ICONS.building,
-  /** Angle brackets: programs calling the Agents. The plug that marks the API elsewhere is taken here, by the Chrome extension's page. */
-  agentApi: ICONS.angleBrackets,
-  /** Puzzle piece: where plugins come from, the plugin library's own mark. */
-  plugins: ICONS.puzzle,
-  /** A raised hand: members asking for a plugin's server module, the waiting rows' own mark. */
-  moduleRequests: ICONS.hand,
-  /** The half-filled shield the composer's permission button wears: the sandbox Agents run in. */
-  sandbox: ICONS.shieldHalf,
-  /** Two people: user management. */
-  users: ICONS.users,
-};
+import { PagedDialog, type PagedDialogGroup, type PagedDialogItem } from "./settings-kit";
 
 export function SettingsDialog({
   open,
@@ -122,8 +87,7 @@ export function SettingsDialog({
   /** On the Plugins and Sandbox pages: the machine they open on (null, the default: this server). */
   pluginMachine?: string | null;
 }) {
-  // uploadLimits feeds the Upload limits page's "?" (sectionInfo below); the rest pick pages.
-  const { user, sessionVia, uploadLimits } = useAuth();
+  const { user, sessionVia } = useAuth();
   // The language on screen, as the dictionary switch tells it (a remount follows every switch).
   const locale = webLocale();
   const isAdmin = user?.isAdmin === true;
@@ -143,24 +107,35 @@ export function SettingsDialog({
     pages,
   );
   const contributedByKey = new Map(contributed.map((c) => [c.data.key, c]));
-  const [active, setActive] = useState<SettingsSectionKey | null>(null);
+  const [activeState, setActive] = useState<SettingsSectionKey | null>(section ?? null);
   /** The opening's card focus on the plugin management page, until the viewer picks a page. */
-  const [focus, setFocus] = useState<string | undefined>(undefined);
+  const [focusState, setFocus] = useState<string | undefined>(pluginFocus);
   /** Machine opened on Plugin Sources when routed from Sandbox recovery. */
-  const [sourcesMachine, setSourcesMachine] = useState<string | null | undefined>(pluginMachine);
+  const [sourcesMachineState, setSourcesMachine] = useState<string | null | undefined>(
+    pluginMachine,
+  );
+  const [synced, setSynced] = useState({ open, section, pluginFocus, pluginMachine });
   const requestClose = useGuardedClose(onClose, SETTINGS_SCOPE);
 
   // Each opening starts on the requested page, or the viewer's first: `current` below
-  // resolves the choice against the live list. Deliberately keyed on `open` (and the
-  // request) alone — re-running on every sections identity change would yank the user off a
-  // page they navigated to.
-  useEffect(() => {
+  // resolves the choice against the live list. Sync during render (before commit) so opening or
+  // closing never triggers a second follow-up React commit.
+  if (
+    synced.open !== open ||
+    synced.section !== section ||
+    synced.pluginFocus !== pluginFocus ||
+    synced.pluginMachine !== pluginMachine
+  ) {
+    setSynced({ open, section, pluginFocus, pluginMachine });
     if (open) {
       setActive(section ?? null);
       setFocus(pluginFocus);
       setSourcesMachine(pluginMachine);
     }
-  }, [open, section, pluginFocus, pluginMachine]);
+  }
+  const active = activeState;
+  const focus = focusState;
+  const sourcesMachine = sourcesMachineState;
 
   // A request naming a plugin page (or a part of one) lands there; one that may name a plugin
   // page waits for the pages rather than falling back to the first page.
@@ -205,7 +180,6 @@ export function SettingsDialog({
     archived: S.settings.archivedInfo,
     proxy: S.settings.proxyInfo,
     resourceLimits: S.settings.resourceLimits.info,
-    uploads: S.settings.uploadLimitsInfo(uploadLimits.attachmentMaxCount, uploadLimits.imageMaxMb),
     company: S.settings.companyModeServerInfo,
     agentApi: S.settings.agentApiHint,
     plugins: S.settings.pluginsInfo,
@@ -227,11 +201,16 @@ export function SettingsDialog({
               item === undefined || item.description === ""
                 ? undefined
                 : localizedText(locale, item.description, item.descriptionZh);
+            const version = pluginVersionLabel(plugin);
             return {
               key: s.key,
               label: plugin.title,
-              icon: <PluginPageIcon page={plugin} size={ICON_SIZE.navRow} />,
+              // On the rail a plugin's page is drawn like every other page, in the colour style;
+              // the plugin's own picture leads the page heading.
+              icon: <PluginRailIcon page={plugin} />,
               heading: <PluginPageHeading page={plugin} />,
+              // On a phone the heading is not drawn: the version leads the About fold instead.
+              ...(version !== undefined ? { aboutMeta: version } : {}),
               ...(about !== undefined ? { info: about } : {}),
             };
           }
@@ -243,11 +222,16 @@ export function SettingsDialog({
           return {
             key: s.key,
             label: page !== undefined ? page.code.label() : sectionLabel[own],
-            icon: page !== undefined ? glyphOf(page.data.icon) : SECTION_ICONS[own],
+            // The rail draws a host page by its key and a contributed page by its registry name.
+            icon: page !== undefined ? page.data.icon : own,
             ...(info !== undefined ? { info } : {}),
             ...(counted
               ? {
-                  badge: <Count n={waitingModules} max={99} />,
+                  badge: (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {waitingModules > 99 ? "99+" : waitingModules}
+                    </Badge>
+                  ),
                   ariaLabel: S.settings.moduleRequests.waitingCount(waitingModules),
                 }
               : {}),
@@ -281,6 +265,7 @@ export function SettingsDialog({
         open={open}
         onClose={requestClose}
         title={S.settings.title}
+        aboutLabel={S.settings.aboutPage}
         groups={groups}
         active={current ?? active ?? ("" as SettingsSectionKey)}
         onSelect={goTo}

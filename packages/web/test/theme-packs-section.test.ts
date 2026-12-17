@@ -172,7 +172,7 @@ async function openPage(
 
 /** The pack rows' names, in order: the text the row's name line shows. */
 const rowNames = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-tooltip^='id: ']")].map((el) => el.textContent);
+  [...document.querySelectorAll<HTMLElement>("[data-pack-id]")].map((el) => el.textContent);
 const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
 const zip = (bytes = 4) =>
   new File([new Uint8Array(bytes)], "ink.zip", { type: "application/zip" });
@@ -200,9 +200,15 @@ describe("the theme-pack group on the Appearance page", () => {
     const s = await openPage(MEMBER, [], () => h(AppearanceSection));
     const themeSelect = () =>
       document.querySelector<HTMLButtonElement>(
-        `button[aria-haspopup="listbox"][aria-label="${en.settings.theme}"]`,
+        `#appearance-theme-select[role="combobox"][aria-label="${en.settings.theme}"]`,
       );
-    expect(button("Frost").getAttribute("aria-pressed")).toBe("true");
+    const themes = [
+      ...document.querySelectorAll('[aria-labelledby="appearance-theme"] [role="radio"]'),
+    ];
+    expect(themes.map((item) => item.textContent)).toEqual(BUILTIN_NAMES);
+    expect(themes.find((item) => item.getAttribute("aria-checked") === "true")?.textContent).toBe(
+      "Frost",
+    );
     expect(themeSelect()).toBeNull();
 
     s.listed = [PAPER, INK];
@@ -211,7 +217,11 @@ describe("the theme-pack group on the Appearance page", () => {
     await click(themeSelect()!);
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options.map((o) => o.textContent)).toEqual([...BUILTIN_NAMES, "Paper", "Ink"]);
-    await click(options.find((o) => o.textContent === "Paper")!);
+    const paper = options.find((o) => o.textContent === "Paper")!;
+    await run(() =>
+      paper.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" })),
+    );
+    await click(paper);
     expect(localStorage.getItem(THEME_STORAGE_KEYS.themeId)).toBe("paper");
     expect(document.head.querySelector('link[data-theme-pack="paper"]')?.getAttribute("href")).toBe(
       PAPER.href,

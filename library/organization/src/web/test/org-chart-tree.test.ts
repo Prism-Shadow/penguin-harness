@@ -19,7 +19,6 @@ import {
   layoutOrgTree,
   managerCandidates,
   subtreeIds,
-  workspaceTail,
   type OrgTreeLayout,
   type OrgTreeNode,
 } from "@prismshadow/penguin-library-organization/web/company/org-chart-tree";
@@ -269,15 +268,5 @@ describe("connectorPath", () => {
 
   it("shrinks the corners when the horizontal run is shorter than two radii", () => {
     expect(connectorPath(0, 0, 6, 100, 50)).toBe("M 0 0 V 47 Q 0 50 3 50 H 3 Q 6 50 6 53 V 100");
-  });
-});
-
-describe("workspaceTail", () => {
-  it("keeps `.` and returns the last segment of a path", () => {
-    expect(workspaceTail(".")).toBe(".");
-    expect(workspaceTail("")).toBe(".");
-    expect(workspaceTail("docs/site")).toBe("site");
-    expect(workspaceTail("/home/u/proj/")).toBe("proj");
-    expect(workspaceTail("C:\\work\\repo")).toBe("repo");
   });
 });

@@ -3,8 +3,9 @@
  * The MCP Server add / edit dialog (the agents feature's mcp-server-dialog.tsx, opened from the
  * Tools tab's MCP section) as one record form under the settings commit model.
  *
- * - Save waits for a name and an address; a broken address is named as soon as it is typed,
- *   while an untouched required field shows only its asterisk.
+ * - Save on a new entry is always pressable: pressed empty it names the name and the address
+ *   under their fields and writes nothing; a broken address is named on Save, not as it is typed,
+ *   then rechecked as it changes.
  * - Esc, Cancel, a press outside and the × each ask while anything is typed; "keep editing"
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
@@ -35,8 +36,7 @@ import {
   click,
   dialogs,
   hasButton,
-  pressEscape,
-  pressScrim,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -65,6 +65,27 @@ async function openSection(initial: MCPServerConfig[] = []) {
   return server;
 }
 
+/** An Escape press where the focus is: the kit's dialog listens for it on the document. */
+async function pressEscape(): Promise<void> {
+  const target = document.activeElement ?? document.body;
+  await run(() => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+}
+
+/** A press on the dimmed page behind the dialog: down and up on the kit's overlay. */
+async function pressOutside(): Promise<void> {
+  const overlays = document.querySelectorAll('[data-slot="dialog-overlay"]');
+  const overlay = overlays[overlays.length - 1];
+  if (overlay === undefined) throw new Error("no dialog overlay on screen");
+  await run(() => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      const Event = kind.startsWith("pointer") && "PointerEvent" in window ? PointerEvent : MouseEvent;
+      overlay.dispatchEvent(new Event(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+}
+
 const inDialog = (title: string) => fieldIn(topDialog(), title);
 const dialogSave = () => buttonIn(topDialog(), en.common.save);
 const promptOpen = () => hasButton(en.common.discard);
@@ -82,25 +103,34 @@ describe("the MCP Server dialog", () => {
     await unmountAll();
   });
 
-  it("waits for a name and an address, naming a broken address but not an untouched one", async () => {
+  it("checks on Save: an empty entry names its name and address, and nothing is written", async () => {
+    const server = await openSection();
+    await click(button(en.agent.mcpAdd));
+    expect(dialogSave().disabled).toBe(false);
+    await click(dialogSave());
+    expect(topDialog().textContent).toContain(en.agent.mcpNameRequired);
+    expect(topDialog().textContent).toContain(en.agent.mcpUrlRequired);
+    expect(server.writes()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
+  });
+
+  it("names a broken address on Save, not as it is typed, and clears it once fixed", async () => {
     await openSection();
     await click(button(en.agent.mcpAdd));
-    expect(dialogSave().disabled).toBe(true);
     await type(inDialog(en.agent.mcpName), "files");
-    expect(dialogSave().disabled).toBe(true);
-    expect(topDialog().textContent).not.toContain(en.common.requiredField);
-
     await type(inDialog(en.agent.mcpUrl), "ftp://files.example");
-    expect(dialogSave().disabled).toBe(true);
+    expect(topDialog().textContent).not.toContain(en.agent.mcpUrlInvalid);
+    await click(dialogSave());
     expect(topDialog().textContent).toContain(en.agent.mcpUrlInvalid);
+    expect(dialogs()).toHaveLength(1);
     await type(inDialog(en.agent.mcpUrl), "https://files.example/mcp");
-    expect(dialogSave().disabled).toBe(false);
+    expect(topDialog().textContent).not.toContain(en.agent.mcpUrlInvalid);
   });
 
   it.each([
     ["Escape", pressEscape],
     ["Cancel", () => click(buttonIn(topDialog(), en.common.cancel))],
-    ["a press outside", pressScrim],
+    ["a press outside", pressOutside],
     ["the ×", () => click(buttonIn(topDialog(), "Close"))],
   ])("asks on %s with anything typed, and keep editing keeps the typing", async (_, leave) => {
     await openSection();

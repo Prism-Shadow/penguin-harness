@@ -28,6 +28,23 @@ const appRoot = (classes: string[], fontSize: string, attrs: Record<string, stri
 });
 
 describe("workbench theme", () => {
+  it("answers the UI package's tokens from the kit's when the app is on the kit", () => {
+    const values: Record<string, string> = {
+      "--ui-fg-subtle": "#979b9f",
+      "--ui-focus-ring": "3px solid grey",
+      "--foreground": "oklch(0.145 0 0)",
+      "--muted-foreground": "oklch(0.54 0 0)",
+      "--ring": "oklch(0.6 0.14 248)",
+    };
+    const theme = readAppTheme(appRoot([], "16px"), (p) => values[p] ?? "");
+    expect(theme.vars["--ui-fg-subtle"]).toBe("oklch(0.54 0 0)");
+    expect(theme.vars["--ui-fg"]).toBe("oklch(0.145 0 0)");
+    expect(theme.vars["--ui-focus-ring"]).toBe("2px solid oklch(0.6 0.14 248)");
+    expect(theme.vars["--ui-focus-ring-offset"]).toBe("2px");
+    // A kit token the app does not define leaves the UI package's value alone.
+    expect(theme.vars["--ui-canvas"]).toBeUndefined();
+  });
+
   it("reads the resolved appearance rather than recomputing it", () => {
     // A token of the contract, and two names published pages read from before it: the body
     // font stack and a gray of Tailwind's scale.

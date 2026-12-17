@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.12.14.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
       "title": "AI Slides",
       "titleZh": "AI PPT",
-      "icon": "ui/icon.svg"
+      "icon": "presentation",
+      "iconHue": "amber"
     },
     "modules": [
       {

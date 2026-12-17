@@ -20,9 +20,11 @@
  * (lib/frame-address.ts): it starts there, its moves replace it, and its `penguin:navigate` goes
  * where it says. The exit to the window lands at the place the page is now.
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
+import { AlertBanner, AlertDescription } from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
 import {
   useShortcutLabel,
   S,
@@ -43,6 +45,7 @@ import {
   useDocumentTitle,
   useWorkbenchPaletteActions,
 } from "@prismshadow/penguin-web/internal";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { WorkbenchExitBall } from "./exit-ball";
 import { useAppPageTab } from "./use-app-page-tab";
 import { WorkbenchFrame } from "./workbench-frame";
@@ -135,24 +138,31 @@ export function WorkbenchAppPage() {
 
   usePaletteActions(exit);
 
+  // The status (loading, off, failed) gives way to the app's frame under a fade, not a cut.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useSwapFade(bodyRef, tab ? "frame" : "status");
+
   if (safe) return <div role="status">{S.rescue.marker}</div>;
 
   return (
     // A window of its own (`isolate`): its layers order only among themselves, under the
     // palette and every other overlay in the portal root. The theme's canvas shows through a
     // page that paints no background of its own.
-    <div className="relative isolate flex h-full w-full flex-col bg-canvas pt-[var(--window-band-height,0px)]">
-      {/* A list request that fails after the page is up says so over it, rather than leaving
+    <div className="relative isolate flex h-full w-full flex-col bg-background pt-(--window-band-height,0px)">
+      {/* The page's heading is the workbench page's name; its own headings are inside the frame
+          (p4-r1-a11y-015). */}
+      {(tab?.title ?? workbench?.name) && (
+        <h1 className="sr-only">{tab?.title ?? workbench?.name}</h1>
+      )}
+      {/* A list request that fails after the page is up says so above it, rather than leaving
           a frame that quietly stopped following the workbench. */}
       {tab && failure !== null && (
-        <div
-          className="absolute inset-x-0 top-[var(--window-band-height,0px)] z-window-overlay bg-amber-50 px-3 py-1 text-center text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-          role="status"
-        >
-          {failure}
-        </div>
+        <AlertBanner variant="warning">
+          <TriangleAlertIcon />
+          <AlertDescription>{failure}</AlertDescription>
+        </AlertBanner>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div ref={bodyRef} className="relative min-h-0 flex-1">
         {tab ? (
           <WorkbenchFrame
             projectId={projectId}
@@ -172,7 +182,9 @@ export function WorkbenchAppPage() {
             off={off}
             failure={failure}
           >
-            <span>{S.workbenches.exitHint(paletteShortcut)}</span>
+            <p className="text-sm text-muted-foreground">
+              {S.workbenches.exitHint(paletteShortcut)}
+            </p>
           </WorkbenchPageStatus>
         )}
       </div>

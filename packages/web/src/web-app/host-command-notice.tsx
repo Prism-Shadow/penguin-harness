@@ -11,7 +11,8 @@
  */
 import { useEffect, useState } from "react";
 import type { HostCommandOffer } from "@prismshadow/penguin-server/api";
-import { Notice } from "@prismshadow/penguin-ui";
+import { AlertAction, AlertBanner, AlertDescription, Button } from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 import * as api from "../api/endpoints";
 import { dismissHostNotice, pickHostNotice, readDismissedHostNotices } from "../lib/host-notice";
 import { toastApiError } from "../lib/toast-api-error";
@@ -55,22 +56,30 @@ export function HostCommandNotice() {
     setDismissed(readDismissedHostNotices(localStorage));
   };
   return (
-    <Notice
-      variant="banner"
-      tone="attention"
-      action={{
-        label,
-        onClick: () => {
-          // The host answers with its own UI (the administrator prompt, then a result dialog);
-          // the banner has done its job either way. Not remembered as a dismissal: a cancelled
-          // prompt is recorded by the shell, which then stops suggesting it.
-          setOffers((list) => list.filter((o) => o.command !== offer.command));
-          void api.runHostCommand(offer.command).catch((err: unknown) => toastApiError(err));
-        },
-      }}
-      dismiss={{ ariaLabel: S.common.close, onClick: close }}
-    >
-      {locale === "zh" ? notice.textZh : notice.text}
-    </Notice>
+    <AlertBanner variant="warning" data-banner>
+      <TriangleAlertIcon />
+      <AlertDescription className="flex flex-wrap items-center gap-x-3">
+        {locale === "zh" ? notice.textZh : notice.text}
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          onClick={() => {
+            // The host answers with its own UI (the administrator prompt, then a result dialog);
+            // the banner has done its job either way. Not remembered as a dismissal: a cancelled
+            // prompt is recorded by the shell, which then stops suggesting it.
+            setOffers((list) => list.filter((o) => o.command !== offer.command));
+            void api.runHostCommand(offer.command).catch((err: unknown) => toastApiError(err));
+          }}
+        >
+          {label}
+        </Button>
+      </AlertDescription>
+      <AlertAction>
+        <Button variant="ghost" size="icon-xs" aria-label={S.common.close} onClick={close}>
+          <XIcon />
+        </Button>
+      </AlertAction>
+    </AlertBanner>
   );
 }

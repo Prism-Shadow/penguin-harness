@@ -1,0 +1,87 @@
+---
+title: Reasoning
+description: The model's thinking, streamed with a clock, then folded to "Thought" and its duration.
+descriptionZh: "模型的思考过程：思考时逐字显示并计时，结束后收起为「已思考」和耗时。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="reasoning-demo"
+  previewClassName="h-auto"
+/>
+
+`Reasoning` is a [Trace](/docs/components/trace) line, like the tool calls around it.
+
+While `isStreaming` is true, it opens and counts the seconds. When thinking ends it folds to “Thought”, with the duration at the row’s end, unless the reader has opened or closed it.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Reasoning isStreaming>
+  <ReasoningTrigger />
+  <ReasoningContent>The test clicks Upload before the file input mounts.</ReasoningContent>
+</Reasoning>
+```
+
+## Composition
+
+```text
+Reasoning
+├── ReasoningTrigger
+└── ReasoningContent
+```
+
+## Examples
+
+### Finished
+
+For a message loaded from history, pass `duration` in seconds. Otherwise it is timed from `isStreaming`.
+
+<ComponentPreview
+  name="reasoning-finished"
+  previewClassName="h-auto"
+/>
+
+### Built From Trace
+
+The same line, written with [Trace](/docs/components/trace) parts.
+
+<ComponentPreview
+  name="reasoning-duration"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Reasoning
+
+A `TraceCollapsible`. It takes `TraceCollapsible`’s other props, such as `sticky`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `isStreaming` | `boolean` | `false` | The model is thinking: the line opens, shimmers and counts. |
+| `duration` | `number` | - | How long the model thought, in seconds. |
+| `open` / `defaultOpen` / `onOpenChange` | | | The open state. With `defaultOpen`, it doesn't fold after streaming. |
+
+### ReasoningTrigger
+
+The line, with “Thinking” while it streams and “Thought” after. The time is a `TraceMeta` at the row’s end: a live clock, then the total, in the column the durations of the rows around it share.
+
+The full sentence, “Thought for 12s”, is the title’s tooltip. Children replace the title.
+
+### ReasoningContent
+
+A `TraceCollapsibleContent` that keeps the text's line breaks.

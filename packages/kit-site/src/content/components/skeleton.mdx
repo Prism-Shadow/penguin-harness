@@ -1,0 +1,56 @@
+---
+title: Skeleton
+description: Shapes that hold the layout while content loads, so nothing jumps when it arrives.
+descriptionZh: "内容加载时先占住版面的形状，内容到达时页面不会跳动。"
+base: base
+component: true
+---
+
+<ComponentPreview name="skeleton-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Skeleton } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Skeleton className="h-[20px] w-[100px] rounded-full" />
+```
+
+## Avatar
+
+<ComponentPreview name="skeleton-avatar" />
+
+## Card
+
+<ComponentPreview
+  name="skeleton-card"
+  previewClassName="h-80"
+/>
+
+## Text
+
+<ComponentPreview name="skeleton-text" />
+
+## Form
+
+<ComponentPreview name="skeleton-form" />
+
+## Table
+
+<ComponentPreview name="skeleton-table" />
+
+## Delayed
+
+Fade skeletons in after a short delay, so a fast load shows nothing instead of a flash. Wrap them in an element with these classes:
+
+```text
+animate-in fade-in [animation-delay:400ms] [animation-fill-mode:backwards]
+```
+
+<ComponentPreview name="skeleton-delay" />

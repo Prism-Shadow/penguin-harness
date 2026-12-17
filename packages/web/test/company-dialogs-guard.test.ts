@@ -4,8 +4,10 @@
  * (library/organization/src/web/company/org-dialogs.tsx), an employee's budget (library/organization/src/web/company/employee-dialogs.tsx)
  * and a channel's rename (library/organization/src/web/company/channel-dialogs.tsx).
  *
- * - Save waits until a field differs from what is stored, and while a required field is empty
- *   or a value is malformed (said under the field as it is typed).
+ * - Save waits until a field differs from what is stored, never for the form to be right:
+ *   pressed with a required field emptied or a value malformed, it says what to type under that
+ *   field and writes nothing (the kit's Forms pattern); after that the field is rechecked as it
+ *   changes.
  * - Closing with edits asks first: "keep editing" keeps the dialog and the typing, "discard"
  *   closes it; an untouched dialog closes at once.
  * - Pausing the organization writes at once, alone, and the typed fields beside it keep their
@@ -15,9 +17,10 @@
  * - A desk renewal is valid untouched — a plain renewal, writing no workspace — and asks before
  *   Esc drops a changed workspace. Once it has renewed, nothing is left unsaved by the time the
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
- * - A new ticket (library/organization/src/web/company/tickets-page.tsx) waits for a title and a slug that keeps
- *   its rule, said under the field as it is typed.
- * - A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
+ * - A new ticket (library/organization/src/web/company/tickets-page.tsx) checks its title and its slug's
+ *   rule when Create is pressed (always pressable), each problem said under its field.
+ * - Hire is always pressable: on an empty form it names the missing id and title under their
+ *   fields and hires nothing. A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
  *   stdio MCP server asks first, showing the command it runs on this server, and the question's
  *   own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's name is written by its Save alone, once it differs from the stored one, and
@@ -26,7 +29,7 @@
  *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, Fragment, type ReactElement } from "react";
+import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
@@ -148,25 +151,39 @@ describe("the organization settings dialog", () => {
     return { network, onClose };
   }
 
-  it("waits for a change before Save goes live, and holds it while the name is empty", async () => {
-    await openSettings();
+  it("waits for a change before Save goes live, and names an emptied name on Save", async () => {
+    const { network } = await openSettings();
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.mission), "Ship the docs and the site");
     expect(button(en.common.save).disabled).toBe(false);
     await type(field(en.company.displayName), "  ");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(button(en.common.save).disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(en.company.nameRequired);
+    await click(button(en.common.save));
+    expect(document.body.textContent).toContain(en.company.nameRequired);
+    expect(network.requests.filter((r) => r.method === "PATCH")).toEqual([]);
+    await type(field(en.company.displayName), "Acme");
+    expect(document.body.textContent).not.toContain(en.company.nameRequired);
   });
+
+  /** Esc as a keyboard sends it: from the focused field, which is where the kit dialog hears it. */
+  async function escapeFrom(target: Element) {
+    await act(async () => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(() => true);
+  }
 
   it("asks before Esc drops the typing, and closes an untouched dialog at once", async () => {
     const { onClose } = await openSettings();
     await type(field(en.company.mission), "Ship the docs and the site");
-    await pressEscape();
+    await escapeFrom(field(en.company.mission));
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.company.mission).value).toBe("Ship the docs and the site");
 
     await type(field(en.company.mission), "Ship the docs");
-    await pressEscape();
+    await escapeFrom(field(en.company.mission));
     expect(promptOpen()).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -237,8 +254,10 @@ describe("an employee's budget", () => {
     const { network, onSaved } = await openBudget();
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.chart.budget), "-5");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBeNull();
+    await click(button(en.common.save));
     expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBe("true");
+    expect(network.requests).toEqual([]);
     await type(field(en.company.chart.budget), "80");
     await click(button(en.common.save));
     await waitFor(() => onSaved.mock.calls.length === 1);
@@ -262,7 +281,7 @@ describe("a channel's rename", () => {
     await unmountAll();
   });
 
-  it("waits for a new name, holds an empty one, and asks before Esc drops it", async () => {
+  it("waits for a new name, names an empty one on Save, and asks before Esc drops it", async () => {
     const onClose = vi.fn();
     const onSubmit = vi.fn(async () => {});
     await mount(
@@ -283,10 +302,15 @@ describe("a channel's rename", () => {
     );
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.channels.nameField), "");
-    expect(button(en.common.save).disabled).toBe(true);
+    await click(button(en.common.save));
+    expect(document.body.textContent).toContain(en.company.channels.nameRequired);
+    expect(onSubmit).not.toHaveBeenCalled();
     await type(field(en.company.channels.nameField), "announcements");
+    expect(document.body.textContent).not.toContain(en.company.channels.nameRequired);
     expect(button(en.common.save).disabled).toBe(false);
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     await click(button(en.common.save));
@@ -302,7 +326,7 @@ describe("the calendar event dialog", () => {
     await unmountAll();
   });
 
-  it("waits for a name and a prompt, writes the event on Create, and asks before Esc drops it", async () => {
+  it("checks the name, the prompt and the period on Create, writes the event once they pass, and asks before Esc drops it", async () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async () => true);
     await mount(
@@ -332,13 +356,24 @@ describe("the calendar event dialog", () => {
         h(UnsavedPrompt),
       ),
     );
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.calendar.name), "daily_sweep");
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.calendar.prompt), "Sweep the inbox.");
+    // Create is always pressable (the kit's Forms pattern): pressing it says what is missing.
     expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.company.calendar.errName);
+    expect(document.body.textContent).toContain(en.company.calendar.errPrompt);
+    await type(field(en.company.calendar.name), "daily_sweep");
+    await type(field(en.company.calendar.prompt), "Sweep the inbox.");
+    await type(field(en.company.calendar.period), "2m");
+    await click(button(en.common.create));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(en.company.calendar.errPeriod);
+    await type(field(en.company.calendar.period), "30m");
+    expect(document.body.textContent).not.toContain(en.company.calendar.errName);
 
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     await click(button(en.common.create));
@@ -355,7 +390,7 @@ describe("the new ticket dialog", () => {
     await unmountAll();
   });
 
-  it("waits for a title and a slug that keeps its rule, and asks before Cancel drops the typing", async () => {
+  it("checks the title and the slug's rule on Create, and asks before Cancel drops the typing", async () => {
     stubFetch(() => apiError(404, "not_found"));
     const onClose = vi.fn();
     await mount(
@@ -374,12 +409,13 @@ describe("the new ticket dialog", () => {
         h(UnsavedPrompt),
       ),
     );
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
     expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(document.body.textContent).toContain(en.company.tickets.errTitle);
+    await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
+    expect(document.body.textContent).not.toContain(en.company.tickets.errTitle);
     await type(field(en.company.tickets.slug), "Bad Slug");
     expect(document.body.textContent).toContain(en.company.tickets.slugInvalid);
-    expect(button(en.common.create).disabled).toBe(true);
 
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(true);
@@ -442,7 +478,11 @@ describe("a desk renewal", () => {
   it("asks before Esc drops a changed workspace", async () => {
     const { onClose } = await openRenewal();
     await type(field(en.company.chart.workspace), "docs-v2");
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    await act(async () => {
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -606,15 +646,36 @@ describe("hiring", () => {
       }),
     );
     await waitFor(() => network.requests.some((r) => r.path === "/api/projects/p1/agents"));
-    await click(button(en.company.chart.hireExisting));
-    // The Agent field's listbox, opened from its trigger once the list has landed.
-    await waitFor(() => hasButton("Scout (scout)"));
-    await click(button("Scout (scout)"));
+    // The source is the kit's Segmented: each option a radio.
+    const existing = [...document.querySelectorAll('[role="radio"]')].find(
+      (r) => r.textContent?.trim() === en.company.chart.hireExisting,
+    );
+    await click(existing!);
+    // The Agent field is the kit's Combobox: its input shows the picked Agent once the list
+    // has landed, and a click opens its listbox.
+    const agentField = () =>
+      [...document.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find(
+        (b) => b.value === "Scout (scout)",
+      );
+    await waitFor(() => agentField() !== undefined);
+    await click(agentField()!);
     const options = () =>
       [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) =>
         o.textContent?.trim(),
       );
     expect(options()).toEqual(["Scout (scout)"]);
+  });
+
+  it("checks on Hire: an empty form names the id and the title, and hires nothing", async () => {
+    const { network, onHired } = await openHire();
+    expect(button(en.company.chart.hire).disabled).toBe(false);
+    await click(button(en.company.chart.hire));
+    expect(document.body.textContent).toContain(en.company.chart.agentIdRequired);
+    expect(document.body.textContent).toContain(en.company.chart.titleRequired);
+    expect(hires(network)).toEqual([]);
+    expect(onHired).not.toHaveBeenCalled();
+    await type(field(en.company.chart.employeeTitle), "Docs engineer");
+    expect(document.body.textContent).not.toContain(en.company.chart.titleRequired);
   });
 
   it("hires at once, the employee's name with it, when nothing picked runs a command here", async () => {
@@ -639,8 +700,8 @@ describe("hiring", () => {
     await type(field(en.company.chart.agentId), "writer");
     await type(field(en.company.chart.employeeTitle), "Docs engineer");
     await click(button(en.company.chart.plugins));
-    const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-      b.textContent?.includes("mail"),
+    const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+      b.closest('[role="listitem"]')?.textContent?.includes("mail"),
     );
     await click(row!);
     await click(button(en.company.chart.hire));
@@ -695,7 +756,11 @@ describe("an employee's name and picture", () => {
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.chart.employeeName), "Wren");
     expect(button(en.common.save).disabled).toBe(false);
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    await act(async () => {
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.company.chart.employeeName).value).toBe("Wren");
@@ -727,7 +792,8 @@ describe("an employee's name and picture", () => {
       network.requests
         .filter((r) => r.method === "PUT" && r.path === `${ORG}/employees/writer/avatar`)
         .map((r) => r.body);
-    const openDialogs = () => document.querySelectorAll('[role="dialog"]').length;
+    const openDialogs = () =>
+      document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
 
     await click(restore());
     expect(openDialogs()).toBe(2);

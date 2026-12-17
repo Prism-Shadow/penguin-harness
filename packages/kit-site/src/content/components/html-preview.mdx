@@ -1,0 +1,112 @@
+---
+title: HTML Preview
+description: Runs an HTML page in a sandboxed frame, with a toggle to its source.
+descriptionZh: "在沙箱框架中运行 HTML 页面，可切换查看源码。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="html-preview-demo"
+  previewClassName="h-auto"
+/>
+
+Use it for a page an agent wrote, such as a report or a chart. Its scripts run, but it can't reach the app, its cookies or its storage, submit forms, open popups or navigate the app. A page without its own colors follows the app's light or dark mode.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  HtmlPreview,
+  HtmlPreviewActions,
+  HtmlPreviewContent,
+  HtmlPreviewHeader,
+  HtmlPreviewTitle,
+  HtmlPreviewToggle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<HtmlPreview>
+  <HtmlPreviewHeader>
+    <HtmlPreviewTitle>report.html</HtmlPreviewTitle>
+    <HtmlPreviewToggle className="ms-auto" />
+  </HtmlPreviewHeader>
+  <HtmlPreviewContent>{html}</HtmlPreviewContent>
+</HtmlPreview>
+```
+
+## Composition
+
+```text
+HtmlPreview
+├── HtmlPreviewHeader
+│   ├── HtmlPreviewTitle
+│   ├── HtmlPreviewToggle
+│   └── HtmlPreviewActions
+└── HtmlPreviewContent
+```
+
+## Examples
+
+### Streaming
+
+Pass `streaming` while the document arrives. The source shows as it grows, and the page runs once it is complete.
+
+<ComponentPreview
+  name="html-preview-streaming"
+  previewClassName="h-auto"
+/>
+
+### Source First
+
+Pass `defaultValue="source"` to open on the source.
+
+<ComponentPreview
+  name="html-preview-source"
+  previewClassName="h-auto"
+/>
+
+### Height
+
+The frame grows with the page, from 8rem to 32rem by default. Set `max-h-*` on `HtmlPreviewContent` to change the limit; a taller page scrolls.
+
+## Security
+
+The default `sandbox` is `allow-scripts`. Don't add `allow-same-origin` for HTML you didn't write: with `allow-scripts`, it lets the page escape the sandbox.
+
+## Accessibility
+
+- Pass `title` to `HtmlPreviewContent` to name the frame after the page. It defaults to "HTML preview".
+- Switch between Preview and Source with the arrow keys.
+
+## API Reference
+
+### HtmlPreview
+
+| Prop            | Type                                  | Default     | Description                  |
+| --------------- | ------------------------------------- | ----------- | ---------------------------- |
+| `value`         | `"preview" \| "source"`               | -           | The view, controlled.        |
+| `defaultValue`  | `"preview" \| "source"`               | `"preview"` | The initial view.            |
+| `onValueChange` | `(value: "preview" \| "source") => void` | -        | Called when the view changes. |
+
+### HtmlPreviewHeader, HtmlPreviewTitle, HtmlPreviewActions
+
+The row above the page, its title, and buttons at the end of the row.
+
+### HtmlPreviewToggle
+
+Preview and Source, as a [Toggle Group](/docs/components/toggle-group).
+
+### HtmlPreviewContent
+
+| Prop        | Type      | Default           | Description                                                      |
+| ----------- | --------- | ----------------- | ---------------------------------------------------------------- |
+| `children`  | `string`  | -                 | The HTML document.                                               |
+| `streaming` | `boolean` | `false`           | Show the source, and run the page once it is complete.           |
+| `sandbox`   | `string`  | `"allow-scripts"` | The frame's sandbox tokens.                                      |
+| `title`     | `string`  | `"HTML preview"`  | The frame's accessible name.                                     |

@@ -1,0 +1,137 @@
+---
+title: Find Bar
+description: Find text on a page, with a match counter and previous and next.
+descriptionZh: "在页面中查找文本，带匹配计数和上一个/下一个。"
+base: base
+component: true
+---
+
+{/* en: sha256:4166e6403e62 */}
+
+<ComponentPreview
+  name="find-bar-demo"
+  previewClassName="h-auto"
+/>
+
+`useFind` 在某个元素渲染出的文本里搜索，比如一篇 [Markdown](/docs/components/markdown) 文档或一段对话记录，并返回 `FindBar` 需要的属性。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { FindBar, FindBarControls, FindBarInput, useFind } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+const content = React.useRef<HTMLDivElement>(null)
+const find = useFind(content)
+
+<FindBar {...find}>
+  <FindBarInput />
+  <FindBarControls />
+</FindBar>
+<div ref={content}>…</div>
+```
+
+## 结构 \{#composition\}
+
+```text
+FindBar
+├── FindBarInput
+└── FindBarControls
+    ├── FindBarCount
+    ├── FindBarMatchCase
+    ├── FindBarPrevious
+    ├── FindBarNext
+    └── FindBarClose
+```
+
+传入 `onMatchCaseChange` 时显示区分大小写，传入 `onClose` 时显示关闭按钮。
+
+## `useFind` 怎样搜索 \{#how-usefind-searches\}
+
+- 匹配可以跨过粗体或链接（`say **hello** now` 能匹配 `hello now`），但不会跨两个段落。
+- 搜索打开时，流式文本照常渲染，查找栏停在同一个匹配项上。不支持 CSS Highlight API 的浏览器仍会计数和滚动，只是没有高亮。
+
+## 示例 \{#examples\}
+
+### 打开与关闭 \{#open-and-close\}
+
+把 `open` 传给 `useFind`，把 `onClose` 传给查找栏。`Escape` 关闭查找栏，但不会关闭外面的对话框。查找栏不绑定 ⌘F；这个演示在框内按 ⌘F 或 Ctrl+F 时打开它。
+
+<ComponentPreview
+  name="find-bar-close"
+  previewClassName="h-auto"
+/>
+
+### 自己实现搜索 \{#your-own-search\}
+
+不用 `useFind` 时，自己传入 `query`、`index`、`count` 和各个处理函数。
+
+<ComponentPreview
+  name="find-bar-custom"
+  previewClassName="h-auto"
+/>
+
+## 键盘 \{#keyboard\}
+
+| 按键 | 操作 |
+| -------------------- | -------------------------- |
+| `Enter`, `↓`, `F3`   | 下一个匹配项 |
+| `Shift+Enter`, `Shift+F3`, `↑` | 上一个匹配项 |
+| `Escape`             | 关闭（需传入 `onClose`） |
+
+## 无障碍 \{#accessibility\}
+
+- 查找栏是一个 `search` 地标，输入框的名称是「查找」。
+- 屏幕阅读器会播报计数，比如「第 2 项，共 4 项」或「没有结果」。
+- 区分大小写是带 `aria-pressed` 的切换按钮。
+
+## API 参考 \{#api-reference\}
+
+### FindBar
+
+查找栏这一行。它接受 [Input Group](/docs/components/input-group) 的属性，以及以下查找状态：
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------------- | ----------------------------- | ------- | ------------------------------------------------- |
+| `query`             | `string`                      | -       | 搜索词。 |
+| `onQueryChange`     | `(query: string) => void`     | -       | 用户输入时调用。 |
+| `index`             | `number`                      | -       | 当前匹配项，从 0 开始；没有时为 -1。 |
+| `count`             | `number`                      | -       | 匹配项数量。 |
+| `onNext`            | `() => void`                  | -       | 跳到下一个匹配项。 |
+| `onPrevious`        | `() => void`                  | -       | 跳到上一个匹配项。 |
+| `onClose`           | `() => void`                  | -       | 关闭时调用，同时显示关闭按钮。 |
+| `matchCase`         | `boolean`                     | -       | 是否区分大小写。 |
+| `onMatchCaseChange` | `(matchCase: boolean) => void` | -      | 显示区分大小写开关。 |
+| `finalFocus`        | `RefObject<HTMLElement>`      | -       | 关闭后焦点去往哪里。默认回到之前聚焦的元素。 |
+
+传入 `aria-label`，按搜索的对象为这个搜索命名。
+
+### FindBarInput
+
+搜索框，前面带搜索图标。接受 `input` 的属性。
+
+### FindBarControls
+
+末尾的控件。传入子元素可自选控件。
+
+### FindBarCount, FindBarMatchCase, FindBarPrevious, FindBarNext, FindBarClose
+
+`FindBarControls` 里的各个控件。按钮接受 `InputGroupButton` 的属性。
+
+### useFind
+
+```tsx fragment
+const find = useFind(ref, { open })
+```
+
+搜索 `ref.current` 的文本，高亮匹配项，并返回 `FindBar` 需要的属性。
+
+| 参数 | 类型 | 说明 |
+| -------- | ------------------------------- | --------------------------------------------------- |
+| `ref`    | `RefObject<HTMLElement \| null>` | 要搜索其文本的元素。 |
+| `open`   | `boolean`                       | 仅在为 `true` 时高亮。默认 `true`。 |

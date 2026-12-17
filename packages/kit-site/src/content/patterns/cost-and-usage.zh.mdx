@@ -1,0 +1,71 @@
+---
+title: Cost and usage
+titleZh: 费用与用量
+description: Show what the session costs as it runs, and pause at the limit the person set.
+descriptionZh: 运行时就显示花了多少，到了用户设的上限就暂停。
+covers: Running cost, warning, the limit, cost by tool
+coversZh: 实时费用、提醒、上限、按工具的费用
+group: agent
+order: 18
+---
+
+{/* en: sha256:8ae1ad61ff36 */}
+
+<Hero name="cost-and-usage" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 在输入框旁显示本会话目前的费用，对照它的上限。
+- 到上限的 80% 时提醒一次，提醒就放在费用上，不弹对话框。
+- 到达上限时，在当前这一步结束后暂停，保留已做的工作，再问用户要不要继续花。
+- 按工具和子 Agent 拆分费用。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="cost-limit-paused">
+
+运行在两步之间暂停，由用户决定。
+
+</Do>
+<Dont art="cost-limit-killed">
+
+运行在编辑到一半时中断。
+
+</Dont>
+<Do art="cost-near-meter">
+
+提醒就在费用上，运行照常继续。
+
+</Do>
+<Dont art="cost-near-dialog">
+
+弹出一个对话框，只为告诉用户一个数字。
+
+</Dont>
+<Do art="cost-by-tool">
+
+用户看得出 Bash 比读取文件更花钱。
+
+</Do>
+<Dont art="cost-total-only">
+
+只有总数，用户只能猜，砍了读文件，没砍 Bash。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [用量条 Usage Bar](/docs/components/usage-bar)
+- [上下文 Context](/docs/components/context)
+- [输入框 Prompt Input](/docs/components/prompt-input)
+- [中断与重试](/patterns/interrupting)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-cost-limit" label="费用计和上限" />

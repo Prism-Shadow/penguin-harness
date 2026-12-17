@@ -33,6 +33,8 @@ import {
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, unmountAll, waitFor } from "./helpers/dom";
 
+/** A held button: disabled, or kept focusable with its reason (`aria-disabled`, the kit's way). */
+const isHeld = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
 const CHARTS = {
   name: "charts",
   description: "Draw charts",
@@ -78,11 +80,14 @@ const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
 /** The guide's location choices, by the Agent each names (the new Agent's left out). */
 const rows = () =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')]
-    .map((input) => input.getAttribute("aria-label") ?? "")
+  [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')]
+    .map((radio) => radio.getAttribute("aria-label") ?? "")
     .filter((name) => name !== en.plugins.blankAgent);
 const box = (name: string) =>
-  topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`)!;
+  topDialog().querySelector<HTMLElement>(`[role="radio"][aria-label="${name}"]`)!;
+/** Whether a kit radio (a `role="radio"` element) is held. */
+const radioHeld = (radio: Element) =>
+  radio.hasAttribute("data-disabled") || radio.getAttribute("aria-disabled") === "true";
 /** Chooses the named Agent, then installs and waits for the guide to finish. */
 async function installOn(name: string) {
   await click(box(name));
@@ -106,7 +111,7 @@ describe("installing a library plugin on a machine's Agent", () => {
     localStorage.clear();
   });
 
-  it("lists the machine's Agents after this server's, each named with its machine", async () => {
+  it("lists the machine's Agents after this server's, under a heading naming the machine", async () => {
     await openInstalls([GPU]);
     await waitFor(() => rows().length === 2);
     expect(rows()).toEqual(["Helper", MACHINE_HELPER]);
@@ -173,11 +178,11 @@ describe("installing a library plugin on a machine's Agent", () => {
     const server = await openInstalls([{ ...GPU, reconnecting: true }]);
     await waitFor(() => rows().length === 2);
     expect(rows()).toEqual(["Helper", MACHINE_HELPER]);
-    expect(box(MACHINE_HELPER).disabled).toBe(true);
+    expect(radioHeld(box(MACHINE_HELPER))).toBe(true);
     expect(box(MACHINE_HELPER).closest("label")!.textContent).toContain(
       en.machines.composer.reconnecting,
     );
-    expect(box("Helper").disabled).toBe(false);
+    expect(radioHeld(box("Helper"))).toBe(false);
     expect(server.fetch.requests.filter((r) => r.machine === "gpu1")).toEqual([]);
   });
 

@@ -1,7 +1,9 @@
 /**
  * Appearance page: the look-and-feel preferences. Theme, light or dark, accent, text size and
  * font pairing come first, since each restyles the whole app. Everything applies on the spot
- * (the theme store persists per browser), so there is no Save button. The theme row offers the
+ * (the theme store persists per browser), so there is no Save button. Each group is a titled
+ * SettingsGroup, and each single-control setting a SettingRow: the label at the start, the
+ * control at the content's end edge. The theme row offers the
  * built-in packs and then the packs an admin imported on this server; the theme packs themselves
  * are listed, exported, imported and removed in their own group at the foot of the page
  * (theme-packs-section.tsx). The terminal keeps its
@@ -16,14 +18,16 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
-  PrefRow,
+  Button,
+  ColorSwatch,
+  ColorSwatches,
+  Field,
+  FieldGroup,
+  FieldLabel,
+  Label,
   Segmented,
-  Select,
-  SettingsGroup,
-  SwatchPicker,
-  TextAction,
-  ToggleRow,
-} from "@prismshadow/penguin-ui";
+  SegmentedItem,
+} from "@prismshadow/penguin-kit";
 import { FONT_CJK_OPTIONS, FONT_LATIN_OPTIONS, TEXT_SIZES } from "@prismshadow/penguin-ui/boot";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -54,6 +58,47 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import { BackgroundControls } from "./background-controls";
 import { ThemePacksSection } from "./theme-packs-section";
+import {
+  ChoiceSelect,
+  SettingRow,
+  SettingsGroup,
+  SettingsSection,
+  SwitchField,
+} from "./settings-kit";
+
+/** A Segmented over labelled choices: one chip per option, named by the row it sits in. */
+function Choices<T extends string>({
+  labelledBy,
+  options,
+  value,
+  onChange,
+  longLabels,
+}: {
+  /** The id of the Field's label, which names the group. */
+  labelledBy: string;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+  longLabels?: boolean;
+}) {
+  return (
+    <Segmented
+      aria-labelledby={labelledBy}
+      className={longLabels ? "@max-[18rem]/field-group:grid-flow-row" : undefined}
+      value={value}
+      onValueChange={(next) => {
+        const hit = options.find((option) => option.value === next);
+        if (hit !== undefined) onChange(hit.value);
+      }}
+    >
+      {options.map((option) => (
+        <SegmentedItem key={option.value} value={option.value}>
+          {option.label}
+        </SegmentedItem>
+      ))}
+    </Segmented>
+  );
+}
 
 /**
  * The theme row's control. The built-in themes alone are segments, as they have always been. Once
@@ -72,25 +117,26 @@ function ThemePicker({
   value: string;
   onChange: (next: string) => void;
 }) {
-  // One column per built-in theme, on one line.
-  if (segments) return <Segmented options={options} value={value} onChange={onChange} cols={4} />;
-  return (
-    <span className="w-40 min-w-0">
-      <Select
-        aria-label={S.settings.theme}
+  if (segments) {
+    return (
+      <Choices
+        labelledBy="appearance-theme"
+        options={options}
         value={value}
-        onChange={(e) => {
-          const next = options.find((option) => option.value === e.target.value);
-          if (next) onChange(next.value);
-        }}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </Select>
-    </span>
+        onChange={onChange}
+        longLabels
+      />
+    );
+  }
+  return (
+    <ChoiceSelect
+      id="appearance-theme-select"
+      aria-label={S.settings.theme}
+      className="w-56 max-w-full"
+      value={value}
+      options={options}
+      onChange={onChange}
+    />
   );
 }
 
@@ -114,43 +160,34 @@ export function fontChoices<T extends string>(
   ];
 }
 
-/** One of the two font selects, with the short visible name that tells the pair apart. */
+/** One of the two font selects, under the short visible name that tells the pair apart. */
 function FontSelect<T extends string>({
+  id,
   name,
   value,
   choices,
   onChange,
 }: {
+  id: string;
   name: string;
   value: T;
   choices: ReadonlyArray<{ value: T; label: string }>;
   onChange: (next: T) => void;
 }) {
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span
-        aria-hidden
-        className="shrink-0 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400"
-      >
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
         {name}
-      </span>
-      <span className="w-36 min-w-0 shrink">
-        <Select
-          aria-label={`${S.settings.fonts} · ${name}`}
-          value={value}
-          onChange={(e) => {
-            const next = choices.find((choice) => choice.value === e.target.value);
-            if (next) onChange(next.value);
-          }}
-        >
-          {choices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
-          ))}
-        </Select>
-      </span>
-    </span>
+      </Label>
+      <ChoiceSelect
+        id={id}
+        aria-label={`${S.settings.fonts} · ${name}`}
+        className="w-full"
+        value={value}
+        options={choices}
+        onChange={onChange}
+      />
+    </div>
   );
 }
 
@@ -223,6 +260,8 @@ export function AppearanceSection() {
     { value: "dark", label: S.settings.themeDark },
   ];
   const offered = themeEntries(packs).filter((entry) => entry.loadable);
+  /** Only the built-in themes are offered: the row is segments, which a label names by id. */
+  const builtinOnly = offered.every((entry) => entry.builtin);
   const themeIdOptions = offered.map((entry) => ({
     value: entry.id,
     label: themeName(entry, locale),
@@ -235,103 +274,160 @@ export function AppearanceSection() {
           themeName(theme, locale),
           themeName(shownTheme(appliedTheme.id, packs), locale),
         )}{" "}
-        <TextAction onClick={retryThemePack}>{S.common.retry}</TextAction>
+        <Button
+          variant="link"
+          size="xs"
+          className="h-auto p-0 align-baseline"
+          onClick={retryThemePack}
+        >
+          {S.common.retry}
+        </Button>
       </>
     );
   const textSizeOptions: ReadonlyArray<{ value: TextSize; label: string }> = TEXT_SIZES.map(
     (size) => ({ value: size, label: S.settings.textSizeNames[size] }),
   );
 
+  const groups = S.settings.appearanceGroups;
+
   return (
-    <div className="space-y-6">
-      <SettingsGroup>
-        <PrefRow label={S.settings.theme} info={S.settings.themeInfo} hint={failedHint}>
-          <ThemePicker
-            options={themeIdOptions}
-            segments={offered.every((entry) => entry.builtin)}
-            value={themeId}
-            onChange={setThemeId}
-          />
-        </PrefRow>
-        <PrefRow label={S.settings.colorMode} info={S.settings.colorModeInfo}>
-          <Segmented options={themeOptions} value={mode} onChange={setMode} />
-        </PrefRow>
-        {/* The swatches are the active theme's own; a stored preset it does not list is shown
-          as the theme's own accent, which is what the page paints, and comes back with the
-          theme that lists it. */}
-        <PrefRow label={S.settings.accent} info={S.settings.accentInfo}>
-          <SwatchPicker
-            options={accentSwatches(theme, dark).map((swatch) => ({
-              ...swatch,
-              label: S.settings.accentNames[swatch.value] ?? swatch.value,
-            }))}
-            value={effectiveAccent(theme, accent)}
-            onChange={setAccent}
-          />
-        </PrefRow>
-        <BackgroundControls />
-        <PrefRow label={S.settings.fontSize} info={S.settings.fontSizeInfo}>
-          <Segmented options={textSizeOptions} value={textSize} onChange={setTextSize} cols={5} />
-        </PrefRow>
-        <PrefRow label={S.settings.fonts} info={S.settings.fontsInfo}>
-          {/* One line always: the pair shrinks rather than wraps (a wrapped pair read as two
-            settings under the stacked label a theme may give this row). */}
-          <div className="flex min-w-0 items-center justify-end gap-x-3">
-            <FontSelect<FontLatin>
-              name={S.settings.fontLatin}
-              value={fontLatin}
-              choices={fontChoices(FONT_LATIN_OPTIONS)}
-              onChange={setFontLatin}
+    <SettingsSection>
+      <SettingsGroup title={groups.look}>
+        <FieldGroup>
+          <SettingRow
+            label={S.settings.theme}
+            labelId="appearance-theme"
+            {...(builtinOnly ? {} : { htmlFor: "appearance-theme-select" })}
+            info={S.settings.themeInfo}
+            error={failedHint}
+          >
+            <ThemePicker
+              options={themeIdOptions}
+              segments={builtinOnly}
+              value={themeId}
+              onChange={setThemeId}
             />
-            <FontSelect<FontCjk>
-              name={S.settings.fontCjk}
-              value={fontCjk}
-              choices={fontChoices(FONT_CJK_OPTIONS)}
-              onChange={setFontCjk}
+          </SettingRow>
+          <SettingRow label={S.settings.colorMode} labelId="appearance-mode">
+            <Choices
+              labelledBy="appearance-mode"
+              options={themeOptions}
+              value={mode}
+              onChange={setMode}
             />
-          </div>
-        </PrefRow>
-        <PrefRow label={S.settings.terminalTheme} info={S.settings.terminalThemeInfo}>
-          <Segmented
-            options={terminalThemeOptions}
-            value={terminalMode}
-            onChange={setTerminalMode}
+          </SettingRow>
+          {/* The swatches are the active theme's own; a stored preset it does not list is shown
+              as the theme's own accent, which is what the page paints, and comes back with the
+              theme that lists it. */}
+          <SettingRow
+            label={S.settings.accent}
+            labelId="appearance-accent"
+            info={S.settings.accentInfo}
+          >
+            <ColorSwatches
+              aria-labelledby="appearance-accent"
+              value={effectiveAccent(theme, accent)}
+              onValueChange={(next) => {
+                const hit = accentSwatches(theme, dark).find((swatch) => swatch.value === next);
+                if (hit !== undefined) setAccent(hit.value);
+              }}
+            >
+              {accentSwatches(theme, dark).map((swatch) => (
+                <ColorSwatch
+                  key={swatch.value}
+                  value={swatch.value}
+                  color={swatch.color}
+                  aria-label={S.settings.accentNames[swatch.value] ?? swatch.value}
+                />
+              ))}
+            </ColorSwatches>
+          </SettingRow>
+          <BackgroundControls />
+        </FieldGroup>
+      </SettingsGroup>
+      <SettingsGroup title={groups.text}>
+        <FieldGroup>
+          <SettingRow label={S.settings.fontSize} labelId="appearance-size">
+            <Choices
+              labelledBy="appearance-size"
+              options={textSizeOptions}
+              value={textSize}
+              onChange={setTextSize}
+            />
+          </SettingRow>
+          {/* Two selects under one name: a group of controls, so it stacks under its label. */}
+          <Field>
+            <FieldLabel info={S.settings.fontsInfo}>{S.settings.fonts}</FieldLabel>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <FontSelect<FontLatin>
+                id="appearance-font-latin"
+                name={S.settings.fontLatin}
+                value={fontLatin}
+                choices={fontChoices(FONT_LATIN_OPTIONS)}
+                onChange={setFontLatin}
+              />
+              <FontSelect<FontCjk>
+                id="appearance-font-cjk"
+                name={S.settings.fontCjk}
+                value={fontCjk}
+                choices={fontChoices(FONT_CJK_OPTIONS)}
+                onChange={setFontCjk}
+              />
+            </div>
+          </Field>
+        </FieldGroup>
+      </SettingsGroup>
+      <SettingsGroup title={groups.chat}>
+        <FieldGroup>
+          <SettingRow
+            label={S.settings.activityDisplayMode}
+            labelId="appearance-reasoning"
+            info={S.settings.activityDisplayModeInfo}
+          >
+            <Choices
+              labelledBy="appearance-reasoning"
+              options={[
+                { value: "standard", label: S.settings.activityDisplayStandard },
+                { value: "expanded", label: S.settings.activityDisplayExpanded },
+                { value: "compact", label: S.settings.activityDisplayCompact },
+              ]}
+              value={activityDisplayMode}
+              onChange={setActivityDisplayMode}
+              longLabels
+            />
+          </SettingRow>
+          <SettingRow label={S.settings.terminalTheme} labelId="appearance-terminal">
+            <Choices
+              labelledBy="appearance-terminal"
+              options={terminalThemeOptions}
+              value={terminalMode}
+              onChange={setTerminalMode}
+            />
+          </SettingRow>
+          <SwitchField
+            label={S.settings.toolAliases}
+            info={S.settings.toolAliasesInfo}
+            checked={toolAliases}
+            onChange={setToolAliases}
           />
-        </PrefRow>
-        <ToggleRow
-          label={S.settings.launcher}
-          info={S.settings.launcherInfo}
-          checked={launcherShown}
-          onChange={(shown) => writeLauncherHidden(!shown)}
-        />
-        <PrefRow label={S.settings.activityDisplayMode} info={S.settings.activityDisplayModeInfo}>
-          <Segmented
-            options={[
-              { value: "standard", label: S.settings.activityDisplayStandard },
-              { value: "expanded", label: S.settings.activityDisplayExpanded },
-              { value: "compact", label: S.settings.activityDisplayCompact },
-            ]}
-            value={activityDisplayMode}
-            onChange={setActivityDisplayMode}
+          <SwitchField
+            label={S.settings.launcher}
+            info={S.settings.launcherInfo}
+            checked={launcherShown}
+            onChange={(shown) => writeLauncherHidden(!shown)}
           />
-        </PrefRow>
-        <ToggleRow
-          label={S.settings.toolAliases}
-          info={S.settings.toolAliasesInfo}
-          checked={toolAliases}
-          onChange={setToolAliases}
-        />
-        {offersTrayIcon && (
-          <ToggleRow
-            label={S.settings.trayIcon}
-            info={S.settings.trayIconInfo}
-            checked={tray.value}
-            onChange={(next) => void tray.set(next)}
-            disabled={tray.busy}
-          />
-        )}
+          {offersTrayIcon && (
+            <SwitchField
+              label={S.settings.trayIcon}
+              info={S.settings.trayIconInfo}
+              checked={tray.value}
+              onChange={(next) => void tray.set(next)}
+              disabled={tray.busy}
+            />
+          )}
+        </FieldGroup>
       </SettingsGroup>
       <ThemePacksSection />
-    </div>
+    </SettingsSection>
   );
 }

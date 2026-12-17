@@ -343,10 +343,17 @@ export interface DemoFixtures {
   dirs: Record<string, DirListResponse>;
   context: SessionContextResponse;
   usage: UsageDay[];
-  usageErrors: UsageErrorItem[];
+  usageErrors: UsageErrorFixture[];
   /** The App Center: a tile in each build state, and a folder in the viewer's arrangement. */
   appCenter: AppCenterResponse;
 }
+
+/**
+ * An error row as the usage routes store it: the wire row plus the Agent it is attributed to
+ * (mock-only; the server's error repo keeps it in a column), so the routes can filter by Agent
+ * as the server does. An unattributed error has none.
+ */
+export type UsageErrorFixture = UsageErrorItem & { agentId?: string };
 
 /** One day of one Agent on one model, the grain the usage routes aggregate from. */
 export interface UsageDay {
@@ -472,9 +479,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     // The Project's built-in Agent, with the Default RSI Toolkit it used for the round.
     {
       agentId: IDS.agents.general,
-      name: L("通用智能体", "General Agent"),
+      name: L("通用 Agent", "General Agent"),
       description: L(
-        "通用型智能体，用工具完成你交代的事。",
+        "通用型 Agent，用工具完成你交代的事。",
         "General-purpose agent that completes the user's requests with its tools.",
       ),
       createdAt: iso(ago(120)),
@@ -988,7 +995,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
           {
             name: "continual-learning",
             description: "Write what a Session learned into the Agent's memory when it ends.",
-            descriptionZh: "会话结束时把学到的东西写进智能体记忆。",
+            descriptionZh: "会话结束时把学到的东西写进 Agent 的记忆。",
             version: "0.2.13",
             package: "@penguinharness/continual-learning",
             source: "builtin",
@@ -1084,6 +1091,13 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         '{\n  "name": "bento-studio-workbench",\n  "penguin": { "version": "2026.11.14.1", "appCenter": { "show": true } }\n}\n',
       "workbenches/studio/ui/index.html":
         '<!doctype html>\n<title>AI PPT Workbench</title>\n<main id="deck"></main>\n<script type="module" src="app.js"></script>\n',
+    },
+    // The market's first card: its Files tab opens on a Skill.
+    "use-bento-slides": {
+      "skills/use-bento-slides/SKILL.md":
+        "---\nname: use-bento-slides\nversion: 2026.11.14.1\ndescription: Make editable slides and save them as one HTML file.\n---\n\n# Bento slides\n\nDraft the outline first, then build each slide as a bento grid of blocks.\n\n## Saving\n\nWrite the deck as a single self-contained HTML file.\n",
+      "skills/use-bento-slides/package.json":
+        '{\n  "name": "@penguinharness/use-bento-slides",\n  "version": "0.2.26"\n}\n',
     },
     goal: {
       "hooks/hooks.json":
@@ -1628,6 +1642,20 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
           ],
         },
       },
+      // Connected and serving, but on the build before this server's: its row reads Running with
+      // an "Update needed" badge, and the page's notice names it.
+      {
+        id: IDS.behind.machine,
+        alias: "build-runner",
+        installed: { version: "0.2.12", at: iso(ago(12)) },
+        machineId: IDS.behind.machineId,
+        local: false,
+        connection: { pid: 41_388 },
+        socket: null,
+        api: { answeredAt: iso(ago(0, 4)) },
+        status: { state: "running", checkedAt: iso(ago(0, 4)), port: 7364 },
+        root: "/srv/penguin/data",
+      },
       {
         id: "ssh:office-mac",
         alias: "office-mac",
@@ -1876,7 +1904,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       test: [file("rag.test.ts", 2_206, 0)],
     },
     content: {
-      "README.md": `# Docs Expert\n\n${L("一个引用来源的文档问答智能体。", "A docs question-answering Agent that cites its sources.")}\n\n- \`pnpm install\`\n- \`pnpm test\`\n`,
+      "README.md": `# Docs Expert\n\n${L("一个引用来源的文档问答 Agent。", "A docs question-answering Agent that cites its sources.")}\n\n- \`pnpm install\`\n- \`pnpm test\`\n`,
       "package.json":
         '{\n  "name": "docs-expert",\n  "private": true,\n  "scripts": { "test": "vitest run" }\n}\n',
       "CHANGELOG.md":
@@ -1939,7 +1967,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         title: "Agent Sandbox",
         titleZh: "Agent 运行沙箱",
         description: "How agent commands are confined on this machine.",
-        descriptionZh: "这台机器上智能体命令的隔离方式。",
+        descriptionZh: "这台机器上 Agent 命令的隔离方式。",
         properties: {
           backend: {
             type: "enum",
@@ -2154,8 +2182,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       });
     }
   }
-  const usageErrors: UsageErrorItem[] = [
+  const usageErrors: UsageErrorFixture[] = [
     {
+      agentId: IDS.agents.docs,
       ts: iso(ago(0, 95)),
       firstTs: iso(ago(0, 180)),
       count: 4,
@@ -2165,6 +2194,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       message: "429 Too Many Requests from api.deepseek.com; retried after 8s.",
     },
     {
+      agentId: IDS.agents.notes,
       ts: iso(ago(2, 40)),
       firstTs: iso(ago(2, 40)),
       count: 1,
@@ -2185,6 +2215,12 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     },
   ];
 
+  const FIXTURE_ICONS: Record<string, NonNullable<AppCenterShortcut["lucide"]>> = {
+    "corpus-search": { name: "file-search", hue: "blue" },
+    "citation-check": { name: "quote", hue: "violet" },
+    "changelog-board": { name: "square-kanban", hue: "amber" },
+    "release-calendar": { name: "calendar-days", hue: "red" },
+  };
   const shortcut = (
     agent: AgentSummary,
     workbenchId: string,
@@ -2198,6 +2234,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     workbenchId,
     title,
     titleZh,
+    // The Lucide icon each manifest names (`appCenter.icon` / `iconHue`); the to-do list and the
+    // expense log name none, so they draw the default drawing for their id.
+    ...(Object.hasOwn(FIXTURE_ICONS, workbenchId) ? { lucide: FIXTURE_ICONS[workbenchId]! } : {}),
     path: `/app/${IDS.project}/${agent.agentId}/${workbenchId}`,
     build,
     ...(error !== undefined ? { error } : {}),

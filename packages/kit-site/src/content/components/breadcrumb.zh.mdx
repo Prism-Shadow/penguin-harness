@@ -1,0 +1,182 @@
+---
+title: Breadcrumb
+description: The path to the current page, each step a link back up.
+descriptionZh: "当前页面的路径，每一级都是可返回的链接。"
+base: base
+component: true
+---
+
+{/* en: sha256:3ec48c4a4139 */}
+
+<ComponentPreview
+  name="breadcrumb-demo"
+  previewClassName="p-2"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Breadcrumb>
+  <BreadcrumbList>
+    <BreadcrumbItem>
+      <BreadcrumbLink render={<a href="/projects" />}>Projects</BreadcrumbLink>
+    </BreadcrumbItem>
+    <BreadcrumbSeparator />
+    <BreadcrumbItem>
+      <BreadcrumbLink render={<a href="/projects/penguin-harness" />}>
+        penguin-harness
+      </BreadcrumbLink>
+    </BreadcrumbItem>
+    <BreadcrumbSeparator />
+    <BreadcrumbItem>
+      <BreadcrumbPage>Sessions</BreadcrumbPage>
+    </BreadcrumbItem>
+  </BreadcrumbList>
+</Breadcrumb>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Breadcrumb`：
+
+```text
+Breadcrumb
+└── BreadcrumbList
+    ├── BreadcrumbItem
+    │   └── BreadcrumbLink
+    ├── BreadcrumbSeparator
+    ├── BreadcrumbItem
+    │   └── BreadcrumbLink
+    ├── BreadcrumbSeparator
+    └── BreadcrumbItem
+        └── BreadcrumbPage
+```
+
+## 基础 \{#basic\}
+
+<ComponentPreview name="breadcrumb-basic" />
+
+## 自定义分隔符 \{#custom-separator\}
+
+把自定义组件作为 `<BreadcrumbSeparator />` 的 `children`，就能换掉分隔符。
+
+<ComponentPreview name="breadcrumb-separator" />
+
+## 下拉菜单 \{#dropdown\}
+
+在 `<BreadcrumbItem />` 里放一个 `<DropdownMenu />`，让读者跳到同级的其他页面。
+
+<ComponentPreview name="breadcrumb-dropdown" />
+
+## 折叠 \{#collapsed\}
+
+路径太长时，把中间几级收进 `<BreadcrumbEllipsis />`。
+
+<ComponentPreview
+  name="breadcrumb-ellipsis"
+  previewClassName="p-2"
+/>
+
+## 按宽度折叠 \{#collapse-to-fit\}
+
+`BreadcrumbTrail` 根据 `items` 生成路径，并保持在一行。放不下的层级收进「…」菜单；当前页始终保留。给它一个宽度，比如在工具栏里用 `className="flex-1"`。
+
+<ComponentPreview name="breadcrumb-trail" />
+
+```tsx
+import { Link } from "react-router"
+
+import { BreadcrumbTrail } from "@prismshadow/penguin-kit"
+
+export function FilePath({ parts }: { parts: string[] }) {
+  return (
+    <BreadcrumbTrail
+      className="flex-1"
+      items={parts.map((part, i) => ({
+        label: part,
+        render: <Link to={"/files/" + parts.slice(0, i + 1).join("/")} />,
+      }))}
+    />
+  )
+}
+```
+
+## 链接组件 \{#link-component\}
+
+要用路由库的链接组件，在 `<BreadcrumbLink />` 上用 `render` 属性。
+
+<ComponentPreview name="breadcrumb-link" />
+
+## API 参考 \{#api-reference\}
+
+### Breadcrumb \{#breadcrumb\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### BreadcrumbList \{#breadcrumblist\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### BreadcrumbItem \{#breadcrumbitem\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### BreadcrumbLink \{#breadcrumblink\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### BreadcrumbPage \{#breadcrumbpage\}
+
+当前页，不是链接。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### BreadcrumbSeparator \{#breadcrumbseparator\}
+
+传入 children 可替换默认的分隔图标。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | ----------------- | ------- |
+| `children` | `React.ReactNode` | - |
+| `className` | `string` | - |
+
+### BreadcrumbEllipsis \{#breadcrumbellipsis\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### BreadcrumbTrail \{#breadcrumbtrail\}
+
+接受 `<nav>` 除 `children` 以外的属性。
+
+| 属性 | 类型 | 默认值 |
+| --- | --- | --- |
+| `items` | `{ label: React.ReactNode; href?: string; render?: React.ReactElement }[]` | - |
+
+最后一项是当前页，其余是链接：传入 `render` 用路由链接，或传入 `href` 用普通链接。

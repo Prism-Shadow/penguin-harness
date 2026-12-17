@@ -20,7 +20,17 @@
  */
 import { useEffect, type ReactNode } from "react";
 
-import { Button, Link, Modal, ProgressBar, Spinner } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Link,
+  Progress,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
 import {
   updateButtonModel,
@@ -45,17 +55,22 @@ export function UpdateDialog() {
   if (model === null) return null;
   const step = nextStep(mode, flow);
   return (
-    <Modal
+    <Dialog
       open={updateDialogOpen}
-      title={titleOf(model)}
-      onClose={closeUpdateDialog}
-      widthClass="sm:max-w-sm"
-      {...(step !== null ? { footer: step } : {})}
+      onOpenChange={(open) => {
+        if (!open) closeUpdateDialog();
+      }}
     >
-      <div className="space-y-3 text-sm">
-        <UpdateDialogBody mode={mode} flow={flow} />
-      </div>
-    </Modal>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{titleOf(model)}</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-3 text-sm">
+          <UpdateDialogBody mode={mode} flow={flow} />
+        </div>
+        {step !== null && <DialogFooter>{step}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -85,7 +100,7 @@ export function UpdateDialogBody({
     case "available":
       return (
         <>
-          <p className="text-fg-muted">
+          <p className="text-muted-foreground">
             {mode === "client" ? S.update.availableBodyClient : S.update.availableBodyRelease}
           </p>
           {flow.releaseUrl !== null && (
@@ -100,12 +115,8 @@ export function UpdateDialogBody({
     case "downloading":
       return (
         <>
-          <ProgressBar
-            size="md"
-            label={S.update.downloadProgress}
-            {...(flow.percent !== null ? { value: flow.percent } : { indeterminate: true })}
-          />
-          <p className="text-xs text-fg-muted">
+          <Progress aria-label={S.update.downloadProgress} value={flow.percent} />
+          <p className="text-xs text-muted-foreground">
             {flow.percent !== null
               ? `${flow.percent}%`
               : flow.phase === "installing"
@@ -118,7 +129,7 @@ export function UpdateDialogBody({
       );
     case "ready":
       return (
-        <p className="text-fg-muted">
+        <p className="text-muted-foreground">
           {mode === "client"
             ? flow.restart === "manual"
               ? S.update.readyBodyManualClient
@@ -131,8 +142,8 @@ export function UpdateDialogBody({
     case "restarting":
       return (
         <p className="flex items-center gap-2">
-          <Spinner size="md" label={S.common.loading} />
-          <span className="text-fg-muted">
+          <Spinner aria-label={S.common.loading} />
+          <span className="text-muted-foreground">
             {mode === "client" ? S.update.restartingBodyClient : S.update.restartingBodyRelease}
           </span>
         </p>
@@ -145,16 +156,12 @@ export function UpdateDialogBody({
 /** The one button the state offers, or null. */
 function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
   if (flow.kind === "available" && flow.canInstall) {
-    return (
-      <Button size="sm" variant="primary" onClick={() => void downloadUpdate()}>
-        {S.update.downloadAndInstall}
-      </Button>
-    );
+    return <Button onClick={() => void downloadUpdate()}>{S.update.downloadAndInstall}</Button>;
   }
   // A server's manual restart is the user's, in a terminal; the shell can always be asked again.
   if (flow.kind === "ready" && (flow.restart === "auto" || mode === "client")) {
     return (
-      <Button size="sm" variant="primary" onClick={() => void installUpdate()}>
+      <Button onClick={() => void installUpdate()}>
         {mode === "client" ? S.update.installAndRestart : S.update.restartNow}
       </Button>
     );

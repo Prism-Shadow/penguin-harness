@@ -4,7 +4,7 @@
  * under the settings commit model, against a fake of the ticket routes.
  *
  * - A section's Save waits for an edit and writes it at once, with no second question.
- * - An emptied title holds the summary's Save.
+ * - An emptied title is named under it when the summary's Save is pressed, and nothing is sent.
  * - Leaving a section with unsaved edits asks first — its Cancel, and the dialog's close —
  *   "keep editing" keeps the text; an untouched section closes without a question.
  */
@@ -24,6 +24,7 @@ import {
 import { ProjectProvider } from "../src/state/project";
 import { ThemeProvider } from "../src/state/theme";
 import { ADMIN_ME } from "./helpers/admin-settings";
+import { topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -34,7 +35,6 @@ import {
   field,
   hasButton,
   mount,
-  pressEscape,
   type,
   unmountAll,
   waitFor,
@@ -172,11 +172,15 @@ describe("a ticket's sections", () => {
     });
   });
 
-  it("holds the summary's Save while the title is empty", async () => {
-    await openTicket();
+  it("names an emptied title on the summary's Save, and sends nothing", async () => {
+    const network = await openTicket();
     await click(button(en.common.edit));
     await type(field(en.company.tickets.ticketTitle), " ");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(en.company.tickets.titleMissing);
+    await click(button(en.common.save));
+    expect(document.body.textContent).toContain(en.company.tickets.titleMissing);
+    expect(field(en.company.tickets.ticketTitle).getAttribute("aria-invalid")).toBe("true");
+    expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
   });
 
   it("asks before Cancel or the dialog's close drop an edited section", async () => {
@@ -188,7 +192,9 @@ describe("a ticket's sections", () => {
     await click(button(en.common.keepEditing));
     expect(field(en.company.tickets.goal).value).toBe("Ship the guide and the FAQ");
 
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
     expect(dialogs()).toEqual([]);

@@ -1,0 +1,117 @@
+/* Optional bridge (P3.5): maps kit semantic tokens onto the active UI theme pack's `--ui-*`
+   tokens. Imported by the web app after kit styles under `layer(components)` so standalone kit
+   consumers keep stock tokens, and scoped to `:root[data-theme]` so packs only take effect when
+   loaded alongside `@prismshadow/penguin-ui`.
+
+   A pack restyles surfaces, text, the hairlines, radius, shadows, fonts and (through the host's
+   --spacing) density. It does not restyle the roles DESIGN.md fixes (§Theme packs), so this file
+   must never map them: the focus ring (--ring, --sidebar-ring: glacier, the one colour that has
+   to be found, and never the pack's accent, which is also the primary fill), the modal scrim
+   (--overlay: Fluent's Smoke, black at 30%), the chart ramp (--chart-1..5: one glacier
+   hue) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
+:root[data-theme] {
+  /* Surfaces and text. The planes (DESIGN.md §Elevation): the pack's shell field is the window
+     chrome (title bar and sidebar), its main column the sheet, its inset the recessed plane
+     (composer tray, code wells), its surface the cards and its overlay every floating surface.
+     A pack keeps the order field < inset < main <= surface <= overlay in dark, field < main in
+     light. --surface reads the inset, not --ui-surface-muted, which also feeds muted, secondary
+     and hover fills and in a dark pack sits above the canvas. */
+  --chrome: var(--ui-shell-field);
+  --background: var(--ui-shell-main-bg);
+  --foreground: var(--ui-fg);
+  --surface: var(--ui-inset);
+  --card: var(--ui-surface);
+  --card-foreground: var(--ui-fg);
+  --popover: var(--ui-overlay);
+  --popover-foreground: var(--ui-fg);
+
+  /* Buttons, muted fills, and hover/highlight */
+  --primary: var(--ui-accent);
+  --primary-foreground: var(--ui-accent-fg);
+  --secondary: var(--ui-surface-muted);
+  --secondary-foreground: var(--ui-fg);
+  --muted: var(--ui-surface-muted);
+  --muted-foreground: var(--ui-fg-muted);
+  --accent: var(--ui-accent-muted);
+  --accent-foreground: var(--ui-fg);
+  --highlight: var(--accent);
+
+  /* Hairlines and field edges */
+  --border: var(--ui-line);
+  --input: var(--ui-line-emphasis);
+  --input-fill: var(--ui-line-emphasis);
+  --control-edge: var(--ui-fg-muted);
+
+  /* Status. The kit draws status as text, an icon or an edge far more often than as a fill
+     (FieldError, an invalid border, a status word), so destructive, success and info take the
+     pack's text-grade tone (`-fg`, readable on the canvas and the card in both modes), not its
+     fill-grade `-emphasis`, which in a dark pack is a deep colour made to sit under white text
+     (modern dark: #c23a1c, 2.9:1 on the card). Where the kit does fill with one, the label is the
+     canvas colour: a tone that reads on the canvas is read on by it. Warning keeps the pack's
+     bright attention tone and its own label, as the kit's warning is a mid tone in both modes. */
+  --destructive: var(--ui-tone-danger-fg);
+  --destructive-foreground: var(--ui-canvas);
+  --success: var(--ui-tone-success-fg);
+  --success-foreground: var(--ui-canvas);
+  --warning: var(--ui-tone-attention-emphasis);
+  --warning-foreground: var(--ui-tone-attention-emphasis-fg);
+  --info: var(--ui-tone-info-fg);
+  --info-foreground: var(--ui-canvas);
+
+  /* Sidebar: one plane with the chrome */
+  --sidebar: var(--chrome);
+  --sidebar-foreground: var(--ui-fg);
+  --sidebar-primary: var(--ui-accent);
+  --sidebar-primary-foreground: var(--ui-accent-fg);
+  --sidebar-accent: var(--ui-accent-muted);
+  --sidebar-accent-foreground: var(--ui-fg);
+  --sidebar-border: var(--ui-line);
+
+  /* Code and selection */
+  --code-highlight: var(--ui-accent-muted);
+  --code-string: var(--ui-tone-info-fg);
+  --code-comment: var(--ui-fg-muted);
+  --code-tag: var(--ui-tone-info-fg);
+  --code-constant: var(--ui-tone-done-fg);
+  --code-inserted: var(--ui-tone-success-fg);
+  --code-deleted: var(--ui-tone-danger-fg);
+  --code-warning: var(--ui-tone-attention-fg);
+  --selection: color-mix(in srgb, var(--ui-accent) 22%, transparent);
+  --selection-foreground: var(--ui-fg);
+
+  /* Radius scale derived from --ui-radius-md (never the pill --ui-radius-control), so square
+     themes (0px) stay square across every rung while rounded themes scale smoothly. */
+  --radius: var(--ui-radius-md);
+  --radius-xs: calc(var(--ui-radius-md) * 0.4);
+  --radius-sm: calc(var(--ui-radius-md) * 0.6);
+  --radius-md: calc(var(--ui-radius-md) * 0.8);
+  --radius-lg: var(--ui-radius-md);
+  --radius-xl: calc(var(--ui-radius-md) * 1.4);
+  --radius-2xl: calc(var(--ui-radius-md) * 1.8);
+  --radius-3xl: calc(var(--ui-radius-md) * 2.2);
+  --radius-4xl: calc(var(--ui-radius-md) * 2.6);
+
+  /* Elevation. The Fluent ramp (tokens.css) is built from two colours, so a pack recolours it with
+     --ui-shadow-ambient and --ui-shadow-key; the Lighter pair (shadow-sheet) is each at half. The
+     pack's four semantic shadows are whole-shadow overrides of steps 4, 16, 28 and 64: Frost
+     spells them as the ramp itself, doodle as its offset drops, geek as none. */
+  --shadow-ambient: var(--ui-shadow-ambient);
+  --shadow-key: var(--ui-shadow-key);
+  --shadow-ambient-soft: color-mix(in srgb, var(--ui-shadow-ambient) 50%, transparent);
+  --shadow-key-soft: color-mix(in srgb, var(--ui-shadow-key) 50%, transparent);
+  --pk-shadow-4: var(--ui-shadow-raised);
+  --pk-shadow-16: var(--ui-shadow-overlay);
+  --pk-shadow-28: var(--ui-shadow-drawer, var(--ui-shadow-modal));
+  --pk-shadow-64: var(--ui-shadow-modal);
+
+  /* Typography: map --font-sans-latin rather than --font-sans so kit's :root:lang(zh)
+     "PK CJK Punctuation" stack stays intact, and user font overrides in @layer ui-font flow
+     through --ui-font-* automatically. */
+  --font-sans-latin: var(--ui-font-sans);
+  --font-heading: var(--ui-font-display, var(--font-sans));
+  --font-mono: var(--ui-font-mono);
+}
+
+:root[data-theme]:lang(zh) {
+  --font-heading: "PK CJK Punctuation", var(--ui-font-display, var(--font-sans-latin));
+}

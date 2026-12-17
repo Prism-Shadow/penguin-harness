@@ -1,5 +1,6 @@
 import { S, SIDEBAR_PAGE_SIZE, revealStep } from "@prismshadow/penguin-web/internal";
-import { MoreRow } from "@prismshadow/penguin-ui";
+import { MotionList, SidebarMenu } from "@prismshadow/penguin-kit";
+import { ListMoreRow } from "./list-parts";
 
 import type { useMainSidebarRenderRows } from "./main-sidebar-render-rows";
 export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRenderRows>) {
@@ -26,26 +27,32 @@ export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRe
     listKey: string,
     plan: { hidden: number; canCollapse: boolean },
     onMore: () => void,
+    /** What the rows above show (their ids, the group's state): the reveal rows move only when it changes. */
+    layoutDependency: string,
   ) => (
-    <>
-      {plan.hidden > 0 && (
-        <MoreRow
-          label={S.chat.expandRestSessions(plan.hidden)}
-          ariaLabel={S.chat.expandRestSessions(plan.hidden)}
-          pending={pendingLoads.has(listKey)}
-          onClick={onMore}
-          className="mt-0.5"
-        />
-      )}
-      {plan.canCollapse && (
-        <MoreRow
-          label={S.chat.showLess}
-          ariaLabel={S.chat.showLess}
-          onClick={() => collapseRows(listKey)}
-          {...(plan.hidden > 0 ? {} : { className: "mt-0.5" })}
-        />
-      )}
-    </>
+    // Always there, so "Show less" fading in under the revealed rows (and the last "Show more"
+    // fading out) animates in a list that stays.
+    <SidebarMenu className="relative empty:hidden">
+      <MotionList>
+        {plan.hidden > 0 && (
+          <ListMoreRow
+            key="more"
+            label={S.chat.expandRestSessions(plan.hidden)}
+            pending={pendingLoads.has(listKey)}
+            layoutDependency={layoutDependency}
+            onClick={onMore}
+          />
+        )}
+        {plan.canCollapse && (
+          <ListMoreRow
+            key="less"
+            label={S.chat.showLess}
+            layoutDependency={layoutDependency}
+            onClick={() => collapseRows(listKey)}
+          />
+        )}
+      </MotionList>
+    </SidebarMenu>
   );
   return { ...scope, showMore, collapseRows, renderRevealRows };
 }

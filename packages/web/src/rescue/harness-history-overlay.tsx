@@ -1,8 +1,7 @@
 /**
  * Harness history, as an overlay over whatever the user was doing — not a page, so
  * closing it returns to exactly where they were. It fills the viewport short of a small
- * margin; Escape (through the shared esc-layer stack), the close button, or a click on
- * the margin closes it.
+ * margin (a kit Dialog); Escape, the close button, or a click on the margin closes it.
  *
  * It lists the versions this server's data root committed through hot updates,
  * newest first, and what each push changed — provenance, the content-addressed bundles,
@@ -10,9 +9,37 @@
  * before it: nodes of the tree that appeared, vanished or rewired; interfaces whose
  * members changed. A push is shown as what it changed, not as a hash.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Badge, CloseIcon, NoticeStrip, Skeleton, useDialogLayer } from "@prismshadow/penguin-ui";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+  Segmented,
+  SegmentedItem,
+  Skeleton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon } from "lucide-react";
 import type {
   HarnessHistoryEntry,
   IfaceChange,
@@ -35,10 +62,10 @@ function shortSha(pointer: string | null): string {
   return base.replace(/\.[a-z]+$/i, "");
 }
 
-const changeTone: Record<MemberChange["change"], "success" | "danger" | "attention"> = {
+const changeTone: Record<MemberChange["change"], "success" | "destructive" | "warning"> = {
   added: "success",
-  removed: "danger",
-  changed: "attention",
+  removed: "destructive",
+  changed: "warning",
 };
 
 function isCurrent(
@@ -56,10 +83,10 @@ function Members({ label, items }: { label: string; items: MemberChange[] }) {
   if (items.length === 0) return null;
   return (
     <div className="flex flex-wrap items-baseline gap-1.5 text-xs">
-      <span className="text-gray-500 dark:text-gray-400">{label}</span>
+      <span className="text-muted-foreground">{label}</span>
       {items.map((m) => (
         <span key={m.name} className="inline-flex items-center gap-1 font-mono">
-          <Badge tone={changeTone[m.change]}>{S.harnessHistory.change[m.change]}</Badge>
+          <Badge variant={changeTone[m.change]}>{S.harnessHistory.change[m.change]}</Badge>
           {m.name}
         </span>
       ))}
@@ -70,48 +97,54 @@ function Members({ label, items }: { label: string; items: MemberChange[] }) {
 function ModuleRow({ m }: { m: ModuleChange }) {
   const t = S.harnessHistory;
   return (
-    <li className="rounded-md border border-gray-200 px-3 py-2 dark:border-gray-800">
-      <div className="flex items-center gap-2 font-mono text-sm">
-        <Badge tone={changeTone[m.change]}>{t.change[m.change]}</Badge>
+    <Item variant="outline" size="sm" className="flex-col items-stretch">
+      <ItemTitle className="font-mono">
+        <Badge variant={changeTone[m.change]}>{t.change[m.change]}</Badge>
         {m.name}
         {m.kind ? (
-          <span className="text-xs text-gray-500 dark:text-gray-400">
+          <span className="text-xs text-muted-foreground">
             {m.kind.from ?? "—"} → {m.kind.to ?? "—"}
           </span>
         ) : null}
-      </div>
+      </ItemTitle>
       {m.change === "changed" ? (
-        <div className="mt-1 flex flex-col gap-1">
+        <ItemContent className="gap-1">
           <Members label={t.requires} items={m.requires} />
           <Members label={t.provides} items={m.provides} />
           <Members label={t.contributes} items={m.contributes} />
           <Members label={t.children} items={m.children} />
           <Members label={t.exports} items={m.exports} />
-        </div>
+        </ItemContent>
       ) : null}
-    </li>
+    </Item>
   );
 }
 
 function IfaceRow({ i }: { i: IfaceChange }) {
   const t = S.harnessHistory;
   return (
-    <li className="rounded-md border border-gray-200 px-3 py-2 dark:border-gray-800">
-      <div className="flex items-center gap-2 font-mono text-sm" data-tooltip={i.key}>
-        <Badge tone={changeTone[i.change]}>{t.change[i.change]}</Badge>
+    <Item variant="outline" size="sm" className="flex-col items-stretch">
+      <ItemTitle className="min-w-0 font-mono">
+        <Badge variant={changeTone[i.change]}>{t.change[i.change]}</Badge>
         {i.key.slice(i.key.indexOf("#") + 1)}
-        <span className="truncate text-xs text-gray-400 dark:text-gray-500">
-          {i.key.slice(0, i.key.indexOf("#"))}
-        </span>
-      </div>
+        {/* The file part may be cut: the whole key is the hint. */}
+        <Tooltip>
+          <TooltipTrigger
+            render={<span className="min-w-0 truncate text-xs text-muted-foreground" />}
+          >
+            {i.key.slice(0, i.key.indexOf("#"))}
+          </TooltipTrigger>
+          <TooltipContent>{i.key}</TooltipContent>
+        </Tooltip>
+      </ItemTitle>
       {i.change === "changed" ? (
-        <div className="mt-1 flex flex-col gap-1">
+        <ItemContent className="gap-1">
           <Members label={t.methods} items={i.methods} />
           <Members label={t.fields} items={i.fields} />
           <Members label={t.slots} items={i.slots} />
-        </div>
+        </ItemContent>
       ) : null}
-    </li>
+    </Item>
   );
 }
 
@@ -168,12 +201,6 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
       cancelled = true;
     };
   }, [open]);
-
-  // Escape closes it only while it is the topmost esc-consuming layer (shared with Modal /
-  // Dropdown / the palette, see the UI package's esc-layers); Tab stays inside the panel, and
-  // closing hands focus back to where it was.
-  const panelRef = useRef<HTMLElement>(null);
-  const { onKeyDown: onPanelKeyDown } = useDialogLayer(open, panelRef, onClose);
 
   const reload = () =>
     api
@@ -270,49 +297,31 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     };
   }, [entry, previous]);
 
-  if (!open) return null;
+  const muted = "text-sm text-muted-foreground";
+  const failed = (failure: ReactNode, className = "") => (
+    <Alert variant="destructive" className={className}>
+      <CircleAlertIcon />
+      <AlertDescription>{failure}</AlertDescription>
+    </Alert>
+  );
 
-  return createPortal(
-    <div
-      // The `modal` layer like Modal's overlay: a portaled menu or tooltip opened from inside still paints above it.
-      // ui-scrim: the overlay is the dimmed layer, with the panel inside it.
-      className="ui-scrim anim-fade fixed inset-0 z-modal bg-black/45"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       {/* 12px off every edge (the top one below the title-bar band): enough to read as a layer
           over the app, not a page of it. */}
-      <section
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t.title}
-        tabIndex={-1}
-        onKeyDown={onPanelKeyDown}
-        className="anim-pop absolute inset-x-3 bottom-3 top-[calc(var(--window-band-height,0px)+0.75rem)] flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900"
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-gray-200 px-5 py-3 dark:border-gray-800">
-          <div>
-            <h1 className="text-lg font-semibold">{t.title}</h1>
-            <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{t.pageDesc}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={S.common.close}
-            className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-          >
-            <CloseIcon />
-          </button>
-        </header>
+      <DialogContent className="top-[calc(var(--window-band-height,0px)+0.75rem)] bottom-3 left-3 right-3 flex h-auto max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
+        <DialogHeader className="border-b border-border px-5 py-3 pe-12">
+          <DialogTitle>{t.title}</DialogTitle>
+          <DialogDescription>{t.pageDesc}</DialogDescription>
+        </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="mx-auto max-w-6xl">
-            {error !== null && (
-              <NoticeStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
-                {error}
-              </NoticeStrip>
-            )}
+            {error !== null && failed(error, "mt-4")}
 
             {history === null ? (
               <div className="mt-6 space-y-2">
@@ -320,40 +329,42 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                 <Skeleton className="h-9 w-full" />
               </div>
             ) : entries.length === 0 ? (
-              <p className="mt-6 text-sm text-gray-500 dark:text-gray-400">{t.empty}</p>
+              <Empty className="mt-6">
+                <EmptyHeader>
+                  <EmptyDescription>{t.empty}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             ) : (
               <div className="mt-6 grid gap-6 md:grid-cols-[minmax(260px,320px)_1fr]">
-                <ol className="flex flex-col gap-1" aria-label={t.title}>
+                <ItemGroup aria-label={t.title} className="gap-1">
                   {entries.map((e, i) => (
-                    <li key={`${e.bundles.platform ?? ""}-${i}`}>
-                      <button
-                        type="button"
-                        onClick={() => setSelected(i)}
-                        aria-current={i === selected ? "true" : undefined}
-                        className={`w-full rounded-md border px-3 py-2 text-left ${
-                          i === selected
-                            ? "border-gray-300 bg-gray-100 dark:border-gray-700 dark:bg-gray-800"
-                            : "border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-900"
-                        }`}
-                      >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="truncate font-mono text-sm">
-                            {e.source?.revision ?? t.noProvenance}
-                          </span>
+                    <Item
+                      key={`${e.bundles.platform ?? ""}-${i}`}
+                      size="sm"
+                      variant={i === selected ? "muted" : "default"}
+                      // kit-native: a selectable row is an Item rendered as a button (master-detail list)
+                      render={<button type="button" />}
+                      onClick={() => setSelected(i)}
+                      aria-current={i === selected ? "true" : undefined}
+                      className="text-start"
+                    >
+                      <ItemContent>
+                        <ItemTitle className="w-full justify-between font-mono">
+                          <span className="truncate">{e.source?.revision ?? t.noProvenance}</span>
                           {isCurrent(e, history.current) ? (
-                            <Badge tone="success">{t.current}</Badge>
+                            <Badge variant="success">{t.current}</Badge>
                           ) : null}
-                        </div>
-                        <div className="mt-0.5 flex justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
+                        </ItemTitle>
+                        <ItemDescription className="flex justify-between gap-2">
                           <span>{e.pushedAt ? formatDateTime(e.pushedAt) : "—"}</span>
                           <span className="font-mono">
                             {e.ifaces ? e.ifaces.hash.slice(0, 8) : t.noTableShort}
                           </span>
-                        </div>
-                      </button>
-                    </li>
+                        </ItemDescription>
+                      </ItemContent>
+                    </Item>
                   ))}
-                </ol>
+                </ItemGroup>
 
                 {entry === null ? null : (
                   <section className="min-w-0">
@@ -361,95 +372,91 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                       {entry.source?.revision ?? t.noProvenance}
                     </h2>
                     {entry.source ? (
-                      <p className="truncate text-sm text-gray-500 dark:text-gray-400">
+                      <p className={`break-all ${muted}`}>
                         {entry.source.repo}
                       </p>
                     ) : null}
-                    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                      <dt className="text-gray-500 dark:text-gray-400">{t.pushedAt}</dt>
-                      <dd>{entry.pushedAt ? formatDateTime(entry.pushedAt) : "—"}</dd>
-                      <dt className="text-gray-500 dark:text-gray-400">{t.bundles}</dt>
-                      <dd className="font-mono text-xs tabular-nums">
-                        platform {shortSha(entry.bundles.platform)} · cli{" "}
-                        {shortSha(entry.bundles.cli)} · web {shortSha(entry.bundles.web)}
-                      </dd>
-                      <dt className="text-gray-500 dark:text-gray-400">{t.table}</dt>
-                      <dd className="font-mono text-xs tabular-nums">
-                        {entry.ifaces
-                          ? `${entry.ifaces.hash} · ${t.tableCounts(entry.ifaces.nodes, entry.ifaces.interfaces, entry.ifaces.types)}`
-                          : t.noTable}
-                      </dd>
-                    </dl>
+                    <DescriptionList className="mt-3">
+                      <DescriptionListItem>
+                        <DescriptionListTerm>{t.pushedAt}</DescriptionListTerm>
+                        <DescriptionListDetails>
+                          {entry.pushedAt ? formatDateTime(entry.pushedAt) : "—"}
+                        </DescriptionListDetails>
+                      </DescriptionListItem>
+                      <DescriptionListItem>
+                        <DescriptionListTerm>{t.bundles}</DescriptionListTerm>
+                        <DescriptionListDetails className="break-all font-mono text-xs">
+                          platform {shortSha(entry.bundles.platform)} · cli{" "}
+                          {shortSha(entry.bundles.cli)} · web {shortSha(entry.bundles.web)}
+                        </DescriptionListDetails>
+                      </DescriptionListItem>
+                      <DescriptionListItem>
+                        <DescriptionListTerm>{t.table}</DescriptionListTerm>
+                        <DescriptionListDetails className="break-all font-mono text-xs">
+                          {entry.ifaces
+                            ? `${entry.ifaces.hash} · ${t.tableCounts(entry.ifaces.nodes, entry.ifaces.interfaces, entry.ifaces.types)}`
+                            : t.noTable}
+                        </DescriptionListDetails>
+                      </DescriptionListItem>
+                    </DescriptionList>
 
                     {!isCurrent(entry, history.current) ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                         {!entry.rollbackable ? (
-                          <span className="text-gray-500 dark:text-gray-400">{t.notKept}</span>
+                          <span className="text-muted-foreground">{t.notKept}</span>
                         ) : rollback.state === "armed" && rollback.id === entry.id ? (
                           <>
-                            <span className="text-gray-700 dark:text-gray-300">
-                              {t.rollbackConfirm}
-                            </span>
-                            <button
-                              type="button"
+                            <span>{t.rollbackConfirm}</span>
+                            <Button
+                              size="sm"
+                              variant="destructive"
                               onClick={() => void startRollback(entry.id)}
-                              className="whitespace-nowrap rounded-md bg-red-600 px-3 py-1 text-white hover:bg-red-700"
                             >
                               {t.rollbackYes}
-                            </button>
-                            <button
-                              type="button"
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
                               onClick={() => setRollback({ state: "idle" })}
-                              className="whitespace-nowrap rounded-md border border-gray-300 px-3 py-1 dark:border-gray-700"
                             >
                               {S.common.cancel}
-                            </button>
+                            </Button>
                           </>
                         ) : rollback.state === "pushing" && rollback.id === entry.id ? (
-                          <span className="text-gray-700 dark:text-gray-300">
-                            {t.rollbackPushing}
-                          </span>
+                          <span role="status">{t.rollbackPushing}</span>
                         ) : (
-                          <button
-                            type="button"
+                          <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() => setRollback({ state: "armed", id: entry.id })}
-                            className="whitespace-nowrap rounded-md border border-gray-300 px-3 py-1 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
                           >
                             {t.rollback}
-                          </button>
+                          </Button>
                         )}
                         {rollback.state === "error" ? (
-                          <span className="text-red-600 dark:text-red-400">{rollback.failure}</span>
+                          <span className="text-destructive">{rollback.failure}</span>
                         ) : null}
                       </div>
                     ) : null}
 
-                    <div className="mt-6 flex items-center gap-1 text-sm">
-                      {(["changes", "tree"] as const).map((v) => (
-                        <button
-                          key={v}
-                          type="button"
-                          onClick={() => setView(v)}
-                          aria-pressed={view === v}
-                          className={`rounded-md px-2.5 py-1 ${
-                            view === v
-                              ? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
-                              : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
-                          }`}
-                        >
-                          {v === "changes" ? t.viewChanges : t.viewTree}
-                        </button>
-                      ))}
-                    </div>
+                    <Segmented
+                      className="mt-6"
+                      aria-label={t.title}
+                      value={view}
+                      onValueChange={(v) => setView(v as "changes" | "tree")}
+                    >
+                      <SegmentedItem value="changes">{t.viewChanges}</SegmentedItem>
+                      <SegmentedItem value="tree">{t.viewTree}</SegmentedItem>
+                    </Segmented>
                     {view === "tree" ? (
                       entry.ifaces === null ? (
-                        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{t.noTable}</p>
+                        <p className={`mt-2 ${muted}`}>{t.noTable}</p>
                       ) : (
                         <ModuleTreeView hash={entry.ifaces.hash} />
                       )
                     ) : (
                       <>
-                        <h3 className="mt-6 text-sm font-semibold text-gray-500 dark:text-gray-400">
+                        <h3 className="mt-6 text-sm font-semibold text-muted-foreground">
                           {previous
                             ? t.changesSince(
                                 previous.source?.revision ??
@@ -459,26 +466,17 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                             : t.changesFirst}
                         </h3>
                         {entry.ifaces === null ? (
-                          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                            {t.noTable}
-                          </p>
+                          <p className={`mt-2 ${muted}`}>{t.noTable}</p>
                         ) : diff.state === "loading" || diff.state === "idle" ? (
                           <Skeleton className="mt-2 h-9 w-full" />
                         ) : diff.state === "error" ? (
-                          <NoticeStrip
-                            tone="danger"
-                            className="mt-2 rounded-md border px-3 py-2 text-sm"
-                          >
-                            {diff.failure}
-                          </NoticeStrip>
+                          failed(diff.failure, "mt-2")
                         ) : diff.diff.modules.length + diff.diff.ifaces.length === 0 &&
                           diff.diff.types.added +
                             diff.diff.types.removed +
                             diff.diff.types.changed ===
                             0 ? (
-                          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                            {t.noChanges}
-                          </p>
+                          <p className={`mt-2 ${muted}`}>{t.noChanges}</p>
                         ) : (
                           <div className="mt-2 flex flex-col gap-4">
                             {diff.diff.modules.length > 0 ? (
@@ -486,11 +484,11 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                                 <h4 className="mb-1 text-sm font-medium">
                                   {t.nodes(diff.diff.modules.length)}
                                 </h4>
-                                <ul className="flex flex-col gap-1">
+                                <ItemGroup className="gap-1">
                                   {diff.diff.modules.map((m) => (
                                     <ModuleRow key={m.name} m={m} />
                                   ))}
-                                </ul>
+                                </ItemGroup>
                               </div>
                             ) : null}
                             {diff.diff.ifaces.length > 0 ? (
@@ -498,14 +496,14 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                                 <h4 className="mb-1 text-sm font-medium">
                                   {t.interfaces(diff.diff.ifaces.length)}
                                 </h4>
-                                <ul className="flex flex-col gap-1">
+                                <ItemGroup className="gap-1">
                                   {diff.diff.ifaces.map((i) => (
                                     <IfaceRow key={i.key} i={i} />
                                   ))}
-                                </ul>
+                                </ItemGroup>
                               </div>
                             ) : null}
-                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                            <p className="text-xs text-muted-foreground">
                               {t.typesSummary(
                                 diff.diff.types.added,
                                 diff.diff.types.removed,
@@ -522,8 +520,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
             )}
           </div>
         </div>
-      </section>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }

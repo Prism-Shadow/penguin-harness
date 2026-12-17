@@ -1,6 +1,6 @@
 /**
- * Keeps the bottom-right corner column — the long operations' progress cards and the download
- * panel under them (ProgressToasts) — off the surfaces a user types in. A surface that must never
+ * Keeps the bottom-right corner column — the download window (web-app/corner-stack.tsx) and the
+ * kit's toasts stacked above it — off the surfaces a user types in. A surface that must never
  * be covered registers its root with {@link useKeepCornerClear} (the chat composer does, its
  * notices and send button included); the column reads {@link useCornerPlace}.
  *
@@ -10,15 +10,23 @@
  * inside rather than running under the composer or over the page's header. Where no surface
  * reaches under it (a wide window whose composer ends left of the corner, a page without
  * one), the column keeps its ordinary place. The column is never folded or moved sideways for
- * this, so the progress cards and the download panel stay in the one place they always are.
+ * this, so the toasts and the download window stay in the one place they always are.
  */
 import { useEffect, useState } from "react";
 import type { RefObject } from "react";
-import type { CornerPlace } from "@prismshadow/penguin-ui";
+
+/**
+ * The corner column's place when it is lifted: its distance from the window's bottom edge and
+ * the most height it may take, both in CSS pixels.
+ */
+export interface CornerPlace {
+  bottom: number;
+  maxHeight: number;
+}
 
 /** The column's distance from the window's right and bottom edges, as its classes set it (1rem). */
 const EDGE_REM = 1;
-/** The column's widest card (the download window, `CornerWindow`'s `sm:w-[20rem]`). */
+/** The column's widest card (the download window's `sm:w-80`). */
 const COLUMN_REM = 20;
 /** Below this width (Tailwind's `sm`) the column spans the window between its edges. */
 const SM_PX = 640;

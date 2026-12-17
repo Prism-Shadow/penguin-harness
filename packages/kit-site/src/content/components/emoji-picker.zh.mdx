@@ -1,0 +1,92 @@
+---
+title: Emoji Picker
+description: Search or browse emoji, with skin tones, in the page's language.
+descriptionZh: "按搜索或分类选取表情，支持肤色，使用页面的语言。"
+base: base
+component: true
+---
+
+{/* en: sha256:0465035e23f6 */}
+
+<ComponentPreview
+  name="emoji-picker-demo"
+  previewClassName="h-auto"
+/>
+
+基于 [frimousse](https://frimousse.liveblocks.io)。英文和中文离线可用；其他语言从 jsDelivr 加载，除非你传入 `emojibaseUrl`。系统画不出的表情会被隐藏。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  EmojiPicker,
+  EmojiPickerContent,
+  EmojiPickerFooter,
+  EmojiPickerSearch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<EmojiPicker onEmojiSelect={({ emoji }) => setIcon(emoji)}>
+  <EmojiPickerSearch />
+  <EmojiPickerContent />
+  <EmojiPickerFooter />
+</EmojiPicker>
+```
+
+## 结构 \{#composition\}
+
+```text
+EmojiPicker
+├── EmojiPickerSearch
+├── EmojiPickerContent
+└── EmojiPickerFooter
+```
+
+## 示例 \{#examples\}
+
+### 弹出层 \{#popover\}
+
+把选择器放进[弹出层 Popover](/docs/components/popover)，选中后关闭。
+
+<ComponentPreview
+  name="emoji-picker-popover"
+  previewClassName="h-auto"
+/>
+
+## 键盘 \{#keyboard\}
+
+| 按键 | 操作 |
+| --- | --- |
+| 在搜索框输入 | 筛选网格 |
+| 方向键 | 在网格中移动 |
+| `Enter` | 选中当前表情 |
+
+## 无障碍 \{#accessibility\}
+
+- 用方向键在网格中移动时，焦点留在搜索框里，屏幕阅读器会读出每个到达的表情名称。网格不是第二个 Tab 停靠点。
+- 搜索框的标签是「搜索表情」，肤色按钮的标签是「肤色」。
+
+## API 参考 \{#api-reference\}
+
+### EmojiPicker
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `onEmojiSelect` | `(emoji: { emoji, label }) => void` | - | 选中表情时调用。 |
+| `locale` | `string` | 组件库的语言 | 名称和搜索使用的语言。 |
+| `columns` | `number` | `9` | 每行的表情数。 |
+| `emojibaseUrl` | `string` | - | 从 `${emojibaseUrl}/${locale}/data.json` 加载数据。 |
+| `resolveEmojiData` | `EmojiDataResolver` | 内置数据 | 自己提供数据。 |
+| `skinTone` | `SkinTone` | - | 设置肤色。底栏仍可更改它，且没有回调。 |
+| `className` | `string` | - | 在这里设置高度（默认 `h-80`）。 |
+
+其余属性传给 frimousse 的 `EmojiPicker.Root`。
+
+### EmojiPickerSearch, EmojiPickerContent, EmojiPickerFooter
+
+分别是搜索框、表情网格，以及显示当前表情和肤色选择器的底栏。

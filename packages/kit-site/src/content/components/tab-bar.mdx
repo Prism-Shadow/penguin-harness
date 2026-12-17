@@ -1,0 +1,62 @@
+---
+title: Tab Bar
+description: "The phone's bottom tab bar: three to five destinations, each an icon over a short label."
+descriptionZh: "手机底部的标签栏，放三到五个入口，每个入口是图标加一个短标签。"
+base: base
+component: true
+---
+
+<ComponentPreview name="tab-bar-demo" />
+
+On a phone, where the [Sidebar](/docs/components/sidebar) is a sheet, a tab bar keeps the main destinations one tap away. Put it at the bottom of a full-height column; it keeps clear of the home indicator. Hide it on wider screens with `className="md:hidden"`.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { TabBar, TabBarItem } from "@prismshadow/penguin-kit"
+import { BotIcon, MessageSquareIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<TabBar aria-label="App" className="md:hidden">
+  <TabBarItem render={<a href="/sessions" />} isActive>
+    <MessageSquareIcon />
+    <span>Sessions</span>
+  </TabBarItem>
+  <TabBarItem render={<a href="/agents" />}>
+    <BotIcon />
+    <span>Agents</span>
+  </TabBarItem>
+</TabBar>
+```
+
+## Composition
+
+```text
+TabBar
+└── TabBarItem
+    ├── icon
+    ├── label (span)
+    └── Badge
+```
+
+## API Reference
+
+### TabBar
+
+A `nav`: give it an `aria-label`.
+
+### TabBarItem
+
+| Prop       | Type                 | Default      |
+| ---------- | -------------------- | ------------ |
+| `isActive` | `boolean`            | `false`      |
+| `render`   | `React.ReactElement` | `<button />` |
+
+A button by default; pass `render={<a href="…" />}` or your router's `Link` for a link. `isActive` sets `aria-current="page"`.
+
+A [Badge](/docs/components/badge) inside sits on the icon's corner. Keep labels to one short word.

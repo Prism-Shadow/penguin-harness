@@ -54,8 +54,11 @@ describe("WeChatScanConnect", () => {
     expect(html).toContain("disabled=");
     // A rebind would swap the credential under a live connector, so it is refused with a
     // reason rather than silently done.
-    expect(html).toContain(`data-tooltip="${S.wechat.scanDisableFirst}"`);
-    expect(render()).not.toContain(`data-tooltip="${S.wechat.scanDisableFirst}"`);
+    // The line under it says what makes it available, and is the button's description.
+    const described = /aria-describedby="([^"]+)"/.exec(html)?.[1];
+    expect(described).toBeDefined();
+    expect(html).toMatch(new RegExp(`id="${described}"[^>]*>${S.wechat.scanDisableFirst}<`));
+    expect(render()).not.toContain(S.wechat.scanDisableFirst);
   });
 });
 

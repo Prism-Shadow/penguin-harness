@@ -369,7 +369,7 @@ describe("MessageStream error banner", () => {
     };
     const runningHtml = failures([step1, retried, step2], true);
     expect(groupHeaders(runningHtml)).toBe(1);
-    expect(runningHtml).toContain(t.retried(t.sent(3, 10), "网络或服务暂时不可用，HTTP 503"));
+    expect(runningHtml).toContain(t.retried(t.sent(3, 10), "网络或服务暂时不可用（HTTP 503）"));
 
     const settledHtml = failures([step1, retried, step2, reply], false);
     expect(groupHeaders(settledHtml)).toBe(1);
@@ -379,8 +379,9 @@ describe("MessageStream error banner", () => {
     // A ladder that gave up stays outside the settled group as the turn's last line.
     const endedHtml = failures([step1, gaveUp], false);
     expect(groupHeaders(endedHtml)).toBe(1);
+    // A group of thinking alone is named for what it did, not as the run's state.
     expect(pressNames(endedHtml)).toEqual([
-      S.chat.workDone,
+      S.chat.workThought,
       S.chat.retryRun,
       S.chat.failureReport.open,
     ]);

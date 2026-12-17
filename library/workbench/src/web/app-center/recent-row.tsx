@@ -1,6 +1,6 @@
 /**
- * The App Center's "Recently used" section: a ruled header, the one every section of a page
- * wears, over one row of the apps opened last.
+ * The App Center's "Recently used" section: the kit's section header, the one every section of a
+ * page wears, over one row of the apps opened last.
  *
  * The row lays its tiles on the grid's own columns, so they line up with the apps below, and it
  * stays one row: it holds as many tiles as the grid has columns at the current width and leaves
@@ -11,7 +11,7 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { RuledSection } from "@prismshadow/penguin-ui";
+import { Section, SectionHeader, SectionTitle } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** How many columns the laid-out grid has, or null where it is not laid out. */
@@ -45,10 +45,13 @@ export function RecentRow<T>({
   }, []);
   const shown = columns === null ? items : items.slice(0, columns);
   return (
-    <RuledSection title={S.appCenter.recent}>
+    <Section>
+      <SectionHeader>
+        <SectionTitle>{S.appCenter.recent}</SectionTitle>
+      </SectionHeader>
       <ul ref={list} className={gridClass} aria-label={S.appCenter.recent}>
         {shown.map(tile)}
       </ul>
-    </RuledSection>
+    </Section>
   );
 }

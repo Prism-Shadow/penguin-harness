@@ -64,21 +64,41 @@ export interface StreamFollow {
   resume(): void;
 }
 
-export function createStreamFollow(): StreamFollow {
+export function createStreamFollow(beforeInput?: () => boolean): StreamFollow {
   let stick = true;
   let held = false;
   let lastTop: number | null = null;
+  let lastHeight = 0;
+  let lastDist = 0;
+  let lastContentHeight = 0;
   let touchY: number | null = null;
   const scrolled = (m: ScrollMetrics) => {
     const dist = m.scrollHeight - m.scrollTop - m.clientHeight;
     const prev = lastTop;
+    const prevHeight = lastHeight;
+    const prevDist = lastDist;
+    const resized = prevHeight !== m.clientHeight || lastContentHeight !== m.scrollHeight;
+    lastContentHeight = m.scrollHeight;
     lastTop = m.scrollTop;
+    lastHeight = m.clientHeight;
+    lastDist = dist;
     if (prev === null) {
       stick = dist < 80;
       return;
     }
     if (m.scrollTop < prev && dist > 1) {
-      stick = false;
+      // During initial layout, fonts, the composer and Markdown may all reflow
+      // between scroll events. The browser can clamp against an intermediate
+      // height we never observed. Once the reader acts, respect their position.
+      if (stick && !held && resized && beforeInput?.()) return;
+      // Viewport growth while following at bottom clamps scrollTop down with the same bottom edge;
+      // same-frame content growth can still leave dist > 1 even though the user did not scroll up.
+      const viewportClamp =
+        stick &&
+        prevDist <= 1 &&
+        m.clientHeight > prevHeight &&
+        Math.abs(m.scrollTop + m.clientHeight - (prev + prevHeight)) <= 1;
+      if (!viewportClamp) stick = false;
       return;
     }
     if (dist < 80 && m.scrollTop !== prev) stick = true;
@@ -140,8 +160,13 @@ export interface ScrollContainer {
  * survives (growth with an unchanged scrollTop never exits).
  */
 export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
-  el.scrollTop = el.scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
-  follow.scrolled(metricsOf(el));
+  const scrollHeight = el.scrollHeight;
+  const clientHeight = el.clientHeight;
+  const target = Math.max(0, scrollHeight - clientHeight);
+  if (Math.abs(el.scrollTop - target) > 0.5) {
+    el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
+  }
+  follow.scrolled({ scrollTop: el.scrollTop, scrollHeight, clientHeight });
 }
 
 /**
@@ -152,8 +177,20 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
  */
 export function followToBottom(el: ScrollContainer, follow: StreamFollow): void {
   if (!follow.snaps) return;
-  follow.observed(metricsOf(el));
-  if (follow.snaps) stickToBottom(el, follow);
+  const m = metricsOf(el);
+  follow.observed(m);
+  if (!follow.snaps) return;
+  const target = Math.max(0, m.scrollHeight - m.clientHeight);
+  if (Math.abs(m.scrollTop - target) <= 0.5) {
+    follow.scrolled(m);
+    return;
+  }
+  el.scrollTop = m.scrollHeight;
+  follow.scrolled({
+    scrollTop: el.scrollTop,
+    scrollHeight: m.scrollHeight,
+    clientHeight: m.clientHeight,
+  });
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {

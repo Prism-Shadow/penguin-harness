@@ -1,0 +1,150 @@
+---
+title: Pagination
+description: "Page links with previous and next, for a list too long for one screen."
+descriptionZh: "带上一页、下一页的页码链接，用于一屏放不下的列表。"
+base: base
+component: true
+---
+
+<ComponentPreview name="pagination-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Pagination>
+  <PaginationContent>
+    <PaginationItem>
+      <PaginationPrevious href="#" />
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationLink href="#">1</PaginationLink>
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationLink href="#" isActive>
+        2
+      </PaginationLink>
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationLink href="#">3</PaginationLink>
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationEllipsis />
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationNext href="#" />
+    </PaginationItem>
+  </PaginationContent>
+</Pagination>
+```
+
+## Composition
+
+Use the following composition to build a `Pagination`:
+
+```text
+Pagination
+└── PaginationContent
+    ├── PaginationItem
+    │   └── PaginationPrevious
+    ├── PaginationItem
+    │   └── PaginationLink
+    ├── PaginationItem
+    │   └── PaginationEllipsis
+    ├── PaginationItem
+    │   └── PaginationPageField
+    └── PaginationItem
+        └── PaginationNext
+```
+
+## Simple
+
+A simple pagination with only page numbers.
+
+<ComponentPreview name="pagination-simple" />
+
+## Icons Only
+
+Use just the previous and next buttons without page numbers. This is useful for data tables with a rows per page selector.
+
+<ComponentPreview name="pagination-icons-only" />
+
+## Page Field
+
+For long lists, `PaginationPageField` lets people type a page number. `Enter` goes to that page, or to the first or last page if the number is out of range. `Escape` or leaving the field puts the current page back.
+
+<ComponentPreview name="pagination-page-field" />
+
+When pages aren't URLs, render the steps as buttons (`render={<button type="button" />}`) so they can be `disabled` at the ends.
+
+## Compact
+
+For a sidebar, use icon-only steps (`size="icon"`, `text=""`) around the page field. They keep their accessible names, such as "Go to previous page".
+
+<ComponentPreview name="pagination-compact" />
+
+## With a Router
+
+Links render an `<a>`, so `href` works. For client-side navigation, pass your router's link as `render`; it keeps the styles, `isActive` and `aria-current`.
+
+<ComponentPreview name="pagination-router" />
+
+```tsx
+import { Link } from "react-router"
+
+import { PaginationLink } from "@prismshadow/penguin-kit"
+
+export function PageLink({ page, current }: { page: number; current: number }) {
+  return (
+    <PaginationLink render={<Link to={`?page=${page}`} />} isActive={page === current}>
+      {page}
+    </PaginationLink>
+  )
+}
+```
+
+With Next.js, render `next/link` the same way:
+
+```tsx fragment
+import Link from "next/link"
+
+<PaginationLink render={<Link href="?page=2" />}>2</PaginationLink>
+```
+
+## API Reference
+
+### PaginationLink
+
+| Prop | Type | Default |
+|---|---|---|
+| `isActive` | `boolean` | `false` |
+| `size` | `Button`'s `size` | `"icon"` |
+| `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<a>` |
+
+`PaginationPrevious` and `PaginationNext` also take `text`, the label shown from `sm` up. `text=""` shows the icon only.
+
+### PaginationPageField
+
+Accepts the props of an `<input>`, except `value`, `defaultValue`, `onChange` and `type`.
+
+| Prop | Type | Default |
+|---|---|---|
+| `page` | `number` (1-based) | - |
+| `pageCount` | `number` | - |
+| `onPageChange` | `(page: number) => void` | - |
+| `aria-label` | `string` | `"Go to page"` from `KitProvider` |

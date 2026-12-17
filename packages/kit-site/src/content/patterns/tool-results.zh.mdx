@@ -1,0 +1,69 @@
+---
+title: "Tool results"
+titleZh: "工具结果"
+description: "Keep tool calls out of the answer’s way until one fails or needs the person."
+descriptionZh: "工具调用不挡住回答，失败或需要用户处理时才展开。"
+covers: "Call lines, output, result cards"
+coversZh: "调用行、输出、结果卡片"
+group: agent
+order: 12
+---
+
+{/* en: sha256:0141b17a24f5 */}
+
+<Hero name="tool-results" />
+
+<Anatomy>
+
+1. 合并的调用
+2. 展开的失败调用
+3. 结果卡片
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 每次调用只占一行：运行了什么、结果如何。
+- 连续的读取或搜索合成一行，比如「读取了 6 个文件」。
+- 失败的调用保持展开，按工具原样显示输出。
+- 只有需要用户操作的结果才画成卡片，操作最多两个。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="tool-reads-folded">
+
+回答一直在视野里。
+
+</Do>
+<Dont art="tool-reads-expanded">
+
+文件内容把回答挤出了视野。
+
+</Dont>
+<Do art="tool-failure-open">
+
+不用点击，用户就能看到测试为什么失败。
+
+</Do>
+<Dont art="tool-failure-closed">
+
+失败被折叠起来，用户只好追问哪里出了错。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [工具调用 Tool](/docs/components/tool)
+- [Trace](/docs/components/trace)
+- [改动 Changes](/docs/components/changes)
+- [工具审批](/patterns/tool-approval)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-tool-results" label="调用行和结果卡片" />

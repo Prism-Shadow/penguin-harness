@@ -295,6 +295,7 @@ export function DisclosureRow({
           type="button"
           onClick={toggle}
           aria-expanded={open}
+          data-toggleable={activity ? "" : undefined}
           className={rowClass}
           data-kind={activity?.kind}
           data-state={activity?.state}
@@ -307,7 +308,14 @@ export function DisclosureRow({
       ) : (
         // Two buttons, one disclosure: the row's words, and the chevron at its far end past the
         // parts that cannot sit inside a button.
-        <div className={rowClass} data-kind={activity?.kind} data-state={activity?.state}>
+        <div
+          className={rowClass}
+          data-kind={activity?.kind}
+          data-state={activity?.state}
+          data-interactive={activity ? "" : undefined}
+          data-toggleable={activity ? "" : undefined}
+          data-expanded={activity && open ? "true" : undefined}
+        >
           {sticky && <WallpaperBackdrop />}
           <button
             type="button"

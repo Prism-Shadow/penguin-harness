@@ -6,7 +6,8 @@
  * - Export, from a card: the parts and conversations chosen are the query of one download,
  *   saved under the server's file name, and the dialog closes.
  * - Import: a picked file suggests the id from its name and goes up as it is; the new Agent is
- *   announced and appears on the list.
+ *   announced and appears on the list. Import is always pressable: pressed with no file, or with an
+ *   id the server would refuse, it says so under the field and sends nothing (the Forms pattern).
  * - A taken id says so in place: "Use another id" puts the cursor in the id, and the owner may
  *   overwrite after one confirmation, which sends the file again with `overwrite`. A member is
  *   never offered the overwrite.
@@ -48,6 +49,7 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { pressCardMenu } from "@prismshadow/penguin-web/test-helpers/agent-card";
 
 const IMPORT = `/api/projects/${PROJECT_ID}/agents/import`;
 const PLUGINS = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/plugins`;
@@ -69,13 +71,24 @@ const PORTING = {
 async function openList(options: Parameters<typeof agentServer>[1] = {}) {
   const server = agentServer(undefined, options);
   const router = await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
-  await waitFor(() => hasButton(en.agent.exportAgent));
+  await waitFor(() => document.querySelector("[data-agent-card]") !== null);
   return { server, router };
 }
 
 async function openImport() {
   await click(button(en.agent.importAgent));
   await waitFor(() => dialogs().length === 1);
+}
+
+/** Opens the import dialog on its migration way: the second segment of its choice. */
+async function openMigration() {
+  await openImport();
+  const segment = [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (item) => item.textContent === en.agent.importWayFramework,
+  );
+  if (segment === undefined) throw new Error("no migration segment in the import dialog");
+  await click(segment);
+  await waitFor(() => hasButton(en.skills.importOpenChat));
 }
 
 const pick = (name: string) =>
@@ -121,12 +134,18 @@ describe("the Agent export and import dialogs", () => {
     ) {
       saved.push(this.download);
     });
-    await click(button(en.agent.exportAgent));
+    const card = [...document.querySelectorAll<HTMLElement>("[data-agent-card]")].find(
+      (c) => c.querySelector("[data-agent-name]")?.textContent === "Helper",
+    )!;
+    await pressCardMenu(card, en.agent.exportAgent);
     const hooks = [...topDialog().querySelectorAll("label")].find(
       (label) => label.textContent?.trim() === en.agent.exportHooks,
     );
-    await click(hooks!.querySelector("input")!);
-    await click(buttonIn(topDialog(), en.agent.exportTracesLast));
+    await click(document.getElementById(hooks!.htmlFor)!);
+    const last = [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (option) => option.textContent?.trim() === en.agent.exportTracesLast,
+    );
+    await click(last!);
     await type(fieldIn(topDialog(), en.agent.exportTracesCount), "5");
     await click(buttonIn(topDialog(), en.agent.exportAction));
     await waitFor(() => saved.length === 1);
@@ -157,6 +176,26 @@ describe("the Agent export and import dialogs", () => {
     expect(successToasts()[0]).toContain("writer");
     await waitFor(() => server.localAgents().includes("writer"));
     await waitFor(() => document.body.textContent?.includes("writer") === true);
+  });
+
+  it("checks on Import: nothing picked, or an id the server refuses, is said under its field and nothing is sent", async () => {
+    const { server } = await openList();
+    await openImport();
+    const importButton = buttonIn(topDialog(), en.agent.importAction);
+    expect(importButton.disabled).toBe(false);
+    await click(importButton);
+    expect(topDialog().textContent).toContain(en.agent.importFileRequired);
+    expect(uploads(server)).toEqual([]);
+
+    await pick("writer-20261109.zip");
+    expect(topDialog().textContent).not.toContain(en.agent.importFileRequired);
+    expect(fieldIn(topDialog(), en.agent.id).getAttribute("aria-invalid")).toBeNull();
+    // After the first press each field is checked again as it changes.
+    await type(fieldIn(topDialog(), en.agent.id), "9 Bad");
+    expect(fieldIn(topDialog(), en.agent.id).getAttribute("aria-invalid")).toBe("true");
+    await click(buttonIn(topDialog(), en.agent.importAction));
+    expect(document.activeElement).toBe(fieldIn(topDialog(), en.agent.id));
+    expect(uploads(server)).toEqual([]);
   });
 
   it("says a taken id is taken; another id takes the cursor, and the owner overwrites after one confirmation", async () => {
@@ -205,7 +244,7 @@ describe("the Agent export and import dialogs", () => {
 
   it("opens a chat with the default agent holding the prompt it shows, installing the Skill's plugin only where it is missing", async () => {
     const { server, router } = await openList({ library: [PORTING] });
-    await openImport();
+    await openMigration();
     const shown = topDialog().querySelector("pre")!.textContent;
     await click(buttonIn(topDialog(), en.skills.importOpenChat));
     await waitFor(() => whereIs(router) === "/chat/new");
@@ -217,7 +256,7 @@ describe("the Agent export and import dialogs", () => {
 
     await run(() => router.navigate("/list"));
     await waitFor(() => hasButton(en.agent.importAgent));
-    await openImport();
+    await openMigration();
     await click(buttonIn(topDialog(), en.skills.importOpenChat));
     await waitFor(() => whereIs(router) === "/chat/new");
     expect(server.writes(PLUGINS)).toHaveLength(1);
@@ -226,7 +265,7 @@ describe("the Agent export and import dialogs", () => {
   it("asks before updating the plugin over the default agent's own copies of its Skills", async () => {
     const skills = ["plugin-porting", "skill-porting"];
     const { server, router } = await openList({ library: [PORTING], skills });
-    await openImport();
+    await openMigration();
     await click(buttonIn(topDialog(), en.skills.importOpenChat));
     await waitFor(() => dialogs().length === 2);
     await click(buttonIn(topDialog(), en.common.cancel));

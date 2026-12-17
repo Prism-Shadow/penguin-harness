@@ -1,0 +1,82 @@
+---
+title: Notifications
+titleZh: 通知
+description: Interrupt only as much as the message is worth.
+descriptionZh: 按消息的轻重决定打扰的程度。
+covers: Banner, callout, inline error, toast, dialog
+coversZh: 横幅、提示块、内联错误、Toast、对话框
+group: general
+order: 2
+---
+
+{/* en: sha256:e993ddfdc01a */}
+
+<Hero name="notification-hierarchy" />
+
+<Anatomy>
+
+1. 横幅
+2. 提示块
+3. 内联错误
+4. 带「撤销」的 Toast
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 持续存在的状态（比如离线）用横幅显示，直到状态解除。
+- 对整个页面都适用的说明，放在提示块里。
+- 字段的错误写在字段下面，并说明怎么改。
+- 操作在视线之外完成，或可以撤销时，用 Toast 告知。
+- 不要为了说一声成功就用对话框打断页面。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="notify-banner">
+
+横幅一直留着，直到恢复连接。
+
+</Do>
+<Dont art="notify-toast-offline">
+
+Toast 很快会消失，用户却仍然离线。
+
+</Dont>
+<Do art="notify-field-inline">
+
+不用去别处找，就地改好密钥。
+
+</Do>
+<Dont art="notify-field-toast">
+
+Toast 既没说哪个字段，也没说怎么改。
+
+</Dont>
+<Do art="notify-toast-undo">
+
+Toast 说明归档了什么，并提供「撤销」。
+
+</Do>
+<Dont art="notify-dialog-success">
+
+对话框打断页面，却没说任何新东西。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [提示块 Alert](/docs/components/alert)
+- [Toast](/docs/components/toast)
+- [字段 Field](/docs/components/field)
+- [警示对话框 Alert dialog](/docs/components/alert-dialog)
+- [承载界面](/patterns/choosing-a-surface)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-notify-toast-undo" label="带「撤销」的 Toast 示例" />

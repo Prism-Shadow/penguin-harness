@@ -1,0 +1,99 @@
+name: Kit Checks
+
+on:
+  push:
+    branches:
+      - ui-rewrite
+      - "kit/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.repository == 'mizorewww/penguin-harness'
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: Kit and docs
+          - suite: Gallery
+          - suite: Web 1
+            shard: 1/3
+          - suite: Web 2
+            shard: 2/3
+          - suite: Web 3
+            shard: 3/3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Verify styles, public imports and Kit budgets
+        if: matrix.suite == 'Kit and docs'
+        run: |
+          pnpm --filter @prismshadow/penguin-kit check:css
+          pnpm --filter @prismshadow/penguin-kit lint:styles
+          pnpm exec oxlint --config packages/kit/oxlint.consumers.json packages/web/src library/*/src/web plugins/*/src/web
+          node packages/web/scripts/check-kit-native.mjs --all
+          pnpm --filter @prismshadow/penguin-kit check:limits
+
+      - name: Verify the kit and docs
+        if: matrix.suite == 'Kit and docs'
+        run: |
+          pnpm --filter @prismshadow/penguin-kit typecheck
+          pnpm --filter @prismshadow/penguin-kit test
+          pnpm --filter @prismshadow/penguin-kit-site typecheck
+          pnpm --filter @prismshadow/penguin-kit-site test
+
+      - name: Build server and plugins
+        if: matrix.suite != 'Kit and docs'
+        run: pnpm --filter "@prismshadow/penguin-server..." --filter "./plugins/**" build
+
+      - name: Test Web
+        if: matrix.shard != ''
+        run: pnpm --filter @prismshadow/penguin-web test --shard=${{ matrix.shard }}
+
+      - name: Check Web and Gallery types
+        if: matrix.suite == 'Gallery'
+        run: |
+          pnpm --filter @prismshadow/penguin-web typecheck
+          pnpm --filter @prismshadow/penguin-ui-gallery typecheck
+
+      - name: Test UI compatibility
+        if: matrix.suite == 'Gallery'
+        run: pnpm --filter @prismshadow/penguin-ui test
+
+      - name: Build Gallery and install Chromium
+        if: matrix.suite == 'Gallery'
+        run: |
+          pnpm --filter @prismshadow/penguin-ui-gallery build
+          pnpm --filter @prismshadow/penguin-ui-gallery exec playwright install chromium --with-deps
+
+      - name: Test interactions, themes and Gallery snapshots
+        if: matrix.suite == 'Gallery'
+        env:
+          GALLERY_SERVE: build
+        run: |
+          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=1
+          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=2 --max-failures=10
+
+      - name: Preserve failed comparisons and traces
+        if: failure() && matrix.suite == 'Gallery'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-diagnostics
+          path: packages/ui-gallery/test-results
+          if-no-files-found: ignore
+          retention-days: 7

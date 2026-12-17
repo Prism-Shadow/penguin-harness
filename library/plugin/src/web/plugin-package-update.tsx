@@ -1,5 +1,19 @@
 import { useRef, useState } from "react";
-import { ConfirmModal, ICONS, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  Button,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { RotateCwIcon } from "lucide-react";
 import type { PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -18,6 +32,7 @@ import {
   pluginIndex,
   pluginLibrary,
 } from "./plugin-reads";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The registry selected this release and checked that it can update this installed package. */
 export function packageUpdate(entry: PluginIndexEntry | undefined) {
@@ -40,6 +55,8 @@ export type PackageUpdate = NonNullable<ReturnType<typeof packageUpdate>>;
  * words 「正在完成…」.
  */
 export function PackageUpdateDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   title,
   release,
@@ -51,7 +68,7 @@ export function PackageUpdateDialog({
   release: PackageUpdate;
   onClose: () => void;
   onUpdated?: () => void;
-}) {
+} & DialogPresenceProps) {
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ received: number; total: number | null } | null>(null);
@@ -131,54 +148,73 @@ export function PackageUpdateDialog({
     agents: false,
   });
   return (
-    <ConfirmModal
-      open
-      title={S.plugins.updatePackageTo(release.to)}
-      tone="primary"
-      glyph={ICONS.rotateCw}
-      confirmLabel={S.skills.updateAction}
-      cancelLabel={S.common.cancel}
-      busy={busy}
-      {...(run.cancelling
-        ? { busyCancel: { label: S.plugins.installModel.cancelling } }
-        : run.cancellable === true
-          ? {
-              busyCancel: {
-                label: S.common.cancel,
-                onCancel: () => {
-                  setRun((r) => ({ ...r, cancelling: true }));
-                  stop.current?.abort();
-                },
-              },
-            }
-          : run.cancellable === false
-            ? { busyCancel: { label: S.plugins.installModel.finishing } }
-            : {})}
-      onConfirm={() => void update()}
-      onClose={() => {
-        if (!writing.current) onClose();
+    <AlertDialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(open) => {
+        if (!open && !writing.current) onClose();
       }}
     >
-      <p>{S.plugins.packageUpdateBody(title, release.from, release.to)}</p>
-      {!release.libraryOnly && <p>{S.plugins.applyConfirmWarning(true)}</p>}
-      {busy && (
-        <div className="space-y-2" role="status">
-          <InstallProgress
-            plan={plan}
-            phase="running"
-            stage={stage}
-            progress={progress}
-            label={S.plugins.installModel.progressLabel(title)}
-            valueText={installStepWords(progress, stage)}
-          />
-          <p className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 break-words">{installStepWords(progress, stage)}</span>
-            {installAmount(progress) !== null && (
-              <span className="shrink-0 tabular-nums text-fg-muted">{installAmount(progress)}</span>
-            )}
-          </p>
-        </div>
-      )}
-    </ConfirmModal>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogMedia>
+            <RotateCwIcon />
+          </AlertDialogMedia>
+          <AlertDialogTitle>{S.plugins.updatePackageTo(release.to)}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {S.plugins.packageUpdateBody(title, release.from, release.to)}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {!release.libraryOnly && (
+          <p className="text-sm text-muted-foreground">{S.plugins.applyConfirmWarning(true)}</p>
+        )}
+        {busy && (
+          <div className="space-y-2 text-sm" role="status">
+            <InstallProgress
+              plan={plan}
+              phase="running"
+              stage={stage}
+              progress={progress}
+              label={S.plugins.installModel.progressLabel(title)}
+              valueText={installStepWords(progress, stage)}
+            />
+            <p className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 break-words">{installStepWords(progress, stage)}</span>
+              {installAmount(progress) !== null && (
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {installAmount(progress)}
+                </span>
+              )}
+            </p>
+          </div>
+        )}
+        <AlertDialogFooter>
+          {busy ? (
+            // While the update runs, Cancel stops it when the server still can (it rolls back);
+            // past its commit point the button only says that it is finishing.
+            <Button
+              variant="outline"
+              disabled={run.cancellable !== true || run.cancelling}
+              onClick={() => {
+                setRun((r) => ({ ...r, cancelling: true }));
+                stop.current?.abort();
+              }}
+            >
+              {run.cancelling
+                ? S.plugins.installModel.cancelling
+                : run.cancellable === false
+                  ? S.plugins.installModel.finishing
+                  : S.common.cancel}
+            </Button>
+          ) : (
+            <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
+          )}
+          <AlertDialogAction disabled={busy} onClick={() => void update()}>
+            {busy && <Spinner />}
+            {S.skills.updateAction}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

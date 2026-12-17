@@ -33,11 +33,19 @@ import {
   click,
   field,
   hasButton,
-  switchNamed,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+
+/** The switch named `label`: the kit's switch, whatever element it is drawn on. */
+function switchNamed(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find(
+    (s) => s.getAttribute("aria-label") === label,
+  );
+  if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
+  return found;
+}
 
 const STORED_TOOLS = agentConfig().config.toolsBuiltin;
 
@@ -46,7 +54,7 @@ async function openTools() {
   const router = await mountAgentApp(h(AgentSettingsPage), {
     at: `/agents/${AGENT_ID}?tab=tools`,
   });
-  await waitFor(() => document.querySelector('button[role="switch"]') !== null);
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
   return { server, router };
 }
 
@@ -68,7 +76,10 @@ describe("the built-in tools table", () => {
   it("presents semantic permissions and saves their wire values with the table", async () => {
     const { server } = await openTools();
     await click(button(`exec_command ${en.agent.toolPermission}`));
-    const pick = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+    // A kit Select opened over a chosen value ignores the press that opened it for a moment;
+    // a person's next press comes later than that.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const pick = [...document.querySelectorAll<HTMLElement>('[role="option"]')].findLast((el) =>
       el.textContent?.includes(en.agent.permissionReadLabel),
     )!;
     await click(pick);
@@ -82,7 +93,7 @@ describe("the built-in tools table", () => {
     const { server } = await openTools();
     await type(timeout(), "90000");
     await click(button(en.agent.deleteToolNamed("read_file")));
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("can no longer use");
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("can no longer use");
     await click(button(en.common.cancel));
     expect(server.writes()).toEqual([]);
     await click(button(en.agent.deleteToolNamed("read_file")));
@@ -163,16 +174,22 @@ describe("the built-in tools table", () => {
     expect(server.config().config.toolsBuiltin).toEqual(STORED_TOOLS);
   });
 
-  it("names a refused number and holds Save; a cleared override is a valid change", async () => {
+  it("names a refused number on Save and writes nothing; a cleared override is a valid change", async () => {
     const { server } = await openTools();
     await type(timeout(), "0");
-    expect(save().disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(
+      en.agent.toolFieldInvalid("exec_command", en.agent.toolTimeout),
+    );
+    await click(save());
     expect(document.body.textContent).toContain(
       en.agent.toolFieldInvalid("exec_command", en.agent.toolTimeout),
     );
+    expect(server.writes("/config")).toEqual([]);
 
     await type(timeout(), "");
-    expect(save().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(
+      en.agent.toolFieldInvalid("exec_command", en.agent.toolTimeout),
+    );
     await click(save());
     await waitFor(() => server.writes("/config").length === 1);
     expect(tableSent(server, 0).find((t) => t.name === "exec_command")).not.toHaveProperty(

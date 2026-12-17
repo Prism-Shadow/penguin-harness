@@ -1,0 +1,105 @@
+---
+title: Button
+description: Starts an action. A link can borrow its look.
+descriptionZh: "触发一个操作；链接也可以借用它的外观。"
+featured: true
+base: base
+component: true
+---
+
+<ComponentPreview name="button-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Button } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Button variant="outline">Button</Button>
+```
+
+## Cursor
+
+Buttons keep the default arrow cursor, as in Tailwind v4. The hover fill shows that a button is a button, so don't add `cursor: pointer`. Links keep the hand.
+
+## Size
+
+`size` takes `xs`, `sm`, `default` or `lg`; an icon-only button takes the matching `icon` size.
+
+<ComponentPreview name="button-size" />
+
+## Default
+
+<ComponentPreview name="button-default" />
+
+## Outline
+
+<ComponentPreview name="button-outline" />
+
+## Secondary
+
+<ComponentPreview name="button-secondary" />
+
+## Ghost
+
+<ComponentPreview name="button-ghost" />
+
+## Destructive
+
+<ComponentPreview name="button-destructive" />
+
+## Link
+
+<ComponentPreview name="button-link" />
+
+## Icon
+
+<ComponentPreview name="button-icon" />
+
+## With Icon
+
+Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` attribute to the icon for the correct spacing.
+
+<ComponentPreview name="button-with-icon" />
+
+## Rounded
+
+Add `rounded-full` for a round icon button or a pill-shaped call to action.
+
+<ComponentPreview name="button-rounded" />
+
+## Spinner
+
+Render a `<Spinner />` component inside the button to show a loading state. Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` attribute to the spinner for the correct spacing.
+
+<ComponentPreview name="button-spinner" />
+
+## Button Group
+
+To create a button group, use the `ButtonGroup` component. See the [Button Group](/docs/components/button-group) documentation for more details.
+
+<ComponentPreview name="button-group-demo" />
+
+## As Link
+
+To make a link look like a button, use `buttonVariants`.
+
+**Do not use `<Button render={<a />} nativeButton={false} />` for links.** The Base UI `Button` component always applies `role="button"`, which overrides the semantic link role on `<a>` elements. Use `buttonVariants` with a plain `<a>` tag instead.
+
+<ComponentPreview name="button-render" />
+
+## API Reference
+
+### Button
+
+Takes every Base UI Button prop, the `button` element’s own included.
+
+| Prop      | Type                                                                                 | Default     |
+| --------- | ------------------------------------------------------------------------------------ | ----------- |
+| `variant` | `"default" \| "outline" \| "ghost" \| "destructive" \| "secondary" \| "link"`        | `"default"` |
+| `size`    | `"default" \| "xs" \| "sm" \| "lg" \| "icon" \| "icon-xs" \| "icon-sm" \| "icon-lg"` | `"default"` |

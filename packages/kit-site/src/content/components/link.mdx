@@ -1,0 +1,49 @@
+---
+title: Link
+description: A text link, inline in a sentence or standing on its own.
+descriptionZh: "文本链接，可嵌在句子中，也可单独出现。"
+base: base
+component: true
+---
+
+<ComponentPreview name="link-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Link } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Link href="/docs">Read the docs</Link>
+```
+
+Use the default `inline` variant in a sentence; it is always underlined. Use `variant="standalone"` for a link on its own, such as "Manage keys" in a header; it is underlined on hover.
+
+`external` opens the link in a new tab and adds an arrow after the text.
+
+## Standalone
+
+<ComponentPreview name="link-standalone" />
+
+## Router Links
+
+Pass your router's link as `render`.
+
+<ComponentPreview name="link-router" />
+
+## API Reference
+
+### Link
+
+Accepts the props of an `<a>`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `variant` | `"inline" \| "standalone"` | `"inline"` | In a sentence, or on its own. |
+| `external` | `boolean` | `false` | Opens in a new tab with `rel="noopener noreferrer"`, and adds an arrow. |
+| `render` | `ReactElement \| function` | - | Render as another element, such as a router link. |

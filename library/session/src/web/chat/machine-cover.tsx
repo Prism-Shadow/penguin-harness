@@ -27,12 +27,13 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { MachineJob } from "@prismshadow/penguin-library-machine/contract";
-import { AwayCover, Spinner, TextAction } from "@prismshadow/penguin-ui";
+import { Spinner } from "@prismshadow/penguin-kit";
 import { S, useMachines } from "@prismshadow/penguin-web/internal";
 import { jobFor } from "@prismshadow/penguin-web/internal-hub";
 import { HistoryMachineRetry } from "./history-machine-retry";
 import { listedAway, machineAway } from "./machine-away";
 import type { MachineAway, StoppedReason } from "./machine-away";
+import { AwayCover, LineAction } from "./body/transcript-parts";
 
 /** What the cover is told about the conversation's machine. */
 export interface MachineCoverReading {
@@ -90,8 +91,8 @@ export function MachineCover({
         title={words.refreshing(alias)}
         status={
           // The title says what runs; the spinner adds no second announcement.
-          <span aria-hidden="true">
-            <Spinner size="sm" label={S.common.loading} />
+          <span aria-hidden="true" className="flex text-muted-foreground">
+            <Spinner />
           </span>
         }
       />
@@ -106,11 +107,11 @@ export function MachineCover({
   const presses = (...actions: ({ label: string; onClick: () => void } | false)[]) => {
     const shown = actions.filter((action) => action !== false);
     return shown.length === 0 ? null : (
-      <span className="flex flex-wrap items-baseline justify-center gap-x-3 text-sm">
+      <span className="flex flex-wrap items-center justify-center gap-2">
         {shown.map((action) => (
-          <TextAction key={action.label} onClick={action.onClick}>
+          <LineAction key={action.label} onClick={action.onClick}>
             {action.label}
-          </TextAction>
+          </LineAction>
         ))}
       </span>
     );
@@ -130,10 +131,8 @@ export function MachineCover({
         title={words.working[JOB_WORDS[job.kind]](alias)}
         status={
           <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
-            <span className="flex items-center gap-1.5 text-fg-muted">
-              <span aria-hidden="true">
-                <Spinner size="sm" label={step} />
-              </span>
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <Spinner aria-hidden />
               {step}
             </span>
             {presses(open)}

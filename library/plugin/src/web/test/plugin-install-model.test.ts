@@ -51,8 +51,22 @@ const words = en.plugins.installModel;
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
   setActiveStrings(en);
+  // jsdom lays nothing out: the run's log draws only the lines its height holds, so it gets one.
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.getAttribute("role") === "log" ? 240 : 0;
+  });
+  // jsdom has no matchMedia, which the detail's layout reads: every query answers "no match".
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
 });
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+});
 
 const ENTRY: PluginIndexEntry = {
   name: "@penguinharness/computer-use",
@@ -125,6 +139,14 @@ const buttonWithText = (text: string, scope: ParentNode = document) =>
 const installControl = (label: string) => buttonNamed(`${label} · computer-use`);
 /** The dialog on top: the guide over the detail it may be opened from. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null;
+/** The dialog on top's accessible name: its `aria-label`, else the element it is labelled by. */
+const dialogName = () => {
+  const top = dialog()!;
+  const by = top.getAttribute("aria-labelledby");
+  return top.getAttribute("aria-label") ?? (by ? document.getElementById(by)?.textContent : null);
+};
+/** The card's title, the button that opens its detail. */
+const opener = () => buttonWithText("computer-use")!;
 
 describe("the install control under way", () => {
   it("says each step the server install reaches", async () => {
@@ -137,8 +159,9 @@ describe("the install control under way", () => {
     for (const [step, label] of steps) {
       const page = await show(props({ busy: true, ...step }));
       expect(installControl(label), label).toBeDefined();
-      // The same staged bar the flow draws, at the control's size.
-      expect(installControl(label)!.querySelector('[role="progressbar"]'), label).not.toBeNull();
+      // The same staged bar the flow draws, under the card's words.
+      const card = installControl(label)!.closest("[data-plugin]")!;
+      expect(card.querySelector('[role="progressbar"]'), label).not.toBeNull();
       await page.unmount();
     }
   });
@@ -162,7 +185,11 @@ const install = () => click(dialog()!.querySelector<HTMLElement>("[data-guide-in
 const change = () => click(dialog()!.querySelector<HTMLElement>("[data-guide-change]")!);
 /** The location's choice for an Agent, by the name it reads out. */
 const choice = (name: string) =>
-  dialog()!.querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`);
+  dialog()!.querySelector<HTMLElement>(`[role="radio"][aria-label="${name}"]`);
+/** Whether a kit radio (a `role="radio"` element) is chosen, or held. */
+const isChecked = (radio: Element) => radio.getAttribute("aria-checked") === "true";
+const isDisabled = (radio: Element) =>
+  radio.hasAttribute("data-disabled") || radio.getAttribute("aria-disabled") === "true";
 const quiet = expect.objectContaining({ quiet: true });
 const guide = en.plugins.guide;
 
@@ -175,7 +202,7 @@ describe("the guide of a plugin not on the server", () => {
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
     expect(dialog()!.querySelector("[data-guide-location]")!.textContent).toContain("helper");
     await change();
-    expect(choice("helper")!.checked).toBe(true);
+    expect(isChecked(choice("helper")!)).toBe(true);
     await install();
     expect(page()).toBe("installing");
     expect(onInstallServer).toHaveBeenCalledOnce();
@@ -245,7 +272,7 @@ describe("the guide of a plugin not on the server", () => {
           : { ...marketRow, module: { ...marketRow.module!, entry: published } };
       await show(props({ row, isAdmin: false, onAskAdmin, onInstallServer }));
       if (entryPoint === "published detail") {
-        await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+        await click(opener());
         await click(buttonNamed(`${words.askAdmin} computer-use`)!);
       } else {
         await click(installControl(en.skills.install)!);
@@ -711,16 +738,16 @@ describe("a plugin on the server", () => {
       onOpenChat: vi.fn(),
     });
     await show(p);
-    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(opener());
     await click(buttonNamed(`${words.installAgent} computer-use`)!);
     await change();
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
     // One choice at a time, the current Agent's to start with.
     expect(dialog()!.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
-    expect(choice("helper")!.checked).toBe(true);
+    expect(isChecked(choice("helper")!)).toBe(true);
     await click(choice("writer")!);
-    expect(choice("writer")!.checked).toBe(true);
-    expect(choice("helper")!.checked).toBe(false);
+    expect(isChecked(choice("writer")!)).toBe(true);
+    expect(isChecked(choice("helper")!)).toBe(false);
     expect(p.onToggleInstall).not.toHaveBeenCalled();
     await install();
     await vi.waitFor(() => expect(trailDone()).toBe(true));
@@ -737,11 +764,11 @@ describe("a plugin on the server", () => {
     await show(p);
     await click(installControl(en.skills.install)!);
     await change();
-    const choices = [...dialog()!.querySelectorAll('input[type="radio"]')].map((box) =>
+    const choices = [...dialog()!.querySelectorAll('[role="radio"]')].map((box) =>
       box.getAttribute("aria-label"),
     );
     expect(choices.at(-1)).toBe(en.plugins.blankAgent);
-    expect(choice(en.plugins.blankAgent)!.disabled).toBe(false);
+    expect(isDisabled(choice(en.plugins.blankAgent)!)).toBe(false);
     await click(choice(en.plugins.blankAgent)!);
     await install();
     await vi.waitFor(() => expect(trailDone()).toBe(true));
@@ -775,12 +802,12 @@ describe("a plugin on the server", () => {
         onOpenChat: vi.fn(),
       }),
     );
-    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(opener());
     await click(buttonNamed(`${words.installAgent} computer-use`)!);
     await change();
     const helper = choice("helper")!;
-    expect(helper.disabled).toBe(true);
-    expect(helper.checked).toBe(false);
+    expect(isDisabled(helper)).toBe(true);
+    expect(isChecked(helper)).toBe(false);
     expect(dialog()!.textContent).toContain(guide.alreadyInstalled);
   });
 });
@@ -806,7 +833,7 @@ describe("the guide's Agents of one name", () => {
     );
     await click(installControl(en.skills.install)!);
     await change();
-    const names = [...dialog()!.querySelectorAll('input[type="radio"]')].map((box) =>
+    const names = [...dialog()!.querySelectorAll('[role="radio"]')].map((box) =>
       box.getAttribute("aria-label"),
     );
     // The same Agent on another machine is no namesake: its machine tells it apart.
@@ -824,7 +851,7 @@ describe("the detail of a plugin an admin put on the server", () => {
   it("offers an admin its removal from the server, which the page confirms", async () => {
     const onServerUninstall = vi.fn();
     await show(props({ row: installedRow, status: "installed", onServerUninstall }));
-    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(opener());
     await click(buttonNamed(`${words.uninstallServer} computer-use`)!);
     expect(onServerUninstall).toHaveBeenCalledTimes(1);
   });
@@ -861,12 +888,14 @@ describe("the detail of a plugin an admin put on the server", () => {
       },
     });
     await show(p);
-    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(opener());
     await click(buttonNamed(`${en.skills.uninstall} helper`)!);
     const also = await vi.waitFor(() => {
       const box = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
         (input) =>
-          input.closest("label")?.textContent?.includes(en.plugins.uninstallRun.alsoLibrary),
+          [...(input.labels ?? [])].some((label) =>
+            label.textContent?.includes(en.plugins.uninstallRun.alsoLibrary),
+          ),
       );
       expect(box).toBeDefined();
       return box!;
@@ -876,9 +905,7 @@ describe("the detail of a plugin an admin put on the server", () => {
     await vi.waitFor(() => expect(trailDone()).toBe(true));
     expect(removed).toHaveBeenCalledOnce();
     // Done, and still the dialog on top: nothing has been read again under it.
-    expect(dialog()!.getAttribute("aria-label")).toBe(
-      en.plugins.uninstallRun.flowTitle("computer-use"),
-    );
+    expect(dialogName()).toBe(en.plugins.uninstallRun.flowTitle("computer-use"));
     expect(reload).not.toHaveBeenCalled();
     await click(buttonWithText(words.finish, dialog()!)!);
     expect(reload).toHaveBeenCalledOnce();
@@ -888,7 +915,7 @@ describe("the detail of a plugin an admin put on the server", () => {
     await show(
       props({ row: installedRow, status: "installed", isAdmin: false, onServerUninstall: vi.fn() }),
     );
-    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(opener());
     expect(buttonNamed(`${words.uninstallServer} computer-use`)).toBeUndefined();
   });
 });
@@ -918,7 +945,7 @@ describe("a shipped Skill with a Project server module", () => {
       }),
     );
     // The row offers Open (an Agent has the Skill); the detail's Install opens the guide.
-    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(opener());
     await click(buttonNamed(`${en.skills.install} computer-use`)!);
     await install();
     expect(apply).toHaveBeenCalledOnce();
@@ -961,7 +988,8 @@ describe("a shipped module another Project shares", () => {
     await show(props({ row: shared, status: "installed", layout: "row", marketCard: false }));
     await click(document.querySelector<HTMLElement>("[data-plugin] button")!);
     const disable = buttonNamed(`${words.disableModule} sandbox-bwrap`)!;
-    expect(disable.disabled).toBe(true);
+    // Held with a reason, it keeps the pointer for it: `aria-disabled` rather than `disabled`.
+    expect(disable.getAttribute("aria-disabled")).toBe("true");
     const ids = disable.getAttribute("aria-describedby")!.split(" ");
     expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
       en.plugins.sharedTag,

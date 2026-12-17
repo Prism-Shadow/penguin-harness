@@ -1,0 +1,69 @@
+---
+title: "Asking the user"
+titleZh: "向用户提问"
+description: "A question should cost the person one click, not a paragraph."
+descriptionZh: "回答一个问题，只该让用户点一下，而不是写一段话。"
+covers: "Clarifying questions, choices, skip"
+coversZh: "澄清问题、选项、跳过"
+group: agent
+order: 16
+---
+
+<Hero name="asking-the-user" />
+
+<Anatomy>
+
+1. Why it blocks
+2. Choices
+3. Another answer
+4. Skip
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Ask only when the work can’t go on without the answer.
+- Say why it blocks, in one line under the question.
+- Offer the likely answers as choices, the most likely first, with room for another.
+- Say what the agent will do if the person skips.
+- Ask in the conversation, never in a dialog over it.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="ask-choices">
+
+One click answers it, and the agent goes on.
+
+</Do>
+<Dont art="ask-open">
+
+The person has to write the answer from nothing.
+
+</Dont>
+<Do art="ask-inline">
+
+The person can scroll up to check before answering.
+
+</Do>
+<Dont art="ask-dialog">
+
+The person can’t scroll up to check while the dialog is open.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Questionnaire](/docs/components/questionnaire)
+- [Suggestions](/docs/components/suggestions)
+- [Tool approval](/patterns/tool-approval)
+- [Surfaces](/patterns/choosing-a-surface)
+
+## Code
+
+<PatternCode example="pattern-asking" label="The question with choices" />

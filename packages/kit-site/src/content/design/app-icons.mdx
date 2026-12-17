@@ -1,0 +1,71 @@
+---
+title: App icons
+description: Every app tile is one tinted Lucide icon. An app names it in its manifest.
+---
+
+<ComponentPreview name="design-app-icon-tiles" />
+
+An app’s icon is a single [Lucide](https://lucide.dev/icons) drawing on a tinted tile: a rounded square (22% radius, no border) with the glyph at 55% of the tile, snapped to whole pixels. The tile is pale with a deep ink in the light theme and deep with a light ink in the dark theme, both from one hue, so a tile reads the same on either.
+
+It is 48px in the App Center, 24px in a workspace’s app list, 20px in dialog rows and 16px in the sidebar and the app pickers. No tile draws an image, a masked SVG or a letter of the app’s name.
+
+## Declare the icon
+
+An app names its icon in its own `package.json`, beside its title:
+
+```json nonumbers
+{
+  "penguin": {
+    "appCenter": {
+      "title": "Expense log",
+      "titleZh": "报销登记",
+      "icon": "receipt",
+      "iconHue": "green"
+    }
+  }
+}
+```
+
+- `icon` is a Lucide id: the kebab-case name at the end of its page on lucide.dev, such as `receipt` for lucide.dev/icons/receipt. An id Lucide doesn’t have draws the app’s default icon.
+- `iconHue` is one of `red`, `amber`, `green`, `teal`, `blue`, `violet` and `pink`. Leave it out and the app’s id picks one.
+- Without `icon`, the app gets a default drawing and hue picked from its id, so neighbours differ.
+- An image path (`"icon": "ui/icon.svg"`, the earlier form) still loads, but no tile draws it: the tile shows the default drawing. Replace it with a Lucide id.
+
+## Pick the icon
+
+- Draw what the app does, not its name or its format. An expense log is a `receipt`, not a `notebook`; a release calendar is `calendar-days`; a citation checker is `quote`.
+- Prefer a concrete object to an abstract one: `file-search` over `search`, `square-kanban` over `layout-grid`.
+- Skip icons that only say “an app”: `sparkles`, `box`, `package`, `app-window`, `layout-grid`, `blocks`, `star` and `zap`. Every tile already says that.
+- Don’t take a built-in app’s icon: `brain-circuit` (Models), `puzzle` (Plugins), `server` (Machines), `chart-column` (Cost Center), `activity` (Task Manager), `square-terminal` (Terminal) and `globe` (Browser). Pick a neighbour, such as `chart-line` for a dashboard.
+- One drawing, nothing added: no text, no badge, no brand mark.
+
+## Pick the hue
+
+| Hue      | Suits                                  |
+| -------- | -------------------------------------- |
+| `red`    | Dates, deadlines, schedules            |
+| `amber`  | Boards, documents, notes               |
+| `green`  | Money, expenses, growth                |
+| `teal`   | The web, feeds, reading                |
+| `blue`   | Data, search, infrastructure           |
+| `violet` | Models, writing, review                |
+| `pink`   | Images, media, design                  |
+
+Set `iconHue` when the app’s job suggests one. Otherwise leave it out, so the apps on a grid spread over the hues. A hue is never a status: red doesn’t mean failed, and a failed build wears its own mark on the tile.
+
+## Do and don’t
+
+<DoDont>
+<Do example="design-app-icon-do">
+
+Each icon says what the app does: a receipt, a calendar, a quote.
+
+</Do>
+<Dont example="design-app-icon-dont">
+
+A notebook names the format, sparkles and a box could be any app.
+
+</Dont>
+</DoDont>
+
+In code, the tile is the kit’s [Entity Icon](/docs/components/avatar#entity-icon): `<EntityIcon icon="receipt" tone="green" />` for a declared icon, `<EntityIcon seed={appId} />` for the default.

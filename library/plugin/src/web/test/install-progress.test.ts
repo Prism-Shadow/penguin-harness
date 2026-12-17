@@ -9,7 +9,6 @@
  * - A failed install's bar stops where the server's last report stood.
  */
 import { describe, expect, it } from "vitest";
-import { stagedShare } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import {
   furthest,
@@ -18,6 +17,7 @@ import {
   installReading,
   placeOf,
   planStages,
+  stagedShare,
   type BarPlace,
   type DownloadProgress,
   type InstallStep,

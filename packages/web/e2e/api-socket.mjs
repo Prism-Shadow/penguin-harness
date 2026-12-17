@@ -24,6 +24,7 @@ function socketFrame(message) {
  * Installed before `goto`. Returns the frames seen, and the handles used below:
  * - `onCall(fn)` / `onAnswer(fn)` — called with each call frame, or each answer frame and its
  *   call, after registration;
+ * - `silence(call)` — stop forwarding that subscription while other calls and retries continue;
  * - `slowDown(fn)` — forward each call after the milliseconds returned by `fn(call)`.
  *   The function may also wait for a test-controlled release before returning the delay;
  * - `nextCall(test)` — a promise for the next call frame `test(call)` accepts;
@@ -33,6 +34,7 @@ function socketFrame(message) {
  *   recorded in `answers`.
  */
 export async function watchSocket(page, { forwardPath } = {}) {
+  const silent = new Set();
   const calls = [];
   const answers = [];
   const callHooks = [];
@@ -100,6 +102,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
         if (frame !== null && typeof frame.id === "number") {
           answers.push(frame);
           const call = callOf.get(frame.id);
+          if (silent.has(call)) return;
           if (call !== undefined) for (const hook of answerHooks) hook(frame, call);
           for (let i = answerWaiters.length - 1; i >= 0; i -= 1) {
             const waiter = answerWaiters[i];
@@ -118,6 +121,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
     answers,
     onCall: (fn) => callHooks.push(fn),
     onAnswer: (fn) => answerHooks.push(fn),
+    silence: (call) => silent.add(call),
     slowDown: (fn) => {
       slowdown = fn;
     },

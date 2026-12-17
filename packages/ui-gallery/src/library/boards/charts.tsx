@@ -32,9 +32,7 @@ import { TrendChart } from "@prismshadow/penguin-library-observability/web/usage
 import {
   RequestsChart,
   TokenBarChart,
-  TokenLegend,
 } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
-import type { TokenLegendKey } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
 import type { EntityCounts } from "../../../../web/src/lib/usage-controls";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
@@ -212,7 +210,6 @@ function Part({ title, hint, children }: { title: string; hint: string; children
 export function ChartsBoard() {
   const { S } = useGallery();
   const t = S.library.charts;
-  const [legend, setLegend] = useState<TokenLegendKey | null>(null);
   const [highlight, setHighlight] = useState<TraceHighlight | null>(null);
   const [kind, setKind] = useState<string | null>(null);
   const [part, setPart] = useState<string | null>(null);
@@ -321,8 +318,8 @@ export function ChartsBoard() {
         </BoardGroup>
         <BoardGroup title={t.tokens} aside={t.tokensHint}>
           <div className="lib-box p-3">
-            <TokenBarChart label={t.tokens} series={SERIES} granularity="day" legend={legend} />
-            <TokenLegend active={legend} onHover={setLegend} />
+            {/* The chart draws its own legend (the kit's ChartLegendContent). */}
+            <TokenBarChart label={t.tokens} series={SERIES} granularity="day" />
           </div>
         </BoardGroup>
         <BoardGroup title={t.requests} aside={t.requestsHint}>

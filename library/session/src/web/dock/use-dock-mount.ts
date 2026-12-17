@@ -20,14 +20,23 @@
  * a close means the transition would start a frame late.
  */
 import { useEffect, useRef, useState } from "react";
+import { readToken } from "../lib/motion-token";
 import { type DockView, instantVersion } from "./dock-state";
 
 /**
- * The one duration of the dock choreography: the expand and collapse transitions and the
- * exit linger all use it. The `duration-200` Tailwind classes in dock-panel.tsx must
- * match it; CSS cannot read a JS constant.
+ * The one duration of the dock choreography: the kit dock's expand and collapse transitions
+ * (`.pk-dock` runs width and height on the spatial.default spring) and the exit linger here, read
+ * off the same token so the two cannot drift. 0 for a reader who asked for less motion: the kit's
+ * reduced-motion rule lands the size at once, so there is nothing to linger for.
  */
-export const DOCK_TRANSITION_MS = 200;
+export function dockTransitionMs(): number {
+  if (typeof window === "undefined") return 0;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return 0;
+  const value = readToken("--duration-spring-spatial-default");
+  const number = parseFloat(value);
+  if (!Number.isFinite(number)) return 0;
+  return value.endsWith("ms") ? number : number * 1000;
+}
 
 export interface DockMount {
   /** The view to render — open, collapsing, or collapsed; null = nothing mounted. */
@@ -69,7 +78,7 @@ export function useDockMount(view: DockView | null, closedView: DockView | null)
     const timer = window.setTimeout(() => {
       lingering.current = false;
       bumpTick((t) => t + 1); // unmount the lingering node now that the collapse ended
-    }, DOCK_TRANSITION_MS);
+    }, dockTransitionMs());
     return () => window.clearTimeout(timer);
   }, [open]);
 

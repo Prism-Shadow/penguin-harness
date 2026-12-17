@@ -12,12 +12,12 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
       {
         id: "agent-development.card",
         title: "Agent Development",
-        titleZh: "智能体开发",
+        titleZh: "Agent 开发",
         descriptionZh:
-          "基于 PenguinHarness 开发：依据需求初始化智能体，用 SDK 或 Agent API 构建应用，搭建 Workbench，经统一的 LLM API 调用任意模型，管理模型、密钥、会话、成本与定时任务。",
+          "基于 PenguinHarness 开发：依据需求初始化 Agent，用 SDK 或 Agent API 构建应用，搭建 Workbench，经统一的 LLM API 调用任意模型，管理模型、密钥、会话、成本与定时任务。",
         shortDescription:
           "Agent setup, SDK, Agent API, workbenches, LLM API, config and orchestration.",
-        shortDescriptionZh: "智能体初始化、SDK、Agent API、Workbench、LLM API、配置与编排。",
+        shortDescriptionZh: "Agent 初始化、SDK、Agent API、Workbench、LLM API、配置与编排。",
         category: "ai-app-development",
         icon: "icon.svg",
         quickStart: {

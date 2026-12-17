@@ -33,6 +33,10 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
+// Loaded once while the file is collected: each test below builds a fresh module graph, and that
+// graph only re-runs modules already transformed, instead of transforming the kit and its icons
+// inside one test's time limit.
+import "@prismshadow/penguin-library-session/web/chat/history-load-failed";
 
 const PROJECT = "proj";
 const MACHINE = "QS7J4YVgSovi-Z2c";

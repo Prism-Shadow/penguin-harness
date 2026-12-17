@@ -1,0 +1,100 @@
+---
+title: Motion List
+description: Animates rows as they are added, removed or reordered.
+descriptionZh: "在行加入、移除或重排时添加动画。"
+base: base
+component: true
+---
+
+<ComponentPreview name="motion-list" />
+
+Nothing animates on the first render or with reduced motion. Built on [motion](https://motion.dev), which loads only on pages that use it. See [Motion](/design/motion) for when to use CSS instead.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ul className="relative">
+  <MotionList>
+    {rows.map((row) => (
+      <MotionItem key={row.id} render={<li />}>
+        {row.title}
+      </MotionItem>
+    ))}
+  </MotionList>
+</ul>
+```
+
+`MotionList` renders no element. Put it inside the list and make the list `relative`.
+
+`render` also takes a component, if it passes its props and `ref` to its element.
+
+```tsx fragment
+<SidebarMenu className="relative">
+  <MotionList>
+    {sessions.map((s) => (
+      <MotionItem key={s.id} render={<SidebarMenuItem />}>
+        <SidebarMenuButton>{s.title}</SidebarMenuButton>
+      </MotionItem>
+    ))}
+  </MotionList>
+</SidebarMenu>
+```
+
+## Moving Between Lists
+
+To move a row between lists, such as pinning a session, give it the same `layoutId` in both and wrap the lists in `MotionListGroup`. See the [session list block](/blocks/lists).
+
+```tsx fragment
+<MotionListGroup>
+  <MotionList>{pinned.map((s) => <MotionItem key={s.id} layoutId={s.id} render={<li />}>…</MotionItem>)}</MotionList>
+  <MotionList>{today.map((s) => <MotionItem key={s.id} layoutId={s.id} render={<li />}>…</MotionItem>)}</MotionList>
+</MotionListGroup>
+```
+
+## Instant Changes
+
+Pass `animate={false}` while the user filters by typing, so the list updates without motion.
+
+```tsx fragment
+<MotionList animate={!filtering}>…</MotionList>
+```
+
+## Spring Presets
+
+For your own `motion` code, pass a preset such as `spring.spatial.default` as the `transition`. Use `spatial` for position and size, `effects` for opacity and color, each in `fast`, `default` and `slow`. See [Motion](/design/motion) for the values.
+
+```tsx fragment
+import { spring } from "@prismshadow/penguin-kit"
+import { m } from "motion/react"
+
+<m.div layout transition={spring.spatial.default} />
+```
+
+## API Reference
+
+### MotionList
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `animate` | `boolean` | `true` | `false` makes changes in this render instant. |
+| `initial` | `boolean` | `false` | Animate the rows present on the first render too. |
+
+### MotionItem
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `render` | `React.ReactElement` | `<div />` | The element to render as. |
+| `layoutId` | `string` | - | Moves the row between lists in one `MotionListGroup`. |
+| `className` | `string` | - | Merged with the `render` element's classes. |
+
+### MotionListGroup
+
+Wraps lists that rows move between.

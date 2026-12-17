@@ -50,7 +50,7 @@ const draw = (
     }),
   );
 
-const switchTag = (html: string) => /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
+const switchTag = (html: string) => /<[a-z]+[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
 
 describe("a switch with a position this machine cannot honour", () => {
   beforeAll(() => setActiveStrings(en));

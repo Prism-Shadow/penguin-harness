@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <!-- A drawn ice shelf for the aspect-ratio demos: local, so the demo never waits on the network. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bcd3ea"/>
+      <stop offset="0.6" stop-color="#e4edf6"/>
+      <stop offset="1" stop-color="#f3f6fa"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d7c9c"/>
+      <stop offset="1" stop-color="#2f4560"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c9d8e8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1180" cy="250" r="70" fill="#f6c453" opacity="0.9"/>
+  <path d="M0 520 L180 380 L300 450 L470 300 L640 470 L820 360 L1010 480 L1200 340 L1400 470 L1600 390 L1600 600 L0 600 Z" fill="#a9bfd6"/>
+  <path d="M0 560 L220 470 L420 530 L600 450 L800 540 L1000 470 L1220 540 L1420 480 L1600 530 L1600 620 L0 620 Z" fill="#d4e1ee"/>
+  <rect y="600" width="1600" height="300" fill="url(#sea)"/>
+  <path d="M0 600 L1600 600 L1600 640 L1180 652 L900 636 L520 650 L0 638 Z" fill="url(#ice)"/>
+  <path d="M260 700 L420 690 L470 720 L300 728 Z M980 760 L1120 750 L1170 776 L1010 784 Z" fill="#e8eff7" opacity="0.85"/>
+  <g fill="#1c2633">
+    <ellipse cx="610" cy="622" rx="9" ry="17"/>
+    <ellipse cx="640" cy="624" rx="8" ry="15"/>
+  </g>
+</svg>

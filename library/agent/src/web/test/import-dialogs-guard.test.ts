@@ -36,14 +36,24 @@ import {
   dialogs,
   hasButton,
   pickFile,
-  pressEscape,
   run,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const promptOpen = () => hasButton(en.common.discard);
+
+/** An Escape press as the kit's dialog hears it: at the focused element (it listens on the document). */
+async function pressEscape(): Promise<void> {
+  await run(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle();
+}
 
 type Router = Awaited<ReturnType<typeof mountAgentApp>>;
 
@@ -113,6 +123,14 @@ describe.each(DIALOGS)("the $name dialog", (dialog) => {
   });
 
   const source = () => fieldIn(topDialog(), dialog.source);
+  /** One of the dialog's two ways, in its segmented choice. */
+  const segment = (label: string): HTMLElement => {
+    const item = [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (radio) => radio.textContent === label,
+    );
+    if (item === undefined) throw new Error(`no ${label} segment in the import dialog`);
+    return item;
+  };
 
   it("asks before Esc drops a typed source, and closes at once when it is empty again", async () => {
     await dialog.open();
@@ -133,10 +151,13 @@ describe.each(DIALOGS)("the $name dialog", (dialog) => {
     await type(source(), SOURCE);
     server.hold();
     server.refuseNext(400, "invalid_archive", "Not a package");
+    // The zip is the dialog's second way: picked there, and sent by Import.
+    await click(segment(en.agentPlugins.importWayZip));
     await pickFile(
       topDialog().querySelector<HTMLInputElement>('input[type="file"]')!,
       new File(["PK"], "notes.zip"),
     );
+    await click(buttonIn(topDialog(), en.agent.importAction));
     await waitFor(() => server.writes(dialog.archive).length === 1);
     await pressEscape();
     expect(promptOpen()).toBe(false);
@@ -144,6 +165,8 @@ describe.each(DIALOGS)("the $name dialog", (dialog) => {
 
     await run(server.release);
     await waitFor(() => topDialog().textContent?.includes(dialog.uploading) === false);
+    // What was typed for the chat way is still there behind the other segment.
+    await click(segment(en.agentPlugins.importWayChat));
     expect(source().value).toBe(SOURCE);
     await pressEscape();
     expect(promptOpen()).toBe(true);

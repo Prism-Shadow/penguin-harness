@@ -1,14 +1,16 @@
 /**
- * Clear browsing data: which of the built-in browser's stores to empty — sign-ins, the cache,
- * site storage, history — in the app's compact confirmation card. Every kind starts checked
- * on each opening; the confirm stays disabled while none is.
+ * Clear browsing data: which of the built-in browser's stores to empty — sign-ins, the cache, site
+ * storage, history — in the kit's confirmation (an AlertDialog with a checkbox per store). Every
+ * kind starts checked on each opening; the confirm stays disabled while none is.
  */
-import { browserState } from "./browser-store";
-import { useEffect, useState } from "react";
-import { Checkbox, ConfirmModal, toastSuccess } from "@prismshadow/penguin-ui";
+import { useEffect, useId, useState } from "react";
+import { Checkbox, Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import type { BuiltinBrowserStorage } from "./api";
 import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
+import { browserState } from "./browser-store";
+import { ConfirmDialog } from "./browser-kit";
 import { S } from "./strings";
 
 type ClearKind = BuiltinBrowserStorage | "history";
@@ -29,6 +31,7 @@ function kindLabel(kind: ClearKind): string {
 }
 
 export function ClearDataDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const id = useId();
   const [chosen, setChosen] = useState<ReadonlySet<ClearKind>>(() => new Set(KINDS));
   const [busy, setBusy] = useState(false);
 
@@ -67,7 +70,7 @@ export function ClearDataDialog({ open, onClose }: { open: boolean; onClose: () 
   };
 
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={open}
       title={S.builtinBrowser.clearTitle}
       onClose={onClose}
@@ -77,19 +80,20 @@ export function ClearDataDialog({ open, onClose }: { open: boolean; onClose: () 
       confirmDisabled={chosen.size === 0}
       busy={busy}
     >
-      <p className="text-sm text-gray-600 dark:text-gray-300">{S.builtinBrowser.clearBody}</p>
-      <div className="mt-3 flex flex-col gap-1.5">
+      <p>{S.builtinBrowser.clearBody}</p>
+      <FieldGroup className="gap-3">
         {KINDS.map((kind) => (
-          <Checkbox
-            key={kind}
-            checked={chosen.has(kind)}
-            disabled={busy}
-            onChange={(on) => toggle(kind, on)}
-            label={kindLabel(kind)}
-            className="text-gray-700 dark:text-gray-300"
-          />
+          <Field key={kind} orientation="horizontal">
+            <Checkbox
+              id={`${id}-${kind}`}
+              checked={chosen.has(kind)}
+              disabled={busy}
+              onCheckedChange={(on) => toggle(kind, on)}
+            />
+            <FieldLabel htmlFor={`${id}-${kind}`}>{kindLabel(kind)}</FieldLabel>
+          </Field>
         ))}
-      </div>
-    </ConfirmModal>
+      </FieldGroup>
+    </ConfirmDialog>
   );
 }

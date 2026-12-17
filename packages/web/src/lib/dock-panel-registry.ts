@@ -14,7 +14,7 @@
  *
  * An id doubles as the tab's stored key, so a stored tab whose definition is not registered (a
  * plugin's panel before the plugin loads, or after it was removed) still has a name and a mark
- * through `panelLabel` / `panelGlyphPath` — the id itself and the puzzle piece. The dock keeps
+ * through `panelLabel` / `panelIcon` — the id itself and the puzzle piece. The dock keeps
  * such a tab and shows a placeholder body until the definition arrives. A docked page's tab key
  * (`:` and the page's id) is an address, never a name: one whose page record is not at hand reads
  * as the Session tool it opens (`:app:session-tool/<kind>/…`), or as an app.
@@ -27,7 +27,7 @@
  */
 import { useMemo, useSyncExternalStore } from "react";
 
-import { ICONS } from "@prismshadow/penguin-ui";
+import { PuzzleIcon } from "lucide-react";
 import type {
   DockPanelDefinition as PanelDefinition,
   SessionWorkbenchScope,
@@ -177,9 +177,9 @@ export function panelLabel(id: PanelId): string {
   return standsFor(id)?.definition.label() ?? (id.startsWith(":") ? S.dock.appTab : id);
 }
 
-/** The mark for an id that may not be registered (yet): its glyph, or the puzzle piece. */
-export function panelGlyphPath(id: PanelId): string {
-  return standsFor(id)?.definition.glyph ?? ICONS.puzzle;
+/** The mark for an id that may not be registered (yet): its icon component, or the puzzle piece. */
+export function panelIcon(id: PanelId): PanelDefinition["icon"] {
+  return standsFor(id)?.definition.icon ?? PuzzleIcon;
 }
 
 /** A scoped tool or its directory can be opened before a chat dock has mounted. */

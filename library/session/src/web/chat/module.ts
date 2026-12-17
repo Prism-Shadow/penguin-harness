@@ -47,7 +47,7 @@ const byOrder = (list: readonly Contributed[] | undefined): Contributed[] =>
         id: "chat.agents-panel",
         kind: "agents",
         title: "Agents panel",
-        titleZh: "智能体面板",
+        titleZh: "Agent 面板",
         icon: "robotPair",
         order: 10,
       },

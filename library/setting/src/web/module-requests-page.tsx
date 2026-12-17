@@ -9,10 +9,10 @@
  * same ledger the list and the Plugins page's notice read, so the three agree.
  */
 import { useState } from "react";
-import { SettingsSection } from "@prismshadow/penguin-ui";
 import { usePluginModuleRequests, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import { PluginModuleRequests } from "./plugin-module-requests";
 import { ConfigMachinePicker } from "./plugins-section";
+import { SettingsSection } from "./settings-kit";
 
 const NO_MACHINES: readonly string[] = [];
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
@@ -32,22 +32,20 @@ export function ModuleRequestsPage() {
   const [machine, setMachine] = useState<string | null>(null);
   return (
     <SettingsSection>
-      <div className="space-y-6">
-        {machineIds.length > 0 && (
-          <ConfigMachinePicker
-            machine={machine}
-            machineIds={machineIds}
-            nameOf={nameOf}
-            disabled={false}
-            onPick={setMachine}
-          />
-        )}
-        <PluginModuleRequests
-          key={machine ?? ""}
+      {machineIds.length > 0 && (
+        <ConfigMachinePicker
           machine={machine}
-          {...(machine !== null ? { machineName: nameOf(machine) } : {})}
+          machineIds={machineIds}
+          nameOf={nameOf}
+          disabled={false}
+          onPick={setMachine}
         />
-      </div>
+      )}
+      <PluginModuleRequests
+        key={machine ?? ""}
+        machine={machine}
+        {...(machine !== null ? { machineName: nameOf(machine) } : {})}
+      />
     </SettingsSection>
   );
 }

@@ -18,9 +18,7 @@
  * whatever page is open (the new-chat page, say) instead of the company landing. Company mode is
  * entered only by the user: the mode switch, or an `/org` route.
  *
- * Entering company mode is also where the shell says the mode is a beta: the first switch
- * into it in a browser raises the notice once (company-beta.tsx keeps the
- * flag), which is why `setWorkMode` is the single handler both mode switches call.
+ * `setWorkMode` is the single handler both mode switches call.
  *
  * The chosen mode and the organization last opened are user preferences (`workMode`,
  * `lastOrgKey` in ui_prefs) mirrored into localStorage (lib/work-mode.ts) so a reload stands
@@ -57,7 +55,6 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
-import { toastAttention } from "@prismshadow/penguin-ui";
 import {
   api,
   isCurrentProject,
@@ -81,7 +78,6 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-import { markBetaNoticeShown, shouldShowBetaNotice } from "./company-beta";
 import { channelBadgeCounts } from "./channel-list";
 
 import { withDeskMessagingChannel } from "./org-sessions";
@@ -315,14 +311,6 @@ export function createCompanyStore(options: { serverEnabled?: boolean } = {}) {
       if (mode === "company" && !companyModeAvailable(get())) return;
       storeWorkMode(mode);
       set({ workMode: mode });
-      // The mode is a beta, and this is the one place a person enters it: both switches and
-      // the `/org` landing come through here, and hydrating the stored preference does not
-      // (it sets the field directly), so the notice follows a deliberate move and never a
-      // reload. Once per browser — the flag is the only state it keeps.
-      if (mode === "company" && shouldShowBetaNotice()) {
-        markBetaNoticeShown();
-        toastAttention(S.company.betaNotice);
-      }
       // Leaving company mode is what drops the open organization — not leaving its routes.
       // A desk or ticket conversation renders at `/chat/:sessionId` with the company sidebar
       // around it, and that sidebar lists this organization's channels and desks.

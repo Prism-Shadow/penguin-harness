@@ -99,12 +99,12 @@
 }
 /* Activity rows need no painted strip: they sit on the image like the canvas around them. */
 @media not (prefers-reduced-transparency: reduce) {
-  .ui-shell[data-wallpaper] .ui-frame:has(> .ui-activity):not([role="dialog"] *),
+  .ui-shell[data-wallpaper] .ui-frame[data-activity-frame]:not([role="dialog"] *),
   .ui-shell[data-wallpaper] .ui-activity:not([role="dialog"] *) {
     background-color: transparent;
   }
   .ui-shell[data-wallpaper]
-    .ui-activity:not([data-state="error"], [role="dialog"] *):is(button, :has(button)):hover
+    .ui-activity:not([data-state="error"], [role="dialog"] *):is(button, [data-interactive]):hover
     :is([data-slot="label"], [data-slot="detail"]) {
     color: var(--ui-fg);
   }

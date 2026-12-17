@@ -1,0 +1,108 @@
+---
+title: Toggle Group
+description: A row of toggles where one or several stay pressed, such as filters or text styles.
+descriptionZh: "一排切换按钮，可按下一个或多个，例如筛选条件或文字样式。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/toggle-group
+  api: https://base-ui.com/react/components/toggle-group#api-reference
+---
+
+{/* en: sha256:231df1f1671a */}
+
+
+<ComponentPreview name="toggle-group-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { BoldIcon, ItalicIcon, UnderlineIcon } from "lucide-react"
+
+import { ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ToggleGroup defaultValue={["all"]}>
+  <ToggleGroupItem value="all">All</ToggleGroupItem>
+  <ToggleGroupItem value="running">Running</ToggleGroupItem>
+  <ToggleGroupItem value="waiting">Waiting</ToggleGroupItem>
+</ToggleGroup>
+```
+
+同一时间最多按下一项。加 `multiple` 允许按下多项。值始终是数组；没有 Radix 的 `type` prop。
+
+```tsx
+<ToggleGroup multiple defaultValue={["bold", "italic"]}>
+  <ToggleGroupItem value="bold" aria-label="Bold">
+    <BoldIcon />
+  </ToggleGroupItem>
+  <ToggleGroupItem value="italic" aria-label="Italic">
+    <ItalicIcon />
+  </ToggleGroupItem>
+  <ToggleGroupItem value="underline" aria-label="Underline">
+    <UnderlineIcon />
+  </ToggleGroupItem>
+</ToggleGroup>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `ToggleGroup`：
+
+```text
+ToggleGroup
+├── ToggleGroupItem
+└── ToggleGroupItem
+```
+
+## 描边 \{#outline\}
+
+用 `variant="outline"` 得到描边样式。
+
+<ComponentPreview name="toggle-group-outline" />
+
+## 尺寸 \{#size\}
+
+用 `size` prop 改变切换按钮组的尺寸。
+
+<ComponentPreview name="toggle-group-sizes" />
+
+## 间距 \{#spacing\}
+
+用 `spacing` 在各项之间加间距。
+
+<ComponentPreview name="toggle-group-spacing" />
+
+## 垂直 \{#vertical\}
+
+用 `orientation="vertical"` 得到垂直的切换按钮组。
+
+<ComponentPreview name="toggle-group-vertical" />
+
+## 禁用 \{#disabled\}
+
+<ComponentPreview name="toggle-group-disabled" />
+
+## 自定义 \{#custom\}
+
+可自由设置各项样式，这里每项展示一种字重。
+
+<ComponentPreview
+  name="toggle-group-font-weight-selector"
+  previewClassName="*:data-[slot=field]:max-w-xs"
+/>
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Toggle Group](https://base-ui.com/react/components/toggle-group#api-reference) 文档。
+
+## 更新日志 \{#changelog\}
+
+### 2026-05-17 默认间距 \{#2026-05-17-default-spacing\}
+
+默认 `spacing` 从 `0` 改为 `2`，切换按钮组的各项之间默认留有间距。要让各项相连，用 `spacing={0}`。

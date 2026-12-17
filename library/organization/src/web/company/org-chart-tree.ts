@@ -243,10 +243,97 @@ export function layoutOrgTree(
   };
 }
 
-/** The last path segment of a workspace (`.` and the root stay as they are): the node's workspace tail. */
-export function workspaceTail(workspace: string): string {
-  const trimmed = workspace.trim();
-  if (trimmed === "" || trimmed === ".") return ".";
-  const parts = trimmed.split(/[/\\]+/).filter(Boolean);
-  return parts[parts.length - 1] ?? "/";
+/**
+ * The smallest scale the chart is ever drawn at: a card's captions are 12px and nothing on a
+ * page is drawn under 11px, so neither the opening, the percent button, the − button nor the
+ * wheel goes below 11 / 12. A tree wider than the frame at this scale is panned, never shrunk.
+ */
+export const CHART_READABLE_SCALE = 0.92;
+
+/** A view as the chart reads it (same shape as the host's CanvasView). */
+interface ChartView {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+/**
+ * The opening view, which the percent button returns to: the fit whenever it keeps the
+ * captions readable; otherwise the readable scale, with the root card centred across the
+ * frame and the tree's top in view, the rest a pan away under the edge fades.
+ */
+export function chartOpeningView(
+  fit: ChartView,
+  frame: { width: number; height: number },
+  layout: Pick<OrgTreeLayout, "width" | "height" | "nodes">,
+): ChartView {
+  if (fit.scale >= CHART_READABLE_SCALE || !(layout.width > 0) || !(frame.width > 0)) return fit;
+  const scale = CHART_READABLE_SCALE;
+  const root = layout.nodes.find((n) => n.parentId === null && !n.detached);
+  const centreX = root === undefined ? layout.width / 2 : root.x + CHART_NODE_W / 2;
+  return {
+    scale,
+    x: frame.width / 2 - centreX * scale,
+    y: Math.max(0, (frame.height - layout.height * scale) / 2),
+  };
+}
+
+/**
+ * The zoom factor a − press or a wheel tick may actually apply from `scale`: never past the
+ * readable floor (a view already at it stays put rather than jumping back up).
+ */
+export function readableZoomFactor(scale: number, factor: number): number {
+  return Math.max(factor, Math.min(1, CHART_READABLE_SCALE / scale));
+}
+
+/** Which sides of the frame have cards running past them, so those sides draw a fade. */
+export interface ChartClippedSides {
+  top: boolean;
+  right: boolean;
+  bottom: boolean;
+  left: boolean;
+}
+
+/** The cards' extent under `view` against the frame; half a pixel of slack for rounding. */
+export function chartClippedSides(
+  nodes: ReadonlyArray<Pick<OrgTreeNode, "x" | "y">>,
+  view: ChartView,
+  frame: { width: number; height: number },
+): ChartClippedSides {
+  if (nodes.length === 0 || !(frame.width > 0)) {
+    return { top: false, right: false, bottom: false, left: false };
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const n of nodes) {
+    minX = Math.min(minX, n.x);
+    minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + CHART_NODE_W);
+    maxY = Math.max(maxY, n.y + CHART_NODE_H);
+  }
+  const slack = 0.5;
+  return {
+    left: view.x + minX * view.scale < -slack,
+    right: view.x + maxX * view.scale > frame.width + slack,
+    top: view.y + minY * view.scale < -slack,
+    bottom: view.y + maxY * view.scale > frame.height + slack,
+  };
+}
+
+/** The edge fade's depth (px): wide enough to read as "continues", narrow enough to keep the card legible. */
+export const CHART_FADE_PX = 24;
+
+/**
+ * The drawing layer's mask: each clipped side fades the cards out over CHART_FADE_PX into the
+ * canvas behind them. A mask rather than a painted gradient, so the fade is the canvas's own
+ * colour in every theme without naming one; `none` when nothing is clipped.
+ */
+export function chartFadeMask(sides: ChartClippedSides): string {
+  if (!sides.top && !sides.right && !sides.bottom && !sides.left) return "none";
+  const ramp = (dir: string, start: boolean, end: boolean) =>
+    `linear-gradient(${dir}, ${start ? "transparent" : "black"} 0, black ${start ? CHART_FADE_PX : 0}px, ` +
+    `black calc(100% - ${end ? CHART_FADE_PX : 0}px), ${end ? "transparent" : "black"} 100%)`;
+  return `${ramp("to right", sides.left, sides.right)}, ${ramp("to bottom", sides.top, sides.bottom)}`;
 }

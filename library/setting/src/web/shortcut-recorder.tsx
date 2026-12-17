@@ -4,8 +4,14 @@
  * keyboard through a window capture listener that stops propagation — the portal-panel trick —
  * so Escape cancels the recording without also closing the settings dialog. The state machine
  * is lib/shortcuts/recorder.ts; this component only draws it and wires the DOM.
+ *
+ * The button keeps one width in every state, and what recording has to say (how to cancel or
+ * clear, or why a key was not taken) shows in the button's own tooltip, held open while it
+ * records: nothing is added under the row, so the list never moves. The same words are a polite
+ * status for a screen reader.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 
 import {
   S,
@@ -36,6 +42,8 @@ export function ShortcutRecorder({
   const stateRef = useRef<RecorderState>(state);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const recording = state.phase === "recording";
+  /** The tooltip as the pointer or the keyboard asks for it; recording holds it open. */
+  const [hinted, setHinted] = useState(false);
 
   const update = useCallback((next: RecorderState): void => {
     stateRef.current = next;
@@ -80,36 +88,45 @@ export function ShortcutRecorder({
   } else if (chord !== null) {
     content = <ChordKbd chord={chord} />;
   } else {
-    content = <span className="text-fg-subtle">{S.shortcuts.unbound}</span>;
+    content = <span className="text-muted-foreground">{S.shortcuts.unbound}</span>;
   }
 
+  const recordingHint =
+    state.phase !== "recording"
+      ? null
+      : state.notice === "needsModifier"
+        ? S.shortcuts.needsModifier
+        : S.shortcuts.recordHint;
+
   return (
-    <div className="flex flex-col items-end gap-1">
-      <button
-        ref={buttonRef}
-        type="button"
-        data-tooltip={S.shortcuts.rebind}
-        aria-pressed={recording}
-        onClick={() => {
-          if (!recording) update(recorderStart());
-        }}
-        onBlur={() => update(RECORDER_IDLE)}
-        // A control that holds a value rather than one that acts, so it wears the text-control
-        // box (the theme's field radius and line) rather than a button's; recording, it takes
-        // the focused field's line and ring.
-        className={`min-w-28 rounded-md border px-2 py-1 text-xs transition-[color,background-color,border-color,box-shadow] duration-150 ${
-          recording
-            ? "border-fg-muted text-fg-muted [box-shadow:var(--ui-focus-ring-input)]"
-            : "border-line-emphasis text-fg hover:bg-surface-muted"
-        }`}
-      >
-        {content}
-      </button>
-      {state.phase === "recording" && (
-        <p className="text-xs text-fg-muted">
-          {state.notice === "needsModifier" ? S.shortcuts.needsModifier : S.shortcuts.recordHint}
-        </p>
-      )}
-    </div>
+    <>
+      <Tooltip open={recording || hinted} onOpenChange={setHinted}>
+        <TooltipTrigger
+          render={
+            <Button
+              ref={buttonRef}
+              size="sm"
+              variant="outline"
+              aria-pressed={recording}
+              onClick={() => {
+                if (!recording) update(recorderStart());
+              }}
+              onBlur={() => update(RECORDER_IDLE)}
+              // Recording, it wears the focused field's ring: the next keys pressed land here.
+              className={cn(
+                "min-w-32 font-normal",
+                recording && "border-ring text-muted-foreground ring-3 ring-ring/30",
+              )}
+            />
+          }
+        >
+          {content}
+        </TooltipTrigger>
+        <TooltipContent>{recordingHint ?? S.shortcuts.rebind}</TooltipContent>
+      </Tooltip>
+      <span role="status" className="sr-only">
+        {recordingHint}
+      </span>
+    </>
   );
 }

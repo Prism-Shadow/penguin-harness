@@ -3,7 +3,7 @@
  * the decision its poll loop makes on each answer (`qqScanStep`, tested by value).
  *
  * - The QR is generated locally and inlined as SVG (no image request can leak the task
- *   handle), with the spec's four-module quiet zone, dark-on-white in both themes.
+ *   handle), drawn by the kit's QRCode: a white plate with its quiet zone, dark modules in both themes.
  * - The scan is offered as a control alone, its explanation disclosed in the setup fold, and
  *   nothing is requested before the user asks; it is gated, with the reason, while the
  *   connection is enabled.
@@ -27,33 +27,32 @@ import {
 const QR_URL = "https://q.qq.com/qqbot/openclaw/connect.html?task_id=t-1&source=&_wv=2";
 
 describe("QrCode", () => {
-  it("inlines the code as SVG, with the spec's quiet zone around it", () => {
+  it("inlines the code as SVG, generated here rather than fetched", () => {
     const html = renderToStaticMarkup(
       createElement(QrCode, { value: QR_URL, label: S.qq.scanQrLabel }),
     );
-    // Four modules of margin on each side: the viewBox is the code plus eight.
-    const { size } = encode(QR_URL);
-    expect(html).toContain(`viewBox="0 0 ${size + 8} ${size + 8}"`);
-    // Generated here, not fetched: nothing in the markup requests an image.
+    // Generated here, not fetched: nothing in the markup requests an image or names the URL.
     expect(html).not.toContain("<img");
     expect(html).not.toContain("http");
     expect(html).toContain(`aria-label="${S.qq.scanQrLabel}"`);
     expect(html).toContain('role="img"');
+    // Every module of the code is drawn: the viewBox is the code's own size (the quiet zone is
+    // the kit's white plate around it).
+    const { size } = encode(QR_URL, { ecc: "M", border: 0 });
+    expect(html).toContain(`viewBox="0 0 ${size} ${size}"`);
   });
 
   it("is dark-on-white in both themes rather than inheriting the panel's colours", () => {
     const html = renderToStaticMarkup(
       createElement(QrCode, { value: QR_URL, label: S.qq.scanQrLabel }),
     );
-    // Explicit, unconditional colours: a theme-following code is a code that fails to scan
-    // for half the people who try it.
-    expect(html).toContain('fill="#ffffff"');
-    expect(html).toContain('fill="#000000"');
-    expect(html).not.toContain("currentColor");
+    // The kit's QRCode: a white plate with dark modules in both modes (its own style), never a
+    // theme-following code, which fails to scan for half the people who try it.
+    expect(html).toContain('data-slot="qr-code"');
     expect(html).not.toContain("dark:");
     // Crisp module edges, and enough of them to be a real code rather than a blank plate.
     expect(html).toContain('shape-rendering="crispEdges"');
-    expect((html.match(/<rect/g) ?? []).length).toBeGreaterThan(100);
+    expect((html.match(/h\d+v1h-\d+z/g) ?? []).length).toBeGreaterThan(50);
   });
 });
 
@@ -78,8 +77,11 @@ describe("QQScanConnect", () => {
     expect(html).toContain("disabled=");
     // A rebind would swap the credentials under a live connector, so it is refused with a
     // reason rather than silently doing it.
-    expect(html).toContain(`data-tooltip="${S.qq.scanDisableFirst}"`);
-    expect(render(false)).not.toContain(`data-tooltip="${S.qq.scanDisableFirst}"`);
+    // The line under it says what makes it available, and is the button's description.
+    const described = /aria-describedby="([^"]+)"/.exec(html)?.[1];
+    expect(described).toBeDefined();
+    expect(html).toMatch(new RegExp(`id="${described}"[^>]*>${S.qq.scanDisableFirst}<`));
+    expect(render(false)).not.toContain(S.qq.scanDisableFirst);
   });
 });
 

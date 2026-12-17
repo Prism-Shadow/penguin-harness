@@ -52,6 +52,7 @@ import {
   click,
   dialogs,
   field,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -146,6 +147,15 @@ const hasField = (label: string) => {
   }
 };
 const save = () => button(en.common.save);
+/** Picks a tier in the open thinking-level list (a kit Select): pressed as a mouse does. */
+async function pickTier(name: string) {
+  const tier = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (el) => el.textContent?.trim() === name,
+  )!;
+  await run(() => tier.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  tier.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  await run(() => tier.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+}
 const reset = () => button(en.common.reset);
 
 describe("the Runtime tab", () => {
@@ -156,15 +166,17 @@ describe("the Runtime tab", () => {
     await unmountAll();
   });
 
-  it("holds Save while clean, and while a saved number is cleared, with the hint; Reset restores", async () => {
-    await openRuntime();
+  it("holds Save while clean; a cleared saved number is named on Save and not sent; Reset restores", async () => {
+    const { server } = await openRuntime();
     expect(save().disabled).toBe(true);
     await type(maxTurns(), "80");
     expect(save().disabled).toBe(false);
 
     await type(maxTurns(), "");
-    expect(save().disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(en.agent.numberCannotClear);
+    await click(save());
     expect(document.body.textContent).toContain(en.agent.numberCannotClear);
+    expect(server.writes("/config")).toEqual([]);
     expect(hasUnsaved()).toBe(true);
 
     await click(reset());
@@ -191,7 +203,7 @@ describe("the Runtime tab", () => {
     expect(save().disabled).toBe(true);
     expect(server.writes()).toEqual([]);
     await click(button(en.chat.thinkingLevel));
-    await click(button("high"));
+    await pickTier("high");
     expect(server.writes()).toEqual([]);
     await click(save());
     expect(server.writes("/config").at(-1)?.body).toEqual({
@@ -207,12 +219,12 @@ describe("the Runtime tab", () => {
     // The stored `none` reads by name: off.
     expect(button(en.chat.thinkingLevel).textContent).toContain("off");
     await click(button(en.chat.thinkingLevel));
-    await click(button("low"));
+    await pickTier("low");
     await click(button(en.chat.thinkingLevel));
-    await click(button("off"));
+    await pickTier("off");
     expect(hasUnsaved()).toBe(false);
     await click(button(en.chat.thinkingLevel));
-    await click(button("medium"));
+    await pickTier("medium");
     await click(reset());
     expect(button(en.chat.thinkingLevel).textContent).toContain("off");
     expect(server.writes()).toEqual([]);
@@ -252,13 +264,13 @@ describe("the Runtime tab", () => {
     expect(hasUnsaved()).toBe(false);
   });
 
-  it("holds Save with the tool rounds' own hint while they are not an integer of 0 or more", async () => {
-    await openRuntime();
+  it("names the tool rounds' own rule on Save while they are not an integer of 0 or more", async () => {
+    const { server } = await openRuntime();
     await type(maxRounds(), "-1");
-    expect(save().disabled).toBe(true);
+    await click(save());
     expect(document.body.textContent).toContain(en.agent.maxRoundsInvalid);
+    expect(server.writes("/config")).toEqual([]);
     await type(maxRounds(), "0");
-    expect(save().disabled).toBe(false);
     expect(document.body.textContent).not.toContain(en.agent.maxRoundsInvalid);
   });
 

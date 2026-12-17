@@ -1,0 +1,189 @@
+---
+title: 从 Radix 迁移
+description: 多数 Radix 写法会在类型检查时报错，有三个不会。
+---
+
+{/* en: sha256:c950332775c9 */}
+
+Penguin Kit 沿用 shadcn/ui 的名称和部件，但基于 [Base UI](https://base-ui.com)。先检查下面三个不报错的写法。
+
+## 静默失效的写法 \{#habits-that-fail-silently\}
+
+### Combobox 里只放了选项 \{#a-combobox-with-only-item-children\}
+
+列表能打开，但输入后不筛选。Base UI 只筛选 `items` 数组，所以把选项作为 `items` 传入（这里的 `fruits` 是 `string[]`），再用它渲染列表：
+
+```diff fragment
+- <Combobox>
+-   <ComboboxItem value="apple">Apple</ComboboxItem>
+- </Combobox>
++ <Combobox items={fruits}>
++   <ComboboxList>
++     {(item) => (
++       <ComboboxItem key={item} value={item}>
++         {item}
++       </ComboboxItem>
++     )}
++   </ComboboxList>
++ </Combobox>
+```
+
+### Select 没传 `items` \{#a-select-with-no-items\}
+
+触发器显示原始值（`apple`），而不是标签（`Apple`）。SelectValue 从 `items` 里取标签，所以要传入（这里的 `fruits` 形如 `{ label, value }[]`）：
+
+```diff fragment
+- <Select>
++ <Select items={fruits}>
+```
+
+### 按钮渲染成链接 \{#a-button-rendered-as-a-link\}
+
+能渲染，但控制台报 Base UI 错误：这里需要原生 `<button>`。告诉它这不是按钮。凡是渲染成非按钮元素的触发器都这样写：
+
+```diff fragment
+- <Button render={<a href="/x" />}>
++ <Button render={<a href="/x" />} nativeButton={false}>
+```
+
+## 照写即可的写法 \{#habits-that-work-as-written\}
+
+菜单项支持 `onSelect`，下拉菜单、右键菜单、菜单栏以及复选和单选菜单项都一样。点击、Enter 或 Space 选中菜单项时触发；和 Radix 一样，`event.preventDefault()` 可以让菜单保持打开。也可以用 Base UI 的 `onClick`。
+
+```tsx fragment
+<DropdownMenuItem onSelect={handleSelect}>
+```
+
+`CommandDialog` 自带 `Command` 根元素。需要 `filter`、`shouldFilter` 或 `loop` 时，再套一层 `<Command>` 也行。
+
+```tsx fragment
+<CommandDialog>
+  <CommandInput />
+  <CommandList>…</CommandList>
+</CommandDialog>
+```
+
+toast 调用支持 Sonner 的选项，`toast.message`、`toast.custom` 和 `toast.dismiss(id?)` 也都支持。`toast.promise` 的 `error` 可省略：Promise 失败时显示一条通用错误，语言跟随当前设置。
+
+```tsx fragment
+toast("Saved", { description, duration, action: { label, onClick } })
+toast.promise(p, { loading, success })
+```
+
+`Toaster` 支持 `position`、`closeButton` 和 `duration`，不支持 `richColors`。其余 Sonner 选项及替代写法见 [Toast](/docs/components/toast#sonner-style-calls)。
+
+```tsx fragment
+<Toaster position="top-right" closeButton />
+```
+
+## 需要换一种写法 \{#habits-that-need-a-different-spelling\}
+
+### `asChild` \{#aschild\}
+
+Base UI 用 `render` 组合，所有触发器和按钮都支持；渲染成链接时还要加 `nativeButton={false}`（见上文）：
+
+```diff fragment
+- <Button asChild><a href="/x">Docs</a></Button>
++ <Button render={<a href="/x" />} nativeButton={false}>Docs</Button>
+```
+
+```diff fragment
+- <DialogTrigger asChild><Button variant="outline">Open</Button></DialogTrigger>
++ <DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>
+```
+
+### Tooltip 延迟 \{#tooltip-delay\}
+
+Base UI 的命名。组件库默认延迟 500 毫秒。
+
+```diff fragment
+- <TooltipProvider delayDuration={0}>
++ <TooltipProvider delay={0}>
+```
+
+### Select 列表位置 \{#select-list-position\}
+
+列表出现在触发器下方，而不是盖在触发器上。
+
+```diff fragment
+- <SelectContent position="popper">
++ <SelectContent alignItemWithTrigger={false}>
+```
+
+### Select 的值变化 \{#select-value-changes\}
+
+Base UI 传入 `string | null`，`null` 表示没有选中，所以 `useState("apple")` 的 setter 需要一个兜底值：
+
+```diff fragment
+- <Select onValueChange={setFruit}>
++ <Select onValueChange={(value) => setFruit(value ?? "apple")}>
+```
+
+传了 `items` 却没有 `defaultValue` 时，要自己标注参数类型：
+
+```tsx fragment
+<Select items={fruits} onValueChange={(value: string | null) => setFruit(value ?? "apple")}>
+```
+
+### Esc 键和点击外部 \{#escape-and-outside-clicks\}
+
+所有关闭都经过 `onOpenChange`，并带上 `reason`。替代 `onInteractOutside` 时判断 `"outside-press"`。
+
+```diff fragment
+- <DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>
++ <Dialog
++   onOpenChange={(open, details) => {
++     if (details.reason === "escape-key") details.cancel()
++   }}
++ >
+```
+
+### Accordion 的 type \{#accordion-type\}
+
+没有 `type` 和 `collapsible`：默认一次展开一项，再点一下就收起。值始终是数组：
+
+```diff fragment
+- <Accordion type="single" collapsible defaultValue="item-1">
++ <Accordion defaultValue={["item-1"]}>
+```
+
+要同时展开多项，加 `multiple`：
+
+```diff fragment
+- <Accordion type="multiple">
++ <Accordion multiple>
+```
+
+### ToggleGroup 的 type \{#togglegroup-type\}
+
+默认一次只能按下一项，加 `multiple` 可以多选。值始终是数组。
+
+```diff fragment
+- <ToggleGroup type="single" defaultValue="a">
++ <ToggleGroup defaultValue={["a"]}>
+```
+
+### Slider 的值变化 \{#slider-value-changes\}
+
+Base UI 传入 `number | readonly number[]`，所以 `useState([50])` 的 setter 要拿到数组的副本：
+
+```diff fragment
+- <Slider defaultValue={[50]} onValueChange={setValue}>
++ <Slider
++   defaultValue={[50]}
++   onValueChange={(value) => setValue(Array.isArray(value) ? [...value] : [value])}
++ >
+```
+
+### HoverCard 延迟 \{#hovercard-delays\}
+
+延迟（`delay`、`closeDelay`）写在触发器上。
+
+```diff fragment
+- <HoverCard openDelay={200}>
++ <HoverCardTrigger delay={200}>
+```
+
+## 组件库自带的文案 \{#the-kit-s-own-strings\}
+
+「关闭」「加载中」等内置文字默认是英文，用 `KitProvider` 可以换成中文。见[多语言](/docs/i18n)。

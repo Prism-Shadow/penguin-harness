@@ -83,21 +83,25 @@ export const en: Strings = {
   },
 
   nav: {
+    /** What stands in place of a route that crashed outside its page's own boundary. */
+    routeCrashed: "This page could not be shown",
     chat: "Chat",
     newChat: "New chat",
     agents: "Agents",
     plugins: "Plugins",
     usage: "Cost Center",
-    traces: "Trajectories",
+    traces: "Trace",
     /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last conversation",
+    lastConversation: "Last chat",
     // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
     userSettings: "User settings",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
+    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    mainNav: "Main navigation",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",
@@ -132,17 +136,18 @@ export const en: Strings = {
       "This server has no install image to push. A packaged or tarball install carries one, and a source checkout builds one for each install; this server is neither.",
     checkoutImageFailed:
       "This server runs from a source checkout and could not build the install image it puts on machines. The build said:",
-    localTitle: "this server",
+    /** The tag on this server's own row, shown only while the row wears a custom alias (DC: This machine). */
+    localTitle: "This machine",
     noneInUse: "No machine in use yet",
     sshHint: "Add machine picks one from the ssh config, or fills in a new one.",
     host: {
       configureVerb: "Configure",
       name: "Name",
       nameHint: "One word. This page and `ssh <name>` both call the machine by it.",
-      namePlaceholder: "A name for this machine",
+      namePlaceholder: "build-box",
       hostName: "Host",
       hostNameHint: "An IP or a domain name.",
-      hostNamePlaceholder: "The address of the machine to connect to",
+      hostNamePlaceholder: "build.local",
       user: "User name",
       userPlaceholder: "Default: this server account's user name",
       port: "Port",
@@ -154,10 +159,14 @@ export const en: Strings = {
       signInKey: "Key",
       signInPassword: "Password",
       password: "Password",
-      passwordPlaceholder: "This user's password on that machine",
+      passwordHint: "This user's password on that machine. This server stores it.",
       passwordSavedPlaceholder: "Saved; leave empty to keep it",
       passwordDropped: "Saving deletes the saved password.",
       passwordOneLine: "A password is one line of at most 1024 characters.",
+      /** Under an empty required field, after Add or Save: what to put there. */
+      nameRequired: "Enter a name for this machine, such as build-box.",
+      hostNameRequired: "Enter the address to connect to, such as build.local or 10.0.0.5.",
+      passwordRequired: "Enter this user's password on that machine.",
       passwordUnsupported: (ssh: string) =>
         `This server's ssh cannot use a saved password: it needs OpenSSH 8.4 or later, and this one is ${ssh === "" ? "of an unknown version" : ssh}.`,
       oneWord: "Must be one word: no space, no #.",
@@ -179,6 +188,8 @@ export const en: Strings = {
       noMatch: (query: string) => `No host matches “${query}”.`,
       elsewhere: (version: string) => `Another Project installed v${version}`,
       installNow: "Install and connect right after adding",
+      /** Add pressed with no host ticked on the ssh config tab. */
+      pickNone: "Tick at least one host to add.",
       submit: "Add",
       submitCount: (count: number) => `Add ${count}`,
       added: (count: number) => (count === 1 ? "Added 1 machine." : `Added ${count} machines.`),
@@ -188,7 +199,7 @@ export const en: Strings = {
     add: "Add machine",
     updateAll: (count: number) => `Update all (${count})`,
     updateAllConfirm: (count: number) =>
-      `Update ${count === 1 ? "this machine" : `these ${count} machines`} to this server's version? Each one reinstalls the program, restarts its server and reconnects, so anyone using it is briefly cut off.`,
+      `Update these ${count} machines to this server's version? Each one reinstalls the program, restarts its server and reconnects, so anyone using it is briefly cut off.`,
     state: {
       serving: "Running",
       queued: "Queued",
@@ -259,17 +270,24 @@ export const en: Strings = {
       "This machine is on a different version, so its conversations won't update by themselves. Click Restart server; if that doesn't help, click Reinstall.",
     agentsUnreachable: "That machine is not connected — use it from the Machines page",
     adminOnly: "Only an admin can manage machines.",
-    updateNotice: (count: number) =>
-      count === 1 ? "1 machine to update" : `${count} machines to update`,
+    /** The page notice over the machines that carry another build, naming them. */
+    updateNotice: (aliases: readonly string[]) =>
+      aliases.length === 1
+        ? `${aliases[0]} needs an update`
+        : `${aliases.length} machines to update: ${aliases.join(", ")}`,
+    updateNow: "Update now",
     card: {
-      local: "local",
+      local: "This machine",
       ssh: "ssh",
-      updateNeeded: "Update needed",
+      port: (port: number) => `Port ${port}`,
       use: "Use",
       settings: "Settings",
+      copyRoot: "Copy data directory",
       syncConfig: "Sync config",
       delete: "Delete",
-      localUndeletable: "This server cannot be deleted",
+      more: "More actions",
+      /** A connected machine on another build than this server's (the update is in its sheet). */
+      updateNeeded: "Update needed",
       why: {
         stopped: "Server stopped",
         notConnected: "Not connected",
@@ -279,8 +297,6 @@ export const en: Strings = {
       },
     },
     detail: {
-      describeRemote: (alias: string) => `A remote machine, reached over ssh as ${alias}.`,
-      describeLocal: "The machine this server runs on; no ssh involved.",
       newerAvailable: (version: string) => `${version} is available`,
       facts: "Details",
       progress: "Progress",
@@ -374,6 +390,9 @@ export const en: Strings = {
       uninstallTitle: (alias: string) => `Uninstall PenguinHarness from ${alias}?`,
       uninstallBody: (programDir: string) =>
         `Its server is stopped first, then the program directory ${programDir} is removed. The machine stays on the list as not installed.`,
+      updateTitle: (alias: string) => `Update ${alias}?`,
+      updateBody:
+        "It reinstalls the program, restarts its server and reconnects; anyone using it is briefly cut off.",
       reinstallTitle: (alias: string) => `Reinstall PenguinHarness on ${alias}?`,
       reinstallBody:
         "Installs this server's version on that machine again, then restarts its server and reconnects to it. Anyone using it is briefly cut off; the Sessions, agents and config on the machine are kept.",
@@ -455,7 +474,7 @@ export const en: Strings = {
   shortcuts: {
     commands: {
       "palette.toggle": "Command palette",
-      "sessions.search": "Search sessions",
+      "sessions.search": "Search chats",
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
@@ -481,7 +500,7 @@ export const en: Strings = {
     unbound: "Not set",
     /** The recorder button's tooltip. */
     rebind: "Change shortcut",
-    record: "Press the new shortcut…",
+    record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
       "Hold Ctrl or Alt (⌘ or ⌃ on macOS); Shift only together with them. Or use an F key",
@@ -497,6 +516,8 @@ export const en: Strings = {
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
       "The browser also uses this combination; in a browser tab it takes over that browser function",
+    browserCommonLegend:
+      "The browser uses the marked combinations too: pressed in a browser tab, they run the command listed here.",
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
   },
@@ -506,6 +527,8 @@ export const en: Strings = {
     title: "Terminal",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "New terminal",
+    /** The terminal panel with no shell open yet, above its New terminal button. */
+    noShells: "No terminal open yet",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -549,7 +572,10 @@ export const en: Strings = {
   dock: {
     closedResources: (count: number) => `Closed resources: ${count}`,
     toolUnavailable: "This Session workbench is unavailable.",
-    chooseSession: "Choose a Session",
+    toolUnavailableHint: "This address does not lead to a conversation you can open.",
+    toolUnavailableTitle: "This tool can't open right now",
+    openConversation: "Open a conversation",
+    chooseSession: "Choose a conversation",
     searchSessions: "Search all Sessions",
     searchActiveSessions: "Search Sessions with open terminals",
     searchBrowserSessions: "Search Sessions with open browser pages",
@@ -569,7 +595,7 @@ export const en: Strings = {
     terminalImpact: "Running commands in the selected Sessions will stop.",
     browserImpact: "The selected Sessions’ browser tabs will close.",
     unavailableMachine: "Unavailable",
-    here: "This server",
+    here: "This machine",
 
     addTab: "Add panel",
     startPage: "Start page",
@@ -605,16 +631,17 @@ export const en: Strings = {
     sourceFilter: "Source",
     projectFilter: "Project",
     allSources: "All sources",
-    allProjects: "All projects",
+    allProjects: "All Projects",
     count: (n: number): string => (n === 1 ? "1 chat" : `${n} chats`),
     selectAll: "Select all",
     deselectAll: "Deselect all",
     select: (title: string): string => `Select ${title}`,
+    rowActions: (title: string): string => `Actions for ${title}`,
     selected: (n: number): string => `${n} selected`,
     clearSelection: "Clear selection",
     moreGroups: (n: number): string => `More groups (${n})`,
-    empty: "No archived chats",
-    noMatches: "No matching chats",
+    empty: "No archived chats.",
+    noMatches: "No archived chats match.",
     running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
@@ -635,9 +662,9 @@ export const en: Strings = {
 
   settings: {
     language: "Language",
-    languageInfo: "Interface language; can follow the browser.",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
     title: "Settings",
+    aboutPage: (page: string): string => `About ${page}`,
     agentApiTitle: "Agent API",
     agentApiToggle: "Allow the Agent API",
     agentApiHint:
@@ -649,6 +676,9 @@ export const en: Strings = {
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "Personal",
     groupServer: "Server",
+    /** A plugin page's two parts, named by whom they apply to (not the rail's group names). */
+    pluginPartPersonal: "Just for you",
+    pluginPartServer: "For everyone on this server",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "Plugins",
     /** Personal pages of the settings dialog. */
@@ -658,17 +688,17 @@ export const en: Strings = {
     shortcutsTitle: "Keyboard shortcuts",
     archivedTitle: "Archived chats",
     archivedInfo:
-      "Chats that are not in the sidebar: the ones you archived, and the ones a program opened (the API, scheduled tasks, penguin run) until you unarchive them. An archived chat shows only its title and time; unarchived, it returns to the sidebar and later runs leave it there.",
-    /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
+      "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
+    /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo:
-      "Saved per account and per platform. A change applies here at once, and in your other browsers and the desktop app on their next load. Chords the browser reserves (Ctrl+W / ⌘W) work only in the desktop app; chords it also uses (Ctrl+P / ⌘P) replace its function in a browser tab. The list marks both.",
+      "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
     importTraceInfo:
-      "Upload a .jsonl Trace exported from another install; it becomes a conversation of the Project and Agent picked here, which need not be the open Project. To export one, open a conversation's Trace panel.",
-    importTraceProject: "Import into project",
-    importTraceAgent: "Import into agent",
+      "A .jsonl Trace exported from another install becomes a conversation of the Agent you pick, in the Project you pick.",
+    importTraceProject: "Import into Project",
+    importTraceAgent: "Import into Agent",
     importTracePick: "Choose file",
     importTraceRunning: "Importing…",
     importTraceDone: (target: string) => `Trace imported into ${target}`,
@@ -676,10 +706,7 @@ export const en: Strings = {
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
     proxyInfo:
-      "Server-wide; applies on save, no restart. Loopback addresses always go direct. The " +
-      "reachability test sends each listed address one GET without credentials, over the saved " +
-      "settings (save edits first). Any HTTP answer, 401 and 403 included, means reachable; " +
-      "unreachable means the connection failed.",
+      "Server-global; applies at once, no restart. The test checks the saved settings, so save an edited address before testing.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -711,7 +738,7 @@ export const en: Strings = {
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent Sandbox",
     sandboxInfo:
-      "Which sandbox new Sessions start in: the switch and the presets apply to Sessions created afterwards; existing Sessions keep the policy they were created with. Each sandbox backend plugin has a line in the checks; its own options and checks are on its plugin page.",
+      "Applies to sessions created from now on; existing sessions keep the sandbox they started with.",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) =>
       `${title} (not supported: ${reason})`,
@@ -726,7 +753,7 @@ export const en: Strings = {
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
     pluginsInfo:
-      "Where plugins install from: the npm registry, the plugin index and the mirrors. Server-global, like the plugins themselves; a save applies at once, nothing to restart.",
+      "Server-global, like the plugins themselves; a save applies at once, no restart.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -775,8 +802,9 @@ export const en: Strings = {
      */
     moduleRequests: {
       title: "Module requests",
-      info: "A member who installs a plugin with a server module on an agent leaves a request here when this server neither runs the module nor ships it in its build. Enabling lists it in that Project's plugin table for this server and reloads the server's plugins; running agents are not affected. A built-in plugin's module is enabled with the agent install, and is recorded here too.",
-      empty: "No requests waiting",
+      info:
+        "Requests from members for a plugin’s server module that this server does not run. Enabling reloads the server’s plugins; running Agents are not affected.",
+      empty: "No requests are waiting.",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `Module requests, ${n} waiting`,
       /** In place of the list when the server on screen cannot answer (null: this server). */
@@ -822,12 +850,10 @@ export const en: Strings = {
     pluginSecretClear: "Clear stored value",
     /** The Plugins settings page's machine picker: each server keeps its own plugin settings. */
     pluginConfigMachine: "Machine",
-    /** A plugin group's action: it runs once on the picked machine, and only the plugin knows what it does. */
-    pluginActionTitle: "Run plugin action",
-    pluginActionRun: "Run",
-    /** `machine` is the picked machine's name, null for this server. */
-    pluginActionConfirm: (action: string, machine: string | null): string =>
-      `Run "${action}" on ${machine ?? "this server"}? It runs on that machine right away; what it does is up to the plugin.`,
+    pluginActionTitle: (action: string, machine: string | null): string =>
+      `Run “${action}” on ${machine ?? "this server"}?`,
+    pluginActionConfirm: "It runs as soon as you confirm.",
+    pluginSourcesEmpty: "This machine has no plugin sources to configure.",
     /** Under a number field whose box does not parse; the save is not sent. */
     pluginFieldNotNumber: "Must be a number",
     resourceLimits: {
@@ -836,7 +862,8 @@ export const en: Strings = {
       terminalMaxOpen: "Maximum active terminals per user",
       browserMaxOpen: "Maximum pages per built-in browser backend",
       restore: "Restore defaults",
-      invalid: "Enter a positive whole number within the safe integer range.",
+      invalid: "Must be a whole number, 1 or more.",
+      range: "A whole number, 1 or more",
     },
     uploadLimitsTitle: "Upload limits",
     /** Its two number fields, both in whole MB. */
@@ -846,12 +873,12 @@ export const en: Strings = {
     attachmentMaxMbHint: (min: number, max: number): string => `${min}–${max} MB`,
     attachmentTotalMbHint: (min: number, max: number): string =>
       `${min}–${max} MB, and not below the per-file limit`,
-    /** What these two numbers do NOT govern — disclosed at the pane heading. */
+    attachmentLimitError: (min: number, max: number): string =>
+      `Enter a whole number of MB from ${min} to ${max}.`,
+    attachmentTotalError: "The total cannot be below the per-file limit.",
+    /** What these two numbers do NOT govern: one line under the form. */
     uploadLimitsInfo: (count: number, imageMb: number): string =>
-      `A message may carry at most ${count} attachments. Images placed inline in the ` +
-      `conversation keep a separate ${imageMb}MB limit that this setting does not raise — an ` +
-      `inline image enters the conversation and the Trace, where its size is paid again on ` +
-      `every history page and resume.`,
+      `A message carries at most ${count} attachments. Images placed inline in the chat are fixed at ${imageMb} MB, whatever is set here.`,
     /** The fold holding the fields a settings group marks advanced. */
     pluginAdvanced: "Advanced",
     /** A table cell its row does not let change, beside the lock mark. */
@@ -892,7 +919,8 @@ export const en: Strings = {
     theme: "Theme",
     background: {
       title: "Background",
-      info: "Saved to your account, so you also see it when you sign in on another browser or in the desktop app. PNG, JPEG or WebP images up to 20 MB. The higher the transparency, the fainter the image.",
+      info: "Saved to your account, so you also see it on another browser and in the desktop app.",
+      formats: "PNG, JPEG or WebP, up to 20 MB.",
       choose: "Choose image",
       replace: "Replace image",
       remove: "Remove",
@@ -961,17 +989,20 @@ export const en: Strings = {
       removed: (name: string) => `Removed ${name}.`,
     },
     colorMode: "Mode",
-    colorModeInfo: "Light or dark look of the app.",
+    /** Appearance page: the headings its settings are grouped under. */
+    appearanceGroups: {
+      look: "Theme and color",
+      text: "Text",
+      chat: "Chat and terminal",
+    },
     themeLight: "Light",
     themeDark: "Dark",
     followSystem: "System",
     terminalTheme: "Terminal theme",
-    terminalThemeInfo: "Colors of the terminal panel; follows the app theme by default.",
     followAppTheme: "App",
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
-    fontSizeInfo: "Overall interface font size.",
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
     fontsInfo:
@@ -982,22 +1013,22 @@ export const en: Strings = {
     fontSystem: "System font",
     accent: "Accent",
     accentInfo:
-      "Interface accent color. Each theme offers its own set; after a theme change, a color the new theme does not offer shows as the theme's own until you return.",
+      "Each theme offers its own set. After a theme change, a color the new theme does not offer shows as the theme's own until you return.",
     launcher: "Shortcuts launcher",
     launcherInfo:
-      "The round button floating on the conversation's right edge that fans out shortcuts to the workbench's panels and the terminal. Turning it off here removes it; the fan's \"Hide launcher\" entry does the same.",
+      "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
     toolAliases: "Tool short names",
     activityDisplayMode: "Reasoning display",
     activityDisplayModeInfo:
-      "Standard lists each step. Select one to see its details. Expanded shows all thoughts and tool details. Compact shows the current activity, step count and elapsed time. Select it to see all steps.",
+      "Standard lists each step, Expanded shows every thought and tool call, Compact shows only the current step and the elapsed time.",
     activityDisplayStandard: "Standard",
     activityDisplayExpanded: "Expanded",
     activityDisplayCompact: "Compact",
     toolAliasesInfo:
-      'Tool cards in a conversation name the built-in tools by a short alias: read_file reads as "read". Every other tool (MCP tools included) and the Trace viewer keep the tool\'s own name, and hovering a short name shows it.',
+      "Only built-in tools take a short name (read_file shows as “Read”); MCP tools and the Trace viewer keep the tool’s own name.",
     notifications: "Task completion notifications",
     notificationsInfo:
-      "Shows a system notification when a Task finishes while the window is hidden or unfocused; clicking it opens that Session. Turning this on asks the system for permission on the spot and shows a confirmation notification — the system asks once, never again after a refusal, and the only way back is its own notification settings.",
+      "Notifies you when a task finishes while the window is in the background. The system asks for permission once; after a refusal, change it in system settings.",
     notificationsDenied:
       "The system has denied notifications for this app. Allow them in your system notification settings, then turn this on again.",
     notificationsDismissed:
@@ -1007,9 +1038,8 @@ export const en: Strings = {
       "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",
     trayIcon: "Tray icon",
     trayIconInfo:
-      "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
+      "Turned off, closing the window no longer hides the app: it stays in the Dock on macOS and quits on Windows and Linux.",
     currencyInfo: "Display currency for prices; storage is always USD.",
-    changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
@@ -1022,7 +1052,7 @@ export const en: Strings = {
     companyModeOffBody:
       "Turn off company mode? The organization scheduler stops for the whole server, nobody can open organization pages, and triggers missed meanwhile are not run when it comes back on. Organizations on disk are untouched.",
     companyModeServerInfo:
-      "The server-wide master switch, off until an admin turns it on here. Off stops the organization scheduler and every organization route and hides the mode switch for everyone. Organizations on disk are untouched, and turning it back on backfills no missed trigger. Beta: it may be unstable; please report what you hit.",
+      "Off stops every organization’s scheduler and hides company mode for everyone. Organizations on disk are kept; missed triggers are not replayed.",
     accentNames: {
       neutral: "Theme's own",
       forest: "Forest",
@@ -1081,17 +1111,17 @@ export const en: Strings = {
         : `Press ${palette} to open the command palette.`,
     marker: "Safe mode: server contributions are off",
     leave: "Leave safe mode",
-    enterAction: "Enter safe mode (skip server contributions)",
-    leaveAction: "Leave safe mode (load server contributions)",
+    enterAction: "Enter safe mode",
+    enterActionDetail: "Skips server contributions",
+    leaveAction: "Leave safe mode",
+    leaveActionDetail: "Loads server contributions again",
   },
   modelPicker: {
     clearAssignment: "Clear assignment",
-    groups: "Model groups",
     hideModelsWithoutKey: "Hide models without a key",
     noKeyTitle: "No model has an API key configured",
     noKeyHint: "Connect a model provider or configure an API key in Models",
     goToModels: "Go to Models",
-    hint: (mod: string): string => `←→ groups / models · ${mod}1–9 jump to a group`,
   },
   workbenches: {
     configureOnMachine: "Configure models on the machine running this workbench.",
@@ -1176,6 +1206,8 @@ export const en: Strings = {
     importSourceLabel: "Workbench source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem / a description",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the workbench comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/workbench, or a description",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
@@ -1257,7 +1289,7 @@ export const en: Strings = {
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
     empty:
-      "A workbench is a page an agent hosts beside the chat. The ones your agents create appear here.",
+      "A workbench is a page an Agent hosts beside the chat. The ones your Agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "Failed to load",
     /** A tile whose app is still being built: it opens once the build is done. */
@@ -1274,49 +1306,53 @@ export const en: Strings = {
       state === null ? `${title}, ${agent}` : `${title}, ${agent}, ${state}`,
     systemTileName: (title: string, state: string | null = null) =>
       state === null ? `${title}, system app` : `${title}, system app, ${state}`,
-    workbenchesEmptyTitle: "No apps from agents yet",
+    workbenchesEmptyTitle: "No apps from Agents yet",
     /** A folder's accessible name: its apps, and how many of them are running. */
     folderName: (name: string, count: number, running: number) =>
-      `${name}, folder, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
+      `${name}, group, ${count} ${count === 1 ? "app" : "apps"}${running > 0 ? `, ${running} running` : ""}`,
     /** The name a new folder is given: two tiles dropped together, or the dialog's starting name. */
-    newFolder: "New folder",
+    newFolder: "New group",
     /** The page header's button that opens the new-folder dialog. */
-    hiddenWorkbenches: "Hidden workbenches",
-    noHiddenWorkbenches: "No hidden workbenches.",
+    hiddenWorkbenches: "Hidden apps",
+    noHiddenWorkbenches: "No hidden apps.",
     restoreWorkbench: "Show in App Center",
-    newFolderAction: "New folder",
+    newFolderAction: "New group",
     menu: {
       open: "Open",
       openFullScreen: "Open full screen",
       moveTo: "Move to…",
       moveForward: "Move forward",
       moveBackward: "Move backward",
-      removeFromFolder: "Remove from folder",
-      removeFromAppCenter: "Remove from the App Center",
-      viewInSettings: "View in agent settings",
+      removeFromFolder: "Remove from group",
+      removeFromAppCenter: "Hide from the App Center",
+      viewInSettings: "View in Agent settings",
       showError: "Show error",
       rename: "Rename",
       dissolve: "Ungroup",
       restoreDefault: "Restore default order",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
-      newFolder: "New folder…",
+      newFolder: "New group…",
       /** The first row of the "Move to…" page, back to the menu. */
       back: "Back",
       /** "Move to…": the folders it can join, then the apps it can make a new folder with. */
-      toFolders: "Into a folder",
+      toFolders: "Into a group",
     },
     restoreTitle: "Restore default order",
     restoreBody:
-      "The App Center goes back to its default order: your order and folders are cleared. The apps themselves are not changed.",
+      "The App Center goes back to its default order: your order and groups are cleared. The apps themselves are not changed.",
     restoreConfirm: "Restore default",
-    renameTitle: "Rename folder",
-    folderNameLabel: "Folder name",
+    renameTitle: "Rename group",
+    folderNameLabel: "Group name",
     folderNameHint: "Up to 40 characters",
+    /** Under the folder name or the app list, after Create or Save. */
+    folderNameRequired: "Enter a name for the group.",
+    folderNameTooLong: "Shorten the name to 40 characters or fewer.",
+    newFolderAppsRequired: "Pick at least two apps to put in the group.",
     /** The new-folder dialog: a name, and the apps to put in it. */
-    newFolderTitle: "New folder",
+    newFolderTitle: "New group",
     newFolderApps: "Apps to put in it",
     /** An app already in a folder: picking it takes it out of that one. */
-    newFolderInFolder: (name: string) => `In “${name}”; picking it moves it to the new folder`,
+    newFolderInFolder: (name: string) => `In “${name}”; picking it moves it to the new group`,
     newFolderCreate: "Create",
     errorTitle: (title: string) => `${title} failed to load`,
     /** A failed tile with no recorded message (an older status file). */
@@ -1351,7 +1387,7 @@ export const en: Strings = {
       install: "Install on the default Agent",
     },
     aiCreateTitle: "Create an app with AI",
-    aiCreateDescription: "The agent you pick builds a workbench and puts it in the App Center.",
+    aiCreateDescription: "The Agent builds a workbench and puts it in the App Center.",
     aiCreatePlaceholder: "Describe the app you want, such as a board for daily to-dos",
     /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
@@ -1365,7 +1401,7 @@ export const en: Strings = {
       },
       digest: {
         label: "Page digest",
-        description: "Paste a link and the agent reads it for you",
+        description: "Paste a link and the Agent reads it for you",
         prompt:
           "Make a page digest tool: I paste a link, the agent reads the page and gives a three-line summary and the key points, and past digests are listed newest first.",
       },
@@ -1582,8 +1618,8 @@ export const en: Strings = {
 
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
-    /** The notice line on the trails whose objects are upgraded in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `Changes detected: ${updated} to upgrade`,
+    /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
+    changesUpgradable: (updated: number): string => `Changes detected: ${updated} to update`,
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "Update now",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
@@ -1722,12 +1758,12 @@ export const en: Strings = {
     confirmSaveBody:
       "Save these changes? They will be written to the configuration files on the server.",
     /**
-     * The one prompt every way of leaving a form with unsaved edits shows (the shared UI
-     * package's UnsavedChangesHost): its accessible name, the question, the danger button that
-     * discards and leaves, and the button that stays with the edits.
+     * The one prompt every way of leaving a form with unsaved edits shows (lib/unsaved/
+     * unsaved-prompt.tsx): its title, which asks, the line under it saying what is lost, the
+     * destructive button that discards and leaves, and the button that stays with the edits.
      */
-    discardTitle: "Discard unsaved changes",
-    discardBody: "Discard unsaved changes? What you typed will be lost.",
+    discardTitle: "Discard unsaved changes?",
+    discardBody: "What you typed will be lost.",
     discard: "Discard changes",
     keepEditing: "Keep editing",
     /** A page form's button beside Save: puts every field back to what is stored, without asking. */
@@ -1799,6 +1835,9 @@ export const en: Strings = {
     passwordHint: "At least 8 characters",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    /** Under an empty sign-in field, after Sign in. */
+    signInUsernameRequired: "Enter your username.",
+    signInPasswordRequired: "Enter your password.",
     login: "Sign in",
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
@@ -1806,26 +1845,12 @@ export const en: Strings = {
     logoutConfirmBody:
       "This ends your session here and returns to the login page. Running conversations keep going on the server.",
     admin: "Admin",
-    /**
-     * Login footer: where the first-login link is. Split around the emphasized words so the page
-     * can set them in bold; read in order, the three parts are one sentence.
-     */
-    firstLoginNote: {
-      before: "To sign in for the first time, open the sign-in link shown in the ",
-      emphasis: "console window",
-      after: ".",
-    },
+    /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); `{command}` is drawn in code type. */
+    forgotAdminNote: "Forgot the admin password? Stop the server, then run {command}.",
+    /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
+    firstLoginHelp: "Signing in for the first time",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
     firstLoginDesktop: "Restart the PenguinHarness desktop app to sign in automatically.",
-    /** Login footer: the collapsed fold holding the password rescue. */
-    forgotPassword: "Forgot your password?",
-    /** The fold's admin steps: the line above the reset command, and the line below it. */
-    forgotAdminSteps: {
-      before: "Admin: stop the server and run",
-      after: "Then start it again and open the new link shown in the console window.",
-    },
-    /** The fold's second line: every other account is reset by the admin. */
-    forgotOtherAccounts: "Other accounts: ask the admin to reset the password.",
     /** Accessible name and tooltip of the copy button beside the reset command. */
     copyCommand: "Copy command",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
@@ -1843,8 +1868,7 @@ export const en: Strings = {
     /** Avatar row: its label, and the two actions beside the preview. */
     avatar: "Avatar",
     /** Disclosed by the "?" beside that label: when a picked image takes effect. */
-    avatarInfo:
-      "A picture takes effect as soon as you choose it — there is no separate Save for it. The nickname beside it is typed text, so it keeps a Save of its own.",
+    avatarHint: "PNG, JPEG or WebP. A picture applies as soon as you choose it.",
     cropAvatar: "Crop avatar",
     cropAvatarHint: "Drag to position, scroll or use the slider to zoom",
     cropZoom: "Zoom",
@@ -1873,23 +1897,33 @@ export const en: Strings = {
 
   account: {
     changePassword: "Change password",
+    password: "Password",
     oldPassword: "Current password",
     oldPasswordHint:
       "The password this account currently signs in with — checked before the new one takes effect",
     newPassword: "New password",
     confirmPassword: "Confirm new password",
-    passwordMismatch: "New passwords do not match",
+    passwordMismatch: "The new passwords do not match. Type the new password again.",
+    /** Under an empty password field, after Save. */
+    oldPasswordRequired: "Enter your current password.",
+    newPasswordRequired: "Enter a new password.",
+    confirmPasswordRequired: "Type the new password again.",
     initialPasswordBanner: "This account is using its initial password. Please change it soon.",
     changeNow: "Change now",
   },
 
   admin: {
+    /** The phone-width row menu holding Reset password and Delete. */
+    rowActions: (userId: string): string => `Actions for ${userId}`,
     users: "Users",
     roleAdmin: "Admin",
     roleUser: "User",
     createUser: "Add user",
     initialPassword: "Initial password",
-    initialPasswordFlag: "initial password",
+    /** Under an empty field of Add user or Reset password, after the footer verb. */
+    usernameRequired: "Enter a username, such as alice.",
+    passwordRequired: "Set a password.",
+    initialPasswordFlag: "Initial password",
     defaultProjectNote: (id: string): string => `A default Project will be created: ${id}`,
     resetPassword: "Reset password",
     resetPasswordTitle: (u: string): string => `Reset password for ${u}`,
@@ -1914,16 +1948,19 @@ export const en: Strings = {
     displayName: "Display name",
     /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
     displayNameHint: "Leave empty to use the Project id as the name",
+    /** Under an empty id, after Create. */
+    idRequired: "Enter an id, or generate one from the display name.",
     settings: "Project settings",
     settingsTitle: "Project settings",
     members: "Members",
     addMember: "Add member",
     removeMember: "Remove",
     removeMemberTitle: "Remove member",
+    roleName: (role: string): string =>
+      role === "owner" ? "Owner" : role === "member" ? "Member" : role,
     removeMemberConfirm: (user: string): string =>
       `Remove ${user} from this Project? They lose access at once; you can add them back later.`,
     /** New-chat defaults section (Project settings): prefill for every new chat. */
-    chatDefaultsTitle: "New chat defaults",
     chatDefaultsHint:
       "Prefilled defaults for every new chat: agent, working directory, approval mode, thinking level and default model.",
     chatDefaultsAgent: "Agent",
@@ -1959,6 +1996,9 @@ export const en: Strings = {
     commandPolicyOff: "Disabled",
     commandPolicyRuleName: "Name",
     commandPolicyRulePattern: "Regular expression",
+    /** Under an empty rule field, after Apply. */
+    commandPolicyRuleNameRequired: "Enter a name for the rule, such as no-rm-rf.",
+    commandPolicyRulePatternRequired: "Enter the regular expression to match, such as rm\\s+-rf.",
     commandPolicyRuleDesc: "Description",
     commandPolicyRuleAction: "On a match",
     commandPolicyActionDeny: "Deny",
@@ -2002,7 +2042,7 @@ export const en: Strings = {
   aiCreate: {
     withAi: "Create with AI",
     manual: "Create manually",
-    editInChat: "Edit in a new conversation",
+    editInChat: "Open in a new chat",
     copyPrompt: "Copy prompt",
     examplesTitle: "Try an example",
     fullPrompt: "Full prompt",
@@ -2012,7 +2052,9 @@ export const en: Strings = {
     placeholder: "Describe what you want — the more specific, the better",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "Prompt",
-    noAgent: "This Project has no agent yet",
+    /** Under the empty prompt box, after Edit in chat. */
+    promptRequired: "Describe what you want, or pick an example.",
+    noAgent: "This Project has no Agent yet",
   },
 
   agent: {
@@ -2022,39 +2064,41 @@ export const en: Strings = {
     takesEffectSuffix:
       " — new conversations pick it up right away, running ones after their next compaction",
     listTitle: "Agents",
-    searchPlaceholder: "Search agents: id / name / description",
-    searchEmpty: "No agent matches that.",
-    groupByLabel: "Group agents by",
+    searchPlaceholder: "Search Agents",
+    searchEmpty: "No Agent matches that.",
+    groupByLabel: "Group Agents by",
     groupBy: { author: "Group by author", none: "No grouping" },
     authorGroups: {
       user: "Created by users",
-      agent: "Created by agents",
+      agent: "Created by Agents",
       company: "Created in company mode",
     },
-    agentCount: (n: number): string => (n === 1 ? "1 agent" : `${n} agents`),
+    agentCount: (n: number): string => (n === 1 ? "1 Agent" : `${n} Agents`),
     authorLabel: "Author",
     authors: { user: "User", agent: "Agent", company: "Company mode" },
     authorInfo:
-      "How this agent came to be: created by a user, created by an agent in a conversation, or created in company mode. The Agents list can be grouped by it.",
-    create: "Create agent",
-    createTitle: "Create agent",
-    id: "Agent id",
+      "Who created this Agent: a person, another Agent in a chat, or company mode. The Agents list can group by it.",
+    create: "Create Agent",
+    createTitle: "Create Agent",
+    id: "Agent ID",
     idHint:
-      "2–64 chars: starts with a lowercase letter; lowercase letters, digits and underscores only; cannot be changed later",
-    /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
-    idGenerateHint: "; you can also generate one from the name",
-    nameHint: "Leave empty to use the agent id as the name",
+      "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
+    /** Under an empty id, after Create. */
+    idRequired: "Enter an ID, or generate one from the name.",
+    /** The id field's generation clause: none, since the Generate button beside the box says it. */
+    idGenerateHint: "",
+    nameHint: "Leave empty to use the Agent ID as the name",
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
     createPluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} selected`,
     createPluginsHint:
-      "Installed on the agent when it is created (skills, hook packages, MCP servers and workbenches); add or remove them later under Plugins in its settings.",
+      "Installed with the Agent; change them later in its Plugins tab.",
     createPluginsEmpty: "The plugin library has nothing to install.",
     createLocation: "Location",
-    createLocationHere: "This server",
+    createLocationHere: "This machine",
     createLocationInfo:
-      "Which server the new agent is created on. An agent created on a machine belongs to that machine: its plugins come from that machine's library, and its settings, chats and deletion all happen there.",
+      "An Agent created on a machine belongs to it: its plugins, settings and chats all live there.",
     createStdioQuestion: (agent: string): string => `Create ${agent}?`,
     /** The directory-skills picker's trigger (the field's own label is createDirSkills). */
     createSkillsPlaceholder: "No skills selected",
@@ -2062,20 +2106,20 @@ export const en: Strings = {
     createDirSkills: "Import Skills from a project directory",
     createDirSkillsPick: "No directory selected",
     createDirSkillsHint:
-      "Pick a project directory to read the Skills under its .agents/skills and .claude/skills",
+      "Reads the Skills under its .agents/skills and .claude/skills",
     createDirSkillsEmpty: "This directory carries no installable Skills",
     createDirSkillsFound: (n: number): string =>
       `${n} skill${n === 1 ? "" : "s"} found in this directory`,
     createDirSkillsClear: "Don't import from a directory",
-    createFromFileHint: "Creating an agent from an exported file?",
-    aiCreateTitle: "Create an agent with AI",
+    createFromFileHint: "Creating an Agent from an exported file?",
+    aiCreateTitle: "Create an Agent with AI",
     aiCreateIntro:
-      "Describe what the agent does, for whom, and what it produces; the agent doing the work uses the agent-initialization skill to create it in the current Project.",
-    aiCreatePlaceholder: "e.g. Create an agent that turns my meeting recordings into to-do lists…",
+      "Describe what the Agent does, for whom, and what it produces.",
+    aiCreatePlaceholder: "e.g. Create an Agent that turns my meeting recordings into to-do lists…",
     aiExamples: [
       {
         key: "jotting",
-        label: "Jotting agent",
+        label: "Jotting Agent",
         description: "Fragments of thought filed into a Markdown file system",
         prompt:
           "Create a jotting agent: I will keep sending it fragments of thoughts and half-sentences, and it organizes them into a Markdown file system in the Workspace (one file per topic, an index file it maintains, duplicates merged, a timeline kept), replying after each message with where it filed the content.",
@@ -2089,22 +2133,22 @@ export const en: Strings = {
       },
       {
         key: "rag",
-        label: "Document RAG agent",
+        label: "Document RAG Agent",
         description: "Indexes docs/ first, then answers with citations",
         prompt:
           "Create a document Q&A agent: I will put material into the Workspace's docs/ directory; it first builds an index (a summary per file and section), cites the specific file and passage in every answer, and says plainly that it does not know when the material gives no basis for an answer.",
       },
       {
         key: "research",
-        label: "Deep research report agent",
+        label: "Deep research report Agent",
         description: "Outline, multi-round search, cross-checked, a cited report",
         prompt:
           "Create a deep research report agent: given a topic, it first drafts a research outline, then searches and reads sources over several rounds and cross-checks the facts, and finally writes a Markdown report in the Workspace with a table of contents, citations and appendices.",
       },
       {
         key: "report-writer",
-        label: "Report-writing agent",
-        description: "Structured reports from loose material; id report-writer",
+        label: "Report-writing Agent",
+        description: "Structured reports from loose material; ID report-writer",
         prompt:
           "Create a report-writing agent with the agent id report-writer: it turns loose material into structured business or technical reports (summary, background, analysis, conclusions and recommendations), produces Markdown files, and attaches a writing checklist.",
       },
@@ -2117,9 +2161,9 @@ export const en: Strings = {
       "- Do not touch any other agent; run the skill's validation when done.",
       "Finish by telling me the new agent's id, the skills you installed, and how to start a conversation with it (the New chat button on its card on the Agents page).",
     ].join("\n"),
-    firstAgentTitle: "No agent of your own yet",
-    firstAgentDesc: "Describe the agent you want and let AI create it — or set one up manually.",
-    sessionCount: (n: number): string => `${n} session${n === 1 ? "" : "s"}`,
+    firstAgentTitle: "No Agent of your own yet",
+    firstAgentDesc: "Describe the Agent you want and let AI create it — or set one up manually.",
+    sessionCount: (n: number): string => `${n} chat${n === 1 ? "" : "s"}`,
     toolCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
     vaultKeyCount: (n: number): string => `${n} vault key${n === 1 ? "" : "s"}`,
     scheduleCount: (n: number): string => `${n} scheduled task${n === 1 ? "" : "s"}`,
@@ -2128,6 +2172,9 @@ export const en: Strings = {
     activity: (days: number): string => `${days}-day session activity`,
     settings: "Agent settings",
     backToList: "Back to Agents",
+    /** The settings page of an Agent it could not read: the title over the failure. */
+    notFoundTitle: "Agent not found",
+    openFailedTitle: "Couldn’t open this Agent",
     tabOverview: "Overview",
     tabPrompt: "System Prompt",
     tabMemory: "Memory",
@@ -2136,6 +2183,10 @@ export const en: Strings = {
     tabPlugins: "Plugins",
     tabVault: "Vault",
     tabSchedules: "Schedules",
+    /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
+    scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
+    scheduleRowActions: (name: string): string => `More actions for ${name}`,
+    scheduleLastFired: (when: string): string => `Last fired ${when}`,
     tabApi: "API",
     stateDir: "State path",
     copyStateDir: "Copy State path",
@@ -2168,19 +2219,19 @@ export const en: Strings = {
       ["{{DATE}}", "Current date"],
       [
         "{{PROJECT_DIR}}",
-        "PenguinHarness app data root — all agents' data and project-level data; not the task working directory",
+        "PenguinHarness app data root — all Agents' data and project-level data; not the task working directory",
       ],
-      ["{{AGENT_ID}}", "Current agent id"],
+      ["{{AGENT_ID}}", "Current Agent ID"],
       ["{{CWD}}", "Absolute Workspace path"],
       ["{{PROVIDER}}", "Model provider group"],
-      ["{{MODEL_ID}}", "Upstream model id"],
-      ["{{SESSION_ID}}", "Current Session id"],
+      ["{{MODEL_ID}}", "Upstream model ID"],
+      ["{{SESSION_ID}}", "Current Session ID"],
     ] as ReadonlyArray<readonly [string, string]>,
     maxTurns: "Maximum turns per task",
     maxTurnsHint: "-1 means unlimited",
     maxTokens: "Maximum output tokens",
     maxTokensHint: "-1 means no cap; lowered to fit the model",
-    timeoutMs: "Model response timeout (ms)",
+    timeoutMs: "Response timeout (ms)",
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
     maxContextLength: "Context token threshold",
@@ -2211,12 +2262,14 @@ export const en: Strings = {
     compactionReminderInfo:
       "The line sent to the model after the tool outputs of each tool round while it writes the summary.",
     compactionReminderHint:
-      "Placeholders: {{ROUNDS_USED}}, {{ROUNDS_LEFT}}, {{SCRATCHPAD_DIR}}. Leave blank to send none",
+      "Leave blank to send none",
+    insertPlaceholderHere: "Insert at the cursor",
+    placeholderChips: "Placeholders",
     compactionHandoffNote: "Hand-off note",
     compactionHandoffNoteInfo:
       "When no summary could be had, the next context opens with this note: the harness fills its placeholders from the Trace file, without asking the model.",
     compactionHandoffNoteHint:
-      "Placeholders: {{ERROR}}, {{USER_MESSAGES}}, {{LAST_TURN}}, {{TRACE_PATH}}, {{SCRATCHPAD_DIR}}. Leave blank for the quoted data alone",
+      "Leave blank for the quoted data alone",
     numberInvalid: "Must be a positive integer or -1",
     numberCannotClear: "A saved value can't be cleared: enter a number, or use Reset to restore it",
     toolFieldInvalid: (name: string, field: string) =>
@@ -2225,20 +2278,22 @@ export const en: Strings = {
     deleteToolNamed: (name: string): string => `Delete tool ${name}`,
     deleteToolBody: (name: string): string =>
       `After deleting ${name}, this Agent can no longer use it. New conversations apply the change immediately; existing conversations apply it when their context is next rebuilt. Other unsaved settings are not submitted.`,
-    toolPermission: "Access permissions",
+    toolPermission: "Permission",
     permissionReadLabel: "Read-only",
     permissionReadDescription: "Only reads. Auto-approved when the approval mode is read-only.",
-    permissionReadWriteLabel: "Read and write",
+    permissionReadWriteLabel: "Read & write",
     permissionReadWriteDescription:
       "Can modify things. Needs manual confirmation when the approval mode is read-only.",
-    toolTimeout: "Execution timeout (ms)",
-    toolMaxOutput: "Maximum output characters",
+    toolTimeout: "Timeout (ms)",
+    toolMaxOutput: "Max output (chars)",
+    toolDefaultValue: (value: number): string => `Default ${value}`,
     toolCallDescription: "Call description",
+    toolCallDescriptionUnsupported: "This tool takes no description",
     callDescriptionHint:
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
     mcpDesc:
-      "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+      "Connect external MCP Servers: their tools join this Agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2246,8 +2301,8 @@ export const en: Strings = {
     mcpName: "Name",
     mcpNameHint: "Tool-name prefix: mcp__<name>__<tool>; letters, digits, _ and - only",
     mcpTransport: "Connection type",
-    mcpTransportStdio: "Local process: spawns command and talks over stdin/stdout",
-    mcpTransportHttp: "Streamable HTTP: the current spec's remote transport",
+    mcpTransportStdio: "Local process: runs its launch command and talks over stdin/stdout",
+    mcpTransportHttp: "Streamable HTTP: the current spec's remote connection",
     mcpTransportSse: "Legacy HTTP+SSE: kept for servers that have not migrated",
     mcpTarget: "Command / URL",
     mcpCommand: "Command",
@@ -2255,13 +2310,13 @@ export const en: Strings = {
     mcpArgsHint: "One argument per line",
     mcpEnv: "Environment variables",
     mcpEnvHint:
-      "One KEY=value per line; a ${KEY} in a value is read from the agent's vault when the server connects, and nothing else from the vault reaches the process",
+      "One KEY=value per line; a ${KEY} in a value is read from the Agent's vault when the server connects, and nothing else from the vault reaches the process",
     mcpCwd: "Working directory",
     mcpCwdHint: "Leave empty to use the Session's Workspace",
     mcpUrl: "Server URL",
     mcpHeaders: "Request headers",
     mcpHeadersHint:
-      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is read from the agent's vault when the server connects",
+      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is read from the Agent's vault when the server connects",
     mcpPermission: "Access permissions",
     mcpPermissionAuto: "Automatic",
     mcpPermissionAutoLabel: "Automatic",
@@ -2272,11 +2327,16 @@ export const en: Strings = {
     mcpPermissionReadWriteDescription:
       "Treat every tool of this server as read & write, whatever it declares. Needs manual confirmation when the approval mode is read-only.",
     mcpPermissionHint:
-      "Only the read-only approval mode reads this level; allow-all, deny-all and always-ask ignore it. It never restricts what the server itself can do — marking a server read-only that is not one only drops the confirmation read-only mode would have asked for.",
-    mcpConnectTimeout: "Connection timeout (ms)",
+      "Only the read-only approval mode reads this level; it never limits what the server can do.",
+    mcpPermissionDocs: "How approval modes use it",
+    mcpConnectTimeout: "Connect timeout (ms)",
     mcpBudgetsHint:
-      "Leave empty for defaults: connectTimeoutMs is the connect + tool-discovery budget (default 10000); timeoutMs / maxOutputLength bound every tool of this Server.",
+      "Leave empty for defaults. Connect timeout also covers tool discovery (default 10000); Timeout and Max output apply to every tool of this server.",
     mcpNameInvalid: "Letters, digits, _ and - only, starting with a letter or digit",
+    /** Under an empty required field, after Save: what to type there. */
+    mcpNameRequired: "Enter a name, such as filesystem.",
+    mcpCommandRequired: "Enter the command that starts the server, such as npx.",
+    mcpUrlRequired: "Enter the server's URL, such as https://example.com/mcp.",
     mcpUrlInvalid: "Must be a valid http(s) URL",
     mcpLineInvalid: (line: number): string => `Line ${line} is not valid`,
     mcpNumberInvalid: "Must be an integer > 0",
@@ -2308,44 +2368,45 @@ export const en: Strings = {
     mcpFromPlugin: (plugin: string): string =>
       `From plugin ${plugin}: reinstalling the plugin replaces this entry.`,
     mcpRemoveFromPlugin: (plugin: string): string =>
-      `The ${plugin} plugin installed it; reinstall it under Plugins in this agent's settings.`,
+      `The ${plugin} plugin installed it; reinstall it under Plugins in this Agent's settings.`,
     defaultValue: "(default)",
     onMachineHint: (machine: string) =>
-      `This agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's agents of the same id.`,
-    usageThisServerOnly: "The usage center counts this server's agents only",
-    readingMachineAgents: (machine: string): string => `Reading the agents on ${machine}…`,
+      `This Agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's Agents of the same ID.`,
+    usageThisServerOnly: "The usage center counts this server's Agents only",
+    readingMachineAgents: (machine: string): string => `Reading the Agents on ${machine}…`,
     deleteConfirmOnMachine: (name: string, machine: string): string =>
-      `Delete agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
-    deleteAgent: "Delete agent",
-    builtinUndeletable: "Built-in agents cannot be deleted",
+      `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
+    deleteAgent: "Delete Agent",
+    /** A list row's menu of its other actions (settings, usage, export, delete). */
+    actionsFor: (name: string) => `More actions for ${name}`,
+    builtinUndeletable: "Built-in Agents cannot be deleted",
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
     systemTag: "System",
     systemTagHint:
-      "The system agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
+      "The system Agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
     systemAppsDesc:
-      "The system apps this agent owns. They come with the platform and open from the App Center.",
+      "The system apps this Agent owns. They come with the platform and open from the App Center.",
     systemAppsEmpty: "No system apps yet.",
-    systemAppTag: "System app",
     systemInventoryHint: "Installed components on the system Agent are read-only.",
     pluginCountUnknown: "Plugin count unavailable from this server",
     systemAppCount: (n: number) => `${n} ${n === 1 ? "system app" : "system apps"}`,
     systemIdHeld: (name: string): string =>
-      `Agent "${name}" holds the id reserved for the system agent. Export it, import it under another id, then delete it; the system agent is added the next time the agents load.`,
+      `Agent "${name}" holds the ID reserved for the system Agent. Export it, import it under another ID, then delete it; the system Agent is added the next time the Agents load.`,
     employeesSection: "Company employees",
     employeesSectionInfo:
-      "These agents are employees of an organization and work in company mode. You can still chat with them and change their settings here; one can be deleted only after it leaves its organization in company mode.",
+      "These Agents are employees of an organization and work in company mode. You can still chat with them and change their settings here; one can be deleted only after it leaves its organization in company mode.",
     employmentLine: (orgName: string, title: string): string => `${orgName} · ${title}`,
     employedUndeletable: (employments: ReadonlyArray<{ orgName: string; title: string }>): string =>
-      `This agent is an employee of ${employments.map((e) => `organization "${e.orgName}" (${e.title})`).join(", ")}; make it leave ${employments.length > 1 ? "those organizations" : "the organization"} in company mode first`,
+      `This Agent is an employee of ${employments.map((e) => `organization "${e.orgName}" (${e.title})`).join(", ")}; make it leave ${employments.length > 1 ? "those organizations" : "the organization"} in company mode first`,
     employeeMark: (employments: ReadonlyArray<{ orgName: string; title: string }>): string =>
       `Company employee: ${employments.map((e) => `${e.orgName} · ${e.title}`).join(", ")}`,
     deleteConfirm: (name: string): string =>
-      `Delete agent "${name}"? Its directory (including all Traces) will be removed recursively and cannot be recovered.`,
-    deletingAgent: (name: string): string => `Deleting agent "${name}"`,
-    deletedAgent: (name: string): string => `Deleted agent "${name}"`,
+      `Delete Agent "${name}"? Its directory (including all Traces) will be removed recursively and cannot be recovered.`,
+    deletingAgent: (name: string): string => `Deleting Agent "${name}"`,
+    deletedAgent: (name: string): string => `Deleted Agent "${name}"`,
     deleteIncomplete: (name: string): string =>
-      `Some files of agent "${name}" could not be removed`,
+      `Some files of Agent "${name}" could not be removed`,
     deleteCounting: (found: number): string =>
       `Counting: ${found.toLocaleString("en-US")} ${found === 1 ? "item" : "items"} found`,
     deleteRemoving: (removed: number, total: number): string =>
@@ -2357,12 +2418,12 @@ export const en: Strings = {
     stateTitle: "Agent State",
     stateVersion: "Agent State version",
     transferDesc:
-      "Export… packs the agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
+      "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
     replaceOpen: "Replace from file…",
-    exportAgent: "Export agent",
-    importAgent: "Import agent",
-    exportTitle: (name: string): string => `Export agent: ${name}`,
+    exportAgent: "Export Agent",
+    importAgent: "Import Agent",
+    exportTitle: (name: string): string => `Export Agent: ${name}`,
     exportInclude: "Include",
     exportSkills: "Skills",
     exportHooks: "Hooks",
@@ -2381,7 +2442,7 @@ export const en: Strings = {
     replaceTitle: (name: string): string => `Replace from file: ${name}`,
     migrateTitle: "Migrate from another framework",
     migrateInfo:
-      "The Project's default agent reads the source in a new conversation with the agent-porting skill, creates the new agent, and says what it could not move. The prompt only lands in the message box; sending it is up to you.",
+      "The Project's default Agent reads the source in a new conversation with the agent-porting skill, creates the new Agent, and says what it could not move. The prompt only lands in the message box; sending it is up to you.",
     migrateFramework: "Source framework",
     migrateOther: "Other",
     migratePath: "Path",
@@ -2398,24 +2459,31 @@ export const en: Strings = {
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
         "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
       ].join("\n"),
+    moreWaysToAdd: "More ways to add",
+    importWayLabel: "Import from",
+    importWayFile: "From a file",
+    importWayFramework: "From another framework",
     importFileTitle: "Import a file",
     importFileHint: ".zip, or an older .tar.gz package until 1.0",
     importPick: "Choose a file",
+    importFileRequired: "Choose an exported Agent package (.zip) to import.",
+    importFileType: "That file is not an Agent package. Choose a .zip export, or an older .tar.gz.",
+    migratePathRequired: "Enter the folder to read, or say where the Agent lives.",
     importAction: "Import",
     importing: "Importing…",
-    importExists: (id: string): string => `The id ${id} is taken`,
-    importRename: "Use another id",
-    importOverwrite: "Overwrite the existing agent",
+    importExists: (id: string): string => `The ID ${id} is taken`,
+    importRename: "Use another ID",
+    importOverwrite: "Overwrite the existing Agent",
     replaceAction: "Replace",
     overwriteTitle: "Replace the Agent State",
     overwriteBody: (agentId: string, file: string): string =>
       `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations, vault and API keys stay. A backup snapshot is written first.`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
-      `${overwritten ? "Overwrote" : "Imported"} the agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
+      `${overwritten ? "Overwrote" : "Imported"} the Agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
     resetConfigTitle: "Restore default configuration",
     resetConfigAction: "Restore default configuration",
     resetConfigConfirmBody:
-      "This overwrites the agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
+      "This overwrites the Agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
     resetConfigDone: "Configuration restored to the current defaults",
     kernelTitle: "Kernel",
     kernelLegacy: "predates kernel versioning",
@@ -2436,25 +2504,25 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",
     apiRunLimits: "Run settings",
     apiConcurrency: "Maximum concurrent runs",
     apiConcurrencyHint:
-      "The maximum number of running sessions for this Agent. New API runs receive HTTP 429 at the limit. Saving applies immediately without interrupting running sessions.",
+      "The maximum number of running chats for this Agent. New API runs receive HTTP 429 at the limit. Saving applies immediately without interrupting running chats.",
     apiConcurrencyInvalid: "Enter a whole number greater than 0.",
     apiReadDocs: "Read the documentation",
     apiCopyAgentPrompt: "Copy prompt for Agent",
     apiAgentPrompt: (docsUrl: string, baseUrl: string, agentRef: string) =>
       `Read the PenguinHarness Agent API guide at ${docsUrl}, then help me write code to call this Agent.\n\nBase URL: ${baseUrl}\nAgent ID: ${agentRef}\n\nUse the @prismshadow/amsp SDK: stream() for the streamed records and await run() for the complete result. When a key is required, read PENGUIN_AGENT_KEY from the environment; do not hardcode it. Continue existing conversations with sessionId. Follow the guide for approval requests and HTTP 429, respecting Retry-After on 429 responses.`,
-    apiSessionSettings: "New session settings",
+    apiSessionSettings: "New chat settings",
     apiSessionSettingsHint:
-      "Applies to new API sessions. An unset model follows the Project default; an unset thinking level follows the Agent configuration; an unset workspace creates a temporary workspace.",
+      "Applies to new API chats. An unset model follows the Project default; an unset thinking level follows the Agent configuration; an unset workspace creates a temporary workspace.",
     apiApprovalMode: "Approval mode",
     apiApprovalModeHint:
-      "Applies to API conversations created from now on; when a mode asks, the request goes to the caller and can also be answered here.",
+      "Applies to new API chats; when a mode asks, the request goes to the caller and can also be answered here.",
     apiConnection: "Connection",
     apiBaseUrl: "Base URL",
     apiBaseUrlOnMachine: (machine: string): string => `Base URL (on ${machine})`,
@@ -2475,25 +2543,25 @@ export const en: Strings = {
       `Delete the key "${name}"? Programs using it are refused at once; this cannot be undone.`,
     apiOpen: "Allow keyless access",
     apiOpenHint:
-      "Anything that can reach this address can talk to the agent; recommended for loopback use only.",
+      "Anything that can reach this address can talk to the Agent; recommended for loopback use only.",
     apiExamples: "Examples",
     apiOpenTitle: "Allow keyless access?",
     apiOpenBody:
-      "Once on, anything that can reach this server's address can talk to this agent without a key, on the Project's models and credentials, with tools run under the API conversations' approval mode. Turn it on only for a server that listens on loopback.",
+      "Once on, anything that can reach this server's address can talk to this Agent without a key, on the Project's models and credentials, with tools run under the API chats' approval mode. Turn it on only for a server that listens on loopback.",
     apiOpenConfirm: "Allow anyway",
     apiOffTitle: "Turn API access off?",
     apiOffBody:
-      "External programs can no longer talk to this agent. The approval mode and the keys are kept and work again once it is back on.",
+      "External programs can no longer talk to this Agent. The approval mode and the keys are kept and work again once it is back on.",
     apiOff: "Turn off",
     apiOn: "API access on",
     apiTry: "Try it",
     apiTryHint:
-      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the conversation is archived, listed in Archived chats.",
+      "Runs the route a program calls, your sign-in in place of a key, and shows what it receives; the chat is archived, listed in Archived chats.",
     apiTryExample: "What time is it now?",
     apiTryRun: "Run",
     apiTryStop: "Stop",
-    apiTryFollowUp: "Continue this conversation…",
-    apiTryNewSession: "New conversation",
+    apiTryFollowUp: "Continue this chat…",
+    apiTryNewSession: "New chat",
     apiTryRendered: "Rendered",
     apiTryRaw: "Raw",
     apiTryCopyRaw: "Copy the raw lines",
@@ -2506,6 +2574,8 @@ export const en: Strings = {
     apiTryElapsed: "Elapsed",
     apiTryStreamBroken: "The stream ended before data: [DONE].",
     apiTryUnfinished: "The run did not reach its end: its last task_begin was never closed.",
+    apiTryApproval: "Allow this tool call?",
+    apiTryOutput: "Output",
   },
 
   models: {
@@ -2535,6 +2605,7 @@ export const en: Strings = {
       '"Import models" detects or picks the endpoint\'s protocol and imports the models you tick; if it cannot list them, type their IDs instead. All follow the group\'s base URL, API key and protocol. "Create only" makes the group to add models one by one. A group appears once its first model is saved.',
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
+    groupModeLabel: "How to add models",
     groupImportFetch: "Fetch model list",
     groupImportPicked: (n: number): string => (n === 1 ? "Import 1 model" : `Import ${n} models`),
     groupImportPickTitle: "Models to import",
@@ -2544,6 +2615,8 @@ export const en: Strings = {
     groupImportSelectNone: "Select none",
     groupImportFilter: "Filter by model id",
     groupImportNeedUrl: "Fill in a valid base URL first (http/https)",
+    groupImportUrlHint: "The endpoint's base URL. Then press Detect, or pick the protocol at the end of the field.",
+    groupImportProtocolRequired: "Press Detect, or pick the protocol at the end of the field.",
     groupImportKeyHint: "The endpoint's API key (required unless the URL is the vendor's own)",
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
@@ -2575,13 +2648,17 @@ export const en: Strings = {
     groupNameInvalid:
       "Group names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
     groupNameExists: "This name is taken by a built-in group or an existing entry",
+    /** Under an empty group name, after Confirm or Fetch: what to put there. */
+    groupNameRequired: "Enter a name for the group, such as my-gateway.",
+    /** Import pressed with no model ticked. */
+    groupImportPickNone: "Tick at least one model to import.",
     groupEmptyHint: "No models in this group yet; use “Add model” to create one",
     deleteGroup: "Delete group",
     deleteGroupTitle: "Delete group",
     deleteGroupConfirm: (label: string, n: number): string =>
       `Delete the group “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
     groupDeleted: (n: number): string => `Group deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "Search models: id / name / provider",
+    searchPlaceholder: "ID, name, provider",
     noSearchResults: "No matching models",
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
@@ -2590,11 +2667,15 @@ export const en: Strings = {
       n === 1 ? "Added 1 preset model" : `Added ${n} preset models`,
     presetsNone: "No new preset models",
     restoreDefaults: "Restore defaults",
+    /** The page header's overflow menu, which holds Restore defaults. */
+    moreActions: "More actions",
+    /** Empties the search box from the no-results state. */
+    clearSearch: "Clear search",
     restoreDefaultsTitle: "Restore default model settings",
     restoreDefaultsBody:
       "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",
     restoredDefaults: "Model settings restored to defaults",
-    aiAddTitle: "Add a model group with AI",
+    aiAddTitle: "Create a model group with AI",
     aiAddIntro:
       "Give the agent a model listing page or a description of the service, and it adds the models as one group. For an OpenAI-compatible endpoint, Add group → Import models is faster.",
     aiAddPlaceholder:
@@ -2654,6 +2735,8 @@ export const en: Strings = {
     speedTest: "Speed test",
     /** The same icon button while its group's run is going: stops after the probe in flight. */
     speedTestStop: "Stop speed test",
+    /** A group header's word while that group's speed test runs. */
+    speedTesting: "Testing speed…",
     speedTestTitle: "Speed test",
     speedTestConfirm: (n: number): string =>
       `This sends one real request to ${n === 1 ? "the model in this group" : `each of the ${n} models in this group, one at a time,`} to measure time-to-first-token (TTFT) and output rate (TPS). It consumes a small amount of API quota. Continue?`,
@@ -2766,7 +2849,13 @@ export const en: Strings = {
       return `Off-peak rate: ${pct}% off list. Peak hours bill at list price — ${hours} Beijing time, ${days}`;
     },
     visionModelBadge: "Proxy vision",
-    usedTokens: (v: string) => `${v} toks`,
+    usedTokens: (v: string) => `${v} tokens`,
+    /** A model card's meta line: the context window, then the price billed now, each labelled. */
+    cardContext: (v: string) => `${v} context`,
+    cardContextUnknown: "Context unknown",
+    cardPrice: (input: string, output: string) => `in ${input} / out ${output}`,
+    cardPriceTitle: (hit: string, miss: string, output: string) =>
+      `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
     usedTokensTitle: "Tokens this model has used, all time",
     visionModelHint:
       "Make this the vision model: it reads images for models without vision, and runs penguin tools i2t",
@@ -2808,7 +2897,7 @@ export const en: Strings = {
     baseUrl: "Custom base URL",
     baseUrlSuffixTitle:
       "The client appends the protocol path shown at the field's right edge to the base URL",
-    baseUrlRequired: "A base URL is required",
+    baseUrlRequired: "Enter the endpoint's base URL, such as https://api.example.com/v1.",
     baseUrlInvalid: "The base URL must be a full URL starting with http:// or https://",
     contextWindowDefaultHint: (n: number): string => `Defaults to ${n} if empty`,
     confirmDeleteTitle: "Delete model",
@@ -2829,7 +2918,7 @@ export const en: Strings = {
     groupSettingsTitle: (label: string): string => `${label} group settings`,
     clearGroupKey: "Clear the group key",
     baseUrlDefault: "Leave blank to use the default base URL",
-    baseUrlEnterHint: "Enter a base URL",
+    baseUrlExample: "https://api.example.com/v1",
     detectNeedsBaseUrl: "Enter a base URL first",
     protocolNone: "Not set",
     protocolRoutedById: "Routed by model ID",
@@ -2903,6 +2992,8 @@ export const en: Strings = {
     oauthManualHint: "Open the authorization page, then paste the one-time code it shows you here.",
     oauthCodeLabel: "Authorization code",
     oauthSubmitCode: "Submit code",
+    /** Submit code pressed with the box empty. */
+    oauthCodeRequired: "Paste the code the authorization page shows.",
     oauthTimedOut: "The authorization never came back. Enter the code by hand, or start again.",
     oauthRetry: "Start again",
     oauthErrors: {
@@ -2985,13 +3076,15 @@ export const en: Strings = {
     showModelsWithoutKey: (n: number): string =>
       `Show model${n === 1 ? "" : "s"} without a key (${n})`,
     modelIdExists: "This model id already exists",
+    /** Under an empty model id, after Add or Save: what to put there. */
+    modelIdRequired: "Enter the model id as the provider names it, such as deepseek-chat.",
     pricingAllOrNone: "Fill all three prices",
     pricingInvalid: "Must be a number",
     contextWindowInvalid: "Must be a number",
   },
 
   memory: {
-    desc: "Long-term memory across Sessions (stored in agent_state/memory/): the agent saves what is worth keeping as it works, and you can also just ask it to remember something. User memory applies to all of this agent's sessions; workspace memory is kept per workspace. Memory edits are made by the agent in chat. Turning the switch off only stops memory from being used and deletes nothing.",
+    desc: "User memory applies to all of this Agent's sessions; workspace memory to one workspace. Turning memory off deletes nothing.",
     enable: "Enable memory",
     userScope: "User memory",
     templateMissing:
@@ -3025,14 +3118,16 @@ export const en: Strings = {
     insertToken: "Insert at the cursor",
     itemCount: (n: number): string => (n === 1 ? "1 item" : `${n} items`),
     emptyScope:
-      "No memories for this Workspace yet — the agent saves what is worth keeping as it works",
-    emptyUserScope: 'No user memories yet — say "remember …" in a chat and the agent will save it',
+      "No memories for this Workspace yet — the Agent saves what is worth keeping as it works",
+    emptyUserScope: 'No user memories yet — say "remember …" in a chat and the Agent will save it',
     add: "Add",
     addScopeLabel: (scope: string): string => `Add to ${scope}`,
     addTitle: "Add memory",
     addWhy:
-      "The agent organizes and saves memories in a chat: fill in the content, open a new conversation, and the agent does the rest.",
+      "The Agent organizes and saves memories in a chat: fill in the content, open a new conversation, and the Agent does the rest.",
     addContentLabel: "Content or source to remember",
+    /** Under the empty field, after Open chat. */
+    addContentRequired: "Write what to remember, or where it comes from.",
     addContentPlaceholder: "Paste the content to remember, or a file path / URL",
     /** Prefilled draft for the add-via-chat flow, per scope kind; the required content follows on the next line. */
     addPromptLead: {
@@ -3040,10 +3135,12 @@ export const en: Strings = {
       workspace: "Please turn the following into memories in this workspace's memory:",
     },
     view: "View",
+    /** The menu of a memory or file row, or of a group's head, named with what it acts on. */
+    rowActions: (name: string): string => `More actions for ${name}`,
     edit: "Edit",
     editTitle: "Edit memory",
     editWhy:
-      "Content edits are made by the agent in a chat: confirm the prompt to open a new conversation, and the agent updates the memory file and its MEMORY.md index together.",
+      "Content edits are made by the Agent in a chat: confirm the prompt to open a new conversation, and the Agent updates the memory file and its MEMORY.md index together.",
     editRequirementLabel: "What to change",
     editRequirementPlaceholder: "Describe the change — you can finish it in the chat",
     editPromptLabel: "Prompt preview",
@@ -3060,14 +3157,14 @@ export const en: Strings = {
     fileCount: (n: number): string => (n === 1 ? "1 file" : `${n} files`),
     keptFiles: "Files",
     keptFilesHint:
-      "Files this memory keeps in its folder of the same name: scripts the agent reuses and what they need, each described in the memory with how to run it. Every later session of this agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
+      "Files this memory keeps in its folder of the same name: scripts the Agent reuses and what they need, each described in the memory with how to run it. Every later session of this Agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
     orphanFiles: "Files without a memory",
     orphanFilesHint:
-      "A folder with no memory of its name beside it, usually left behind when its memory was deleted. Its files are listed here so none is hidden; delete them here, or ask the agent to tidy up.",
+      "A folder with no memory of its name beside it, usually left behind when its memory was deleted. Its files are listed here so none is hidden; delete them here, or ask the Agent to tidy up.",
     backToMemory: (title: string): string => `Back to "${title}"`,
     deleteFileTitle: "Delete this file?",
     deleteFileConfirm: (path: string): string =>
-      `This deletes ${path}. Whatever the memory's text says about it stays until the agent updates it. This cannot be undone.`,
+      `This deletes ${path}. Whatever the memory's text says about it stays until the Agent updates it. This cannot be undone.`,
     /** Prefilled draft for the edit-via-chat flow; the user completes the trailing requirement line before sending. */
     editPromptLead: (title: string): string => `Please update a memory: ${title}`,
     editPromptTail: "What to change: ",
@@ -3080,7 +3177,7 @@ export const en: Strings = {
     importScopeLabel: (scope: string): string => `Import into ${scope}`,
     importTitle: "Import memories",
     importWhy:
-      "Reads a memory group exported from this or another agent: a zip of the group's folder, holding its memories, the files each keeps and its MEMORY.md index. A JSON file an earlier version exported still imports.",
+      "Reads a memory group exported from this or another Agent: a zip of the group's folder, holding its memories, the files each keeps and its MEMORY.md index. A JSON file an earlier version exported still imports.",
     importModeLabel: "When this group already has a memory of the same name",
     importModeSkip: "Keep the one that is here",
     importModeSkipHint: "Adds only what this group does not have. Nothing here is lost.",
@@ -3106,7 +3203,7 @@ export const en: Strings = {
   },
 
   vault: {
-    desc: "Environment variables owned by this agent (stored in agent_state/.vault.toml), injected into the environment of its shell commands (exec_command); key names are shared with the model, values never enter the model context. Subagents use their own vaults and do not inherit this one. Saved changes take effect from the next task (a task already running is unaffected).",
+    desc: "Values reach only this agent's shell commands; the model sees key names, never values. Changes apply from the next task.",
     key: "Name",
     value: "Value",
     valueMasked: "Value (masked)",
@@ -3120,10 +3217,17 @@ export const en: Strings = {
     overwriteConfirm: (key: string): string =>
       `"${key}" already exists — saving will overwrite its value, which cannot be recovered.`,
     empty: "No variables configured yet",
+    /** The heading over the variable list. */
+    listTitle: "Variables",
+    /** A variable row's menu, named with its key. */
+    rowActions: (key: string): string => `More actions for ${key}`,
     readOnlyHint: "Members are read-only; only the owner can edit the vault",
     keyHint: "Letters, digits and underscores; must not start with a digit",
     keyInvalid: "Invalid name: only letters, digits and underscores, not starting with a digit",
-    aiAddTitle: "Add secrets with AI",
+    /** Under an empty field, after Add. */
+    keyRequired: "Enter a key name, such as OPENAI_API_KEY.",
+    valueRequired: "Enter the key's value.",
+    aiAddTitle: "Create secrets with AI",
     aiAddIntro:
       "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
     aiAddPlaceholder: "Ask which API keys this agent needs, or name the keys to create…",
@@ -3160,7 +3264,9 @@ export const en: Strings = {
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable vault",
+      enable: "Show vault key names to the Agent",
+      enableHint:
+        "When off, the prompt no longer carries the vault section or its key names. Values still reach this Agent's shell commands.",
       templateMissing:
         "The prompt template has no {{VAULT}} placeholder, so the vault section never enters the context.",
       legacyTemplate:
@@ -3181,7 +3287,7 @@ export const en: Strings = {
   },
 
   schedule: {
-    desc: "Scheduled tasks (agent_state/schedule/*.toml): the prompt is sent to the target Session on schedule; files can also be edited by hand, and changes made here take effect immediately.",
+    desc: "Each task sends its prompt to its target chat on schedule. Changes apply at once.",
     readOnlyHint: "Members are read-only; only the owner can modify schedules",
     colStatus: "Status",
     colPeriod: "Period",
@@ -3198,7 +3304,10 @@ export const en: Strings = {
     } as Record<string, string>,
     queued: "Queued",
     once: "One-off",
-    newSession: "New session",
+    newSession: "New chat",
+    /** A task row's labelled facts on the Agent's Schedule tab: its repeat period and the Session it posts into. */
+    periodFact: (period: string): string => `Every ${period}`,
+    targetFact: (chatTitle: string): string => `Into the chat “${chatTitle}”`,
     invalidFiles: "Files that failed to parse (skipped by the scheduler)",
     empty: "No scheduled tasks yet",
     enable: "Enable",
@@ -3206,6 +3315,13 @@ export const en: Strings = {
     addTitle: "New scheduled task",
     editTitle: (name: string): string => `Edit scheduled task "${name}"`,
     nameHint: "The file name (without .toml); cannot be changed later",
+    nameInvalid: "Use only letters, digits, _ and -",
+    periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
+    /** Under an empty required field, after Create or Save: what to put there. */
+    nameRequired: "Enter a name for the task, such as daily_report.",
+    promptRequired: "Enter the prompt the Agent gets on each run.",
+    startRequired: "Choose when the task first runs.",
+    sessionRequired: "Choose the chat to bind the task to.",
     prompt: "Prompt",
     enabled: "Enabled",
     startAt: "Start at",
@@ -3213,14 +3329,16 @@ export const en: Strings = {
     period: "Period",
     periodPlaceholder: "30m / 12h / 7d; leave empty for a one-off task",
     target: "Target",
-    targetNew: "New session each time",
-    targetSession: "Bound Session",
-    sessionId: "Session",
+    targetNew: "New chat each time",
+    targetSession: "An existing chat",
+    sessionId: "Chat",
     /** Bind-Session picker (searchable dropdown): trigger placeholder, search box, and empty states. */
-    chooseSession: "Choose a Session to bind",
-    sessionSearch: "Search title or Session id…",
-    sessionNoMatch: "No matching Session",
-    sessionEmpty: "This agent has no Sessions yet",
+    chooseSession: "Choose the chat to bind",
+    sessionSearch: "Search title or ID…",
+    sessionNoMatch: "No matching chat",
+    sessionEmpty: "This Agent has no chats yet",
+    /** The picker's value when the bound id names no chat of this Agent any more (shown with its id, see sessionIdTag). */
+    sessionMissing: "Chat no longer exists",
     workspace: "Workspace",
     model: "Model",
     modelDefault: "Project default",
@@ -3232,19 +3350,30 @@ export const en: Strings = {
     toastEnabled: "Scheduled task enabled",
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "This conversation",
+    targetThisSession: "This chat",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
     panelSubtitle:
-      "Ask the agent to run tasks, send reminders or monitor for updates on a schedule",
+      "Ask the Agent to run tasks, send reminders or monitor for updates on a schedule",
     panelSearchPlaceholder: "Search scheduled tasks",
     filterAll: "All",
     filterActive: "Active",
     filterPaused: "Paused",
-    panelEmpty: "No scheduled tasks in this conversation yet",
+    panelEmpty: "No scheduled tasks in this chat yet",
     panelNoMatch: "No matching scheduled tasks",
+    /** The panel's "n of total" line while a search or a filter narrows the list. */
+    panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
+    /** The no-match line after a search, naming what was searched. */
+    panelNoMatchFor: (query: string): string => `No scheduled tasks match "${query}"`,
+    /** The no-match state's ways out: clear the search, or show every state again. */
+    clearSearch: "Clear search",
+    showAll: "Show all",
+    /** The delete confirmation's line on what is lost. */
+    deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
+    /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
+    useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
-    panelDraftEmpty: "Send the first message, then schedule tasks for this conversation",
+    panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "More actions",
     /** The human schedule line under a task's name (schedule-describe.ts). */
@@ -3268,13 +3397,13 @@ export const en: Strings = {
     /** The "Create with AI" surfaces: the dock panel prefills this conversation's composer, the settings tab a new conversation's. */
     aiCreateTitle: "Create a scheduled task with AI",
     aiCreateInSessionDesc:
-      "Describe what to schedule; the agent creates it in this conversation and confirms the time it set.",
+      "Describe what to schedule; the Agent creates it in this chat and confirms the time it set.",
     aiCreateDesc:
-      "Describe what to schedule; the agent creates it for this agent in a new conversation and confirms the time it set.",
+      "Describe what to schedule; the Agent creates it for this Agent in a new chat and confirms the time it set.",
     /** The in-Session dialog's lead line (replaces the kit's "in a new conversation" wording). */
-    byAgentInSession: (name: string): string => `Done by "${name}" in this conversation`,
+    byAgentInSession: (name: string): string => `Done by "${name}" in this chat`,
     /** The in-Session dialog's one exit (the kit's aiCreate.editInChat opens a NEW conversation; this one fills the composer already on screen). */
-    editInSession: "Edit in this conversation",
+    editInSession: "Edit in this chat",
     /** Instruction tail appended to the in-Session dialog's draft (composeAiPrompt); the model binds the task to this Session. */
     aiCreateInSessionTail:
       "Create the request above as a scheduled task bound to this Session: write a TOML file under agent_state/schedule/ with `session_id` set to this Session's id (see the Environment section), a semantic file name and `start_at`; add `period` when it repeats and `end_at` when the request has a natural end. Then confirm the schedule you set in one line.",
@@ -3324,7 +3453,9 @@ export const en: Strings = {
     },
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable schedules",
+      enable: "Let the Agent manage schedules",
+      enableHint:
+        "When off, the prompt no longer teaches the Agent about scheduled tasks. Configured tasks still run.",
       templateMissing:
         "The prompt template has no {{SCHEDULES}} placeholder, so the scheduled-tasks section never enters the context.",
       insertPlaceholder: "Insert the {{SCHEDULES}} placeholder",
@@ -3343,13 +3474,18 @@ export const en: Strings = {
 
   /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
   plugins: {
-    builtin: "built in",
+    /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
+    onMachine: (name: string, machine: string) => `${name} on ${machine}`,
+    /** The page banner over installed plugins that are behind, and its action. */
+    changesUpdatable: (updated: number): string => `Changes detected: ${updated} to update`,
+    updateNow: "Update now",
+    builtin: "Built in",
     builtinHint:
       "Ships with this build and cannot be uninstalled from the server: enabling it downloads nothing, and it loads only once you enable it.",
-    installedRestart: "restart to load",
-    stateFailed: "failed to load",
+    installedRestart: "Restart to load",
+    stateFailed: "Failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
-    stateDisabled: "disabled on this build",
+    stateDisabled: "Disabled on this build",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
     runsPartly: (reason: string) => `Part of it is not in use on this build: ${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
@@ -3516,19 +3652,19 @@ export const en: Strings = {
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
-      backToServer: "Back to server",
+      backToServer: "Back to server install",
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
-      thisServer: "This server",
+      thisServer: "This machine",
       enableNow: "Enable",
       installDetails: "How this affects the server",
-      chooseAgent: "Choose an agent",
-      chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
+      chooseAgent: "Choose an Agent",
+      chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one Agent.",
       chooseAfterInstall:
-        "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
+        "The plugin is installed. Choose an Agent to use it; until you add it to one, no Agent has it.",
       chooseLater: "Choose later",
-      addAnother: "Add to another agent",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
+      addAnother: "Add to another Agent",
+      projectServiceOff: "This project’s service is off. You can still add the plugin to an Agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
@@ -3536,10 +3672,10 @@ export const en: Strings = {
       serverDone: (name: string) => `${name} is on the server, shared by every Project.`,
       askTitle: "An admin needs to install this",
       askBody:
-        "This plugin is not on this server yet, and only an admin can install it. Use the button below to let an admin know, then come back to choose an agent once it is installed.",
+        "This plugin is not on this server yet, and only an admin can install it. Use the button below to let an admin know, then come back to choose an Agent once it is installed.",
       askAdmin: "Ask an admin to install",
       askedTitle: "The admin has been told",
-      asked: "Once the admin has installed it, come back here to choose the agent that uses it.",
+      asked: "Once the admin has installed it, come back here to choose the Agent that uses it.",
       finish: "Done",
       starting: "Getting ready…",
       checking: "Looking up the plugin…",
@@ -3568,13 +3704,15 @@ export const en: Strings = {
         "Try configuring plugin download sources or mirrors (such as npmmirror or gh-proxy.com) manually, ask an Agent to help configure it, or import from a file.",
       configureWithAi: "Configure with AI",
       configureWithAiNoAgent:
-        "No agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
+        "No Agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
       configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
         [
           "The following plugin download(s) failed. Please help diagnose connectivity and configure appropriate plugin download sources / mirrors (for example setting npm registry to npmmirror, or enabling gh-proxy.com / npm-registry / github-raw in Plugin mirrors), then let me know when to retry:",
           ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
+        /** The fold over what the download changes on the machine. */
+        impactTitle: "What this affects",
         headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
         headerRunning: (current: number, total: number) =>
           `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
@@ -3746,11 +3884,11 @@ export const en: Strings = {
     applyConfirmRemoveBody: (name: string) =>
       `Removes ${name} from the server; it stays while another Project still uses it.`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "Installing" : "Removing"} reloads the server's plugins; running agents are not affected.`,
+      `${install ? "Installing" : "Removing"} reloads the server's plugins; running Agents are not affected.`,
     pageTitle: "Plugins",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",
-    thisServer: "This server",
+    thisServer: "This machine",
     /** The machine picker's first choice: every machine's cards at once (the default). */
     allMachines: "All machines",
     /** A row the Project lists for a machine that has not reported it running yet. */
@@ -3766,8 +3904,10 @@ export const en: Strings = {
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "Settings",
+    /** The header's "⋯" menu: plugin settings and batch download. */
+    moreActions: "More",
     pageDesc:
-      "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
+      "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
     groupByLabel: "Group by",
     groupBy: {
@@ -3794,32 +3934,34 @@ export const en: Strings = {
       awaiting: "Awaiting the admin",
       restart: "Restart to load",
       failed: "Failed to load",
-      "not-here": "Not on this server",
+      "not-here": "Not synced",
       incompatible: "Incompatible",
       stopped: "Stopped",
       available: "Available",
     },
     /** What a status means for this plugin, on hover over its glyph. */
     statusHint: {
-      libraryInstalled: "An agent in this Project has it",
-      libraryAvailable: "No agent in this Project has it yet",
+      libraryInstalled: "An Agent in this Project has it",
+      libraryAvailable: "No Agent in this Project has it yet",
       update: (n: number) =>
         n === 1
-          ? "1 agent's copy is behind the library"
-          : `${n} agents' copies are behind the library`,
+          ? "1 Agent's copy is behind the library"
+          : `${n} Agents' copies are behind the library`,
       moduleInstalled: "Installed on the server and loaded",
       moduleAvailable: "Not installed on the server",
       restart: "Installed; loads after a server restart",
       failed: (reason: string) => `Failed to load: ${reason}`,
-      elsewhere: (machines: string) => `Runs only on ${machines}, not on this server`,
-      unsynced: "Installed, not on that machine yet",
+      elsewhere: (machines: string) => `Runs only on ${machines}, not on this machine`,
+      /** A machine's section: listed for that machine, not reported running there yet (null: unnamed). */
+      unsynced: (machine: string | null) =>
+        machine === null ? "Installed, not on that machine yet" : `Not on ${machine} yet`,
       awaiting: "Waiting for the admin to enable its server module",
       stopped: "The admin stopped its server module",
       /** Appended to a library status counted with Agents on a machine out of reach. */
       lastSeenOn: (n: number) =>
         n === 1
-          ? " (incl. 1 agent on a machine out of reach, as last seen)"
-          : ` (incl. ${n} agents on machines out of reach, as last seen)`,
+          ? " (incl. 1 Agent on a machine out of reach, as last seen)"
+          : ` (incl. ${n} Agents on machines out of reach, as last seen)`,
     },
     noMatch: "No plugin matches that.",
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
@@ -3829,7 +3971,7 @@ export const en: Strings = {
         : `No plugin in this tab matches; ${n} do across all plugins.`,
     showAllResults: "Show all results",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
-    selected: "Selected",
+    selected: "Featured",
     /** The cards / list switch: its name, and each icon button's name and hover words. */
     layoutLabel: "Plugin layout",
     cardsLayout: "Card view",
@@ -3839,7 +3981,7 @@ export const en: Strings = {
     /** The sort select: its accessible name and its options. */
     sortLabel: "Sort",
     sort: {
-      featured: "Selected first",
+      featured: "Featured first",
       recent: "Recently updated",
       used: "Most used in this Project",
       name: "Name",
@@ -3884,12 +4026,16 @@ export const en: Strings = {
     noDescription: "No description",
     /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
     libraryBuiltinHint:
-      "Ships with this build and cannot be uninstalled from the server; install it on an agent to use it there.",
+      "Ships with this build and cannot be uninstalled from the server; install it on an Agent to use it there.",
     pluginCount: (n: number): string => (n === 1 ? "1 plugin" : `${n} plugins`),
     searchPlaceholder: "Search plugins",
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
     detailDescription: "About",
     detailFiles: "Files",
+    /** The detail's first tab, beside Files. */
+    detailOverview: "Overview",
+    /** The detail's section of the package's own facts. */
+    detailDetails: "Details",
     detailSkills: "Skills",
     uninstallWorkbenchRecords:
       "Its workbenches go too; their data stays in the agent's folder, where installing the plugin again finds it.",
@@ -3901,14 +4047,14 @@ export const en: Strings = {
     /** In place of the README of a package that is not on this server. */
     readmeAfterInstall: "The README shows once the plugin is installed",
     /** The tag of a plugin an admin installed on this server (not shipped with the build). */
-    installedOnServer: "installed on server",
+    installedOnServer: "Installed on server",
     installedOnServerHint: "Installed on this server by an admin; it does not ship with the build.",
     /** The tag of a plugin linked in from a local directory (penguin plugin link). */
-    linkedTag: "link",
+    linkedTag: "Link",
     linkedHint: (dir: string) =>
       `Linked from a local directory: ${dir}. Edits apply on the next load.`,
     /** The detail line naming the directory a link points at. */
-    linkedDirectory: "linked directory",
+    linkedDirectory: "Linked directory",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "Export",
     exportPluginHint:
@@ -3916,7 +4062,7 @@ export const en: Strings = {
     deletePlugin: "Delete",
     deleteConfirmTitle: (name: string) => `Delete ${name} from the server`,
     deleteConfirmBody: (name: string) =>
-      `${name} leaves the server and the plugin library; the copies of its skills and hooks installed on agents stay.`,
+      `${name} leaves the server and the plugin library; the copies of its skills and hooks installed on Agents stay.`,
     deletedToast: (name: string) => `Deleted ${name} from the server`,
     /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "Server plugin library",
@@ -3934,6 +4080,9 @@ export const en: Strings = {
     importNpmWhy:
       "An npm package name, which may carry a version, range or tag; the server installs it from the npm registry.",
     importNpmLabel: "npm package name",
+    /** Under an empty npm or link field, after Install. */
+    importNpmRequired: "Enter an npm package name, such as @acme/notes.",
+    importLinkRequired: "Enter a repository or tarball link, such as https://github.com/acme/notes.",
     importNpmPlaceholder: "@scope/name or name@1.2.0",
     importNpmInvalid: "Enter an npm package name. Use Link for URLs or Agent for other sources.",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -3945,14 +4094,16 @@ export const en: Strings = {
       "Enter a repository or tarball link. Use npm for package names or Agent for other sources.",
     /** A folder or a file inside a repository on the link tab, and the action that hands it to the agent tab. */
     importLinkSubpath: "Use Agent for a folder or file inside a repository.",
-    importLinkAskAgent: "Ask an agent",
+    importLinkAskAgent: "Ask an Agent",
     importCost:
-      "Plugins with server modules reload server plugins; running agents are not affected.",
+      "Plugins with server modules reload server plugins; running Agents are not affected.",
     /** On the npm, link and zip tabs: what installing runs, said plainly. */
     importScriptsRun: "Install scripts run on the server. Use a trusted source.",
     importAgentWhy:
-      "The agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
+      "The Agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
     importSourceLabel: "Plugin source",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the plugin comes from: a link, a local path or a description.",
     importSourcePlaceholder: "Link, local path, or description",
     importSourceToken: "<plugin source>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
@@ -3968,6 +4119,10 @@ export const en: Strings = {
     importUploadDesc:
       "A zip, or a .tgz as npm packs it: package.json at its root or in one top-level folder; exclude node_modules.",
     importUploadAction: "Choose a zip or .tgz file",
+    /** A dropped file that is neither a zip nor a .tgz. */
+    importZipOnly: "Only a .zip or .tgz file can be imported.",
+    /** The drop target's line under its action. */
+    importUploadDrop: "or drop it here",
     importExamples: [
       {
         key: "browser-automation",
@@ -4002,9 +4157,27 @@ export const en: Strings = {
       `${name} ${installed} is installed on the server; the package imported is ${incoming}. Replacing it moves every Project to that version.`,
     replaceAction: "Replace",
     usedByAgents: (n: number): string =>
-      n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
+      n === 0 ? "Not used yet" : n === 1 ? "Used by 1 Agent" : `Used by ${n} Agents`,
     marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     marketServerInstalled: "Installed on server",
+    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
+    manageInstall: "Manage install",
+    /** The Files tab of a plugin whose listing came back empty. */
+    detailFilesEmpty: "This plugin has no files to show",
+    /** The preview of a listed file whose text did not come back. */
+    filePreviewUnavailable: "This file cannot be previewed",
+    /** Why this build cannot (fully) run a server module, in words; the loader's own text sits under `reasonDetails`. */
+    reason: {
+      needsModule: (module: string) => `needs the ${module} module, which this build does not have`,
+      needsInterface: (iface: string) =>
+        `needs the ${iface} interface, which this build does not have`,
+      noSlot: (slot: string) => `it plugs into ${slot}, which this build does not have`,
+      other: "something it depends on does not match this build",
+      separator: "; ",
+      disabled: (why: string) => `This build cannot run it: ${why}.`,
+      partly: (why: string) => `Part of it is not in use on this build: ${why}.`,
+    },
+    reasonDetails: "Details",
     quickAction: "Quick start",
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
@@ -4017,13 +4190,13 @@ export const en: Strings = {
     installedToast: (plugin: string, agent: string): string => `Installed ${plugin} to ${agent}`,
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
-    blankAgent: "New blank agent",
-    updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
+    blankAgent: "New blank Agent",
+    updateOutdated: (n: number): string => (n === 1 ? "Update 1 Agent" : `Update ${n} Agents`),
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
-      `Updating ${name} reinstalls the library copy over each agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
+      `Updating ${name} reinstalls the library copy over each Agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     updatedToast: (plugin: string, n: number): string =>
-      `Updated ${plugin} to the latest version (${n} agent(s))`,
+      `Updated ${plugin} to the latest version (${n} Agent(s))`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
@@ -4033,20 +4206,20 @@ export const en: Strings = {
     mcpSetUpByOwner: "the Project owner sets it",
     mcpSignIn: "Sign-in (OAuth) required — not available in this version",
     mcpRunsCommand: (command: string): string =>
-      `Runs ${command} on this server when an agent session starts`,
+      `Runs ${command} on this server when an Agent session starts`,
     installStdioTitle: (plugin: string, agent: string): string => `Install ${plugin} on ${agent}?`,
     installStdioBody: (server: string, command: string, machine?: string): string =>
-      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the agent starts.`,
+      `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the Agent starts.`,
     setUp: "Set up",
     setUpTitle: (plugin: string, agent: string): string => `Set up ${plugin} on ${agent}`,
-    setUpDesc: "The values go into the agent's vault; its MCP servers read them when they connect.",
-    setUpKeySet: "set",
+    setUpDesc: "The values go into the Agent's vault; its MCP servers read them when they connect.",
+    setUpKeySet: "Set",
     setUpKeySetHint: "Already in the vault: the MCP server receives this value",
     setUpHelpLink: "Where to get it",
     updatePartMcp: "MCP server",
-    updatePartReplaced: "replaced",
+    updatePartReplaced: "Replaced",
     importMcpNote:
-      "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an agent session starts, and a remote one is an address this server connects to.",
+      "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an Agent session starts, and a remote one is an address this server connects to.",
   },
 
   /** The Agent settings "Plugins" tab (the agents feature's plugins-tab.tsx): the agent's plugins and the parts each brought, the agent's own parts last. */
@@ -4062,15 +4235,15 @@ export const en: Strings = {
     /** Each sub-page's fold: what it holds and what its actions do. */
     desc: {
       plugins:
-        "The plugins on this agent, and the ones in the library it could still take. Installing writes a plugin's skills, hook package, MCP servers and workbenches into the agent; uninstalling removes them all at once.",
+        "Installing a plugin adds its skills, hooks, MCP servers and workbenches; uninstalling removes them all.",
       skills:
-        "Every skill on this agent, whether a plugin installed it or you made or imported it. Their metadata goes into the system prompt, and the model reads the body when it needs it. Uninstalling deletes the skill's directory.",
+        "Skills from plugins and your own. Uninstalling deletes a skill's directory.",
       hooks:
-        "Every hook package on this agent: scripts the harness runs at the loop's hook points, such as after every Task. Uninstalling deletes the package's directory.",
+        "Scripts the harness runs at hook points, such as after each task. Uninstalling deletes the package.",
       workbenches:
-        'Every workbench on this agent. Open one, reload it, look through its versions, export or remove it, or turn it off and keep its data. "Show in the App Center" puts a workbench on the App Center page as an app.',
+        "Turning a workbench off keeps its data. Show in the App Center adds it there as an app.",
     },
-    /** The fold's second paragraph for a member: what only the owner can do on that sub-page. */
+    /** The notice a member reads above a sub-page: what only the owner can do there. */
     readOnly: {
       plugins: "Only the Project owner can uninstall a plugin.",
       skills: "Only the Project owner can change Enable skills and the skills prompt.",
@@ -4082,8 +4255,8 @@ export const en: Strings = {
     /** The Plugins sub-page's two sections. */
     installedSection: "Installed",
     availableSection: "Available",
-    installedEmpty: "No plugins on this agent yet.",
-    libraryEmpty: "The plugin library has nothing an agent can take yet.",
+    installedEmpty: "No plugins on this Agent yet.",
+    libraryEmpty: "The plugin library has nothing an Agent can take yet.",
     /** A plugin's status on this agent, and what it means on hover. */
     status: {
       installed: "Installed",
@@ -4101,7 +4274,7 @@ export const en: Strings = {
       incomplete: "Some parts of this plugin are missing. Select Update to put them back.",
       "not-in-library":
         "An admin removed this plugin from the plugin library, so it cannot be updated.",
-      available: "This agent does not have this plugin yet.",
+      available: "This Agent does not have this plugin yet.",
     },
     /** The status hints that name the library's version, when the server named it. */
     statusHintVersion: {
@@ -4196,7 +4369,7 @@ export const en: Strings = {
       },
     },
     /** A plugin's detail: what of it is on this agent, by kind, and where each kind is managed. */
-    onAgentTitle: "On this agent",
+    onAgentTitle: "On this Agent",
     partKinds: {
       skills: "Skills",
       hooks: "Hook package",
@@ -4212,7 +4385,7 @@ export const en: Strings = {
     /** A part the library ships and the agent lacks. */
     missingPart: "Missing",
     missingPartHint:
-      "The library ships this part and the agent does not have it. Select Update to put it back.",
+      "The library ships this part and the Agent does not have it. Select Update to put it back.",
     /** The removal of a part a plugin installed: where it can be put back. */
     partFromPluginNote: (plugin: string) =>
       `The ${plugin} plugin installed it; Update on the Plugins sub-page puts it back.`,
@@ -4220,9 +4393,14 @@ export const en: Strings = {
     partSource: (plugin: string) =>
       `Installed by plugin ${plugin}. Click to locate it on the Plugins sub-page.`,
     /** Each kind sub-page's list with no row. */
-    skillsEmpty: "No skills on this agent yet.",
-    hooksEmpty: "No hook packages on this agent yet.",
-    workbenchesEmpty: "No workbenches on this agent yet.",
+    skillsEmpty: "No skills on this Agent yet.",
+    hooksEmpty: "No hook packages on this Agent yet.",
+    workbenchesEmpty: "No workbenches on this Agent yet.",
+    /** An import's upload given a file that is not a zip. */
+    importNotZip: "Choose a .zip file.",
+    importWayChat: "In a chat (recommended)",
+    importWayZip: "Upload a zip",
+    importZipRequired: "Choose the zip file to import first.",
   },
 
   /** An agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
@@ -4231,24 +4409,26 @@ export const en: Strings = {
     hookCount: (n: number): string => (n === 1 ? "1 hook package" : `${n} hook packages`),
     exportHook: "Export",
     importHook: "Import hook",
-    importChatTitle: "Recommended: import it by chatting with the agent",
+    importChatTitle: "Recommended: import it by chatting with the Agent",
     importChatWhy:
-      "The agent reads the source in full, reviews every script and installs the package on this agent — more reliable than a bare upload.",
+      "The Agent reads the source in full, reviews every script and installs the package on this Agent — more reliable than a bare upload.",
     importSourceLabel: "Hook source",
     importSourceHint:
       "A URL, a GitHub repository, a local path, a description, or another tool's hook config (such as the hooks block of a Claude Code settings.json)",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the hook comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder:
       'https://…, /path/to/hooks, or "write a stop hook that runs after every task…"',
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
-    importPromptLabel: "Prompt to send to the agent (preview)",
+    importPromptLabel: "Prompt to send to the Agent (preview)",
     /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
     importPromptLead: (s: string): string => `Import ${s} as a hook package.`,
     importCopyPrompt: "Copy prompt",
     importOpenChat: "Open a new chat",
     importUploadTitle: "Upload a hook package zip",
     importUploadDesc:
-      "hooks.json and the scripts at the zip root, or exactly one top-level directory containing them. An import takes effect at once: while this agent has hooks on, its scripts run on this machine at every hook point, so import only what you trust.",
+      "hooks.json and the scripts at the zip root, or exactly one top-level directory containing them. An import takes effect at once: while this Agent has hooks on, its scripts run on this machine at every hook point, so import only what you trust.",
     importUploadAction: "Choose zip file",
     importUploading: "Uploading…",
     importDoneToast: "Hook package installed",
@@ -4262,7 +4442,7 @@ export const en: Strings = {
         "Read the source in full first and review every script for malicious behavior (exfiltrating data, touching files outside its source, running unknown commands); continue only once it is safe.",
         'Then produce a PenguinHarness hook package: a hooks.json (name, description, description_zh, version in the YYYY.MM.DD.N format, and one command list per hook point — stop / pre_tool_use / user_prompt — each entry { "command": "<script path relative to the package>", "timeout": <seconds> }) plus plain Node .mjs scripts using builtin modules only. A hook point the package does not use may be left out or []; a user_prompt entry may add "trigger": "prompt" (every prompt the user submits, the default) or "host" (only when the host starts the package\'s flow by name).',
         'Script contract: stdin carries one JSON object — at the stop point { "hook": "stop", "session_id", "trace_path" } (trace_path is the Trace file the Session is writing, absent without a Trace); the pre_tool_use point adds tool_name, tool_call_id and arguments (the raw argument JSON string); the user_prompt point carries trace_path, scratchpad_dir and prompt (the user\'s message text). Empty stdout means no opinion; otherwise stdout is one JSON answer — stop: { "decision": "continue" | "stop", "input", "reason", "output", "subagent"? }, pre_tool_use: { "decision": "allow" | "deny", "reason", "output" }, user_prompt: { "context" }, which is sent right behind the user\'s message on every prompt. A non-zero exit, non-JSON stdout or a timeout is recorded as a failure and ignored.',
-        `Install it into agent_state/hooks/<name>/ of agent "${agentId}" in Project "${projectId}" (the directory name is the package name and must match ^[A-Za-z0-9_-]+$), then tell me what it does and at which hook point it fires.`,
+        `Install it into agent_state/hooks/<name>/ of Agent "${agentId}" in Project "${projectId}" (the directory name is the package name and must match ^[A-Za-z0-9_-]+$), then tell me what it does and at which hook point it fires.`,
       ].join("\n"),
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (name: string, agent: string): string =>
@@ -4273,7 +4453,7 @@ export const en: Strings = {
     injection: {
       enable: "Enable hooks",
       enableHint:
-        "With it on, every Session this agent starts runs all installed hook packages at the loop's hook points. With it off, a new Session runs no hooks at all and the installed packages stay on disk. A Task already running keeps the setting it started with until its context is compacted.",
+        "With it on, every Session this Agent starts runs all installed hook packages at the loop's hook points. With it off, a new Session runs no hooks at all and the installed packages stay on disk. A Task already running keeps the setting it started with until its context is compacted.",
       savedToast: "Saved — takes effect from the next turn",
     },
   },
@@ -4321,16 +4501,18 @@ export const en: Strings = {
     /** An agent's Skills on its Plugins tab's Skills sub-page (rows + import modal). */
     exportSkill: "Export",
     importSkill: "Import skill",
-    importChatTitle: "Recommended: install by chatting with the agent",
+    importChatTitle: "Recommended: install by chatting with the Agent",
     importChatWhy:
-      "The agent can read, review and adapt the skill content in full — more reliable than a raw upload.",
+      "The Agent can read, review and adapt the skill content in full — more reliable than a raw upload.",
     importSourceLabel: "Skill source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "Enter where the skill comes from: a link, a repository, a path or an install command.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/skill, or npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
-    importPromptLabel: "Prompt to send to the agent (preview)",
+    importPromptLabel: "Prompt to send to the Agent (preview)",
     /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (the agents feature's skill-import-source.ts). */
     importPromptLead: {
       webUrl: (s: string): string =>
@@ -4361,7 +4543,9 @@ export const en: Strings = {
     importOverwriteAction: "Overwrite",
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable skills",
+      enable: "Show installed skills to the Agent",
+      enableHint:
+        "When off, the prompt no longer lists the installed skills. Skills you select in a chat still work.",
       templateMissing:
         "The prompt template has no {{SKILLS}} placeholder, so the skills section never enters the context.",
       legacyTemplate:
@@ -4387,6 +4571,8 @@ export const en: Strings = {
     openAgents: "Agents panel",
     newSessionMenu: "New chat",
     chooseAgent: "Choose agent",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}, choose agent`,
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
     thinkingOff: "Off",
@@ -4429,7 +4615,7 @@ export const en: Strings = {
       `Compacting the context on "${from}" — the conversation moves to "${to}" when it finishes.`,
     modelSwitchInSessionSwitching: (to: string): string => `Switching to "${to}".`,
     modelSwitchInSessionApplied: (to: string): string => `Switched to "${to}".`,
-    workspaceHere: "here",
+    workspaceHere: "This machine",
     /** Why a listed machine cannot be picked — shown ON its row, where the question is asked. */
     workspaceMachineWhy: {
       "no-identity": "not identified",
@@ -4452,6 +4638,7 @@ export const en: Strings = {
       filter: "Filter",
       showSidebar: "Show sidebar",
       hideSidebar: "Hide sidebar",
+      sidebar: "Sidebar",
       quickAccess: "Quick access",
       thisPc: "This PC",
       locations: "Locations",
@@ -4530,9 +4717,9 @@ export const en: Strings = {
       loadFailed: "Can't open this folder",
     },
     /** Sidebar conversation-list grouping toggle (workspace is the default) + workspace groups. */
-    groupByWorkspace: "Group by workspace",
-    groupByAgent: "Group by agent",
-    groupByTime: "Group by time",
+    groupByWorkspace: "Workspace",
+    groupByAgent: "Agent",
+    groupByTime: "Time",
     /** Time-mode bucket names (last day / last month / older), by last activity. */
     timeGroups: {
       day: "Past day",
@@ -4568,15 +4755,21 @@ export const en: Strings = {
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",
-    onMachine: (name: string, machine: string) => `${name} [SSH: ${machine}]`,
-    machineTag: (machine: string) => `[SSH: ${machine}]`,
+    onMachine: (name: string, machine: string) => `${name} on ${machine}`,
+    machineTag: (machine: string) => `on ${machine}`,
     newSessionInWorkspace: "New chat in this workspace",
     start: {
-      tagline: "Create your first self-evolving Harness OS.",
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
-      appsEmptyHint: "No apps yet. Click Build New App to make one.",
+      appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
+      greeting: "What's next?",
+      thisMachine: "This machine",
+      machine: "Machine",
+      machinePill: (machine: string) => `${machine}, choose machine`,
+      waiting: "Waiting for you",
+      waitingCount: (count: number) => `${count} waiting for you`,
+      review: "Review",
     },
     shortcuts: {
       retry: "Reload my shortcuts",
@@ -4592,13 +4785,16 @@ export const en: Strings = {
         "Clicking this shortcut puts the text into the composer verbatim and sends nothing; Skills stay a separate pick in the composer.",
       titleTooLong: (max: number) => `The name may be at most ${max} characters`,
       promptTooLong: (max: number) => `The prompt may be at most ${max} characters`,
+      /** Under an empty field, after Save. */
+      titleRequired: "Enter a name; it is what the shortcut's button says.",
+      promptRequired: "Enter the prompt that clicking the shortcut puts in the composer.",
       deleteTitle: "Delete shortcut",
       deleteConfirm: (title: string) =>
         `Delete "${title}"? The shortcut disappears from every device you use.`,
     },
     exampleTasks: {
       buildApp: {
-        label: "Build New App",
+        label: "Build new app",
         desc: "Build a workbench app on the current agent and publish it to the App Center",
         prompt: `Build a new app for me as a plugin package with a workbench, install it on the current Agent and put it in the App Center. Use a modern design with commercial-product quality, and verify that the app loads and runs cleanly when done:
 <Enter your idea>
@@ -4606,7 +4802,7 @@ export const en: Strings = {
 Example: Build a PenguinHarness support app, similar to a ticket system, that answers PenguinHarness usage questions and cites the source for each answer.`,
       },
       optimizeApp: {
-        label: "Optimize App",
+        label: "Optimize app",
         desc: "Pick an existing workbench app to improve its design, usability or features",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Optimize the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result. What to optimize:
@@ -4615,14 +4811,14 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
 Example: Optimize the current app's interface so complete beginners with no technical background can learn to use it right away, adding a tutorial when helpful.`,
       },
       publishApp: {
-        label: "Publish App",
+        label: "Publish app",
         desc: "Pick an existing workbench app and have the agent submit it to the public apps repository and plugin index so others can install it",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Package the app "${appTitle}" (workbench \`${workbenchId}\` on agent \`${agentId}\`) as a plugin and publish it. Following each repository's own contribution guide, open two pull requests: one to the apps repository https://github.com/Prism-Shadow/penguin-harness-apps that adds the app, and one to the plugin index https://github.com/Prism-Shadow/penguin-harness-plugins that registers it. An index entry must point at a package that is already published and can be downloaded; if the apps repository has not released it yet, open the index pull request as a draft and say what it is waiting for. Keep personal data and secrets out of what you publish, and ask me first about anything that may be private and about decisions that are mine to make, such as the license. When you are done, send me the links to both pull requests.`,
       },
     },
-    sessionList: "Sessions",
-    sessionListByMode: { workspace: "Workspaces", agent: "Agents", time: "Recent" },
+    sessionList: "Chats",
+    sessionListByMode: { workspace: "Workspaces", agent: "Chats", time: "Recent" },
     defaultSessionTitle: "New chat",
     agent: "Agent",
     model: "Model",
@@ -4676,28 +4872,25 @@ Example: Optimize the current app's interface so complete beginners with no tech
       advancedActive: "Advanced settings in effect",
       advancedHint:
         "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
+      /** A preset row's one line: what it stops (or, unenforceable here, why). */
+      blocksLine: (effects: string[]): string => effects.join("; "),
+      blocksNothing: "Nothing is blocked",
       /** Shown when `approvalMode === "read-only"`, where shell commands (`exec_command`) still require approval. */
-      readOnlyApprovalNote: "Shell commands require approval in Approve read-only",
+      readOnlyApprovalNote: "Shell commands require approval in Allow reads",
       readOnlyApprovalRule:
-        "Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval.",
+        "Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval.",
       readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
-        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
+        `Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
-        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can enable Agent Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
-      /** A preset's hover text: what it blocks, what it allows, and whether this machine can enforce it. */
-      blocks: "Blocks",
-      allows: "Allows",
-      nothing: "nothing",
-      enforceable: "This machine can enforce it.",
-      needsNoBackend: "Needs no sandbox backend.",
+        `Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can enable Agent Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       effects: {
-        "write-outside-workspace": "writing outside the workspace",
-        "write-anywhere": "writing any file",
-        network: "all network access",
-        "network-beyond-localhost": "network beyond localhost",
-        "unasked-calls": "tool calls without asking (each one asks first)",
-        "unasked-writes": "writes without asking (a call that may write asks first)",
-        "every-call": "every tool call (all denied)",
+        "write-outside-workspace": "Writes outside the workspace are blocked",
+        "write-anywhere": "No file can be written",
+        network: "No network access",
+        "network-beyond-localhost": "Network limited to localhost",
+        "unasked-calls": "Asks before every tool call",
+        "unasked-writes": "Asks before a call that may write",
+        "every-call": "Every tool call is denied",
         "files-everywhere": "reading and writing any file",
         "files-in-workspace": "writing inside the workspace",
         "read-files": "reading files",
@@ -4708,10 +4901,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       } as Record<string, string>,
     },
     approvalModeNames: {
-      "allow-all": "Approve everything",
-      "deny-all": "Deny everything",
-      "read-only": "Approve read-only",
-      "always-ask": "Ask every time",
+      "allow-all": "Allow all",
+      "deny-all": "Deny all",
+      "read-only": "Allow reads",
+      "always-ask": "Always ask",
     } as Record<string, string>,
     approvalModes: {
       "allow-all": "Approve everything (allow-all)",
@@ -4727,8 +4920,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
     sessionScheduled: "Has a scheduled task still to fire",
-    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Bracketed, like the row's other outcome markers. */
-    backgroundCall: "[Background]",
+    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
+    backgroundCall: "Background",
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -4736,6 +4929,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Send this call to the background; the conversation carries on, and its completion arrives as a background notice.",
     pendingApprovals: (n: number) => `${n} pending approval${n > 1 ? "s" : ""}`,
     jumpToLatest: "Jump to latest",
+    /** The transcript's scroll region, for screen readers and the Tab key. */
+    transcriptLabel: "Conversation",
+    /** The toolbar's run state while a tool call waits for the person's approval. */
+    runWaiting: "Waiting for you",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "Table",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "Reply finished",
+    announceApproval: (tool: string): string => `${tool} is waiting for approval`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
@@ -4753,9 +4955,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
-    inputPlaceholder: "Type a message. Enter to send, Shift+Enter for newline, paste images",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
-    inputPlaceholderShort: "Type a message…",
+    inputPlaceholderShort: "Type a message, / for commands",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -4806,9 +5007,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     send: "Send",
     stop: "Stop",
     compact: "Compact context",
-    approve: "Allow",
+    /** No scope choice on the card, so the button names the scope (glossary: allow). */
+    approve: "Allow once",
     deny: "Deny",
-    approvalPolicyReason: (rule: string) => `Confirmation required by command-policy rule ${rule}`,
+    /** Around the rule name, which is set in the code face. */
+    approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
     decisionAllow: "Approved",
@@ -4826,32 +5029,35 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
-      if (item?.errorCode === "max_turns") return "[Stopped]: reached the maximum turns per task";
+      if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
       const cause =
         item?.errorCode === "user_abort"
-          ? "aborted by user"
+          ? "you stopped this run"
           : item?.errorCode === "backoff_interrupted"
-            ? "aborted during reconnect backoff"
+            ? "stopped while waiting to retry"
             : item?.errorCode === "compaction_interrupted"
-              ? "aborted during compaction"
+              ? "stopped during compaction"
               : (item?.errorCode ?? item?.reason ?? "");
       const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
-      return `[Aborted]${text ? `: ${text}` : ""}`;
+      return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `attempt ${n}/${m} in ${seconds} s`,
-      sending: (n: number, m: number) => `sending attempt ${n}/${m}`,
-      sent: (n: number, m: number) => `attempt ${n}/${m} sent`,
-      retrying: (sentence: string, why: string) => `[Retrying]: ${sentence} (${why})`,
-      retried: (sentence: string, why: string) => `[Retried]: ${sentence} (${why})`,
+      waiting: (seconds: number, n: number, m: number) => `Attempt ${n}/${m} in ${seconds} s`,
+      sending: (n: number, m: number) => `Sending attempt ${n}/${m}`,
+      sent: (n: number, m: number) => `Attempt ${n}/${m} sent`,
+      retrying: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
+      retried: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
+      titleRetrying: "Retrying",
+      titleRetried: "Retried",
+      titleFailed: "Request failed",
       failed: (attempts: number, why: string) =>
         attempts > 2
-          ? `[Failed]: all ${attempts} requests failed (${why})`
+          ? `All ${attempts} requests failed: ${why}`
           : attempts === 2
-            ? `[Failed]: both requests failed (${why})`
-            : `[Failed]: ${why}`,
+            ? `Both requests failed: ${why}`
+            : `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
       why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}, HTTP ${status}`,
+        status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
         kind === "timeout"
           ? "connection timed out"
@@ -4876,15 +5082,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
                             : kind === "failed"
                               ? "the provider returned an error"
                               : kind === "denied"
-                                ? "the provider will not serve this account or model (balance, permission, or no such model)"
+                                ? "the provider will not serve this account or model: no balance, no permission, or no such model"
                                 : null,
       unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
     /** Run-ending LLM failure line (request_end status fatal): why in short when it is known; the provider's own words are in the failure details. */
-    llmError: (why: string | null) =>
-      `[Error]: the model request failed${why === null ? "" : ` (${why})`}`,
+    llmErrorTitle: "Model request failed",
+    llmErrorUnknown: "The provider gave no reason. The full record is in Details.",
     failureReport: {
       open: "Details",
       title: "Request failure details",
@@ -4907,8 +5113,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
-    sessionIdLabel: "Session id",
-    copySessionId: "Copy Session ID",
+    sessionIdLabel: "Session ID",
+    copySessionId: "Copy session ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
     processStop: "Stop",
@@ -4937,6 +5143,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statTotalTokens: "Total Tokens",
     statCacheHit: (pct: string) => `cache hit rate ${pct}`,
     statElapsed: "Elapsed",
+    /** The reply footer's "…": the readings a narrow footer has no room for. */
+    statsMore: "More usage",
     statApiTime: "Model API time",
     statToolTime: "Tool wall time",
     usagePartCacheRead: "Cached input",
@@ -4949,7 +5157,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Copied-stats-line parenthesis wrappers around the cached amount (ASCII with a leading space for en). */
     statParenOpen: " (",
     statParenClose: ")",
-    noSessions: "No Sessions yet",
+    noSessions: "No chats yet",
     /** The routed conversation is on a machine with no connection held: not gone, just out of reach from here. */
     offlineHistory: {
       miss: "No cached history is available. The conversation will open when the machine reconnects.",
@@ -5152,20 +5360,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
     contextThresholdField: "Compaction threshold (tokens)",
-    contextThresholdInvalid: "Must be a whole number above 0",
+    contextThresholdInvalid: "Enter a whole number above 0, such as 120000.",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdSaved: (n: string): string =>
       `Compaction threshold changed to ${n}; it applies immediately`,
     contextWindowUnderThreshold: (n: string, m: string): string =>
-      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the agent settings; it applies at once.`,
-    contextWindowUnderThresholdAction: "Open agent settings",
+      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the Agent settings; it applies at once.`,
+    /** The notice's title: the cause, ahead of the sentence that says what to change. */
+    contextWindowUnderThresholdTitle: "Compaction waits for the window's edge",
+    contextWindowUnderThresholdAction: "Open Agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
-      reason: (said: boolean): string =>
-        said ? "The provider refused the last request:" : "The provider refused the last request.",
+      /** The notice's title: the cause, ahead of the provider's words and the advice. */
+      title: "The conversation outgrew the model's context window",
       advice:
-        "This conversation continued from a Trace hand-off note. Most likely too little room was left for compaction: correct this model's context window in the model settings, or lower this agent's compaction threshold (drag the dashed mark in the context panel).",
+        "The provider refused the last request, so the conversation continued from a Trace note. Check the model's context window or lower the Agent's compaction threshold.",
     },
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
@@ -5216,7 +5426,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticket_notice: "Ticket notice",
       ticket_work: "Ticket work",
     } as Record<string, string>,
-    orgTriggerBudget: (budget: string): string => `budget ${budget}`,
+    orgTriggerBudget: (budget: string): string => `Budget ${budget}`,
     /** One-line notice of a `[background_task_done]` harness message (run_in_background completion): the collapsed row's whole label. */
     backgroundDone: (kind: "command" | "subagent", status: "completed" | "failed" | "stopped") => {
       const what = kind === "command" ? "Background command" : "Background task";
@@ -5236,6 +5446,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (failed.length > 0) parts.push(`unavailable: ${failed.join(", ")}`);
       if (waiting.length > 0) parts.push(`waiting for setup: ${waiting.join(", ")}`);
       return parts.join("; ");
+    },
+    mcpConnectParts: {
+      found: (toolCount: number): string =>
+        `${toolCount} tool${toolCount === 1 ? "" : "s"} discovered`,
+      failed: "unavailable: ",
+      waiting: "waiting for setup: ",
+      nameSeparator: ", ",
+      partSeparator: "; ",
     },
     /** Per-server group row meta inside the expanded connect row. */
     mcpToolsCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
@@ -5292,15 +5510,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * from this table (MCP tools, names only older Traces carry) renders as itself.
      */
     toolAliases: {
-      read_file: "read",
-      write_file: "write",
-      edit_file: "edit",
-      exec_command: "exec",
-      input_command: "follow",
-      run_subagent: "subagent",
-      input_subagent: "communicate",
+      read_file: "Read",
+      write_file: "Write",
+      edit_file: "Edit",
+      exec_command: "Run command",
+      input_command: "Follow up",
+      run_subagent: "Subagent",
+      input_subagent: "Message",
     } as Record<string, string>,
+    toolParamCommand: "Command",
+    toolParamContent: "Content",
+    toolParamChange: "Change",
     workRunning: "Running",
+    workThinking: "Thinking",
+    workThought: "Thought",
     workDone: "Done",
     workFailed: "Run failed",
     workStopped: "Stopped",
@@ -5433,10 +5656,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Composer "+" extension menu (image upload, file attachment, goal mode) and the goal chip. */
     plusMenu: "More input options",
     uploadImage: "Upload image",
-    uploadImageDesc: "Attach images to this message",
     uploadFile: "Upload file",
-    uploadFileDesc:
-      "Saved to the session scratchpad; the model reads them by path. Photos join the images",
     removeFile: "Remove file",
     attachmentTooLarge: (name: string, limitMb: number): string =>
       `${name} exceeds the ${limitMb}MB limit and was not attached.`,
@@ -5468,7 +5688,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
     goalMode: "Goal mode",
-    goalModeDesc: "Loop until the goal completes",
+    goalModeDesc: "Runs until the goal is met or the budget runs out",
     goalBudgetLabel: "Token budget",
     goalBudgetUnlimited: "Budget unlimited",
     goalBudgetValue: (value: string): string => `Budget ${value}`,
@@ -5490,13 +5710,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     harnessInjected: "Injected by the harness",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "Goal",
-    goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,
+    goalProgress: (rounds: number, tokens: string): string => `Round ${rounds} · ${tokens} tokens`,
     goalStatus: {
-      active: "running",
-      complete: "complete",
-      blocked: "blocked",
-      budget_limited: "budget exhausted",
-      aborted: "interrupted",
+      active: "Running",
+      complete: "Complete",
+      blocked: "Blocked",
+      budget_limited: "Budget exhausted",
+      aborted: "Interrupted",
     } as Record<string, string>,
     linkMenu: {
       openExternal: "Open in system browser",
@@ -5512,6 +5732,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the Feishu bot flow into this conversation, and the AI's replies are sent back to Feishu as plain text. You need a self-built Feishu app with the bot capability and the message-receive event subscribed in long-connection mode.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the Feishu developer console.",
+    appSecretRequired: "Enter the App Secret from the Feishu developer console.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5537,6 +5760,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     intro:
       "Once bound, messages sent to the Telegram bot flow into this conversation, and the AI's replies are sent back to Telegram as plain text. Create a bot with @BotFather and paste its Bot Token — no public URL is needed.",
     botToken: "Bot Token",
+    /** Under an empty token, after Save: what to put there. */
+    botTokenRequired: "Paste the Bot Token @BotFather gave you.",
     /** Shown while a saved token exists: submitting an empty field keeps it. */
     botTokenKeepHint: "Leave empty to keep the saved Bot Token",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
@@ -5565,6 +5790,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the bot in QQ flow into this conversation, and the AI's replies are sent back to QQ. Create a bot on the QQ open platform and set its event subscription to WebSocket — no public URL is needed.",
     appId: "App ID",
     appSecret: "App Secret",
+    /** Under an empty credential, after Save: what to put there. */
+    appIdRequired: "Enter the App ID from the QQ open platform, or scan instead.",
+    appSecretRequired: "Enter the App Secret from the QQ open platform, or scan instead.",
     /** Shown while a saved secret exists: submitting an empty field keeps it. */
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
@@ -5669,6 +5897,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The pairing-code step: WeChat shows digits on the phone that must be typed here. */
     verifyPrompt: "Your phone is showing a number. Enter it to continue:",
     verifyLabel: "Pairing code",
+    /** Verify pressed with no code typed. */
+    verifyRequired: "Enter the pairing code WeChat shows.",
     verifySubmit: "Confirm",
     verifySubmitting: "Submitting…",
     /** The setup FAQ fold's steps. */
@@ -5913,8 +6143,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "No subagents in this conversation yet",
     nodeRunning: "running",
     nodeDone: "done",
-    openAsSession: "Jump to this session",
-    subagentGone: "This subagent session no longer exists and could not be revived",
+    openAsSession: "Open as a full chat",
+    subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
   files: {
@@ -5934,7 +6164,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     refresh: "Refresh",
     /** The Workspace root, as the breadcrumbs and the drop overlay name it. "." is what a
      *  shell calls the working directory, so it needs no translation. */
-    root: ".",
+    root: "Workspace",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
     previewUnplayable: "The browser can't play this file; download instead",
@@ -5953,6 +6183,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     previewTruncated: "File too large; preview truncated, download for the full file",
     htmlRendered: "Preview",
     htmlSource: "Source",
+    /** The rendered / source switch's accessible name. */
+    viewLabel: "View as",
     backToList: "Back to list",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */
     treeLabel: "File tree",
@@ -5962,6 +6194,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     treeWidth: "Resize the file tree",
     /** The search box above the tree; it reaches only as far as the lazy tree has been loaded. */
     searchPlaceholder: "Search files",
+    searchShort: "Search",
+    workspaceFolderTitle: "Choose a workspace folder",
+    useAsWorkspace: "Use as workspace",
     searchClear: "Clear search",
     searchNoMatch: "No matches in the Workspace",
     /** The walk is server-side and covers the whole Workspace, so it is not instant on a large one. */
@@ -6019,6 +6254,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     overwriteAnyway: "Overwrite",
     /** The tree header's New menu, a folder's menu and the blank space under the tree. */
     newMenu: "New",
+    /** The tree header's one menu while its column is too narrow for each action: refresh, new, upload. */
+    treeActions: "More actions",
     newTextFile: "New text file",
     newFolder: "New folder",
     newFileName: "File name",
@@ -6036,7 +6273,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
   },
 
   usage: {
-    title: "Costs & usage",
+    title: "Cost Center",
     today: "Today",
     last7d: "Last 7 days",
     total: "Total",
@@ -6062,9 +6299,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "@penguinharness/multimodal-tools:read-aloud": "Read aloud",
     } as Record<string, string | undefined>,
     rangeDates: "Start and end dates",
-    colCacheRead: "cache_read",
-    colCacheWrite: "cache_write",
-    colOutput: "output",
+    colCacheRead: "Cache read",
+    colCacheWrite: "Cache write",
+    colOutput: "Output",
     uncostedNote: "* Only models with configured pricing count toward cost",
     filterAllAgents: "All agents",
     filterAllModels: "All models",
@@ -6085,11 +6322,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
     bucketTotal: "Total",
     legendHitRate: "Cache hit rate",
     empty: "No usage records",
+    emptyRangeTitle: "No usage in this range",
+    emptyRangeBody: "No requests match this range and these filters. Pick another range, or clear the agent and model filters.",
     errors: "Errors",
     errorsTotal: "Total",
     errorsUnexpected: "Unexpected",
     errorsExpected: "Expected",
     errorsTopCode: "Most common",
+    errorsAllModels: "Not filtered by model",
+    unexpectedErrorsProject: (n: number) =>
+      n === 1 ? "1 unexpected error across the Project" : `${n} unexpected errors across the Project`,
     errorsColCode: "Source · code",
     errorsColKind: "Type",
     errorsColMessage: "Message",
@@ -6126,15 +6368,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
   traces: {
     timeline: "Execution timeline",
     laneLLM: "Model",
-    kindThinking: "thinking",
-    kindModelReply: "model reply",
-    kindToolGen: "tool call gen",
-    legendToolExec: "tool exec",
+    kindThinking: "Thinking",
+    kindModelReply: "Model reply",
+    kindToolGen: "Tool call generation",
+    legendToolExec: "Tool execution",
     legendOther: "Other",
     toolParams: "Parameter schema",
     /** Spoken form of the red "*" in the schema table, where no control carries `aria-required`. */
     requiredParam: "required",
-    legendApprovalWait: "approval wait",
+    legendApprovalWait: "Approval wait",
     task: (n: number) => `Turn ${n}`,
     globalSummary: "Overall",
     tasksLabel: "Turns",
@@ -6144,11 +6386,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Spoken by an open round's placeholder while its messages are being read. */
     roundLoading: "Reading this turn's messages",
     zoom: "Zoom",
-    zoomReset: "Double-click to reset zoom",
+    zoomReset: "Fit the whole turn",
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
     linkHint:
-      "Hover a timeline segment or event row to cross-highlight, click a segment to jump to its message; legend highlights its kind; drag the bar below to pan/zoom",
+      "Drag across the time axis to zoom in; click a segment to open its message.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
@@ -6169,13 +6411,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
     roundCount: (n: number) => (n === 1 ? "1 turn" : `${n} turns`),
     /** The navigator's number box: its accessible name and its placeholder. */
     jumpToRound: "Jump to turn",
-    jumpToRoundPlaceholder: "Turn",
+    jumpToRoundPlaceholder: "Turn number or prompt",
+    /** The navigator's list when nothing answers its field. */
+    noRoundMatch: "No turn matches",
     /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "Turn readings",
   },
 
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
+    /** Under an empty required field, after Create or Save: what to put there. */
+    orgIdRequired: "Enter an id for the organization, or generate one from the display name.",
+    nameRequired: "Enter a name for the organization.",
+    missionRequired: "Write the organization's mission: what it is there to get done.",
+    timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
     modeCompany: "Company",
     modeDev: "Development",
     workMode: "Work mode",
@@ -6185,7 +6434,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * and as the notice a person gets the first time they enter the mode.
      */
     beta: "Beta",
-    betaTitle: "Company mode is in beta and may be unstable.",
+    betaTitle: "Company mode is in beta and may be unstable; please report what you hit.",
     betaNotice: "Beta: it may be unstable; please report what you hit.",
     /** The organization switcher that replaces the Project switcher in company mode. */
     switcher: "Organization",
@@ -6332,6 +6581,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     deletedAnswerLost: (orgId: string) =>
       `Organization ${orgId} deleted, though its answer did not arrive; the lists were read again`,
     deleteOrgTypeId: (orgId: string) => `Type ${orgId} to confirm`,
+    /** The delete confirmation's title: a question that names the organization. */
+    deleteOrgTitle: (name: string) => `Delete “${name}”?`,
+    /** The confirmation's list of the Agents the deletion reaches, and what happens to each. */
+    deleteOrgImpact: "Agents this deletion reaches",
+    deleteOrgGone: "Deleted for good",
+    deleteOrgKeptReason: {
+      builtin: "Kept: built in",
+      elsewhere: (orgNames: string) => `Kept: also works for ${orgNames}`,
+      unknown: "Kept: employment unknown",
+    },
+    /** The settings dialog's groups. */
+    settingsSections: {
+      profile: "Organization",
+      runs: "How it runs",
+      lifecycle: "Pause or delete",
+    },
     deleted: (orgId: string) => `Organization ${orgId} deleted`,
     deletedWithAgents: (orgId: string, count: number) =>
       `Organization ${orgId} deleted, with ${count === 1 ? "1 agent" : `${count} agents`}`,
@@ -6380,7 +6645,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     budgetStoredAs: (amount: string): string => `Stored as ${amount} / month`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
     sessionList: {
-      desks: (n: number): string => `Desks (${n})`,
+      desks: "Desks",
       deskOf: (name: string): string => `${name}'s desk`,
       running: "Running",
       noEmployees: "This organization has no employees yet",
@@ -6394,7 +6659,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     overview: {
       title: "Overview",
-      info: "The organization on one page: employees, the board, today's calendar and this period's budget, plus what needs your decision. A corner button on each block opens its page.",
       employees: "Employees",
       onDesk: "On desk",
       running: "Running",
@@ -6420,6 +6684,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       mission: "Mission",
       expand: "Expand",
       collapse: "Collapse",
+      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
+      employeesLine: (onDesk: number, running: number): string =>
+        `${onDesk} on desk, ${running} running`,
+      pausedCount: (n: number): string => `${n} budget paused`,
+      blockedCount: (n: number): string => `${n} blocked`,
+      reviewCount: (n: number): string => (n === 0 ? "Nothing in review" : `${n} in review`),
+      failedCount: (n: number): string => `${n} not on time`,
+      upcomingCount: (n: number): string => `${n} upcoming`,
       /** The KPI strip. */
       openTickets: "Open tickets",
       boardTotal: (n: number): string => `${n} in total`,
@@ -6453,8 +6725,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       goToCalendar: "Open the calendar",
       /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
       inbox: "Inbox",
-      inboxInfo:
-        "The three things the organization has to tell you, newest first: messages naming you (or everyone) in the all-hands channel, blocked tickets, and the tickets closed as done this period. For anything else, read the channel and the board themselves.",
+      inboxInfo: "Mentions of you or everyone, blocked tickets, and tickets done this period.",
       inboxEmpty: "Nothing in the inbox.",
       /** The filter chips over the rows, each with its own count. */
       inboxFilters: { all: "All", mention: "@me", blocked: "Blocked", done: "Done" },
@@ -6464,7 +6735,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       timelineMore: (n: number): string => `${n} more — open the calendar`,
     },
     calendarOutcomes: {
-      fired: "Fired",
+      fired: "Ran",
       queued: "Queued",
       paused: "Paused",
       missed: "Missed",
@@ -6472,7 +6743,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     } as Record<string, string>,
     chart: {
       title: "Org Chart",
-      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. A node's top-right menu opens its desk session and holds the personnel actions, each of which rewrites the chart file. Click the percentage to fit the whole chart in the window.",
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
@@ -6502,6 +6772,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agent: "Agent",
       pickAgent: "Pick an Agent…",
       noAgentsLeft: "No Agent in this Project is left to hire",
+      agentSearch: "Search Agents",
+      agentNoMatch: "No Agent matches",
       agentId: "Agent id",
       agentIdHint:
         "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
@@ -6535,6 +6807,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "A new desk session opens with a fresh context; a changed workspace is written to the org chart.",
       workspaceInvalid:
         "Invalid workspace: it must be a sub-directory of the shared workspace, or an absolute path that already exists.",
+      /** Under an empty required field, after Hire or Renew: what to put there. */
+      agentRequired: "Choose the Agent to hire.",
+      agentIdRequired: "Enter an id for the new Agent, such as docs_writer.",
+      titleRequired: "Enter the position's title, such as Technical writer.",
+      workspaceRequired: "Enter a workspace; for the shared workspace itself, enter a dot (.).",
       renewed: "Moved to a new desk session",
       leaveConfirm: (name: string): string =>
         `Have ${name} leave? It is removed from the chart and its subordinates report to its manager instead; the Agent and every session are kept.`,
@@ -6572,7 +6849,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     calendar: {
       title: "Calendar",
-      info: "Every employee's calendar events, by month, week or day. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Use New event, top right, to schedule one for an employee.",
       month: "Month",
       week: "Week",
       day: "Day",
@@ -6583,9 +6859,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       filterEmployee: "Filter by employee",
       create: "New event",
       createTitle: "New calendar event",
-      editTitle: (name: string): string => `Edit event "${name}"`,
+      editTitle: (title: string): string => `Edit “${title}”`,
       employee: "Employee",
-      name: "Name",
+      name: "File name",
       nameHint: "The file name (without .toml); fixed once created",
       prompt: "Prompt",
       enabled: "Enabled",
@@ -6593,13 +6869,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
       endAt: "End",
       period: "Period",
       periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
+      /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
+      errEmployee: "Choose the employee the event belongs to.",
+      errName: "Use letters, digits, _ or -, starting with a letter or digit (up to 64).",
+      errPrompt: "Enter what the employee should do at this time.",
+      errStart: "Pick when the event starts.",
+      errPeriod: "Use a number with m, h or d, at least 5m: 30m, 12h or 7d.",
       delete: "Delete event",
-      deleteConfirm: (name: string): string => `Delete event "${name}"?`,
+      deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
-      lastFired: "Last fired",
-      nextFire: "Next fire",
+      lastFired: "Last ran",
+      nextFire: "Next run",
       past: "Past",
-      pausedNote: "Paused: due slots are skipped, not fired",
+      pausedNote: "Paused: due runs are skipped",
       disabledNote: "Disabled",
       invalidFiles: "Calendar files that failed to parse",
       empty: "No events yet",
@@ -6608,6 +6890,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       moreEvents: (n: number): string => `${n} more`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `${n} more, expand`,
+      /** A month cell on a phone: the day and how many events it holds; pressing it opens the day. */
+      dayEvents: (day: string, n: number): string =>
+        n === 0 ? `${day}, no events, open day` : `${day}, ${n} ${n === 1 ? "event" : "events"}, open day`,
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
       allDay: "All day",
@@ -6641,6 +6926,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
         invalid: "Invalid period",
       },
+      /** A legend entry: the event and its schedule, and what parts two entries. */
+      legendEntry: (title: string, cadence: string): string => `${title} (${cadence.toLowerCase()})`,
+      legendSeparator: ", ",
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
@@ -6655,7 +6943,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     tickets: {
       title: "Tickets",
-      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open it and drag it to another column to move it (press and hold first on a touch screen); a blocked ticket keeps its column with a badge. Use New ticket, top right, to create one and name an owner.",
       columns: {
         proposed: "Proposed",
         in_progress: "In progress",
@@ -6672,7 +6959,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       columnEmpty: "Empty",
+      /** The create form's check on Create. */
+      errTitle: "Enter a title for the ticket.",
       ticketTitle: "Title",
+      /** Under an empty field of the ticket sheet, after Save, Mark blocked or Move. */
+      titleMissing: "Enter a title for the ticket.",
+      blockReasonMissing: "Say what is blocking the ticket.",
+      rejectReasonMissing: "Give the reason for rejecting it; whoever filed it will see it.",
       goal: "Goal",
       goalHint: "What to achieve, in a paragraph",
       acceptance: "Acceptance criteria",
@@ -6682,10 +6975,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noOwner: "Unassigned",
       ownerSelf: "Yourself",
       parent: "Parent ticket",
+      /** An empty value in the ticket detail (notify, parent, history): one word, no brackets. */
+      noneValue: "None",
       noParent: "None",
       notify: "Notify",
-      notifyHint: "Comma-separated principals, e.g. agent:ceo, user:alice",
-      notifyInfo: "These principals are notified when the ticket's status changes",
+      notifySearch: "Choose employees or members",
+      notifyNoMatch: "No employee or member matches",
+      notifyInfo: "These employees and members are notified when the ticket's status changes",
       priority: "Priority",
       due: "Due",
       noDue: "None",
@@ -6701,7 +6997,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       blockReasonHint: "One line on what it is stuck on",
       blockByHint: "The ticket or principal it waits on",
       sessions: "Ticket sessions",
-      sessionsCount: (n: number): string => `${n} session${n === 1 ? "" : "s"}`,
+      sessionsCount: (n: number): string => `${n} chat${n === 1 ? "" : "s"}`,
       progress: "Progress",
       progressEmpty: "No progress recorded yet",
       addProgress: "Add progress",
@@ -6726,8 +7022,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       back: "Back",
       dragHint: "Drag to another column to move it",
       searchPlaceholder: "Search title or id",
+      /** A search or the blocked filter matching nothing on the whole board, and the way back. */
+      noMatchFor: (query: string): string => `No tickets match “${query}”`,
+      noBlocked: "No blocked tickets",
+      clearSearch: "Clear search",
+      showAll: "Show all tickets",
       searchNoMatch: "No matching tickets",
       dropHere: "Drop here",
+      boardLabel: "Ticket board",
       overdue: "Overdue",
       summary: "Details",
       history: "History",
@@ -6743,6 +7045,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
         session_attached: "attached a session",
         edited: "edited",
       } as Record<string, string>,
+      historyActionsBare: {
+        moved: "changed the status",
+        assigned: "changed the owner",
+      },
       slug: "Id slug",
       slugHint:
         "Lowercase English words joined by hyphens, e.g. marketplace-site; no digits, derived from the title when left empty",
@@ -6757,8 +7063,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       loadFailed: (error: string): string => `Could not load the board: ${error}`,
     },
     finance: {
+      /** The page title's "?": the one fact the page does not show. */
+      info: "Each budget covers the employee and everyone under them, per calendar month.",
       title: "Finance",
-      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching the organization's warning ratio (80% unless changed) warns, reaching its pause ratio (100% unless changed) pauses that employee's automatic triggers.",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
@@ -6775,10 +7082,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       cumulativeBudget: "Cumulative spend / budget",
       ratio: "Ratio",
       warned: "Warned",
-      paused: "Paused",
-      spendTree: "Spend tree",
-      spendTreeInfo:
-        "Expanded along the reporting line: cumulative spend includes every subordinate, and budget and ratio use the same measure.",
+      paused: "Budget paused",
+      spendTree: "By employee",
       ticketsTable: "Ticket spend",
       ticketsInfo:
         "Each ticket's contributing-session cost; the total cost adds up along parent tickets. A session attached to several tickets is shared between them.",
@@ -6803,7 +7108,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       kpiEmployees: "Employees",
       budgetsSet: (n: number): string => `${n} with a budget`,
       thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
-      kpiAlerts: "Alerts",
+      kpiAlerts: "Alerts and pauses",
       alertsSummary: (warned: number, paused: number): string =>
         `${warned} warned · ${paused} paused`,
       /** Column header explanations, and the tree's root mark. */
@@ -6880,15 +7185,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
       notMemberNotice: "You are not in this channel yet. Join it to post.",
       channelLoadFailed: "Could not load the channel",
       allHandsInfo:
-        "The all-hands channel is created with the organization: everyone in the organization is here — every employee, every Project member, and you, reading along — nobody can leave it and it cannot be archived. System notices — budget alerts and the like — are posted here.",
+        "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
-        "An invitation-only channel: an employee joins only when a member invites it, and an @ delivers within the channel's membership. People may join any channel themselves, and can read every channel.",
+        "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
       allHandsNoArchive: "The all-hands channel cannot be archived",
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
       idField: "Channel id",
-      idHint: "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
+      idRequired: "Enter an id, or generate one from the display name.",
+      /** Save pressed with the channel's name emptied. */
+      nameRequired: "Enter a name for the channel.",
+      idHint: "2–64 characters: a lowercase letter first, then a–z, 0–9 or _",
       idReserved: "default_channel belongs to the all-hands channel",
       idTaken: "That id is already taken",
       nameField: "Display name",
@@ -6897,7 +7205,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "No messages yet",
       emptyHint:
         "Only an @ reaches an employee: @employee delivers to its desk session, @all to every member of the channel; a message without one is just a note.",
-      placeholder: "Type a message — Enter sends, Shift+Enter breaks the line, @ mentions a member",
+      placeholder: (channel: string): string => `Message #${channel}`,
       send: "Send",
       you: "You",
       mentionAll: "Everyone",
@@ -6913,8 +7221,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hop: (n: number): string => `Relay · hop ${n}`,
       hopInfo:
         "Sent automatically by an employee's work run, N relays down an @-chain: a message from a person or the calendar is hop 0, an employee's reply from the run it triggered is hop 1 (unmarked), the reply of the next employee it @-mentioned is hop 2 … At the organization's chain limit (3 by default) an @ is recorded but triggers nobody, so two employees cannot @ each other all night.",
-      hopSummary:
-        'A mentioned employee may @ somebody else in its reply, which is an @-chain: from hop 2 a message is marked "Relay · hop N", and at the organization\'s chain limit (3 by default) an @ is recorded but triggers nobody.',
       today: "Today",
       yesterday: "Yesterday",
       noEarlier: "No earlier messages",
@@ -6945,7 +7251,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget warning: ${agent} has used ${percent}% of its ${period} budget (${cost} / ${budget} USD).`,
+          `Budget warning: ${agent} has used ${percent}% of its ${period} budget ($${cost} / $${budget}).`,
         budget_paused: (
           agent: string,
           percent: string,
@@ -6953,7 +7259,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           cost: string,
           budget: string,
         ): string =>
-          `Budget pause: ${agent} reached ${percent}% of its ${period} budget (${cost} / ${budget} USD). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
+          `Budget pause: ${agent} reached ${percent}% of its ${period} budget ($${cost} / $${budget}). Its calendar and its subordinates' are paused until the next month or a raised budget; mentions and direct conversations still work.`,
         ticket_blocked: (ticket: string, title: string): string =>
           `Ticket ${ticket} (${title}) is blocked.`,
         ticket_done: (ticket: string, title: string): string =>

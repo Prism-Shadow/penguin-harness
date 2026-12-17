@@ -16,7 +16,11 @@
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
-import { COARSE_POINTER_QUERY, usePaneFocus } from "@prismshadow/penguin-web/internal";
+import {
+  COARSE_POINTER_QUERY,
+  kitLayerOpen,
+  usePaneFocus,
+} from "@prismshadow/penguin-web/internal";
 import { composerMayTakeFocus, focusHolder, type FocusMoment } from "./composer-focus-rule";
 
 /**
@@ -42,7 +46,7 @@ export function useComposerAutoFocus(
       if (!el || !el.isConnected || el.disabled || document.activeElement === el) return;
       const moment: FocusMoment = {
         coarsePointer: window.matchMedia?.(COARSE_POINTER_QUERY).matches === true,
-        layerOpen: hasEscLayers(),
+        layerOpen: hasEscLayers() || kitLayerOpen(),
         paneFocused: paneRef.current,
         holder: focusHolder(document.activeElement, document),
       };

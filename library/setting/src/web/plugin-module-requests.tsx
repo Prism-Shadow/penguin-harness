@@ -27,7 +27,7 @@
  * in one line instead of an empty list. The page's heading names the list, so it draws no title
  * of its own.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type {
   PluginIndexEntry,
   PluginItem,
@@ -35,19 +35,31 @@ import type {
   PluginModuleRequestsResponse,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
+  Alert,
+  AlertDescription,
   Button,
-  ConfirmModal,
-  ICONS,
-  ListRow,
-  NoticeStrip,
-  SettingsList,
-  StatusMark,
-  toastAttention,
-  toastSuccess,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+  Skeleton,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type RunStatus,
+} from "@prismshadow/penguin-kit";
+import { InboxIcon, TriangleAlertIcon } from "lucide-react";
+import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   formatRelativeLong,
   acceptPluginModuleRequests,
@@ -57,6 +69,8 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
+import { PluginImage, StateMark } from "./plugin-config-parts";
+import { ConfirmDialog, PageIconMark } from "./settings-kit";
 
 /** Waiting rows first, newest first; then decided ones, the latest decision first. */
 function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[] {
@@ -67,35 +81,21 @@ function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[
   });
 }
 
-/** How a row stands, as a status mark: its glyph, tone, word and what it means on hover. */
-function stateOf(row: PluginModuleRequest): {
-  glyph: string;
-  tone?: ToneName;
-  label: string;
-  hint: string;
-} {
+/** How a row stands: the kit's status, our word, and what it means on hover. */
+function stateOf(row: PluginModuleRequest): { status: RunStatus; label: string; hint: string } {
   const words = S.settings.moduleRequests;
   if (row.systemApp === true) {
-    return {
-      glyph: ICONS.checkCircle,
-      tone: "success",
-      label: words.systemApp,
-      hint: words.systemAppHint,
-    };
+    return { status: "success", label: words.systemApp, hint: words.systemAppHint };
   }
   if (row.decision === null) {
-    return { glyph: ICONS.hand, tone: "attention", label: words.waiting, hint: words.waitingHint };
+    // Waiting for the administrator: the kit's "waits for someone".
+    return { status: "pending", label: words.waiting, hint: words.waitingHint };
   }
   if (row.decision === "declined") {
-    return { glyph: ICONS.stopCircle, label: words.declined, hint: words.declinedHint };
+    return { status: "stopped", label: words.declined, hint: words.declinedHint };
   }
   const via = row.via ?? "admin";
-  return {
-    glyph: ICONS.checkCircle,
-    tone: "success",
-    label: words.via[via],
-    hint: words.viaHint[via],
-  };
+  return { status: "success", label: words.via[via], hint: words.viaHint[via] };
 }
 
 export function PluginModuleRequests({
@@ -165,9 +165,12 @@ export function PluginModuleRequests({
   // rather than showing an empty list.
   if (ledger.value === null && ledger.error !== null) {
     return (
-      <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
-        {S.settings.moduleRequests.unreadable(machineName ?? null, ledger.error)}
-      </NoticeStrip>
+      <Alert variant="warning">
+        <TriangleAlertIcon />
+        <AlertDescription>
+          {S.settings.moduleRequests.unreadable(machineName ?? null, ledger.error)}
+        </AlertDescription>
+      </Alert>
     );
   }
 
@@ -210,12 +213,12 @@ export function PluginModuleRequests({
       <Button
         key={label}
         size="sm"
-        variant="secondary"
-        loading={busy === row.package}
+        variant="outline"
         disabled={busy !== null}
         aria-label={`${label} ${title}`}
         onClick={run}
       >
+        {busy === row.package && <Spinner />}
         {label}
       </Button>
     );
@@ -225,17 +228,15 @@ export function PluginModuleRequests({
     // installed on the server from the Plugins page first; until then Enable waits, saying so.
     const enable =
       row.projectId === null ? null : row.onServer === false ? (
-        <Button
-          key="enable"
-          size="sm"
-          variant="secondary"
-          disabled
-          title={S.plugins.installModel.requestNotOnServer}
-          data-tooltip-extra
-          aria-label={`${words.enable} ${title}`}
-        >
-          {words.enable}
-        </Button>
+        // A disabled button takes no pointer: the tooltip saying why hangs on its wrapper.
+        <Tooltip key="enable">
+          <TooltipTrigger render={<span tabIndex={0} className="inline-flex rounded-md" />}>
+            <Button size="sm" variant="outline" disabled aria-label={`${words.enable} ${title}`}>
+              {words.enable}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{S.plugins.installModel.requestNotOnServer}</TooltipContent>
+        </Tooltip>
       ) : (
         button(words.enable, () => void decide(row, "enable"))
       );
@@ -258,49 +259,68 @@ export function PluginModuleRequests({
     ].join(" · ");
 
   const rows = ordered(ledger.value?.requests ?? []);
+  // The rows wait for the library and the index too, so a row's name is drawn once.
+  const loading = ledger.value === null || library === null || index === null;
   return (
     <>
-      <SettingsList
-        label={words.title}
-        loading={ledger.value === null || library === null || index === null}
-        skeletonRows={1}
-        empty={words.empty}
-      >
-        {rows.map((row) => {
-          const plugin = displayOf(row);
-          const state = stateOf(row);
-          return (
-            <ListRow
-              key={row.package}
-              as="li"
-              leading={
-                <SkillTile
-                  icon={plugin?.icon}
-                  colorIcon={plugin?.colorIcon}
-                  name={row.plugin}
-                  fallback={ICONS.puzzle}
-                  size={28}
-                  glyph={16}
-                />
-              }
-              title={titleOf(row)}
-              titleTrail={
-                <span className="text-xs text-fg-muted">
-                  <StatusMark
-                    glyph={state.glyph}
-                    {...(state.tone !== undefined ? { tone: state.tone } : {})}
-                    label={state.label}
-                    hint={state.hint}
-                  />
-                </span>
-              }
-              meta={metaOf(row)}
-              trailing={actionsOf(row)}
-            />
-          );
-        })}
-      </SettingsList>
-      <ConfirmModal
+      {!loading && rows.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <InboxIcon />
+            </EmptyMedia>
+            <EmptyDescription>{words.empty}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ItemGroup aria-label={words.title} aria-busy={loading || undefined}>
+          {loading ? (
+            <Item aria-hidden size="sm" className="px-0">
+              <ItemMedia>
+                <Skeleton className="size-8 rounded-lg" />
+              </ItemMedia>
+              <ItemContent className="gap-1.5">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-56" />
+              </ItemContent>
+            </Item>
+          ) : (
+            rows.map((row, i) => {
+              const plugin = displayOf(row);
+              const state = stateOf(row);
+              const puzzle = <PageIconMark name="puzzle" box={16} />;
+              const actions = actionsOf(row);
+              return (
+                <Fragment key={row.package}>
+                  {i > 0 && <ItemSeparator />}
+                  <Item size="sm" className="flex-wrap px-0 sm:flex-nowrap">
+                    <ItemMedia variant="icon">
+                      {plugin?.icon !== undefined && plugin.icon !== null ? (
+                        <PluginImage icon={plugin.icon} size={16} fallback={puzzle} />
+                      ) : (
+                        puzzle
+                      )}
+                    </ItemMedia>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="flex-wrap">
+                        {titleOf(row)}
+                        <StateMark status={state.status} label={state.label} hint={state.hint} />
+                      </ItemTitle>
+                      <ItemDescription>{metaOf(row)}</ItemDescription>
+                    </ItemContent>
+                    {actions !== null && (
+                      <ItemActions className="max-sm:basis-full max-sm:ps-12">
+                        {actions}
+                      </ItemActions>
+                    )}
+                  </Item>
+                </Fragment>
+              );
+            })
+          )}
+        </ItemGroup>
+      )}
+      <ConfirmDialog
         open={stopping !== null}
         title={stopping === null ? "" : words.stopTitle(titleOf(stopping))}
         tone="danger"
@@ -314,10 +334,8 @@ export function PluginModuleRequests({
           if (stopping !== null) void decide(stopping, "decline");
         }}
       >
-        <p className="text-sm text-fg-muted">
-          {stopping === null ? "" : words.stopBody(titleOf(stopping))}
-        </p>
-      </ConfirmModal>
+        {stopping === null ? "" : words.stopBody(titleOf(stopping))}
+      </ConfirmDialog>
     </>
   );
 }

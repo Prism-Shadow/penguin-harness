@@ -39,8 +39,11 @@ import { pageTableFor } from "../src/web-app/contributions";
 import { ShellRoutes } from "../src/web-app/router";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, whereIs } from "./helpers/agent-app";
 import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
-import { hoverHint } from "./helpers/hover-hint";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { hint, sizeFloatingBalls } from "./helpers/kit-dom";
+
+// The exit ball of a full-screen page is drawn only in an area with a size.
+sizeFloatingBalls();
 
 const KEY = "system_agent/reports";
 const SRC = "/api/reports-app/ui/index.html";
@@ -170,6 +173,8 @@ it("opens the app's window from its tile, and leaving it keeps the same frame ru
   const app = await openWindow();
   expect(whereIs(router)).toBe(windowAt());
   expect(app.getAttribute("src")).toBe(SRC);
+  // The window in front names the browser tab after itself and the App Center (p4-r1-a11y-015).
+  expect(document.title).toBe(`Reports · ${en.appCenter.title} · ${en.appName}`);
   expect(reachable(app)).toBe(true);
   expect(reachable(grid()!)).toBe(false);
 
@@ -180,7 +185,8 @@ it("opens the app's window from its tile, and leaving it keeps the same frame ru
   expect(tile()!.getAttribute("aria-label")).toBe(
     en.appCenter.systemTileName("Reports", en.appCenter.running),
   );
-  expect(await hoverHint(tile()!)).toBeNull();
+  // A running tile's hint would only repeat its visible name: it has none (its name says running).
+  expect(await hint(tile()!)).toBeNull();
 
   await click(tile()!);
   expect(frame()).toBe(app);
@@ -312,6 +318,8 @@ it("opens full screen as the same document with no window, at the page's place, 
   expect(whereIs(router)).toBe(fullPage);
   await until(() => bareFrame() !== null);
   expect(bareFrame()!.getAttribute("src")).toBe(`${SRC}#/r1?tab=a`);
+  // The full page's heading is the app's name; the app's own are inside its frame.
+  expect(document.querySelector("h1")?.textContent).toBe("Reports");
 
   // The page moves on, full screen, and the exit returns to the window at that place.
   await post(bareFrame(), { type: "penguin:location", at: "/r2" });

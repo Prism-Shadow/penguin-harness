@@ -3,8 +3,8 @@
  * The Vault tab's Add dialog (the agents feature's vault-add-dialog.tsx) as one record form under
  * the settings commit model.
  *
- * - Add waits for a key that keeps the naming rule and a value; a broken key is named as it is
- *   typed.
+ * - Add is always pressable: pressed empty it names the key and the value under their fields and
+ *   writes nothing; a broken key is named on Add, then rechecked as it changes.
  * - Enter writes nothing: a form of two fields commits only on Add.
  * - Esc, Cancel, a press outside and the × each ask while anything is typed; "keep editing"
  *   leaves the dialog and the typing.
@@ -32,8 +32,7 @@ import {
   click,
   dialogs,
   hasButton,
-  pressEscape,
-  pressScrim,
+  settle,
   type,
   unmountAll,
   waitFor,
@@ -45,6 +44,31 @@ async function openAdd() {
   await waitFor(() => hasButton(en.aiCreate.manual));
   await click(button(en.aiCreate.manual));
   return server;
+}
+
+/**
+ * Escape and a press outside, as the kit's dialog hears them: the key at the focused element (it
+ * listens on the document, not the window), the press on its backdrop.
+ */
+async function pressEscape() {
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle();
+}
+
+async function pressScrim() {
+  const scrims = document.querySelectorAll('[data-slot="dialog-overlay"]');
+  const top = scrims[scrims.length - 1];
+  if (top === undefined) throw new Error("no dialog backdrop on screen");
+  await act(async () => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      top.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+  await settle();
 }
 
 const key = () => fieldIn(topDialog(), en.vault.key);
@@ -66,15 +90,24 @@ describe("adding a vault key", () => {
     await unmountAll();
   });
 
-  it("waits for a key that keeps the naming rule and a value, naming a broken key", async () => {
-    await openAdd();
-    expect(add().disabled).toBe(true);
+  it("checks on Add: an empty form names the key and the value, and nothing is written", async () => {
+    const server = await openAdd();
+    expect(add().disabled).toBe(false);
+    await click(add());
+    expect(topDialog().textContent).toContain(en.vault.keyRequired);
+    expect(topDialog().textContent).toContain(en.vault.valueRequired);
+    expect(server.writes()).toEqual([]);
+  });
+
+  it("names a broken key on Add, not as it is typed, and clears it once the key keeps the rule", async () => {
+    const server = await openAdd();
     await type(key(), "2FA KEY");
     await type(value(), "s3cret");
-    expect(add().disabled).toBe(true);
+    expect(topDialog().textContent).not.toContain(en.vault.keyInvalid);
+    await click(add());
     expect(topDialog().textContent).toContain(en.vault.keyInvalid);
+    expect(server.writes()).toEqual([]);
     await type(key(), "OPENAI_API_KEY");
-    expect(add().disabled).toBe(false);
     expect(topDialog().textContent).not.toContain(en.vault.keyInvalid);
   });
 

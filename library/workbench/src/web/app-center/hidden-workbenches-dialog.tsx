@@ -1,12 +1,37 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
-import { Button, Modal, NoticeStrip } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+  Skeleton,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { api, S, toastApiError } from "@prismshadow/penguin-web/internal";
 
 import { appKeyOf, type LocatedShortcut } from "./arrangement";
 import { useAppCenter } from "./use-app-center";
+import type { DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 export function HiddenWorkbenchesDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   agentIds,
   titleOf,
@@ -18,7 +43,7 @@ export function HiddenWorkbenchesDialog({
   titleOf: (shortcut: AppCenterShortcut) => string;
   onRestored: (machineId?: string) => void;
   onClose: () => void;
-}) {
+} & DialogPresenceProps) {
   const { shortcuts, error, reload, refreshMachine, unavailableMachines, retryFailures } =
     useAppCenter(projectId, agentIds, true);
   const [saving, setSaving] = useState<string | null>(null);
@@ -41,50 +66,85 @@ export function HiddenWorkbenchesDialog({
     }
   }
   return (
-    <Modal open title={S.appCenter.hiddenWorkbenches} onClose={onClose}>
-      {error && (
-        <NoticeStrip tone="danger">
-          {error}
-          <Button size="sm" onClick={reload}>
-            {S.workbenches.retryHistory}
-          </Button>
-        </NoticeStrip>
-      )}
-      {unavailableMachines.length > 0 && (
-        <NoticeStrip tone="attention">
-          {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
-          {retryFailures && (
-            <Button size="sm" onClick={retryFailures}>
-              {S.workbenches.retryHistory}
-            </Button>
-          )}
-        </NoticeStrip>
-      )}
-      {shortcuts === null ? (
-        !error && <p role="status">{S.appCenter.loading}</p>
-      ) : shortcuts.length === 0 ? (
-        <p>{S.appCenter.noHiddenWorkbenches}</p>
-      ) : (
-        <ul className="divide-y divide-line-muted">
-          {shortcuts.map((app) => (
-            <li key={appKeyOf(app)} className="flex items-center gap-3 py-2">
-              <div className="min-w-0 flex-1">
-                <p className="break-words">{titleOf(app)}</p>
-                <p className="break-words text-xs text-fg-muted">
-                  {[app.agentName, app.machineLabel].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                disabled={app.unavailable || saving !== null}
-                onClick={() => void restore(app)}
-              >
-                {S.appCenter.restoreWorkbench}
+    <Dialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.appCenter.hiddenWorkbenches}</DialogTitle>
+        </DialogHeader>
+        {error && (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertDescription>{error}</AlertDescription>
+            <AlertAction>
+              <Button size="sm" variant="outline" onClick={reload}>
+                {S.workbenches.retryHistory}
               </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Modal>
+            </AlertAction>
+          </Alert>
+        )}
+        {unavailableMachines.length > 0 && (
+          <Alert variant="warning">
+            <TriangleAlertIcon />
+            <AlertDescription>
+              {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
+            </AlertDescription>
+            {retryFailures && (
+              <AlertAction>
+                <Button size="sm" variant="outline" onClick={retryFailures}>
+                  {S.workbenches.retryHistory}
+                </Button>
+              </AlertAction>
+            )}
+          </Alert>
+        )}
+        {shortcuts === null ? (
+          !error && (
+            <div role="status" aria-label={S.appCenter.loading} className="flex flex-col gap-2">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          )
+        ) : shortcuts.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyDescription>{S.appCenter.noHiddenWorkbenches}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ItemGroup className="rounded-lg border">
+            {shortcuts.map((app, i) => (
+              <Fragment key={appKeyOf(app)}>
+                {i > 0 && <ItemSeparator />}
+                <Item size="sm">
+                  <ItemContent>
+                    <ItemTitle className="break-words">{titleOf(app)}</ItemTitle>
+                    <ItemDescription>
+                      {[app.agentName, app.machineLabel].filter(Boolean).join(" · ")}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={app.unavailable || saving !== null}
+                      onClick={() => void restore(app)}
+                    >
+                      {saving === appKeyOf(app) && <Spinner />}
+                      {S.appCenter.restoreWorkbench}
+                    </Button>
+                  </ItemActions>
+                </Item>
+              </Fragment>
+            ))}
+          </ItemGroup>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

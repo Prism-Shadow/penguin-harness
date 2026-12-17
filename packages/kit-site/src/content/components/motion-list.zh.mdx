@@ -1,0 +1,102 @@
+---
+title: Motion List
+description: Animates rows as they are added, removed or reordered.
+descriptionZh: "在行加入、移除或重排时添加动画。"
+base: base
+component: true
+---
+
+{/* en: sha256:9222f2c0ef15 */}
+
+<ComponentPreview name="motion-list" />
+
+首次渲染时，以及开启「减少动态效果」时，都没有动画。基于 [motion](https://motion.dev)，只在用到它的页面加载。什么时候改用 CSS，见[动效](/design/motion)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ul className="relative">
+  <MotionList>
+    {rows.map((row) => (
+      <MotionItem key={row.id} render={<li />}>
+        {row.title}
+      </MotionItem>
+    ))}
+  </MotionList>
+</ul>
+```
+
+`MotionList` 不渲染任何元素。把它放进列表里，并给列表加上 `relative`。
+
+`render` 也可以接受组件，只要该组件把属性和 `ref` 传给自己的元素。
+
+```tsx fragment
+<SidebarMenu className="relative">
+  <MotionList>
+    {sessions.map((s) => (
+      <MotionItem key={s.id} render={<SidebarMenuItem />}>
+        <SidebarMenuButton>{s.title}</SidebarMenuButton>
+      </MotionItem>
+    ))}
+  </MotionList>
+</SidebarMenu>
+```
+
+## 在列表之间移动 \{#moving-between-lists\}
+
+要让一行在列表之间移动（比如固定一个会话），在两个列表里给它相同的 `layoutId`，并用 `MotionListGroup` 包住这些列表。见[会话列表区块](/blocks/lists)。
+
+```tsx fragment
+<MotionListGroup>
+  <MotionList>{pinned.map((s) => <MotionItem key={s.id} layoutId={s.id} render={<li />}>…</MotionItem>)}</MotionList>
+  <MotionList>{today.map((s) => <MotionItem key={s.id} layoutId={s.id} render={<li />}>…</MotionItem>)}</MotionList>
+</MotionListGroup>
+```
+
+## 即时变化 \{#instant-changes\}
+
+用户输入筛选时传入 `animate={false}`，列表会直接更新，没有动画。
+
+```tsx fragment
+<MotionList animate={!filtering}>…</MotionList>
+```
+
+## 弹簧预设 \{#spring-presets\}
+
+自己写 `motion` 代码时，把 `spring.spatial.default` 这类预设作为 `transition` 传入。位置和尺寸用 `spatial`，透明度和颜色用 `effects`，各有 `fast`、`default` 和 `slow`。具体数值见[动效](/design/motion)。
+
+```tsx fragment
+import { spring } from "@prismshadow/penguin-kit"
+import { m } from "motion/react"
+
+<m.div layout transition={spring.spatial.default} />
+```
+
+## API 参考 \{#api-reference\}
+
+### MotionList
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `animate` | `boolean` | `true` | 为 `false` 时，本次渲染中的变化立即生效。 |
+| `initial` | `boolean` | `false` | 首次渲染时已有的行也加动画。 |
+
+### MotionItem
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `render` | `React.ReactElement` | `<div />` | 要渲染成的元素。 |
+| `layoutId` | `string` | - | 让这一行在同一个 `MotionListGroup` 内的列表之间移动。 |
+| `className` | `string` | - | 与 `render` 元素的类名合并。 |
+
+### MotionListGroup
+
+包住行会在其间移动的那些列表。

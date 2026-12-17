@@ -22,7 +22,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         quickStart: {
           prompt:
             "How do I create an agent and choose its model in PenguinHarness? Cite the official docs.",
-          promptZh: "如何在 PenguinHarness 中新建智能体并选择模型？请引用官方文档。",
+          promptZh: "如何在 PenguinHarness 中新建 Agent 并选择模型？请引用官方文档。",
           skills: ["penguin-support"],
         },
       },

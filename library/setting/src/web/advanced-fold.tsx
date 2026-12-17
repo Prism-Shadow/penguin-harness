@@ -1,13 +1,12 @@
 /**
  * A settings card's Advanced fold: the fields a group marks `advanced`, collapsed by default
- * under one row, so the card leads with what most people change. It follows the WAI-ARIA
- * disclosure pattern like `HelpFold`: a real button carrying `aria-expanded` and
- * `aria-controls`, and a panel that stays in the DOM, `hidden` while collapsed, so the
- * reference always resolves. Inline flow, so no portal.
+ * under the kit's Fold, so the card leads with what most people change. The trigger carries
+ * `aria-expanded` and `aria-controls`, and the panel stays mounted (hidden while folded) so the
+ * reference always resolves and a field keeps its draft while folded.
  */
-import { useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { Chevron, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui";
+import { Fold, FoldContent, FoldTrigger } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export function AdvancedFold({
@@ -17,23 +16,14 @@ export function AdvancedFold({
   children: ReactNode;
   defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const panelId = useId();
   return (
-    <div className="border-t border-line-muted pt-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
-        className={`flex items-center rounded-md py-1 text-xs font-medium text-fg-muted transition-colors duration-150 hover:text-fg ${ICON_GAP.row}`}
-      >
-        <Chevron open={open} size={ICON_SIZE.chevronDense} />
+    <Fold defaultOpen={defaultOpen} className="flex flex-col gap-3 border-t pt-3">
+      <FoldTrigger size="xs" className="self-start">
         {S.settings.pluginAdvanced}
-      </button>
-      <div id={panelId} hidden={!open} className="space-y-3 pt-2">
+      </FoldTrigger>
+      <FoldContent keepMounted className="flex flex-col gap-4">
         {children}
-      </div>
-    </div>
+      </FoldContent>
+    </Fold>
   );
 }

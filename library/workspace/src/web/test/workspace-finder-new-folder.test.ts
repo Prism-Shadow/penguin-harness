@@ -297,7 +297,7 @@ const rightClickList = () =>
     ),
   );
 
-const newFolderItem = () => menuItem(S.files.newFolder) as HTMLButtonElement;
+const newFolderItem = () => menuItem(S.files.newFolder);
 
 /** New folder the way the pointer reaches it: the empty space's menu, then its row. */
 async function startNewFolder() {
@@ -458,7 +458,7 @@ describe("new folder in the Workspace finder", () => {
 
     expect(hasNameField()).toBe(false);
     await rightClickList();
-    expect(newFolderItem().disabled).toBe(true);
+    expect(newFolderItem().getAttribute("aria-disabled")).toBe("true");
     await run(release);
     await waitFor(() => rows().includes("me"));
     expect(server.creates()).toEqual([]);
@@ -470,7 +470,7 @@ describe("new folder in the Workspace finder", () => {
     await waitFor(() => document.body.textContent?.includes(S.chat.finder.deniedTitle) === true);
 
     await rightClickList();
-    expect(newFolderItem().disabled).toBe(true);
+    expect(newFolderItem().getAttribute("aria-disabled")).toBe("true");
     expect(newFolderItem().textContent).toContain(S.chat.finder.deniedTitle);
   });
 

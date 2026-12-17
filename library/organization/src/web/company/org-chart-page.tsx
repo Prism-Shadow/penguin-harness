@@ -21,13 +21,17 @@
  * The drawing is a canvas, not a page section: the frame fills what is left of the window and
  * clips, and the whole tree is one absolutely positioned layer placed by a single transform,
  * so panning and zooming never re-layout a card. It opens fitted — the whole tree visible and
- * centred — and from there the wheel zooms around the cursor, a drag anywhere that is not a
- * control pans, and the header's − / + step around the frame's centre while the percent
- * readout goes back to the fit. The fit is re-taken as the drawing or the frame changes size
+ * centred — unless that would draw the captions under 11px: then it opens at the readable
+ * scale (CHART_READABLE_SCALE) with the root centred, and every side the cards run past fades
+ * out so the reader sees the tree continues. No view ever goes below that scale — not the
+ * percent button, not −, not the wheel. From there the wheel zooms around the cursor, a drag
+ * anywhere that is not a control pans, and the header's − / + step around the frame's centre
+ * while the percent readout goes back to the opening view. The fit is re-taken as the drawing or the frame changes size
  * (a hire widens the tree, a sidebar collapse widens the frame) until the reader moves the
  * view themselves; from then on it is theirs, and only the percent button gives it back.
  * The arithmetic is the host's lib/canvas-view.ts, reached through the internal seam.
  */
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
   useCallback,
   useEffect,
@@ -36,6 +40,8 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 
 import { useNavigate } from "react-router";
@@ -44,34 +50,56 @@ import type {
   OrgEmployeeItem,
 } from "@prismshadow/penguin-library-organization/types";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Badge,
   Button,
-  ConfirmModal,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  FailureText,
-  Notice,
-  toastSuccess,
-  usePointerDrag,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+  ButtonGroup,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  toast,
+} from "@prismshadow/penguin-kit";
+import {
+  CircleAlertIcon,
+  CircleDollarSignIcon,
+  DoorOpenIcon,
+  LogOutIcon,
+  MinusIcon,
+  NetworkIcon,
+  PlusIcon,
+  RotateCwIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
+  UserPenIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import {
   api,
   S,
+  apiErrorText,
   useDocumentTitle,
-  toneInk,
   useProject,
   useLiveSessionStatuses,
   useTheme,
   orgKey,
   toastApiError,
-  failureOf,
+  failureNode,
   ZOOM_MAX,
-  ZOOM_MIN,
   ZOOM_STEP,
   clampView,
   fitView,
@@ -88,10 +116,17 @@ import { useCompany } from "./company-state";
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 
 import { liveEmployeeStates } from "./org-sessions";
-import { DESK_ICON } from "./channel-header";
-import { CHART_DETACHED_LABEL_H, layoutOrgTree } from "./org-chart-tree";
+import {
+  CHART_DETACHED_LABEL_H,
+  CHART_READABLE_SCALE,
+  chartClippedSides,
+  chartFadeMask,
+  chartOpeningView,
+  layoutOrgTree,
+  readableZoomFactor,
+} from "./org-chart-tree";
 
-import { ChartCard, ChartLegend } from "./chart-card";
+import { ChartCard, ChartLegend, type ChartMenuRow } from "./chart-card";
 import {
   DeskRenewDialog,
   EmployeeEditDialog,
@@ -102,18 +137,21 @@ import {
 
 /** Node-menu glyphs: the open door of a desk session, a plus person for hiring, a coin for budget, the composer's spark for the thinking level, an arrow for the line, a turning arrow for a fresh desk, a door out for leaving. */
 const MENU_ICONS = {
-  openDesk: DESK_ICON,
-  hire: ICONS.userPlus,
-  profile: ICONS.user,
-  budget: ICONS.dollarCircle,
-  thinkingLevel: ICONS.sparkle,
-  reportsTo: ICONS.letterMArrow,
-  renewDesk: ICONS.rotateCw,
-  leave: ICONS.signOut,
+  openDesk: DoorOpenIcon,
+  hire: UserPlusIcon,
+  profile: UserPenIcon,
+  budget: CircleDollarSignIcon,
+  thinkingLevel: SparklesIcon,
+  reportsTo: NetworkIcon,
+  renewDesk: RotateCwIcon,
+  leave: LogOutIcon,
 } as const;
 
-/** The header's zoom buttons: a minus and a plus. */
-const ZOOM_ICONS = { out: ICONS.minus, in: ICONS.plus } as const;
+/** A read's failure as the page draws it: alone on an empty page, and as a refresh above a chart. */
+interface ChartFailure {
+  first: ReactNode;
+  refresh: ReactNode;
+}
 
 /** The canvas never collapses below this, however little of the window the rows above it leave. */
 const CANVAS_MIN_H = 240;
@@ -136,14 +174,20 @@ function isInteractive(target: EventTarget | null): boolean {
  * finds no scroller, which only leaves the canvas one padding too tall.
  */
 function columnBottom(el: HTMLElement): number {
+  // The padding may be the scroller's own or its column's (the kit's PageFrame pads the column).
+  let padding = 0;
   for (let node = el.parentElement; node !== null; node = node.parentElement) {
     const style = getComputedStyle(node);
+    padding += parseFloat(style.paddingBottom) || 0;
     if (style.overflowY === "auto" || style.overflowY === "scroll") {
-      return node.getBoundingClientRect().bottom - (parseFloat(style.paddingBottom) || 0);
+      return node.getBoundingClientRect().bottom - padding;
     }
   }
   return window.innerHeight;
 }
+
+/** Float slack when comparing a scale against the readable floor (a − press lands on it via a division). */
+const SCALE_EPSILON = 1e-6;
 
 export function OrgChartPage() {
   const { projectId, orgId, org } = useOrg();
@@ -154,7 +198,7 @@ export function OrgChartPage() {
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.chart}` : S.nav.org.chart);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
   /** The last read's failure: its words, and its report when it offers one. */
-  const [error, setError] = useState<Failure | null>(null);
+  const [error, setError] = useState<ChartFailure | null>(null);
   const [hireFor, setHireFor] = useState<OrgEmployeeItem | null>(null);
   const [profileFor, setProfileFor] = useState<OrgEmployeeItem | null>(null);
   const [editFor, setEditFor] = useState<{ employee: OrgEmployeeItem; edit: EmployeeEdit } | null>(
@@ -165,6 +209,12 @@ export function OrgChartPage() {
   const [busy, setBusy] = useState(false);
   /** The view the reader moved to; null follows the fit, which is what the chart opens at. */
   const [view, setView] = useState<CanvasView | null>(null);
+  /**
+   * Whether the last move of the view was a step (−, +, the percent button, a key): a step
+   * glides to its new view on spatial.default (DESIGN.md §Motion). The wheel, a pinch and a
+   * drag follow the hand, so they move the layer at once, as typing moves the caret.
+   */
+  const [gliding, setGliding] = useState(false);
   /**
    * Bumped by every move of the view. A card's menu is anchored at a viewport point, and a
    * pan or a zoom slides the card out from under it — neither a scroll nor a resize, so the
@@ -181,7 +231,11 @@ export function OrgChartPage() {
       setChart(await api.getOrgChart(projectId, orgId));
       setError(null);
     } catch (e) {
-      setError(failureOf(e, { what: "an organization's chart could not be read" }));
+      const what = "an organization's chart could not be read";
+      setError({
+        first: failureNode(e, { what }),
+        refresh: failureNode(e, { what, text: S.company.chart.refreshFailed(apiErrorText(e)) }),
+      });
     }
   }, [projectId, orgId]);
   // A run starting moves a state dot, a ticket change can attach a session to an employee, and
@@ -212,8 +266,19 @@ export function OrgChartPage() {
     [layout],
   );
   const fit = useMemo(() => fitView(frame, drawing), [frame, drawing]);
-  const current = view ?? fit;
+  // The chart opens with the whole tree in the frame whenever that keeps it readable. When it
+  // would not (a phone, a wide tree), it opens at the readable scale instead, the root card
+  // centred and the tree's top in view: the text keeps its size, the sides with cards past
+  // them fade out, and the rest is a pan away. The percent button returns here, never to a
+  // fit that would draw captions under 11px.
+  const opening = useMemo<CanvasView>(
+    () => (layout === null ? fit : chartOpeningView(fit, frame, layout)),
+    [fit, frame, layout],
+  );
+  const current = view ?? opening;
   const percent = Math.round(current.scale * 100);
+  const atFloor = current.scale <= CHART_READABLE_SCALE + SCALE_EPSILON;
+  const fadeMask = chartFadeMask(chartClippedSides(layout?.nodes ?? [], current, frame));
 
   // The wheel listener and the pan gesture outlive the render that created them, so they read
   // the view and the two boxes it is clamped against from here rather than from their closure.
@@ -221,9 +286,16 @@ export function OrgChartPage() {
   live.current = { view: current, frame, drawing };
 
   /** Every move of the view goes through here, so none of them can push the drawing off the frame. */
-  const applyView = useCallback((next: CanvasView) => {
+  const applyView = useCallback((next: CanvasView, glide = false) => {
     setViewEpoch((n) => n + 1);
+    setGliding(glide);
     setView(clampView(next, live.current.frame, live.current.drawing));
+  }, []);
+  /** Back to the opening view, as a step. */
+  const resetView = useCallback(() => {
+    setViewEpoch((n) => n + 1);
+    setGliding(true);
+    setView(null);
   }, []);
 
   /** −/+ and their keys step around the frame's centre: what the reader is looking at is what stays put. */
@@ -231,7 +303,8 @@ export function OrgChartPage() {
     (direction: 1 | -1) => {
       const { view: from, frame: box } = live.current;
       const centre = { x: box.width / 2, y: box.height / 2 };
-      applyView(zoomAt(from, centre, direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP));
+      const factor = direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP;
+      applyView(zoomAt(from, centre, readableZoomFactor(from.scale, factor)), true);
     },
     [applyView],
   );
@@ -276,7 +349,9 @@ export function OrgChartPage() {
         x: event.clientX - rect.left - frameEl.clientLeft,
         y: event.clientY - rect.top - frameEl.clientTop,
       };
-      applyView(zoomAt(live.current.view, pointer, wheelZoomFactor(event.deltaY, event.deltaMode)));
+      const from = live.current.view;
+      const factor = wheelZoomFactor(event.deltaY, event.deltaMode);
+      applyView(zoomAt(from, pointer, readableZoomFactor(from.scale, factor)));
     };
     frameEl.addEventListener("wheel", onWheel, { passive: false });
     return () => frameEl.removeEventListener("wheel", onWheel);
@@ -285,21 +360,46 @@ export function OrgChartPage() {
   // Drag pans, from anywhere on the canvas that is not a control — the cards are inert, so
   // grabbing one is grabbing the canvas under it. Pointer capture, so a fast pull that leaves
   // the frame (or the window) keeps panning and still ends cleanly.
-  const panDrag = usePointerDrag<{ x: number; y: number; view: CanvasView }>({
-    threshold: 0,
-    begin: (event) => {
-      if (isInteractive(event.target)) return null;
+  // Primary button only: a secondary click opens a card's menu instead.
+  const panStart = useRef<{ id: number; x: number; y: number; view: CanvasView } | null>(null);
+  /** Set while a press focuses the canvas, so the ring is the keyboard's alone. */
+  const pointerFocus = useRef(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (panStart.current?.id !== event.pointerId) return;
+    panStart.current = null;
+    setPanning(false);
+  };
+  const panDrag = {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      // A press inside a card's menu reaches here through React's tree (the menu is portaled
+      // out of the canvas, not out of its handlers): it is the menu's, never a pan.
+      if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+      if (event.button !== 0 || panStart.current !== null || isInteractive(event.target)) return;
       // The keyboard shortcuts act on the focused canvas, and a click is how a pointer user
       // gets there; Safari does not focus a tabindex'd div on its own.
+      // That focus is a pointer's: it draws no ring (DESIGN.md §Focus and state).
+      pointerFocus.current = true;
       event.currentTarget.focus();
+      pointerFocus.current = false;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      panStart.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        view: live.current.view,
+      };
       setPanning(true);
-      return { x: event.clientX, y: event.clientY, view: live.current.view };
     },
-    onMove: (event, start) =>
-      applyView(panBy(start.view, event.clientX - start.x, event.clientY - start.y)),
-    onEnd: () => setPanning(false),
-    onCancel: () => setPanning(false),
-  });
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const start = panStart.current;
+      if (start === null || start.id !== event.pointerId) return;
+      applyView(panBy(start.view, event.clientX - start.x, event.clientY - start.y));
+    },
+    onPointerUp: endPan,
+    onPointerCancel: endPan,
+    onLostPointerCapture: endPan,
+  };
 
   /** The canvas's own keys: zoom in, out, back to fit, and the arrows for a pan without a pointer. */
   const onCanvasKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -316,20 +416,19 @@ export function OrgChartPage() {
         zoomStep(-1);
         break;
       case "0":
-        setViewEpoch((n) => n + 1);
-        setView(null);
+        resetView();
         break;
       case "ArrowLeft":
-        applyView(panBy(from, CANVAS_KEY_PAN, 0));
+        applyView(panBy(from, CANVAS_KEY_PAN, 0), true);
         break;
       case "ArrowRight":
-        applyView(panBy(from, -CANVAS_KEY_PAN, 0));
+        applyView(panBy(from, -CANVAS_KEY_PAN, 0), true);
         break;
       case "ArrowUp":
-        applyView(panBy(from, 0, CANVAS_KEY_PAN));
+        applyView(panBy(from, 0, CANVAS_KEY_PAN), true);
         break;
       case "ArrowDown":
-        applyView(panBy(from, 0, -CANVAS_KEY_PAN));
+        applyView(panBy(from, 0, -CANVAS_KEY_PAN), true);
         break;
       default:
         return;
@@ -357,7 +456,7 @@ export function OrgChartPage() {
     setBusy(true);
     try {
       await api.leaveOrganization(projectId, orgId, leaveFor.agentId);
-      toastSuccess(S.company.chart.left(leaveFor.name));
+      toast.success(S.company.chart.left(leaveFor.name));
       setLeaveFor(null);
       void load();
       void company.reloadOrganizations();
@@ -377,17 +476,23 @@ export function OrgChartPage() {
 
   if (error !== null && chart === null) {
     return (
-      <OrgPage title={S.nav.org.chart} info={S.company.chart.info}>
-        <EmptyState
-          title={<FailureText failure={error} />}
-          action={<Button onClick={() => void load()}>{S.common.retry}</Button>}
-        />
+      <OrgPage title={S.nav.org.chart} state="error">
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{error.first}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" onClick={() => void load()}>
+              {S.common.retry}
+            </Button>
+          </EmptyContent>
+        </Empty>
       </OrgPage>
     );
   }
   if (chart === null || layout === null) {
     return (
-      <OrgPage title={S.nav.org.chart} info={S.company.chart.info}>
+      <OrgPage title={S.nav.org.chart} state="loading">
         <OrgPageSkeleton />
       </OrgPage>
     );
@@ -397,145 +502,141 @@ export function OrgChartPage() {
   /** The CEO's Agent was deleted: the organization cannot run until it is created again. */
   const ceoMissing = byId.get(chart.ceoAgentId)?.agentMissing === true;
 
-  const menuRow = (
-    close: () => void,
-    icon: string,
-    label: string,
-    onClick: () => void,
-    danger = false,
-    disabled = false,
-  ) => (
-    <MenuItem
-      glyph={icon}
-      label={label}
-      danger={danger}
-      disabled={disabled}
-      onSelect={() => {
-        close();
-        onClick();
-      }}
-    />
-  );
-
   /* Opening the desk sits first and apart: it is where the reader goes, while everything
-     below it rewrites the chart file. `close` is the card's own panel dismissal — the card
-     owns the menu, since only it sees the gesture that opened one. */
-  const nodeMenu = (employee: OrgEmployeeItem, isCeo: boolean, close: () => void) => {
+     below it rewrites the chart file. The card's menus close themselves when a row is picked. */
+  const nodeMenu = (employee: OrgEmployeeItem, isCeo: boolean): ChartMenuRow[] => {
     /** The entry's Agent is gone: nothing that opens a desk or writes the Agent's config. */
     const missing = employee.agentMissing === true;
-    return (
-      <Menu density="sm">
-        {!missing && (
-          <>
-            {menuRow(close, MENU_ICONS.openDesk, S.company.openDesk, () => void openDesk(employee))}
-            <MenuSeparator />
-          </>
-        )}
-        {menuRow(close, MENU_ICONS.hire, S.company.chart.hire, () => setHireFor(employee))}
-        {menuRow(close, MENU_ICONS.profile, S.company.chart.nameAndAvatar, () =>
-          setProfileFor(employee),
-        )}
-        {menuRow(close, MENU_ICONS.budget, S.company.chart.setBudget, () =>
-          setEditFor({ employee, edit: "budget" }),
-        )}
-        {!missing &&
-          menuRow(close, MENU_ICONS.thinkingLevel, S.company.chart.setThinkingLevel, () =>
-            setEditFor({ employee, edit: "thinkingLevel" }),
-          )}
-        {!isCeo &&
-          menuRow(close, MENU_ICONS.reportsTo, S.company.chart.changeReportsTo, () =>
-            setEditFor({ employee, edit: "reportsTo" }),
-          )}
-        {!missing &&
-          menuRow(close, MENU_ICONS.renewDesk, S.company.chart.renewDesk, () =>
-            setRenewFor(employee),
-          )}
-        <MenuSeparator />
-        {isCeo ? (
-          <span className="block px-2.5 py-1.5 text-xs text-gray-400 dark:text-gray-500">
-            {S.company.chart.ceoCannotLeave}
-          </span>
-        ) : (
-          menuRow(close, MENU_ICONS.leave, S.company.chart.leave, () => setLeaveFor(employee), true)
-        )}
-      </Menu>
-    );
+    const rows: ChartMenuRow[] = [];
+    const item = (
+      key: keyof typeof MENU_ICONS,
+      label: string,
+      onSelect: () => void,
+      destructive = false,
+    ) => rows.push({ kind: "item", key, icon: MENU_ICONS[key], label, onSelect, destructive });
+    if (!missing) {
+      item("openDesk", S.company.openDesk, () => void openDesk(employee));
+      rows.push({ kind: "separator", key: "after-desk" });
+    }
+    item("hire", S.company.chart.hire, () => setHireFor(employee));
+    item("profile", S.company.chart.nameAndAvatar, () => setProfileFor(employee));
+    item("budget", S.company.chart.setBudget, () => setEditFor({ employee, edit: "budget" }));
+    if (!missing) {
+      item("thinkingLevel", S.company.chart.setThinkingLevel, () =>
+        setEditFor({ employee, edit: "thinkingLevel" }),
+      );
+    }
+    if (!isCeo) {
+      item("reportsTo", S.company.chart.changeReportsTo, () =>
+        setEditFor({ employee, edit: "reportsTo" }),
+      );
+    }
+    if (!missing) item("renewDesk", S.company.chart.renewDesk, () => setRenewFor(employee));
+    rows.push({ kind: "separator", key: "before-leave" });
+    if (isCeo) rows.push({ kind: "note", key: "ceo", text: S.company.chart.ceoCannotLeave });
+    else item("leave", S.company.chart.leave, () => setLeaveFor(employee), true);
+    return rows;
   };
 
+  // The zoom is one ButtonGroup: out, the percent (which goes back to the fit), in.
   const zoomControl = (
-    <div className="flex items-center" role="group" aria-label={S.company.chart.zoom}>
-      <Button
-        size="icon"
-        variant="ghost"
-        title={S.company.chart.zoomOut}
-        aria-label={S.company.chart.zoomOut}
-        disabled={current.scale <= ZOOM_MIN}
-        onClick={() => zoomStep(-1)}
-      >
-        <GlyphIcon d={ZOOM_ICONS.out} size={ICON_SIZE.iconButton} />
-      </Button>
-      <button
-        type="button"
-        data-tooltip={S.company.chart.zoomFit}
-        aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
-        onClick={() => {
-          setViewEpoch((n) => n + 1);
-          setView(null);
-        }}
-        className="min-w-11 rounded-md px-1 py-1 text-center text-xs text-gray-600 tabular-nums transition-colors duration-150 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-      >
-        {percent}%
-      </button>
-      <Button
-        size="icon"
-        variant="ghost"
-        title={S.company.chart.zoomIn}
-        aria-label={S.company.chart.zoomIn}
-        disabled={current.scale >= ZOOM_MAX}
-        onClick={() => zoomStep(1)}
-      >
-        <GlyphIcon d={ZOOM_ICONS.in} size={ICON_SIZE.iconButton} />
-      </Button>
-    </div>
+    <ButtonGroup aria-label={S.company.chart.zoom}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label={S.company.chart.zoomOut}
+              disabled={atFloor}
+              onClick={() => zoomStep(-1)}
+            >
+              <MinusIcon />
+            </Button>
+          }
+        />
+        <TooltipContent>{S.company.chart.zoomOut}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="outline"
+              aria-label={`${S.company.chart.zoomFit} · ${percent}%`}
+              onClick={resetView}
+              className="min-w-14 tabular-nums"
+            >
+              {percent}%
+            </Button>
+          }
+        />
+        <TooltipContent>{S.company.chart.zoomFit}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label={S.company.chart.zoomIn}
+              disabled={current.scale >= ZOOM_MAX}
+              onClick={() => zoomStep(1)}
+            >
+              <PlusIcon />
+            </Button>
+          }
+        />
+        <TooltipContent>{S.company.chart.zoomIn}</TooltipContent>
+      </Tooltip>
+    </ButtonGroup>
   );
 
   return (
     <OrgPage
       title={S.nav.org.chart}
-      info={S.company.chart.info}
+      state="ready"
       wide
       {...(layout.nodes.length > 0 ? { actions: zoomControl } : {})}
     >
       {/* A refresh that failed while a chart is on screen: say so above it, keep the chart. */}
       {error !== null && (
-        <Notice
-          tone="danger"
-          role="alert"
-          className="mb-3"
-          retry={{ label: S.common.retry, onClick: () => void load() }}
-        >
-          <FailureText failure={{ ...error, text: S.company.chart.refreshFailed(error.text) }} />
-        </Notice>
+        <Alert variant="destructive" className="mb-3">
+          <CircleAlertIcon />
+          <AlertDescription>{error.refresh}</AlertDescription>
+          <AlertAction>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              {S.common.retry}
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
       {ceoMissing && (
-        <Notice tone="attention" className="mb-3">
-          {S.company.chart.ceoMissing(chart.ceoAgentId)}
-        </Notice>
+        <Alert variant="warning" role="status" className="mb-3">
+          <TriangleAlertIcon />
+          <AlertDescription>{S.company.chart.ceoMissing(chart.ceoAgentId)}</AlertDescription>
+        </Alert>
       )}
       {layout.detached.length > 0 && (
-        <Notice tone="attention" className="mb-3">
-          {S.company.chart.detachedNotice(layout.detached.length)}
-        </Notice>
+        <Alert variant="warning" role="status" className="mb-3">
+          <TriangleAlertIcon />
+          <AlertDescription>
+            {S.company.chart.detachedNotice(layout.detached.length)}
+          </AlertDescription>
+        </Alert>
       )}
       {layout.nodes.length === 0 ? (
-        <EmptyState title={S.company.chart.empty} />
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{S.company.chart.empty}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <ChartLegend />
-            <span className="text-xs text-gray-500 dark:text-gray-400">
+            <Badge variant="secondary">
               {S.company.chart.employeeCount(chart.employees.length)}
-            </span>
+            </Badge>
           </div>
           {/* The canvas: a clipping frame that fills the window, and one transformed layer
               inside it. `select-none` because a drag across the cards is a pan, not a
@@ -546,143 +647,194 @@ export function OrgChartPage() {
             aria-label={S.company.chart.canvas}
             tabIndex={0}
             onKeyDown={onCanvasKeyDown}
+            onFocus={(event) => {
+              if (event.target === event.currentTarget) {
+                setKeyboardFocus(
+                  !pointerFocus.current && event.currentTarget.matches(":focus-visible"),
+                );
+              }
+            }}
+            onBlur={(event) => {
+              if (event.target === event.currentTarget) setKeyboardFocus(false);
+            }}
             {...panDrag}
             style={{ height: frame.height, touchAction: "none" }}
-            className={`relative select-none overflow-hidden rounded-lg border border-gray-200 bg-gray-50/60 outline-none focus-visible:border-gray-400 dark:border-gray-800 dark:bg-gray-900/40 dark:focus-visible:border-gray-600 ${
-              panning ? "cursor-grabbing" : "cursor-grab"
-            }`}
+            className={`relative select-none overflow-hidden rounded-xl bg-surface outline-none ${
+              keyboardFocus ? "ring-2 ring-ring" : "ring-1 ring-foreground/10"
+            } ${panning ? "cursor-grabbing" : "cursor-grab"}`}
           >
+            {/* The mask fades the cards out on each side they run past (chartFadeMask), so a
+                clipped tree says it continues; it moves with every pan and zoom. */}
             <div
-              className="absolute top-0 left-0 origin-top-left"
+              className="absolute inset-0"
               style={{
-                width: layout.width,
-                height: layout.height,
-                transform: viewTransform(current),
+                maskImage: fadeMask,
+                WebkitMaskImage: fadeMask,
+                // The two ramps multiply, so a side's fade survives the other axis's solid ramp.
+                maskComposite: "intersect",
+                WebkitMaskComposite: "source-in",
               }}
             >
-              <svg
-                width={layout.width}
-                height={layout.height}
-                className="absolute inset-0 text-gray-300 dark:text-gray-700"
-                aria-hidden
+              <div
+                className="absolute top-0 left-0 origin-top-left"
+                style={{
+                  width: layout.width,
+                  height: layout.height,
+                  transform: viewTransform(current),
+                  transition: gliding
+                    ? "transform var(--duration-spring-spatial-default) var(--ease-spring-spatial-default)"
+                    : "none",
+                }}
+                onTransitionEnd={(event) => {
+                  if (event.target === event.currentTarget) setGliding(false);
+                }}
               >
-                {layout.edges.map((edge) => (
-                  <path
-                    key={`${edge.fromId}>${edge.toId}`}
-                    d={edge.path}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                ))}
-              </svg>
-              {layout.detachedTop !== null && (
-                <p
-                  className={`absolute right-0 left-0 text-center text-xs font-medium ${toneInk.danger}`}
-                  style={{ top: layout.detachedTop - CHART_DETACHED_LABEL_H }}
+                <svg
+                  width={layout.width}
+                  height={layout.height}
+                  className="absolute inset-0 text-border"
+                  aria-hidden
                 >
-                  {S.company.chart.detached}
-                </p>
-              )}
-              {layout.nodes.map((node) => {
-                const employee = byId.get(node.id);
-                if (employee === undefined) return null;
-                const isCeo = employee.agentId === chart.ceoAgentId;
-                return (
-                  <ChartCard
-                    key={node.id}
-                    employee={employee}
-                    state={employeeStates.get(employee.agentId) ?? employee.state}
-                    currency={currency}
-                    warnRatio={chart.budgetWarnRatio}
-                    pauseRatio={chart.budgetPauseRatio}
-                    x={node.x}
-                    y={node.y}
-                    detached={node.detached}
-                    viewEpoch={viewEpoch}
-                    menu={(close) => nodeMenu(employee, isCeo, close)}
-                  />
-                );
-              })}
+                  {layout.edges.map((edge) => (
+                    <path
+                      key={`${edge.fromId}>${edge.toId}`}
+                      d={edge.path}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                  ))}
+                </svg>
+                {layout.detachedTop !== null && (
+                  <p
+                    className="absolute inset-x-0 text-center text-xs font-medium text-destructive"
+                    style={{ top: layout.detachedTop - CHART_DETACHED_LABEL_H }}
+                  >
+                    {S.company.chart.detached}
+                  </p>
+                )}
+                {layout.nodes.map((node) => {
+                  const employee = byId.get(node.id);
+                  if (employee === undefined) return null;
+                  const isCeo = employee.agentId === chart.ceoAgentId;
+                  return (
+                    <ChartCard
+                      key={node.id}
+                      employee={employee}
+                      state={employeeStates.get(employee.agentId) ?? employee.state}
+                      currency={currency}
+                      warnRatio={chart.budgetWarnRatio}
+                      pauseRatio={chart.budgetPauseRatio}
+                      x={node.x}
+                      y={node.y}
+                      detached={node.detached}
+                      viewEpoch={viewEpoch}
+                      menu={nodeMenu(employee, isCeo)}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </div>
         </>
       )}
 
-      {hireFor !== null && (
-        <HireDialog
-          open
-          projectId={projectId}
-          orgId={orgId}
-          manager={hireFor}
-          employees={chart.employees}
-          onClose={() => setHireFor(null)}
-          onHired={() => {
-            setHireFor(null);
-            void load();
-            void company.reloadOrganizations();
-          }}
-        />
-      )}
-      {profileFor !== null && (
-        <EmployeeProfileDialog
-          open
-          projectId={projectId}
-          orgId={orgId}
-          // The chart's own row, so the dialog shows the picture it just wrote.
-          employee={chart.employees.find((e) => e.agentId === profileFor.agentId) ?? profileFor}
-          onClose={() => setProfileFor(null)}
-          onChanged={() => {
-            void load();
-            void company.reloadOrgChart();
-            void company.reloadOrgSessions();
-          }}
-        />
-      )}
-      {editFor !== null && (
-        <EmployeeEditDialog
-          edit={editFor.edit}
-          projectId={projectId}
-          orgId={orgId}
-          employee={editFor.employee}
-          employees={chart.employees}
-          onClose={() => setEditFor(null)}
-          onSaved={() => {
-            setEditFor(null);
-            void load();
-          }}
-        />
-      )}
-      {renewFor !== null && (
-        <DeskRenewDialog
-          open
-          projectId={projectId}
-          orgId={orgId}
-          employee={renewFor}
-          onClose={() => setRenewFor(null)}
-          onChartChanged={() => void load()}
-          onRenewed={(sessionId) => {
-            setRenewFor(null);
-            void company.reloadOrgChart();
-            void company.reloadOrgSessions();
-            navigate(`/chat/${sessionId}`);
-          }}
-        />
-      )}
-      <ConfirmModal
+      {/* Each dialog stays mounted through its exit, with the employee it was opened on. */}
+      <DialogPresence when={hireFor}>
+        {(manager, presence) => (
+          <HireDialog
+            {...presence}
+            projectId={projectId}
+            orgId={orgId}
+            manager={manager}
+            employees={chart.employees}
+            onClose={() => setHireFor(null)}
+            onHired={() => {
+              setHireFor(null);
+              void load();
+              void company.reloadOrganizations();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={profileFor}>
+        {(profiled, presence) => (
+          <EmployeeProfileDialog
+            {...presence}
+            projectId={projectId}
+            orgId={orgId}
+            // The chart's own row, so the dialog shows the picture it just wrote.
+            employee={chart.employees.find((e) => e.agentId === profiled.agentId) ?? profiled}
+            onClose={() => setProfileFor(null)}
+            onChanged={() => {
+              void load();
+              void company.reloadOrgChart();
+              void company.reloadOrgSessions();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={editFor}>
+        {(editing, presence) => (
+          <EmployeeEditDialog
+            {...presence}
+            edit={editing.edit}
+            projectId={projectId}
+            orgId={orgId}
+            employee={editing.employee}
+            employees={chart.employees}
+            onClose={() => setEditFor(null)}
+            onSaved={() => {
+              setEditFor(null);
+              void load();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={renewFor}>
+        {(renewing, presence) => (
+          <DeskRenewDialog
+            {...presence}
+            projectId={projectId}
+            orgId={orgId}
+            employee={renewing}
+            onClose={() => setRenewFor(null)}
+            onChartChanged={() => void load()}
+            onRenewed={(sessionId) => {
+              setRenewFor(null);
+              void company.reloadOrgChart();
+              void company.reloadOrgSessions();
+              navigate(`/chat/${sessionId}`);
+            }}
+          />
+        )}
+      </DialogPresence>
+      <AlertDialog
         open={leaveFor !== null}
-        title={S.company.chart.leave}
-        tone="danger"
-        confirmLabel={S.company.chart.leave}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setLeaveFor(null))}
-        onConfirm={() => void runLeave()}
+        onOpenChange={(open) => {
+          if (!open && !busy) setLeaveFor(null);
+        }}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {leaveFor === null ? "" : S.company.chart.leaveConfirm(leaveFor.name)}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{S.company.chart.leave}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {leaveFor === null ? "" : S.company.chart.leaveConfirm(leaveFor.name)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={() => void runLeave()}
+            >
+              {busy && <Spinner />}
+              {S.company.chart.leave}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </OrgPage>
   );
 }

@@ -1,0 +1,184 @@
+"use client"
+
+import * as React from "react"
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { cva, type VariantProps } from "class-variance-authority"
+import { ImageOffIcon, XIcon } from "lucide-react"
+import { cn } from "../lib/utils"
+import { Button } from "./button"
+import { useKitStrings } from "./kit-provider"
+
+type LoadState = "loading" | "loaded" | "error"
+
+const imageVariants = cva("pk-image relative overflow-hidden", {
+  variants: {
+    variant: {
+      default: "pk-image-variant-default",
+      outline: "pk-image-variant-outline",
+      ghost: "pk-image-variant-ghost",
+    },
+  },
+  defaultVariants: { variant: "default" },
+})
+
+/**
+ * A picture in a frame that holds its place while it loads (a quiet pulse) and says so when it
+ * fails, instead of a broken-image icon. Size the frame with `className` (`aspect-video w-full`,
+ * `size-24`); the picture covers it, or fits inside it with `object-contain`. `alt` is required:
+ * pass `alt=""` for a picture that only decorates.
+ */
+function Image({
+  className,
+  variant = "default",
+  src,
+  alt,
+  onLoad,
+  onError,
+  style,
+  ...props
+}: Omit<React.ComponentProps<"img">, "alt"> &
+  VariantProps<typeof imageVariants> & {
+    alt: string
+  }) {
+  const t = useKitStrings()
+  const [state, setState] = React.useState<LoadState>("loading")
+  const ref = React.useRef<HTMLImageElement>(null)
+  React.useLayoutEffect(() => {
+    const img = ref.current
+    // A cached image may finish before React attaches onLoad.
+    if (img?.complete) setState(img.naturalWidth > 0 ? "loaded" : src ? "error" : "loading")
+    else setState("loading")
+  }, [src])
+  return (
+    <div
+      data-slot="image"
+      data-state={state}
+      data-variant={variant}
+      className={cn(imageVariants({ variant }), className)}
+      style={style}
+    >
+      {state === "error" ? (
+        <div data-slot="image-error" role="img" aria-label={alt || t.imageError} className="pk-image-error absolute inset-0 flex flex-col items-center justify-center">
+          <ImageOffIcon aria-hidden="true" />
+          <span className="pk-image-error-text">{t.imageError}</span>
+        </div>
+      ) : (
+        <img
+          ref={ref}
+          src={src}
+          alt={alt}
+          decoding="async"
+          onLoad={(event) => {
+            setState("loaded")
+            onLoad?.(event)
+          }}
+          onError={(event) => {
+            setState("error")
+            onError?.(event)
+          }}
+          className="pk-image-img size-full"
+          {...props}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Pictures in a grid that adapts to how many there are: one fills it, two sit side by side, three
+ * put the first beside the other two, four make a square, and more run in rows of three.
+ */
+function ImageGrid({ className, children, ...props }: React.ComponentProps<"div">) {
+  const count = React.Children.toArray(children).filter(React.isValidElement).length
+  return (
+    <div
+      data-slot="image-grid"
+      data-count={count > 4 ? "many" : count}
+      className={cn("pk-image-grid grid", className)}
+      {...props}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Opens a picture larger, over the page. A Base UI Dialog: it accepts `open` / `onOpenChange`. */
+function ImageLightbox(props: DialogPrimitive.Root.Props) {
+  return <DialogPrimitive.Root data-slot="image-lightbox" {...props} />
+}
+
+/**
+ * What opens the lightbox: usually the thumbnail, as `render={<button />}` around an `Image`.
+ * Without its own name it is called "View image".
+ */
+function ImageLightboxTrigger({ className, ...props }: DialogPrimitive.Trigger.Props) {
+  const t = useKitStrings()
+  return (
+    <DialogPrimitive.Trigger
+      data-slot="image-lightbox-trigger"
+      aria-label={props["aria-label"] ?? (props["aria-labelledby"] ? undefined : t.viewImage)}
+      className={cn("pk-image-lightbox-trigger", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The picture at full size on a dark scrim, fitted to the window. Click the picture to see it at
+ * its natural size (it then scrolls), and again to fit it. Escape, the close button or a click on
+ * the scrim closes it.
+ */
+function ImageLightboxContent({
+  src,
+  alt,
+  className,
+  children,
+  ...props
+}: Omit<DialogPrimitive.Popup.Props, "children"> & {
+  src: string
+  alt: string
+  /** A caption under the picture. */
+  children?: React.ReactNode
+}) {
+  const t = useKitStrings()
+  const [actual, setActual] = React.useState(false)
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Backdrop data-slot="image-lightbox-overlay" className="pk-image-lightbox-overlay fixed inset-0 z-50" />
+      <DialogPrimitive.Popup
+        data-slot="image-lightbox-content"
+        aria-label={alt || t.viewImage}
+        data-zoom={actual ? "actual" : "fit"}
+        className={cn("pk-image-lightbox-content fixed inset-0 z-50 flex flex-col items-center justify-center outline-none", className)}
+        {...props}
+      >
+        {/* The scrim around the picture closes it: a layer under everything else in the popup. */}
+        <DialogPrimitive.Close
+          render={<div />}
+          nativeButton={false}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="absolute inset-0"
+        />
+        <div className="pk-image-lightbox-stage relative flex min-h-0 w-full flex-1 overflow-auto">
+          <img
+            src={src}
+            alt={alt}
+            onClick={() => setActual((v) => !v)}
+            className="pk-image-lightbox-img pointer-events-auto relative m-auto"
+          />
+        </div>
+        {children ? <div data-slot="image-lightbox-caption" className="pk-image-lightbox-caption relative">{children}</div> : null}
+        <DialogPrimitive.Close
+          data-slot="image-lightbox-close"
+          render={<Button variant="secondary" size="icon-sm" className="pk-image-lightbox-close absolute" />}
+        >
+          <XIcon />
+          <span className="sr-only">{t.close}</span>
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Popup>
+    </DialogPrimitive.Portal>
+  )
+}
+
+export { Image, ImageGrid, ImageLightbox, ImageLightboxTrigger, ImageLightboxContent, imageVariants }

@@ -95,6 +95,7 @@ export {
   panelLabel,
   readLauncherHidden,
   revealDockPage,
+  rightDockCrowdsChat,
   selectTerminal,
   setCloseGuard,
   shownTerminalId,

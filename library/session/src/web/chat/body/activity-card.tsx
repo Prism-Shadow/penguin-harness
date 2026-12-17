@@ -1,0 +1,475 @@
+/**
+ * The transcript's activity card on the kit's Trace anatomy: everything that streams through the
+ * transcript as work rather than as words. The agent's run (a run of thinking and tool steps
+ * between two pieces of its reply, its title doubling as the state: "Running", "Done") and a
+ * harness event (an MCP connection, a compaction, a background task settling, a message the
+ * harness wrote) are one line in the kit's row anatomy: a mark, a title, what it is about (the
+ * part that gives way), its figures at the row's end (a count, the duration) and, when there is
+ * more, a chevron that opens an indented body. A group of steps is the kit's group head: the one
+ * medium line of its list, which stays at the top of the transcript while its body scrolls.
+ *
+ * The body is one of two shapes, or none: `rows`, the activity's own steps (each its own Trace
+ * line one level in), or `children`, one piece the caller styles. With neither the line is still.
+ * A failure's presses (its Report issue) follow the line when it does not open, and close the
+ * open body when it does — a press cannot sit inside the line's button.
+ *
+ * Expand policy (kept from the UI package's activity group): open while running, folded once
+ * settled, the reader's toggle kept; forced open while a step waits on the reader (`pending`) or a
+ * search of the transcript needs every row mounted (`stepNavigation.revealAll`), the reader's own
+ * choice coming back once the reason has gone. A work group has three display modes: Standard
+ * lists the steps closed, Expanded opens every step, Compact keeps the current step in the line.
+ * The group holds each step's disclosure and tells a step whether the reader opened it or the mode
+ * did, so a folded value is fetched only for a step the reader asked for.
+ *
+ * Closing a card whose line has scrolled out of view lands the view back on the card.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Key, ReactNode } from "react";
+import {
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceLine,
+  TraceMeta,
+  TraceTarget,
+  TraceTitle,
+} from "@prismshadow/penguin-kit";
+
+import { tokenEase, tokenMs } from "../../lib/motion-token";
+import { Presence, usePresence, useSwapFade } from "../presence";
+import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
+
+export const DEFAULT_ACTIVITY_DISPLAY_MODE = "standard";
+export type ActivityDisplayMode = "standard" | "expanded" | "compact";
+export type ActivityKind = "thinking" | "tool" | "event";
+
+/** What the Compact line says about the current step. */
+export interface ActivityStepSummary {
+  kind?: ActivityKind;
+  label: string;
+  state: RunState;
+  stateLabel?: string | undefined;
+  /** The model's line about the step. */
+  description?: string | undefined;
+  /** What the step acts on (a path, a command, a query), whole: the row cuts it. */
+  target?: { text: string; code: boolean } | undefined;
+}
+
+/** One of the activity's steps under the line, keyed for React. */
+export interface ActivityGroupRow {
+  key: Key;
+  content: ReactNode | (() => ReactNode);
+  summary?: ActivityStepSummary | (() => ActivityStepSummary | undefined);
+  needsAction?: boolean;
+  active?: boolean;
+}
+
+export interface ActivityStepNavigation {
+  /** The total time's name, as its tooltip and to a screen reader; the line shows the time alone. */
+  elapsed: string;
+  /** Expose every step to a search of this transcript, preserving the reading position. */
+  revealAll: boolean;
+}
+
+export interface ActivityGroupProps {
+  kind: ActivityKind;
+  /** Running while it may still change (the caller decides), then done, failed or stopped. */
+  state: RunState;
+  /** A step is in flight right now: the clock ticks. Defaults to `state === "running"`. */
+  stepRunning?: boolean;
+  /** A fixed phrase that doubles as the state ("Running", "Compacted"). */
+  title: string;
+  /** The mark's accessible name and tooltip, when the title does not already say the state. */
+  stateLabel?: string | undefined;
+  /** A mark naming the activity in place of the run mark (a harness message's hook). */
+  mark?: ReactNode;
+  /** A settled activity that needs the reader's attention (said by its `mark`). */
+  attention?: boolean;
+  /** A count as words ("3 steps"), hidden below `sm`. */
+  count?: string | undefined;
+  /**
+   * One line of status or result after the title, in the UI face; it is the part of the line
+   * that is cut. A name inside it (a server, a file) is the caller's `<code>`.
+   */
+  detail?: ReactNode;
+  /** The detail whole, as its hover text, when it is not a plain string. */
+  detailTitle?: string | undefined;
+  startMs?: number | undefined;
+  durationMs?: number | undefined;
+  pending?: boolean;
+  rows?: readonly ActivityGroupRow[];
+  displayMode?: ActivityDisplayMode;
+  terminal?:
+    { state: "done" | "failed" | "stopped"; label: string; durationMs?: number } | undefined;
+  stepNavigation?: ActivityStepNavigation;
+  children?: ReactNode;
+  actions?: ReactNode;
+}
+
+/** The run state as the head's `data-state` hook reads it: running, done or error. */
+function hookState(state: RunState): "running" | "done" | "error" {
+  if (state === "failed") return "error";
+  return state === "running" || state === "waiting" ? "running" : "done";
+}
+
+/**
+ * Whether the value has changed since the first render: a change the reader watched arrives
+ * under `data-reveal`, a card that loads already settled does not.
+ */
+function useArrived<T>(value: T): boolean {
+  const [first] = useState(value);
+  const [changed, setChanged] = useState(false);
+  const differs = !Object.is(first, value);
+  if (differs && !changed) setChanged(true);
+  return changed || differs;
+}
+
+interface ReadingState {
+  mode: ActivityDisplayMode;
+  open: boolean | null;
+  disclosures: ReadonlyMap<Key, boolean>;
+}
+
+const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
+  mode,
+  open: null,
+  disclosures: new Map(),
+});
+
+export function ActivityGroup({
+  kind,
+  state: stateProp,
+  stepRunning: stepRunningProp,
+  title: titleProp,
+  stateLabel,
+  mark,
+  attention = false,
+  count,
+  detail,
+  detailTitle,
+  startMs,
+  durationMs,
+  pending = false,
+  rows,
+  stepNavigation,
+  displayMode: preference = DEFAULT_ACTIVITY_DISPLAY_MODE,
+  terminal: terminalProp,
+  children,
+  actions,
+}: ActivityGroupProps) {
+  // A run that settles does so once the page is idle again, not in the frame that settled it:
+  // that frame also mounts the reply and its footer, and motion started under it would be over
+  // before it painted (the body would seem to vanish). Until then the line keeps its running
+  // look and the body stays open; then the line settles and the body folds, together. The hold
+  // also lets a body that was still opening finish first.
+  const propRunning = stateProp === "running";
+  const propInFlight = stepRunningProp ?? propRunning;
+  const [settling, setSettling] = useState({
+    running: propRunning,
+    hold: false,
+    title: titleProp,
+    inFlight: propInFlight,
+  });
+  if (settling.running !== propRunning)
+    setSettling({ ...settling, running: propRunning, hold: settling.running && !propRunning });
+  else if (!settling.hold && (settling.title !== titleProp || settling.inFlight !== propInFlight))
+    setSettling({ ...settling, title: titleProp, inFlight: propInFlight });
+  const holdOpen = settling.hold;
+  const state: RunState = holdOpen ? "running" : stateProp;
+  const title = holdOpen ? settling.title : titleProp;
+  const terminal = holdOpen ? undefined : terminalProp;
+  const running = state === "running";
+  const inFlight = holdOpen ? settling.inFlight : propInFlight;
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!holdOpen) return;
+    let cancelled = false;
+    let idle: number | undefined;
+    const release = () => {
+      if (!cancelled) setSettling((prior) => ({ ...prior, hold: false }));
+    };
+    // Two frames on, a body that has just mounted is past its starting style and its opening
+    // transitions are running: the fold waits for them to end, then for an idle moment.
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const body = rootRef.current?.querySelector<HTMLElement>("[data-slot=body]");
+        // A host without Web Animations (no `getAnimations`) has nothing opening to wait for.
+        const opening =
+          typeof body?.getAnimations === "function"
+            ? body.getAnimations().map((a) => a.finished)
+            : [];
+        void Promise.allSettled(opening).then(() => {
+          if (cancelled) return;
+          if (typeof window.requestIdleCallback === "function")
+            idle = window.requestIdleCallback(release);
+          else release();
+        });
+      }),
+    );
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
+  }, [holdOpen]);
+  const displayMode = stepNavigation ? preference : DEFAULT_ACTIVITY_DISPLAY_MODE;
+  const [view, setView] = useState(() => initialReading(displayMode));
+  if (view.mode !== displayMode) setView(initialReading(displayMode));
+  const hasChildren = children !== undefined && children !== null;
+  const expandable = rows !== undefined || hasChildren;
+  const hasActions = actions !== undefined && actions !== null;
+
+  const compact = displayMode === "compact";
+  const finding = !!stepNavigation?.revealAll;
+  const currentRow =
+    compact && running && !terminal && !finding
+      ? (rows?.findLast((row) => row.active) ?? rows?.at(-1))
+      : undefined;
+  const rawSummary = currentRow?.summary;
+  const stepSummary = typeof rawSummary === "function" ? rawSummary() : rawSummary;
+  const summary: ActivityStepSummary = terminal ?? stepSummary ?? { label: title, state };
+  const shown =
+    expandable &&
+    (finding ||
+      (compact
+        ? (view.open ?? pending)
+        : pending || (view.open ?? (displayMode === "expanded" || running))));
+
+  function toggle() {
+    const landOnClose = shown && !finding && (compact || !pending);
+    setView((prior) => ({ ...prior, open: !shown }));
+    if (landOnClose) {
+      // Once the fold has run: a card closed from its pinned line is brought back into view.
+      window.setTimeout(() => rootRef.current?.scrollIntoView({ block: "nearest" }), 260);
+    }
+  }
+
+  function heldRows(): readonly ActivityGroupRow[] {
+    if (!stepNavigation) return rows ?? [];
+    return (rows ?? []).map((row) => {
+      const chosen = view.disclosures.get(row.key);
+      const expanded = chosen ?? displayMode === "expanded";
+      return {
+        ...row,
+        content: (
+          <HeldRow
+            control={{
+              open: finding || expanded,
+              requested: !finding && chosen === true,
+              toggle: () => {
+                if (!finding)
+                  setView((prior) => ({
+                    ...prior,
+                    disclosures: new Map(prior.disclosures).set(row.key, !expanded),
+                  }));
+              },
+            }}
+          >
+            {typeof row.content === "function" ? row.content() : row.content}
+          </HeldRow>
+        ),
+      };
+    });
+  }
+
+  const caption =
+    currentRow !== undefined
+      ? JSON.stringify([summary.label, summary.description, summary.target?.text])
+      : undefined;
+  const captionArrived = useArrived(caption);
+  const failed = summary.state === "failed";
+  const hasDetail = detail !== undefined && detail !== null && detail !== false;
+  const shownDuration = terminal?.durationMs ?? durationMs;
+  // The clock runs from the work's own start while a step is in flight; otherwise (or with no
+  // start known) the settled total shows.
+  const clockRunning = inFlight && !terminal && startMs !== undefined;
+  const showDuration = clockRunning || shownDuration !== undefined;
+  const hooks = {
+    "data-kind": summary.kind ?? kind,
+    "data-state": hookState(summary.state),
+    "data-attention": attention ? "" : undefined,
+    "data-step-head": compact && !finding ? "" : undefined,
+    "data-step-terminal": terminal ? "" : undefined,
+  };
+
+  // The title doubles as the state ("Running" → "Done"): new words fade in over the old place.
+  // The running shimmer stopping under the same words (a step done, the run going on) eases out
+  // as a short dip of the words instead, since a gradient cannot transition and the same words
+  // should not blink. The shimmer starting is its own motion.
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const lineRunning = inFlight && !terminal;
+  const [titleSwap, setTitleSwap] = useState({
+    label: summary.label,
+    running: lineRunning,
+    words: 0,
+    calm: 0,
+  });
+  if (titleSwap.label !== summary.label || titleSwap.running !== lineRunning) {
+    const words = titleSwap.label !== summary.label;
+    const calm = !words && titleSwap.running && !lineRunning;
+    setTitleSwap({
+      label: summary.label,
+      running: lineRunning,
+      words: titleSwap.words + (words ? 1 : 0),
+      calm: titleSwap.calm + (calm ? 1 : 0),
+    });
+  }
+  useSwapFade(titleRef, titleSwap.words);
+  const calmed = useRef(titleSwap.calm);
+  useLayoutEffect(() => {
+    const el = titleRef.current;
+    if (calmed.current === titleSwap.calm) return;
+    calmed.current = titleSwap.calm;
+    if (!el || typeof el.animate !== "function") return;
+    const duration = tokenMs("--duration-spring-effects-fast");
+    if (duration > 0)
+      el.animate(
+        { opacity: [0.6, 1] },
+        { duration, easing: tokenEase("--ease-spring-effects-fast") },
+      );
+  }, [titleSwap.calm]);
+
+  // The line's metrics come and go with a fade (a count arriving once the first step lands, the
+  // clock once it runs), not a pop; the whole box goes when both have.
+  const metaShown = count !== undefined || showDuration;
+  const metaRef = useRef<HTMLSpanElement | null>(null);
+  const metaMounted = usePresence(metaRef, metaShown, false);
+  const lastCount = useRef(count);
+  if (count !== undefined) lastCount.current = count;
+
+  // The Compact line's words arrive under `data-reveal` when the current step changes.
+  const reveal = {
+    "data-reveal": (currentRow !== undefined && captionArrived) || undefined,
+    className: "data-reveal:animate-in data-reveal:fade-in-0",
+  };
+  const line = (
+    <TraceLine
+      {...(lineRunning
+        ? { status: "running" as const }
+        : failed
+          ? { status: "error" as const }
+          : {})}
+    >
+      {currentRow === undefined && mark !== undefined ? (
+        mark
+      ) : (
+        <RunMark state={summary.state} label={summary.stateLabel ?? stateLabel} />
+      )}
+      <TraceTitle key={caption} ref={titleRef} data-step-summary="" {...reveal}>
+        {summary.label}
+      </TraceTitle>
+      {summary.description !== undefined && (
+        <TraceTarget
+          key={`description:${caption}`}
+          data-reveal={reveal["data-reveal"]}
+          // Beside a path the description takes its own width at most, and the path the rest.
+          className={`${reveal.className}${summary.target !== undefined ? " max-w-1/2 flex-initial" : ""}`}
+        >
+          {summary.description}
+        </TraceTarget>
+      )}
+      {summary.target !== undefined && (
+        <TraceTarget key={`target:${caption}`} code={summary.target.code} {...reveal}>
+          {summary.target.text}
+        </TraceTarget>
+      )}
+      {hasDetail && (
+        <TraceTarget data-step-detail="" title={detailTitle}>
+          {detail}
+        </TraceTarget>
+      )}
+      {metaMounted && (
+        <TraceMeta ref={metaRef} data-step-metrics="">
+          <Presence
+            show={count !== undefined}
+            inline
+            height={false}
+            data-step-count=""
+            className="hidden sm:inline"
+          >
+            {count ?? lastCount.current}
+          </Presence>
+          <Presence show={showDuration} inline height={false} data-step-elapsed="">
+            {stepNavigation && <span className="sr-only">{stepNavigation.elapsed}</span>}
+            <DurationText
+              duration={
+                clockRunning
+                  ? { live: true, ...(startMs !== undefined ? { sinceMs: startMs } : {}) }
+                  : { live: false, ms: shownDuration ?? 0 }
+              }
+            />
+          </Presence>
+        </TraceMeta>
+      )}
+    </TraceLine>
+  );
+
+  if (!expandable) {
+    return (
+      <div
+        ref={rootRef}
+        data-slot="activity-card"
+        data-kind={kind}
+        className="my-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
+      >
+        <div data-slot="head" {...hooks} className="flex min-w-0 flex-1 text-sm">
+          {line}
+        </div>
+        {hasActions && (
+          <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {actions}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  // Defer instantiating collapsed step trees until this group has actually been opened once.
+  const everShownRef = useRef(shown);
+  if (shown) everShownRef.current = true;
+  const renderBody = shown || everShownRef.current;
+
+  return (
+    <div
+      ref={rootRef}
+      data-slot="activity-card"
+      data-kind={kind}
+      data-step-view={stepNavigation ? (finding ? "find" : displayMode) : undefined}
+      className="my-2 min-w-0"
+    >
+      {/* A list of steps is the kit's group: its head is the medium line, and sticks to the top
+          of the transcript while the body scrolls under it. The trigger is the collapsible's own
+          child: a box around it would be all the room it had to stick in. */}
+      <TraceCollapsible
+        variant={rows !== undefined ? "group" : "default"}
+        open={shown}
+        onOpenChange={() => toggle()}
+      >
+        <TraceCollapsibleTrigger data-group-header="" data-slot="head" {...hooks}>
+          {line}
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent data-slot="body">
+          {renderBody && (
+            <div data-slot="rows" className="flex min-w-0 flex-col gap-2">
+              {rows !== undefined
+                ? heldRows().map((row) => (
+                    <div key={row.key} data-depth="1" className="min-w-0">
+                      {typeof row.content === "function" ? row.content() : row.content}
+                    </div>
+                  ))
+                : children}
+              {hasActions && (
+                <div data-slot="foot" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  {hasDetail && <span className="min-w-0 wrap-anywhere">{detail}</span>}
+                  <span data-slot="actions" className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {actions}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </div>
+  );
+}

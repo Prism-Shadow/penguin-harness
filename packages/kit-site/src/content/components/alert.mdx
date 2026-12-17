@@ -1,0 +1,125 @@
+---
+title: Alert
+description: A message in the page that stays until the problem it reports is gone.
+descriptionZh: "页面里的一条提示，所报告的问题解决之前一直留着。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="alert-demo"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Alert>
+  <CheckCircle2Icon />
+  <AlertTitle>Session finished</AlertTitle>
+  <AlertDescription>
+    Draft release notes for 0.3: 2 files changed.
+  </AlertDescription>
+  <AlertAction>
+    <Button variant="outline">Review</Button>
+  </AlertAction>
+</Alert>
+```
+
+## Composition
+
+Use the following composition to build an `Alert`:
+
+```text
+Alert (or AlertBanner)
+├── Icon
+├── AlertTitle
+├── AlertDescription
+└── AlertAction
+```
+
+## Basic
+
+<ComponentPreview
+  name="alert-basic"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## Destructive
+
+Use `variant="destructive"` for an error. For an error inside a form or a list, leave out the title and keep only an `AlertDescription`.
+
+<ComponentPreview
+  name="alert-destructive"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## Action
+
+Use `AlertAction` to add a button or other action element to the alert.
+
+<ComponentPreview
+  name="alert-action"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## Status
+
+Use `variant="success"`, `"warning"` or `"info"` to color the icon. The background and text stay neutral.
+
+<ComponentPreview
+  name="alert-colors"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## Banner
+
+Use `AlertBanner` for a notice across the top of an app or a column, such as a lost connection or a read-only mode. It takes the same variants and parts as `Alert`. To let people dismiss it, put a close button in its `AlertAction`.
+
+<ComponentPreview name="alert-banner" previewClassName="h-auto p-6" />
+
+## API Reference
+
+### Alert
+
+| Prop      | Type                         | Default     |
+| --------- | ---------------------------- | ----------- |
+| `variant` | `"default" \| "destructive" \| "success" \| "warning" \| "info"` | `"default"` |
+
+### AlertBanner
+
+Takes the same props as `Alert`. It has `role="status"`; pass `role="alert"` when the banner appears because something just went wrong.
+
+### AlertTitle
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### AlertDescription
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### AlertAction
+
+Sits beside the title, and below the description when the alert is narrower than 28rem.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |

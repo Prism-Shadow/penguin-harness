@@ -1,32 +1,40 @@
 /**
- * The security page's rule table: one page of the rule list at a time, in one column grid the
- * header and every row share — the name, the regular expression, what a hit does, whether the
- * rule is on, and the owner's edit and delete — one line per rule. The pattern truncates to its
- * column with the whole of it in the tooltip, and the name's tooltip adds the description. At
- * phone width a row becomes a two-line card (the name and its controls, then the pattern) and
- * the header steps aside, so nothing scrolls sideways.
+ * The security page's rule list: one page of the rules at a time, each a row of the kit's
+ * permission-rule list — what a hit does (refuse, or ask first), the rule's name, its regular
+ * expression and its description, then the owner's switch, edit and delete.
  *
- * A rule whose pattern the server cannot compile carries an amber sign after its name and a
- * line under the row giving the engine's reason: a stored one the server's read reports (the
- * matcher skips it, so it guards nothing), or a draft one the last save was refused over.
+ * A rule whose pattern the server cannot compile carries a warning mark after its name and a
+ * line giving the engine's reason: a stored one the server's read reports (the matcher skips it,
+ * so it guards nothing), or a draft one the last save was refused over.
  *
  * What is shown is a slice of the draft the section holds: turning a page changes what is on
- * screen and nothing else, so an unsaved edit on one page is still there after visiting
- * another. Every column is a fixed width or a share of the row, never sized by its content, so a
- * page turn moves no column.
+ * screen and nothing else, so an unsaved edit on one page is still there after visiting another.
  */
 import type { ReactNode } from "react";
 import type { CommandPolicyRuleDto } from "@prismshadow/penguin-library-machine/contract";
 import {
   Badge,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  IconButton,
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPageField,
+  PaginationPrevious,
+  PermissionRule,
+  PermissionRuleActions,
+  PermissionRuleEffect,
+  PermissionRuleList,
+  PermissionRuleMeta,
+  PermissionRulePattern,
   Switch,
-} from "@prismshadow/penguin-ui";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { PencilIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { IconAction } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { S } from "@prismshadow/penguin-web/internal";
+
 /** Rules on one page of the table. */
 export const RULES_PER_PAGE = 10;
 
@@ -45,18 +53,6 @@ export interface RejectedRule {
   rule: CommandPolicyRuleDto;
   reason: string;
 }
-
-/**
- * The column tracks above phone width. The two text columns share what the fixed ones leave,
- * most of it to the name: the factory patterns open alike (the same command-word prefix), so a
- * wider pattern column would show more of the same; the full pattern is its tooltip. The fixed
- * ones fit their header and their widest value in either language ("Asks first", "Disabled",
- * two icon buttons).
- */
-const COLUMNS = {
-  owner: "sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_4.75rem_3.25rem_3.25rem]",
-  member: "sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_4.75rem_3.25rem]",
-} as const;
 
 export function RuleTable({
   rules,
@@ -85,131 +81,147 @@ export function RuleTable({
   onEdit: (index: number) => void;
   onDelete: (index: number) => void;
 }) {
-  const columns = isOwner ? COLUMNS.owner : COLUMNS.member;
   const start = page * RULES_PER_PAGE;
   const shown = rules.slice(start, start + RULES_PER_PAGE);
   return (
-    <div>
-      {/* The column titles are for the eye: each control names its rule and column itself. */}
-      <div
-        aria-hidden="true"
-        className={`hidden gap-x-3 border-b border-line-muted py-1.5 text-xs font-medium text-fg-muted sm:grid ${columns}`}
-      >
-        <span className="truncate">{S.project.commandPolicyRuleName}</span>
-        <span className="truncate">{S.project.commandPolicyColPattern}</span>
-        <span className="truncate">{S.project.commandPolicyRuleAction}</span>
-        <span className="truncate">{S.project.commandPolicyColEnabled}</span>
-      </div>
-      <div className="divide-y divide-line-muted">
-        {shown.map((r, k) => {
-          const i = start + k;
-          if (editing === i) return <div key={`edit-${i}`}>{editor(i)}</div>;
-          // What is wrong with the row's pattern, if anything: the reason the last save was
-          // refused over this draft rule, or the server's own read of a stored one it cannot
-          // compile (which matching skips). Either way the row says so in a line of its own.
-          const problem =
-            rejected?.rule === r
-              ? S.project.commandPolicyPatternRejectedHint(rejected.reason)
-              : r.patternError !== undefined
-                ? S.project.commandPolicyRuleSkipped(r.patternError)
-                : null;
-          return (
-            <div
-              key={`${r.name}-${i}`}
-              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 ${columns} ${r.enabled ? "" : "opacity-60"}`}
-            >
-              <div className={`flex min-w-0 items-center ${ICON_GAP.row}`}>
-                {/* The tooltip leads with the name, which a narrow column may cut short. */}
-                <span
-                  className="truncate text-sm font-medium"
-                  data-tooltip={
-                    r.description !== undefined ? `${r.name} — ${r.description}` : r.name
-                  }
-                >
-                  {r.name}
-                </span>
+    <PermissionRuleList aria-label={S.project.commandPolicyRules}>
+      {shown.map((r, k) => {
+        const i = start + k;
+        if (editing === i) return <li key={`edit-${i}`}>{editor(i)}</li>;
+        // What is wrong with the row's pattern, if anything: the reason the last save was
+        // refused over this draft rule, or the server's own read of a stored one it cannot
+        // compile (which matching skips). Either way the row says so in a line of its own.
+        const problem =
+          rejected?.rule === r
+            ? S.project.commandPolicyPatternRejectedHint(rejected.reason)
+            : r.patternError !== undefined
+              ? S.project.commandPolicyRuleSkipped(r.patternError)
+              : null;
+        const asks = r.action === "ask";
+        return (
+          <PermissionRule
+            key={`${r.name}-${i}`}
+            effect={asks ? "ask" : "deny"}
+            data-enabled={r.enabled}
+            className={r.enabled ? undefined : "opacity-60"}
+          >
+            {asks ? (
+              // "Asks first" is a word on the row; what it means is on hover.
+              <Tooltip>
+                <TooltipTrigger render={<PermissionRuleEffect tabIndex={0} />}>
+                  {S.project.commandPolicyAskPill}
+                </TooltipTrigger>
+                <TooltipContent>{S.project.commandPolicyAskPillHint}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <PermissionRuleEffect>{S.project.commandPolicyActionDeny}</PermissionRuleEffect>
+            )}
+            <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-medium">{r.name}</span>
                 {problem !== null && (
-                  <span
+                  <Badge
+                    variant="warning"
                     role="img"
-                    className={`shrink-0 ${toneInk.attention}`}
                     aria-label={S.project.commandPolicyPatternMark}
+                    className="px-1"
                   >
-                    <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowLead} />
-                  </span>
+                    <TriangleAlertIcon aria-hidden="true" />
+                  </Badge>
                 )}
               </div>
-              <p
-                className="col-span-2 row-start-2 truncate font-mono text-xs text-fg-muted sm:col-span-1 sm:row-start-auto"
-                data-tooltip={r.pattern}
-                data-tooltip-content="code"
-              >
-                {r.pattern}
-              </p>
-              {/* One cluster on a phone's first line; above it, `contents` lets each of these
-                  take its own column of the row's grid. */}
-              <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 sm:contents">
-                <span className="flex">
-                  {r.action === "ask" ? (
-                    // A labelled pill says the rule asks; its meaning is on hover.
-                    <Badge tone="attention" size="sm" tooltip={S.project.commandPolicyAskPillHint}>
-                      {S.project.commandPolicyAskPill}
-                    </Badge>
-                  ) : (
-                    <span className="text-xs text-fg-muted">
-                      {S.project.commandPolicyActionDeny}
-                    </span>
-                  )}
-                </span>
-                {isOwner ? (
-                  <span className="flex">
-                    <Switch
-                      checked={r.enabled}
-                      aria-label={S.project.commandPolicyRuleSwitch(r.name)}
-                      disabled={locked}
-                      onChange={(v) => onToggle(i, v)}
-                    />
-                  </span>
-                ) : (
-                  <span className="text-xs text-fg-muted">
-                    {r.enabled ? S.project.commandPolicyOn : S.project.commandPolicyOff}
-                  </span>
-                )}
-                {isOwner && (
-                  <span className="flex items-center justify-end gap-1">
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      label={S.project.commandPolicyEditRuleNamed(r.name)}
-                      title={S.project.commandPolicyEditRule}
-                      disabled={locked || editing !== null}
-                      onClick={() => onEdit(i)}
-                    >
-                      <GlyphIcon d={ICONS.pencil} size={ICON_SIZE.iconButton} />
-                    </IconButton>
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      label={S.project.commandPolicyDeleteRuleNamed(r.name)}
-                      title={S.common.delete}
-                      disabled={locked || editing !== null}
-                      onClick={() => onDelete(i)}
-                    >
-                      <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-                    </IconButton>
-                  </span>
-                )}
-              </div>
+              <PermissionRulePattern>{r.pattern}</PermissionRulePattern>
+              {r.description !== undefined && (
+                <PermissionRuleMeta>{r.description}</PermissionRuleMeta>
+              )}
               {problem !== null && (
-                <p
-                  className={`col-span-2 row-start-3 text-xs ${toneInk.attention} sm:col-span-full sm:row-start-2`}
-                >
-                  {problem}
-                </p>
+                <PermissionRuleMeta className="text-destructive">{problem}</PermissionRuleMeta>
               )}
             </div>
-          );
-        })}
-      </div>
-    </div>
+            <PermissionRuleActions>
+              <Switch
+                size="sm"
+                checked={r.enabled}
+                aria-label={S.project.commandPolicyRuleSwitch(r.name)}
+                disabled={!isOwner || locked}
+                onCheckedChange={(v) => onToggle(i, v)}
+              />
+              {isOwner && (
+                <>
+                  <IconAction
+                    label={S.project.commandPolicyEditRuleNamed(r.name)}
+                    disabled={locked || editing !== null}
+                    onClick={() => onEdit(i)}
+                  >
+                    <PencilIcon />
+                  </IconAction>
+                  <IconAction
+                    label={S.project.commandPolicyDeleteRuleNamed(r.name)}
+                    disabled={locked || editing !== null}
+                    onClick={() => onDelete(i)}
+                  >
+                    <Trash2Icon />
+                  </IconAction>
+                </>
+              )}
+            </PermissionRuleActions>
+          </PermissionRule>
+        );
+      })}
+    </PermissionRuleList>
+  );
+}
+
+/**
+ * The list's page steps: back, the page as a number the reader can type over ("2 / 5"),
+ * forward. Both steps rest at their end of the list, and everything rests while `disabled` (a
+ * rule editor is open on this page).
+ */
+export function RulePager({
+  page,
+  pageCount,
+  onChange,
+  disabled = false,
+}: {
+  page: number;
+  pageCount: number;
+  onChange: (page: number) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pagination className="justify-start">
+      <PaginationContent>
+        <PaginationItem>
+          <PaginationPrevious
+            text=""
+            size="icon-sm"
+            aria-label={S.common.previousPage}
+            // kit-native: the kit's Pagination steps render a button for pages held in state
+            render={<button type="button" />}
+            disabled={disabled || page <= 0}
+            onClick={() => onChange(page - 1)}
+          />
+        </PaginationItem>
+        <PaginationItem>
+          <PaginationPageField
+            page={page + 1}
+            pageCount={pageCount}
+            disabled={disabled}
+            onPageChange={(next) => onChange(next - 1)}
+          />
+        </PaginationItem>
+        <PaginationItem>
+          <PaginationNext
+            text=""
+            size="icon-sm"
+            aria-label={S.common.nextPage}
+            // kit-native: the kit's Pagination steps render a button for pages held in state
+            render={<button type="button" />}
+            disabled={disabled || page >= pageCount - 1}
+            onClick={() => onChange(page + 1)}
+          />
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
   );
 }

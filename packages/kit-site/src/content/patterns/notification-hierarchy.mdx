@@ -1,0 +1,80 @@
+---
+title: Notifications
+titleZh: 通知
+description: Interrupt only as much as the message is worth.
+descriptionZh: 按消息的轻重决定打扰的程度。
+covers: Banner, callout, inline error, toast, dialog
+coversZh: 横幅、提示块、内联错误、Toast、对话框
+group: general
+order: 2
+---
+
+<Hero name="notification-hierarchy" />
+
+<Anatomy>
+
+1. Banner
+2. Callout
+3. Inline error
+4. Toast with Undo
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Put a state that lasts, like being offline, in a banner until it clears.
+- Put a fact that holds for the whole page in a callout.
+- Show a field’s error under the field, with how to fix it.
+- Use a toast for an action that finished out of view or can be undone.
+- Never stop the page with a dialog to say something worked.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="notify-banner">
+
+The banner stays until the connection is back.
+
+</Do>
+<Dont art="notify-toast-offline">
+
+The toast closes, and the person is still offline.
+
+</Dont>
+<Do art="notify-field-inline">
+
+The person fixes the key without looking elsewhere.
+
+</Do>
+<Dont art="notify-field-toast">
+
+The toast names no field and gives no fix.
+
+</Dont>
+<Do art="notify-toast-undo">
+
+The toast says what was archived and offers Undo.
+
+</Do>
+<Dont art="notify-dialog-success">
+
+A dialog stops the page to say nothing new.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Alert](/docs/components/alert)
+- [Toast](/docs/components/toast)
+- [Field](/docs/components/field)
+- [Alert dialog](/docs/components/alert-dialog)
+- [Surfaces](/patterns/choosing-a-surface)
+
+## Code
+
+<PatternCode example="pattern-notify-toast-undo" label="The toast with Undo example" />

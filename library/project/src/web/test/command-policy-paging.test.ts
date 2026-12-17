@@ -38,6 +38,7 @@ import {
   type,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 /** Fourteen rules, zero-padded so no name is part of another: two pages. */
@@ -93,6 +94,8 @@ describe("the command policy's paged rule table", () => {
     await click(ruleSwitch("rule-02"));
     await click(button(en.common.nextPage));
     expect(shows("rule-11")).toBe(true);
+    // The first page's rows fade out (PermissionRuleList's presence) before they leave.
+    await waitForMotion(() => !shows("rule-01"));
     expect(shows("rule-01")).toBe(false);
     await click(ruleSwitch("rule-12"));
     await click(button(en.common.previousPage));
@@ -115,7 +118,8 @@ describe("the command policy's paged rule table", () => {
 
     expect(shows("no-curl")).toBe(true);
     expect(shows("rule-01")).toBe(true);
-    // The first page now ends one rule earlier.
+    // The first page now ends one rule earlier (once the rows of the page it left fade out).
+    await waitForMotion(() => !shows("rule-10"));
     expect(shows("rule-10")).toBe(false);
   });
 
@@ -136,6 +140,8 @@ describe("the command policy's paged rule table", () => {
     await click(ruleSwitch("rule-01"));
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1 && shows("rule-12"));
+    // The first page's rows fade out (PermissionRuleList's presence) before they leave.
+    await waitForMotion(() => !shows("rule-01"));
 
     expect(shows("rule-01")).toBe(false);
     const marked = markedRows();

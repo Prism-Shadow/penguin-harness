@@ -50,7 +50,7 @@ import {
   type ChatItem,
 } from "@prismshadow/penguin-web/internal";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
-import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, unmountAll, waitForMotion } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const HANDOFF = "/data/agents/a1/scratchpad/s1/handoff/s1-record.md";
 
@@ -138,18 +138,25 @@ const transcript = (items: ChatItem[], running = false) =>
 
 /** Every work group in the transcript, in order: its card, its head, its title and its count. */
 function groups() {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-slot='head']"))
-    .filter((head) => head.parentElement?.classList.contains("ui-frame"))
-    .filter((head) => !head.parentElement!.parentElement?.closest(".ui-frame"))
-    .map((head) => ({
-      card: head.parentElement!,
-      head,
-      title: head.querySelector("[data-slot='label']")?.textContent,
-      count: head.querySelector("[data-step-count]")?.textContent,
-      open: head.getAttribute("aria-expanded"),
-      rows: () =>
-        Array.from(head.parentElement!.querySelectorAll(":scope .ui-tree > [data-depth]")),
-    }));
+  const card = "[data-slot='activity-card']";
+  return Array.from(document.querySelectorAll<HTMLElement>(card))
+    .filter((group) => !group.parentElement?.closest(card))
+    .map((group) => {
+      const head = Array.from(group.querySelectorAll<HTMLElement>("[data-slot='head']")).find(
+        (h) => h.closest(card) === group,
+      )!;
+      return {
+        card: group,
+        head,
+        title: head.querySelector("[data-slot='trace-title']")?.textContent,
+        count: head.querySelector("[data-step-count]")?.textContent,
+        open: head.getAttribute("aria-expanded"),
+        rows: () =>
+          Array.from(group.querySelectorAll("[data-slot='rows'] > [data-depth]")).filter(
+            (row) => row.closest(card) === group,
+          ),
+      };
+    });
 }
 
 beforeEach(() => {
@@ -217,6 +224,8 @@ describe.each([
 
     pushMessages(model, [...summarize(), end("completed")]);
     await view.rerender(transcript([...model.items]));
+    // The line settles and the body folds together once the page is idle again (activity-card.tsx).
+    await waitForMotion(() => groups().at(-1)!.open === "false");
     compaction = groups().at(-1)!;
     expect(compaction.title).toBe(dict.chat.compactionDone("summarize"));
     expect(compaction.open).toBe("false");

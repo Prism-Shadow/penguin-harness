@@ -492,6 +492,8 @@ export function agentServer(
       ...(plugin !== undefined ? { plugin } : {}),
       title: w.appCenter?.title ?? first?.title ?? w.name,
       ...(titleZh !== undefined ? { titleZh } : {}),
+      ...(w.icon !== undefined ? { icon: w.icon } : {}),
+      ...(w.lucide !== undefined ? { lucide: w.lucide } : {}),
       path: `/app/${PROJECT_ID}/${agentId}/${w.id}${w.appCenter?.tab ? `/${w.appCenter.tab}` : ""}`,
       ...(tab !== undefined ? { tab } : {}),
       ...(building.has(w.id)
@@ -1688,7 +1690,8 @@ export const whereIs = (router: { state: { location: { pathname: string; search:
 
 /** The topmost open dialog. */
 export function topDialog(): HTMLElement {
-  const all = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+  // A confirmation drawn by the kit is an alert dialog.
+  const all = document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]');
   const top = all[all.length - 1];
   if (top === undefined) throw new Error("no dialog on screen");
   return top;

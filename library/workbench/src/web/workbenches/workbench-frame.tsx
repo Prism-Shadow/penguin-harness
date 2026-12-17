@@ -126,7 +126,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
         onLoad={onFrameLoad}
         title={tab.title}
         src={src}
-        className={`min-h-0 flex-1 border-0 transition-opacity duration-150 motion-reduce:transition-none ${
+        className={`min-h-0 flex-1 border-0 transition-opacity motion-reduce:transition-none ${
           shownKey === frameKey ? "opacity-100" : "opacity-0"
         }`}
         sandbox={

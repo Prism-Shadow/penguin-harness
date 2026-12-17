@@ -3,8 +3,9 @@
  * The Upload limits page (features/settings/uploads-section.tsx) under the settings commit
  * model, against the admin settings fake.
  *
- * - Save is held while the limits are as stored, and while a box is empty or not a whole
- *   number — that box is marked with the reason, the other is not.
+ * - Save is held while the limits are as stored. Pressed with a box that is empty, not a whole
+ *   number or out of range, it sends nothing and marks that box with what to type; the other
+ *   is not marked.
  * - Typing the stored numbers back is no change.
  * - Save sends both numbers and the page is clean afterwards.
  * - A limit the server refuses stays on screen, unsaved, with the reason under the boxes.
@@ -36,16 +37,26 @@ describe("the Upload limits page", () => {
     await unmountAll();
   });
 
-  it("holds Save while unchanged, and while a box is not a whole number", async () => {
-    await openPage();
+  it("holds Save while unchanged; pressed with a bad box, it marks that box and sends nothing", async () => {
+    const server = await openPage();
     expect(button("Save").disabled).toBe(true);
+    // Save is pressable once a value differs; the check runs on the press (the Forms pattern).
     await type(field(MAX), "");
-    expect(button("Save").disabled).toBe(true);
+    expect(button("Save").disabled).toBe(false);
+    expect(field(MAX).getAttribute("aria-invalid")).toBeNull();
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
     expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
     expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
+    expect(document.activeElement).toBe(field(MAX));
+    // After the first press the boxes are rechecked as they change.
     await type(field(MAX), "1.5");
-    expect(button("Save").disabled).toBe(true);
-    await type(field(MAX), "150");
+    expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
+    await type(field(MAX), "0");
+    expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
+    await type(field(MAX), "110");
     expect(button("Save").disabled).toBe(false);
     expect(field(MAX).getAttribute("aria-invalid")).toBeNull();
   });

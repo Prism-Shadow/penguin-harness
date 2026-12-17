@@ -1,0 +1,216 @@
+"use client"
+
+import * as React from "react"
+import { cva, type VariantProps } from "class-variance-authority"
+import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
+
+/** One part of the total. */
+interface UsageBarItem {
+  /** Stable across renders; names the part to the highlight. */
+  key: string
+  label: string
+  /** Its quantity; zero or less takes no room and is not listed. */
+  value: number
+  /** The value as the reader sees it ("1.6 GB"); the raw number when left out. */
+  display?: string
+  /** Any CSS color; `var(--chart-1)` … `var(--chart-5)` in turn when left out (pass colors for more than five parts). */
+  color?: string
+}
+
+/** Where a part sits along the track, in percent. */
+interface UsageBarPlace {
+  key: string
+  left: number
+  width: number
+}
+
+/**
+ * The parts' places along the track: proportional to their values, end to end in order, filling
+ * `fill` percent of it. A part of zero or less takes no place. A part whose share would fall under
+ * `minShare` is held at it and the others share what is left, so a sliver the legend names never
+ * vanishes beside large neighbours.
+ */
+function usageBarPlaces(
+  items: readonly Pick<UsageBarItem, "key" | "value">[],
+  minShare = 0,
+  fill = 100
+): UsageBarPlace[] {
+  const shown = items.filter((s) => Number.isFinite(s.value) && s.value > 0)
+  if (shown.length === 0 || !(fill > 0)) return []
+  const floor = Math.min(Math.max(0, minShare), 100 / shown.length)
+  const pinned = new Set<number>()
+  let widths: number[] = []
+  for (;;) {
+    const free = shown.reduce((n, s, i) => (pinned.has(i) ? n : n + s.value), 0)
+    const room = 100 - pinned.size * floor
+    widths = shown.map((s, i) => (pinned.has(i) ? floor : (s.value / free) * room))
+    const under = widths.flatMap((w, i) => (!pinned.has(i) && w < floor ? [i] : []))
+    if (under.length === 0) break
+    for (const i of under) pinned.add(i)
+  }
+  const scale = Math.min(100, fill) / 100
+  let left = 0
+  return shown.map((s, i) => {
+    const width = widths[i] * scale
+    const place = { key: s.key, left, width }
+    left += width
+    return place
+  })
+}
+
+const usageBarVariants = cva("pk-usage-bar flex w-full min-w-0 flex-col", {
+  variants: {
+    size: {
+      default: "pk-usage-bar-size-default",
+      sm: "pk-usage-bar-size-sm",
+    },
+  },
+  defaultVariants: { size: "default" },
+})
+
+const MIN_SHARE = { default: 0.75, sm: 2 }
+
+type UsageBarContextValue = {
+  label: string
+  listed: (UsageBarItem & { color: string })[]
+  places: UsageBarPlace[]
+  active: string | null
+  setActive: (key: string | null) => void
+  hasLegend: boolean
+  setHasLegend: (on: boolean) => void
+}
+
+const UsageBarContext = React.createContext<UsageBarContextValue | null>(null)
+
+function useUsageBar(part: string) {
+  const ctx = React.useContext(UsageBarContext)
+  if (!ctx) throw new Error(`${part} must be inside <UsageBar>`)
+  return ctx
+}
+
+/**
+ * How one total splits into parts, as one stacked bar: storage by kind, spend by agent, a
+ * context window by source. Each part takes a share proportional to its value in the order
+ * given; a part too small to see is held at a sliver so it never vanishes. `max` sets what the
+ * whole track stands for, so bars in a list compare (the rest of each track stays empty).
+ *
+ * Children are its parts: `UsageBarTrack` (the default when there are none) and `UsageBarLegend`.
+ * Pointing at a segment or a legend entry fades the other parts. With a legend, the legend is the
+ * text screen readers get; without one the track is an image named by `label` and its parts.
+ */
+function UsageBar({
+  items,
+  max,
+  label,
+  size = "default",
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof usageBarVariants> & {
+    items: readonly UsageBarItem[]
+    /** What the whole track stands for, when more than the parts' sum. */
+    max?: number
+    /** The bar's accessible name ("Storage used"). */
+    label: string
+  }) {
+  const [active, setActive] = React.useState<string | null>(null)
+  const [hasLegend, setHasLegend] = React.useState(false)
+  const total = items.reduce((n, s) => (Number.isFinite(s.value) && s.value > 0 ? n + s.value : n), 0)
+  const scale = Math.max(total, max ?? 0)
+  const places = usageBarPlaces(items, MIN_SHARE[size ?? "default"], scale > 0 ? (total / scale) * 100 : 0)
+  // The chart colors go to the parts that are drawn, in turn, so a part of zero does not use one up.
+  const listed = places.map((p, i) => {
+    const item = items.find((c) => c.key === p.key)!
+    return { ...item, color: item.color ?? `var(--chart-${(i % 5) + 1})` }
+  })
+  return (
+    <UsageBarContext.Provider value={{ label, listed, places, active, setActive, hasLegend, setHasLegend }}>
+      <div
+        data-slot="usage-bar"
+        data-size={size}
+        role="group"
+        aria-label={label}
+        className={cn(usageBarVariants({ size }), className)}
+        {...props}
+      >
+        {children ?? <UsageBarTrack />}
+      </div>
+    </UsageBarContext.Provider>
+  )
+}
+
+function UsageBarTrack({ className, ...props }: React.ComponentProps<"div">) {
+  const { label, listed, places, active, setActive, hasLegend } = useUsageBar("UsageBarTrack")
+  const t = useKitStrings()
+  const spoken = listed.map((s) => `${s.label} ${s.display ?? s.value}`).join(t.listSeparator)
+  return (
+    <div
+      data-slot="usage-bar-track"
+      {...(hasLegend
+        ? { "aria-hidden": true }
+        : { role: "img", "aria-label": spoken ? t.usageBarSummary.replace("{label}", () => label).replace("{parts}", () => spoken) : label })}
+      className={cn("pk-usage-bar-track relative w-full overflow-hidden", className)}
+      onPointerLeave={() => setActive(null)}
+      {...props}
+    >
+      {places.map((place, i) => {
+        const item = listed[i]
+        return (
+          <span
+            key={place.key}
+            data-slot="usage-bar-segment"
+            data-dimmed={(active !== null && active !== place.key) || undefined}
+            title={`${item.label} ${item.display ?? item.value}`}
+            onPointerEnter={() => setActive(place.key)}
+            className="pk-usage-bar-segment absolute inset-y-0"
+            style={{ insetInlineStart: `${place.left}%`, width: `${place.width}%`, background: item.color }}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+function UsageBarLegend({ className, ...props }: React.ComponentProps<"ul">) {
+  const { listed, active, setActive, setHasLegend } = useUsageBar("UsageBarLegend")
+  React.useLayoutEffect(() => {
+    setHasLegend(true)
+    return () => setHasLegend(false)
+  }, [setHasLegend])
+  return (
+    <ul
+      data-slot="usage-bar-legend"
+      className={cn("pk-usage-bar-legend flex flex-wrap", className)}
+      onPointerLeave={() => setActive(null)}
+      {...props}
+    >
+      {listed.map((item) => (
+        <li
+          key={item.key}
+          data-slot="usage-bar-legend-item"
+          data-dimmed={(active !== null && active !== item.key) || undefined}
+          onPointerEnter={() => setActive(item.key)}
+          className="pk-usage-bar-legend-item flex min-w-0 items-center"
+        >
+          <span aria-hidden className="pk-usage-bar-swatch shrink-0" style={{ background: item.color }} />
+          <span className="pk-usage-bar-legend-label min-w-0 truncate" title={item.label}>
+            {item.label}
+          </span>
+          <span className="pk-usage-bar-legend-value shrink-0">{item.display ?? item.value}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export {
+  UsageBar,
+  UsageBarLegend,
+  UsageBarTrack,
+  usageBarPlaces,
+  usageBarVariants,
+  type UsageBarItem,
+  type UsageBarPlace,
+}

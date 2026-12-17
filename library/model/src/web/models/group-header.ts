@@ -22,18 +22,6 @@ import {
 
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
 
-/**
- * One box for everything on the header's right side, so its items share one height, one inset
- * and one centre line: Button's `icon` size insets its glyph by 1.5 on every side, the plain
- * items (the balance, the connection status) take the same inset, and the header's single gap-2
- * spaces them all. A label rides inside its button at its neighbours' text rung and gives way
- * on a narrow header.
- */
-export const HEADER_BUTTON = "h-7 shrink-0";
-export const HEADER_SQUARE = "h-7 w-7 shrink-0";
-export const HEADER_TEXT = "flex h-7 shrink-0 items-center px-1.5 text-xs";
-export const HEADER_LABEL = "hidden text-xs @3xl:inline";
-
 export type GroupHeaderAction =
   "balance" | "connect" | "addModel" | "deleteGroup" | "speedTest" | "settings";
 

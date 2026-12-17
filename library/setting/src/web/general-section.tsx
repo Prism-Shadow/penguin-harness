@@ -12,7 +12,8 @@
  * notifications and the platform granted them here.
  */
 import { useState, useSyncExternalStore } from "react";
-import { PrefRow, Segmented, SettingsGroup, ToggleRow, guardLeave } from "@prismshadow/penguin-ui";
+import { FieldGroup, Segmented, SegmentedItem } from "@prismshadow/penguin-kit";
+import { guardLeave } from "@prismshadow/penguin-ui";
 import {
   S,
   enableNotifications,
@@ -32,6 +33,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { TraceImportRow } from "./trace-import-row";
+import { SettingRow, SettingsSection, SwitchField } from "./settings-kit";
 
 export function GeneralSection() {
   const { lang, locale, setLang } = useLocale();
@@ -79,44 +81,71 @@ export function GeneralSection() {
             : undefined;
 
   return (
-    <SettingsGroup>
-      <PrefRow label={S.settings.language} info={S.settings.languageInfo}>
-        <Segmented options={langOptions} value={lang} onChange={changeLang} />
-      </PrefRow>
-      <PrefRow label={S.models.currency} info={S.settings.currencyInfo}>
-        <Segmented options={currencyOptions} value={currency} onChange={setCurrency} cols={2} />
-      </PrefRow>
-      <ToggleRow
-        label={S.settings.notifications}
-        status={notificationHint}
-        info={S.settings.notificationsInfo}
-        checked={notificationsOn && access === "granted"}
-        disabled={access === "unsupported"}
-        onChange={(on) => {
-          if (!on) {
-            writeNotificationsEnabled(false);
-            return;
-          }
-          // Only a granted request stores the preference, so anything else leaves the
-          // switch where it was and turns the status line on instead.
-          void enableNotifications().then((answer) => {
-            setAccess(answer);
-            setAsked(true);
-          });
-        }}
-      />
-      {/* The personal company-mode switch: off hides this user's mode switch and nothing else.
-          Offered only while the server allows company mode at all — a switch that changes
-          nothing would only invite the question of why. */}
-      {serverEnabled && (
-        <ToggleRow
-          label={S.settings.companyModePersonal}
-          info={S.settings.companyModePersonalInfo}
-          checked={personalEnabled}
-          onChange={setPersonalEnabled}
+    // One run of rows, each a label with its control at the end edge; no group needs a title.
+    <SettingsSection>
+      <FieldGroup>
+        <SettingRow label={S.settings.language} labelId="settings-language">
+          <Segmented
+            aria-labelledby="settings-language"
+            value={lang}
+            onValueChange={(next) => changeLang(next as LangPref)}
+          >
+            {langOptions.map((option) => (
+              <SegmentedItem key={option.value} value={option.value}>
+                {option.label}
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        </SettingRow>
+        <SettingRow
+          label={S.models.currency}
+          labelId="settings-currency"
+          info={S.settings.currencyInfo}
+        >
+          <Segmented
+            aria-labelledby="settings-currency"
+            value={currency}
+            onValueChange={(next) => setCurrency(next as Currency)}
+          >
+            {currencyOptions.map((option) => (
+              <SegmentedItem key={option.value} value={option.value}>
+                {option.label}
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        </SettingRow>
+        <SwitchField
+          label={S.settings.notifications}
+          description={notificationHint}
+          info={S.settings.notificationsInfo}
+          checked={notificationsOn && access === "granted"}
+          disabled={access === "unsupported"}
+          onChange={(on) => {
+            if (!on) {
+              writeNotificationsEnabled(false);
+              return;
+            }
+            // Only a granted request stores the preference, so anything else leaves the
+            // switch where it was and turns the hint on instead.
+            void enableNotifications().then((answer) => {
+              setAccess(answer);
+              setAsked(true);
+            });
+          }}
         />
-      )}
-      <TraceImportRow />
-    </SettingsGroup>
+        {/* The personal company-mode switch: off hides this user's mode switch and nothing else.
+            Offered only while the server allows company mode at all — a switch that changes
+            nothing would only invite the question of why. */}
+        {serverEnabled && (
+          <SwitchField
+            label={S.settings.companyModePersonal}
+            info={S.settings.companyModePersonalInfo}
+            checked={personalEnabled}
+            onChange={setPersonalEnabled}
+          />
+        )}
+        <TraceImportRow />
+      </FieldGroup>
+    </SettingsSection>
   );
 }

@@ -140,12 +140,14 @@ test("in-progress assistant TEXT survives a reload and keeps streaming", async (
   await ta.fill("slow text test");
   await page.getByRole("button", { name: "发送" }).click();
 
-  const reply = page.locator(".md-body", { hasText: /chunk-1\s/ }).first();
+  const reply = page.locator("[data-slot=markdown][data-reveal]", { hasText: /chunk-1\s/ }).first();
   await expect(reply).toContainText("chunk-3 ");
   await page.reload();
 
   // (a) The streamed prefix is back promptly, while the ~8s stream is still going.
-  const reloaded = page.locator(".md-body", { hasText: /chunk-1\s/ }).first();
+  const reloaded = page
+    .locator("[data-slot=markdown][data-reveal]", { hasText: /chunk-1\s/ })
+    .first();
   await expect(reloaded).toContainText("chunk-2 ", { timeout: 4000 });
   await expect(reloaded).not.toContainText("chunk-40");
 

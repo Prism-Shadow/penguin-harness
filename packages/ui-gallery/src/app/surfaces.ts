@@ -15,6 +15,7 @@ export const SURFACE_GROUP_IDS = [
   "resources",
   "measure",
   "system",
+  "company",
 ] as const;
 export type SurfaceGroupId = (typeof SURFACE_GROUP_IDS)[number];
 
@@ -44,6 +45,13 @@ export const SURFACE_IDS = [
   "settings-storage",
   "desktop-window",
   "login",
+  "company-overview",
+  "company-channel",
+  "company-chart",
+  "company-calendar",
+  "company-tickets",
+  "company-finance",
+  "company-handbook",
 ] as const;
 export type SurfaceId = (typeof SURFACE_IDS)[number];
 
@@ -60,6 +68,8 @@ export interface Surface {
   open?: SurfaceOpen;
   /** Frame the app as the desktop shell's main window on this platform (the title band). */
   window?: "darwin" | "win32" | "linux";
+  /** Turn company mode on, in the company work mode, with the demo organization. */
+  company?: true;
 }
 
 export const SURFACES: readonly Surface[] = [
@@ -106,6 +116,14 @@ export const SURFACES: readonly Surface[] = [
   // A page whose scroller fills the main column, so its scrollbar runs to the window's corner.
   { id: "desktop-window", group: "system", route: "/plugins", window: "win32" },
   { id: "login", group: "system", route: "/login", signedOut: true },
+  // Company mode, on the demo organization (mock/company-demo.ts).
+  { id: "company-overview", group: "company", route: "/org/demo/docs-team/overview", company: true },
+  { id: "company-channel", group: "company", route: "/org/demo/docs-team/channels/default_channel", company: true },
+  { id: "company-chart", group: "company", route: "/org/demo/docs-team/chart", company: true },
+  { id: "company-calendar", group: "company", route: "/org/demo/docs-team/calendar", company: true },
+  { id: "company-tickets", group: "company", route: "/org/demo/docs-team/tickets", company: true },
+  { id: "company-finance", group: "company", route: "/org/demo/docs-team/finance", company: true },
+  { id: "company-handbook", group: "company", route: "/org/demo/docs-team/handbook", company: true },
 ];
 
 const BY_ID = new Map<string, Surface>(SURFACES.map((surface) => [surface.id, surface]));

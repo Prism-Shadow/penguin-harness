@@ -10,8 +10,9 @@
  *   write has landed.
  * - **Everything typed waits for Save** — text, secrets (with the clear box, an instruction to
  *   the next Save), numbers, choices, lists and tables, a table's boolean cells included (its
- *   added rows exist only in the draft). Save is live only while the card differs from what is
- *   stored and every number parses (a box that does not is marked inline); it sends each
+ *   added rows exist only in the draft). Save is live while the card differs from what is
+ *   stored; pressing it checks that every number parses (the kit's Forms pattern: a box that
+ *   does not says so under it, and nothing is sent until it does); it sends each
  *   changed entry in its own PUT, only the fields that changed. Reset puts the stored values
  *   back. A rejected field renders under that field; a save that fails keeps the draft.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
@@ -30,7 +31,17 @@ import type {
   PluginConfigEntry,
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
-import { Button, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  FieldGroup,
+  FieldSeparator,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -55,6 +66,7 @@ import {
 import { ConfigField } from "./plugin-config-field";
 import { ConfigHeading } from "./plugin-config-heading";
 import { PluginGroupPage } from "./plugin-group-page";
+import { SettingsSection } from "./settings-kit";
 
 /** A card's draft: each member entry's typed fields, and the secrets the next Save clears. */
 export interface CardDraft {
@@ -98,8 +110,8 @@ function sentForm(members: readonly PluginConfigEntry[], draft: CardDraft): unkn
 }
 
 /**
- * The number boxes of the draft that hold no finite number, as `<plugin>\0<field>`: Save waits
- * while there is one. (A browser's own number box hands over "" rather than text it cannot
+ * The number boxes of the draft that hold no finite number, as `<plugin>\0<field>`: Save sends
+ * nothing while there is one. (A browser's own number box hands over "" rather than text it cannot
  * parse, so this guards what a draft can hold, not what is usually typed.)
  */
 export function unparsedNumbers(members: readonly PluginConfigEntry[], draft: CardDraft): string[] {
@@ -191,8 +203,10 @@ export function PluginCard({
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
 
   const unparsed = unparsedNumbers(members, form.draft);
+  // Checked on Save; after the first press, as the boxes change. Reset clears it.
+  const [submitted, setSubmitted] = useState(false);
   const errors: Record<string, string> = { ...refused };
-  for (const key of unparsed) errors[key] = S.settings.pluginFieldNotNumber;
+  if (submitted) for (const key of unparsed) errors[key] = S.settings.pluginFieldNotNumber;
 
   /** A boolean field as it stands: the position it is being flipped to, else the stored one. */
   const switchValue = (entry: PluginConfigEntry, name: string) =>
@@ -255,7 +269,9 @@ export function PluginCard({
 
   /** Saves the card: each changed entry in its own PUT, stopping at the first refusal. */
   const save = async () => {
-    if (busy !== null || !form.dirty || unparsed.length > 0) return;
+    if (busy !== null || !form.dirty) return;
+    setSubmitted(true);
+    if (unparsed.length > 0) return;
     const draft = form.draft;
     const updates = members.flatMap((entry) => {
       const update = updateOf(entry, draft);
@@ -356,10 +372,8 @@ export function PluginCard({
     child.configuration.title === undefined ? (
       <Fragment key={child.name}>{fields(child)}</Fragment>
     ) : (
-      <div
-        key={child.name}
-        className="space-y-3 border-t border-gray-100 pt-3 dark:border-gray-800/60"
-      >
+      <Fragment key={child.name}>
+        <FieldSeparator />
         <ConfigHeading
           entry={child}
           draft={viewOf(child)}
@@ -369,36 +383,38 @@ export function PluginCard({
           locale={locale}
         />
         {fields(child)}
-      </div>
+      </Fragment>
     ),
   );
-  const footer = (
-    <div className="flex flex-wrap justify-end gap-2">
+  const actions = (
+    <>
       <Button
         size="sm"
+        variant="outline"
         disabled={!form.dirty || busy !== null}
         onClick={() => {
           form.reset();
           setRefused({});
+          setSubmitted(false);
         }}
       >
         {S.common.reset}
       </Button>
       <Button
         size="sm"
-        variant="primary"
-        disabled={!form.dirty || unparsed.length > 0 || busy !== null}
+        disabled={!form.dirty || busy !== null}
         onClick={() => void save()}
       >
+        {busy === card.name && <Spinner />}
         {busy === card.name ? S.common.saving : S.common.save}
       </Button>
-    </div>
+    </>
   );
 
   if (layout === "page") {
     // A group with nothing to type (switches only, or a status alone) has nothing to save.
     const typed = members.some((m) => typedFields(m).length > 0);
-    return (
+    const page = (
       <PluginGroupPage
         entry={card}
         live={!switchedOff(card, viewOf(card))}
@@ -410,30 +426,38 @@ export function PluginCard({
         locale={locale}
         after={
           <>
-            {nested}
-            {typed && footer}
+            {nested.length > 0 && <FieldGroup>{nested}</FieldGroup>}
+            {/* Among several groups each ends with its own Reset and Save. */}
+            {typed && titled && (
+              <div className="flex flex-wrap justify-end gap-2 border-t pt-4">{actions}</div>
+            )}
           </>
         }
       />
     );
+    // The page's one group saves from the dialog's fixed action row.
+    return typed && !titled ? <SettingsSection actions={actions}>{page}</SettingsSection> : page;
   }
 
   return (
-    <section
-      data-plugin-config={card.name}
-      className="space-y-3 rounded-md border border-gray-200 p-4 dark:border-gray-800"
-    >
-      <ConfigHeading
-        entry={card}
-        draft={viewOf(card)}
-        nested={false}
-        disabled={busy !== null}
-        onAction={(action) => onAction(card, action)}
-        locale={locale}
-      />
-      {fields(card)}
-      {nested}
-      {footer}
-    </section>
+    <Card data-plugin-config={card.name} size="sm">
+      <CardHeader>
+        <ConfigHeading
+          entry={card}
+          draft={viewOf(card)}
+          nested={false}
+          disabled={busy !== null}
+          onAction={(action) => onAction(card, action)}
+          locale={locale}
+        />
+      </CardHeader>
+      <CardContent>
+        <FieldGroup>
+          {fields(card)}
+          {nested}
+        </FieldGroup>
+      </CardContent>
+      <CardFooter className="justify-end gap-2">{actions}</CardFooter>
+    </Card>
   );
 }

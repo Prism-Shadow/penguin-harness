@@ -1,0 +1,81 @@
+/**
+ * The small parts every group of the sidebar's list shares, on the kit's Sidebar menu: the rows
+ * that hold a group's place while its first page loads, the quiet line for a group with nothing
+ * in it, and the "show more" / "show less" rows under a group.
+ */
+import type { ReactNode } from "react";
+import {
+  MotionItem,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { S } from "@prismshadow/penguin-web/internal";
+
+import { CrossFade } from "./list-motion";
+
+/** Skeleton rows that hold the list's place while its first page loads. */
+export function ListWaiting({ rows }: { rows: number }) {
+  return (
+    <SidebarMenu role="status" aria-label={S.common.loading}>
+      {Array.from({ length: rows }, (_, i) => (
+        <SidebarMenuItem key={i}>
+          <SidebarMenuSkeleton />
+        </SidebarMenuItem>
+      ))}
+    </SidebarMenu>
+  );
+}
+
+/** A quiet line in the list (nothing here, nothing matched). */
+export function ListNote({ children }: { children: ReactNode }) {
+  return <p className="px-2 py-1.5 text-xs text-muted-foreground">{children}</p>;
+}
+
+/**
+ * A "more"-style row: a small, muted menu button; disabled and saying so while it loads. It is a
+ * `MotionItem`, so put it in a `MotionList`: it fades in and out with the rows it reveals.
+ * `layoutDependency` names the rows above it, as the session rows' does: it glides when they
+ * change, and sits still through a re-render that moved nothing of the list (the sidebar folding
+ * or unfolding).
+ */
+export function ListMoreRow({
+  label,
+  pending = false,
+  layoutDependency,
+  onClick,
+}: {
+  label: string;
+  pending?: boolean;
+  layoutDependency?: string;
+  onClick: () => void;
+}) {
+  return (
+    <MotionItem
+      // motion's own prop, passed through to the row's motion element.
+      {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
+      render={<SidebarMenuItem />}
+    >
+      <SidebarMenuButton
+        size="sm"
+        disabled={pending}
+        aria-busy={pending || undefined}
+        onClick={onClick}
+        className="text-muted-foreground"
+      >
+        {/* "Show 20 more" and its loading line cross-fade in place. */}
+        <CrossFade
+          inline
+          swapKey={pending}
+          className="min-w-0 flex-1"
+          layerClassName="flex items-center gap-2"
+        >
+          {pending && <Spinner />}
+          <span className="truncate">{pending ? S.common.loading : label}</span>
+        </CrossFade>
+      </SidebarMenuButton>
+    </MotionItem>
+  );
+}

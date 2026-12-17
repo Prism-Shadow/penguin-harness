@@ -11,13 +11,15 @@
  *   carrying no data figures.
  * - While the measure is on its way (`folders` null), a line says so; confirming meanwhile keeps
  *   the data, which is the default.
+ *
+ * The box is the kit's `Checkbox` in a horizontal `Field`, its label beside it.
  */
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type {
   PluginDataFolder,
   PluginHoldersResponse,
 } from "@prismshadow/penguin-library-plugin/types";
-import { Checkbox } from "@prismshadow/penguin-ui";
+import { Checkbox, Field, FieldLabel } from "@prismshadow/penguin-kit";
 import { S, formatBytes } from "@prismshadow/penguin-web/internal";
 
 /** What some data folders hold together; `complete` only when every one was counted to the end. */
@@ -43,6 +45,34 @@ export function pluginDataSize(data: PluginDataTotal): string {
   return S.agentPlugins.dataSize(data.files, formatBytes(data.bytes), data.complete);
 }
 
+/** The one box that deletes the data too: the kit's checkbox with its label beside it. */
+function DeleteDataBox({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <Field orientation="horizontal" data-disabled={disabled ? "" : undefined}>
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next)}
+      />
+      <FieldLabel htmlFor={id} className="font-normal">
+        {label}
+      </FieldLabel>
+    </Field>
+  );
+}
+
 /** One Agent's uninstall: the folders it keeps, by path, and the box that deletes them instead. */
 export function KeptPluginData({
   folders,
@@ -61,11 +91,11 @@ export function KeptPluginData({
   if (folders === null) return <p className="text-xs">{S.agentPlugins.dataMeasuring}</p>;
   if (folders.length === 0) return null;
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       {!deleteData && (
         <>
           <p>{S.agentPlugins.keptDataTitle}</p>
-          <ul className="space-y-1 text-xs">
+          <ul className="flex flex-col gap-1 text-xs">
             {folders.map((f) => (
               <li key={f.workbench} className="break-all">
                 {S.agentPlugins.keptDataLine(f.workbench, f.path, pluginDataSize(f))}
@@ -75,9 +105,7 @@ export function KeptPluginData({
           <p className="text-xs">{S.agentPlugins.keptDataNote}</p>
         </>
       )}
-      <Checkbox
-        size="sm"
-        className="w-full"
+      <DeleteDataBox
         checked={deleteData}
         disabled={disabled}
         onChange={onDeleteData}
@@ -105,20 +133,18 @@ export function ServerKeptPluginData({
   const words = S.plugins.installModel;
   // A server older than the keep rule sends no data figures, and its uninstall deletes the data.
   if (agents.some((a) => a.data === undefined)) {
-    return <p className="text-xs text-fg-muted">{words.uninstallCopies}</p>;
+    return <p className="text-xs text-muted-foreground">{words.uninstallCopies}</p>;
   }
   const folders = agents.flatMap((a) => a.data ?? []);
   const keeping = agents.filter((a) => (a.data ?? []).length > 0).length;
   const size = pluginDataSize(sumPluginData(folders));
   return (
-    <div className="space-y-2 text-xs text-fg-muted">
+    <div className="flex flex-col gap-2 text-xs text-muted-foreground">
       <p>{deleteData ? words.uninstallCopies : words.uninstallCopiesKeep}</p>
       {folders.length > 0 && (
         <>
           {!deleteData && <p>{words.uninstallKeptData(keeping, size)}</p>}
-          <Checkbox
-            size="sm"
-            className="w-full"
+          <DeleteDataBox
             checked={deleteData}
             disabled={busy}
             onChange={onDeleteData}

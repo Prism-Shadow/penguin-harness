@@ -123,6 +123,22 @@ export async function waitFor(ready: () => boolean, rounds = 20): Promise<void> 
   if (!ready()) throw new Error("the page never reached the awaited state");
 }
 
+/**
+ * Lets real time pass until `ready` holds: for a state reached at the end of a motion (a row
+ * removed once its exit fade ends, a line that settles a frame or two after its run), which
+ * timers and animation frames carry rather than promises. Fails after `ms` (default 2s, far past
+ * the longest motion token).
+ */
+export async function waitForMotion(ready: () => boolean, ms = 2000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!ready()) {
+    if (Date.now() > until) throw new Error("the page never reached the awaited state");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    });
+  }
+}
+
 /** A click, as the pointer delivers it. */
 export async function click(element: Element): Promise<void> {
   const init = { bubbles: true, cancelable: true, button: 0 };
@@ -134,21 +150,43 @@ export async function click(element: Element): Promise<void> {
   await settle();
 }
 
-/** A press on the scrim behind a dialog: what closes it from outside. */
+/**
+ * A press on the scrim behind a dialog: what closes it from outside. The UI package's scrim
+ * listens for the mouse going down on it; a kit dialog's (Base UI) dismisses on a press that
+ * starts and ends outside its popup, so the press is a whole pointer and mouse sequence.
+ */
 export async function pressScrim(): Promise<void> {
-  const scrims = document.querySelectorAll(".ui-scrim");
+  const scrims = document.querySelectorAll(
+    '.ui-scrim, [data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]',
+  );
   const top = scrims[scrims.length - 1];
   if (top === undefined) throw new Error("no dialog scrim on screen");
+  const init = { bubbles: true, cancelable: true, button: 0 };
+  // jsdom may have no PointerEvent: a MouseEvent of the pointer type stands in.
+  const pointer = (type: string) =>
+    typeof PointerEvent === "function"
+      ? new PointerEvent(type, { ...init, pointerType: "mouse" })
+      : new MouseEvent(type, init);
   await act(async () => {
-    top.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    if (!top.classList.contains("ui-scrim")) top.dispatchEvent(pointer("pointerdown"));
+    top.dispatchEvent(new MouseEvent("mousedown", init));
+    if (!top.classList.contains("ui-scrim")) {
+      top.dispatchEvent(pointer("pointerup"));
+      top.dispatchEvent(new MouseEvent("mouseup", init));
+      top.dispatchEvent(new MouseEvent("click", init));
+    }
   });
   await settle();
 }
 
-/** An Escape press, which the dialogs listen for on the window. */
+/**
+ * An Escape press. The UI package's dialogs listen on the window, a kit dialog (Base UI) on its
+ * document, so the key goes down where the focus is and bubbles up to both.
+ */
 export async function pressEscape(): Promise<void> {
+  const target = document.activeElement ?? document.body;
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
   await settle();
 }
@@ -225,7 +263,8 @@ export function field(label: string): HTMLInputElement | HTMLTextAreaElement {
 
 /** The switch named `label`. */
 export function switchNamed(label: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(
+  // The UI package's switch is a button; the kit's (Base UI) carries the role on its own element.
+  const found = [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
     (s) => s.getAttribute("aria-label") === label,
   );
   if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
@@ -234,7 +273,8 @@ export function switchNamed(label: string): HTMLButtonElement {
 
 /** The open dialogs, topmost last. */
 export function dialogs(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+  // A confirmation drawn by the kit is an alert dialog.
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')];
 }
 
 /**

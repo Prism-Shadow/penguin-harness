@@ -231,7 +231,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "full-access",
                 values: {
-                  name: "Full Access",
+                  name: "Full access",
                   enabled: true,
                   mode: "danger-full-access",
                   network: "open",
@@ -247,7 +247,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "always-ask",
                 values: {
-                  name: "Always Ask",
+                  name: "Always ask",
                   enabled: true,
                   mode: "danger-full-access",
                   network: "open",
@@ -261,7 +261,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "workspace-write",
                 values: {
-                  name: "Workspace Write",
+                  name: "Workspace write",
                   enabled: true,
                   mode: "workspace-write",
                   network: "open",
@@ -276,7 +276,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "read-only",
                 values: {
-                  name: "Read Only",
+                  name: "Read only",
                   enabled: true,
                   mode: "read-only",
                   network: "open",
@@ -291,7 +291,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "workspace-write-ask",
                 values: {
-                  name: "Workspace Write with Ask",
+                  name: "Write with ask",
                   enabled: false,
                   mode: "workspace-write",
                   network: "open",
@@ -299,13 +299,13 @@ export const SANDBOX_GROUP = "sandbox";
                 },
                 valuesZh: { name: "仅工作区可写并询问" },
                 description:
-                  "Like Workspace Write, but every tool call asks you first. For careful edits.",
+                  "Like Workspace write, but every tool call asks you first. For careful edits.",
                 descriptionZh: "与「仅工作区可写」相同，但每个工具调用都先询问你。适合谨慎的修改。",
               },
               {
                 id: "denied-all",
                 values: {
-                  name: "Denied All",
+                  name: "Denied all",
                   enabled: false,
                   mode: "danger-full-access",
                   network: "open",
@@ -327,16 +327,16 @@ export const SANDBOX_GROUP = "sandbox";
             title: "Default preset",
             titleZh: "默认预设",
             options: [
-              { value: "full-access", title: "Full Access", titleZh: "完全访问" },
-              { value: "always-ask", title: "Always Ask", titleZh: "每次询问" },
-              { value: "workspace-write", title: "Workspace Write", titleZh: "仅工作区可写" },
-              { value: "read-only", title: "Read Only", titleZh: "只读" },
+              { value: "full-access", title: "Full access", titleZh: "完全访问" },
+              { value: "always-ask", title: "Always ask", titleZh: "每次询问" },
+              { value: "workspace-write", title: "Workspace write", titleZh: "仅工作区可写" },
+              { value: "read-only", title: "Read only", titleZh: "只读" },
               {
                 value: "workspace-write-ask",
-                title: "Workspace Write with Ask",
+                title: "Write with ask",
                 titleZh: "仅工作区可写并询问",
               },
-              { value: "denied-all", title: "Denied All", titleZh: "全部拒绝" },
+              { value: "denied-all", title: "Denied all", titleZh: "全部拒绝" },
             ],
           },
           writableTemp: {

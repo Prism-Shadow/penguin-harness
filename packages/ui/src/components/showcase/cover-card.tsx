@@ -34,7 +34,19 @@
  * Props only: every word is the caller's. The look is showcase.css; the card is a `ui-showcase`
  * host (hooks.ts).
  */
-import { useEffect, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import {
+  Children,
+  isValidElement,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+
+const showcaseGridFootCounts = new WeakMap<HTMLElement, number>();
 
 /** One of a cover card's bar actions: one line of words, never two. */
 export interface CoverCardBarAction {
@@ -114,11 +126,36 @@ export function CoverCard({
   );
   const hasTags = tags !== undefined && tags.length > 0;
   const hasActions = actions !== undefined && actions.length > 0;
+  const hasFoot = hasTags || meta !== undefined || hasActions;
+  const hasBar = bar !== undefined && bar.length > 0;
+  const hasVersion = version !== undefined;
+  const cardRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!hasFoot) return;
+    const grid = cardRef.current?.parentElement;
+    if (!grid || !grid.classList.contains("showcase-grid")) return;
+    const next = (showcaseGridFootCounts.get(grid) ?? 0) + 1;
+    showcaseGridFootCounts.set(grid, next);
+    grid.setAttribute("data-has-foot", "");
+    return () => {
+      const remaining = (showcaseGridFootCounts.get(grid) ?? 1) - 1;
+      if (remaining <= 0) {
+        showcaseGridFootCounts.delete(grid);
+        grid.removeAttribute("data-has-foot");
+      } else {
+        showcaseGridFootCounts.set(grid, remaining);
+      }
+    };
+  }, [hasFoot]);
   return (
     <article
+      ref={cardRef}
       {...rest}
       className={`showcase showcase-card ui-showcase ${className}`}
       data-part="card"
+      data-has-foot={hasFoot ? "" : undefined}
+      data-has-bar={hasBar ? "" : undefined}
+      data-has-version={hasVersion ? "" : undefined}
     >
       {href !== undefined ? (
         <a href={href} onClick={onOpen} className="showcase-card-open">
@@ -205,8 +242,22 @@ export function ShowcaseGrid({
   layout = "cards",
   ...rest
 }: HTMLAttributes<HTMLDivElement> & { layout?: ShowcaseLayout }) {
+  const hasFoot = Children.toArray(children).some((child) => {
+    if (!isValidElement(child) || child.type !== CoverCard) return false;
+    const p = child.props as CoverCardProps;
+    return (
+      (p.tags !== undefined && p.tags.length > 0) ||
+      p.meta !== undefined ||
+      (p.actions !== undefined && p.actions.length > 0)
+    );
+  });
   return (
-    <div {...rest} className={`showcase showcase-grid ${className}`} data-layout={layout}>
+    <div
+      {...rest}
+      className={`showcase showcase-grid ${className}`}
+      data-layout={layout}
+      data-has-foot={hasFoot ? "" : undefined}
+    >
       {children}
     </div>
   );

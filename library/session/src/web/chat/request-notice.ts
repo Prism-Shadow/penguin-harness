@@ -1,23 +1,23 @@
 /**
- * What a model request that failed says in the conversation: one notice line, in the shape of
- * the stop marker 「[已中断]：重试等待中被中断」 — a bracketed label, where it stands, and why in
- * short — whether the request is being retried, was retried, or ended the run.
+ * What a model request that failed says in the conversation: one notice, a title that names
+ * where it stands (「正在重试」, 「已重试」, 「请求失败」, 「模型请求失败」) over one plain sentence —
+ * whether the request is being retried, was retried, or ended the run.
  *
- * A retry ladder is one line from its first failure on. Its attempt is the turn's, of the
+ * A retry ladder is one notice from its first failure on. Its attempt is the turn's, of the
  * engine's ceiling (`request_end.attempt` counts every attempt, the first request included), so
- * the line is about the next attempt while it waits and the one sent after:
+ * the sentence is about the next attempt while it waits and the one sent after:
  *
- * - waiting, a live countdown running: 「[重试中]：23 秒后发起第 3/10 次请求（…）」, with Retry now
+ * - waiting, a live countdown running: 「23 秒后发起第 3/10 次请求。上次失败：…」, with Retry now
  *   and Stop retrying when the caller grants them (main session only);
- * - the attempt going out: 「[重试中]：正在发起第 3/10 次请求（…）」;
- * - the attempt sent: 「[已重试]：已发起第 3/10 次请求（…）」, which stays as the record of a ladder
+ * - the attempt going out: 「正在发起第 3/10 次请求。上次失败：…」;
+ * - the attempt sent: 「已发起第 3/10 次请求。上次失败：…」, which stays as the record of a ladder
  *   that recovered;
  * - the run ended on it (the attempts ran out, or a stop came during a wait):
- *   「[请求失败]：6 次请求均失败（…）」.
+ *   「6 次请求均失败：…」.
  *
  * Why is the cause in words and the HTTP status the provider's message names, never the
- * provider's message itself: that is the failure details' (`RequestFailure`, the line's
- * 「[详情]」), which a fatal error's line (「[错误]：模型请求错误（…）」) opens too.
+ * provider's message itself: that is the failure details' (`RequestFailure`, the notice's
+ * 「详情」), which a fatal error's notice opens too.
  */
 import { DEFAULT_MAX_TURN_ATTEMPTS } from "@prismshadow/penguin-core/interfaces";
 import type { RetryAction } from "@prismshadow/penguin-ui";
@@ -42,7 +42,9 @@ export interface RequestRetryPresses {
 
 export interface RequestNotice {
   phase: RequestNoticePhase;
-  /** The line as it reads; while waiting, what it says once the moment has come. */
+  /** Where the ladder stands, in a word or two: the notice's title. */
+  title: string;
+  /** The sentence as it reads; while waiting, what it says once the moment has come. */
   text: string;
   /** `waiting`: the line for a number of seconds left; null otherwise. */
   countdown: ((seconds: number) => string) | null;
@@ -70,14 +72,27 @@ export function requestNotice(
     httpStatusOf(item.errorMessage),
   );
   if (item.gaveUp === true)
-    return { phase: "gaveUp", text: t.failed(item.attempt, why), ...NO_WAIT };
-  if (item.retrying) return { phase: "retried", text: t.retried(t.sent(next, m), why), ...NO_WAIT };
+    return {
+      phase: "gaveUp",
+      title: t.titleFailed,
+      text: t.failed(item.attempt, why),
+      ...NO_WAIT,
+    };
+  if (item.retrying)
+    return {
+      phase: "retried",
+      title: t.titleRetried,
+      text: t.retried(t.sent(next, m), why),
+      ...NO_WAIT,
+    };
   const sending = t.retrying(t.sending(next, m), why);
-  if (countdownTo === null) return { phase: "trying", text: sending, ...NO_WAIT };
+  if (countdownTo === null)
+    return { phase: "trying", title: t.titleRetrying, text: sending, ...NO_WAIT };
   const press = (label: string, onClick: (() => void) | undefined): RetryAction | null =>
     onClick === undefined ? null : { label, onClick };
   return {
     phase: "waiting",
+    title: t.titleRetrying,
     text: sending,
     countdown: (seconds) => t.retrying(t.waiting(seconds, next, m), why),
     nextAt: countdownTo,
@@ -86,14 +101,19 @@ export function requestNotice(
   };
 }
 
-/** A fatal request's line: why in short when the code or the provider's message says. */
-export function llmErrorNotice(item: LlmErrorItem): string {
+/**
+ * A fatal request's notice: its title, and one sentence saying why in short when the code or the
+ * provider's message says (else that the reason is in the details).
+ */
+export function llmErrorNotice(item: LlmErrorItem): { title: string; text: string } {
   const t = S.chat.requestRetry;
   const cause = t.cause(item.errorCode);
   const status = httpStatusOf(item.errorMessage);
-  return S.chat.llmError(
-    cause !== null ? t.why(cause, status) : status !== null ? `HTTP ${status}` : null,
-  );
+  const why = cause !== null ? t.why(cause, status) : status !== null ? `HTTP ${status}` : null;
+  return {
+    title: S.chat.llmErrorTitle,
+    text: why === null ? S.chat.llmErrorUnknown : `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
+  };
 }
 
 /** A ladder's failure, as its details report it. */

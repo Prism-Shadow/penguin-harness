@@ -1,0 +1,82 @@
+---
+title: Popover
+description: A panel that opens from a button, for a short note or a few settings beside it.
+descriptionZh: "从按钮弹出的面板，放一段简短说明或几项就近的设置。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/popover
+  api: https://base-ui.com/react/components/popover#api-reference
+---
+
+<ComponentPreview name="popover-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Popover>
+  <PopoverTrigger render={<Button variant="outline" />}>
+    Budget
+  </PopoverTrigger>
+  <PopoverContent>
+    <PopoverHeader>
+      <PopoverTitle>Session limits</PopoverTitle>
+      <PopoverDescription>The session pauses at $20.00.</PopoverDescription>
+    </PopoverHeader>
+  </PopoverContent>
+</Popover>
+```
+
+Name every popover: use a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
+
+## Composition
+
+Use the following composition to build a `Popover`:
+
+```text
+Popover
+├── PopoverTrigger
+└── PopoverContent
+```
+
+## Basic
+
+A title and a line of description: enough for a note that needs no controls.
+
+<ComponentPreview name="popover-basic" />
+
+## Align
+
+Use the `align` prop on `PopoverContent` to control the horizontal alignment.
+
+<ComponentPreview name="popover-alignments" />
+
+## With Form
+
+Change a setting or two in place, without leaving the page.
+
+<ComponentPreview name="popover-form" />
+
+## Initial Focus
+
+**This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
+
+## API Reference
+
+See the [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) documentation.

@@ -1,0 +1,78 @@
+---
+title: Plan preview
+titleZh: 计划预览
+description: Show the plan before the agent acts, and let the person change it before saying yes.
+descriptionZh: Agent 动手前先给出计划，用户可以先改再批准。
+covers: Steps and files, approval, revisions, progress
+coversZh: 步骤和文件、批准、修改、进度
+group: agent
+order: 6
+---
+
+<Hero name="plan-preview" />
+
+<Anatomy title="Proposed">
+
+1. The steps
+2. The files it will change
+3. Nothing changes before approval
+4. Edit, keep planning, or approve and say how it runs
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Show the steps and the files they will change before any edit.
+- Let the person edit the plan, or send it back with a comment, before approving.
+- Name on each approve button how the agent runs next: asking before edits, or not.
+- When the agent revises a plan, mark the steps that changed.
+- While it runs, tick off the plan’s own steps.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="plan-approve-named">
+
+The person picks how the agent runs once approved.
+
+</Do>
+<Dont art="plan-approve-plain">
+
+“OK” doesn’t say whether edits will ask first.
+
+</Dont>
+<Do art="plan-revised-marked">
+
+The person reads only what changed.
+
+</Do>
+<Dont art="plan-revised-unmarked">
+
+Nothing marks what changed, so the person asked again for what step 2 already does.
+
+</Dont>
+<Do art="plan-running-steps">
+
+The person sees which step the agent is on.
+
+</Do>
+<Dont art="plan-running-spinner">
+
+The approved plan is gone once it starts.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Plan](/docs/components/plan)
+- [Permission modes](/patterns/permission-modes)
+- [Review and undo](/patterns/review-and-undo)
+
+## Code
+
+<PatternCode example="pattern-plan-preview" label="A plan waiting for approval" />

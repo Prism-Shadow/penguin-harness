@@ -9,6 +9,6 @@ describe("employeeStateTone", () => {
   it("picks busy for running, attention for a budget pause, success on the desk", () => {
     expect(employeeStateTone("running")).toBe("busy");
     expect(employeeStateTone("paused")).toBe("attention");
-    expect(employeeStateTone("idle")).toBe("success");
+    expect(employeeStateTone("idle")).toBe("muted");
   });
 });

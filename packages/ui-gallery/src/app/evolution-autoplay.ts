@@ -178,7 +178,7 @@ export function installEvolutionAutoplay(
       );
       if (!running && shown("main table")) {
         // The app opens its Agents panel during parallel evaluation; return the space to the result.
-        shown<HTMLButtonElement>('[data-testid="dock-tab-close"]')?.click();
+        shown<HTMLButtonElement>('[data-slot="dock-tab-close"]')?.click();
         destination = "center";
         timer = playback.schedule(advance, 1300);
       }

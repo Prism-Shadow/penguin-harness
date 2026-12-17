@@ -94,8 +94,11 @@ describe("the bulk button confirms before it writes", () => {
         `${file}'s onAction must open the confirmation by setting state`,
       ).not.toBeNull();
       const state = setter![1]!.charAt(0).toLowerCase() + setter![1]!.slice(1);
+      // Either `state && <Confirm…>`, or the DialogPresence that keeps the dialog mounted
+      // through its exit fade: `<DialogPresence when={state}>` around the same dialog.
       const guarded = new RegExp(
-        `${state}[^\\n]*&&[\\s\\S]{0,400}?<(?:ConfirmModal|\\w+Confirm)\\b`,
+        `(?:${state}[^\\n]*&&|<DialogPresence\\s+when=\\{${state}\\}>)` +
+          `[\\s\\S]{0,400}?<(?:ConfirmModal|ConfirmDialog|AlertDialog|\\w+Confirm)\\b`,
       );
       expect(
         guarded.test(source),

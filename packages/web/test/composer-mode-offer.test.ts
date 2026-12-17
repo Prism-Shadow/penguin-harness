@@ -47,9 +47,11 @@ afterEach(async () => {
 
 const composer = () => document.querySelector("textarea")!;
 const planChip = () => S.chat.switchOff("Plan mode");
-/** The "+" menu's Plan mode row (the menu's rows are plain buttons), or undefined. */
+/** The "+" menu's Plan mode row (a kit menu item), or undefined. */
 const planRow = () =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Plan mode"));
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].find((b) =>
+    b.textContent?.includes("Plan mode"),
+  );
 
 /** The draft page with its library read, and the "+" menu open. */
 async function openPlusMenu() {
@@ -82,7 +84,9 @@ describe("a composer mode the Agent lacks", () => {
     await waitFor(() => composer() !== null);
     await type(composer(), "/plan");
     const command = () =>
-      [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("/plan"));
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((b) =>
+        b.textContent?.startsWith("/plan"),
+      );
     await waitFor(() => command() !== undefined, 40);
     await click(command()!);
     await waitFor(() => hasButton(planChip()), 40);

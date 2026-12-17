@@ -1,0 +1,107 @@
+---
+title: Log View
+description: Shows command output or a long log as it arrives, with ANSI colors.
+descriptionZh: "随输出到达展示命令输出或长日志，支持 ANSI 颜色。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="log-view-demo"
+  previewClassName="h-auto"
+/>
+
+It follows new lines while the user is at the bottom. Scroll up and it stays put, with a **Jump to latest** button. For short, finished output, use a [Code Block](/docs/components/code-block).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  LogView,
+  LogViewActions,
+  LogViewContent,
+  LogViewHeader,
+  LogViewTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<LogView>
+  <LogViewHeader>
+    <LogViewTitle>Terminal</LogViewTitle>
+  </LogViewHeader>
+  <LogViewContent lines={output} aria-label="Terminal output" />
+</LogView>
+```
+
+## Composition
+
+```text
+LogView
+├── LogViewHeader
+│   ├── LogViewTitle
+│   └── LogViewActions
+└── LogViewContent
+```
+
+## Examples
+
+### Live
+
+Append lines as they arrive. Use `highlightLast` to emphasize the line the job is on.
+
+<ComponentPreview
+  name="log-view-live"
+  previewClassName="h-auto"
+/>
+
+### Long Logs
+
+Give `LogViewContent` a height, such as `h-72`, or `flex-1` in a flex column. Only visible lines render, so 100,000 lines scroll smoothly. Use `startLine` with `lineNumbers` for a log trimmed at the top.
+
+<ComponentPreview
+  name="log-view-long"
+  previewClassName="h-auto"
+/>
+
+### Wrap
+
+Add `wrap` for output people read rather than scan, such as an error with a long URL.
+
+<ComponentPreview
+  name="log-view-wrap"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- Screen readers announce new lines. Name the log with `aria-label`.
+- The log can be focused and scrolled with the keyboard.
+- Line numbers are left out of screen readers and of copied text.
+- **Jump to latest** returns focus to the log.
+
+## API Reference
+
+### LogView
+
+Accepts the props of a `div`.
+
+### LogViewHeader, LogViewTitle, LogViewActions
+
+The row above the log, its title, and buttons at the end of the row.
+
+### LogViewContent
+
+| Prop            | Type       | Default | Description                                                     |
+| --------------- | ---------- | ------- | --------------------------------------------------------------- |
+| `lines`         | `string[]` | -       | Required. The output, one string per line.                      |
+| `wrap`          | `boolean`  | `false` | Wrap long lines instead of scrolling sideways.                  |
+| `lineNumbers`   | `boolean`  | `false` | Number each line.                                               |
+| `startLine`     | `number`   | `1`     | The number of the first line.                                   |
+| `highlightLast` | `boolean`  | `false` | Emphasize the last line.                                        |
+| `aria-label`    | `string`   | -       | Names the log.                                                  |
+| `className`     | `string`   | -       | Sets the height. Default `max-h-72`.                            |

@@ -68,8 +68,19 @@ export const userText = (
 export const assistantText = (ms: number, text: string): AmspRecord =>
   model(ms, { type: "text", role: "assistant", text });
 
-export const thinking = (ms: number, text: string): AmspRecord =>
-  model(ms, { type: "thinking", role: "assistant", thinking: text });
+/**
+ * A settled thought, closed at `ms`. A provider that streams its thinking stamps the first
+ * fragment (`started_at`), which is what the row's duration is measured from; here it is put
+ * `tookMs` before the close — by default a reading pace for the text, between one and three
+ * seconds, so no fixture's thought starts before the request that carries it.
+ */
+export const thinking = (ms: number, text: string, tookMs?: number): AmspRecord =>
+  model(ms, {
+    type: "thinking",
+    role: "assistant",
+    started_at: iso(ms - (tookMs ?? Math.min(3000, Math.max(1000, text.length * 12)))),
+    thinking: text,
+  });
 
 export const toolCall = (
   ms: number,
@@ -375,7 +386,7 @@ rank("如何配置 hooks？", index)[0].source;
       prompt: "读一下 CHANGELOG.md，起草 0.3 发布说明的结构。",
       sentences: [
         "变更日志里有四十一条未发布的条目。",
-        "按它们触及的界面分组比按类型分组更好读：对话、智能体页、自进化工作台、机器。",
+        "按它们触及的界面分组比按类型分组更好读：对话、Agent 页、自进化工作台、机器。",
         "有三条带 Breaking 标记，所以说明开头需要一节兼容性说明。",
         "迁移相关的条目互相引用；应该点名读者必须动手的那一条，其余折叠在它下面。",
         "亮点是远程机器——其他条目都是打磨。",
@@ -515,12 +526,12 @@ export function doneTranscript(lang: Lang, now: number, ref: ModelRef): Transcri
       // high, so the Trace tab marks where the level changed.
       requestBegin(s(0.4), "medium"),
       thinking(s(6), c.thinking),
-      toolCall(s(7), "call_read_rag", "read_file", { path: "src/rag.ts" }),
+      toolCall(s(7), "call_read_rag", "read_file", { file_path: "src/rag.ts" }),
       requestEnd(s(7.1)),
       toolOutput(s(7.5), "call_read_rag", RAG_EXCERPT),
       requestBegin(s(7.8), "medium"),
       toolCall(s(14), "call_edit_rag", "edit_file", {
-        path: "src/rag.ts",
+        file_path: "src/rag.ts",
         old_string: RAG_OLD,
         new_string: RAG_NEW,
       }),
@@ -553,7 +564,7 @@ export function runningToolTranscript(lang: Lang, now: number, ref: ModelRef): T
       userText(s(0), c.prompt),
       requestBegin(s(0.3)),
       thinking(s(4), c.thinking),
-      toolCall(s(5), "call_read_checker", "read_file", { path: "scripts/check-links.mjs" }),
+      toolCall(s(5), "call_read_checker", "read_file", { file_path: "scripts/check-links.mjs" }),
       requestEnd(s(5.1)),
       toolOutput(s(5.4), "call_read_checker", c.readOutput),
       requestBegin(s(5.7)),
@@ -578,7 +589,7 @@ export function thinkingTranscript(lang: Lang, now: number, ref: ModelRef): Tran
       meta(s(0), IDS.sessions.thinking, ref, IDS.workspace),
       userText(s(0), c.prompt),
       requestBegin(s(0.3)),
-      toolCall(s(3), "call_read_changelog", "read_file", { path: "CHANGELOG.md" }),
+      toolCall(s(3), "call_read_changelog", "read_file", { file_path: "CHANGELOG.md" }),
       requestEnd(s(3.1)),
       toolOutput(
         s(3.5),
@@ -683,6 +694,7 @@ export function scriptedReply(lang: Lang, callId: string): ScriptStep[] {
 
   push(requestBegin(0, "high"));
   at += 300;
+  const thinkingFrom = at;
   push(p(0, { type: "partial_thinking", role: "assistant", event_type: "start", thinking: "" }));
   for (const chunk of chunks(c.thinking)) {
     at += 70;
@@ -692,10 +704,11 @@ export function scriptedReply(lang: Lang, callId: string): ScriptStep[] {
   }
   at += 120;
   push(p(0, { type: "partial_thinking", role: "assistant", event_type: "stop", thinking: "" }));
-  push(thinking(0, c.thinking));
+  // The settled thought took what its fragments took to arrive.
+  push(thinking(0, c.thinking, at - thinkingFrom));
 
   at += 400;
-  const args = JSON.stringify({ path: "src/rag.ts" });
+  const args = JSON.stringify({ file_path: "src/rag.ts" });
   push(
     p(0, {
       type: "partial_tool_call",
@@ -728,7 +741,7 @@ export function scriptedReply(lang: Lang, callId: string): ScriptStep[] {
       tool_call_id: callId,
     }),
   );
-  push(toolCall(0, callId, "read_file", { path: "src/rag.ts" }));
+  push(toolCall(0, callId, "read_file", { file_path: "src/rag.ts" }));
   push(requestEnd(0));
   at += 1400;
   push(toolOutput(0, callId, RAG_EXCERPT));

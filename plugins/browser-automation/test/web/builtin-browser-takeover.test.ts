@@ -232,7 +232,10 @@ describe("the operation bar over the page", () => {
         event({ type: "builtin_browser_activity", tabId: 3, busy: true, action: long as never }),
       ),
     );
-    expect(shown).toMatch(new RegExp(`data-slot="body" class="truncate">[^<]*${long}`));
+    // The kit ItemTitle's one truncating line.
+    expect(shown).toMatch(
+      new RegExp(`data-slot="item-title"[^>]*><span class="min-w-0 truncate">[^<]*${long}`),
+    );
     expect(shown).toContain(`>${B.builtinBrowser.takeControl}</button>`);
     expect(shown).toContain(`aria-label="${B.builtinBrowser.hideBar}"`);
   });

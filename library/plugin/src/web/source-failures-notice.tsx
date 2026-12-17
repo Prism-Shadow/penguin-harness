@@ -4,27 +4,27 @@
  * between a network that cannot reach the address and a document the server refused, and those
  * are fixed in different places; the server's own sentence says which.
  *
- * Folded by default: the count is what the page owes every visit, the reasons are for whoever
- * goes looking. The press keeps its word whichever way it stands (its state is `aria-expanded`),
- * and the list stays in the DOM while folded, so `aria-controls` always resolves. Each source is
- * one item: its address, then the reason as the server wrote it — plain text, selectable for an
- * issue — and 「[报告问题]」 after it, since each is a failure the app was told about.
+ * Folded by default, in the kit's `Fold`: the count is what the page owes every visit, the reasons
+ * are for whoever goes looking. The fold's trigger carries `aria-expanded` and `aria-controls`;
+ * its list stays mounted while folded, so the control always resolves. Each source is one item:
+ * its address, then the reason as the server wrote it — plain text, selectable for an issue —
+ * and 「[报告问题]」 after it, since each is a failure the app was told about.
  */
-import { useId, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { PluginIndexResponse } from "@prismshadow/penguin-library-plugin/types";
-import { Notice, ReportIssueAction, TextAction, toldReport } from "@prismshadow/penguin-ui";
+import { TriangleAlertIcon } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+} from "@prismshadow/penguin-kit";
+import { ReportIssueAction, toldReport } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
-export function SourceFailuresNotice({
-  failures,
-  className = "",
-}: {
-  failures: PluginIndexResponse["failures"];
-  /** Layout only (a margin). */
-  className?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
+export function SourceFailuresNotice({ failures }: { failures: PluginIndexResponse["failures"] }) {
   // Each report is made when its failure arrives (a new listing), not when it is pressed, so the
   // time it states is when the server said so.
   const reported = useMemo(
@@ -40,32 +40,28 @@ export function SourceFailuresNotice({
     [failures],
   );
   return (
-    <Notice tone="attention" className={className}>
-      <p>
-        {S.pluginRegistry.sourceUnavailable(failures.length)}{" "}
-        <TextAction
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => setOpen((was) => !was)}
-        >
-          {S.pluginRegistry.sourceDetails}
-        </TextAction>
-      </p>
-      <ul
-        id={listId}
-        hidden={!open}
-        aria-label={S.pluginRegistry.sourceFailures}
-        className="mt-1.5 space-y-1.5"
-      >
-        {reported.map((failure) => (
-          <li key={failure.source} className="min-w-0 select-text">
-            <span className="font-mono break-all">{failure.source}</span>
-            <span className="block break-words">
-              {failure.error} <ReportIssueAction report={failure.report} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Notice>
+    <Alert variant="warning">
+      <TriangleAlertIcon />
+      <AlertTitle className="font-normal">
+        {S.pluginRegistry.sourceUnavailable(failures.length)}
+      </AlertTitle>
+      <AlertDescription>
+        <Fold>
+          <FoldTrigger size="xs">{S.pluginRegistry.sourceDetails}</FoldTrigger>
+          <FoldContent keepMounted>
+            <ul aria-label={S.pluginRegistry.sourceFailures} className="flex flex-col gap-2 pt-1">
+              {reported.map((failure) => (
+                <li key={failure.source} className="min-w-0 select-text">
+                  <span className="font-mono break-all">{failure.source}</span>
+                  <span className="block break-words">
+                    {failure.error} <ReportIssueAction report={failure.report} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </FoldContent>
+        </Fold>
+      </AlertDescription>
+    </Alert>
   );
 }

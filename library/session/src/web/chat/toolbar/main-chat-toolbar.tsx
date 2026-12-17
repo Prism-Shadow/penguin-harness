@@ -1,113 +1,113 @@
+/**
+ * The chat page's top bar over an open conversation, on the kit's ChatHeader: the Session title
+ * (the page's h1) and its run state on the start side; the dock toggles, the outline's menu
+ * fallback and the live statistics that open the details card on the end. An archived row shows
+ * its title alone.
+ *
+ * The bar is a size container (`@container/session-toolbar`): the run state's word and the stat
+ * chips appear by the bar's own width, which the docks squeeze, not by the viewport's.
+ */
+import { useLayoutEffect, useRef, type ComponentProps } from "react";
+import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
+import { S, Truncated } from "@prismshadow/penguin-web/internal";
+
 import { renderMainSessionDetails } from "./main-session-details";
-import {
-  Dot,
-  Dropdown,
-  GlyphIcon,
-  Heading,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  StatChip,
-} from "@prismshadow/penguin-ui";
-import {
-  CostPartsRows,
-  S,
-  STAT_ICONS,
-  StatHint,
-  Truncated,
-  formatDateTime,
-  nameOnMachine,
-  providerInfo,
-  toneInk,
-} from "@prismshadow/penguin-web/internal";
-
 import { OutlineMenuButton } from "../conversation-outline";
-
 import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
-
-import { SessionIdRow } from "../session/main-chat-helpers";
 import type { MainChatView } from "../body/main-chat-view";
+
+/**
+ * The bar's title: the page's h1, in the kit's chat header title type (ChatHeaderTitle is an h2
+ * and takes no `render`).
+ */
+function ToolbarTitle({ title }: { title: string | null | undefined }) {
+  return (
+    <h1 className="flex min-w-0 font-heading text-sm font-medium leading-tight">
+      <Truncated text={title ?? S.chat.defaultSessionTitle} />
+    </h1>
+  );
+}
+
+const phoneBarCounts = new WeakMap<HTMLElement, number>();
+
+/** Mirrors this header's phone-bar presence onto the enclosing SidebarInset so CSS avoids :has(). */
+function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const inset = ref.current?.closest<HTMLElement>('[data-slot="sidebar-inset"]');
+    if (!inset) return;
+    const next = (phoneBarCounts.get(inset) ?? 0) + 1;
+    phoneBarCounts.set(inset, next);
+    inset.setAttribute("data-has-phone-bar", "");
+    return () => {
+      const remaining = (phoneBarCounts.get(inset) ?? 1) - 1;
+      if (remaining <= 0) {
+        phoneBarCounts.delete(inset);
+        inset.removeAttribute("data-has-phone-bar");
+      } else {
+        phoneBarCounts.set(inset, remaining);
+      }
+    };
+  }, []);
+  return <ChatHeader ref={ref} data-phone-bar {...props} />;
+}
+
+// The kit's bar as it is: the pane-header height and the canvas fill, so its rule is one line
+// with the dock header's and the sidebar header's beside it.
+// Marked as the canvas surface, so the shell's wallpaper rules clear it with the page under it.
+// On a phone it is the one top bar: `data-phone-bar` lets the shell lay its sidebar trigger over
+// the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
+// and the start padding is the trigger's room, under the same condition.
+const BAR =
+  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:ps-11";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
-    currency,
-    infoOpen,
-    setInfoOpen,
-    processes,
-    procBusy,
-    setProcToKill,
-    usageCostParts,
     selected,
     archivedRow,
     stream,
     outline,
     streamScrollRef,
     railFit,
-    machineNameOf,
-    onRemoveProcess,
-    exitedIds,
-    onClearExitedProcesses,
     anySubagentPending,
-    hs,
-    cacheHitRate,
-    sessionAgentName,
     headerActivity,
-    backgroundCount,
   } = scope;
   return (
     <>
       {archivedRow && (
-        <div
-          data-session-toolbar
-          className="@container/session-toolbar flex min-h-10 shrink-0 items-center gap-2 border-b border-gray-200 px-3 py-1.5 md:px-4 dark:border-gray-800"
-        >
-          <Heading level={5} as="h1" className="flex min-w-0">
-            <Truncated text={archivedRow.title ?? S.chat.defaultSessionTitle} />
-          </Heading>
-        </div>
+        <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
+          <ChatHeaderContent>
+            <ToolbarTitle title={archivedRow.title} />
+          </ChatHeaderContent>
+        </PhoneBarHeader>
       )}
       {selected && (
-        <div
-          data-session-toolbar
-          className="@container/session-toolbar flex min-h-10 shrink-0 items-center gap-2 border-b border-gray-200 px-3 py-1.5 md:px-4 dark:border-gray-800"
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            {/* The page's h1 on the compact title rung: a toolbar title, not a display title. */}
-            <Heading level={5} as="h1" className="flex min-w-0">
-              <Truncated text={selected.title ?? S.chat.defaultSessionTitle} />
-            </Heading>
+        <PhoneBarHeader data-session-toolbar data-wallpaper-surface="canvas" className={BAR}>
+          <ChatHeaderContent className="flex-row items-center gap-3">
+            <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
-            <RunStatus activity={headerActivity} />
-          </div>
-
-          {/* Panel switcher (icon-only): pinned triggers + the "create" dropdown with
-              placement actions and pin toggles. Every entry is a dock tab (features/dock)
-              — the toolbar reads and drives the dock store directly; this page only feeds
-              the pending-approval dot. */}
-          <DockToggles agentsPending={anySubagentPending} />
-
-          {/* Conversation index fallback: exactly when the gutter tick rail can't show
-              (phones without a hover pointer; a desktop window whose gutter a docked panel
-              ate) the index moves up here as a dropdown — navigation stays reachable. */}
-          {!railFit.shown && (
-            <OutlineMenuButton
-              entries={outline}
-              turnOffset={stream.outlineOffset}
-              scrollRef={streamScrollRef}
-              running={stream.taskState !== "idle"}
-            />
-          )}
-
-          {/* Details entry, at the toolbar's far right — the stats ARE the trigger: wide
-              viewports show the live chips (Token / cost / elapsed, plus the running-services
-              count while any process is alive) and clicking them opens the details card; narrow
-              viewports collapse the whole thing to the single info icon. There is no separate
-              info icon while the chips are visible. The card drops over the docks: portaled,
-              so a dock lifted to fullscreen or the built-in browser's page, which is laid over
-              the Chat window from outside it, never covers it. */}
-          {renderMainSessionDetails(scope)}
-        </div>
+            <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
+          </ChatHeaderContent>
+          <ChatHeaderActions>
+            {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
+                feeds the pending-approval dot. */}
+            <DockToggles agentsPending={anySubagentPending} />
+            {/* Conversation index fallback: exactly when the gutter tick rail can't show
+                (phones without a hover pointer; a desktop window whose gutter a docked panel
+                ate) the index moves up here as a menu, so navigation stays reachable. */}
+            {!railFit.shown && (
+              <OutlineMenuButton
+                entries={outline}
+                turnOffset={stream.outlineOffset}
+                scrollRef={streamScrollRef}
+                running={stream.taskState !== "idle"}
+              />
+            )}
+            {/* Details entry, at the far end: the stats are the trigger (main-session-details). */}
+            {renderMainSessionDetails(scope)}
+          </ChatHeaderActions>
+        </PhoneBarHeader>
       )}
     </>
   );

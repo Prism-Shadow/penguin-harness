@@ -1,6 +1,6 @@
 /**
- * One plugin's row on the Agent settings Plugins sub-page: the shared list row (`ListRow`), the
- * shape of a hook package's row on the Hooks sub-page.
+ * One plugin's row on the Agent settings Plugins sub-page: the tab's `Item` row (`PartRow`), as
+ * a hook package's row on the Hooks sub-page is.
  *
  * - The plugin's tile, then its display name with — right after it — its status on this Agent
  *   where the section does not already say it (Update available, Newer than library, Incomplete,
@@ -17,10 +17,11 @@
  *   from the library has none to read, and no line, as a hook package without one has none.
  * - The npm version, quiet — the Agent's copy's own where its install recorded one, else the
  *   library's, but not beside a copy newer than it (agent-plugin-version.ts) — then the
- *   actions: Install for an available plugin; Update while an installed one is behind the library or missing a part; Use library version while its copy is
- *   newer than the library's (the same reinstall, which then brings the older version back); Enable server module, or Ask the
- *   administrator, while its module is off (plugin-status.ts `agentModuleMark`); the owner's
- *   Uninstall, the glyph alone as on a hook package's row.
+ *   actions: Install for an available plugin; Update while an installed one is behind the library
+ *   or missing a part; Use library version while its copy is newer than the library's (the same
+ *   reinstall, which then brings the older version back); Enable server module, or Ask the
+ *   administrator, while its module is off (plugin-status.ts `agentModuleMark`); and the owner's
+ *   Uninstall in the row's "More" menu.
  *
  * The name is the row's button: it opens the detail, and so does a click anywhere else on the row
  * that is not one of its controls (lib/card-open.ts). A press on an action is the action's alone.
@@ -28,18 +29,15 @@
  */
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
+import { Button, DropdownMenuItem, Spinner } from "@prismshadow/penguin-kit";
 import {
-  Button,
-  EntityCardAction,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  IconButton,
-  ListRow,
-  StatusMark,
-} from "@prismshadow/penguin-ui";
-import type { ToneName } from "@prismshadow/penguin-ui";
+  DownloadIcon,
+  HandIcon,
+  PuzzleIcon,
+  RotateCwIcon,
+  ServerIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { cardBodyClick, S } from "@prismshadow/penguin-web/internal";
 import {
   McpServerMarks,
@@ -58,16 +56,18 @@ import {
   SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { AgentPluginActions } from "./agent-plugin-actions";
+import type { IconComponent } from "./kit-parts";
+import { PartRow, RowMenu, StatusWord, type StatusTone } from "./part-row";
 import { aheadVersionChange, rowMetaVersion } from "./agent-plugin-version";
 
-/** Each status's glyph, and its tone; a status without one recedes. */
-const STATUS_MARK: Record<AgentPluginStatus, { glyph: string; tone?: ToneName }> = {
-  installed: { glyph: ICONS.checkCircle, tone: "success" },
-  update: { glyph: ICONS.rotateCw, tone: "attention" },
-  ahead: { glyph: ICONS.alertCircle, tone: "attention" },
-  incomplete: { glyph: ICONS.alertCircle, tone: "attention" },
-  "not-in-library": { glyph: ICONS.server },
-  available: { glyph: ICONS.download },
+/** Each status's tone; a status without one recedes. */
+const STATUS_TONE: Record<AgentPluginStatus, StatusTone | undefined> = {
+  installed: "success",
+  update: "warning",
+  ahead: "warning",
+  incomplete: "warning",
+  "not-in-library": undefined,
+  available: undefined,
 };
 
 /**
@@ -87,20 +87,24 @@ export function agentStatusHint(
   return S.agentPlugins.statusHint[status];
 }
 
-/** A plugin's status on this Agent: the UI package's status mark, the word and its meaning ours. */
+/**
+ * A plugin's status on this Agent: the kit's `Status`, its meaning on hover and, for assistive
+ * technology, as the mark's description.
+ */
 export function AgentStatusMark({
   entry,
 }: {
   entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">;
 }) {
-  const { glyph, tone } = STATUS_MARK[entry.status];
+  const hint = agentStatusHint(entry);
   return (
-    <StatusMark
-      glyph={glyph}
-      {...(tone !== undefined ? { tone } : {})}
-      label={S.agentPlugins.status[entry.status]}
-      hint={agentStatusHint(entry)}
-    />
+    <span className="inline-flex" aria-description={hint}>
+      <StatusWord
+        tone={STATUS_TONE[entry.status]}
+        label={S.agentPlugins.status[entry.status]}
+        hint={hint}
+      />
+    </span>
   );
 }
 
@@ -144,7 +148,7 @@ export function StatusWithMcp({
   if (!status && !waiting && moduleMark === null) return null;
   return (
     // The status word reads as a quiet fact beside the name, as it does on a facts line.
-    <span className={`inline-flex shrink-0 items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
       {status && <AgentStatusMark entry={entry} />}
       {module !== undefined && moduleMark !== null && (
         <ModuleStatusMark mark={moduleMark} onMachine={module.onMachine} words="row" />
@@ -181,21 +185,16 @@ export function ModuleActionButton({
   const action = module?.mark?.action ?? null;
   if (module === undefined || action === null) return null;
   const label = action === "enable" ? S.agentPlugins.module.enable : S.agentPlugins.module.request;
+  const Icon = action === "enable" ? ServerIcon : HandIcon;
   return (
     <Button
       size="sm"
-      variant={variant}
-      leading={
-        <GlyphIcon
-          d={action === "enable" ? ICONS.server : ICONS.hand}
-          size={ICON_SIZE.iconButton}
-        />
-      }
-      loading={actions.running === entry.name}
+      variant={variant === "secondary" ? "outline" : "ghost"}
       disabled={actions.running !== null}
       aria-label={`${label} ${title}`}
       onClick={() => actions.askModule(entry, module.status)}
     >
+      {actions.running === entry.name ? <Spinner /> : <Icon aria-hidden />}
       {label}
     </Button>
   );
@@ -211,18 +210,27 @@ export function agentPluginActions(
   const out: ReactNode[] = [];
   const busy = actions.running === entry.name;
   const disabled = actions.running !== null;
+  const action = (
+    key: string,
+    Icon: IconComponent,
+    label: string,
+    run: () => void,
+    variant: "default" | "outline" | "destructive",
+  ) => (
+    <Button
+      key={key}
+      variant={variant}
+      disabled={disabled}
+      aria-label={`${label} ${title}`}
+      onClick={run}
+    >
+      {busy ? <Spinner /> : <Icon aria-hidden />}
+      {label}
+    </Button>
+  );
   if (entry.status === "available") {
     out.push(
-      <EntityCardAction
-        key="install"
-        glyph={ICONS.download}
-        label={S.skills.install}
-        name={`${S.skills.install} ${title}`}
-        words="always"
-        busy={busy}
-        disabled={disabled}
-        onClick={() => actions.install(entry)}
-      />,
+      action("install", DownloadIcon, S.skills.install, () => actions.install(entry), "default"),
     );
     return out;
   }
@@ -234,41 +242,25 @@ export function agentPluginActions(
     entry.status === "incomplete"
   ) {
     const label = release ? S.plugins.updatePackageTo(release.to) : reinstallLabel(entry);
-    out.push(
-      <EntityCardAction
-        key="update"
-        variant="secondary"
-        glyph={ICONS.rotateCw}
-        label={label}
-        name={`${label} ${title}`}
-        words="always"
-        busy={busy}
-        disabled={disabled}
-        onClick={() => actions.update(entry)}
-      />,
-    );
+    out.push(action("update", RotateCwIcon, label, () => actions.update(entry), "outline"));
   }
   if (isOwner) {
     out.push(
-      <EntityCardAction
-        key="uninstall"
-        variant="danger"
-        glyph={ICONS.trash}
-        label={S.skills.uninstall}
-        name={`${S.skills.uninstall} ${title}`}
-        words="always"
-        busy={busy}
-        disabled={disabled}
-        onClick={() => actions.uninstall(entry)}
-      />,
+      action(
+        "uninstall",
+        Trash2Icon,
+        S.skills.uninstall,
+        () => actions.uninstall(entry),
+        "destructive",
+      ),
     );
   }
   return out;
 }
 
 /**
- * A plugin's actions on its row: Install or Update in words, the row's main action, and the
- * owner's Uninstall as the glyph alone, as a hook package's row has it.
+ * A plugin's actions on its row: Install, Update or the server module's in words, the row's main
+ * action, and the owner's Uninstall in the row's menu.
  */
 function rowActions(
   entry: AgentPluginGroup,
@@ -280,46 +272,46 @@ function rowActions(
   const busy = actions.running === entry.name;
   const disabled = actions.running !== null;
   const release = actions.releaseFor(entry);
-  const worded = (glyph: string, label: string, run: () => void) => (
+  const worded = (Icon: IconComponent, label: string, run: () => void) => (
     <Button
       size="sm"
-      leading={<GlyphIcon d={glyph} size={ICON_SIZE.iconButton} />}
-      loading={busy}
+      variant="outline"
       disabled={disabled}
       aria-label={`${label} ${title}`}
       onClick={run}
     >
+      {busy ? <Spinner /> : <Icon aria-hidden />}
       {label}
     </Button>
   );
   return (
     <>
       {entry.status === "available" &&
-        worded(ICONS.download, S.skills.install, () => actions.install(entry))}
+        worded(DownloadIcon, S.skills.install, () => actions.install(entry))}
       {(release ||
         entry.status === "update" ||
         entry.status === "ahead" ||
         entry.status === "incomplete") &&
         worded(
-          ICONS.rotateCw,
+          RotateCwIcon,
           release ? S.plugins.updatePackageTo(release.to) : reinstallLabel(entry),
           () => actions.update(entry),
         )}
       <ModuleActionButton entry={entry} title={title} module={module} actions={actions} />
       {isOwner && entry.status !== "available" && (
-        <IconButton
-          variant="danger"
-          label={`${S.skills.uninstall} ${title}`}
-          title={S.skills.uninstall}
-          disabled={disabled}
-          onClick={() => actions.uninstall(entry)}
-        >
-          <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-        </IconButton>
+        <RowMenu name={title} disabled={disabled}>
+          <DropdownMenuItem variant="destructive" onClick={() => actions.uninstall(entry)}>
+            <Trash2Icon aria-hidden />
+            <span>{S.skills.uninstall}</span>
+          </DropdownMenuItem>
+        </RowMenu>
       )}
     </>
   );
 }
+
+/** The width of Update + the More menu in the longer locale (en), so the versions line up. */
+const TRAILING_SLOT = "min-w-30";
 
 export function AgentPluginRow({
   entry,
@@ -352,14 +344,13 @@ export function AgentPluginRow({
 }) {
   const version = rowMetaVersion(entry, row === undefined ? undefined : rowVersion(row));
   return (
-    <ListRow
-      as="li"
+    <PartRow
       leading={
         <SkillTile
           icon={row === undefined ? undefined : rowIcon(row)}
           colorIcon={row === undefined ? undefined : rowColorIcon(row)}
           name={entry.name}
-          fallback={ICONS.puzzle}
+          fallback={PuzzleIcon}
         />
       }
       title={title}
@@ -372,6 +363,9 @@ export function AgentPluginRow({
       description={row === undefined ? undefined : rowShortDescription(row, locale)}
       meta={version === undefined ? undefined : `v${version}`}
       trailing={actions && rowActions(entry, title, isOwner, actions, module)}
+      // Installed, outdated and installable rows carry different actions ([Update][…], […],
+      // [Install]); a slot as wide as Update + More keeps every version on one right edge.
+      trailingSlot={actions && TRAILING_SLOT}
       onClick={onOpen}
       onBodyClick={cardBodyClick(onOpen)}
       marked={marked}

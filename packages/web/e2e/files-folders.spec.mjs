@@ -168,13 +168,13 @@ test("the editor keeps its place through Edit, Save and an Agent's rewrite", asy
   await dock.locator('[data-tree-path="long.txt"]').click();
   await dock.getByText("line 0001").first().waitFor();
   const body = dock
-    .locator(".code-surface")
+    .locator('[data-slot="source-code"]')
     .first()
     .locator("xpath=ancestor::div[contains(@class,'overflow-auto')][1]");
   await body.evaluate((el) => (el.scrollTop = 3000));
 
   await dock.getByRole("button", { name: "编辑" }).click();
-  const host = dock.locator(".code-editor-host");
+  const host = dock.locator("[data-slot=source-editor]");
   const textarea = dock.locator("textarea");
   await expect(textarea).toBeFocused();
   expect(await host.evaluate((el) => el.scrollTop)).toBe(3000);
@@ -184,7 +184,7 @@ test("the editor keeps its place through Edit, Save and an Agent's rewrite", asy
   expect(openedOn).toBeGreaterThan(100);
 
   await page.keyboard.type("edited ");
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   await expect(page.getByText("已保存").first()).toBeVisible();
   await expect(textarea).toBeFocused();
   expect(await host.evaluate((el) => el.scrollTop)).toBe(3000);
@@ -193,7 +193,9 @@ test("the editor keeps its place through Edit, Save and an Agent's rewrite", asy
 
   // The Agent rewrites a line further down while the editor holds nothing unsaved.
   const ta = page.getByPlaceholder(/输入消息/);
-  await ta.fill("files rewrite test sed -i 's/^line 0300$/line 0300 by the agent/' long.txt");
+  await ta.fill(
+    "files rewrite test sed 's/^line 0300$/line 0300 by the agent/' long.txt > next.txt && mv next.txt long.txt",
+  );
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("The file was rewritten.")).toBeVisible();
   await expect.poll(() => textarea.inputValue()).toContain("line 0300 by the agent");

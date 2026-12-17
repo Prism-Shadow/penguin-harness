@@ -4,7 +4,7 @@
  * Selecting an Agent commits once and closes; dismissal changes no selection.
  * A large list can be filtered and selected using the keyboard without scrolling the page.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { AgentSelect } from "@prismshadow/penguin-library-agent/web/agents/agent-select";
@@ -14,11 +14,24 @@ import {
   click,
   field,
   mount,
-  pressScrim,
+  settle,
   type,
   unmountAll,
   run,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+
+/** A press on the kit dialog's backdrop: the way out that commits nothing. */
+async function pressScrim() {
+  const scrims = document.querySelectorAll('[data-slot="dialog-overlay"]');
+  const top = scrims[scrims.length - 1];
+  if (top === undefined) throw new Error("no dialog backdrop on screen");
+  await act(async () => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      top.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+  await settle();
+}
 const general: AgentSummary = {
   agentId: "general",
   name: "General",
@@ -51,15 +64,16 @@ it("finds an Agent by description, shows its workbenches and commits only on sel
   await mount(
     h(AgentSelect, { agents: [general, support], selected: general, onSelect, empty: "No agents" }),
   );
-  await click(button(S.chat.chooseAgent));
+  // The pill's name starts with the Agent it shows (WCAG 2.5.3 label in name).
+  await click(button(S.chat.agentPillName("General")));
   await type(field(S.workbenches.searchAgents), "documentation");
   const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.querySelector(`[aria-label="${S.workbenches.count(2)}"]`)).not.toBeNull();
+  expect(dialog.textContent).toContain(S.workbenches.count(2));
   expect(dialog.textContent).not.toContain("Everyday help");
   await pressScrim();
   expect(onSelect).not.toHaveBeenCalled();
-  await click(button(S.chat.chooseAgent));
-  const row = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+  await click(button(S.chat.agentPillName("General")));
+  const row = [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="option"]')].find(
     (b) => b.textContent?.includes("Support"),
   )!;
   await click(row);
@@ -76,7 +90,7 @@ it("filters a large list and selects from the keyboard", async () => {
   }));
   const onSelect = vi.fn();
   await mount(h(AgentSelect, { agents, selected: agents[0]!, onSelect, empty: "No agents" }));
-  await click(button(S.chat.chooseAgent));
+  await click(button(S.chat.agentPillName("Helper 0")));
   const search = field(S.workbenches.searchAgents);
   await type(search, "Topic 59");
   await run(() =>

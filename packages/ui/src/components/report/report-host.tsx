@@ -9,6 +9,7 @@
  * the app's clipboard writer and says whether it landed. The link opens in a new tab; a desktop
  * shell hands a page outside the app to the system browser.
  */
+import { useRef } from "react";
 import { useStore } from "zustand/react";
 import { Button, buttonClass } from "../actions/button/button";
 import { useClipboardWriter } from "../actions/copy-button/copy-button";
@@ -30,8 +31,12 @@ export function ErrorReportDialog({
   const strings = useUiStrings().report;
   const write = useClipboardWriter();
   const environment = useStore(reportStore, (s) => s.environment);
-  if (report === null) return null;
-  const built = buildReport(report, environment);
+  // The dialog keeps showing the last report while it leaves (Modal's exit).
+  const last = useRef(report);
+  if (report !== null) last.current = report;
+  const shown = report ?? last.current;
+  if (shown === null) return null;
+  const built = buildReport(shown, environment);
   const copy = () => {
     void write(built.markdown).then((ok) =>
       ok ? toastSuccess(strings.copied) : toastError(strings.copyFailed),
@@ -39,11 +44,11 @@ export function ErrorReportDialog({
   };
   return (
     <ReportDialog
-      open
+      open={report !== null}
       onClose={onClose}
-      title={report.dialog?.title ?? strings.title}
+      title={shown.dialog?.title ?? strings.title}
       description={
-        report.dialog?.lead ?? (
+        shown.dialog?.lead ?? (
           <>
             <p>{strings.lead}</p>
             <p>{strings.check}</p>

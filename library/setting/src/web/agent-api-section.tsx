@@ -10,9 +10,10 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription, FieldGroup } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, toneInk, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import { S, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import { ConfirmDialog, SettingsSection, SwitchField } from "./settings-kit";
 
 /** Turns the switch off on the server. Reached only through the confirm. */
 const switchOffAgentApiServer = (): Promise<ServerSettingsResponse> =>
@@ -35,7 +36,7 @@ export function AgentApiServerOffConfirm({
   onSettled: (outcome: { enabled: boolean } | { error: unknown }) => void;
 }) {
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={open}
       title={S.settings.agentApiOffTitle}
       onClose={onClose}
@@ -50,8 +51,8 @@ export function AgentApiServerOffConfirm({
       confirmLabel={S.settings.agentApiOff}
       cancelLabel={S.common.cancel}
     >
-      <p className="text-sm text-fg-muted">{S.settings.agentApiOffConfirm}</p>
-    </ConfirmModal>
+      {S.settings.agentApiOffConfirm}
+    </ConfirmDialog>
   );
 }
 
@@ -106,20 +107,22 @@ export function AgentApiSection() {
 
   return (
     <SettingsSection>
-      <div>
-        <SettingsGroup>
-          <ToggleRow
-            label={S.settings.agentApiToggle}
-            checked={enabled}
-            onChange={(next) => {
-              if (next) turnOn();
-              else setConfirmOff(true);
-            }}
-            disabled={stored === null || busy}
-          />
-        </SettingsGroup>
-        {error !== undefined && <p className={`mt-2 text-xs ${toneInk.danger}`}>{error}</p>}
-      </div>
+      <FieldGroup>
+        <SwitchField
+          label={S.settings.agentApiToggle}
+          checked={enabled}
+          onChange={(next) => {
+            if (next) turnOn();
+            else setConfirmOff(true);
+          }}
+          disabled={stored === null || busy}
+        />
+        {error !== undefined && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </FieldGroup>
       <AgentApiServerOffConfirm
         open={confirmOff}
         onClose={() => setConfirmOff(false)}

@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { AppWindow, Skeleton, WallpaperSurface, WindowStack } from "@prismshadow/penguin-ui";
+import { useEffect, useRef } from "react";
+import { Skeleton } from "@prismshadow/penguin-kit";
 import {
   NoProjectState,
   publishPageAgent,
@@ -11,6 +11,7 @@ import { useChatController } from "./session/use-chat-controller";
 import { createMainChatView } from "./body/main-chat-view";
 import { renderMainChatToolbar } from "./toolbar/main-chat-toolbar";
 import { VoiceScope } from "./voice/voice-scope";
+import { useSwapFade } from "./presence";
 import { renderMainChatBody } from "./body/main-chat-body";
 import { renderMainChatDialogs } from "./session/main-chat-dialogs";
 
@@ -29,31 +30,52 @@ export function ChatPage() {
         : undefined,
     [focused, projectId, pageAgentId, pageMachineId],
   );
+  const ready = Boolean(projectId && (controller.draft || pageAgentId));
+  // Skeleton → page cross-fades in one box that stays (DESIGN.md §Motion): the page fades in
+  // where the skeleton was.
+  const boxRef = useRef<HTMLDivElement>(null);
+  useSwapFade(boxRef, ready);
   // No Project at all is an answer, not a wait: the page says so and offers to create one.
   if (noProjects) return <NoProjectState />;
-  if (!projectId || (!controller.draft && !pageAgentId)) {
-    return (
-      <div className="p-6">
-        <Skeleton className="h-6 w-64" />
-      </div>
-    );
-  }
+  return (
+    <div ref={boxRef} className="h-full">
+      {ready && projectId ? (
+        <ChatPageBody controller={controller} projectId={projectId} focused={focused} />
+      ) : (
+        <div className="p-6">
+          <Skeleton className="h-6 w-64" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChatPageBody({
+  controller,
+  projectId,
+  focused,
+}: {
+  controller: ReturnType<typeof useChatController>;
+  projectId: string;
+  focused: boolean;
+}) {
+  const { pageAgentId, pageMachineId } = controller;
   const view = createMainChatView({
     ...controller,
     projectId,
     pageAgentId,
   });
   return (
-    // bg-canvas: the chat column is the page, so it takes the theme's page colour — white and
-    // gray-950 in Primer, exactly what it painted before; paper in Console, the sheet in Frost —
-    // and the transcript's sticky rows, painted in the same token, sit on it without a seam.
-    <WallpaperSurface className="flex h-full flex-col bg-canvas">
-      <WindowStack>
+    // The chat column is the page: the kit's canvas (`bg-background`), so the transcript's
+    // sticky rows, painted in the same token, sit on it without a seam. Marked as the canvas
+    // surface, so the shell's wallpaper rules clear it and an image shows behind the page.
+    <div data-wallpaper-surface="canvas" className="flex h-full flex-col bg-background">
+      <div className="relative min-h-0 flex-1">
         {/* The Chat window, the page's only one: its own stacking context, so a dock lifted to
             fullscreen and its handles order among themselves. data-dock-host: the docks' edge
             bands, drop preview and the bottom dock's height ratio all measure it
             (dock-drag.tsx / dock-panel.tsx). */}
-        <AppWindow shown data-dock-host>
+        <div data-window="" data-dock-host className="absolute inset-0 isolate flex flex-col">
           <VoiceScope
             projectId={projectId}
             server={pageMachineId}
@@ -62,9 +84,9 @@ export function ChatPage() {
           >
             {renderMainChatBody(view, renderMainChatToolbar(view))}
           </VoiceScope>
-        </AppWindow>
-      </WindowStack>
+        </div>
+      </div>
       {renderMainChatDialogs(view)}
-    </WallpaperSurface>
+    </div>
   );
 }

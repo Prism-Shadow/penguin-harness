@@ -996,20 +996,20 @@ $("start-sample").onclick = async () => {
     doc.title = "用四页了解 PenguinHarness";
     const [cover, overview, chart, start] = doc.slides;
     cover.notes = "读出标题，给观众一点时间思考。";
-    cover.elements.find((e) => e.id === "headline").html = "越用越懂你工作的智能体";
-    overview.notes = "用三句话概括智能体能做什么。";
+    cover.elements.find((e) => e.id === "headline").html = "越用越懂你工作的 Agent";
+    overview.notes = "用三句话概括 Agent 能做什么。";
     const labels = {
       headline: "它能做什么",
       "card-1-title": "动手执行",
       "card-1-body": "在你的工作区里，使用你选择的工具、技能和沙盒完成任务。",
       "card-2-title": "记住经验",
-      "card-2-body": "在智能体状态中保留技能、记忆和应用，下次继续用。",
+      "card-2-body": "在 Agent 状态中保留技能、记忆和应用，下次继续用。",
       "card-3-title": "积累改进",
       "card-3-body": "在基准测试上验证每次调整，只保留得分更高的改动。",
     };
     for (const element of overview.elements)
       if (labels[element.id]) element.html = labels[element.id];
-    chart.notes = "图中是示例分数，可以请智能体换成自己的数据。";
+    chart.notes = "图中是示例分数，可以请 Agent 换成自己的数据。";
     chart.elements.find((e) => e.id === "headline").html = "每轮改进的得分";
     const option = chart.elements.find((e) => e.id === "chart").option;
     option.xAxis.data = ["第 0 轮", "第 1 轮", "第 2 轮", "第 3 轮"];

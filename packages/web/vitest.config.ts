@@ -99,6 +99,19 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
+    // Kubai's React binding stays a Node dependency; a module hook points its
+    // `kubai-icons/runtime` import at the app's shim (src/lib/kubai-runtime.js), as the app's
+    // alias does. Inlining it through Vite instead cost every suite that reaches the app's face
+    // some 9,000 module transforms (test/kubai-runtime-hooks.mjs).
+    // Node 25 and later define their own `localStorage` global, which is `undefined` without
+    // `--localstorage-file`; vitest's jsdom environment leaves a global Node already has alone,
+    // so every jsdom suite would read that one instead of jsdom's. Turned off, the name is
+    // jsdom's again (the flag exists from Node 22.4, so the CI's Node 24 takes it too).
+    execArgv: [
+      "--no-experimental-webstorage",
+      "--import",
+      fileURLToPath(new URL("./test/kubai-runtime-register.mjs", import.meta.url)),
+    ],
     // The scroll-driven component tests simulate a run of animation frames over a tall trace;
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
     // a passing test time out. A larger deadline changes nothing for passing tests.

@@ -301,9 +301,10 @@ describe("grouping", () => {
     const { rows, statusOf } = pageRows();
     const categories = pluginCategories(GROUPS, "en");
     expect(titles(groupRows(rows, statusOf, "category", categories))).toEqual([
-      ["Office Productivity", ["goal"]],
-      ["Software Development", ["software-development"]],
-      ["Agent Sandbox", ["sandbox-bwrap", "sandbox-wsl"]],
+      // Category titles from data are drawn in sentence case.
+      ["Office productivity", ["goal"]],
+      ["Software development", ["software-development"]],
+      ["Agent sandbox", ["sandbox-bwrap", "sandbox-wsl"]],
       ["Other", ["mystery"]],
     ]);
     expect(pluginCategories(GROUPS, "zh").map((c) => c.title)).toContain("办公效率");

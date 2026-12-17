@@ -1,0 +1,75 @@
+---
+title: Math Formula
+description: Typesets a TeX formula with KaTeX, inline or on its own line.
+descriptionZh: "用 KaTeX 排版 TeX 公式，行内或独占一行。"
+base: base
+component: true
+---
+
+{/* en: sha256:5530f247b50d */}
+
+<ComponentPreview
+  name="math-formula-demo"
+  previewClassName="h-auto"
+/>
+
+基于 [KaTeX](https://katex.org)，页面显示公式时才加载；加载前显示 TeX 源码。[Markdown](/docs/components/markdown) 用它渲染 `$$` 公式。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { MathFormula } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
+```
+
+`\href`、`\url` 和 `\includegraphics` 已禁用，尺寸也有上限，模型给出的公式无法加入链接或图片，也撑不破布局。
+
+## 示例 \{#examples\}
+
+### 行内 \{#inline\}
+
+默认情况下，公式位于行内，与文字大小一致。
+
+<ComponentPreview
+  name="math-formula-inline"
+  previewClassName="h-auto"
+/>
+
+### 独立成行 \{#block\}
+
+`variant="block"` 让公式单独占一行并居中。过宽的公式可以横向滚动。
+
+<ComponentPreview
+  name="math-formula-block"
+  previewClassName="h-auto"
+/>
+
+### 无效源码 \{#invalid-source\}
+
+无法解析的公式显示源码并加波浪下划线。悬停可查看错误。
+
+<ComponentPreview
+  name="math-formula-invalid"
+  previewClassName="h-auto"
+/>
+
+## 无障碍 \{#accessibility\}
+
+- 屏幕阅读器以 MathML 读出公式。
+
+## API 参考 \{#api-reference\}
+
+### MathFormula
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | --------------------- | ---------- | ------------------------------------------------------ |
+| `children`  | `string`              | -          | TeX 源码。 |
+| `variant`   | `"inline" \| "block"` | `"inline"` | 位于行内，还是单独成行居中。 |
+| `className` | `string`              | -          | 附加的类名。 |

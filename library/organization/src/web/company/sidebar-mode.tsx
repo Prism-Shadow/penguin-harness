@@ -1,7 +1,6 @@
 import { useOrgPages } from "./use-org-pages";
 import {
   useLocale,
-  glyphOf,
   S,
   COMPANY_NAV_KEYS,
   isOrgRoute,
@@ -25,7 +24,7 @@ import type {
  * entries.
  */
 import { useLocation, useMatch } from "react-router";
-import { RailDivider } from "@prismshadow/penguin-ui";
+import { SidebarSeparator } from "@prismshadow/penguin-kit";
 
 import { useCompany } from "./company-state";
 import { CompanyBetaBadge } from "./company-beta";
@@ -77,7 +76,7 @@ function useCompanyMode(): ModeState {
             ? null
             : `/org/${encodeURIComponent(navOrg.projectId)}/${encodeURIComponent(navOrg.orgId)}/${page.path.replace(/^\/+/, "")}`,
         (page) => (locale === "zh" ? page.titleZh : page.title) ?? page.title ?? page.key,
-        (page) => glyphOf(page.icon ?? page.key),
+        (page) => page.icon ?? page.key,
       ),
     ],
   };
@@ -142,7 +141,7 @@ function DesksRail() {
   if (navOrg === null) return null;
   return (
     <>
-      <RailDivider />
+      <SidebarSeparator />
       <DeskRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
       <TempSessionRailRows projectId={navOrg.projectId} orgId={navOrg.orgId} />
     </>

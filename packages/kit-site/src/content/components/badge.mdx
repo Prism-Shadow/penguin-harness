@@ -1,0 +1,70 @@
+---
+title: Badge
+description: A small label for a status, a count or a tag.
+descriptionZh: "标出状态、数量或标签的小标记。"
+base: base
+component: true
+---
+
+<ComponentPreview name="badge-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Badge } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Badge variant="secondary">Badge</Badge>
+```
+
+## Variants
+
+Pick a `variant` by how much the badge should stand out.
+
+<ComponentPreview name="badge-variants" />
+
+## With Icon
+
+You can render an icon inside the badge. Use `data-icon="inline-start"` to render the icon on the left and `data-icon="inline-end"` to render the icon on the right.
+
+<ComponentPreview name="badge-icon" />
+
+## With Spinner
+
+You can render a spinner inside the badge. Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` prop to the spinner.
+
+<ComponentPreview name="badge-spinner" />
+
+## Link
+
+To make a badge a link, pass the link element to `render`.
+
+<ComponentPreview name="badge-link" />
+
+## Status
+
+Use `variant="success"`, `"warning"`, `"info"` or `"destructive"` for a status instead of palette classes. They stay readable in light and dark mode.
+
+<ComponentPreview name="badge-colors" />
+
+## Count, dot and label
+
+Show a count, a dot or a label such as "Beta". Cap counts at `99+`, and make a dot from an empty badge with `size-2 rounded-full p-0`. Put the count in the button's `aria-label` and hide the badge with `aria-hidden`.
+
+<ComponentPreview name="badge-count" />
+
+## API Reference
+
+### Badge
+
+`variant` picks the treatment: `success`, `warning`, `info` and `destructive` are for status; pass `render` to make the badge a link.
+
+| Prop        | Type                                                                          | Default     |
+| ----------- | ----------------------------------------------------------------------------- | ----------- |
+| `variant`   | `"default" \| "secondary" \| "destructive" \| "success" \| "warning" \| "info" \| "outline" \| "ghost" \| "link"` | `"default"` |
+| `className` | `string`                                                                      | -           |

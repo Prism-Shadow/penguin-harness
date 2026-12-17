@@ -28,11 +28,13 @@ import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { sidebarDeps, type SidebarDeps } from "../src/web-app/sidebar/deps";
 import { badgesOf, composeNotes } from "../src/web-app/sidebar/modes";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { CollapsedRail } from "../src/web-app/sidebar/rail";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
-import { button, click, hasButton, pressEscape, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, hasButton, run, unmountAll, waitFor } from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { hint } from "./helpers/kit-dom";
 
 const ERROR: UsageErrorItem = {
   ts: "2026-11-19T01:00:00.000Z",
@@ -94,8 +96,8 @@ function shell(page: ReactElement): ReactElement {
       h(
         Owner,
         null,
-        h("aside", { "aria-label": "Sidebar" }, h(Column)),
-        h("aside", { "aria-label": "Rail" }, h(Rail)),
+        h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
+        h(SidebarProvider, null, h("aside", { "aria-label": "Rail" }, h(Rail))),
         h("main", null, page),
       ),
     ),
@@ -108,7 +110,9 @@ const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
 /** Whether a tile or an entry wears the update dot. */
-const dotted = (el: Element) => el.querySelector(".bg-mark-new") !== null;
+const dotted = (el: Element) => el.querySelector(".bg-mark-new, [data-update-dot]") !== null;
+/** What the sidebar's entry names: its label, then what waits behind its dot. */
+const entryName = (where: "Sidebar" | "Rail") => appCenterEntry(where)?.getAttribute("aria-label");
 
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
@@ -135,44 +139,49 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   const plugin = en.todo.pluginUpdates(1);
   const error = en.todo.unexpectedErrors(1);
   const both = en.todo.joined([plugin, error]);
-  await waitFor(() => appCenterEntry("Sidebar")?.dataset["tooltip"] === both, 60);
+  await waitFor(() => entryName("Sidebar") === `${en.appCenter.title} · ${both}`, 60);
 
   // The entry, in the column and on the rail: one dot, both trails named.
   expect(appCenterEntry("Sidebar").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${both}`,
   );
   expect(dotted(appCenterEntry("Sidebar").parentElement!)).toBe(true);
-  // The label is on screen, the sentence is not: the hint is marked to show over the label.
-  expect(appCenterEntry("Sidebar").hasAttribute("data-tooltip-extra")).toBe(true);
   expect(appCenterEntry("Rail").getAttribute("aria-label")).toBe(`${en.appCenter.title} · ${both}`);
 
   // Each tile its own trail; the folder the trails of the apps inside it.
   await waitFor(() => tile(USAGE) !== null && folder() !== null, 40);
   const costCenter = en.appCenter.systemTileName("Cost Center");
-  expect(tile(USAGE).dataset["tooltip"]).toBe(error);
+  // A hint says only what the visible name does not: the waiting trails; the accessible name
+  // carries both.
+  expect(await hint(tile(USAGE))).toBe(error);
   expect(tile(USAGE).getAttribute("aria-label")).toBe(en.todo.joined([costCenter, error]));
   expect(dotted(tile(USAGE))).toBe(true);
-  expect(folder().dataset["tooltip"]).toBe(plugin);
+  expect(await hint(folder())).toBe(plugin);
   expect(dotted(folder())).toBe(true);
-  expect(tile(MODELS).hasAttribute("data-tooltip")).toBe(false);
+  expect(await hint(tile(MODELS))).toBeNull();
   expect(dotted(tile(MODELS))).toBe(false);
   await click(folder());
-  expect(tile(PLUGINS).dataset["tooltip"]).toBe(plugin);
+  expect(await hint(tile(PLUGINS))).toBe(plugin);
   expect(dotted(tile(PLUGINS))).toBe(true);
-  await pressEscape();
+  // Esc where focus is closes the folder (the kit's layers hear it on the document).
+  await run(() =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
+  );
 
   // The Cost Center's notice clears its trail: off the entry, and off its tile.
   await click(tile(USAGE));
   expect(whereIs(router)).toBe("/usage");
   await waitFor(() => hasButton(en.todo.markRead), 40);
   await click(button(en.todo.markRead));
-  await waitFor(() => appCenterEntry("Sidebar").dataset["tooltip"] === plugin, 40);
+  await waitFor(() => entryName("Sidebar") === `${en.appCenter.title} · ${plugin}`, 40);
   expect(appCenterEntry("Rail").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${plugin}`,
   );
   await click(appCenterEntry("Sidebar"));
   await waitFor(() => tile(USAGE) !== null, 40);
-  expect(tile(USAGE).hasAttribute("data-tooltip")).toBe(false);
+  expect(await hint(tile(USAGE))).toBeNull();
   expect(tile(USAGE).getAttribute("aria-label")).toBe(costCenter);
   expect(dotted(tile(USAGE))).toBe(false);
   expect(dotted(folder())).toBe(true);

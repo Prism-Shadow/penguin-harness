@@ -1,70 +1,80 @@
 /**
- * The App Center's tiles, a phone home screen's: the icon, and the name under it in at most two
- * lines. The whole title and the Agent that owns the app are the tile's accessible name; nothing
- * else is written on it, and no hover hint repeats the title.
+ * The App Center's tiles: the kit's launcher tile (the `dock-start-page` block) — an icon on a card
+ * square and the name under it in at most two lines. The whole title and the Agent that owns the
+ * app are the tile's accessible name; no hover hint repeats the title. A hint (a kit Tooltip) says
+ * only what the tile does not show: why a building tile does not open, what a failed tile's mark
+ * means, and what waits on its page.
+ * - A name breaks at spaces and punctuation first; a phrase too wide for the line breaks between
+ *   two of its words, never one character into a word (`PhraseText`).
  *
- * - An app tile opens the app. While the app builds, its icon is dimmed under a turning ring and
- *   it does not open (its menu's open rows are disabled too); it turns live by itself when the
- *   build ends. An app whose last load failed is the dimmed tile with a warning mark: it still
- *   opens, and its menu shows the error. A system app's tile is always ready; its accessible name
- *   says it is a system app instead of naming an Agent.
- * - A system app with something waiting on its page (a plugin update, new presets, unexpected
- *   errors) wears the update dot on its icon's corner, and its hint and accessible name add that
- *   trail's sentence: the App Center's nav entry carries the same dot, and the page clears it
- *   (lib/system-app-notes.ts). A folder holding such an app wears the dot too, with the
- *   sentences of the apps inside, so the trail never ends at a closed folder.
- * - An app that is running behind the grid (its window minimized) keeps its running state in its
- *   accessible name; a click brings its window back, even while it builds. A folder holding one
- *   has the same bar, and says how many. A system app runs like any app when it opens in a
- *   window (a server module's iframe page); one that opens as its own page never runs.
- * - A folder tile shows the first four of its apps' icons in a 2×2 square and opens the folder.
- * - What a drag would do is marked here: a line in the gap beside the tile, or an outline around
- *   the icon it would go into. Neither moves anything. The tile's `data-drop` names the mark it
- *   wears.
+ * - An app tile opens the app. While the app builds, its icon is dimmed under a spinner and it does
+ *   not open (its menu's open rows are disabled too); it turns live by itself when the build ends.
+ *   An app whose last load failed wears a warning mark: it still opens, and its menu shows the
+ *   error. A system app's tile is always ready; its hint says it is a system app instead of naming
+ *   an Agent.
+ * - A system app with something waiting on its page wears the update dot on its icon's corner, and
+ *   its hint and accessible name add that trail's sentence (lib/system-app-notes.ts). A folder
+ *   holding such an app wears the dot too, with the sentences of the apps inside.
+ * - An app running behind the grid (its window minimized) has a small mark under its icon, and says
+ *   so in its accessible name; a click brings its window back, even while it builds. A folder
+ *   holding one has the mark too, and says how many.
+ * - A folder tile shows the first four of its apps' icons in a 2×2 square; it opens the folder in
+ *   a kit Popover anchored to it, whose open state is the page's (`?folder=`).
+ * - What a drag would do is marked here: a line in the gap beside the tile, or a ring around the
+ *   icon it would go into. Neither moves anything. The tile's `data-drop` names the mark it wears.
+ * - Every tile is a kit ContextMenu trigger: right-click, Shift+F10 or the ContextMenu key, or a
+ *   long press on touch. A long press that opened the menu does not also open the tile.
  *
- * A state never changes a tile's box: the ring and the marks are laid over the icon's square,
- * which is the same 56 px in every state. App and folder icons share the app icon shape
- * (`AppIconShape`), whose corner scales with the icon, so a folder's previews are the outline of
- * the icons they grow into when it opens.
- *
- * Every icon is the one app tile (`AppTileIcon`, the app's artwork on its tile of the calm
- * palette), so the grid reads as one set. An app the registry does not draw may bring its own
- * icon, an image from the URL the server serves it at under a sandboxing policy, never markup put
- * into the page, which is its mark only when it is a monochrome SVG; otherwise, or when it fails
- * to load, the default app icon is.
+ * Every icon is a tinted Lucide drawing on the kit's app tile (`EntityIcon`: a rounded square, no
+ * border), one family across the grid: a system app's is chosen for what it is, an app's is the
+ * Lucide id its manifest names, and an app that names none (or an image file, the earlier form,
+ * which no tile draws) gets the kit's default drawing for its id. An app that declares a colour
+ * icon (`appCenter.colorIcon`, an image the server serves under a sandboxing policy, never markup
+ * put into the page) has it fill the same tile, loaded lazily over the tinted tile it reserves;
+ * one that fails to load gives way to the Lucide drawing. No tile draws a character of the app's
+ * name.
+ * - What a tile has to say about its app sits in one puck on the icon's top-right corner: the
+ *   warning mark of a failed load, else the turning mark of a build, else the update dot. The
+ *   Agent that owns the app, shown only where two Agents have an app of one id, is a small Agent
+ *   avatar on the bottom-right corner.
  */
-import type { DragEvent as ReactDragEvent, ReactNode } from "react";
 import {
-  APP_ICON_PX,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent as ReactDragEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import {
   AgentAvatar,
-  AppIconShape,
-  AppTileIcon,
   ContextMenu,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  InstallRing,
-  LaunchTile,
-  UpdateDot,
-} from "@prismshadow/penguin-ui";
-import { S, appArtOfEntry, appIdOf, toneInk } from "@prismshadow/penguin-web/internal";
+  ContextMenuContent,
+  ContextMenuTrigger,
+  EntityIcon,
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  StatusIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { S, useSystemApps } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
+import { PhraseText } from "./phrase-text";
+import { systemAppIcon } from "./system-app-icon";
+import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
-/** Edge of a tile's icon, in px: the phone home screen's size, large enough to read a glyph in. */
-const ICON_PX = APP_ICON_PX;
-/** The install ring sits just outside the icon's square. */
-const RING_PX = ICON_PX + 12;
-/** A folder's square holds up to four icons, two by two, with this inset and gap (px). */
-const FOLDER_INSET_PX = 6;
-const FOLDER_GAP_PX = 4;
-const MINI_PX = (ICON_PX - 2 * FOLDER_INSET_PX - FOLDER_GAP_PX) / 2;
-
-/**
- * The width of the App Center's menus, in px: their longest row ("Remove from the App Center")
- * whole at the largest text size.
- */
-export const MENU_PX = 256;
+/** Edge of a tile's icon, in px. */
+export const ICON_PX = 48;
+/** A folder's square holds up to four icons, two by two. */
+const MINI_PX = 16;
 
 /** What a drop over this tile would do, for its mark. */
 export type TileMark = Side | "into" | null;
@@ -77,52 +87,112 @@ export interface TileDragProps {
   onDrop: (e: ReactDragEvent<HTMLElement>) => void;
 }
 
-/**
- * The app's icon, on the one app tile every app shares in the App Center (the UI package's
- * `AppTileIcon`): the app's artwork from the shared registry (lib/app-marks.ts), the same drawing
- * the sidebar shows in its disc; for an app the registry does not draw, its declared colour icon
- * filling the tile, else its own image when that is a monochrome SVG, in white on a saturated tile
- * its id picks, else — a coloured or raster `icon`, none, or one that fails to load — the default
- * app icon. The tile is cut to the app icon shape at its
- * size, so a small icon is the same outline as a full one.
- */
 interface TileOwner {
   id: string;
   src: string | undefined;
 }
 
+/**
+ * The app's icon on the kit's app tile, the one kind of icon a tile draws: a tinted Lucide
+ * drawing. `size` is the tile's edge, so a folder's previews and a dialog's rows are the same
+ * drawing small.
+ *
+ * - A system app: the Lucide drawing and tint chosen for what it is (system-app-icon.ts).
+ * - An app that declares a colour icon (`appCenter.colorIcon`): that image filling the tile,
+ *   before anything below; while it loads the tile stands tinted, and one that fails to load
+ *   gives way to what the app would draw without it.
+ * - An app whose manifest names a Lucide id (`appCenter.icon`, with `iconHue`): that drawing,
+ *   loaded on demand; an id Lucide does not have draws the default.
+ * - Any other app, an image path from the earlier manifest form included: the kit's default
+ *   drawing and tint for its id.
+ */
 export function TileIcon({
   shortcut,
   owner,
   size = ICON_PX,
 }: {
-  /** What draws it: the app's artwork, else its colour icon, else its own monochrome icon, else the default. */
-  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "colorIcon" | "system" | "plugin">;
+  shortcut: Pick<LocatedShortcut, "workbenchId" | "system"> & {
+    lucide?: LocatedShortcut["lucide"] | undefined;
+    colorIcon?: LocatedShortcut["colorIcon"] | undefined;
+  };
+  /** Accepted for the callers that still pass it; the icon never draws the name. */
+  title?: string;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
-  const icon = (
-    <AppTileIcon
-      appId={appIdOf(shortcut)}
-      size={size}
-      art={appArtOfEntry(shortcut)}
-      image={shortcut.icon ?? null}
-      colorImage={shortcut.colorIcon ?? null}
-    />
-  );
-  if (!owner) return icon;
-  const badgeSize = size === ICON_PX ? 19 : 9;
+  const systemApps = useSystemApps();
+  const box = { width: size, height: size };
+  const seed = shortcut.workbenchId;
+  let body: ReactNode;
+  if (shortcut.system !== undefined) {
+    const name = systemApps.find((app) => app.key === shortcut.workbenchId)?.icon;
+    const chosen = systemAppIcon(shortcut.workbenchId, name);
+    body =
+      chosen === null ? (
+        <EntityIcon seed={seed} style={box} />
+      ) : (
+        <EntityIcon icon={chosen.icon} tone={chosen.tone} style={box} />
+      );
+  } else if (shortcut.lucide !== undefined) {
+    const { name, hue } = shortcut.lucide;
+    body = (
+      <EntityIcon
+        seed={seed}
+        icon={name}
+        {...(hue !== undefined ? { tone: hue } : {})}
+        style={box}
+      />
+    );
+  } else {
+    body = <EntityIcon seed={seed} style={box} />;
+  }
+  if (shortcut.system === undefined && shortcut.colorIcon !== undefined)
+    body = <ColorIcon url={shortcut.colorIcon.url} seed={seed} box={box} fallback={body} />;
+  if (!owner) return body;
   return (
-    <span className="relative block" style={{ width: size, height: size }}>
-      {icon}
+    <span className="relative block" style={box}>
+      {body}
       <span
-        aria-hidden
         data-workbench-owner={owner.id}
-        className="pointer-events-none absolute top-0 left-0 flex rounded-sm bg-canvas ring-1 ring-canvas"
+        className="pointer-events-none absolute -right-1 -bottom-1 flex rounded-md ring-2 ring-background"
       >
-        <AgentAvatar id={owner.id} src={owner.src} size={badgeSize} />
+        <AgentAvatar id={owner.id} src={owner.src} size={Math.max(10, Math.round(size * 0.4))} />
       </span>
     </span>
+  );
+}
+
+/**
+ * An app's declared colour icon filling its tile: the tile (tinted by the app's id) is there at
+ * once, the image is fetched lazily and decoded off the main thread, and an image that fails to
+ * load gives way to `fallback`. The URL carries the image's revision, so a new revision is a new
+ * request, and one that failed before is tried again.
+ */
+function ColorIcon({
+  url,
+  seed,
+  box,
+  fallback,
+}: {
+  url: string;
+  seed: string;
+  box: CSSProperties;
+  fallback: ReactNode;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (failed === url) return fallback;
+  return (
+    <EntityIcon seed={seed} style={box} data-color-icon="">
+      <img
+        src={url}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="size-full object-cover"
+        onError={() => setFailed(url)}
+      />
+    </EntityIcon>
   );
 }
 
@@ -131,22 +201,58 @@ function DropLine({ side }: { side: Side }) {
   return (
     <span
       aria-hidden
-      className={`pointer-events-none absolute inset-y-2 z-raised w-0.5 rounded-full bg-accent ${
-        side === "before" ? "-left-2" : "-right-2"
-      }`}
+      className={cn(
+        "pointer-events-none absolute inset-y-2 w-0.5 rounded-full bg-primary",
+        side === "before" ? "-left-1" : "-right-1",
+      )}
     />
   );
 }
 
-/** An outline follows the icon's shape and stays visible outside its clipped fill. */
-const DROP_OUTLINE = "outline-2 outline-offset-4 outline-accent";
-
 /**
- * The update dot on an icon's top-right corner, straddling it: the page surface's dot (no ring),
- * placed the way a page button wears it.
+ * The one mark on an icon's top-right corner: a puck on the page's fill holding what the tile has
+ * to say. A failed load outranks a build, and a build the update dot (the sidebar's dot). It fades
+ * in and out, and one mark gives way to the next with a fade (DESIGN.md §Motion, presence).
  */
-function TileDot() {
-  return <UpdateDot size="inline" position="right-0.5 top-0.5 -translate-y-1/2 translate-x-1/2" />;
+type TileBadgeKind = "failed" | "building" | "update";
+
+function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef<TileBadgeKind>(kind ?? "update");
+  if (kind !== null) last.current = kind;
+  const shown = last.current;
+  const mounted = usePresence(ref, kind !== null);
+  useSwapFade(ref, shown);
+  if (!mounted) return null;
+  return (
+    <span
+      ref={ref}
+      aria-hidden
+      data-tile-badge={shown}
+      className="pointer-events-none absolute -top-1.5 -right-1.5 flex size-4.5 items-center justify-center rounded-full bg-background [&_svg]:size-3.5"
+    >
+      {shown === "failed" ? (
+        <TriangleAlertIcon className="text-warning" />
+      ) : shown === "building" ? (
+        <StatusIcon status="running" />
+      ) : (
+        <span data-update-dot className="size-2.5 rounded-full bg-info" />
+      )}
+    </span>
+  );
+}
+
+/** A small mark under the icon while the app (or one in the folder) runs behind the grid. */
+function RunningMark({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "size-1 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        on ? "bg-muted-foreground" : "bg-transparent",
+      )}
+    />
+  );
 }
 
 /** A tile's hint or name with the sentence of what waits on its page, when something does. */
@@ -156,9 +262,52 @@ function withNote(text: string, note: string | null): string {
 
 export const appTriggerId = (id: string) => `app-center-app-${id}`;
 
+/** The launcher tile's button: icon over a two-line name. */
+export const TILE =
+  "flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2 pb-1 text-center outline-none transition-[color,background-color,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
+
+/**
+ * A long press that opened the menu must not also open the tile: a menu that opens while a
+ * primary press is still down on the tile swallows the click that press ends in. While the menu
+ * is open the tile's hint stays shut (`menuOpen` disables its Tooltip): it would sit beside the
+ * menu saying what the menu already says, and, focused on the tile, take the first Escape the
+ * menu is owed.
+ */
+function useMenuGuard() {
+  const pressing = useRef(false);
+  const swallow = useRef(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  return {
+    menuOpen,
+    onOpenChange: (open: boolean) => {
+      setMenuOpen(open);
+      if (open && pressing.current) swallow.current = true;
+    },
+    pressProps: {
+      onPointerDown: (event: ReactPointerEvent) => {
+        swallow.current = false;
+        pressing.current = event.button === 0;
+      },
+      onPointerUp: () => {
+        pressing.current = false;
+      },
+      onPointerCancel: () => {
+        pressing.current = false;
+      },
+    },
+    /** True once, for the click that ends a press which opened the menu. */
+    pressedForMenu: () => {
+      const was = swallow.current;
+      swallow.current = false;
+      return was;
+    },
+  };
+}
+
 export function AppTile({
   app,
   inFolder,
+  showMachine = false,
   owner: tileOwner,
   title,
   drag,
@@ -177,8 +326,10 @@ export function AppTile({
    */
   copy?: boolean;
   owner?: TileOwner | undefined;
-  /** In an open folder, where its icon travels from the folder's preview of it. */
+  /** In an open folder. */
   inFolder: boolean;
+  /** Names the app's machine under its name: where no section heading does (in a folder). */
+  showMachine?: boolean;
   /** The title in the reader's language. */
   title: string;
   /** What is waiting on the app's page (a system app's trail), for its dot; null for none. */
@@ -190,17 +341,15 @@ export function AppTile({
   lifted: boolean;
   /** The app is running, its window minimized: a click brings that window back. */
   running: boolean;
-  menuItems: (close: () => void) => ReactNode;
+  /** The tile's context-menu rows. */
+  menuItems: ReactNode;
   onOpen: () => void;
 }) {
   const { shortcut } = app;
   const owner = [shortcut.agentName, shortcut.machineLabel].filter(Boolean).join(" · ");
   const building = shortcut.build === "building";
   const failed = shortcut.build === "failed";
-  /**
-   * Whether a click does nothing: an app out of reach never opens, and a building one opens only
-   * when it is already running, with a window to bring back.
-   */
+  /** An app out of reach never opens; a building one opens only when it has a window to bring back. */
   const closed = shortcut.unavailable === true || (building && !running);
   const state = running
     ? S.appCenter.running
@@ -209,7 +358,6 @@ export function AppTile({
       : failed
         ? S.appCenter.broken
         : null;
-  // A system app is always ready, and the platform's rather than an Agent's: it says so instead.
   const system = shortcut.system !== undefined;
   // A hover hint says only what the tile does not show: why a building tile does not open, what
   // a failed tile's mark means, and what waits on its page (the dot). The title is on the tile;
@@ -227,75 +375,80 @@ export function AppTile({
     system ? S.appCenter.systemTileName(title, state) : S.appCenter.tileName(title, owner, state),
     note,
   );
+  const guard = useMenuGuard();
   return (
-    <li
-      className="relative"
-      data-app={copy ? undefined : app.id}
-      data-app-copy={copy ? app.id : undefined}
-      data-build={shortcut.build}
-      data-drop={mark ?? undefined}
-      {...drag}
-    >
-      {(mark === "before" || mark === "after") && <DropLine side={mark} />}
-      <ContextMenu label={title} items={menuItems} width={MENU_PX}>
-        {(target) => (
-          <LaunchTile
-            ref={target.ref}
-            {...target.props}
-            id={copy ? undefined : appTriggerId(app.id)}
-            aria-label={name}
-            aria-disabled={closed || undefined}
-            data-tooltip={tip ?? undefined}
-            data-tooltip-extra={tip !== null || undefined}
-            onClick={() => {
-              // A press-and-hold that opened the menu must not also open the app.
-              if (target.consumeLongPressClick()) return;
-              if (!closed) onOpen();
-            }}
-            className={`${closed ? "cursor-default" : ""} ${
-              failed || shortcut.unavailable ? "opacity-60" : ""
-            } ${lifted ? "opacity-40" : ""}`}
-            icon={
-              <AppIconShape
-                clip={false}
-                data-unfold-art={inFolder ? app.id : undefined}
-                className={`relative ${mark === "into" ? DROP_OUTLINE : ""}`}
-              >
-                <span className={`block ${building ? "opacity-50" : ""}`}>
-                  <TileIcon shortcut={shortcut} owner={tileOwner} />
-                </span>
-                {building && (
-                  <InstallRing
-                    size={RING_PX}
-                    className="pointer-events-none absolute -top-1.5 -left-1.5 text-accent"
-                  />
-                )}
-                {failed && (
-                  <span
-                    aria-hidden
-                    className={`absolute -top-1.5 -left-1.5 rounded-full bg-canvas ${toneInk.attention}`}
-                  >
-                    <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowLead} />
-                  </span>
-                )}
-                {note !== null && <TileDot />}
-              </AppIconShape>
+    <ContextMenu onOpenChange={guard.onOpenChange}>
+      <ContextMenuTrigger
+        render={
+          <li
+            className="relative min-w-0"
+            data-app={copy ? undefined : app.id}
+            data-app-copy={copy ? app.id : undefined}
+            data-build={shortcut.build}
+            data-drop={mark ?? undefined}
+            data-in-folder={inFolder || undefined}
+            {...drag}
+          />
+        }
+      >
+        {(mark === "before" || mark === "after") && <DropLine side={mark} />}
+        <Tooltip disabled={guard.menuOpen || tip === null}>
+          <TooltipTrigger
+            render={
+              // kit-native: a launcher tile is a plain button, as the kit's dock-start-page block draws it
+              <button
+                type="button"
+                id={copy ? undefined : appTriggerId(app.id)}
+                aria-label={name}
+                aria-disabled={closed || undefined}
+                {...guard.pressProps}
+                onClick={() => {
+                  if (guard.pressedForMenu()) return;
+                  if (!closed) onOpen();
+                }}
+                className={cn(TILE, closed && "cursor-default", lifted && "opacity-40")}
+              />
             }
-            name={title}
-            unfoldFade={inFolder}
           >
-            {shortcut.machineLabel && (
+            <span
+              className={cn(
+                // The drop target's ring rests transparent, so it fades in and out.
+                "relative rounded-[22%] outline-2 outline-offset-4 outline-transparent transition-[outline-color] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+                mark === "into" && "outline-ring",
+              )}
+            >
+              {/* A failed or unavailable app dims its icon only: the tile stays pressable, so
+                  its name keeps full ink (the warning mark says what is wrong). */}
               <span
-                data-unfold-fade={inFolder || undefined}
-                className="max-w-full truncate text-xs text-fg-muted"
+                className={cn(
+                  "block transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+                  building && "opacity-50",
+                  (failed || shortcut.unavailable) && "opacity-60",
+                )}
               >
+                <TileIcon shortcut={shortcut} owner={tileOwner} />
+              </span>
+              <TileBadge
+                kind={failed ? "failed" : building ? "building" : note !== null ? "update" : null}
+              />
+            </span>
+            <span className="line-clamp-2 w-full text-sm leading-snug break-keep break-words">
+              <PhraseText text={title} />
+            </span>
+            {showMachine && shortcut.machineLabel && (
+              <span className="max-w-full truncate text-xs text-muted-foreground">
                 {shortcut.machineLabel}
               </span>
             )}
-          </LaunchTile>
-        )}
-      </ContextMenu>
-    </li>
+            <RunningMark on={running} />
+          </TooltipTrigger>
+          {tip !== null && <TooltipContent className="max-w-64">{tip}</TooltipContent>}
+        </Tooltip>
+      </ContextMenuTrigger>
+      <ContextMenuContent aria-label={title} className="w-60">
+        {menuItems}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -305,18 +458,22 @@ export const folderPanelId = (id: string) => `app-center-folder-${id}`;
 export function FolderTile({
   folder,
   expanded,
+  onExpandedChange,
   ownerOf,
   drag,
   mark,
   lifted,
   running,
   menuItems,
-  onOpen,
   notes = [],
+  panel,
 }: {
   folder: GridFolder;
   ownerOf?: (app: GridApp) => TileOwner | undefined;
+  /** The folder is open: its Popover shows. */
   expanded: boolean;
+  /** Opens or closes the folder (a press on the tile, Esc, a press outside). */
+  onExpandedChange: (open: boolean) => void;
   /** What is waiting on the pages of the apps inside, in their order, for the folder's dot. */
   notes?: readonly string[];
   drag: TileDragProps;
@@ -324,56 +481,112 @@ export function FolderTile({
   lifted: boolean;
   /** How many of its apps are running, their windows minimized. */
   running: number;
-  menuItems: (close: () => void) => ReactNode;
-  onOpen: () => void;
+  menuItems: ReactNode;
+  /** The open folder's body: its apps' tiles (folder-panel.tsx). */
+  panel: ReactNode;
 }) {
   const count = folder.apps.length;
+  const guard = useMenuGuard();
+  /** A press on another folder is switching to it: this one closes by the page, not by itself. */
+  const switching = useRef(false);
   return (
-    <li className="relative" data-folder={folder.id} data-drop={mark ?? undefined} {...drag}>
-      {(mark === "before" || mark === "after") && <DropLine side={mark} />}
-      <ContextMenu label={folder.name} items={menuItems} width={MENU_PX}>
-        {(target) => (
-          <LaunchTile
-            ref={target.ref}
-            {...target.props}
-            id={folderTriggerId(folder.id)}
-            aria-expanded={expanded}
-            aria-controls={expanded ? folderPanelId(folder.id) : undefined}
-            aria-label={S.todo.joined([
-              S.appCenter.folderName(folder.name, count, running),
-              ...notes,
-            ])}
-            // The name and the previews are on the tile, the count and what runs in the
-            // accessible name: the hint only says what waits inside (the dot), when something does.
-            data-tooltip={notes.length > 0 ? S.todo.joined(notes) : undefined}
-            data-tooltip-extra={notes.length > 0 || undefined}
-            onClick={() => {
-              if (target.consumeLongPressClick()) return;
-              onOpen();
-            }}
-            className={lifted ? "opacity-40" : ""}
-            icon={
-              // The update dot sits outside the folder's square, which clips its previews.
-              <span className="relative block">
-                {/* The open folder unfolds from this square, its apps from their previews in it. */}
-                <AppIconShape
-                  data-unfold-from
-                  className={`relative grid grid-cols-2 content-start bg-fg/10 ${mark === "into" ? DROP_OUTLINE : ""}`}
-                  style={{ padding: FOLDER_INSET_PX, gap: FOLDER_GAP_PX }}
+    <ContextMenu onOpenChange={guard.onOpenChange}>
+      <ContextMenuTrigger
+        render={
+          <li
+            className="relative min-w-0"
+            data-folder={folder.id}
+            data-drop={mark ?? undefined}
+            {...drag}
+          />
+        }
+      >
+        {(mark === "before" || mark === "after") && <DropLine side={mark} />}
+        <Popover
+          open={expanded}
+          onOpenChange={(open, details) => {
+            if (open && guard.pressedForMenu()) return;
+            if (open) switching.current = false;
+            // A press on another folder switches folders (that tile's own press opens it in this
+            // one's place), so neither it nor the focus leaving on the way closes this one.
+            const target = details.event?.target;
+            if (
+              !open &&
+              details.reason === "outside-press" &&
+              target instanceof Element &&
+              target.closest("[data-folder]") !== null
+            )
+              switching.current = true;
+            if (!open && switching.current) return;
+            onExpandedChange(open);
+          }}
+        >
+          {/* The name and the previews are on the tile, the count and what runs in the accessible
+              name: the hint only says what waits inside (the dot), when something does. */}
+          <Tooltip disabled={guard.menuOpen || notes.length === 0}>
+            <TooltipTrigger
+              render={
+                <PopoverTrigger
+                  render={
+                    // kit-native: a launcher tile is a plain button, as the kit's dock-start-page block draws it
+                    <button
+                      type="button"
+                      id={folderTriggerId(folder.id)}
+                      aria-label={S.todo.joined([
+                        S.appCenter.folderName(folder.name, count, running),
+                        ...notes,
+                      ])}
+                      className={cn(TILE, lifted && "opacity-40")}
+                      {...guard.pressProps}
+                    />
+                  }
+                />
+              }
+            >
+              <span className="relative">
+                <span
+                  className={cn(
+                    "grid grid-cols-2 content-start gap-1 rounded-[22%] border border-border p-1.5 outline-2 outline-offset-4 outline-transparent transition-[outline-color] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+                    mark === "into" && "outline-ring",
+                  )}
+                  style={{ width: ICON_PX, height: ICON_PX }}
                 >
                   {folder.apps.slice(0, 4).map((app) => (
-                    <span key={app.id} data-unfold-source={app.id} className="flex">
+                    <span key={app.id} className="flex">
                       <TileIcon shortcut={app.shortcut} size={MINI_PX} owner={ownerOf?.(app)} />
                     </span>
                   ))}
-                </AppIconShape>
-                {notes.length > 0 && <TileDot />}
+                </span>
+                <TileBadge kind={notes.length > 0 ? "update" : null} />
               </span>
-            }
-            name={folder.name}
-          />
-        )}
-      </ContextMenu>
-    </li>
+              <span className="line-clamp-2 w-full text-sm leading-snug break-keep break-words">
+                <PhraseText text={folder.name} />
+              </span>
+              <RunningMark on={running > 0} />
+            </TooltipTrigger>
+            {notes.length > 0 && (
+              <TooltipContent className="max-w-64">{S.todo.joined(notes)}</TooltipContent>
+            )}
+          </Tooltip>
+          {/* Beside the folder (flipping to its other side, and below it when neither side has
+              room, as on a phone), centred on it: a panel opened below a first-row folder would
+              land on the next section's head. */}
+          <PopoverContent
+            id={folderPanelId(folder.id)}
+            side="right"
+            className="w-auto max-w-[calc(100vw-2rem)] p-2"
+          >
+            {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its apps. */}
+            <PopoverHeader className="w-0 min-w-full px-2 pt-1">
+              <PopoverTitle className="break-words">{folder.name}</PopoverTitle>
+            </PopoverHeader>
+            {panel}
+          </PopoverContent>
+        </Popover>
+      </ContextMenuTrigger>
+      <ContextMenuContent aria-label={folder.name} className="w-60">
+        {menuItems}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

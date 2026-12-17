@@ -10,7 +10,6 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
 import { PageIdentity } from "@prismshadow/penguin-web/internal";
 import {
   borrowedDockPanel,
@@ -19,7 +18,12 @@ import {
   fullscreenDock,
   type DockPosition,
 } from "./dock-state";
-import { dockWidthFor, MIN_CONVERSATION_WIDTH, usePanelWidthValue } from "./use-panel-width";
+import {
+  dockWidthFor,
+  MIN_CONVERSATION_WIDTH,
+  RESIZE_HANDLE_PX,
+  usePanelWidthValue,
+} from "./use-panel-width";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
@@ -99,10 +103,21 @@ export function DockPanelArea({
   useLayoutEffect(() => {
     const element = area.current;
     if (!element) return;
-    const measure = () => setHostWidth(element.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    const apply = (w: number) => setHostWidth((prev) => (prev === w ? prev : w));
+    const hasNativeRO =
+      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
+    if (!hasNativeRO) {
+      apply(element.clientWidth);
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(() => apply(element.clientWidth));
+      observer.observe(element);
+      return () => observer.disconnect();
+    }
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries?.[0];
+      const w = entry?.contentRect ? Math.round(entry.contentRect.width) : element.clientWidth;
+      if (w > 0) apply(w);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

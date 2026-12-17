@@ -18,52 +18,36 @@
  * unreliably by phone cameras that assume dark modules on a light field, and a scan that
  * silently fails on half the machines is worse than a white plate in a dark panel.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { encode } from "uqr";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type {
   MessagingBindingInfo,
   QQBindingInfo,
   QQScanPollResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
-import { Button, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  FieldDescription,
+  QRCode,
+} from "@prismshadow/penguin-kit";
+import { QrCodeIcon } from "lucide-react";
+// The app's toasts still render through the UI package's toaster (p4.md).
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
 
-/** Modules of quiet zone around the code — four is what the QR spec asks for. */
-const QUIET_ZONE = 4;
-
-/** Rendered edge of the code, in CSS pixels. */
-const QR_SIZE_PX = 168;
-
-/** One QR code as an inline SVG: one `<rect>` per dark module, on a white plate. Exported for tests. */
+/**
+ * One QR code, generated here from the URL and inlined as SVG (the kit's QRCode): no image
+ * request can carry the task handle anywhere, and it is dark-on-white with its quiet zone in
+ * both themes. Exported for tests and for the WeChat panel.
+ */
 export function QrCode({ value, label }: { value: string; label: string }) {
-  const { size, data } = encode(value);
-  const span = size + QUIET_ZONE * 2;
-  const modules: React.ReactElement[] = [];
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      if (data[y]?.[x] !== true) continue;
-      modules.push(
-        // Modules are drawn 1.02 wide so neighbours meet: a hairline gap between them at
-        // fractional device pixel ratios is what makes a rendered code hard to scan.
-        <rect key={`${x}-${y}`} x={x + QUIET_ZONE} y={y + QUIET_ZONE} width={1.02} height={1.02} />,
-      );
-    }
-  }
-  return (
-    <svg
-      viewBox={`0 0 ${span} ${span}`}
-      width={QR_SIZE_PX}
-      height={QR_SIZE_PX}
-      role="img"
-      aria-label={label}
-      className="shrink-0 rounded-md"
-      shapeRendering="crispEdges"
-    >
-      <rect width={span} height={span} fill="#ffffff" />
-      <g fill="#000000">{modules}</g>
-    </svg>
-  );
+  return <QRCode value={value} aria-label={label} className="size-44" />;
 }
 
 /**
@@ -275,35 +259,105 @@ export function QQScanConnect({
     // once, then in the way forever — so it is disclosed in the setup fold rather than
     // standing beside the button: a control is not a title for a sentence.
     return (
-      <div>
-        <Button
-          size="sm"
-          disabled={phase.kind === "starting" || enabled}
-          {...(enabled ? { title: S.qq.scanDisableFirst, "data-tooltip-extra": true } : {})}
-          onClick={() => void start(false)}
-        >
-          {phase.kind === "starting" ? S.qq.scanStarting : S.qq.scanStart}
-        </Button>
-      </div>
+      <ScanStartButton
+        disabled={phase.kind === "starting" || enabled}
+        reason={enabled ? S.qq.scanDisableFirst : null}
+        onClick={() => void start(false)}
+      >
+        {phase.kind === "starting" ? S.qq.scanStarting : S.qq.scanStart}
+      </ScanStartButton>
     );
   }
 
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-md border border-gray-200 p-3 dark:border-gray-800">
-      <QrCode value={phase.qrUrl} label={S.qq.scanQrLabel} />
-      <div className="min-w-0 flex-1 space-y-1.5 text-xs text-gray-500 dark:text-gray-400">
-        <p className="text-sm text-gray-700 dark:text-gray-300">{S.qq.scanWaiting}</p>
-        <p>{S.qq.scanSteps}</p>
-        {/* Only shown once a code has actually lapsed: a standing note that codes expire is
-            noise until one does. */}
-        {phase.refreshed && (
-          <p className="text-gray-400 dark:text-gray-500">{S.qq.scanRefreshed}</p>
-        )}
-        <p className="text-gray-400 dark:text-gray-500">{S.qq.scanPrivacy}</p>
-        <Button size="sm" variant="ghost" onClick={stop}>
-          {S.common.cancel}
-        </Button>
-      </div>
+    <ScanCard
+      qrUrl={phase.qrUrl}
+      qrLabel={S.qq.scanQrLabel}
+      title={S.qq.scanWaiting}
+      description={S.qq.scanSteps}
+      refreshed={phase.refreshed ? S.qq.scanRefreshed : null}
+      privacy={S.qq.scanPrivacy}
+      onCancel={stop}
+    />
+  );
+}
+
+/**
+ * A scan in progress, as a Card: what to do (title and steps), Cancel at its action, the code,
+ * and what to know about it. Shared with the WeChat panel, which puts its verification step in
+ * `children`.
+ */
+export function ScanCard({
+  qrUrl,
+  qrLabel,
+  title,
+  description,
+  refreshed,
+  privacy,
+  onCancel,
+  children,
+}: {
+  qrUrl: string;
+  qrLabel: string;
+  title: string;
+  description?: string | undefined;
+  /** Said only once a code has actually lapsed: a standing note that codes expire is noise. */
+  refreshed: string | null;
+  privacy: string;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {description !== undefined && <CardDescription>{description}</CardDescription>}
+        <CardAction>
+          <Button size="sm" variant="ghost" onClick={onCancel}>
+            {S.common.cancel}
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-3">
+        <QrCode value={qrUrl} label={qrLabel} />
+        {children}
+        {refreshed !== null && <p className="text-sm text-muted-foreground">{refreshed}</p>}
+        <p className="text-xs text-muted-foreground">{privacy}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * The scan's start button. While the connection is enabled it is off, and the line under it
+ * says what makes it available (the disabled-and-read-only pattern), as its description too.
+ * Shared with the WeChat panel.
+ */
+export function ScanStartButton({
+  disabled,
+  reason,
+  onClick,
+  children,
+}: {
+  disabled: boolean;
+  /** Why it is off, when that is something the reader can change; null otherwise. */
+  reason: string | null;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const reasonId = useId();
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button
+        variant="outline"
+        disabled={disabled}
+        {...(reason !== null ? { "aria-describedby": reasonId } : {})}
+        onClick={onClick}
+      >
+        <QrCodeIcon />
+        {children}
+      </Button>
+      {reason !== null && <FieldDescription id={reasonId}>{reason}</FieldDescription>}
     </div>
   );
 }

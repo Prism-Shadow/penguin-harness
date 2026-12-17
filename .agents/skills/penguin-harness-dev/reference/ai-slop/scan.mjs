@@ -284,6 +284,16 @@ const TELLS = [
     ] },
 ];
 
+// PenguinHarness: the copy tells 36–41 (copy-tells.mjs, beside this file) load
+// by default. They are warnings with a `check(text, path)` instead of patterns.
+{
+  const local = join(dirname(fileURLToPath(import.meta.url)), "copy-tells.mjs");
+  try {
+    statSync(local);
+    for (const tell of (await import(pathToFileURL(local).href)).default) TELLS.push(tell);
+  } catch {}
+}
+
 // Extra rule modules (--rules=file.mjs): each exports an array of tells shaped
 // like the entries above. Patterns may be RegExp or plain strings (compiled
 // case-insensitive). Lets language- or stack-specific rules live outside core.
@@ -408,6 +418,12 @@ function scanFile(path) {
     if (onlyIds.size > 0 && !onlyIds.has(tell.id)) continue;
     if (skipIds.has(tell.id)) continue;
     if (!tell.copy && !isCode) continue; // code-only tell in a prose file
+    if (tell.check) {
+      for (const h of tell.check(text, path)) {
+        if (!isSuppressed(tell.id, h.line - 1)) hits.push({ tell, line: h.line, text: h.text });
+      }
+      continue;
+    }
     for (const pattern of tell.patterns) {
       const matcher = new RegExp(pattern.source, `${pattern.flags}g`);
       let match;
@@ -467,6 +483,7 @@ if (asJson) {
         findings: groups.map((g) => ({
           id: g.tell.id,
           group: g.tell.group,
+          warn: Boolean(g.tell.warn),
           name: g.tell.name,
           fix: g.tell.fix,
           hits: g.hits,
@@ -491,7 +508,7 @@ if (groups.length === 0) {
 }
 
 for (const g of groups) {
-  console.log(`${red("slop")} ${bold(g.tell.id)} ${g.tell.name}  ${dim("→ " + g.tell.fix)}`);
+  console.log(`${g.tell.warn ? dim("warn") : red("slop")} ${bold(g.tell.id)} ${g.tell.name}  ${dim("→ " + g.tell.fix)}`);
   const shown = g.hits.slice(0, 12);
   for (const h of shown) {
     console.log(`     ${dim(escapeTerminal(h.file + ":" + h.line))}  ${escapeTerminal(h.text)}`);

@@ -1,0 +1,70 @@
+---
+title: Background tasks
+titleZh: 后台任务
+description: Let the person leave a running task and come back to what it changed.
+descriptionZh: 用户可以离开正在运行的任务，回来时先看它改了什么。
+covers: Detach, needs-you badge, notifications, the summary
+coversZh: 转到后台、「需要你处理」标记、通知、完成后的摘要
+group: agent
+order: 7
+---
+
+<Hero name="background-tasks" />
+
+## Guidelines
+
+<Guidelines>
+
+- Let any running task move to the background without stopping it.
+- Mark a background task that waits for the person, in the list and in the app’s badge or tab title.
+- Notify when a task needs the person, finishes or fails, never for each step.
+- On desktop notify through the system; on the web, through the tab title and a toast.
+- Open a finished task on what changed, with its steps folded below.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="background-return-summary">
+
+The person comes back to the files that changed.
+
+</Do>
+<Dont art="background-return-top">
+
+The person comes back to the first of 86 steps.
+
+</Dont>
+<Do art="background-notify-needs">
+
+The notification says what the task needs.
+
+</Do>
+<Dont art="background-notify-step">
+
+Every step sends a notification, so the person ignores them all.
+
+</Dont>
+<Do art="background-row-needs">
+
+The list shows the task is waiting for the person.
+
+</Do>
+<Dont art="background-row-spinner">
+
+The task waits for an answer but still reads as running.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Notifications](/patterns/notification-hierarchy)
+- [Review and undo](/patterns/review-and-undo)
+- [Status](/docs/components/status)
+- [Changes](/docs/components/changes)
+
+## Code
+
+<PatternCode example="pattern-background-summary" label="The summary of a finished task" />

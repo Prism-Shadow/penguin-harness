@@ -682,7 +682,10 @@ function refusedTransitionProperties(
   );
 }
 
-/** Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a `transition-[…]` list off the set. */
+/**
+ * Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a
+ * `transition-[…]` list off the set (`visibility` / `display` pass only beside `opacity`).
+ */
 const transitionToken: TokenPredicate = (token, file, policy) => {
   const u = token.utility;
   if (u === "transition-all" || u === "transition") return token.raw;
@@ -690,8 +693,13 @@ const transitionToken: TokenPredicate = (token, file, policy) => {
   if (u === "transition-transform") return transformOk ? null : token.raw;
   const list = arbitraryValues(u, "transition");
   if (list === null || list.some((p) => p.startsWith("--") || p.startsWith("var("))) return null;
+  // `visibility` and `display` beside `opacity` never animate: they hold the element shown until
+  // its fade has run (a fade-out that then hides), so they ride with the fade.
+  const fadeHolds = list.includes("opacity")
+    ? list.filter((p) => p !== "visibility" && p !== "display")
+    : list;
   const refused = refusedTransitionProperties(
-    list,
+    fadeHolds,
     transformOk,
     inPolicy(file, policy.layoutMotion ?? []),
   );
@@ -786,11 +794,11 @@ const tinyTextToken: TokenPredicate = (token) => {
   return px !== null && px < SMALLEST_TEXT_PX ? token.raw : null;
 };
 
-/** Rule 19: a shadow other than `shadow-sm|lg|xl|none` or `shadow-[var(--ui-shadow-*)]`; any `drop-shadow`. */
+/** Rule 19: a shadow other than `shadow-sm|lg|xl|none`, the Fluent ramp `shadow-2|4|8|16|28|64|sheet` or `shadow-[var(--ui-shadow-*)]`; any `drop-shadow`. */
 const shadowToken: TokenPredicate = (token) => {
   const u = token.utility;
   if (!/^(?:shadow|inset-shadow|drop-shadow)(?:-|$)/.test(u)) return null;
-  if (/^shadow-(?:sm|lg|xl|none)$/.test(u)) return null;
+  if (/^shadow-(?:sm|lg|xl|none|2|4|8|16|28|64|sheet)$/.test(u)) return null;
   if (/^shadow-(?:\[var\(--ui-shadow-[a-z]+\)\]|\(--ui-shadow-[a-z]+\))$/.test(u)) return null;
   return token.raw;
 };

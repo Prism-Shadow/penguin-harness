@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The new-chat page of a Project with models but no default model (features/chat/draft-view.tsx):
- * an attention band at the top of the composer card says so, the start page's version line stays,
+ * an attention band at the top of the composer card says so, the start page's greeting stays,
  * and Send waits until the chat has a model.
  *
  * - Given an owner, and no model chosen for the chat, the notice reads 「还没有默认模型」 with one
@@ -59,8 +59,8 @@ const notice = () =>
     el.textContent?.includes(S.defaultModels.composerNone),
   );
 
-/** The start page's version line under the logo, which stays while the notice shows. */
-const versionLine = () => document.querySelector('[data-slot="version"]');
+/** The start page's greeting under the mark, which stays while the notice shows. */
+const greeting = () => document.querySelector('[data-slot="title"]');
 
 /** The draft page, mounted and loaded, with `text` typed. */
 async function draftWith(text: string) {
@@ -84,7 +84,7 @@ describe("a new chat in a Project with no default model", () => {
       expect(notice()!.textContent).not.toContain(S.defaultModels.composerNoneMember);
       // The composer's own top band, not a card of its own beside the logo.
       expect(notice()!.closest('[data-slot="composer"]')).not.toBeNull();
-      expect(versionLine()).not.toBeNull();
+      expect(greeting()).not.toBeNull();
       expect(send().disabled).toBe(true);
 
       await click(button(S.defaultModels.composerAction));

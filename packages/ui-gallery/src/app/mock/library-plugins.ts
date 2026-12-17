@@ -98,7 +98,7 @@ const CARDS: Record<string, Card> = {
       prompt:
         "Use the `ace-rsi-toolkit` Skill to run ACE on an agent of this Project: ask me for the Test Agent and the published Benchmark to train on, initialize the playbook, run one epoch at the smoke budget, and report the baseline and final scores.",
       promptZh:
-        "使用 `ace-rsi-toolkit` 技能在本 Project 的一个智能体上运行 ACE：先问我被测智能体与用于训练的已发布 Benchmark，初始化规则手册，以冒烟预算跑一个 epoch，报告基线分与最终分。",
+        "使用 `ace-rsi-toolkit` 技能在本 Project 的一个 Agent 上运行 ACE：先问我被测 Agent 与用于训练的已发布 Benchmark，初始化规则手册，以冒烟预算跑一个 epoch，报告基线分与最终分。",
       skills: ["ace-rsi-toolkit"],
     },
   },
@@ -128,7 +128,7 @@ const CARDS: Record<string, Card> = {
       prompt:
         "Use the `awm-rsi-toolkit` Skill to run AWM on an agent of this Project: ask me for the Test Agent and the published Benchmark, run the online_train mode over its cases once at the smoke budget, freeze the workflow memory, and report the baseline and final scores.",
       promptZh:
-        "使用 `awm-rsi-toolkit` 技能在本 Project 的一个智能体上运行 AWM：先问我被测智能体与已发布的 Benchmark，以冒烟预算按 online_train 模式跑一遍题目，冻结工作流记忆，报告基线分与最终分。",
+        "使用 `awm-rsi-toolkit` 技能在本 Project 的一个 Agent 上运行 AWM：先问我被测 Agent 与已发布的 Benchmark，以冒烟预算按 online_train 模式跑一遍题目，冻结工作流记忆，报告基线分与最终分。",
       skills: ["awm-rsi-toolkit"],
     },
   },
@@ -173,7 +173,7 @@ const CARDS: Record<string, Card> = {
       prompt:
         "Use the `opro-rsi-toolkit` Skill to reproduce OPRO on the precise-summary demo task that ships with it: create the Target agent `summary_writer` and the Benchmark `precise-summary`, measure the seed instruction, run 2 steps × 4 proposals, and report the baseline and best scores.",
       promptZh:
-        "使用 `opro-rsi-toolkit` 技能在它自带的「精确摘要」演示任务上复现 OPRO：创建 Target 智能体 `summary_writer` 与 Benchmark `precise-summary`，测量种子指令，跑 2 步 × 4 个提案，报告基线分与最佳分。",
+        "使用 `opro-rsi-toolkit` 技能在它自带的「精确摘要」演示任务上复现 OPRO：创建 Target Agent `summary_writer` 与 Benchmark `precise-summary`，测量种子指令，跑 2 步 × 4 个提案，报告基线分与最佳分。",
       skills: ["opro-rsi-toolkit"],
     },
   },
@@ -285,8 +285,8 @@ const CARDS: Record<string, Card> = {
   "use-bento-slides": {
     title: "Bento Slides",
     titleZh: "Bento 幻灯片",
-    shortDescription: "Author Bento slide decks.",
-    shortDescriptionZh: "制作 Bento 幻灯片。",
+    shortDescription: "Create and save an editable slide deck in one HTML file.",
+    shortDescriptionZh: "制作可编辑幻灯片，并保存为单个 HTML 文件。",
     quickStart: {
       prompt:
         "Make a three-slide Bento deck in this Workspace introducing PenguinHarness: a title slide, what it does, and how to get started.",
@@ -297,7 +297,7 @@ const CARDS: Record<string, Card> = {
   },
   "agent-company": {
     title: "Agent Company",
-    titleZh: "智能体公司",
+    titleZh: "Agent 公司",
     descriptionZh:
       "把 Project 里的 Agent 组织成一家公司：先与用户一问一答地创建组织，再是每个工位会话与工单会话都遵循的员工协议（触发块、工单看板、频道礼仪、预算、重负载或不可逆的事先向董事会请示），以及 CEO、人事与财务的操作手册——使命拆解为工单、招募与日程、预算与成本巡检——还有科研协议（在董事会批准的资源额度内跑 autoresearch 式实验循环、作者与审稿人对抗评审），以及让数字分身在真人之间传话的镜像协议。",
     shortDescription:
@@ -320,7 +320,7 @@ const CARDS: Record<string, Card> = {
     quickStart: {
       prompt:
         "How do I create an agent and choose its model in PenguinHarness? Cite the official docs.",
-      promptZh: "如何在 PenguinHarness 中新建智能体并选择模型？请引用官方文档。",
+      promptZh: "如何在 PenguinHarness 中新建 Agent 并选择模型？请引用官方文档。",
       skills: ["penguin-support"],
     },
   },
@@ -393,12 +393,12 @@ const CARDS: Record<string, Card> = {
   },
   "agent-development": {
     title: "Agent Development",
-    titleZh: "智能体开发",
+    titleZh: "Agent 开发",
     descriptionZh:
-      "基于 PenguinHarness 的智能体开发：依据需求初始化智能体、用 SDK 构建应用或经 Agent API 接入智能体、搭建 Workbench（智能体自己维护的、对话旁的页面）、经统一的 LLM API 调用任意模型、管理模型与密钥、编排智能体/会话/成本/定时任务。",
+      "基于 PenguinHarness 的 Agent 开发：依据需求初始化 Agent、用 SDK 构建应用或经 Agent API 接入 Agent、搭建 Workbench（Agent 自己维护的、对话旁的页面）、经统一的 LLM API 调用任意模型、管理模型与密钥、编排 Agent/会话/成本/定时任务。",
     shortDescription:
       "Agent setup, SDK, Agent API, workbenches, LLM API, config and orchestration.",
-    shortDescriptionZh: "智能体初始化、SDK、Agent API、Workbench、LLM API、配置与编排。",
+    shortDescriptionZh: "Agent 初始化、SDK、Agent API、Workbench、LLM API、配置与编排。",
     quickStart: {
       prompt:
         "Use the penguin CLI to list the agents in this Project and the five most recent sessions, then tell me in one line each what every agent is for.",
@@ -766,7 +766,7 @@ export function marketPlugins(): {
         titleZh: "AI PPT 工作台",
         description:
           "A workbench beside the chat for drafting, editing and presenting slide decks with the agent.",
-        descriptionZh: "对话旁的工作台：和智能体一起起草、编辑并放映幻灯片。",
+        descriptionZh: "对话旁的工作台：和 Agent 一起起草、编辑并放映幻灯片。",
         shortDescription: "Draft, edit and present slide decks beside the chat.",
         shortDescriptionZh: "在对话旁起草、编辑并放映幻灯片。",
       }),

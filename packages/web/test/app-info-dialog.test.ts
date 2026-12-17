@@ -11,7 +11,7 @@
  * - Opened, the licences fold's links and buttons join the ring after its toggle, and Tab from
  *   the last of them still wraps to the close button.
  * - In the desktop window with no desktop app linked, the update section is one line saying so
- *   with a Retry text action, and offers no check button.
+ *   with a Retry action, and offers no check button.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
@@ -105,14 +105,13 @@ describe("the App info dialog's Tab ring", () => {
 });
 
 describe("the update section while the desktop app is not connected", () => {
-  it("says so on one line with a Retry text action, and offers no check", () => {
+  it("says so on one line with a Retry action, and offers no check", () => {
     for (const strings of [zh, en]) {
       setActiveStrings(strings);
       const html = render({ mode: "client", flow: { kind: "unlinked" } });
       expect(html).toContain(S.update.unlinked);
-      // The text action reads as the bracketed word.
-      expect(tabRing(html)).toContain(`[${S.update.retry}]`);
-      expect(html).toContain("data-text-action");
+      // Retry is the line's one action, a link-style kit button after the sentence.
+      expect(tabRing(html)).toContain(S.update.retry);
       expect(tabRing(html)).not.toContain(S.update.checkNow);
     }
   });

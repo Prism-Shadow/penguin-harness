@@ -1,5 +1,6 @@
 /**
- * Settings › Server › Backup & move: one ruled group of five rows — Everything, Projects, the
+ * Settings › Server › Backup & move: one run of five setting rows (a kit FieldGroup, drawn like
+ * the other Settings pages' rows) — Everything, Projects, the
  * plugin list, Agents, Conversations — each its title, one line of what it holds, and two
  * buttons:
  *
@@ -12,20 +13,22 @@
  *
  * The restore's state lives in backup-state.ts; this renders it.
  */
-import { useState, type ChangeEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useStore } from "zustand/react";
 import {
   Button,
-  HiddenFileInput,
-  SettingRow,
-  SettingsGroup,
-  buttonClass,
-} from "@prismshadow/penguin-ui";
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldTitle,
+  FileUpload,
+  FileUploadTrigger,
+} from "@prismshadow/penguin-kit";
 import {
   formatBytes,
   retryDownload,
   revealDownload,
-  toneInk,
   useDownload,
   type DownloadView,
   type SettingsPageProps,
@@ -50,8 +53,8 @@ export function BackupSection({ openPage }: SettingsPageProps) {
   const busy = state.run !== null;
 
   return (
-    <div className="space-y-6">
-      <SettingsGroup>
+    <>
+      <FieldGroup>
         {ROWS.map((scope) => (
           <BackupRow
             key={scope}
@@ -65,9 +68,9 @@ export function BackupSection({ openPage }: SettingsPageProps) {
             )}
           </BackupRow>
         ))}
-      </SettingsGroup>
+      </FieldGroup>
       {state.run !== null && <RestoreDialog store={store} />}
-    </div>
+    </>
   );
 }
 
@@ -89,16 +92,26 @@ function BackupRow({
   const view = useDownload(download);
   const packing = view !== null && (view.state === "waiting" || view.state === "running");
   return (
-    <div data-backup-row={scope}>
-      <SettingRow title={S.backup.rows[scope].title} description={S.backup.rows[scope].hint}>
-        <Button variant="secondary" size="sm" disabled={packing} onClick={() => void backUp(scope)}>
+    // The row as the Settings pages draw a setting: its title and line at the start, its two
+    // buttons at the end edge (under them on a narrow page), and its lines under the title.
+    <Field
+      data-backup-row={scope}
+      orientation="responsive"
+      className="gap-x-4 @md/field-group:flex-wrap @md/field-group:gap-y-2"
+    >
+      <FieldContent className="min-w-32">
+        <FieldTitle>{S.backup.rows[scope].title}</FieldTitle>
+        <FieldDescription>{S.backup.rows[scope].hint}</FieldDescription>
+        {download !== null && view !== null && <BackupLine id={download} view={view} />}
+        {children}
+      </FieldContent>
+      <div className="flex max-w-full min-w-0 flex-wrap items-center justify-start gap-2 self-start @md/field-group:ms-auto @md/field-group:justify-end">
+        <Button variant="outline" disabled={packing} onClick={() => void backUp(scope)}>
           {S.backup.backUp}
         </Button>
         <RestorePicker disabled={restoring} onPick={onPick} />
-      </SettingRow>
-      {download !== null && view !== null && <BackupLine id={download} view={view} />}
-      {children}
-    </div>
+      </div>
+    </Field>
   );
 }
 
@@ -113,18 +126,23 @@ function BackupLine({ id, view }: { id: string; view: DownloadView }) {
     case "waiting":
     case "running":
       return (
-        <p role="status" className="pb-3 text-xs text-fg-muted">
+        <p role="status" className="text-xs text-muted-foreground">
           {b.packing(view.received > 0 ? formatBytes(view.received) : null)}
         </p>
       );
     case "done":
       return (
-        <p role="status" className="pb-3 text-xs break-words text-fg-muted">
+        <p role="status" className="text-xs break-words text-muted-foreground">
           {b.done(view.name, formatBytes(view.total ?? view.received))}
           {view.revealable && (
             <>
               {" "}
-              <Button variant="link" size="sm" onClick={() => revealDownload(id)}>
+              <Button
+                variant="link"
+                size="xs"
+                className="h-auto p-0"
+                onClick={() => revealDownload(id)}
+              >
                 {b.showInFolder}
               </Button>
             </>
@@ -133,9 +151,14 @@ function BackupLine({ id, view }: { id: string; view: DownloadView }) {
       );
     case "failed":
       return (
-        <p role="status" className={`pb-3 text-xs ${toneInk.danger}`}>
+        <p role="status" className="text-xs text-destructive">
           {b.failed(view.failure ?? "")}{" "}
-          <Button variant="link" size="sm" onClick={() => void retryDownload(id)}>
+          <Button
+            variant="link"
+            size="xs"
+            className="h-auto p-0"
+            onClick={() => void retryDownload(id)}
+          >
             {b.retry}
           </Button>
         </p>
@@ -145,24 +168,27 @@ function BackupLine({ id, view }: { id: string; view: DownloadView }) {
   }
 }
 
-/** «Restore…»: a button that opens the file picker. */
+/** «Restore…»: a button that opens the file picker (or takes a backup dropped on it). */
 function RestorePicker({ disabled, onPick }: { disabled: boolean; onPick: (file: File) => void }) {
-  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // The same file picked twice in a row must open the dialog again.
-    event.target.value = "";
-    if (file !== undefined) onPick(file);
-  };
   return (
-    <label
-      className={`${buttonClass("secondary", "sm")} relative ${disabled ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
-      aria-disabled={disabled}
+    <FileUpload
+      accept=".gz,.tgz,application/gzip"
+      disabled={disabled}
+      // Always empty: every pick, the same file twice in a row included, opens the dialog.
+      value={NO_FILES}
+      onValueChange={(files) => {
+        const file = files[0];
+        if (file !== undefined) onPick(file);
+      }}
     >
-      {S.backup.restore}
-      <HiddenFileInput accept=".gz,.tgz,application/gzip" disabled={disabled} onChange={onChange} />
-    </label>
+      <FileUploadTrigger render={<Button variant="outline" />}>
+        {S.backup.restore}
+      </FileUploadTrigger>
+    </FileUpload>
   );
 }
+
+const NO_FILES: File[] = [];
 
 /** What a restore did, under its row: counts, what is left to do, and what failed. */
 function ResultLine({
@@ -199,8 +225,8 @@ function ResultLine({
     }
   });
   return (
-    <div role="status" className="space-y-1 pb-3 text-xs text-fg-muted">
-      <p className="text-fg">{r.restored(counts, skipped)}</p>
+    <div role="status" className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <p className="text-foreground">{r.restored(counts, skipped)}</p>
       {result.replaced.projects + result.replaced.agents > 0 && (
         <p>{r.replaced(result.replaced.projects, result.replaced.agents)}</p>
       )}
@@ -213,7 +239,12 @@ function ResultLine({
         0 && (
         <p>
           {r.reloadHint}{" "}
-          <Button variant="link" size="sm" onClick={() => window.location.reload()}>
+          <Button
+            variant="link"
+            size="xs"
+            className="h-auto p-0"
+            onClick={() => window.location.reload()}
+          >
             {r.reload}
           </Button>
         </p>
@@ -224,13 +255,18 @@ function ResultLine({
       {result.added.sessions > 0 && (
         <p>
           {r.archived}{" "}
-          <Button variant="link" size="sm" onClick={() => openPage("archived")}>
+          <Button
+            variant="link"
+            size="xs"
+            className="h-auto p-0"
+            onClick={() => openPage("archived")}
+          >
             {r.openArchived}
           </Button>
         </p>
       )}
       {result.failures.map((f) => (
-        <p key={`${f.part}/${f.name}/${f.message}`} className={toneInk.danger}>
+        <p key={`${f.part}/${f.name}/${f.message}`} className="text-destructive">
           {r.failed(f.name, f.message)}
         </p>
       ))}

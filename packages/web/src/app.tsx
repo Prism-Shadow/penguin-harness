@@ -15,15 +15,14 @@
  * In the desktop shell's window the window's own buttons sit beside the router too
  * (`WindowChrome`), so every page has them and no crashed route can take them away.
  */
-import { useEffect, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, type ComponentType } from "react";
+
+import { Toaster as KitToaster, TooltipHints, TooltipProvider } from "@prismshadow/penguin-kit";
 
 import {
   ClipboardWriterProvider,
   CodeHighlighterProvider,
-  CrashBoundary,
   ReportHost,
-  Toaster,
-  TooltipLayer,
 } from "@prismshadow/penguin-ui";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
@@ -41,6 +40,9 @@ import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
 import { WindowChrome } from "./web-app/window-chrome";
+import { contentHint } from "./lib/content-hint";
+import { AppCrashBoundary } from "./lib/app-crash-boundary";
+import { AppToasts } from "./lib/app-toasts";
 import { CornerStack } from "./web-app/corner-stack";
 
 /**
@@ -67,6 +69,11 @@ export function App({
       window.removeEventListener("drop", guardWindowDrop);
     };
   }, []);
+  // The component kit styles what sits under `.style-penguin`, its portaled layers included, so
+  // the class goes on <body>; before the first paint, so nothing ever shows unstyled.
+  useLayoutEffect(() => {
+    document.body.classList.add("style-penguin");
+  }, []);
   return (
     <ClipboardWriterProvider write={writeClipboard}>
       <CodeHighlighterProvider highlight={highlightCode}>
@@ -75,43 +82,46 @@ export function App({
             <BackgroundProvider>
               <AuthProvider>
                 <LocaleScope>
-                  {/* What every problem report knows of where it ran. */}
-                  <ReportEnvironmentSync />
-                  {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
-                      CrashBoundary is the last line against a blank window if even the rescue
+                  {/* The kit's tooltips share one delay: the first waits, its neighbours open at once. */}
+                  <TooltipProvider>
+                    {/* What every problem report knows of where it ran. */}
+                    <ReportEnvironmentSync />
+                    {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
+                      AppCrashBoundary is the last line against a blank window if even the rescue
                       panel crashes. */}
-                  <CrashBoundary className="h-dvh">
-                    <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-                      <Root {...(initialPath === undefined ? {} : { initialPath })} />
+                    <AppCrashBoundary className="h-dvh">
+                      <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+                        <Root {...(initialPath === undefined ? {} : { initialPath })} />
+                      </ErrorBoundary>
+                    </AppCrashBoundary>
+                    <ErrorBoundary fallback={() => null}>
+                      <SafeModeMarker />
                     </ErrorBoundary>
-                  </CrashBoundary>
-                  <ErrorBoundary fallback={() => null}>
-                    <SafeModeMarker />
-                  </ErrorBoundary>
-                  {/* The workbench palette's full-page exit (open the rescue panel over
+                    {/* The workbench palette's full-page exit (open the rescue panel over
                       everything): mounted at the root, outside the page tree, so it works on
                       every route and survives the page that opened the workbench going away. */}
-                  <ErrorBoundary fallback={() => null}>
-                    <RescuePalette />
-                  </ErrorBoundary>
-                  {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
-                  <Toaster />
-                  {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
-                  <ReportHost />
-                  {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
-                  <DeletionLeftoversHost />
-                  {/* Long operations' progress cards, bottom right (an Agent's files being removed),
-                      with the download window under them in the same column, kept off the
-                      composer (web-app/corner-stack.tsx). */}
-                  <CornerStack />
-                  {/* The one "discard unsaved changes?" prompt every leave asks through, and the
+                    <ErrorBoundary fallback={() => null}>
+                      <RescuePalette />
+                    </ErrorBoundary>
+                    {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
+                    <ReportHost />
+                    {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
+                    <DeletionLeftoversHost />
+                    {/* The download window, bottom right, kept off the composer
+                      (web-app/corner-stack.tsx). */}
+                    <CornerStack />
+                    {/* The one "discard unsaved changes?" prompt every leave asks through, and the
                     unload guard while a form is dirty. Inside LocaleScope, so it reads the
                     dictionary of the language on screen. */}
-                  <UnsavedPrompt />
-                  {/* The hover hints of every `data-tooltip` element: one listener set, one panel. */}
-                  <TooltipLayer />
-                  {/* The desktop window's buttons and its band's height; nothing in a browser. */}
-                  <WindowChrome />
+                    <UnsavedPrompt />
+                    <TooltipHints resolve={contentHint} />
+                    {/* The desktop window's buttons and its band's height; nothing in a browser. */}
+                    <WindowChrome />
+                    {/* The one toast stack: the kit's. The app's own toasts (`toastSuccess`,
+                      `toastApiError`…) reach it through AppToasts. */}
+                    <KitToaster />
+                    <AppToasts />
+                  </TooltipProvider>
                 </LocaleScope>
               </AuthProvider>
             </BackgroundProvider>

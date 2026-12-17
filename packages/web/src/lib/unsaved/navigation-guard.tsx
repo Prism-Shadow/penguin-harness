@@ -1,7 +1,7 @@
 /**
  * The route half of the unsaved-changes guard: while any form holds unsaved edits, a navigation
  * that would leave the current page asks first, through the same prompt every other leave uses
- * (the shared UI package's `UnsavedChangesHost`).
+ * (unsaved-prompt.tsx, the kit's `AlertDialog`).
  *
  * One `useBlocker` on the data router catches every navigation the app makes — a sidebar link,
  * `navigate()` from any feature, a `<Navigate>` redirect, a `?tab=` switch (a replace), and the

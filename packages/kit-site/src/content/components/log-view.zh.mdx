@@ -1,0 +1,109 @@
+---
+title: Log View
+description: Shows command output or a long log as it arrives, with ANSI colors.
+descriptionZh: "随输出到达展示命令输出或长日志，支持 ANSI 颜色。"
+base: base
+component: true
+---
+
+{/* en: sha256:0652c1257fef */}
+
+<ComponentPreview
+  name="log-view-demo"
+  previewClassName="h-auto"
+/>
+
+用户停在底部时，它会跟随新行滚动。向上滚动后它就停在原处，并显示「跳到最新」按钮。简短且已结束的输出，用 [Code Block](/docs/components/code-block)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  LogView,
+  LogViewActions,
+  LogViewContent,
+  LogViewHeader,
+  LogViewTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<LogView>
+  <LogViewHeader>
+    <LogViewTitle>Terminal</LogViewTitle>
+  </LogViewHeader>
+  <LogViewContent lines={output} aria-label="Terminal output" />
+</LogView>
+```
+
+## 结构 \{#composition\}
+
+```text
+LogView
+├── LogViewHeader
+│   ├── LogViewTitle
+│   └── LogViewActions
+└── LogViewContent
+```
+
+## 示例 \{#examples\}
+
+### 实时 \{#live\}
+
+新行到达时追加上去。用 `highlightLast` 突出任务当前所在的行。
+
+<ComponentPreview
+  name="log-view-live"
+  previewClassName="h-auto"
+/>
+
+### 长日志 \{#long-logs\}
+
+给 `LogViewContent` 设定高度，比如 `h-72`，或在纵向 flex 布局中用 `flex-1`。只渲染可见的行，所以 100,000 行也能流畅滚动。开头被截掉的日志，用 `startLine` 配合 `lineNumbers`。
+
+<ComponentPreview
+  name="log-view-long"
+  previewClassName="h-auto"
+/>
+
+### 换行 \{#wrap\}
+
+需要人细读而不是扫一眼的输出（比如带长 URL 的错误），加上 `wrap`。
+
+<ComponentPreview
+  name="log-view-wrap"
+  previewClassName="h-auto"
+/>
+
+## 无障碍 \{#accessibility\}
+
+- 屏幕阅读器会播报新行。用 `aria-label` 为日志命名。
+- 日志可以获得焦点，并用键盘滚动。
+- 屏幕阅读器和复制的文本都不包含行号。
+- 「跳到最新」会把焦点还给日志。
+
+## API 参考 \{#api-reference\}
+
+### LogView
+
+接受 `div` 的属性。
+
+### LogViewHeader, LogViewTitle, LogViewActions
+
+分别是日志上方的一行、行内的标题，以及行末的按钮。
+
+### LogViewContent
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --------------- | ---------- | ------- | --------------------------------------------------------------- |
+| `lines`         | `string[]` | -       | 必填。输出内容，每行一个字符串。 |
+| `wrap`          | `boolean`  | `false` | 长行自动换行，而不是横向滚动。 |
+| `lineNumbers`   | `boolean`  | `false` | 为每行编号。 |
+| `startLine`     | `number`   | `1`     | 第一行的行号。 |
+| `highlightLast` | `boolean`  | `false` | 突出最后一行。 |
+| `aria-label`    | `string`   | -       | 日志的名称。 |
+| `className`     | `string`   | -       | 设定高度。默认 `max-h-72`。 |

@@ -1,5 +1,6 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { MoreRow, Waiting } from "@prismshadow/penguin-ui";
+import { ListNote, ListWaiting } from "./list-parts";
+import { CrossFade, rowSet } from "./list-motion";
 import {
   S,
   SIDEBAR_PAGE_SIZE,
@@ -93,31 +94,43 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     // the counts alone while its own first page is on its way (or, after a failed fetch,
     // waiting on the reveal row below to be asked for again). Not "no conversations".
     const awaitingRows = !searching && visibleActive.length === 0 && hiddenActive > 0;
+    const bodyKey = !empty
+      ? "rows"
+      : loading || (awaitingRows && activePending)
+        ? "waiting"
+        : awaitingRows
+          ? "none"
+          : "note";
     return (
       <>
-        {empty ? (
-          loading || (awaitingRows && activePending) ? (
-            // The same window the chat pane's skeleton covers: the Agent groups render as
-            // soon as the Agents arrive, but the session pages are still being fetched —
-            // "no Sessions yet" is not the honest answer until they land.
-            <Waiting rows={2} />
-          ) : awaitingRows ? null : (
-            <p className="px-2.5 py-1 text-xs text-gray-400 dark:text-gray-600">
-              {S.chat.noSessions}
-            </p>
-          )
-        ) : (
-          // Drag-reorder is offered under manual sort, and never on a search-filtered view.
-          renderRows(shownActive, withAgentHint, dragCtx)
-        )}
+        {/* The group's skeleton, its quiet line and its rows cross-fade into one another. */}
+        <CrossFade swapKey={bodyKey}>
+          {empty ? (
+            loading || (awaitingRows && activePending) ? (
+              // The same window the chat pane's skeleton covers: the Agent groups render as
+              // soon as the Agents arrive, but the session pages are still being fetched —
+              // "no Sessions yet" is not the honest answer until they land.
+              <ListWaiting rows={2} />
+            ) : awaitingRows ? null : (
+              <ListNote>{S.chat.noSessions}</ListNote>
+            )
+          ) : (
+            // Drag-reorder is offered under manual sort, and never on a search-filtered view.
+            renderRows(shownActive, withAgentHint, dragCtx)
+          )}
+        </CrossFade>
 
         {!searching &&
-          renderRevealRows(groupKey, plan, () =>
-            showMore(groupKey, activeAgents, {
-              shown: plan.shown,
-              loaded: visibleActive.length,
-              canFetch,
-            }),
+          renderRevealRows(
+            groupKey,
+            plan,
+            () =>
+              showMore(groupKey, activeAgents, {
+                shown: plan.shown,
+                loaded: visibleActive.length,
+                canFetch,
+              }),
+            `${bodyKey}\n${rowSet(shownActive.map((s) => s.sessionId))}`,
           )}
       </>
     );

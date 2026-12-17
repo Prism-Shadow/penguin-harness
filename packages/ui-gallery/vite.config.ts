@@ -11,7 +11,9 @@
  * storage seed that gives a frame its own preferences, then the app's own pre-paint script,
  * generated from the package so neither can drift — are prepended to both framed documents at
  * serve and build time. The app's highlighting worker needs ES-format workers, as in the app's config,
- * and React is deduplicated so the app and the gallery never load two copies.
+ * and React is deduplicated so the app and the gallery never load two copies. Those plugins and
+ * options live in vite.app.ts, which vite.app.config.ts shares to build `app.html` on its own for
+ * another site to frame (the kit site's Gallery).
  *
  * `@prismshadow/penguin-ui` resolves to the live `packages/ui/src` through the workspace link (what
  * keeps it a link rather than pnpm's injected copy: the note on `injectWorkspacePackages` in
@@ -25,20 +27,12 @@
  * The package source and the app's live outside this Vite root, which the dev server's file
  * watcher does not cover by default; the plugin below watches both.
  */
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { STATIC_BOOT_SCRIPT } from "../ui/src/boot";
-import { penguinUi } from "../ui/src/vite-plugin";
-import { dropNonWoff2FontSources, libraryWebAliases } from "../web/vite.config";
-import { storageSeedScript } from "./src/app/frame";
-import { workbenchAssets } from "./src/app/mock/workbench-assets";
-import { mockWebNetwork } from "./src/app/mock/vite-plugin";
+import { appDocumentConfig, appDocumentPlugins } from "./vite.app";
 import { deepPagePaths } from "./src/lib/page-paths";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
@@ -79,27 +73,6 @@ function watchPackageSources(): Plugin {
 }
 
 /**
- * The framed documents, which open with two inline scripts, in the order a frame needs them. The
- * pre-paint script is the static one: the gallery is a static site with no theme server, so its
- * frames never link an imported pack.
- */
-const FRAME_DOCUMENTS = ["app.html", "lib.html"];
-
-function frameDocument(): Plugin {
-  const scripts = `${storageSeedScript()};${STATIC_BOOT_SCRIPT}`;
-  return {
-    name: "penguin:gallery-frame-document",
-    transformIndexHtml: {
-      order: "pre",
-      handler(_html, ctx) {
-        if (!FRAME_DOCUMENTS.some((name) => ctx.filename.endsWith(name))) return;
-        return [{ tag: "script", children: scripts, injectTo: "head-prepend" }];
-      },
-    },
-  };
-}
-
-/**
  * A copy of the gallery's document at every page's address (`s/chat/index.html`, …). Every route
  * is a full page load, and a static host answers with files only: without these, a reload or a
  * quoted link would get the host's 404 page (on the public site, the landing page's).
@@ -121,51 +94,17 @@ function pageShells(): Plugin {
   };
 }
 
-/** KaTeX's woff and truetype fallbacks stay out of the bundle, as in the app's own build. */
-function katexWoff2Only(): Plugin {
-  return {
-    name: "penguin:katex-woff2-only",
-    enforce: "pre",
-    transform(code, id) {
-      if (!id.includes("/katex/dist/") || !id.includes(".css")) return null;
-      const next = dropNonWoff2FontSources(code);
-      return next === code ? null : { code: next, map: null };
-    },
-  };
-}
-
 export default defineConfig({
+  ...appDocumentConfig,
   base: process.env.BASE_PATH ?? "/",
-  plugins: [
-    mockWebNetwork(),
-    workbenchAssets(),
-    react(),
-    tailwindcss(),
-    penguinUi(),
-    katexWoff2Only(),
-    frameDocument(),
-    pageShells(),
-    watchPackageSources(),
-  ],
-  resolve: {
-    alias: [
-      ...libraryWebAliases,
-      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
-    ],
-    dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
-  },
-  // The app's module classes use standard decorators; the dev server must lower them, as in
-  // the app's own config.
-  esbuild: { target: "es2022", jsx: "automatic" },
+  // The framed documents' plugins (vite.app.ts), then the gallery's own.
+  plugins: [...appDocumentPlugins(), pageShells(), watchPackageSources()],
   build: {
-    // Never inline a font, as in the web app: a small slice would otherwise sit in the
-    // stylesheet as a data: URI, whatever theme is shown.
-    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+    ...appDocumentConfig.build,
     rollupOptions: {
       input: { gallery: at("./index.html"), app: at("./app.html"), library: at("./lib.html") },
     },
   },
-  worker: { format: "es" },
   // Fixed PenguinHarness dev port; the allocation table lives in core's internal/ports.ts.
   server: { port: 7372, strictPort: true },
   preview: { port: 7372, strictPort: true },

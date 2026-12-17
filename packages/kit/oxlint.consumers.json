@@ -1,0 +1,17 @@
+{
+  "categories": { "correctness": "off" },
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          { "group": ["@base-ui/*", "@base-ui/*/**"], "message": "Use the Penguin Kit component." },
+          {
+            "group": ["@prismshadow/penguin-kit/**"],
+            "message": "Use the public Penguin Kit entry."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,19 @@
-/** A file choice reveals the wallpaper controls; each gesture applies immediately. */
-import { useRef, useState } from "react";
-import { Button, Fold, PrefRow, Select } from "@prismshadow/penguin-ui";
+/**
+ * The Appearance page's wallpaper setting: a row like its neighbours (the label, what a picture
+ * may be under it, Choose at the end edge; the kit's FileUpload, so a picture can also be dropped
+ * on it), and once a picture is set, its preview and the three controls that place it, each a
+ * row of the same shape. Each gesture applies at once; a write the browser refuses keeps what
+ * was there and says so under the label.
+ */
+import { useState } from "react";
+import {
+  Button,
+  FieldGroup,
+  FileUpload,
+  FileUploadTrigger,
+  Slider,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   BACKGROUND_MODES,
@@ -13,10 +26,10 @@ import {
   BACKGROUND_MAX_BYTES,
   backgroundImageFromFile,
 } from "./lib/background-image";
+import { ChoiceSelect, SettingRow } from "./settings-kit";
 
 export function BackgroundControls() {
   const { image, settings, setImage, setSettings } = useBackground();
-  const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const words = S.settings.background;
@@ -26,13 +39,13 @@ export function BackgroundControls() {
       write();
       setError(null);
     } catch {
-      setError(S.settings.background.storageError);
+      setError(words.storageError);
     }
   }
 
   async function choose(file: File) {
     if (!BACKGROUND_FILE_TYPES.includes(file.type) || file.size > BACKGROUND_MAX_BYTES) {
-      setError(S.settings.background.fileError);
+      setError(words.fileError);
       return;
     }
     setBusy(true);
@@ -41,111 +54,109 @@ export function BackgroundControls() {
       const next = await backgroundImageFromFile(file);
       commit(() => setImage(next));
     } catch {
-      setError(S.settings.background.readError);
+      setError(words.readError);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <>
-      <PrefRow label={words.title} info={words.info}>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <input
-            ref={input}
-            type="file"
-            accept={BACKGROUND_FILE_TYPES.join(",")}
-            className="hidden"
-            aria-label={words.choose}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void choose(file);
-            }}
-          />
-          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? words.loading : image === null ? words.choose : words.replace}
+    <FileUpload
+      value={[]}
+      accept={BACKGROUND_FILE_TYPES.join(",")}
+      disabled={busy}
+      aria-label={words.choose}
+      onValueChange={(files) => {
+        const file = files[0];
+        if (file !== undefined) void choose(file);
+      }}
+      // The kit refuses a wrong type or an oversized file before it is read; same words.
+      onFileReject={() => setError(words.fileError)}
+      className="flex flex-col gap-4"
+    >
+      <SettingRow
+        inline
+        label={words.title}
+        info={words.info}
+        description={words.formats}
+        error={error ?? undefined}
+      >
+        {image !== null && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => commit(() => setImage(null))}
+          >
+            {words.remove}
           </Button>
-          {image !== null && (
-            <Button size="sm" disabled={busy} onClick={() => commit(() => setImage(null))}>
-              {words.remove}
-            </Button>
-          )}
-        </div>
-      </PrefRow>
-      {error !== null && (
-        <p role="alert" className="pb-3 text-xs text-fg-muted">
-          {error}
-        </p>
-      )}
-      <Fold open={image !== null} className="background-settings-details">
+        )}
+        <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
+          {busy && <Spinner />}
+          {busy ? words.loading : image === null ? words.choose : words.replace}
+        </FileUploadTrigger>
+      </SettingRow>
+      {image !== null && (
         <div
           role="img"
           aria-label={words.preview}
-          className="relative h-24 overflow-hidden border-b border-line-muted bg-canvas"
+          className="relative h-28 overflow-hidden rounded-lg border bg-background"
         >
           <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
         </div>
-        <PrefRow label={words.transparency}>
-          <div className="flex min-w-0 items-center gap-3">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={settings.transparency}
-              aria-label={words.transparency}
-              aria-valuetext={`${settings.transparency}%`}
-              disabled={busy}
-              className="w-32 min-w-0 accent-accent"
-              onChange={(event) =>
-                commit(() => setSettings({ ...settings, transparency: Number(event.target.value) }))
-              }
-            />
-            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-fg-muted">
-              {settings.transparency}%
-            </span>
-          </div>
-        </PrefRow>
-        <PrefRow label={words.mode}>
-          <span className="w-36 min-w-0">
-            <Select
+      )}
+      {image !== null && (
+        <FieldGroup className="background-settings-details gap-4 border-s ps-4">
+          <SettingRow label={words.transparency} labelId="background-transparency">
+            <div className="flex w-56 max-w-full min-w-0 items-center gap-3">
+              <Slider
+                className="min-w-0 flex-1"
+                min={0}
+                max={100}
+                step={1}
+                value={[settings.transparency]}
+                aria-label={words.transparency}
+                aria-valuetext={`${settings.transparency}%`}
+                disabled={busy}
+                onValueChange={(value) => {
+                  const next = Array.isArray(value) ? value[0] : value;
+                  if (typeof next === "number") {
+                    commit(() => setSettings({ ...settings, transparency: next }));
+                  }
+                }}
+              />
+              <span className="w-10 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
+                {settings.transparency}%
+              </span>
+            </div>
+          </SettingRow>
+          <SettingRow label={words.mode} htmlFor="background-mode">
+            <ChoiceSelect
+              id="background-mode"
               aria-label={words.mode}
+              className="w-56 max-w-full"
               value={settings.mode}
               disabled={busy}
-              onChange={(event) => {
-                const mode = BACKGROUND_MODES.find((value) => value === event.target.value);
-                if (mode) commit(() => setSettings({ ...settings, mode }));
-              }}
-            >
-              {BACKGROUND_MODES.map((value) => (
-                <option key={value} value={value}>
-                  {words.modes[value]}
-                </option>
-              ))}
-            </Select>
-          </span>
-        </PrefRow>
-        <PrefRow label={words.position}>
-          <span className="w-36 min-w-0">
-            <Select
+              options={BACKGROUND_MODES.map((value) => ({ value, label: words.modes[value] }))}
+              onChange={(mode) => commit(() => setSettings({ ...settings, mode }))}
+            />
+          </SettingRow>
+          <SettingRow label={words.position} htmlFor="background-position">
+            <ChoiceSelect
+              id="background-position"
               aria-label={words.position}
+              className="w-56 max-w-full"
               value={settings.position}
               disabled={busy}
-              onChange={(event) => {
-                const position = BACKGROUND_POSITIONS.find((value) => value === event.target.value);
-                if (position) commit(() => setSettings({ ...settings, position }));
-              }}
-            >
-              {BACKGROUND_POSITIONS.map((value) => (
-                <option key={value} value={value}>
-                  {words.positions[value]}
-                </option>
-              ))}
-            </Select>
-          </span>
-        </PrefRow>
-      </Fold>
-    </>
+              options={BACKGROUND_POSITIONS.map((value) => ({
+                value,
+                label: words.positions[value],
+              }))}
+              onChange={(position) => commit(() => setSettings({ ...settings, position }))}
+            />
+          </SettingRow>
+        </FieldGroup>
+      )}
+    </FileUpload>
   );
 }

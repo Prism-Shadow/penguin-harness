@@ -1,0 +1,48 @@
+---
+title: Hotkey Input
+description: Records a keyboard shortcut and shows it as keycaps.
+descriptionZh: "录制键盘快捷键并以键帽形式显示。"
+base: base
+component: true
+---
+
+{/* en: sha256:65cbdfe9d8de */}
+
+<ComponentPreview name="hotkey-input-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { HotkeyInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<HotkeyInput defaultValue="mod+k" onValueChange={(hotkey) => console.log(hotkey)} />
+```
+
+聚焦输入框后按下按键；`Backspace` 或 `Delete` 清空，`Escape` 停止录制，`Tab` 移到下一项。值是 `"mod+shift+k"` 这样的字符串，`mod` 在 Mac 上是 ⌘，在其他系统上是 Ctrl。除功能键外，快捷键必须带修饰键。
+
+要在菜单或工具提示里显示已保存的快捷键，用 `formatHotkey(value)`。
+
+## 冲突 \{#conflicts\}
+
+输入框不知道你的其他快捷键。请自己检查值，用 `aria-invalid` 和 `FieldError` 提示冲突。
+
+<ComponentPreview name="hotkey-input-conflict" />
+
+## API 参考 \{#api-reference\}
+
+### HotkeyInput
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `string` | - | 快捷键（受控）。`""` 表示没有。字母按键位存储，所以 Option+K 是 `alt+k`。 |
+| `defaultValue` | `string` | `""` | 快捷键（非受控）。 |
+| `onValueChange` | `(value: string) => void` | - | 录下或清空快捷键时调用。 |
+| `placeholder` | `string` | 「录制快捷键」 | 为空时显示。 |
+| `disabled` | `boolean` | `false` | |
+| `id`, `aria-*` | | | 传给输入框。 |

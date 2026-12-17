@@ -3,24 +3,28 @@
  * recorder showing the current chord. Everything applies on the spot — the store writes the
  * browser mirror and the account's prefs — so there is no Save button; the trailing action row
  * only holds "Reset all", which asks first however many shortcuts it would put back: what it
- * undoes is the user's own setup, and nothing brings it back. Each group is a titled run of the
- * settings rows every other page uses (`SettingsGroup`, `PrefRow`), so the page keeps their
- * pitch. A row's hint is a fact about its current state, kept on screen: a conflict with another
- * command first, then a claim on the chord from outside the page (a browser tab never receives
- * ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R).
+ * undoes is the user's own setup, and nothing brings it back. Each group is a SettingsGroup whose
+ * commands are kit Items: the command, then its reset and its recorder. What a row has to say
+ * about its current state comes in two forms. A conflict with another command names that
+ * command, so it is a line under the row. A claim on the chord from outside the page (a browser
+ * tab never receives ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R) is
+ * the same sentence on every row it applies to, so it is one small mark after the command, the
+ * sentence in its tooltip and its name, and the common one is said once at the top of the page.
  */
 import { useState } from "react";
 import {
   Button,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  IconButton,
-  PrefRow,
-  SettingsGroup,
-  SettingsSection,
-} from "@prismshadow/penguin-ui";
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { InfoIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import {
   S,
   currentHost,
@@ -42,10 +46,16 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { ShortcutRecorder } from "./shortcut-recorder";
+import { ConfirmDialog, IconAction, SettingsGroup, SettingsSection } from "./settings-kit";
 
 interface RowHint {
   text: string;
   tone?: "attention";
+  /**
+   * A claim from outside the page, the same sentence on every row it applies to: drawn as a mark
+   * after the command instead of a line under it.
+   */
+  mark?: "browserCommon" | "reserved";
 }
 
 /**
@@ -80,13 +90,24 @@ function rowHint(
   const platform = currentPlatform();
   if (currentHost() === "desktop") {
     return desktopReserved(chord, platform) === "menu"
-      ? { text: S.shortcuts.desktopMenuReserved }
+      ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
       : null;
   }
   if (browserReserved(chord, platform)) {
-    return { text: S.shortcuts.browserReserved, tone: "attention" };
+    return { text: S.shortcuts.browserReserved, tone: "attention", mark: "reserved" };
   }
-  return browserCommon(chord, platform) ? { text: S.shortcuts.browserCommon } : null;
+  return browserCommon(chord, platform)
+    ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
+    : null;
+}
+
+/** The mark of a claim from outside the page: the warning triangle when the chord is dead here. */
+function ClaimGlyph({ attention }: { attention: boolean }) {
+  return attention ? (
+    <TriangleAlertIcon aria-hidden className="size-3.5 text-warning" />
+  ) : (
+    <InfoIcon aria-hidden className="size-3.5 text-muted-foreground" />
+  );
 }
 
 function ShortcutRow({
@@ -100,31 +121,71 @@ function ShortcutRow({
 }) {
   const hint = rowHint(cmd, chord, conflicts);
   const overridden = isOverridden(cmd.id);
-  // The row draws a hint in the muted ink; a conflict or a chord the browser keeps says so in
-  // the attention tone instead.
-  const hintNode =
-    hint === null ? undefined : hint.tone === "attention" ? (
-      <span className="text-tone-attention-fg">{hint.text}</span>
-    ) : (
-      hint.text
-    );
+  // The label's last word (a CJK label's last character) travels with the claim mark.
+  const name = S.shortcuts.commands[cmd.id];
+  const cut = name.lastIndexOf(" ") + 1 || name.length - 1;
+  const head = name.slice(0, cut);
+  const tail = name.slice(cut);
   return (
-    <PrefRow label={S.shortcuts.commands[cmd.id]} hint={hintNode}>
-      <div className="flex items-center gap-1.5">
+    // No side border or padding: the command starts and the keys end on the page's own edges.
+    <Item size="xs" className="border-x-0 px-0">
+      <ItemContent>
+        <ItemTitle className="font-normal">
+          {/* In its own element so a long command wraps on a phone instead of being cut. The mark
+              is inside the same run, on one unbreakable piece with the last word (Chromium breaks
+              before an inline-flex box even after a no-break space), so it follows the words on
+              a wrapped line rather than the end of the label's box. */}
+          <span className="min-w-0">
+            {hint?.mark === undefined ? (
+              name
+            ) : (
+              <>
+                {head}
+                <span className="whitespace-nowrap">
+                  {tail}
+                  {"\u00A0"}
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span
+                          role="img"
+                          aria-label={hint.text}
+                          tabIndex={0}
+                          className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      }
+                    >
+                      <ClaimGlyph attention={hint.tone === "attention"} />
+                    </TooltipTrigger>
+                    <TooltipContent>{hint.text}</TooltipContent>
+                  </Tooltip>
+                </span>
+              </>
+            )}
+          </span>
+        </ItemTitle>
+        {/* A conflict names the other command, so it is said in full under the row. */}
+        {hint !== null && hint.mark === undefined && (
+          <ItemDescription className="flex items-start gap-1.5">
+            {hint.tone === "attention" && (
+              <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
+            )}
+            <span>{hint.text}</span>
+          </ItemDescription>
+        )}
+      </ItemContent>
+      <ItemActions>
         {overridden && (
-          <IconButton
-            variant="ghost"
-            size="sm"
+          <IconAction
             label={`${S.shortcuts.resetRow}: ${S.shortcuts.commands[cmd.id]}`}
-            title={S.shortcuts.resetRow}
             onClick={() => resetBinding(cmd.id)}
           >
-            <GlyphIcon d={ICONS.rotateCcw} size={ICON_SIZE.iconButton} />
-          </IconButton>
+            <RotateCcwIcon />
+          </IconAction>
         )}
         <ShortcutRecorder chord={chord} onCommit={(next) => setBinding(cmd.id, next)} />
-      </div>
-    </PrefRow>
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -137,18 +198,38 @@ export function ShortcutsSection() {
     group,
     commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group),
   })).filter(({ commands }) => commands.length > 0);
+  // Said once, above the list, while some row carries the mark it explains.
+  const sharedWithBrowser =
+    currentHost() !== "desktop" &&
+    SHORTCUT_COMMANDS.some((cmd) => {
+      const chord = keymap.get(cmd.id) ?? null;
+      return rowHint(cmd, chord, conflicts)?.mark === "browserCommon";
+    });
 
   return (
     <SettingsSection
       actions={
-        <Button size="sm" disabled={overriddenCount === 0} onClick={() => setConfirmReset(true)}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={overriddenCount === 0}
+          onClick={() => setConfirmReset(true)}
+        >
           {S.shortcuts.resetAll}
         </Button>
       }
     >
-      <div className="space-y-6">
-        {groups.map(({ group, commands }) => (
-          <SettingsGroup key={group} title={S.shortcuts.groups[group]}>
+      {sharedWithBrowser && (
+        <p className="flex items-start gap-1.5 text-sm text-pretty text-muted-foreground">
+          <span className="mt-0.5 inline-flex shrink-0">
+            <ClaimGlyph attention={false} />
+          </span>
+          {S.shortcuts.browserCommonLegend}
+        </p>
+      )}
+      {groups.map(({ group, commands }) => (
+        <SettingsGroup key={group} title={S.shortcuts.groups[group]}>
+          <ItemGroup>
             {commands.map((cmd) => (
               <ShortcutRow
                 key={cmd.id}
@@ -157,11 +238,11 @@ export function ShortcutsSection() {
                 conflicts={conflicts}
               />
             ))}
-          </SettingsGroup>
-        ))}
-      </div>
+          </ItemGroup>
+        </SettingsGroup>
+      ))}
       {confirmReset && (
-        <ConfirmModal
+        <ConfirmDialog
           open
           title={S.shortcuts.resetAll}
           onClose={() => setConfirmReset(false)}
@@ -173,7 +254,7 @@ export function ShortcutsSection() {
           cancelLabel={S.common.cancel}
         >
           {S.shortcuts.resetAllBody(overriddenCount)}
-        </ConfirmModal>
+        </ConfirmDialog>
       )}
     </SettingsSection>
   );

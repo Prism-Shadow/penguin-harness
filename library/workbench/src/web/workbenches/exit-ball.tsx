@@ -1,12 +1,18 @@
 /**
- * The full-page workbench's exit: the UI package's `FloatingBall` with the exit-full-screen glyph,
- * under the window band. It rests in the bottom-right corner until the reader drags it to the
- * other edge or tucks it away there; that placement is this browser's preference
- * (exit-ball-state.ts), read once on mount and written on every change the reader makes.
+ * The full-page workbench's exit: the kit's `FloatingBall` with the exit-full-screen glyph, under
+ * the window band. It rests in the bottom-right corner until the reader drags it to the other edge
+ * or tucks it away there; that placement is this browser's preference (exit-ball-state.ts), read
+ * once on mount and written on every change the reader makes.
  */
 import { useState } from "react";
-import { FloatingBall, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import {
+  FloatingBall,
+  FloatingBallTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { Minimize2Icon } from "lucide-react";
 import { readExitBall, writeExitBall } from "./exit-ball-state";
 
 export interface WorkbenchExitBallProps {
@@ -19,19 +25,21 @@ export function WorkbenchExitBall({ label, onExit }: WorkbenchExitBallProps) {
   const [placement, setPlacement] = useState(() => readExitBall());
   return (
     <FloatingBall
-      surface="accent"
-      placement={placement}
-      onChange={(next) => {
+      className="top-(--window-band-height,0px)"
+      data-testid="workbench-exit-ball"
+      value={{ side: placement.side, y: placement.ratio, tucked: placement.tucked }}
+      onValueChange={({ side, y, tucked }) => {
+        const next = { side, ratio: y, tucked };
         writeExitBall(next);
         setPlacement(next);
       }}
-      onActivate={onExit}
-      glyph={<GlyphIcon d={ICONS.cornersIn} size={ICON_SIZE.launcherEntry} />}
-      label={label}
-      tuckLabel={S.workbenches.exitBallTuck}
-      showLabel={S.workbenches.exitBallShow}
-      areaTop="var(--window-band-height, 0px)"
-      testId="workbench-exit-ball"
-    />
+    >
+      <Tooltip>
+        <TooltipTrigger render={<FloatingBallTrigger aria-label={label} onClick={onExit} />}>
+          <Minimize2Icon />
+        </TooltipTrigger>
+        <TooltipContent side={placement.side === "left" ? "right" : "left"}>{label}</TooltipContent>
+      </Tooltip>
+    </FloatingBall>
   );
 }

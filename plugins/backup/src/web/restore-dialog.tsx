@@ -9,8 +9,27 @@
  * 3. The progress: the part under way and its count, and Stop.
  * The dialog closes on the row's result line (backup-section.tsx).
  */
+import { useId } from "react";
 import { useStore } from "zustand/react";
-import { Button, ChoiceGroup, Modal, Spinner } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+  RadioGroup,
+  RadioGroupItem,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import { formatDateTime } from "@prismshadow/penguin-web-plugin";
 import { isNewerVersion } from "../format/format";
 import { restoresAnything, summarizePlan } from "../plan-summary";
@@ -39,42 +58,43 @@ export function RestoreDialog({ store }: { store: BackupPageStore }) {
 
   const footer =
     run.phase === "running" ? (
-      <Button size="sm" onClick={actions.stop}>
+      <Button variant="outline" onClick={actions.stop}>
         {d.stop}
       </Button>
     ) : run.phase === "plan" && willRestore ? (
       <>
-        <Button size="sm" onClick={actions.close}>
+        <Button variant="outline" onClick={actions.close}>
           {d.cancel}
         </Button>
         <Button
-          size="sm"
-          variant={run.replace ? "danger" : "primary"}
+          variant={run.replace ? "destructive" : "default"}
           onClick={() => void actions.confirm()}
         >
           {run.replace ? d.confirmReplace : d.confirm}
         </Button>
       </>
     ) : (
-      <Button size="sm" onClick={actions.close}>
+      <Button variant="outline" onClick={actions.close}>
         {run.phase === "checking" ? d.cancel : d.close}
       </Button>
     );
 
   return (
-    <Modal
-      open
-      title={d.title(S.backup.rows[run.scope].title)}
-      onClose={actions.close}
-      footer={footer}
-      widthClass="sm:max-w-lg"
-    >
-      <DialogBody run={run} onReplace={actions.setReplace} />
-    </Modal>
+    <Dialog open onOpenChange={(next) => !next && actions.close()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{d.title(S.backup.rows[run.scope].title)}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <RestoreBody run={run} onReplace={actions.setReplace} />
+        </DialogBody>
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function DialogBody({
+function RestoreBody({
   run,
   onReplace,
 }: {
@@ -84,15 +104,15 @@ function DialogBody({
   const d = S.backup.dialog;
   if (run.phase === "checking") {
     return (
-      <div className="flex items-center gap-2 text-sm text-fg">
-        <Spinner size="sm" label={d.checking} />
-        <span aria-hidden>{d.checking}</span>
+      <div role="status" className="flex items-center gap-2 text-sm">
+        <Spinner />
+        <span>{d.checking}</span>
       </div>
     );
   }
   if (run.phase === "refused") {
     return (
-      <p role="alert" className="text-sm text-fg">
+      <p role="alert" className="text-sm">
         {run.problem !== undefined ? d.problem[run.problem] : d.readFailed(run.error ?? "")}
       </p>
     );
@@ -101,9 +121,9 @@ function DialogBody({
     const p = run.progress;
     const text = p === undefined ? d.checking : d.progress(S.backup.parts[p.part], p.done, p.total);
     return (
-      <div className="flex items-center gap-2 text-sm text-fg tabular-nums">
-        <Spinner size="sm" label={text} />
-        <span aria-hidden>{text}</span>
+      <div role="status" className="flex items-center gap-2 text-sm tabular-nums">
+        <Spinner />
+        <span>{text}</span>
       </div>
     );
   }
@@ -112,8 +132,8 @@ function DialogBody({
   const { manifest } = scanned;
   const parts = summarizePlan(scanned, plan);
   return (
-    <div className="space-y-4 text-sm">
-      <div className="space-y-1">
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex flex-col gap-1">
         <p>
           {d.madeBy(
             formatDateTime(manifest.createdAt),
@@ -123,21 +143,25 @@ function DialogBody({
         </p>
         {run.serverVersion !== undefined &&
           isNewerVersion(manifest.app.version, run.serverVersion) && (
-            <p className="text-xs text-fg-muted">{d.newer(manifest.app.version)}</p>
+            <p className="text-xs text-muted-foreground">{d.newer(manifest.app.version)}</p>
           )}
         {scanned.summary.leftOut.length > 0 && (
-          <p className="text-xs text-fg-muted">{d.leftOut(scanned.summary.leftOut.length)}</p>
+          <p className="text-xs text-muted-foreground">
+            {d.leftOut(scanned.summary.leftOut.length)}
+          </p>
         )}
       </div>
-      <ul className="space-y-2">
+      <ul className="flex flex-col gap-2">
         {parts.map((part) => (
           <li key={part.part}>
             <p>{d.planLine(S.backup.parts[part.part], part.add, part.here, part.skipped.length)}</p>
             {part.skipped.length > 0 && (
-              <ul className="mt-0.5 space-y-1 text-xs text-fg-muted">
+              <ul className="mt-0.5 flex flex-col gap-1 text-xs text-muted-foreground">
                 {part.skipped.map((item) => (
                   <li key={`${item.name}/${item.reason}`} className="flex min-w-0 gap-2">
-                    <span className="truncate">{item.name}</span>
+                    <span className="truncate" title={item.name}>
+                      {item.name}
+                    </span>
                     <span className="shrink-0">{d.reasons[item.reason] ?? item.reason}</span>
                   </li>
                 ))}
@@ -146,19 +170,48 @@ function DialogBody({
           </li>
         ))}
       </ul>
-      {hasExisting(plan) && (
-        <ChoiceGroup
-          shape="card"
-          aria-label={d.existing}
-          value={run.replace ? "replace" : "keep"}
-          onChange={(value) => onReplace(value === "replace")}
-          options={[
-            { value: "keep", label: d.keep, description: d.keepHint },
-            { value: "replace", label: d.replace, description: d.replaceHint },
-          ]}
-        />
+      {hasExisting(plan) && <ExistingChoice replace={run.replace} onReplace={onReplace} />}
+      {!restoresAnything(parts, run.replace) && (
+        <p className="text-muted-foreground">{d.nothingToDo}</p>
       )}
-      {!restoresAnything(parts, run.replace) && <p className="text-fg-muted">{d.nothingToDo}</p>}
     </div>
+  );
+}
+
+/** What to do with what is already here: keep it (the default) or replace it, as choice cards. */
+function ExistingChoice({
+  replace,
+  onReplace,
+}: {
+  replace: boolean;
+  onReplace: (replace: boolean) => void;
+}) {
+  const d = S.backup.dialog;
+  const id = useId();
+  const choices = [
+    { value: "keep", label: d.keep, hint: d.keepHint },
+    { value: "replace", label: d.replace, hint: d.replaceHint },
+  ] as const;
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">{d.existing}</FieldLegend>
+      <RadioGroup
+        aria-label={d.existing}
+        value={replace ? "replace" : "keep"}
+        onValueChange={(value) => onReplace(value === "replace")}
+      >
+        {choices.map((choice) => (
+          <FieldLabel key={choice.value} htmlFor={`${id}-${choice.value}`}>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldTitle>{choice.label}</FieldTitle>
+                <FieldDescription>{choice.hint}</FieldDescription>
+              </FieldContent>
+              <RadioGroupItem value={choice.value} id={`${id}-${choice.value}`} />
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+    </FieldSet>
   );
 }

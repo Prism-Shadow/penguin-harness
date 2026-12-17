@@ -1,0 +1,36 @@
+{
+  "before": {
+    "commit": "b4fde291a695efd2c79358d8695f4c56b7c701e8",
+    "ref": null,
+    "capturedAt": "2026-12-11",
+    "views": {
+      "desktop": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      },
+      "phone": {
+        "width": 390,
+        "height": 844,
+        "scale": 2
+      }
+    }
+  },
+  "after": {
+    "commit": "d47e38ae54ef8fe27c97b21e56d44eb34e35f6b2",
+    "ref": null,
+    "capturedAt": "2026-12-15",
+    "views": {
+      "desktop": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      },
+      "phone": {
+        "width": 390,
+        "height": 844,
+        "scale": 2
+      }
+    }
+  }
+}

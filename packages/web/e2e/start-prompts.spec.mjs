@@ -1,6 +1,6 @@
 /**
  * A saved account shortcut is directly usable on a fresh draft alongside the built-in app
- * shortcuts ("Build New App", "Optimize App" and "Publish App"). The shortcut can be renamed,
+ * shortcuts ("Build new app", "Optimize app" and "Publish app"). The shortcut can be renamed,
  * reloaded and deleted.
  */
 import { expect, test } from "@playwright/test";
@@ -45,9 +45,9 @@ test("saved prompts sit alongside the preset shortcuts and can be managed from a
   const suggestions = shortcuts.locator('[data-slot="suggestion"]');
   await expect(suggestions).toHaveCount(3);
   expect(await suggestions.allTextContents()).toEqual([
-    "Build New App",
-    "Optimize App",
-    "Publish App",
+    "Build new app",
+    "Optimize app",
+    "Publish app",
   ]);
   const draft = page.locator('[data-slot="composer"] textarea').first();
   await shortcuts.getByRole("button", { name: "Reading notes", exact: true }).click();
@@ -99,10 +99,11 @@ test("long shortcut names fit the keyboard-accessible row on a desktop", async (
   );
   const brand = await page.locator('[data-slot="brand"]').boundingBox(),
     box = await page.locator('[data-slot="composer"]').boundingBox(),
-    footer = await page.locator('[data-slot="version"]').boundingBox();
-  expect(brand.y + brand.height).toBeLessThanOrEqual(box.y);
-  expect(footer.y).toBeGreaterThan(box.y + box.height);
-  expect(footer.y + footer.height).toBeGreaterThan(640);
+    starts = await page.locator('[data-slot="examples"]').boundingBox();
+  // The home is the conversation before its first message: the mark, the line and the quick
+  // starts above, the composer pinned at the foot under them.
+  expect(brand.y + brand.height).toBeLessThanOrEqual(starts.y);
+  expect(starts.y + starts.height).toBeLessThanOrEqual(box.y);
 });
 
 for (const lang of ["zh", "en"]) {

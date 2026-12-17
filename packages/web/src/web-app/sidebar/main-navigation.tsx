@@ -1,21 +1,27 @@
-import { Fragment } from "react";
-import { marksFor } from "../../lib/sidebar-modes";
+import { Link } from "react-router";
+import { ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
-  NavRow,
-  SidebarAccountButton,
-  SidebarNavEntry,
-  UpdateDot,
-  UserAvatar,
-} from "@prismshadow/penguin-ui";
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { marksFor } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
 import { APP_CENTER_PATH } from "../../lib/app-center-path";
-import { glyphOf } from "../../lib/nav-icons";
 import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";
+import { isCurrentPath } from "./router-link";
+import { AccountAvatar, UpdateDot } from "./account-avatar";
+import { ControlIcon, DestinationIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
-import { isCurrentPath, renderRouterLink } from "./router-link";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
@@ -24,8 +30,8 @@ interface NavEntryView {
   /** Where the row leads — null for a row with nowhere to lead, which renders disabled. */
   to: string | null;
   label: string;
-  /** The resolved drawing. */
-  glyph: string;
+  /** The page's icon, a registry name the sidebar draws in Kubai (nav-icon.tsx). */
+  icon: string | undefined;
   /**
    * The rows this entry carries below it (a page's `parent`), drawn indented under it. The
    * collapsed rail draws entries only (rail.tsx lights the parent while a child is open).
@@ -64,9 +70,7 @@ export function createMainSidebarNavigation(
     const page = navPages.find((page) => page.key === key);
     if (page === undefined) return [];
     // A page names itself in the interface's language (PageData.title / titleZh).
-    return [
-      { key, to: page.path, label: pageTitle(page, locale), glyph: glyphOf(page.icon ?? key) },
-    ];
+    return [{ key, to: page.path, label: pageTitle(page, locale), icon: page.icon ?? key }];
   };
 
   /**
@@ -82,12 +86,12 @@ export function createMainSidebarNavigation(
           key: item.key,
           to: item.to,
           label: item.label,
-          glyph: glyphOf(item.icon),
+          icon: item.icon,
           children: item.children?.map((child) => ({
             key: child.key,
             to: child.to,
             label: child.label,
-            glyph: glyphOf(child.icon),
+            icon: child.icon,
           })),
         }))
       : navKeysFor(navPages, user?.isAdmin === true).flatMap((key) =>
@@ -110,94 +114,136 @@ export function createMainSidebarNavigation(
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
    */
-  const renderNavEntry = ({ key, to, label, glyph, children }: NavEntryView) => {
+  const renderNavEntry = ({ key, to, label, icon, children }: NavEntryView) => {
     if (to === null) {
-      return <NavRow key={key} surface="muted" label={label} glyph={glyph} href="" disabled />;
+      return (
+        <SidebarMenuItem key={key}>
+          <SidebarMenuButton disabled>
+            <DestinationIcon name={icon} />
+            <span>{label}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      );
     }
     const note = currentMode < 0 ? (notes.get(key) ?? null) : null;
-    const row = (
-      <SidebarNavEntry
-        key={key}
-        label={label}
-        glyph={glyph}
-        href={to}
-        active={
-          to === APP_CENTER_PATH
-            ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
-            : isCurrentPath(to, location.pathname)
-        }
-        renderLink={renderRouterLink}
+    const active =
+      to === APP_CENTER_PATH
+        ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
+        : isCurrentPath(to, location.pathname);
+    const button = (
+      <SidebarMenuButton
+        isActive={active}
+        render={<Link to={to} aria-current={active ? "page" : undefined} />}
         onClick={() => onNavigate?.()}
-        {...(note !== null
-          ? {
-              ariaLabel: `${label} · ${note}`,
-              // The sentence is not on screen beside the label: the hint shows over it.
-              tooltip: note,
-              tooltipExtra: true,
-              badge: <UpdateDot size="inline" position="right-2.5 top-1/2 -translate-y-1/2" />,
-            }
-          : {})}
+        {...(note !== null ? { "aria-label": `${label} · ${note}` } : {})}
       />
     );
-    if (children === undefined || children.length === 0) return row;
+    const content = (
+      <>
+        <DestinationIcon name={icon} />
+        <span>{label}</span>
+      </>
+    );
     return (
-      <Fragment key={key}>
-        {row}
-        {children.map((child) => (
+      <SidebarMenuItem key={key}>
+        {note !== null ? (
+          // The sentence is not on screen beside the label: the hint shows it.
+          <Tooltip>
+            <TooltipTrigger render={button}>{content}</TooltipTrigger>
+            <TooltipContent side="right">{note}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <SidebarMenuButton
+            isActive={active}
+            render={<Link to={to} aria-current={active ? "page" : undefined} />}
+            onClick={() => onNavigate?.()}
+          >
+            {content}
+          </SidebarMenuButton>
+        )}
+        {note !== null && (
+          <SidebarMenuBadge>
+            <UpdateDot />
+          </SidebarMenuBadge>
+        )}
+        {children !== undefined && children.length > 0 && (
           /* A child is a plain indented row under its parent. */
-          <div key={child.key} className="ps-5">
-            <NavRow
-              surface="muted"
-              label={child.label}
-              glyph={child.glyph}
-              href={child.to ?? ""}
-              disabled={child.to === null}
-              active={child.to !== null && isCurrentPath(child.to, location.pathname)}
-              renderLink={renderRouterLink}
-              onClick={() => onNavigate?.()}
-            />
-          </div>
-        ))}
-      </Fragment>
+          <SidebarMenuSub>
+            {children.map((child) => {
+              const childActive = child.to !== null && isCurrentPath(child.to, location.pathname);
+              return (
+                <SidebarMenuSubItem key={child.key}>
+                  {child.to === null ? (
+                    <SidebarMenuSubButton aria-disabled>
+                      <span>{child.label}</span>
+                    </SidebarMenuSubButton>
+                  ) : (
+                    <SidebarMenuSubButton
+                      isActive={childActive}
+                      render={
+                        <Link to={child.to} aria-current={childActive ? "page" : undefined} />
+                      }
+                      onClick={() => onNavigate?.()}
+                    >
+                      <span>{child.label}</span>
+                    </SidebarMenuSubButton>
+                  )}
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        )}
+      </SidebarMenuItem>
     );
   };
 
   /**
-   * The account row at the column's foot: the trigger for the account menu both this sidebar and
-   * the collapsed rail open (user-menu.tsx), and at its right the update button, shown only while
-   * the software update has something to do or something moving. The button is the update's one
-   * prompt: the avatar carries no dot for it.
+   * The account row at the column's foot, the sidebar block's NavUser: the avatar, the name and
+   * under it the id (once a nickname stands in for it) and the role, and the chevrons that say it
+   * opens a menu (user-menu.tsx, the one the collapsed rail opens too). A note a plugin
+   * contributed for the account is named on the trigger (hint and accessible name). At its right
+   * the update button, shown only while the software update has something to do or something
+   * moving: the update's one prompt, so the avatar carries no dot for it.
    */
+  const accountNote = notes.get("account") ?? null;
+  const accountName = user?.displayName ?? user?.userId ?? "";
+  const accountDetail = [
+    user?.displayName !== undefined ? user.userId : null,
+    user?.isAdmin ? S.auth.admin : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
   const accountRow = (
-    <UserMenu
-      menuClass="bottom-full left-0 right-0 mb-1 origin-bottom"
-      trigger={({ open, toggle }) => (
-        <SidebarAccountButton
-          expanded={open}
-          onClick={toggle}
-          // A note contributed for the account (a plugin's) names itself on the trigger: hover
-          // tooltip + accessible name.
-          {...((notes.get("account") ?? null) !== null
-            ? {
-                hint: notes.get("account") ?? undefined,
-                label: `${user?.displayName ?? user?.userId ?? ""} · ${notes.get("account") ?? null}`,
-              }
-            : {})}
-          avatar={<UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})} />}
-          name={user?.displayName ?? user?.userId}
-          trailing={
-            <>
-              {marksFor(slotBadges, "account").map(({ id, Mark }) => (
-                <Mark key={id} />
-              ))}
-            </>
-          }
-          {...(user?.isAdmin ? { role: S.auth.admin } : {})}
-          // Its own control beside the trigger; an open account menu closes as the dialog opens.
-          aside={<SidebarUpdate beforeOpen={() => open && toggle()} />}
-        />
-      )}
-    />
+    <div className="flex min-w-0 items-center gap-1">
+      <div className="min-w-0 flex-1">
+        <UserMenu
+          trigger={({ open }) => (
+            <SidebarMenuButton
+              size="lg"
+              isActive={open}
+              {...(accountNote !== null ? { "aria-label": `${accountName} · ${accountNote}` } : {})}
+            />
+          )}
+          {...(accountNote !== null ? { tooltip: accountNote } : {})}
+        >
+          <AccountAvatar user={user} size="default" />
+          <span className="grid min-w-0 flex-1 text-start leading-tight">
+            <span className="truncate font-medium">{accountName}</span>
+            {accountDetail !== "" && (
+              <span className="truncate text-xs text-muted-foreground">{accountDetail}</span>
+            )}
+          </span>
+          {marksFor(slotBadges, "account").map(({ id, Mark }) => (
+            <Mark key={id} />
+          ))}
+          <span className="ms-auto flex">
+            <ControlIcon icon={ChevronsUpDownIcon} />
+          </span>
+        </UserMenu>
+      </div>
+      {/* Its own control beside the trigger; an open account menu closes on the click outside it. */}
+      <SidebarUpdate />
+    </div>
   );
   return {
     ...scope,

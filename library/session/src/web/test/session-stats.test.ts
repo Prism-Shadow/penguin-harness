@@ -69,8 +69,17 @@ function list(opts: {
       elapsedSplit: sessionElapsedSplit(source),
     }),
   );
-  return elementsOf(readMarkup(html)).filter((e) => e.tag === "li");
+  return elementsOf(readMarkup(html)).filter(
+    (e) => e.attrs["data-slot"] === "description-list-item",
+  );
 }
+
+/** A row's label and its value, as read: the term, then the details. */
+const rowText = (row: MarkupElement): string =>
+  elementsOf(row)
+    .filter((e) => e.tag === "dt" || e.tag === "dd")
+    .map(seenText)
+    .join(" ");
 
 /** The accessible names of the "?" marks a bullet carries. */
 const hintsIn = (li: MarkupElement): string[] =>
@@ -78,9 +87,12 @@ const hintsIn = (li: MarkupElement): string[] =>
     .filter((e) => e.tag === "button")
     .map((e) => e.attrs["aria-label"] ?? "");
 
-/** The last element in a bullet: the "?", when it has one, closes the line. */
+/** The last element in a row's value: the "?", when it has one, closes the line. */
 const lastElementOf = (li: MarkupElement): MarkupElement | undefined =>
-  li.children.filter((c): c is MarkupElement => typeof c !== "string").at(-1);
+  elementsOf(li)
+    .find((e) => e.tag === "dd")
+    ?.children.filter((c): c is MarkupElement => typeof c !== "string")
+    .at(-1);
 
 describe("the details card's statistics", () => {
   it('ends each total — Total Tokens, Cost, Elapsed — with a "?" of its own', () => {
@@ -95,7 +107,7 @@ describe("the details card's statistics", () => {
   it('keeps the cache hit rate inline in the Total Tokens line, before its "?"', () => {
     const [tokens] = list({ usage: USAGE });
 
-    expect(seenText(tokens!)).toBe(
+    expect(rowText(tokens!)).toBe(
       `${S.chat.statTotalTokens} 21.4M${S.chat.statParenOpen}${S.chat.statCacheHit("97%")}${S.chat.statParenClose}`,
     );
   });
@@ -103,14 +115,14 @@ describe("the details card's statistics", () => {
   it("shows the bare token total before a usage fetch has applied", () => {
     const [tokens] = list({ usage: null });
 
-    expect(seenText(tokens!)).toBe(`${S.chat.statTotalTokens} 21.4M`);
+    expect(rowText(tokens!)).toBe(`${S.chat.statTotalTokens} 21.4M`);
     expect(hintsIn(tokens!)).toEqual([]);
   });
 
   it("shows the bare elapsed time for a session with no API or tool time yet", () => {
     const [, elapsed] = list({ usage: null, cost: false, elapsed: { llmMs: 0, toolMs: 0 } });
 
-    expect(seenText(elapsed!)).toBe(`${S.chat.statElapsed} 440m56s`);
+    expect(rowText(elapsed!)).toBe(`${S.chat.statElapsed} 440m56s`);
     expect(hintsIn(elapsed!)).toEqual([]);
   });
 });

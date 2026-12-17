@@ -8,15 +8,16 @@
  *   row moves the foot. A scratchpad whose chat is gone reads as a deleted chat, never as its
  *   folder's name (the chat's id).
  * - Given Delete, the confirm asks first and nothing is removed until it is confirmed; then
- *   exactly the chosen items go to the server with the reviewed age, and the dialog hands back to
- *   the page (which measures again) and closes.
+ *   exactly the chosen items go to the server with the reviewed age, and the review hands back to
+ *   the page (which measures again) and leaves the pane.
+ * - The review is drawn in the pane, never as a dialog over it; only the confirm is one.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { StorageCleanupItem } from "../../src/types";
-import { StorageCleanupDialog } from "../../src/web/storage-cleanup-dialog";
+import { StorageCleanupFlow } from "../../src/web/storage-cleanup-dialog";
 import { formatSize } from "../../src/web/storage-format";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { S } from "../../src/web/strings";
@@ -100,7 +101,7 @@ async function open() {
     h(
       LocaleProvider,
       null,
-      h(StorageCleanupDialog, {
+      h(StorageCleanupFlow, {
         onClose: () => calls.push("close"),
         onDone: () => calls.push("done"),
       }),
@@ -110,15 +111,25 @@ async function open() {
   return calls;
 }
 
-/** The text of the dialog's foot, where the choice is counted. */
-const foot = () => dialogs()[0]!.querySelector('[data-slot="foot"]')!.textContent ?? "";
+/** The review as it takes the pane, and the text of its foot, where the choice is counted. */
+const flow = () => document.querySelector<HTMLElement>('[data-slot="storage-review"]')!;
+const foot = () => flow().querySelector('[data-slot="storage-review-foot"]')!.textContent ?? "";
 
+/** An item's box: the kit's Checkbox, named by the item's title. */
 const box = (title: string) =>
-  document.querySelector<HTMLInputElement>(`input[aria-label="${S.storage.select(title)}"]`)!;
+  document.querySelector<HTMLElement>(`[role="checkbox"][aria-label="${S.storage.select(title)}"]`)!;
+const checked = (el: HTMLElement) => el.getAttribute("aria-checked") === "true";
 
 afterEach(unmountAll);
 
-describe("the cleanup review dialog", () => {
+describe("the cleanup review", () => {
+  it("takes the pane instead of opening a dialog, and its trail goes back to the page", async () => {
+    const calls = await open();
+    expect(dialogs()).toHaveLength(0);
+    await click(button(S.storage.title));
+    expect(calls).toEqual(["close"]);
+  });
+
   it("shows the groups in order, chooses the server's picks, and counts the choice in the foot", async () => {
     await open();
     expect([...document.querySelectorAll("section h3")].map((x) => x.textContent)).toEqual([
@@ -126,9 +137,9 @@ describe("the cleanup review dialog", () => {
       S.storage.temp.idleScratchpads,
       S.storage.temp.agentCaches,
     ]);
-    expect(box(S.storage.temp.deletedChat).checked).toBe(true);
-    expect(dialogs()[0]!.textContent).not.toContain("s-4e1f9c20");
-    expect(box("Quarterly report").checked).toBe(false);
+    expect(checked(box(S.storage.temp.deletedChat))).toBe(true);
+    expect(flow().textContent).not.toContain("s-4e1f9c20");
+    expect(checked(box("Quarterly report"))).toBe(false);
     expect(foot()).toContain(S.storage.selected(1, formatSize(100 * MB)));
     await click(box("Quarterly report"));
     expect(foot()).toContain(S.storage.selected(2, formatSize(140 * MB)));

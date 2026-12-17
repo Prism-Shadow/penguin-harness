@@ -1,0 +1,78 @@
+---
+title: Who did what
+titleZh: 谁做了什么
+description: Mark everything the agent wrote, so nobody takes it for the person’s own work.
+descriptionZh: 标出 Agent 写的每一处，免得被当成用户自己的成果。
+covers: Replies, live activity, changed files, commits
+coversZh: 回复、当前动作、改动的文件、提交
+group: agent
+order: 1
+---
+
+<Hero name="agent-provenance" />
+
+<Anatomy>
+
+1. The agent’s name and model
+2. What it is doing now
+3. Who changed each file
+4. The commit names the agent
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Put the agent’s name and model on every reply it writes.
+- While the agent works, say in one line what it is doing now.
+- Mark each changed file with who changed it: the agent, the person, or both.
+- When the agent commits or posts for the person, sign it as the agent.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="provenance-reply-named">
+
+The reply says which agent and model wrote it.
+
+</Do>
+<Dont art="provenance-reply-anonymous">
+
+The agent’s reply looks like the person’s own message.
+
+</Dont>
+<Do art="provenance-files-marked">
+
+The person sees which files they changed, which the agent did, and which both did.
+
+</Do>
+<Dont art="provenance-files-unmarked">
+
+Nothing marks whose edit is whose, so undoing the agent also undid the person’s `client.ts`.
+
+</Dont>
+<Do art="provenance-commit-trailer">
+
+The history names the agent beside the person who committed.
+
+</Do>
+<Dont art="provenance-commit-bare">
+
+The commit reads as the person’s own, so the review asks them about it.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Message](/docs/components/message)
+- [Changes](/docs/components/changes)
+- [Status](/docs/components/status)
+- [Review and undo](/patterns/review-and-undo)
+
+## Code
+
+<PatternCode example="pattern-provenance-reply" label="A signed reply and its files" />

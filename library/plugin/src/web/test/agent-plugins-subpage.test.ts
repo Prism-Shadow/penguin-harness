@@ -70,6 +70,7 @@ import {
   pluginRow,
   pluginRowButton,
   pluginRowTitles,
+  pressRowMenu,
   sectionOf,
   sectionTitles,
   subPageButton,
@@ -82,6 +83,7 @@ import {
   field,
   hasButton,
   pressScrim,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -216,28 +218,28 @@ describe("the Plugins sub-page of an Agent's settings", () => {
 
   it("lets a member install a plugin, which moves to Installed, and offers a member no Uninstall", async () => {
     const { server } = await openAgentPlugins({ role: "member" });
-    expect(hasButton(`${en.skills.uninstall} Charts`)).toBe(false);
+    expect(hasButton(`${en.workbenches.more} Charts`)).toBe(false);
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => sectionOf("Notes kit") === INSTALLED);
     expect(server.writes().map((r) => [r.method, r.path, r.body])).toEqual([
       ["POST", `${AGENT_PATH}/plugins`, { names: ["notes-kit"] }],
     ]);
-    expect(hasButton(`${en.skills.uninstall} Notes kit`)).toBe(false);
-    expect(hasButton(`${en.skills.uninstall} Charts`)).toBe(false);
+    expect(hasButton(`${en.workbenches.more} Notes kit`)).toBe(false);
+    expect(hasButton(`${en.workbenches.more} Charts`)).toBe(false);
   });
 
   it("asks before installing a plugin whose server runs a command, and a cancel writes nothing", async () => {
     const { server } = await openAgentPlugins({ library: [CHARTS, NOTES_KIT, SHELL] });
     await click(button(`${en.skills.install} Shell kit`));
     expect(topDialog().textContent).toContain("npx shell-mcp");
-    await pressScrim();
+    await click(buttonIn(topDialog(), en.common.cancel));
     await waitFor(() => dialogs().length === 0);
     expect(server.writes()).toEqual([]);
   });
 
   it("uninstalls a whole plugin with one request after naming its parts, and never part by part", async () => {
     const { server } = await openAgentPlugins();
-    await click(button(`${en.skills.uninstall} Charts`));
+    await pressRowMenu("Charts", en.skills.uninstall);
     const body = topDialog().textContent ?? "";
     for (const part of [
       en.agentPlugins.partSkill("chart"),
@@ -249,10 +251,11 @@ describe("the Plugins sub-page of an Agent's settings", () => {
       expect(body).toContain(part);
     }
     expect(body).not.toContain("notes");
-    await pressScrim();
+    await click(buttonIn(topDialog(), en.common.cancel));
+    await waitFor(() => dialogs().length === 0);
     expect(server.writes()).toEqual([]);
 
-    await click(button(`${en.skills.uninstall} Charts`));
+    await pressRowMenu("Charts", en.skills.uninstall);
     await click(buttonIn(topDialog(), en.skills.uninstall));
     await waitFor(() => sectionOf("Charts") === AVAILABLE);
     expect(deletes(server)).toEqual([`${AGENT_PATH}/plugins/charts`]);
@@ -271,7 +274,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
         .map((r) => [r.path, r.query.get("deleteData")]);
 
     const kept = await openAgentPlugins({ workbenchData: data });
-    await click(button(`${en.skills.uninstall} Charts`));
+    await pressRowMenu("Charts", en.skills.uninstall);
     await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
     const body = topDialog().textContent ?? "";
     expect(body).toContain(en.agentPlugins.keptDataLine("board", where, size));
@@ -285,7 +288,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     toastStore.setState({ items: [] });
 
     const gone = await openAgentPlugins({ workbenchData: data });
-    await click(button(`${en.skills.uninstall} Charts`));
+    await pressRowMenu("Charts", en.skills.uninstall);
     await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
     await click(field(en.agentPlugins.deleteDataOption(size)));
     expect(topDialog().textContent).not.toContain(en.agentPlugins.keptDataTitle);
@@ -299,7 +302,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await openAgentPlugins({
       uninstallFailures: [{ kind: "skill", name: "chart", error: "permission denied" }],
     });
-    await click(button(`${en.skills.uninstall} Charts`));
+    await pressRowMenu("Charts", en.skills.uninstall);
     await click(buttonIn(topDialog(), en.skills.uninstall));
     await waitFor(() => toasts("error").length === 1);
     expect(toasts("error")[0]).toContain(en.agentPlugins.failedPart("chart", "permission denied"));
@@ -329,8 +332,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await waitFor(() =>
       (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
     );
-    const marks = [...pluginRow("Charts").querySelectorAll("[data-tooltip]")].map((el) =>
-      el.getAttribute("data-tooltip"),
+    const marks = [...pluginRow("Charts").querySelectorAll("[aria-description]")].map((el) =>
+      el.getAttribute("aria-description"),
     );
     // The library's version is named in the hint as the library's, and the row does not show it
     // as if it were the Agent's; no dated part version is shown.
@@ -338,7 +341,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(pluginRow("Charts").textContent).not.toContain(`v${CHARTS.version}`);
     await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
     const body = topDialog().textContent ?? "";
-    expect(topDialog().getAttribute("aria-label")).toBe(
+    expect(topDialog().querySelector('[data-slot="alert-dialog-title"]')?.textContent).toBe(
       en.agentPlugins.useLibraryConfirmTitle("Charts"),
     );
     expect(body).toContain(en.agentPlugins.useLibraryConfirmVersion("Charts", CHARTS.version));
@@ -368,8 +371,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
 
   /** The Charts row's hover sentences. */
   const rowHints = () =>
-    [...pluginRow("Charts").querySelectorAll("[data-tooltip]")].map((el) =>
-      el.getAttribute("data-tooltip"),
+    [...pluginRow("Charts").querySelectorAll("[aria-description]")].map((el) =>
+      el.getAttribute("aria-description"),
     );
 
   it("shows the version a copy recorded as the Agent's, and the move back for a copy newer than the library", async () => {
@@ -443,7 +446,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
       machines: [GPU],
       older: true,
     });
-    await click(button(`${en.skills.uninstall} Charts`));
+    await pressRowMenu("Charts", en.skills.uninstall);
     await click(buttonIn(topDialog(), en.skills.uninstall));
     await waitFor(() => toasts("error").length === 1);
     expect(toasts("error")).toEqual([en.errors.byCode.machine_outdated]);
@@ -460,7 +463,12 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     });
     await click(pluginRowButton("Charts"));
     await waitFor(() => server.requests().some((r) => r.path === "/api/plugins/charts/files"));
-    await pressScrim();
+    // The detail is the kit's Dialog, which hears Escape where focus is.
+    const at = document.activeElement ?? document.body;
+    await run(() =>
+      at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    );
+    await waitFor(() => dialogs().length === 0);
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => server.writes().length === 1);
     const asked = (path: string) =>
@@ -483,7 +491,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(whereIs(router)).toBe(`${PAGE}?tab=plugins&plugin=charts`);
     const detail = topDialog();
     const onAgent = (label: string) =>
-      detail.querySelector(`ul[aria-label="${label}"]`)?.textContent ?? "";
+      detail.querySelector(`[role="list"][aria-label="${label}"]`)?.textContent ?? "";
     expect(onAgent(en.agentPlugins.partKinds.skills)).toContain("chart");
     expect(onAgent(en.agentPlugins.partKinds.hooks)).toContain("charts");
     expect(onAgent(en.agentPlugins.partKinds.mcpServers)).toContain("chart-api");
@@ -492,7 +500,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await click(buttonIn(detail, en.agentPlugins.managePart.skills));
     await waitFor(() => dialogs().length === 0);
     expect(whereIs(router)).toBe(`${PAGE}?tab=skills`);
-    expect(subPageButton(en.agentPlugins.subPages.skills).getAttribute("aria-pressed")).toBe(
+    expect(subPageButton(en.agentPlugins.subPages.skills).getAttribute("aria-checked")).toBe(
       "true",
     );
   });

@@ -14,7 +14,7 @@
  * Within one attempt it only moves forward (`furthest`): a report that would put it behind where
  * it stands is not drawn.
  */
-import type { ProgressStage, StagedProgressStatus } from "@prismshadow/penguin-ui";
+import type { StagedProgressStatus } from "@prismshadow/penguin-kit";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { formatBytes, S } from "@prismshadow/penguin-web/internal";
 
@@ -52,6 +52,34 @@ export function installPlan(input: {
   }
   if (input.agents) plan.push("agents");
   return plan;
+}
+
+/** One stage of the bar: its key and its share of the bar's width beside the others (1 when omitted). */
+export interface ProgressStage {
+  key: string;
+  weight?: number;
+}
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+
+/**
+ * How much of the whole bar is filled, from 0 to 1: the finished stages and the current one's
+ * amount, each by its weight (the kit's StagedProgress fills its segments the same way).
+ */
+export function stagedShare(
+  stages: readonly ProgressStage[],
+  current: number,
+  value?: number,
+): number {
+  const total = stages.reduce((sum, stage) => sum + (stage.weight ?? 1), 0);
+  if (total <= 0) return 0;
+  let done = 0;
+  stages.forEach((stage, index) => {
+    const weight = stage.weight ?? 1;
+    if (index < current) done += weight;
+    else if (index === current) done += weight * clamp01(value ?? 0);
+  });
+  return clamp01(done / total);
 }
 
 export const planStages = (plan: readonly InstallStep[]): ProgressStage[] =>

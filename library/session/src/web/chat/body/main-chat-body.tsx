@@ -1,5 +1,6 @@
 import { Activity, type ReactNode } from "react";
-import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
+import { Button, Skeleton } from "@prismshadow/penguin-kit";
+import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
@@ -33,6 +34,8 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
 import type { MainChatView } from "./main-chat-view";
+import { PaneState } from "./transcript-parts";
+import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
 const NO_LOAD = () => {};
@@ -138,11 +141,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   onAgentChange={onDraftAgent}
                 />
               ) : (
-                // Keyed by Session: the whole block does a light fade-in when switching sessions.
-                <div
-                  key={routed?.sessionId ?? "empty"}
-                  className="anim-fade flex min-h-0 flex-1 flex-col"
-                >
+                // Keyed by Session: a switch starts the block fresh, painted settled (switching
+                // is frequent; a fade on each would flash the transcript).
+                <div key={routed?.sessionId ?? "empty"} className="flex min-h-0 flex-1 flex-col">
                   {archivedRow ? (
                     <ArchivedSessionStub
                       session={archivedRow}
@@ -189,19 +190,13 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                            area + bottom input area). The first message leaves the composer in place. */}
                         {/* `relative`: the floating dock launcher below anchors to this body —
                             the region between the toolbar and the composer — so clamping to
-                            it keeps the launcher off both. On a phone the ball rides over the
-                            transcript's right edge, so a Compact work group's head
-                            (ActivityGroup) ends its pager short of it through
-                            --activity-head-reserve. */}
-                        <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
+                            it keeps the launcher off both. On a phone it is tucked to a
+                            tab in the transcript's own side padding, clear of every row. */}
+                        <div className="relative min-h-0 flex-1">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <div className="flex h-full items-center justify-center px-4">
-                              <p className="text-lg font-medium text-gray-400 dark:text-gray-500">
-                                {S.chat.emptyGreeting}
-                              </p>
-                            </div>
+                            <PaneState icon={<MessageSquareIcon />} title={S.chat.emptyGreeting} />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a
@@ -261,7 +256,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
+                          <DockLauncher
+                            agentsPending={anySubagentPending}
+                            active={scope.paneFocused}
+                          />
                           <RequestFailureDialog
                             failure={failureShown}
                             sessionId={selected?.sessionId ?? null}
@@ -282,22 +280,22 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           }
                           className="shrink-0"
                         >
-                          <WallpaperSurface className="shrink-0 border-t border-gray-200 bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 md:pb-3 dark:border-gray-800">
-                            <div className="mx-auto max-w-3xl">
-                              {/* Goal banner docked above the composer: an in-flight goal's progress
+                          {/* The page's foot, the home's too (ComposerFooter): the goal bar,
+                              notices and composer on the transcript's centred column. */}
+                          <ComposerFooter>
+                            {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
                                 regular stop (one abort ends the whole goal loop). */}
-                              {/* A conversation on a machine whose server needs a restart: its live
+                            {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
                                 stream retrying in silence. */}
-                              {!draft && pageMachineId !== null && (
-                                <MachineRestartNotice machineId={pageMachineId} />
-                              )}
-                              {stream.goal && <GoalStatusBanner goal={stream.goal} />}
-                              {input}
-                            </div>
-                          </WallpaperSurface>
+                            {!draft && pageMachineId !== null && (
+                              <MachineRestartNotice machineId={pageMachineId} />
+                            )}
+                            {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                            {input}
+                          </ComposerFooter>
                         </div>
                       </Activity>
                     </>
@@ -315,28 +313,25 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   ) : !sessionsLoading && routeOutcome === "notFound" ? (
                     // A dead link: said in place, with the one way on that fits the mode —
                     // a new conversation, or back to the organization in company mode.
-                    <EmptyState
+                    <PaneState
+                      icon={<SearchXIcon />}
                       title={S.chat.sessionNotFound}
                       description={S.chat.sessionNotFoundHint}
-                      action={
-                        company.workMode === "company" ? (
-                          <Button onClick={() => navigate("/org")}>
-                            {S.company.backToOverview}
-                          </Button>
-                        ) : (
-                          <Button onClick={newChat}>{S.nav.newChat}</Button>
-                        )
-                      }
-                    />
+                    >
+                      {company.workMode === "company" ? (
+                        <Button onClick={() => navigate("/org")}>{S.company.backToOverview}</Button>
+                      ) : (
+                        <Button onClick={newChat}>{S.nav.newChat}</Button>
+                      )}
+                    </PaneState>
                   ) : sessionsLoading || routeSessionPending ? (
                     <div className="space-y-3 p-6">
                       <Skeleton className="h-5 w-1/2" />
                     </div>
                   ) : (
-                    <EmptyState
-                      title={S.chat.noSessions}
-                      action={<Button onClick={newChat}>{S.nav.newChat}</Button>}
-                    />
+                    <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
+                      <Button onClick={newChat}>{S.nav.newChat}</Button>
+                    </PaneState>
                   )}
                 </div>
               )}

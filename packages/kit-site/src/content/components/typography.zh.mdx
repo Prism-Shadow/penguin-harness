@@ -1,0 +1,129 @@
+---
+title: Typography
+description: Styles for headings, body text, lists, quotes, tables and code.
+descriptionZh: "标题、正文、列表、引用、表格和代码的排版样式。"
+base: base
+component: true
+---
+
+{/* en: sha256:3354b818cfbf */}
+
+
+把下面的 class 复制到你自己的元素上。不是手写的 HTML（比如渲染出来的 Markdown），用 [`Typography`](/docs/components/typography#components) 包住。
+
+<ComponentPreview
+  name="typography-demo"
+  className="[&_.preview]:h-auto!"
+  hideCode
+/>
+
+## h1
+
+<ComponentPreview name="typography-h1" />
+
+## h2
+
+<ComponentPreview name="typography-h2" />
+
+## h3
+
+<ComponentPreview name="typography-h3" />
+
+## h4
+
+<ComponentPreview name="typography-h4" />
+
+## p
+
+<ComponentPreview name="typography-p" />
+
+## blockquote
+
+英文用斜体；中文没有斜体，保持正体。
+
+<ComponentPreview name="typography-blockquote" />
+
+## 表格 \{#table\}
+
+<ComponentPreview name="typography-table" />
+
+## 列表 \{#list\}
+
+<ComponentPreview name="typography-list" />
+
+## 行内代码 \{#inline-code\}
+
+<ComponentPreview name="typography-inline-code" />
+
+## 导语 \{#lead\}
+
+<ComponentPreview name="typography-lead" />
+
+## 大号 \{#large\}
+
+<ComponentPreview name="typography-large" />
+
+## 小号 \{#small\}
+
+<ComponentPreview name="typography-small" />
+
+## 弱化 \{#muted\}
+
+<ComponentPreview name="typography-muted" />
+
+## 长文字 \{#long-text\}
+
+要让长段落只显示几行并带「展开」，用 [Clamped Text](/docs/components/clamped-text)。
+
+## 组件 \{#components\}
+
+```tsx showLineNumbers
+import {
+  Heading,
+  InlineCode,
+  Text,
+  Typography,
+} from "@prismshadow/penguin-kit"
+```
+
+### Typography
+
+`Typography` 把本页的样式应用到其中的普通 HTML 上。子元素上的 class 仍然优先，组件库的组件保持各自的外观。[Markdown](/docs/components/markdown) 就渲染在它里面。
+
+<ComponentPreview name="typography-prose" previewClassName="h-auto" />
+
+对话消息用 `size="sm"`。
+
+### Heading 与 Text \{#heading-and-text\}
+
+`Heading` 渲染为 `h1` 到 `h6`。`Text` 渲染为 `p`；它的 `variant` 可以是 `default`、`lead`、`large`、`small`、`muted` 或 `caption`。两者都可以用 `render` 换成别的元素；标题对屏幕阅读器保留原来的级别。
+
+<ComponentPreview name="typography-heading-text" previewClassName="h-auto" />
+
+## API 参考 \{#api-reference\}
+
+### Typography
+
+| 属性        | 类型                | 默认值     | 说明                                          |
+| ----------- | ------------------- | ----------- | ---------------------------------------------------- |
+| `size`      | `"default" \| "sm"` | `"default"` | 15px 的阅读文字，或对话消息用的 14px。       |
+| `render`    | `React.ReactElement` | -          | 要渲染的元素，比如 `<article />`。        |
+| `className` | `string`            | -           | 加在容器上的额外 class。              |
+
+### Heading
+
+| 属性     | 类型                          | 默认值 | 说明                                  |
+| -------- | ----------------------------- | ------- | -------------------------------------------- |
+| `level`  | `1 \| 2 \| 3 \| 4 \| 5 \| 6` | `2`     | 字号，以及对应的 `h<level>` 元素。        |
+| `render` | `React.ReactElement`          | -       | 外观相同的另一个元素。          |
+
+### Text
+
+| 属性      | 类型                                                                  | 默认值     | 说明                     |
+| --------- | --------------------------------------------------------------------- | ----------- | ------------------------------- |
+| `variant` | `"default" \| "lead" \| "large" \| "small" \| "muted" \| "caption"` | `"default"` | 文字的角色。                  |
+| `render`  | `React.ReactElement`                                                  | -           | 另一个元素，比如 `<span />`。 |
+
+### InlineCode
+
+一个 `code` 元素。接受 `code` 的 props。

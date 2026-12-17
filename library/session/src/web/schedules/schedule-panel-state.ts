@@ -82,20 +82,26 @@ export function filterSchedules<T extends Pick<ScheduleItem, "status" | "name" |
   );
 }
 
-export type ScheduleGlyph = "play" | "pause" | "check" | "alert";
+/** The kit `Status` a row wears (a subset of the kit's RunStatus, kept here so this module stays kit-free). */
+export type ScheduleTone = "success" | "idle" | "stopped" | "warning" | "error";
 
-/** The row's state mark: play for an armed task, pause for a disabled one, a check for every settled state, an alert for an invalid file. */
-export function scheduleGlyph(status: ScheduleStatus): ScheduleGlyph {
+/**
+ * The row's status mark: green for an armed task, the idle mark for a paused one, the stopped
+ * mark for a task that ran its course, a warning for a fire it missed, an error for an invalid
+ * file. The row prints the status word beside the mark, so the colour never carries it alone.
+ */
+export function scheduleTone(status: ScheduleStatus): ScheduleTone {
   switch (status) {
     case "active":
-      return "play";
+      return "success";
     case "disabled":
-      return "pause";
+      return "idle";
     case "done":
     case "expired":
+      return "stopped";
     case "missed":
-      return "check";
+      return "warning";
     case "invalid":
-      return "alert";
+      return "error";
   }
 }

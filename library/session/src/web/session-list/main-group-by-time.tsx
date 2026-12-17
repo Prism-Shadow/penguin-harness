@@ -1,11 +1,12 @@
 import {
-  GROUP_MODE_ICONS,
   S,
   SIDEBAR_PAGE_SIZE,
   TIME_LIST_KEY,
   sectionWindow,
 } from "@prismshadow/penguin-web/internal";
-import { Fold, GroupHeader, MoreRow, Waiting } from "@prismshadow/penguin-ui";
+import { GroupBlock } from "./main-group-block";
+import { ListNote, ListWaiting } from "./list-parts";
+import { rowSet } from "./list-motion";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 
@@ -57,17 +58,16 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
               ? { scope: group.key, fullRows: ordered[i] ?? [] }
               : undefined;
           return (
-            <div key={group.key} className="pt-1.5 first:pt-0.5">
-              <GroupHeader
-                open={!collapsed}
-                onToggle={() => toggleGroup(group.key)}
-                glyph={GROUP_MODE_ICONS.time}
-                label={S.chat.timeGroups[group.bucket]}
-                uppercase
-                count={group.sessions.length}
-              />
-              <Fold open={!collapsed}>{() => renderRows(rows, true, dragCtx)}</Fold>
-            </div>
+            // A time bucket is a plain label ("Today"), as the kit's session-list block groups by time.
+            <GroupBlock
+              key={group.key}
+              open={!collapsed}
+              onToggle={() => toggleGroup(group.key)}
+              label={S.chat.timeGroups[group.bucket]}
+              count={group.sessions.length}
+            >
+              {() => renderRows(rows, true, dragCtx)}
+            </GroupBlock>
           );
         })}
 
@@ -76,26 +76,31 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
         {timeGroups.length === 0 &&
           !searching &&
           (timeWindow.hidden === 0 ? (
-            <p className="px-2.5 pt-3 text-xs text-gray-400 dark:text-gray-600">
-              {S.chat.noSessions}
-            </p>
+            <ListNote>{S.chat.noSessions}</ListNote>
           ) : pendingLoads.has(TIME_LIST_KEY) ? (
-            <Waiting rows={2} />
+            <ListWaiting rows={2} />
           ) : null)}
 
         {!searching &&
-          renderRevealRows(TIME_LIST_KEY, timeWindow, () =>
-            showMore(TIME_LIST_KEY, timeMoreAgents, {
-              shown: timeWindow.shown,
-              loaded: timeWindow.reachable,
-              canFetch: timeMoreAgents.length > 0,
-            }),
+          renderRevealRows(
+            TIME_LIST_KEY,
+            timeWindow,
+            () =>
+              showMore(TIME_LIST_KEY, timeMoreAgents, {
+                shown: timeWindow.shown,
+                loaded: timeWindow.reachable,
+                canFetch: timeMoreAgents.length > 0,
+              }),
+            // The groups drawn and their rows; a group folding moves it on its own collapse.
+            timeGroups
+              .map((group, i) => `${group.key}:${rowSet((shown[i] ?? []).map((s) => s.sessionId))}`)
+              .join("\n"),
           )}
       </>
     );
   };
   return groupMode !== "time" || timeRows === null ? null : loading && sessions.length === 0 ? (
-    <Waiting rows={5} />
+    <ListWaiting rows={5} />
   ) : (
     renderTimeList()
   );

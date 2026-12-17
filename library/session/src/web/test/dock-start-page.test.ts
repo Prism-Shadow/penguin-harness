@@ -14,6 +14,7 @@
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
+import { SquareIcon, SquareTerminalIcon } from "lucide-react";
 import { click, mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
@@ -53,7 +54,7 @@ beforeEach(() => {
       registerDockPanel({
         id,
         label: () => `Panel ${id}`,
-        glyph: "M4 4h16v16H4z",
+        icon: SquareIcon,
         order,
         Body: () => h("p", null, id),
       }),
@@ -86,7 +87,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   await mount(h(RightDock));
   expect(rightDockOpen()).toBe(true);
 
-  await click(document.querySelector('[data-testid="dock-tab-close"]')!);
+  await click(document.querySelector('[data-slot="dock-tab-close"]')!);
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
   expect(rightDockOpen()).toBe(true);
   expect(document.activeElement).toBe(document.querySelector("[data-launch-key]"));
@@ -108,14 +109,14 @@ it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile beh
     registerDockPanel({
       id: "terminal",
       label: () => "Terminal",
-      glyph: "M5 7l5 5-5 5M12 17h7",
+      icon: SquareTerminalIcon,
       order: 0,
       Body: () => h("p", null, "terminal"),
     }),
   );
   dock.openPanel("test-notes", "right");
   await mount(h(RightDock));
-  await click(document.querySelector('[data-testid="dock-tab-close"]')!);
+  await click(document.querySelector('[data-slot="dock-tab-close"]')!);
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
 
   const picker = document.querySelector('[data-testid="dock-picker"]')!;

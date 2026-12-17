@@ -168,7 +168,7 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   await page.setViewportSize({ width: 420, height: 820 });
   await expect(ticks).toHaveCount(0);
   await expect(menuButton).toBeVisible();
-  await expect(page.getByText("智能体面板")).toBeHidden();
+  await expect(page.getByText("Agent 面板")).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 860 });
   await expect(ticks).toHaveCount(5);
 

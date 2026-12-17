@@ -21,6 +21,8 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
@@ -28,6 +30,7 @@ import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
+import { optimizeWebCss } from "./scripts/optimize-web-css.mjs";
 
 /**
  * Resolves the `/api` proxy target: PENGUIN_API_PROXY replaces it outright, otherwise the
@@ -142,6 +145,69 @@ const serverModelCatalogAliases = [
   },
 ];
 
+/**
+ * The component kit and the two icon sets the rewritten UI draws with (P4), resolved once, from
+ * this package, for every file the app compiles: the library halves import them too, and they sit
+ * outside this package's dependency graph. The kit is no dependency of this package at all: it
+ * resolves to its TypeScript source (as the library faces do), so an edit to packages/kit reaches
+ * the app at once, and declaring it would make pnpm hand this package (and the gallery, this
+ * package) an injected copy instead of a link. Lucide and Kubai resolve to this package's own
+ * install, so the app and every library half share one copy of each, and no library package
+ * needs them in its own manifest. TypeScript resolves the same specifiers through the matching
+ * `paths` in tsconfig.json (the kit's through its emitted declarations, scripts/gen-kit-types.mjs);
+ * keep the two in step.
+ */
+const packageDir = (name: string): string =>
+  path.dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
+const kitAliases = [
+  {
+    find: /^@prismshadow\/penguin-kit$/,
+    replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
+  },
+  {
+    find: /^lucide-react$/,
+    replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
+  },
+  {
+    find: /^kubai-icons-react$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/index.js"),
+  },
+  {
+    find: /^kubai-icons-react\/line$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
+  },
+  // Kubai's runtime through the app's shim: a hover-triggered icon listens on its control, never
+  // on its own svg, which Chromium would make a Tab stop (src/lib/kubai-runtime.js).
+  {
+    find: /^kubai-icons\/runtime$/,
+    replacement: fileURLToPath(new URL("./src/lib/kubai-runtime.js", import.meta.url)),
+  },
+  {
+    find: /^kubai-icons-runtime-upstream$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(path.join(packageDir("kubai-icons-react"), "package.json")).resolve(
+          "kubai-icons/package.json",
+        ),
+      ),
+      "dist/runtime.js",
+    ),
+  },
+  // The kit's Chart is Recharts' own components plus the kit's parts, so a chart imports
+  // Recharts beside the kit: the kit's copy, so both see one chart context.
+  {
+    find: /^recharts$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(fileURLToPath(new URL("../kit/package.json", import.meta.url))).resolve(
+          "recharts/package.json",
+        ),
+      ),
+      "es6/index.js",
+    ),
+  },
+];
+
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
 export const libraryWebAliases = [
   {
@@ -169,7 +235,155 @@ export const libraryWebAliases = [
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
   ...serverModelCatalogAliases,
+  ...kitAliases,
 ];
+
+function patchBaseUiPerf(): Plugin {
+  return {
+    name: "penguin:patch-base-ui-perf",
+    enforce: "pre",
+    transform(code, id) {
+      if (id.includes("@base-ui/react") && id.endsWith("/utils/InternalBackdrop.mjs")) {
+        const next = `import * as React from 'react';
+import { jsx as _jsx } from "react/jsx-runtime";
+export const InternalBackdrop = /*#__PURE__*/React.forwardRef(function InternalBackdrop(props, ref) {
+  const { cutout, ...otherProps } = props;
+  const localRef = React.useRef(null);
+  const mergedRef = React.useCallback((node) => {
+    localRef.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+  React.useEffect(() => {
+    const el = localRef.current;
+    if (!cutout || !el) {
+      if (el) el.style.clipPath = '';
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      if (!cutout.isConnected || !el.isConnected) return;
+      const rect = cutout.getBoundingClientRect();
+      el.style.clipPath = \`polygon(0% 0%,100% 0%,100% 100%,0% 100%,0% 0%,\${rect.left}px \${rect.top}px,\${rect.left}px \${rect.bottom}px,\${rect.right}px \${rect.bottom}px,\${rect.right}px \${rect.top}px,\${rect.left}px \${rect.top}px)\`;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [cutout]);
+  return /*#__PURE__*/_jsx("div", {
+    ref: mergedRef,
+    role: "presentation",
+    "data-base-ui-inert": "",
+    ...otherProps,
+    style: {
+      position: 'fixed',
+      inset: 0,
+      userSelect: 'none',
+      WebkitUserSelect: 'none'
+    }
+  });
+});
+if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "InternalBackdrop";
+`;
+        return { code: next, map: null };
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/floating-ui-react/components/FloatingPortal.mjs")
+      ) {
+        const needle = `  const [containerElement, setContainerElement] = React.useState(null);
+  const [portalNode, setPortalNode] = React.useState(null);`;
+        const refNeedle = `  const containerRef = React.useRef(null);`;
+        if (code.includes(needle) && code.includes(refNeedle)) {
+          const next = code
+            .replace(
+              needle,
+              `  const initialContainer = (containerProp === null || typeof document === 'undefined') ? null : (containerProp === undefined ? (parentPortalNode ?? document.body) : (isNode(containerProp) ? containerProp : containerProp.current) ?? null);
+  const [containerElement, setContainerElement] = React.useState(initialContainer);
+  const [portalNode, setPortalNode] = React.useState(null);`,
+            )
+            .replace(refNeedle, `  const containerRef = React.useRef(initialContainer);`);
+          return { code: next, map: null };
+        }
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/floating-ui-react/hooks/useFocus.mjs")
+      ) {
+        const needle = `return mergeCleanups(addEventListener(win, 'blur', onBlur),`;
+        if (code.includes(needle)) {
+          const helper = `const __sharedWinBlur = new WeakMap();
+function __addSharedWinBlur(win, fn) {
+  let entry = __sharedWinBlur.get(win);
+  if (!entry) {
+    const set = new Set();
+    const dispatch = () => { for (const f of set) f(); };
+    entry = { set, dispatch };
+    __sharedWinBlur.set(win, entry);
+  }
+  if (entry.set.size === 0) win.addEventListener('blur', entry.dispatch);
+  entry.set.add(fn);
+  return () => {
+    entry.set.delete(fn);
+    if (entry.set.size === 0) win.removeEventListener('blur', entry.dispatch);
+  };
+}
+`;
+          const next = code
+            .replace("const isMacSafari =", helper + "const isMacSafari =")
+            .replace(needle, `return mergeCleanups(__addSharedWinBlur(win, onBlur),`);
+          return { code: next, map: null };
+        }
+      }
+      if (
+        id.includes("@base-ui/react") &&
+        id.endsWith("/collapsible/panel/useCollapsiblePanel.mjs")
+      ) {
+        const needle = `    const animationType = getAnimationType(panel, shouldPreventOpenAnimation);`;
+        if (code.includes(needle)) {
+          const next = code.replace(
+            needle,
+            `    if ((!open && !mounted && transitionStatus !== 'ending') || (open && transitionStatus === 'idle')) {
+      return undefined;
+    }
+    const animationType = getAnimationType(panel, shouldPreventOpenAnimation);`,
+          );
+          return { code: next, map: null };
+        }
+      }
+      return null;
+    },
+  };
+}
+
+function optimizeBlinkCss(): Plugin {
+  return {
+    name: "penguin:optimize-blink-css",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      let bundleText = "";
+      for (const item of Object.values(bundle)) {
+        if (item.type === "chunk" && typeof item.code === "string") {
+          bundleText += "\n" + item.code;
+        } else if (
+          item.type === "asset" &&
+          (item.fileName.endsWith(".html") || item.fileName.endsWith(".js")) &&
+          typeof item.source === "string"
+        ) {
+          bundleText += "\n" + item.source;
+        }
+      }
+      for (const item of Object.values(bundle)) {
+        if (item.type !== "asset" || !item.fileName.endsWith(".css")) continue;
+        if (typeof item.source !== "string") continue;
+        const { code, stats } = optimizeWebCss(item.source, bundleText);
+        item.source = code;
+        if (item.fileName.includes("index-")) {
+          console.log(
+            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB (prunedRules=${stats.prunedRules}, prunedSelectors=${stats.prunedSelectors}, unwrappedSupports=${stats.unwrappedSupports}, strippedStylePenguin=${stats.strippedStylePenguin}, merged=${stats.mergedRules}, blinkRewritten=${stats.rewrittenBlinkRules})`,
+          );
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig({
   resolve: {
@@ -186,6 +400,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     katexWoff2Only(),
+    patchBaseUiPerf(),
+    optimizeBlinkCss(),
   ],
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
   // runs yet. The production build lowers them for its browser target; the dev server

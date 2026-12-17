@@ -20,6 +20,8 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
+export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
+export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {
   LAUNCHER_HIDDEN_KEY,
   PLUGINS_LAYOUT_KEY,
@@ -65,6 +67,7 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
+export { DestinationIcon } from "./web-app/sidebar/nav-icon";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -198,7 +201,7 @@ export {
   dockPanelDefinition,
   dockPanels,
   dockPanelsVersion,
-  panelGlyphPath,
+  panelIcon,
   panelLabel,
   registerDockPanel,
   subscribeDockPanels,
@@ -246,7 +249,6 @@ export type {
 export {
   DRAFTS_GROUP_KEY,
   DRAG_POINTER_QUERY,
-  GROUP_ACTION_CLASS,
   GROUP_DRAG_MIME,
   NEW_CHAT_ICON,
   SESSION_DRAG_MIME,
@@ -340,7 +342,7 @@ export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
-export * from "./lib/app-marks";
+export { kitLayerOpen } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";

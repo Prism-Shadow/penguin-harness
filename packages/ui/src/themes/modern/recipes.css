@@ -166,29 +166,33 @@
    a part keeps its own box). Head and rows sit on the page, painted in its colour so they stay
    opaque while they stick, spaced by whitespace; a running step adds nothing but the sweep
    across its label. */
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) {
+:root[data-theme-base="modern"] .ui-frame[data-activity-frame] {
   border-color: transparent;
   background-color: transparent;
   box-shadow: none;
 }
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) > *,
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) .ui-activity ~ [data-slot="body"],
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) .ui-activity ~ [data-slot="body"] > *,
+:root[data-theme-base="modern"] .ui-frame[data-activity-frame] > *,
+:root[data-theme-base="modern"] .ui-frame[data-activity-frame] .ui-activity ~ [data-slot="body"],
 :root[data-theme-base="modern"]
-  .ui-frame:has(> .ui-activity)
+  .ui-frame[data-activity-frame]
+  .ui-activity
+  ~ [data-slot="body"]
+  > *,
+:root[data-theme-base="modern"]
+  .ui-frame[data-activity-frame]
   .ui-activity
   ~ [data-slot="body"]
   > *
   > *,
 :root[data-theme-base="modern"]
-  .ui-frame:has(> .ui-activity)
+  .ui-frame[data-activity-frame]
   .ui-activity
   ~ [data-slot="under"]
   > * {
   border-color: transparent;
 }
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) > [data-slot="head"],
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) .ui-tree .ui-activity {
+:root[data-theme-base="modern"] .ui-frame[data-activity-frame] > [data-slot="head"],
+:root[data-theme-base="modern"] .ui-frame[data-activity-frame] .ui-tree .ui-activity {
   border-radius: var(--ui-radius-sm);
   background-color: var(--ui-canvas);
 }
@@ -197,17 +201,17 @@
    nothing to open is held still. The keyboard ring is drawn inside the row, since the card
    clips at the row's own edges. */
 :root[data-theme-base="modern"]
-  .ui-frame:has(> .ui-activity)
-  > [data-slot="head"]:is(button, :has(button)):hover
+  .ui-frame[data-activity-frame]
+  > [data-slot="head"]:is(button, [data-interactive]):hover
   :is([data-slot="label"], [data-slot="detail"]),
 :root[data-theme-base="modern"]
-  .ui-frame:has(> .ui-activity)
+  .ui-frame[data-activity-frame]
   .ui-tree
-  .ui-activity:is(button, :has(button)):hover
+  .ui-activity:is(button, [data-interactive]):hover
   :is([data-slot="label"], [data-slot="detail"]) {
   color: var(--ui-fg);
 }
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) button.ui-activity:focus-visible {
+:root[data-theme-base="modern"] .ui-frame[data-activity-frame] button.ui-activity:focus-visible {
   outline-offset: -3px;
 }
 /* No status marks: a step reads as its words, its details and the small chevron after them —
@@ -219,7 +223,7 @@
   [data-slot="mark"] {
   display: none;
 }
-:root[data-theme-base="modern"] .ui-frame:has(> .ui-activity) .ui-tree > [data-depth] {
+:root[data-theme-base="modern"] .ui-frame[data-activity-frame] .ui-tree > [data-depth] {
   border-color: transparent;
   margin-block: var(--ui-stack-0);
 }
@@ -364,9 +368,9 @@
   pointer-events: none;
 }
 /* In a tree that starts a level in, its first level has no parent column to draw on. */
-:root[data-theme-base="modern"] .ui-tree:not(:has([data-depth="0"])) [data-depth="1"]::before,
+:root[data-theme-base="modern"] .ui-tree[data-no-root] [data-depth="1"]::before,
 :root[data-theme-base="modern"]
-  .ui-tree:not(:has([data-depth="0"]))
+  .ui-tree[data-no-root]
   [data-branch][data-depth="2"]::before {
   content: none;
 }

@@ -180,14 +180,6 @@ const TINT_SHORTFALLS: readonly TintShortfall[] = [
     until: UNTIL_TINT_FLOORS,
   },
   {
-    theme: "modern",
-    mode: "dark",
-    pair: "--ui-fg",
-    holds: 10,
-    reason: `${NEAR_WHITE} (10.14:1; the bubble 10.39:1)`,
-    until: UNTIL_TINT_FLOORS,
-  },
-  {
     theme: "geek",
     mode: "dark",
     pair: "--ui-fg",

@@ -5,30 +5,27 @@
  * Markdown, tool cards, subagent cards, compaction banners, abort markers, and Task stats lines.
  * Items have a light entrance animation.
  *
- * The drawing is the UI package's (MessageRow / MessageBubble / MessageAttachments / MessageMeta
- * and the attachment tiles for what the person sent and the run's notice lines, AssistantText for
- * a reply); what stays here is which item becomes what, the text parsing that collapses harness
+ * The drawing is the kit's (Message and Bubble for what the person sent, with its attachment
+ * tiles and its footer; a Marker for a model switch) and the transcript's own notice lines
+ * (body/transcript-parts.tsx); a reply uses the kit's Markdown with the conversation grammar. What stays here is which item becomes what, the text parsing that collapses harness
  * blocks into banners, what a model request's retry or failure line says and offers, and the
  * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
  */
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 import {
-  AssistantText,
-  AttachmentFile,
-  AttachmentImage,
-  AttachmentList,
-  CountdownText,
-  LinkedText,
-  MessageAttachments,
-  MessageBubble,
-  MessageMeta,
-  MessageRow,
-  RetryActions,
-  TextAction,
-  useCountdown,
-} from "@prismshadow/penguin-ui";
+  Bubble,
+  BubbleContent,
+  CopyButton,
+  Marker,
+  MarkerContent,
+  Message,
+  MessageContent,
+  MessageFooter,
+} from "@prismshadow/penguin-kit";
+import { ReplyMarkdown } from "./reply-markdown";
+import { LinkedText, findPlainWebUrls } from "./linked-text";
 import {
   S,
   attachmentFileName,
@@ -64,13 +61,21 @@ import {
 
 import { TaskStatsLine } from "./task-stats-line";
 import type { StreamRenderContext } from "./message-stream";
+import {
+  CountdownText,
+  FileTile,
+  ImageTile,
+  LineAction,
+  NoticeLine,
+  RetryPresses,
+  useCountdown,
+} from "./body/transcript-parts";
 import type { StoppedMessage } from "./stopped-turn";
 
 /**
  * The footer under a message the person sent (MessageMeta): its time in the reader's locale, and
  * a copy button when there is text to copy — none for an image or a files notice, where copying
- * has no clear meaning. The same hover reveal as the reply's stats footer, and always shown below
- * sm, where touch has no hover.
+ * has no clear meaning.
  */
 function SentMessageMeta({
   atMs,
@@ -81,10 +86,14 @@ function SentMessageMeta({
 }) {
   const { locale } = useLocale();
   return (
-    <MessageMeta
-      {...(atMs !== undefined ? { time: formatMessageTime(atMs, locale) } : {})}
-      {...(copyText !== undefined ? { copy: { text: copyText, label: S.chat.copyMessage } } : {})}
-    />
+    <MessageFooter className="gap-1">
+      {atMs !== undefined && (
+        <span className="text-xs text-muted-foreground">{formatMessageTime(atMs, locale)}</span>
+      )}
+      {copyText !== undefined && (
+        <CopyButton value={copyText} size="icon-xs" aria-label={S.chat.copyMessage} />
+      )}
+    </MessageFooter>
   );
 }
 
@@ -101,23 +110,28 @@ function SentAttachments({
   files: readonly string[];
 }) {
   const imageTiles = images.map((src, i) => (
-    <AttachmentImage
-      key={`image-${i}`}
-      src={src}
-      alt={S.chat.imageAlt}
-      size="md"
-      lazy
-      unavailableLabel={S.chat.imageUnavailable}
-    />
+    <ImageTile key={`image-${i}`} src={src} alt={S.chat.imageAlt} size="md" />
   ));
   const fileTiles = files.map((path, i) => (
-    <AttachmentFile key={`file-${i}`} name={attachmentFileName(path)} />
+    <FileTile key={`file-${i}`} name={attachmentFileName(path)} />
   ));
   return (
-    <MessageAttachments>
-      {imageTiles.length > 0 && <AttachmentList align="end">{imageTiles}</AttachmentList>}
-      {fileTiles.length > 0 && <AttachmentList align="end">{fileTiles}</AttachmentList>}
-    </MessageAttachments>
+    <div className="flex max-w-full flex-col items-end gap-2">
+      {imageTiles.length > 0 && <div className="flex flex-wrap justify-end gap-2">{imageTiles}</div>}
+      {fileTiles.length > 0 && <div className="flex flex-wrap justify-end gap-2">{fileTiles}</div>}
+    </div>
+  );
+}
+
+/**
+ * A prompt or a steer: the person's side of the conversation, at the end edge, with what it
+ * carried above its text and its footer (time, copy) under it.
+ */
+function SentRow({ children }: { children: ReactNode }) {
+  return (
+    <Message align="end" className="my-4">
+      <MessageContent className="items-end gap-1.5">{children}</MessageContent>
+    </Message>
   );
 }
 
@@ -144,7 +158,7 @@ function retryOffer(ctx: StreamRenderContext, last: boolean): StreamRenderContex
 function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
   const [acted, setActed] = useState(false);
   return (
-    <TextAction
+    <LineAction
       disabled={acted}
       onClick={() => {
         setActed(true);
@@ -152,7 +166,7 @@ function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
       }}
     >
       {S.chat.retryRun}
-    </TextAction>
+    </LineAction>
   );
 }
 
@@ -165,7 +179,7 @@ function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
 function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
   const [state, setState] = useState<"idle" | "reading" | "done">("idle");
   return (
-    <TextAction
+    <LineAction
       busy={state === "reading"}
       disabled={state === "done"}
       onClick={() => {
@@ -177,7 +191,7 @@ function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
       }}
     >
       {S.chat.editStopped}
-    </TextAction>
+    </LineAction>
   );
 }
 
@@ -192,9 +206,9 @@ function lineActions(own: ReactNode, details: (() => void) | undefined): ReactNo
     <>
       {own}
       {details !== undefined && (
-        <TextAction data-failure-details="" onClick={details}>
+        <LineAction data-failure-details="" onClick={details}>
           {S.chat.failureReport.open}
-        </TextAction>
+        </LineAction>
       )}
     </>
   );
@@ -248,7 +262,7 @@ function ReconnectLine({
   const show = ctx.onShowFailure;
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
-      <RetryActions
+      <RetryPresses
         retry={notice.retryNow}
         secondary={notice.stop}
         attemptKey={`${item.attempt}:${notice.nextAt ?? ""}`}
@@ -256,17 +270,14 @@ function ReconnectLine({
     ) : retry !== undefined ? (
       <RetryRunButton onRetry={retry} />
     ) : null;
-  // A status region, so a change of phase is announced; the seconds are not (CountdownText).
+  // A warning (a status) while it retries, an alert once it gave up; the seconds are not announced.
   // Inside a work group (`!item.gaveUp`) the row matches the horizontal inset of the thinking and
   // tool rows; a ladder that gave up sits outside the group on the transcript's own margin.
   return (
-    <div
-      role="status"
-      data-retry-phase={notice.phase}
-      className={item.gaveUp ? undefined : "px-3 py-0.5"}
-    >
-      <MessageBubble
-        variant="notice"
+    <div data-retry-phase={notice.phase}>
+      <NoticeLine
+        tone={notice.phase === "gaveUp" ? "error" : "warning"}
+        title={notice.title}
         actions={lineActions(
           own,
           show === undefined ? undefined : () => show(ladderFailure(item, notice.phase)),
@@ -277,7 +288,7 @@ function ReconnectLine({
         ) : (
           <span>{notice.text}</span>
         )}
-      </MessageBubble>
+      </NoticeLine>
     </div>
   );
 }
@@ -300,7 +311,7 @@ function linkifySessionIds(text: string): ReactNode {
       <Link
         key={`sid-${i}-${idx}`}
         to={`/chat/${sid}`}
-        className="font-mono underline decoration-current/40 underline-offset-2 hover:decoration-current"
+        className="font-mono underline decoration-current/40 underline-offset-3 hover:decoration-current"
       >
         {sid}
       </Link>,
@@ -309,6 +320,11 @@ function linkifySessionIds(text: string): ReactNode {
   });
   if (last < text.length) parts.push(text.slice(last));
   return parts;
+}
+
+/** The stop marker's sentence: the conversation's links in it when it names a web address. */
+function abortedText(text: string): ReactNode {
+  return findPlainWebUrls(text).length > 0 ? <LinkedText text={text} /> : text;
 }
 
 /**
@@ -339,7 +355,6 @@ export function SentMessage({
   body,
   images = [],
   atMs,
-  animate = true,
 }: {
   body: string;
   /**
@@ -349,8 +364,6 @@ export function SentMessage({
   images?: readonly string[];
   /** When it was sent. */
   atMs?: number | undefined;
-  /** False when it takes the place of the same message's row in the queued tray. */
-  animate?: boolean;
 }) {
   const skills = parseSkillsMessage(body);
   const { text, images: written, files } = splitAttachments(skills ? skills.rest : body);
@@ -360,21 +373,23 @@ export function SentMessage({
     <>
       {skills && <SkillsBanner names={skills.skills} />}
       {(text || carried) && (
-        <MessageRow animate={animate}>
+        <SentRow>
           {carried && <SentAttachments images={shown} files={files} />}
           {text && (
-            <MessageBubble variant="user">
-              <UserText text={text} />
-            </MessageBubble>
+            <Bubble variant="muted" align="end" className="max-w-[min(100%,42rem)]">
+              <BubbleContent className="whitespace-pre-wrap wrap-anywhere">
+                <UserText text={text} />
+              </BubbleContent>
+            </Bubble>
           )}
           <SentMessageMeta atMs={atMs} {...(text ? { copyText: text } : {})} />
-        </MessageRow>
+        </SentRow>
       )}
     </>
   );
 }
 
-export function MessageItem({
+export const MessageItem = memo(function MessageItem({
   item,
   ctx,
   last = false,
@@ -460,14 +475,13 @@ export function MessageItem({
       // prompt's; on a vision model they also came as image messages right behind the text
       // (`item.images`: the live stream's links or a history page's Trace references), which a
       // Trace written before every image got a line has alone. SentMessage draws the lines when
-      // there are any. A delivery that took the place of its queued row is drawn at once, in
-      // the same update the row leaves, with no entrance.
+      // there are any. A delivery that took the place of its queued row enters with no rise
+      // (MessageItems leaves its entrance off), in the same update the row leaves.
       return (
         <SentMessage
           body={item.text}
           images={item.images ?? []}
           atMs={item.atMs}
-          animate={item.replacesPending !== true}
         />
       );
     case "user_image":
@@ -476,10 +490,13 @@ export function MessageItem({
       // the Trace record (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from
       // the machine the Session lives on; inline bytes otherwise.
       return (
-        <MessageRow>
-          <SentAttachments images={[item.imageUrl, ...followingImages].map(routedUrl)} files={[]} />
+        <SentRow>
+          <SentAttachments
+            images={[item.imageUrl, ...followingImages].map(routedUrl)}
+            files={[]}
+          />
           <SentMessageMeta atMs={item.atMs} />
-        </MessageRow>
+        </SentRow>
       );
     case "assistant_text":
       // Doesn't attach MessageMeta: this turn's reply timestamp and copy both belong to the
@@ -487,11 +504,11 @@ export function MessageItem({
       // footer, and rendering both would pop up two copy buttons in the same spot. The stats
       // line's copy grabs **all** of this turn's assistant text (see collectTaskAssistant),
       // which is more useful than copying segment by segment.
-      // The body (Markdown, caret, the theme's reveal) is AssistantText; a nested reply's files
+      // The body (Markdown, caret, the theme's reveal) is ReplyMarkdown; a nested reply's files
       // card follows the text once it is fully revealed. How the Request ended is not the
       // text's to say: the retry line, error banner or stop marker that follows says it.
       return (
-        <AssistantText text={item.text} streaming={item.streaming}>
+        <ReplyMarkdown text={item.text} streaming={item.streaming}>
           {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
           {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.statFiles && (
             <MessageFilesCard
@@ -501,7 +518,7 @@ export function MessageItem({
               onOpenFile={ctx.onOpenFile}
             />
           )}
-        </AssistantText>
+        </ReplyMarkdown>
       );
     case "thinking":
       return <SessionThinking item={item} />;
@@ -511,7 +528,7 @@ export function MessageItem({
       // Standalone child session (no run_subagent card to bind to): same full-width shortcut
       // bar as the bound site — the conversation itself lives in the subagents panel.
       return (
-        <div className="anim-msg my-2">
+        <div className="my-2">
           <SessionSubagentChip
             sessionId={item.sessionId}
             model={item.model}
@@ -531,8 +548,11 @@ export function MessageItem({
           ? () => onEdit(stopped)
           : null;
       return (
-        <MessageBubble
-          variant="notice"
+        // Its own line between the reply and the reply's footer, which tucks up under prose: the
+        // margins keep the marker clear of both.
+        <NoticeLine
+          tone="neutral"
+          className="mt-3 mb-4"
           actions={
             retry ? (
               <>
@@ -542,23 +562,26 @@ export function MessageItem({
             ) : undefined
           }
         >
-          {S.chat.aborted(item)}
-        </MessageBubble>
+          {/* A cause that carries a web address shows it as the conversation's link; any other
+              stays the plain sentence the line clamps. */}
+          {abortedText(S.chat.aborted(item))}
+        </NoticeLine>
       );
     }
     case "llm_error": {
       const retry = retryOffer(ctx, last);
       const show = ctx.onShowFailure;
+      const notice = llmErrorNotice(item);
       return (
-        <MessageBubble
-          variant="notice"
+        <NoticeLine
+          title={notice.title}
           actions={lineActions(
             retry ? <RetryRunButton onRetry={retry} /> : null,
             show === undefined ? undefined : () => show(fatalFailure(item)),
           )}
         >
-          {llmErrorNotice(item)}
-        </MessageBubble>
+          {notice.text}
+        </NoticeLine>
       );
     }
     case "reconnect":
@@ -575,15 +598,13 @@ export function MessageItem({
       // A switch that handed the history over by Trace path says so; the hand-over itself, its
       // file and why there was no summary, sits in the compaction row above the divider.
       return (
-        <div className="anim-msg my-3 flex items-center gap-3 text-xs text-fg-muted">
-          <span aria-hidden className="h-px flex-1 bg-line" />
-          <span className="min-w-0 break-words text-center">
+        <Marker variant="separator" className="my-3 text-xs">
+          <MarkerContent className="min-w-0 wrap-break-word">
             {item.handover
               ? S.chat.modelChangedByTrace(name(item.from), name(item.to))
               : S.chat.modelChanged(name(item.from), name(item.to))}
-          </span>
-          <span aria-hidden className="h-px flex-1 bg-line" />
-        </div>
+          </MarkerContent>
+        </Marker>
       );
     }
     case "mcp_connect":
@@ -628,4 +649,30 @@ export function MessageItem({
         </>
       );
   }
-}
+},
+(prev, next) => {
+  if (
+    prev.item !== next.item ||
+    prev.ctx !== next.ctx ||
+    prev.last !== next.last ||
+    prev.images !== next.images
+  ) {
+    return false;
+  }
+  const it = next.item;
+  // StreamModel mutates active/unfolding items in place: never memo-skip those.
+  if (it.kind === "assistant_text") return !it.streaming;
+  if (it.kind === "thinking") return !it.streaming && !it.elided && !it.bodyLoad;
+  if (it.kind === "tool_call") {
+    return (
+      !it.callStreaming &&
+      !it.outputStreaming &&
+      it.outputComplete &&
+      !it.elidedCall &&
+      !it.elidedOutput &&
+      !it.bodyLoad
+    );
+  }
+  if (it.kind === "subagent" || it.kind === "reconnect" || it.kind === "compaction") return false;
+  return true;
+});

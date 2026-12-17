@@ -64,23 +64,15 @@ const POLICY: DeslopPolicy = {
  * it also takes rule 24's middle-dot separators, which were counted when the rule arrived.
  */
 const ALLOWLIST: DeslopAllowlist = {
-  "library/terminal/src/web/terminal-appearance.ts": { 9: [1, "W10"] },
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
-  "library/agent/src/web/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
-  "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/channel-view.tsx": { 24: [1, "W10"] },
-  "library/organization/src/web/company/employee-dialogs.tsx": { 24: [1, "W10"] },
-  "library/organization/src/web/company/finance-page.tsx": { 24: [1, "W10"] },
-  "library/organization/src/web/company/overview-page.tsx": { 24: [1, "W10"] },
-  "library/organization/src/web/company/ticket-dialog.tsx": { 24: [3, "W10"] },
-  "library/machine/src/web/machine-detail-dialog.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
   "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },
   "library/setting/src/web/proxy-section.tsx": { 24: [1, "W10"] },
-  "library/trace/src/web/traces/trace-panel.tsx": { 24: [2, "W10"] },
-  "lib/strings-en.ts": { 24: [25, "W10"] },
-  "lib/strings.ts": { 24: [25, "W10"] },
+  "library/trace/src/web/traces/trace-panel.tsx": { 24: [1, "W10"] },
+  "lib/strings-en.ts": { 24: [23, "W10"] },
+  "lib/strings.ts": { 24: [23, "W10"] },
 };
 
 /**
@@ -122,6 +114,9 @@ const TOKENS_ONLY: readonly string[] = [
   "library/setting/src/web/shortcuts-section.tsx",
   "library/setting/src/web/trace-import-row.tsx",
   "library/terminal/src/web/terminal-keybar.tsx",
+  "library/terminal/src/web/terminal-kill-dialog.tsx",
+  "library/terminal/src/web/terminal-page.tsx",
+  "library/terminal/src/web/terminal-panel.tsx",
   "library/workspace/src/web/workspace-finder.tsx",
   "library/workspace/src/web/workspace-finder-model.ts",
   "library/workspace/src/web/workspace-select.tsx",

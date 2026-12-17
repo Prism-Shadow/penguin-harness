@@ -283,6 +283,7 @@ export interface LiveRowFields {
 }
 
 const SessionsContext = createContext<SessionsContextValue | null>(null);
+const SessionsStoreContext = createContext<SessionsStore | null>(null);
 
 /**
  * Page-state key of one (Agent, Workspace-group, source) stream of active rows. The scope is
@@ -2218,8 +2219,41 @@ export function SessionsProvider({
     isDeleted,
   ]);
 
-  return <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>;
+  return (
+    <SessionsStoreContext.Provider value={store}>
+      <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>
+    </SessionsStoreContext.Provider>
+  );
 }
+
+/**
+ * Granular selector for a single Session's title without subscribing to the full SessionsContext.
+ * Re-renders the caller only when this specific session's title changes.
+ */
+export function useSessionsStore(): SessionsStore | null {
+  return useContext(SessionsStoreContext);
+}
+
+export function useSessionTitle(
+  sessionId: string | undefined,
+  projectId: string | null,
+): string | null {
+  const store = useContext(SessionsStoreContext);
+  const title = useStore(
+    store ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    useCallback(
+      (state: SessionsStoreState) => {
+        if (!sessionId || !store) return null;
+        const listed = sessionsListFor(state, projectId);
+        return listed.sessions.find((row) => row.sessionId === sessionId)?.title ?? null;
+      },
+      [sessionId, projectId, store],
+    ),
+  );
+  return title;
+}
+
+const FALLBACK_EMPTY_SESSIONS_STORE = createSessionsStore();
 
 export function useSessions(): SessionsContextValue {
   const ctx = useContext(SessionsContext);

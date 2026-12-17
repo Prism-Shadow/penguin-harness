@@ -73,7 +73,9 @@ const action = (name = "charts") =>
 const kind = (name = "charts") => action(name)?.getAttribute("data-market-action");
 /** The guide's location choice for an Agent. */
 const spot = (agent: string) =>
-  topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${agent}"]`)!;
+  topDialog().querySelector<HTMLElement>(`[role="radio"][aria-label="${agent}"]`)!;
+/** Whether a kit radio (a `role="radio"` element) is chosen. */
+const isChecked = (radio: Element) => radio.getAttribute("aria-checked") === "true";
 /** The guide's page on show: the plugin with its location, or the run. */
 const page = () => topDialog().querySelector("[data-guide-page]")?.getAttribute("data-guide-page");
 /** The run has ended well: every step of its line done. */
@@ -143,8 +145,8 @@ describe("the market row and its install guide", () => {
 
     await click(action("notes")!);
     await change();
-    expect(spot("Helper").checked).toBe(true);
-    expect(spot("Writer").checked).toBe(false);
+    expect(isChecked(spot("Helper"))).toBe(true);
+    expect(isChecked(spot("Writer"))).toBe(false);
     await click(buttonIn(topDialog(), en.common.cancel));
 
     // The current Agent is Helper, yet Open goes to the Agent that installed it.

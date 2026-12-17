@@ -9,7 +9,18 @@
  * Design: specs/06-PROTOTYPE.md「模型配置页」; specs/05-ARCHITECTURE.md「模型价格」.
  */
 import { useId } from "react";
-import { Chevron, FieldLabel, ICON_GAP, ICON_SIZE, Input } from "@prismshadow/penguin-ui";
+import {
+  Field,
+  FieldError,
+  FieldLabel,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@prismshadow/penguin-kit";
 import { S, type ModalityPrices } from "@prismshadow/penguin-web/internal";
 import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 
@@ -121,7 +132,7 @@ export function ModalityPricesEditor({
   currencySymbol: string;
   onChange: (key: ModalityPriceKey, value: string) => void;
 }) {
-  const panelId = useId();
+  const ids = useId();
   const rowLabel: Record<Media | "tool", string> = {
     image: S.models.modalityImage,
     video: S.models.modalityVideo,
@@ -133,58 +144,59 @@ export function ModalityPricesEditor({
     cacheWrite: S.models.bucketCacheWrite,
     output: S.models.bucketOutput,
   };
+  // The text price fields' look, one rung down: the currency before the box, the unit after it.
   const cell = (key: ModalityPriceKey, label: string, perCall = false) => (
-    <Input
-      key={key}
-      aria-label={label}
-      size="sm"
-      value={inputs[key]}
-      inputMode="decimal"
-      disabled={!canEdit}
-      error={errors[key]}
-      onChange={(e) => onChange(key, e.target.value)}
-      className="text-right font-mono"
-      affix={{
-        leading: currencySymbol,
-        trailing: perCall ? S.models.priceUnitPerCall : S.models.priceUnitShort,
-      }}
-      placeholder={perCall ? S.models.modalityToolPriceBlank : S.models.modalityPriceBlank}
-    />
+    <Field key={key} data-invalid={errors[key] !== undefined || undefined}>
+      <InputGroup>
+        <InputGroupAddon>
+          <InputGroupText>{currencySymbol}</InputGroupText>
+        </InputGroupAddon>
+        <InputGroupInput
+          aria-label={label}
+          value={inputs[key]}
+          inputMode="decimal"
+          disabled={!canEdit}
+          aria-invalid={errors[key] !== undefined || undefined}
+          onChange={(e) => onChange(key, e.target.value)}
+          className="text-right font-mono"
+          placeholder={perCall ? S.models.modalityToolPriceBlank : S.models.modalityPriceBlank}
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>
+            {perCall ? S.models.priceUnitPerCall : S.models.priceUnitShort}
+          </InputGroupText>
+        </InputGroupAddon>
+      </InputGroup>
+      <FieldError>{errors[key]}</FieldError>
+    </Field>
   );
   // Each modality is a labelled row of three fields under the three text price fields above,
   // in the same columns, so a column means the same bucket all the way down; the tool-call row
   // has only the output cell. A fold like the dialog's own Details, one rung inside it.
   return (
-    <div className="pt-1">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={onToggle}
-        className={`flex items-center ${ICON_GAP.tight} rounded-sm text-xs font-semibold text-gray-600 transition-colors duration-150 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100`}
-      >
-        <Chevron open={open} size={ICON_SIZE.chevronDense} />
+    <Fold open={open} onOpenChange={onToggle} className="flex flex-col gap-2">
+      <FoldTrigger size="xs" className="self-start">
         {S.models.modalityPricesToggle}
-      </button>
-      <div id={panelId} hidden={!open} className="space-y-2 pt-2">
+      </FoldTrigger>
+      <FoldContent keepMounted className="flex flex-col gap-3">
         {MEDIA.map((m) => (
-          <div key={m}>
-            <FieldLabel>{rowLabel[m]}</FieldLabel>
-            <div className="grid grid-cols-3 items-start gap-2">
+          <div key={m} role="group" aria-labelledby={`${ids}-${m}`} className="flex flex-col gap-2">
+            <FieldLabel id={`${ids}-${m}`}>{rowLabel[m]}</FieldLabel>
+            <div className="grid items-start gap-4 sm:grid-cols-3">
               {BUCKETS.map((b) => cell(`${m}.${b}`, `${rowLabel[m]} · ${bucketLabel[b]}`))}
             </div>
           </div>
         ))}
-        <div>
-          <FieldLabel>{rowLabel.tool}</FieldLabel>
-          <div className="grid grid-cols-3 items-start gap-2">
-            <div className="col-start-3">
+        <div role="group" aria-labelledby={`${ids}-tool`} className="flex flex-col gap-2">
+          <FieldLabel id={`${ids}-tool`}>{rowLabel.tool}</FieldLabel>
+          <div className="grid items-start gap-4 sm:grid-cols-3">
+            <div className="sm:col-start-3">
               {cell("tool.output", `${rowLabel.tool} · ${bucketLabel.output}`, true)}
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </FoldContent>
+    </Fold>
   );
 }
 

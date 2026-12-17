@@ -19,7 +19,6 @@ import {
   click,
   hasButton,
   pickFile,
-  switchNamed,
   unmountAll,
   waitFor,
 } from "./helpers/dom";
@@ -41,7 +40,16 @@ afterEach(async () => {
 
 const MB = 1024 * 1024;
 
-const setting = () => switchNamed(S.chat.uploadOriginal);
+/** The setting: the kit menu's check row named by its text (the "?" inside it is a control of its own). */
+const settingRow = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find((row) =>
+    row.textContent?.trim().startsWith(S.chat.uploadOriginal),
+  ) ?? null;
+const setting = () => {
+  const row = settingRow();
+  if (row === null) throw new Error(`no menu check row named ${JSON.stringify(S.chat.uploadOriginal)}`);
+  return row;
+};
 
 /** The draft page with the "+" menu open. */
 async function openPlusMenu() {
@@ -49,12 +57,7 @@ async function openPlusMenu() {
   await waitFor(() => document.querySelector("textarea") !== null);
   await waitFor(() => hasButton(S.chat.plusMenu), 40);
   await click(button(S.chat.plusMenu));
-  await waitFor(
-    () =>
-      document.querySelector(`button[role="switch"][aria-label="${S.chat.uploadOriginal}"]`) !==
-      null,
-    40,
-  );
+  await waitFor(() => settingRow() !== null, 40);
 }
 
 /** The preference writes the account received, merged in order. */

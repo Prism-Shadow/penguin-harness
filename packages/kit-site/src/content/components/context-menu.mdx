@@ -1,0 +1,146 @@
+---
+title: Context Menu
+description: The actions for what's under the pointer, opened with a right-click or a long press.
+descriptionZh: "指针下对象的操作，右键或长按打开。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/context-menu
+  api: https://base-ui.com/react/components/context-menu#api-reference
+---
+
+<ComponentPreview
+  name="context-menu-demo"
+  description="A context menu with sub menu items."
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ContextMenu>
+  <ContextMenuTrigger>Right click here</ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem>Rename</ContextMenuItem>
+    <ContextMenuItem>Pin</ContextMenuItem>
+    <ContextMenuItem>Copy link</ContextMenuItem>
+    <ContextMenuItem>Archive</ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>
+```
+
+## Handling Selection
+
+Items take `onClick`. They also take `onSelect`, as in Radix. Call `event.preventDefault()` in it to keep the menu open.
+
+## Composition
+
+Use the following composition to build a `ContextMenu`:
+
+```text
+ContextMenu
+├── ContextMenuTrigger
+└── ContextMenuContent
+    ├── ContextMenuGroup
+    │   ├── ContextMenuLabel
+    │   ├── ContextMenuItem
+    │   └── ContextMenuItem
+    ├── ContextMenuSeparator
+    ├── ContextMenuGroup
+    │   ├── ContextMenuLabel
+    │   ├── ContextMenuCheckboxItem
+    │   └── ContextMenuCheckboxItem
+    ├── ContextMenuSeparator
+    ├── ContextMenuGroup
+    │   ├── ContextMenuLabel
+    │   └── ContextMenuRadioGroup
+    │       ├── ContextMenuRadioItem
+    │       └── ContextMenuRadioItem
+    └── ContextMenuSub
+        ├── ContextMenuSubTrigger
+        └── ContextMenuSubContent
+            └── ContextMenuGroup
+                ├── ContextMenuItem
+                └── ContextMenuItem
+```
+
+## Basic
+
+<ComponentPreview name="context-menu-basic" />
+
+## Submenu
+
+Use `ContextMenuSub` to nest secondary actions.
+
+<ComponentPreview name="context-menu-submenu" />
+
+## Shortcuts
+
+Add `ContextMenuShortcut` to show keyboard hints.
+
+<ComponentPreview name="context-menu-shortcuts" />
+
+## Groups
+
+Group related actions and separate them with dividers.
+
+<ComponentPreview name="context-menu-groups" />
+
+## Icons
+
+<ComponentPreview name="context-menu-icons" />
+
+## Checkboxes
+
+Use `ContextMenuCheckboxItem` for toggles.
+
+<ComponentPreview name="context-menu-checkboxes" />
+
+## Radio
+
+Use `ContextMenuRadioItem` for exclusive choices.
+
+<ComponentPreview name="context-menu-radio" />
+
+## Destructive
+
+Give an item that deletes something, or can’t be undone, `variant="destructive"`, so it reads as a warning before the click.
+
+<ComponentPreview name="context-menu-destructive" />
+
+## Sides
+
+The menu opens at the pointer. Set `side` on `ContextMenuContent` to open it above, below or to either side of that point, for example to keep it clear of a toolbar.
+
+<ComponentPreview name="context-menu-sides" />
+
+## Keyboard
+
+Shift+F10 or the Menu key opens the menu at the focused element. If nothing inside the trigger area can take focus, give it `tabIndex={0}`:
+
+```tsx showLineNumbers
+<ContextMenu>
+  <ContextMenuTrigger tabIndex={0}>Right click here, or focus and press Shift+F10</ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem>Profile</ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>
+```
+
+Many people never find a context menu, so make each action available somewhere else too, such as a "More" menu.
+
+## API Reference
+
+See the [Base UI](https://base-ui.com/react/components/context-menu#api-reference) documentation for more information.

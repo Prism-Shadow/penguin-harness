@@ -1,0 +1,147 @@
+---
+title: Page Header
+description: A page's title, description and actions.
+descriptionZh: "页面的标题、说明和操作。"
+base: base
+component: true
+---
+
+<ComponentPreview name="page-header-demo" />
+
+The title renders the page's `h1`. On a narrow screen the actions wrap under the title.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Button,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PageHeader>
+  <PageHeaderContent>
+    <PageHeaderTitle>Agents</PageHeaderTitle>
+    <PageHeaderDescription>3 agents</PageHeaderDescription>
+  </PageHeaderContent>
+  <PageHeaderActions>
+    <Button>New agent</Button>
+  </PageHeaderActions>
+</PageHeader>
+```
+
+## Composition
+
+```text
+PageFrame
+├── PageHeader
+│   ├── PageHeaderMedia
+│   ├── PageHeaderContent
+│   │   ├── PageHeaderTitle
+│   │   └── PageHeaderDescription
+│   └── PageHeaderActions
+│       ├── PageHeaderSecondary
+│       └── PageHeaderMore
+└── PageFrameBleed
+```
+
+`PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved, so a title keeps its place from page to page.
+
+Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes the width that is left, the actions in `PageHeaderSecondary` hide, and `PageHeaderMore` shows in their place.
+
+Put a more menu that lists the same actions in `PageHeaderMore`. A header outside a `PageFrame` never folds; its actions only wrap.
+
+## Examples
+
+### Entity
+
+For a page about one thing, such as an agent or a plugin, put its icon in `PageHeaderMedia` and facts such as a version in the title.
+
+<ComponentPreview name="page-header-entity" />
+
+### Back Link and Tabs
+
+Put the back link above the header and [Tabs](/docs/components/tabs) with `variant="line"` below it.
+
+<ComponentPreview name="page-header-back" />
+
+### Small
+
+Use `size="sm"` in a dialog, a card or a panel, with `render={<h2 />}` on the title.
+
+<ComponentPreview name="page-header-size" />
+
+### Sideways Scroller
+
+A board of columns, a week grid or a row of chips that does not wrap goes in `PageFrameBleed`. It runs over the gutter to the frame's edges, so it is not cut at the gutter line: at rest its content starts on the gutter like the rest of the page, what continues past an edge fades out, and scrolled to the end the last item stops a gutter's width from the edge.
+
+<ComponentPreview name="page-frame-bleed" />
+
+## API Reference
+
+### PageFrame
+
+| Prop               | Type                  | Default     |
+| ------------------ | --------------------- | ----------- |
+| `width`            | `"default" \| "full"` | `"default"` |
+| `contentClassName` | `string`              | -           |
+
+`width="full"` drops the column’s maximum width, for a canvas or a wide table. `className` styles the scroller and `contentClassName` the column, such as its gap.
+
+### PageFrameBleed
+
+A sideways scroller placed directly in the `PageFrame`'s column: it bleeds over the gutter, pads it back and fades what continues past an edge over 1.5rem. While its content overflows it is a tab stop that the arrow keys scroll, so give it an `aria-label`. `className` styles the scroller, such as its height in a page that fills the frame.
+
+Takes the props of a `div`.
+
+### PageHeader
+
+| Prop            | Type                   | Default     |
+| --------------- | ---------------------- | ----------- |
+| `size`          | `"default" \| "sm"`    | `"default"` |
+| `collapseBelow` | `"sm" \| "md" \| "lg"` | `"md"`      |
+
+`collapseBelow` is the `PageFrame` width under which the actions move to their own row and the secondary ones fold: 32rem for `sm`, 40rem for `md` and 56rem for `lg`.
+
+Takes the props of a `header`.
+
+### PageHeaderMedia
+
+An [Avatar](/docs/components/avatar), a logo or an icon for the thing the page is about.
+
+### PageHeaderContent
+
+Holds the title and the description. With only a title it asks for the title's own width, so the actions stay beside a short title. With a description it keeps at least 15rem; below that, the actions wrap under it.
+
+### PageHeaderTitle
+
+| Prop     | Type                 | Default |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<h1 />` |
+
+Put badges, a version or a help [Popover](/docs/components/popover) trigger inside it, after the text.
+
+### PageHeaderDescription
+
+One line under the title, such as a status or an id.
+
+### PageHeaderActions
+
+The page's controls. In a narrow `PageFrame`, an `Input`, an `InputGroup` or a `SearchInput` among them grows to fill the row. Add `data-grow` to any other child that should grow.
+
+### PageHeaderSecondary
+
+Actions that show beside the title on a wide page and hide on a narrow one.
+
+### PageHeaderMore
+
+Shows only where `PageHeaderSecondary` is hidden. Put a [Dropdown Menu](/docs/components/dropdown-menu) on an icon button in it, with the same actions.

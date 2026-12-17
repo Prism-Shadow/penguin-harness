@@ -1,11 +1,10 @@
 /**
- * A Session row's two action surfaces (components/ui/session-row-menu.tsx): the hover buttons
- * and the right-click menu, and how each action labels itself.
+ * A Session row's menu (components/ui/session-row-menu.tsx), opened from the row's "more"
+ * button or as its context menu, and how each action labels itself.
  *
  * - Every action has a label and a glyph of its own, and only delete is destructive.
- * - Pin flips its label on a pinned row and keeps its glyph.
- * - In English no action falls back to a Chinese label (the hover buttons are icon-only, so
- *   the label is their accessible name).
+ * - Pin flips its label and its icon (pin, pin-off) on a pinned row.
+ * - In English no action falls back to a Chinese label.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { sessionRowMenuItem, type SessionRowAction } from "../src/components/ui/session-row-menu";
@@ -34,11 +33,11 @@ describe("sessionRowMenuItem", () => {
     expect(new Set(items.map((item) => item.label)).size).toBe(ALL.length);
   });
 
-  it("flips pin's label on a pinned row, keeping the one pin glyph", () => {
+  it("flips pin's label and icon on a pinned row", () => {
     const pin = sessionRowMenuItem("pin", RESTING);
     const unpin = sessionRowMenuItem("pin", { pinned: true });
     expect(unpin.label).not.toBe(pin.label);
-    expect(unpin.icon).toBe(pin.icon);
+    expect(unpin.icon).not.toBe(pin.icon);
   });
 
   it("names every action in English once the locale is English", () => {

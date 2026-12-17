@@ -1,6 +1,8 @@
 /**
  * Settings › Personal › Browser: the user's agent browser, a page this feature contributes to the
- * Settings dialog (`SettingsModule.sections`).
+ * Settings dialog (`SettingsModule.sections`). Kit parts: a horizontal `Field` with a `Segmented`
+ * for the backend, a `FieldSet` holding the paired Chromes as an `ItemGroup` (a Badge for the
+ * state, Revoke at the row's end), the kit `AlertDialog` before a revoke.
  *
  * - Which browser the agents drive, Built-in or System Chrome — only in the desktop app, where
  *   the server offers both (GET /backend's `choices`). It applies on the click, like the Browser
@@ -26,25 +28,33 @@ import type {
   BrowserExtensionsResponse,
 } from "@prismshadow/penguin-server/api";
 import {
+  Badge,
   Button,
-  ConfirmModal,
-  Dot,
-  PrefRow,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
   Segmented,
-  SettingRow,
-  SettingsEmpty,
-  SettingsGroup,
-  SettingsSection,
-  ToggleRow,
-  Waiting,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  SegmentedItem,
+  Skeleton,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
 import { setBrowserLinks, switchBrowserBackend } from "./browser-actions";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
+import { ConfirmDialog, SwitchField } from "./browser-kit";
 
 /** Forgets a paired Chrome on the server; true once it is gone. Reached only through the confirm. */
 const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> => {
@@ -72,7 +82,7 @@ export function RevokeConfirm({
   onRevoked: () => void;
 }) {
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={record !== null}
       title={S.browserSettings.revokeTitle}
       onClose={onClose}
@@ -86,10 +96,8 @@ export function RevokeConfirm({
       confirmLabel={S.browserSettings.revoke}
       cancelLabel={S.common.cancel}
     >
-      <p className="text-sm text-fg-muted">
-        {record !== null ? S.browserSettings.revokeBody(record.name) : null}
-      </p>
-    </ConfirmModal>
+      {record !== null ? S.browserSettings.revokeBody(record.name) : ""}
+    </ConfirmDialog>
   );
 }
 
@@ -106,36 +114,41 @@ export function PairedChromes({
 }) {
   if (list === null) return null;
   return (
-    <SettingsGroup title={S.browserSettings.paired}>
+    <FieldSet className="min-w-0">
+      <FieldLegend variant="label">{S.browserSettings.paired}</FieldLegend>
       {list.paired.length === 0 ? (
-        <SettingsEmpty>{S.browserSettings.pairedNone}</SettingsEmpty>
+        <FieldDescription>{S.browserSettings.pairedNone}</FieldDescription>
       ) : (
-        list.paired.map((record) => (
-          <SettingRow
-            key={record.id}
-            title={
-              <span data-testid="paired-chrome" className="flex items-center gap-1.5">
-                <Dot
-                  tone={record.connected ? "success" : "neutral"}
-                  label={
-                    record.connected ? S.browserSettings.connected : S.browserSettings.notConnected
-                  }
-                />
-                <span className="min-w-0 truncate">{record.name}</span>
-              </span>
-            }
-            description={S.browserSettings.pairedLine(
-              record.version,
-              record.lastSeenAt !== null ? formatDateTime(record.lastSeenAt) : null,
-            )}
-          >
-            <Button size="sm" onClick={() => onRevoke(record)}>
-              {S.browserSettings.revoke}
-            </Button>
-          </SettingRow>
-        ))
+        <ItemGroup>
+          {list.paired.map((record) => (
+            <Item key={record.id} variant="outline" size="sm">
+              <ItemContent>
+                <ItemTitle data-testid="paired-chrome">
+                  <span className="min-w-0 truncate">{record.name}</span>
+                  {/* The state as a word: neither needs the person, so neither takes a colour. */}
+                  <Badge variant={record.connected ? "secondary" : "outline"}>
+                    {record.connected
+                      ? S.browserSettings.connected
+                      : S.browserSettings.notConnected}
+                  </Badge>
+                </ItemTitle>
+                <ItemDescription>
+                  {S.browserSettings.pairedLine(
+                    record.version,
+                    record.lastSeenAt !== null ? formatDateTime(record.lastSeenAt) : null,
+                  )}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button variant="outline" size="sm" onClick={() => onRevoke(record)}>
+                  {S.browserSettings.revoke}
+                </Button>
+              </ItemActions>
+            </Item>
+          ))}
+        </ItemGroup>
       )}
-    </SettingsGroup>
+    </FieldSet>
   );
 }
 
@@ -182,15 +195,13 @@ export function UserInputRow() {
     );
   };
   return (
-    <SettingsGroup>
-      <ToggleRow
-        label={S.browserSettings.allowWhileDriving}
-        info={S.browserSettings.allowWhileDrivingInfo}
-        checked={allow}
-        onChange={change}
-        disabled={busy}
-      />
-    </SettingsGroup>
+    <SwitchField
+      label={S.browserSettings.allowWhileDriving}
+      info={S.browserSettings.allowWhileDrivingInfo}
+      checked={allow}
+      onChange={change}
+      disabled={busy}
+    />
   );
 }
 
@@ -239,50 +250,65 @@ export function BrowserSection() {
   };
 
   return (
-    <SettingsSection>
+    <section className="flex flex-col gap-6">
       {(choosable || linksChoosable) && (
-        <SettingsGroup>
+        <FieldGroup>
           {choosable && (
-            <PrefRow label={S.browserSettings.backend} info={S.browserSettings.backendInfo}>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel info={S.browserSettings.backendInfo}>
+                  {S.browserSettings.backend}
+                </FieldLabel>
+              </FieldContent>
               <Segmented
-                cols={2}
-                options={[
-                  { value: "builtin", label: S.builtinBrowser.backendBuiltin },
-                  { value: "chrome", label: S.builtinBrowser.backendChrome },
-                ]}
+                size="sm"
+                aria-label={S.browserSettings.backend}
                 value={choice.backend}
-                onChange={pick}
-              />
-            </PrefRow>
+                onValueChange={(next) => pick(next as BrowserBackend)}
+              >
+                <SegmentedItem value="builtin">{S.builtinBrowser.backendBuiltin}</SegmentedItem>
+                <SegmentedItem value="chrome">{S.builtinBrowser.backendChrome}</SegmentedItem>
+              </Segmented>
+            </Field>
           )}
           {linksChoosable && (
-            <PrefRow label={S.browserSettings.links} info={S.browserSettings.linksInfo}>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel info={S.browserSettings.linksInfo}>{S.browserSettings.links}</FieldLabel>
+              </FieldContent>
               <Segmented
-                cols={2}
-                options={[
-                  { value: "builtin", label: S.browserSettings.linksBuiltin },
-                  { value: "system", label: S.browserSettings.linksSystem },
-                ]}
+                size="sm"
+                aria-label={S.browserSettings.links}
                 value={links}
-                onChange={(next) => void setBrowserLinks(next)}
-              />
-            </PrefRow>
+                onValueChange={(next) => void setBrowserLinks(next as typeof links)}
+              >
+                <SegmentedItem value="builtin">{S.browserSettings.linksBuiltin}</SegmentedItem>
+                <SegmentedItem value="system">{S.browserSettings.linksSystem}</SegmentedItem>
+              </Segmented>
+            </Field>
           )}
-        </SettingsGroup>
+        </FieldGroup>
       )}
       <UserInputRow />
-      {list === null ? <Waiting rows={2} /> : <PairedChromes list={list} onRevoke={setRevoking} />}
+      {list === null ? (
+        <FieldGroup className="gap-2" aria-busy>
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </FieldGroup>
+      ) : (
+        <PairedChromes list={list} onRevoke={setRevoking} />
+      )}
       {list !== null &&
         (list.enabled ? (
           <div>
-            <Button size="sm" onClick={() => setPairing(true)}>
+            <Button variant="outline" size="sm" onClick={() => setPairing(true)}>
               {list.paired.length === 0
                 ? S.browserSettings.connectFirst
                 : S.browserSettings.connectAnother}
             </Button>
           </div>
         ) : (
-          <p className="text-xs text-fg-muted">{S.browserSettings.disabledNote}</p>
+          <FieldDescription>{S.browserSettings.disabledNote}</FieldDescription>
         ))}
       <RevokeConfirm record={revoking} onClose={() => setRevoking(null)} onRevoked={loadList} />
       <PairingDialog
@@ -292,6 +318,6 @@ export function BrowserSection() {
           loadList();
         }}
       />
-    </SettingsSection>
+    </section>
   );
 }

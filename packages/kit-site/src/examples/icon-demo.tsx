@@ -1,0 +1,29 @@
+import { PuzzleIcon } from "lucide-react"
+
+import { Icon } from "@prismshadow/penguin-kit"
+
+export function IconDemo() {
+  return (
+    <div className="flex flex-wrap items-start justify-center gap-6 text-center">
+      <figure className="flex flex-col items-center gap-2">
+        <span className="flex items-center gap-2">
+          <Icon name="search" />
+          <Icon name="settings" />
+        </span>
+        <figcaption className="text-muted-foreground text-xs">Built in</figcaption>
+      </figure>
+      <figure className="flex flex-col items-center gap-2">
+        <Icon icon={PuzzleIcon} />
+        <figcaption className="text-muted-foreground text-xs">Lucide</figcaption>
+      </figure>
+      <figure className="flex flex-col items-center gap-2">
+        <Icon src={`${import.meta.env.BASE_URL}images/plugin-mark.svg`} variant="mask" />
+        <figcaption className="text-muted-foreground text-xs">SVG in text color</figcaption>
+      </figure>
+      <figure className="flex flex-col items-center gap-2">
+        <Icon src={`${import.meta.env.BASE_URL}avatars/02.png`} className="rounded-sm" />
+        <figcaption className="text-muted-foreground text-xs">Image</figcaption>
+      </figure>
+    </div>
+  )
+}

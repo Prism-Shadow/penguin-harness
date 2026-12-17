@@ -1,5 +1,6 @@
 /**
- * The theme's page transition, played on a change of page and on nothing else.
+ * The theme's page transition, played on a change of page, and on a move inside one page that
+ * asks for it (`viewTransition: true`: going full screen, which drops the shell around it).
  *
  * A page is a row of the page table (page-table.ts), the same rows ShellRoutes mounts, so a
  * move inside one page keeps it still: sending the first message of a draft
@@ -66,8 +67,10 @@ export function navigateApp(to: string): void {
 
 /**
  * Patches `router.navigate` to ask for a view transition on a change of page, when the browser
- * can play one, the reader has not turned motion off, and the theme gives the page a duration.
- * `pages` returns the page table as it stands, contributed pages included.
+ * can play one and the theme gives the page a duration. Reduced motion (the system's or the
+ * app's own setting) still plays it, as a plain cross-fade on the kit's effects.fast spring
+ * (the UI package's theme.css). `pages` returns the page table as it stands, contributed pages
+ * included.
  */
 export function withPageTransitions(
   router: DataRouter,
@@ -80,12 +83,12 @@ export function withPageTransitions(
     const current = router.state.location.pathname;
     const path = destination ? resolvePath(destination, current).pathname : current;
     const doc = router.window?.document;
+    // A caller may ask for it on a move inside one page that reshapes the shell (going full
+    // screen); `false` still opts any navigation out.
     const enabled =
-      isPageChange(pages(), current, path) &&
+      (isPageChange(pages(), current, path) || options?.viewTransition === true) &&
       typeof doc?.startViewTransition === "function" &&
       CSS.supports("selector(:active-view-transition)") &&
-      !router.window?.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-      doc.documentElement.dataset.motion !== "reduced" &&
       doc.querySelector("[data-page-viewport]") !== null &&
       parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--ui-page-duration")) > 0;
     return navigate(to, {

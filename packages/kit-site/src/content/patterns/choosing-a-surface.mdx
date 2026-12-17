@@ -1,0 +1,80 @@
+---
+title: Surfaces
+titleZh: 承载界面
+description: Open things where they cover the least of the page.
+descriptionZh: 内容尽量就地打开，少盖住页面。
+covers: Inline, popover, sheet, dialog, page
+coversZh: 内联、弹出层、侧边面板、对话框、页面
+group: general
+order: 1
+---
+
+<Hero name="choosing-a-surface" />
+
+## Guidelines
+
+<Guidelines>
+
+- Show more detail right under the thing it explains.
+- Put a few controls that apply at once in a popover, not a dialog.
+- Use a sheet for a side task that needs the page in view, like editing one row.
+- Confirm a destructive action in an alert dialog that says what is lost.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="surface-details-inline">
+
+The error stays in view while the log is open.
+
+</Do>
+<Dont art="surface-details-dialog">
+
+The error is dimmed behind the log that explains it.
+
+</Dont>
+<Do art="surface-filter-popover">
+
+The filter applies at once, and the list stays in view.
+
+</Do>
+<Dont art="surface-filter-dialog">
+
+A dialog hides the list the filter is for.
+
+</Dont>
+<Do art="surface-edit-sheet">
+
+The list stays legible beside the row being edited.
+
+</Do>
+<Dont art="surface-edit-dialog">
+
+The dialog hides the row being edited.
+
+</Dont>
+<Do art="surface-delete-alert">
+
+The person knows 48 messages go with it.
+
+</Do>
+<Dont art="surface-delete-popover">
+
+The popover doesn’t say 48 messages will be lost.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Popover](/docs/components/popover)
+- [Sheet](/docs/components/sheet)
+- [Alert dialog](/docs/components/alert-dialog)
+- [Collapsible](/docs/components/collapsible)
+- [Notifications](/patterns/notification-hierarchy)
+
+## Code
+
+<PatternCode example="pattern-surface-alert-dialog-delete" label="The alert dialog example" />

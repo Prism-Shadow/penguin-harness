@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 /**
- * The round navigator in use (library/trace/src/web/traces/trace-round-nav.tsx, on the toolbar's dropdown in
- * trace-picker.tsx), on the real Trace view against a fake of the Trace endpoints, inside the
+ * The round navigator in use (library/trace/src/web/traces/trace-round-nav.tsx, the kit's
+ * Combobox), on the real Trace view against a fake of the Trace endpoints, inside the
  * panel's scroll box. A 60-round file, so the view draws the newest 50 rounds and the early ones
  * are reachable only through the navigator.
  *
- * - The rounds button names the round in view; opening it lists every round, that round current
- *   and focused.
+ * - The rounds button names the round in view; opening it lists every round, that round selected,
+ *   and puts focus in the list's field.
  * - A row for a round not drawn closes the list, draws and opens the round, focuses its head, and
  *   the button names it.
  * - Escape closes the list and hands focus back to the button.
- * - ArrowDown and ArrowUp walk the rows; Home and End jump to the first and the last.
- * - A round number and Enter in the box jump to that round; a number past the last round does
- *   nothing.
+ * - Digits in the field keep the rounds whose number starts with them, the round itself first
+ *   (so Enter, on the highlighted first match, lands on it); words keep the rounds whose prompt
+ *   holds them; a number past the last round matches nothing and Enter jumps nowhere.
  * - No row names a thinking level, not even where the round switched it.
  * - As the panel scrolls, the button follows the first round fully under the toolbar; scrolled
  *   to the end, it names the last round drawn.
@@ -30,7 +30,6 @@ import {
   click,
   field,
   mount,
-  pressEscape,
   run,
   type,
   unmountAll,
@@ -102,12 +101,12 @@ function event(i: number): AmspRecord {
 
 const navButton = (): HTMLButtonElement =>
   document.querySelector<HTMLButtonElement>('[data-slot="nav-button"]')!;
-const navRow = (k: number): HTMLButtonElement | null =>
-  document.querySelector<HTMLButtonElement>(`[data-pick-row="${k}"] button`);
+const navRow = (k: number): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-round-item="${k}"]`);
 const roundRow = (k: number): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-round="${k}"]`);
 const toggleOf = (k: number): HTMLElement | null =>
-  roundRow(k)?.querySelector<HTMLElement>('[data-slot="toggle"]') ?? null;
+  roundRow(k)?.querySelector<HTMLElement>("[data-round-toggle]") ?? null;
 
 /** A key press on `target`, by default what holds focus. */
 async function press(key: string, target: Element | null = document.activeElement): Promise<void> {
@@ -190,16 +189,16 @@ describe("the round navigator", () => {
     socketWorld.reset();
   });
 
-  it("names the round in view, and opens on every round with that one current and focused", async () => {
+  it("names the round in view, and opens on every round with that one selected", async () => {
     expect(navButton().textContent).toContain(S.traces.task(60));
     expect(navRow(0)).toBeNull();
 
     await openList();
 
-    expect(document.querySelectorAll("[data-pick-row]")).toHaveLength(ROUNDS);
+    expect(document.querySelectorAll("[data-round-item]")).toHaveLength(ROUNDS);
     expect(navButton().getAttribute("aria-expanded")).toBe("true");
-    expect(navRow(59)?.getAttribute("aria-current")).toBe("true");
-    expect(document.activeElement).toBe(navRow(59));
+    expect(navRow(59)?.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(field(S.traces.jumpToRound));
   });
 
   it("a row for a round not drawn closes the list, draws and opens the round, and focuses its head", async () => {
@@ -217,40 +216,50 @@ describe("the round navigator", () => {
   it("Escape closes the list and hands focus back to the button", async () => {
     await openList();
 
-    await pressEscape();
+    await press("Escape");
+    await nextFrame();
 
     expect(navRow(59)).toBeNull();
     expect(document.activeElement).toBe(navButton());
   });
 
-  it("the arrow keys walk the rows, and Home and End jump to the ends", async () => {
+  // The list's keyboard (the highlight, ArrowDown, Enter on the highlighted round) is the kit's
+  // Combobox, which highlights from layout jsdom does not have: these cases check what the field
+  // keeps, and a pick is checked by a click above.
+  it("digits keep the rounds numbered from them, the round itself first", async () => {
     await openList();
-
-    await press("ArrowUp");
-    expect(document.activeElement).toBe(navRow(58));
-    await press("ArrowDown");
-    expect(document.activeElement).toBe(navRow(59));
-    await press("Home");
-    expect(document.activeElement).toBe(navRow(0));
-    await press("End");
-    expect(document.activeElement).toBe(navRow(59));
+    await type(field(S.traces.jumpToRound), "1");
+    await nextFrame();
+    const shown = [...document.querySelectorAll<HTMLElement>("[data-round-item]")].map((el) =>
+      Number(el.dataset.roundItem),
+    );
+    expect(shown).toEqual([0, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   });
 
-  it("a round number and Enter jump to it; a number past the last round does nothing", async () => {
+  it("words keep the rounds whose prompt holds them", async () => {
+    await openList();
+    await type(field(S.traces.jumpToRound), "question 42");
+    await nextFrame();
+    const shown = [...document.querySelectorAll<HTMLElement>("[data-round-item]")].map((el) =>
+      Number(el.dataset.roundItem),
+    );
+    expect(shown).toEqual([41]);
+  });
+
+  it("a number past the last round matches nothing, and Enter then jumps nowhere", async () => {
     await openList();
     const box = field(S.traces.jumpToRound) as HTMLInputElement;
     const drawn = () => document.querySelectorAll("[data-round]").length;
     const before = drawn();
 
     await type(box, "999");
+    await nextFrame();
+    expect(document.querySelector("[data-round-item]")).toBeNull();
+    expect(document.body.textContent).toContain(S.traces.noRoundMatch);
     await press("Enter", box);
+    await nextFrame();
     expect(drawn()).toBe(before);
-    expect(navRow(0)).not.toBeNull();
-
-    await type(box, "3");
-    await press("Enter", box);
-    expect(navRow(0)).toBeNull();
-    expect(document.activeElement).toBe(toggleOf(2));
+    expect(navButton().textContent).toContain(S.traces.task(60));
   });
 
   it("no row names a thinking level, not even where the round switched it", async () => {

@@ -13,7 +13,17 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
-import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
+import {
+  button,
+  click,
+  field,
+  mount,
+  run,
+  type,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "./helpers/dom";
 
 const fixture = vi.hoisted(() => {
   const agent = { agentId: "author" };
@@ -106,16 +116,17 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
     },
   );
   await directory(kind);
+  // The kit's Checkbox: a role="checkbox" control that carries the label and aria-checked.
   const checkbox = (host: string) =>
-    document.querySelector<HTMLInputElement>(
-      'input[aria-label="Select Session Notes (' + host + ')"]',
+    document.querySelector<HTMLElement>(
+      '[role="checkbox"][aria-label="Select Session Notes (' + host + ')"]',
     )!;
   await waitFor(() => checkbox("Studio") !== null);
   expect(checkbox("Workshop")).toBeNull();
   expect(fixture.list).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Away (Unavailable)");
   expect(document.body.textContent).toContain("Workshop: Not permitted");
-  const activateRow = checkbox("Studio").closest("li")!.querySelector("button")!;
+  const activateRow = checkbox("Studio").closest("li")!.querySelector<HTMLElement>('[data-slot="item"]')!;
   await click(activateRow);
   expect(fixture.open).toHaveBeenCalledWith(
     "shared",
@@ -127,22 +138,23 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
     }),
   );
   expect(fixture.close).not.toHaveBeenCalled();
-  await click(checkbox("This server"));
+  await click(checkbox("This machine"));
   await click(checkbox("Studio"));
   await click(button("Close selected resources (2)"));
-  const confirm = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
-  expect(confirm().textContent).toContain("Notes (This server) 1 open " + unit);
+  const confirm = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  expect(confirm().textContent).toContain("Notes (This machine) 1 open " + unit);
   expect(confirm().textContent).toContain("Notes (Studio) 2 open " + unit + "s");
   await click(button("Close"));
   await waitFor(
     () => document.body.textContent?.includes("Studio (shared): close_failed") === true,
   );
-  await waitFor(() => checkbox("This server") === null);
-  expect(checkbox("Studio").checked).toBe(true);
+  // A closed row fades out (the list's presence) before it leaves.
+  await waitForMotion(() => checkbox("This machine") === null);
+  expect(checkbox("Studio").getAttribute("aria-checked")).toBe("true");
   retry = true;
   await click(button("Close selected resources (1)"));
   await click(button("Close"));
-  await waitFor(() => checkbox("Studio") === null);
+  await waitForMotion(() => checkbox("Studio") === null);
   const targets = fixture.close.mock.calls.map((call) => call[2]);
   expect(targets.slice(0, 2)).toEqual(expect.arrayContaining([null, "remote-a"]));
   expect(targets.slice(2)).toEqual(["remote-a"]);
@@ -154,7 +166,7 @@ it("lists archived workspaces by path without counting terminal or browser resou
   await directory("workspace");
   await waitFor(() => document.body.textContent?.includes("/notes") === true);
   expect(document.body.textContent).toContain("Archived");
-  expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+  expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
   expect(fixture.counts).not.toHaveBeenCalled();
 });
 
@@ -173,6 +185,8 @@ it("removes the Session when its last page closes and can open that empty Sessio
   pages = 0;
   await run(() => window.dispatchEvent(new Event("focus")));
   await waitFor(() => document.body.textContent?.includes("No open browser pages") === true);
+  // The Session's row fades out (the list's presence) before it leaves.
+  await waitForMotion(() => document.querySelector("li") === null);
   expect(document.querySelector("li")).toBeNull();
   expect(fixture.open).not.toHaveBeenCalled();
   await unmountAll();

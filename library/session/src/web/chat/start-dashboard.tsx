@@ -1,35 +1,52 @@
-import { Fragment, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import { useNavigate } from "react-router";
+
 import {
-  AppGlyphIcon,
-  Dropdown,
-  Heading,
-  ICON_SIZE,
-  ICONS,
-  MenuItem,
-  PenguinLogo,
-  SearchInput,
-  TextAction,
-} from "@prismshadow/penguin-ui";
+  AppWindowIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  HourglassIcon,
+  SparklesIcon,
+  UploadIcon,
+} from "lucide-react";
+import {
+  AgentAvatar,
+  Button,
+  Command,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Truncate,
+} from "@prismshadow/penguin-kit";
+import { PenguinLogo } from "@prismshadow/penguin-ui";
 import {
   PENGUIN_LOGO_URL,
   S,
-  VersionStamp,
-  appGlyphOf,
+  machineForSession,
+  useAgentAvatarSrc,
   useLocale,
   useProject,
-  useVersionInfo,
+  useSessions,
 } from "@prismshadow/penguin-web/internal";
+import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
 import { SavedPrompts } from "./saved-prompts";
 import { useProjectApps, type ProjectApps } from "./use-project-apps";
+import { ComposerFooter } from "./body/composer-footer";
 
 export interface StartDashboardProps {
-  /** The composer and the pills under it: set between the brand and the examples. */
+  /** The composer on its tray: pinned at the page's foot, where a conversation has it. */
   composer: ReactNode;
   /** Whether the Agent's Skills have been read: until then nothing knows what a fill would pin. */
   skillsLoaded: boolean;
@@ -57,69 +74,155 @@ export function StartDashboard({
   const { currentProject } = useProject();
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
   return (
-    <div className="ui-start anim-fade flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4">
-      <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
-        <div data-slot="brand" className="mb-5 flex flex-col items-center gap-1 text-center">
-          <div className="flex max-w-full items-center justify-center gap-3">
-            <div data-slot="brand-mark" className="size-12 shrink-0">
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full rounded-[24%]" />
-            </div>
-            <Heading
-              level={1}
-              display
-              data-slot="title"
-              className="min-w-0 [overflow-wrap:anywhere]"
+    // `ui-start`: the whole start page, the composer included (the theme hook).
+    <div className="ui-start flex min-h-0 flex-1 flex-col">
+      {/* The conversation's transcript before its first message: the region a conversation
+          scrolls in, holding the mark, the one line and the quick starts, centred in the room
+          above the composer. They leave with the page once the first message is sent. */}
+      <div
+        data-slot="start"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
+      >
+        <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">
+          {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft
+              edge), the same in both modes, and the question the composer answers. */}
+          <div data-slot="brand" className="flex flex-col items-center gap-4 text-center">
+            <div
+              data-slot="brand-mark"
+              role="img"
+              aria-label={S.appName}
+              className="size-12 shrink-0 overflow-hidden rounded-[24%] bg-card shadow-4 ring-1 ring-edge-soft"
             >
-              <AppName />
-            </Heading>
+              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full" />
+            </div>
+            <h1
+              data-slot="title"
+              className="max-w-full text-2xl leading-tight font-medium tracking-tight text-balance wrap-anywhere"
+            >
+              {S.chat.start.greeting}
+            </h1>
           </div>
-          <p className="text-sm text-fg-muted">{S.chat.start.tagline}</p>
+          <ExamplesSection
+            ready={skillsLoaded}
+            fill={fill}
+            exampleText={exampleText}
+            readComposerText={readComposerText}
+            projectId={activeProjectId}
+            machineId={machineId}
+          />
         </div>
-        {composer}
-        <ExamplesSection
-          ready={skillsLoaded}
-          fill={fill}
-          exampleText={exampleText}
-          readComposerText={readComposerText}
-          projectId={activeProjectId}
-          machineId={machineId}
-        />
       </div>
-      <StartVersionLine />
+      {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
+          person just above the composer, then the composer on its tray. */}
+      <ComposerFooter>
+        <WaitingRow />
+        {composer}
+      </ComposerFooter>
     </div>
   );
 }
 
 /**
- * The product's name with a break opportunity between its words ("Penguin" / "Harness"): one
- * word to a reader, but a display title too wide for a phone column at the largest text size
- * breaks there instead of pushing the page sideways.
+ * The home speaks about other work only when it needs the person: one row, just above the
+ * composer's tray and on its edges, while a conversation waits on an approval. One waiting opens
+ * it; more say how many and open a list of them. Nothing waiting, it takes no room: the foot
+ * grows upward, so the composer under it never moves.
  */
-function AppName() {
-  const words = S.appName.split(/(?=[A-Z])/);
-  return words.map((word, i) => (
-    <Fragment key={i}>
-      {i > 0 && <wbr />}
-      {word}
-    </Fragment>
-  ));
+function WaitingRow() {
+  const { sessions } = useSessions();
+  const navigate = useNavigate();
+  const avatarSrc = useAgentAvatarSrc();
+  const waiting = sessions
+    .filter((s) => s.pendingApprovalCount > 0 && !s.archived)
+    .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
+  const open = (id: string) => navigate(`/chat/${encodeURIComponent(id)}`);
+  const first = waiting[0];
+  const title = (s: SessionInfo) => s.title ?? S.chat.defaultSessionTitle;
+  const avatar = (s: SessionInfo) => (
+    <AgentAvatar
+      id={s.agentId}
+      src={avatarSrc(s.agentId, machineForSession(s.sessionId))}
+      size={16}
+    />
+  );
+  const row = (props: Record<string, unknown>) => (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-10 w-full min-w-0 justify-start gap-3 rounded-[calc(var(--radius-2xl)+var(--spacing))] px-3 font-normal ring-1 ring-edge-soft"
+      {...props}
+    />
+  );
+  return (
+    <div data-slot="waiting" className="mb-2 flex w-full empty:hidden">
+      {first !== undefined &&
+        (waiting.length === 1 ? (
+          row({
+            onClick: () => open(first.sessionId),
+            "aria-label": `${S.chat.start.waiting}: ${title(first)}`,
+            children: (
+              <WaitingRowBody
+                label={S.chat.start.waiting}
+                avatar={avatar(first)}
+                title={title(first)}
+              />
+            ),
+          })
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={row({
+                "aria-label": `${S.chat.start.waitingCount(waiting.length)}: ${title(first)}`,
+              })}
+            >
+              <WaitingRowBody
+                label={S.chat.start.waitingCount(waiting.length)}
+                avatar={avatar(first)}
+                title={title(first)}
+                menu
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              {waiting.map((s) => (
+                <DropdownMenuItem key={s.sessionId} onClick={() => open(s.sessionId)}>
+                  {avatar(s)}
+                  <span className="min-w-0 flex-1 truncate">{title(s)}</span>
+                  <span className="text-xs text-warning tabular-nums">{s.pendingApprovalCount}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ))}
+    </div>
+  );
 }
 
-/** The release footer: the running version and its build date, as the App info dialog shows them. */
-function StartVersionLine() {
-  const { locale } = useLocale();
-  const { version } = useVersionInfo(true);
+function WaitingRowBody({
+  label,
+  avatar,
+  title,
+  menu = false,
+}: {
+  label: string;
+  avatar: ReactNode;
+  title: string;
+  menu?: boolean;
+}) {
   return (
-    <p
-      data-slot="version"
-      className="shrink-0 pb-1 pt-3 text-center text-xs tabular-nums text-fg-subtle"
-    >
-      {version === null ? (
-        "\u00a0"
+    <>
+      <HourglassIcon className="text-warning" />
+      <span className="shrink-0 font-medium">{label}</span>
+      <span aria-hidden className="flex shrink-0">
+        {avatar}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-start">{title}</span>
+      <span className="shrink-0 text-muted-foreground max-sm:hidden">{S.chat.start.review}</span>
+      {menu ? (
+        <ChevronDownIcon className="text-muted-foreground" />
       ) : (
-        <VersionStamp version={version.version} buildDate={version.buildDate} locale={locale} />
+        <ChevronRightIcon className="text-muted-foreground rtl:rotate-180" />
       )}
-    </p>
+    </>
   );
 }
 
@@ -127,10 +230,10 @@ function StartVersionLine() {
 // Examples and shortcuts
 // ---------------------------------------------------------------------------
 
-const TASK_GLYPHS: Record<ExampleTaskId, string> = {
-  buildApp: ICONS.appWindow,
-  optimizeApp: ICONS.sparkles,
-  publishApp: ICONS.upload,
+const TASK_GLYPHS: Record<ExampleTaskId, ReactNode> = {
+  buildApp: <AppWindowIcon />,
+  optimizeApp: <SparklesIcon />,
+  publishApp: <UploadIcon />,
 };
 
 /** The shortcuts that open a list of the Project's apps and fill a prompt naming the one picked. */
@@ -167,8 +270,10 @@ export function filterAppShortcuts(
 }
 
 /**
- * The body of an app shortcut's menu: a search over the apps, each row filling the prompt
- * `promptOf` writes for it, the row whose prompt the composer holds checked.
+ * The body of an app shortcut's list: a search over the apps, each row filling the prompt
+ * `promptOf` writes for it, the row whose prompt the composer holds checked. The kit's Command:
+ * the arrows walk the rows from the search box and Enter picks; the filtering is ours, so an app
+ * matches by either title, its id or its Agent.
  */
 function AppPickList({
   list: { apps, error, retry },
@@ -184,77 +289,70 @@ function AppPickList({
   onPick: (app: AppCenterShortcut) => void;
 }) {
   const [query, setQuery] = useState("");
-  const listRef = useRef<HTMLDivElement>(null);
   const filtered = apps === null ? [] : filterAppShortcuts(apps, locale, query);
   const searchLabel = S.chat.start.appsSearchPlaceholder;
+  const note = (text: ReactNode) => (
+    <p className="px-3 py-2 text-xs text-muted-foreground">{text}</p>
+  );
   return (
-    <>
-      <div className="border-b border-line-muted px-2 pb-1.5 pt-0.5">
-        <SearchInput
-          variant="menu"
-          autoFocus
-          value={query}
-          onChange={setQuery}
-          placeholder={searchLabel}
-          aria-label={searchLabel}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              const first = listRef.current?.querySelector<HTMLElement>("button");
-              if (first) {
-                e.preventDefault();
-                first.focus();
-              }
-            }
-          }}
-        />
-      </div>
-      <div ref={listRef} className="max-h-56 overflow-y-auto">
-        {apps === null ? (
-          error !== null ? (
-            <p className="px-3 py-1.5 text-xs text-fg-muted">
-              {error} <TextAction onClick={retry}>{S.common.retry}</TextAction>
-            </p>
-          ) : (
-            <p className="px-3 py-1.5 text-xs text-fg-subtle">{S.common.loading}</p>
+    <Command shouldFilter={false} className="max-h-72">
+      <CommandInput
+        autoFocus
+        value={query}
+        onValueChange={setQuery}
+        placeholder={searchLabel}
+        aria-label={searchLabel}
+      />
+      {apps === null ? (
+        error !== null ? (
+          note(
+            <>
+              {error}{" "}
+              <Button variant="link" size="xs" className="h-auto p-0 text-xs" onClick={retry}>
+                {S.common.retry}
+              </Button>
+            </>,
           )
-        ) : apps.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-fg-subtle">{S.chat.start.appsEmptyHint}</p>
-        ) : filtered.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-fg-subtle">{S.chat.start.appsNoMatch}</p>
         ) : (
-          filtered.map((app) => {
+          note(S.common.loading)
+        )
+      ) : apps.length === 0 ? (
+        note(S.chat.start.appsEmptyHint)
+      ) : filtered.length === 0 ? (
+        note(S.chat.start.appsNoMatch)
+      ) : (
+        <CommandList>
+          {filtered.map((app) => {
             const title = appShortcutTitle(app, locale);
             const on = exampleText !== null && promptOf(app) === exampleText;
+            const key = `${app.agentId}/${app.workbenchId}`;
             return (
-              <MenuItem
-                key={`${app.agentId}/${app.workbenchId}`}
-                density="sm"
-                aria-pressed={on}
-                checked={on}
+              <CommandItem
+                key={key}
+                value={key}
+                data-checked={on}
+                aria-checked={on}
                 onSelect={() => onPick(app)}
-                glyph={
-                  // The app's bare mark, as every app entry outside the App Center draws it.
-                  <AppGlyphIcon
-                    glyph={appGlyphOf(app)}
-                    image={app.icon ?? null}
-                    size={ICON_SIZE.inlineGlyph}
-                    className="text-fg-subtle"
-                  />
-                }
-                label={
-                  <>
-                    <span>{title}</span>{" "}
-                    <span className="text-fg-subtle">
-                      {app.agentName} / {app.workbenchId}
-                    </span>
-                  </>
-                }
-              />
+              >
+                {/* One drawing for every row: the app's own icon on its tile, or the seeded
+                    default tile (D2), as the sidebar and the App Center draw it. */}
+                <span aria-hidden className="flex size-4 shrink-0">
+                  <TileIcon shortcut={app} size={16} />
+                </span>
+                {/* One line per row: the title keeps its words first, the Agent / id after it
+                    gives way; each carries its full text as a title while cut. */}
+                <span className="flex min-w-0 flex-1 gap-1.5 whitespace-nowrap">
+                  <Truncate className="shrink-0">{title}</Truncate>{" "}
+                  <Truncate className="flex-1 text-muted-foreground">
+                    {`${app.agentName} / ${app.workbenchId}`}
+                  </Truncate>
+                </span>
+              </CommandItem>
             );
-          })
-        )}
-      </div>
-    </>
+          })}
+        </CommandList>
+      )}
+    </Command>
   );
 }
 
@@ -299,19 +397,12 @@ function ExamplesSection({
         slot: "suggestion",
         current,
         disabled: !ready,
-        menu: true,
-        expanded: open,
-        glyph: current ? ICONS.check : TASK_GLYPHS[id],
+        glyph: current ? <CheckIcon /> : TASK_GLYPHS[id],
         run: () => setOpenMenu(open ? null : id),
-        wrap: (button) => (
-          <Dropdown
-            button={button}
-            open={open}
-            setOpen={(next) => setOpenMenu(next ? id : null)}
-            portal={{ direction: "down", align: "left" }}
-            menuClass="w-[26rem]"
-            className="min-w-0 max-w-full"
-          >
+        menu: {
+          open,
+          onOpenChange: (next) => setOpenMenu(next ? id : null),
+          content: (
             <AppPickList
               list={list}
               locale={locale}
@@ -322,8 +413,8 @@ function ExamplesSection({
                 fill(promptOf(app), task.skills);
               }}
             />
-          </Dropdown>
-        ),
+          ),
+        },
       };
     }
     const copy = S.chat.exampleTasks[task.id];
@@ -335,7 +426,7 @@ function ExamplesSection({
       slot: "suggestion",
       current,
       disabled: !ready,
-      glyph: current ? ICONS.check : TASK_GLYPHS[task.id],
+      glyph: current ? <CheckIcon /> : TASK_GLYPHS[task.id],
       run: () => fill(copy.prompt, task.skills),
     };
   });

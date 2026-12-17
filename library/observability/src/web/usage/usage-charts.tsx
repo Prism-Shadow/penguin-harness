@@ -1,70 +1,49 @@
 /**
- * Cost center stat charts: hand-drawn SVG / flex, no chart library. Every
- * chart is a time series over the page's shared date range and precision —
- * - RequestsChart: one dimension's requests and success rate on one pair of
- *   axes — per-bucket requests stacked by entity on the left count axis, one
- *   dashed success-rate line per entity on the right-hand 0–100% axis (drawn
- *   above the bars), a legend underneath. The page mounts it twice, by Agent
- *   and by Model, so both breakdowns are on screen without a toggle. Top
- *   entities keep their own CVD-checked hue and the tail folds into a neutral
- *   series labelled with how many it swallowed.
- * - TokenBarChart: per-bucket Token buckets as a three-segment stacked bar
- *   (bottom-to-top output → cacheWrite → cacheRead, same blue family, darkest
- *   at the bottom), with the cache hit rate as a dashed line **in front of the
- *   bars** on its own right-hand 0–100% axis. Bars always fit the card
- *   (fitBarWidth) — the charts never scroll.
- * Cost reuses TrendChart (straight line + area fill, with a dot per point
- * wherever the cells are wide enough to keep the dots apart).
+ * Cost center stat charts, on the kit's Chart (Recharts plus the kit's parts). Every chart is a
+ * time series over the page's shared date range and precision —
+ * - RequestsChart: one dimension's requests and success rate on one pair of axes — per-bucket
+ *   requests stacked by entity on the left count axis, one dashed success-rate line per entity
+ *   on the right-hand 0–100% axis (drawn above the bars), a legend underneath. The page mounts
+ *   it twice, by Agent and by Model, so both breakdowns are on screen without a toggle. Top
+ *   entities keep their own chart colour and the tail folds into a neutral series labelled with
+ *   how many it swallowed.
+ * - TokenBarChart: per-bucket Token buckets as a three-segment stacked bar (bottom-to-top output
+ *   → cacheWrite → cacheRead, one ramp, darkest at the bottom), with the cache hit rate as a
+ *   dashed line **in front of the bars** on its own right-hand 0–100% axis.
+ * Cost reuses TrendChart (a line over an area, with a dot per point while they stay apart).
  *
- * One x axis for the whole page: every chart is handed the same series with
- * its empty buckets already dropped (compactSeries, called once by the page),
- * so all four run left to right over the same intervals and can be read
- * against each other. A bucket only counts as empty when nothing at all was
- * recorded in it, so an entity that was idle while another one worked keeps
- * its place in that column — as a zero and a dash, not as a missing bucket.
- * `breaks` marks where the axis skipped an interval.
+ * One x axis for the whole page: every chart is handed the same series with its empty buckets
+ * already dropped (compactSeries, called once by the page), so all four run left to right over
+ * the same intervals and can be read against each other. A bucket only counts as empty when
+ * nothing at all was recorded in it, so an entity that was idle while another one worked keeps
+ * its place in that column — as a zero and a dash, not as a missing bucket. `breaks` marks where
+ * the axis skipped an interval.
  *
- * Every data line is drawn at the theme's line width (the chart primitives). A
- * rate line (RateLine) breaks wherever a bucket has nothing to rate and draws a
- * lone rate as a point; the hover table prints a dash for such a bucket.
+ * A rate line has a point on every rate it measured and breaks wherever a bucket has nothing to
+ * rate (chart-parts' rate runs); the tooltip prints a dash for such a bucket.
  *
- * Every chart can be inspected without a mouse (ChartFrame's `inspectable`):
- * Tab focuses it, the arrow keys walk the buckets, a tap opens one.
+ * Every chart can be inspected without a mouse: Recharts' accessibility layer makes the chart a
+ * tab stop whose arrow keys walk the buckets and open each one's tooltip.
  *
- * Unified highlight interaction (a site-wide convention): highlight = fade
- * out the rest, and every chart offers the same three ways in: hover a column
- * for its bubble, hover one bar segment to single that segment out, hover a
- * line's own band to single the line out. A legend item does what hovering
- * its mark does. Line hit bands sit above the bars' in every chart, so a line
- * answers the pointer wherever it runs.
+ * The tooltip and legend are the kit's ChartTooltipContent and ChartLegendContent.
  */
-import { useState } from "react";
+import { useCallback, useMemo, useState, type CSSProperties } from "react";
+import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
-  ChartBar,
-  ChartBarHit,
-  ChartFrame,
-  ChartHit,
-  ChartSwatch,
-  Legend,
-  LineHits,
-  PAD_R_AXIS,
-  autoLabelIdx,
-  barSegments,
-  makeGeom,
-  makeRangeGeom,
-  stackSegments,
-  useChartWidth,
-  type ChartPaint,
-  type LegendItem,
-  type TokenBucketKey,
-} from "@prismshadow/penguin-ui";
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@prismshadow/penguin-kit";
 
 import {
   S,
-  formatPercent,
+  CHART_SLOTS,
+  useLocale,
   humanizeTokens,
-  NEUTRAL_SERIES,
   bucketAxisLabel,
   bucketFullLabel,
   foldEntitySeries,
@@ -74,12 +53,24 @@ import {
   type EntityCounts,
   type EntitySeries,
 } from "@prismshadow/penguin-web/internal";
-import { RateLine } from "./rate-line";
+import {
+  Empty,
+  SettledWidth,
+  TooltipItem,
+  axisBreaks,
+  closeOnEscape,
+  dashIcon,
+  formatRate,
+  rateAxis,
+  rateLines,
+  writeRateRuns,
+} from "./chart-parts";
 
-/** Empty state for a chart card (defaults to "no usage records yet"; the errors chart passes its own copy). */
-export function Empty({ text }: { text?: string }) {
-  return <p className="py-6 text-center text-xs text-gray-400">{text ?? S.usage.empty}</p>;
-}
+export { Empty } from "./chart-parts";
+
+/** The Token kinds a Token bar stacks, bottom to top. */
+export type TokenBucketKey = "output" | "cacheWrite" | "cacheRead";
+const TOKEN_KEYS: readonly TokenBucketKey[] = ["output", "cacheWrite", "cacheRead"];
 
 /** Bucket name copy: S is a runtime live binding (switching language remounts the whole tree), so it must be read at render time and never cached at module scope. */
 function bucketLabel(key: TokenBucketKey): string {
@@ -88,107 +79,118 @@ function bucketLabel(key: TokenBucketKey): string {
   return S.usage.colOutput;
 }
 
+/** One ramp, darkest at the bottom of the stack: neighbours stay apart in lightness. */
+const TOKEN_COLOR: Record<TokenBucketKey, string> = {
+  output: "var(--chart-4)",
+  cacheWrite: "var(--chart-3)",
+  cacheRead: "var(--chart-5)",
+};
+
+/**
+ * Every rate line (success rates, the cache hit rate), its points and its legend dash: the
+ * chart's ink, so a line on the right-hand axis reads apart from the ramp under it and its
+ * points are never taken for a series' own data.
+ */
+const HIT_RATE_COLOR = "var(--foreground)";
+
+/** The folded tail of a requests chart, and the legend items that name a shape: the neutral. */
+const NEUTRAL_COLOR = "var(--muted-foreground)";
+
+/** Opacity for bars and rate lines outside the hovered or focused series. */
+const DIM_OPACITY = 0.25;
+
+/** Stable legend icons for the rate curves so rerenders on hover never remount them. */
+const RATE_LEGEND_ICON = dashIcon(HIT_RATE_COLOR);
+const HIT_RATE_ICON = dashIcon(HIT_RATE_COLOR);
+
+/** A bar and its legend entry share one highlight, local to their chart. */
+function useSeriesHighlight(config: ChartConfig) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const configKeys = useMemo(() => Object.keys(config), [config]);
+  const sortLegendItems = useCallback(
+    (item: { dataKey?: unknown }) => configKeys.indexOf(String(item.dataKey)),
+    [configKeys],
+  );
+  const handleEnter = useCallback((key: string) => setHovered(key), []);
+  const handleLeave = useCallback(
+    (key: string) => setHovered((curr) => (curr === key ? null : curr)),
+    [],
+  );
+  const clearHover = useCallback(() => setHovered(null), []);
+
+  const activeKey = hovered !== null && hovered in config ? hovered : null;
+  const barOpacity = (key: string) => (activeKey === null || activeKey === key ? 1 : DIM_OPACITY);
+  return { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems };
+}
+
+/**
+ * A drawn entity's colour: its own slot (EntityCounts.slot, keyed to the entity, so a filter
+ * never repaints the series that stay), or the neutral for the folded tail. A series without a
+ * slot falls back to its place among the drawn ones.
+ */
+function entityColor(s: EntitySeries, i: number): string {
+  return s.other ? NEUTRAL_COLOR : `var(--chart-${((s.slot ?? i) % CHART_SLOTS) + 1})`;
+}
+
 /** Smallest multiple of 4 that covers the data (at least 4), so quartered gridlines land on integers. */
 function niceCountMax(...values: number[]): number {
   return Math.max(4, Math.ceil(Math.max(0, ...values) / 4) * 4);
 }
 
-/** A measured zero prints 0%; an unavailable ratio prints a dash. */
-function rateCell(v: number | null | undefined): string {
-  return formatPercent(v == null ? null : v / 100);
-}
-
-/** The i-th drawn entity's paint: palette slot i, or the neutral for the folded tail. */
-function entityPaint(s: EntitySeries, i: number): ChartPaint {
-  return s.other ? { ink: NEUTRAL_SERIES.text, swatch: NEUTRAL_SERIES.swatch } : { series: i };
-}
-
-/** The neutral a line-shaped legend item wears when it names what the lines are, not whose. */
-const NEUTRAL_PAINT: ChartPaint = { ink: NEUTRAL_SERIES.text, swatch: NEUTRAL_SERIES.swatch };
-
-// —— Requests + success rate, broken down by entity ——
-
 /**
- * What is currently singled out in a requests chart. `entity` is the series;
- * `bucket` narrows it to one column when the pointer is on a specific bar
- * segment, and is null when the whole series is meant (a legend item or the
- * rate line). One shape for all three affordances, so they cannot disagree
- * about what is lit.
+ * The x axis every usage chart shares: the bucket's short label. Always a band scale, so a chart
+ * with no Bar (the cost trend, where Recharts would pick a point scale) puts its ticks at the same
+ * band centres as the bar charts beside it and shows the same labels.
  */
-interface RequestsMark {
-  entity: number;
-  bucket: number | null;
-}
-
-/**
- * Legend row under a requests chart: one square swatch per drawn entity —
- * that entity's bar segments and its success-rate line share the hue, so one
- * item covers both — plus a neutral line swatch naming what the lines are.
- * Hovering an item highlights that entity (site-wide convention: highlight =
- * fade out the rest).
- */
-function RequestsLegend({
-  entities,
-  active,
-  onHover,
-}: {
-  entities: EntitySeries[];
-  active: number | null;
-  onHover: (i: number | null) => void;
-}) {
-  const items: LegendItem[] = [
-    ...entities.map((e, i) => ({ key: String(i), label: e.label, paint: entityPaint(e, i) })),
-    {
-      key: "requests",
-      label: S.usage.legendRequestCount,
-      paint: NEUTRAL_PAINT,
-      interactive: false,
-    },
-    // The lines wear each entity's own hue, so their legend item is about shape, not color: a
-    // neutral dash saying "the lines are the success rate, on the right axis".
-    {
-      key: "successRate",
-      label: S.usage.legendSuccessRate,
-      paint: NEUTRAL_PAINT,
-      shape: "dash",
-      interactive: false,
-    },
-  ];
+export function bucketAxis(granularity: UsageGranularity, locale: "zh" | "en") {
   return (
-    <Legend
-      items={items}
-      mono
-      active={active === null ? null : String(active)}
-      onHover={(key) => onHover(key === null ? null : Number(key))}
-      className="mt-1.5"
+    <XAxis
+      dataKey="bucket"
+      scale="band"
+      // The labels' own height (tick offset + one 12px line, 23.5px): Recharts' default 30 left
+      // 6.5px empty under the dates, which a chart with no legend under it (finance) shows.
+      height={24}
+      tickLine={false}
+      axisLine={false}
+      tickMargin={6}
+      minTickGap={12}
+      // Every label or an even subset (every other, every third…): Recharts' default drops
+      // whichever label collides, which leaves uneven gaps on a narrow plot.
+      interval="equidistantPreserveStart"
+      tickFormatter={(b: string) => bucketAxisLabel(granularity, b, locale)}
     />
   );
 }
 
 /**
- * One dimension's requests and success rate on one pair of axes: per-bucket
- * request counts stacked by entity against the left count axis, and one
- * success-rate line per entity against the right-hand 0-100% axis. The page
- * mounts this twice, once per dimension, so both breakdowns are on screen at
- * once with no toggle between them.
+ * The legend's band under the plot, the same in every usage chart: room for two lines of legend
+ * (the kit legend's top padding, two 1rem lines and their row gap). Recharts takes the legend's
+ * measured height off the plot, so a fixed band keeps the plots of two charts in one row the same
+ * height whether a legend runs to one line or two; a third line grows the band rather than spill
+ * over the card. A chart with no legend reserves the band empty while a neighbour shares its row,
+ * and not at all in one column (see TrendChart).
+ */
+export const LEGEND_BAND_STYLE: CSSProperties = {
+  minHeight: "calc(var(--spacing) * 4 + 2rem)",
+};
+
+/** The chart frame: the kit container at the usage charts' height. */
+// The chart's svg is a keyboard stop (Recharts' accessibility layer: arrows walk the buckets), and
+// the kit's ChartContainer hides its outline, so the container draws the focus ring meanwhile
+// (kit gap: ChartContainer has no ring for its focusable surface).
+export const CHART_CLASS =
+  "aspect-auto h-64 w-full rounded-md has-[.recharts-surface:focus-visible]:ring-2 has-[.recharts-surface:focus-visible]:ring-ring has-[.recharts-surface:focus-visible]:ring-offset-2 has-[.recharts-surface:focus-visible]:ring-offset-background";
+
+// —— Requests + success rate, broken down by entity ——
+
+/**
+ * One dimension's requests and success rate on one pair of axes: per-bucket request counts
+ * stacked by entity against the left count axis, and one success-rate line per entity against
+ * the right-hand 0-100% axis. Only the top MAX_NAMED_SERIES entities are drawn by name; the rest
+ * fold into a neutral tail labelled with how many it swallowed.
  *
- * Only the top MAX_NAMED_SERIES entities are drawn by name; the rest fold
- * into a neutral tail labelled with how many it swallowed, so the chart never
- * implies the head is everything.
- *
- * The buckets are the page's compacted ones, and `entities` has been moved
- * onto them by the same kept list (compactCounts), so a column's bars and its
- * rate points come from the same interval. A bucket only one entity ran in is
- * still a bucket: the idle ones sit at zero in it with a dash for their rate.
- *
- * Neighbouring rates form a stroke and a lone rate is a point; an idle or
- * aborted-only bucket, and an axis break, leave the line open (RateLine).
- *
- * Three ways to single out a series, all resolving to one RequestsMark: hover
- * a bar segment (that entity in that bucket), hover a rate line, or hover a
- * legend item (that entity everywhere). The lines are drawn above the bars
- * and their hit bands sit above the bars' too, so a line is never lost behind
- * a tall segment.
+ * The buckets are the page's compacted ones, and `entities` has been moved onto them by the same
+ * kept list (compactCounts), so a column's bars and its rate points come from the same interval.
  */
 export function RequestsChart({
   label,
@@ -203,421 +205,351 @@ export function RequestsChart({
   /** Per-entity counts, already re-indexed onto `series` by compactCounts — the stack and its rate lines read them by position. */
   entities: EntityCounts[];
   granularity: UsageGranularity;
-  /** Indices after which the series skipped at least one empty bucket (see compactSeries): ChartFrame marks the axis there. */
+  /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
 }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const [mark, setMark] = useState<RequestsMark | null>(null);
-  const [ref, width] = useChartWidth();
-  const drawn = foldEntitySeries(entities, S.usage.legendOther);
-  if (series.length === 0 || drawn.length === 0) return <Empty />;
+  const { locale } = useLocale();
+  const otherLabel = S.usage.legendOther;
+  const rateLegendLabel = S.usage.legendSuccessRate;
 
-  const totals = sumCounts(drawn);
-  const totalRate = rateSeries(totals);
-  const rates = drawn.map((e) => rateSeries(e));
-  const geom = makeGeom(series.length, niceCountMax(...totals.requests), width, PAD_R_AXIS);
-  const rateGeom = makeRangeGeom(series.length, 0, 100, width, PAD_R_AXIS);
-  const buckets = series.map((p) => p.bucket);
-  const segs = series.map((_, i) =>
-    stackSegments(
-      geom,
-      drawn.map((e) => e.requests[i] ?? 0),
-    ),
-  );
-  // Highlight = fade out the rest. A mark on a whole series lights all of it; a
-  // mark on one segment lights that rect and keeps its own line lit with it, so
-  // the bar and the rate it produced are read together.
-  const barLit = (entity: number, i: number) =>
-    mark === null || (mark.entity === entity && (mark.bucket === null || mark.bucket === i));
-  const lineLit = (entity: number) => mark === null || mark.entity === entity;
-  const barOpacity = (entity: number, i: number) => {
-    if (!barLit(entity, i)) return 0.15;
-    return mark === null && hover !== null && hover !== i ? 0.35 : 1;
-  };
+  const chartData = useMemo(() => {
+    const drawn = foldEntitySeries(entities, otherLabel);
+    if (series.length === 0 || drawn.length === 0) return null;
+
+    const totals = sumCounts(drawn);
+    const totalRate = rateSeries(totals);
+    const rates = drawn.map((e) => rateSeries(e));
+    const buckets = series.map((p) => p.bucket);
+    const rows: Record<string, unknown>[] = series.map((p, i) => {
+      const row: Record<string, unknown> = { bucket: p.bucket };
+      drawn.forEach((e, si) => {
+        row[`req${si}`] = e.requests[i] ?? 0;
+      });
+      return row;
+    });
+    const runs = drawn.map((_, si) => writeRateRuns(rows, `rate${si}`, rates[si]!, breaks));
+    return { drawn, totals, totalRate, rates, buckets, rows, runs };
+  }, [series, entities, breaks, otherLabel]);
+
+  const config: ChartConfig = useMemo(() => {
+    if (!chartData) return {};
+    return {
+      ...Object.fromEntries(
+        chartData.drawn.map((e, si) => [
+          `req${si}`,
+          {
+            label: e.label,
+            color: entityColor(e, si),
+          },
+        ]),
+      ),
+      // Every success-rate line is the one ink, and this is its key: "the dashed lines are the
+      // success rate, on the right axis". Which entity a line is, its hover and the tooltip say.
+      rateLegend: { label: rateLegendLabel, icon: RATE_LEGEND_ICON },
+    };
+  }, [chartData, rateLegendLabel]);
+
+  const { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems } =
+    useSeriesHighlight(config);
+  if (!chartData) return <Empty />;
+
+  const { drawn, totals, totalRate, rates, buckets, rows, runs } = chartData;
+  const rateOpacity = (si: number) =>
+    activeKey === null || activeKey === "rateLegend" || activeKey === `req${si}` ? 1 : DIM_OPACITY;
 
   return (
-    <div ref={ref}>
-      {width > 0 && (
-        <>
-          <ChartFrame
-            label={label}
-            inspectable
-            geom={geom}
-            fmtY={(v) => String(Math.round(v))}
-            dates={buckets}
-            fmtX={(b) => bucketAxisLabel(granularity, b)}
-            hover={hover}
-            onHover={(i) => {
-              setHover(i);
-              setMark(null);
-            }}
-            labels={autoLabelIdx(series.length, geom.step)}
-            hoverLine={false}
-            axisBreaks={breaks}
-            rightAxis={{ y: rateGeom.y, ticks: [0, 50, 100], fmt: (v) => `${v}%` }}
-            bubble={(i) => (
-              <>
-                <p className="text-gray-400">{bucketFullLabel(granularity, buckets[i]!)}</p>
-                {drawn.map((e, si) => (
-                  <p
-                    key={`${e.label}:${si}`}
-                    className={`flex items-center gap-1.5 font-mono ${
-                      mark?.entity === si ? "font-semibold" : ""
-                    }`}
-                  >
-                    <ChartSwatch paint={entityPaint(e, si)} />
-                    <span className="max-w-32 truncate">{e.label}</span>
-                    <span className="ml-auto min-w-8 pl-2 text-right tabular-nums">
-                      {e.requests[i] ?? 0}
-                    </span>
-                    <span className="min-w-10 pl-1.5 text-right tabular-nums">
-                      {rateCell(rates[si]![i])}
-                    </span>
-                  </p>
-                ))}
-                {drawn.length > 1 && (
-                  <p className="flex items-center gap-1.5 font-mono text-gray-500 dark:text-gray-400">
-                    <span className="inline-block h-2 w-2 shrink-0" />
-                    <span className="max-w-32 truncate">{S.usage.bucketTotal}</span>
-                    <span className="ml-auto min-w-8 pl-2 text-right tabular-nums">
-                      {totals.requests[i] ?? 0}
-                    </span>
-                    <span className="min-w-10 pl-1.5 text-right tabular-nums">
-                      {rateCell(totalRate[i])}
-                    </span>
-                  </p>
-                )}
-              </>
-            )}
-            hitLayer={[
-              // Column hits first (underneath): anywhere in the column reports the bucket.
-              ...series.map((_, i) => (
-                <ChartHit
-                  key={`col-${buckets[i]}`}
-                  x={geom.x(i) - geom.step / 2}
-                  y={0}
-                  width={geom.step}
-                  height={geom.y(0)}
-                  onMouseEnter={() => {
-                    setHover(i);
-                    setMark(null);
-                  }}
-                />
-              )),
-              // Per-segment hits next: as wide as the bar, split vertically with no
-              // overlap and a minimum height, so a one-request segment is still reachable.
-              ...series.map((_, i) =>
-                segs[i]!.map((seg) => (
-                  <ChartBarHit
-                    key={`seg-${buckets[i]}-${seg.index}`}
-                    cx={geom.x(i)}
-                    band={geom.step}
-                    y={seg.hitY}
-                    height={seg.hitH}
-                    onMouseEnter={() => {
-                      setHover(i);
-                      setMark({ entity: seg.index, bucket: i });
-                    }}
-                  />
-                )),
-              ),
-              // Line hits last, so they win wherever a line crosses a bar.
-              ...drawn.map((e, si) => (
-                <LineHits
-                  key={`line-${e.label}:${si}`}
-                  geom={rateGeom}
-                  values={rates[si]!}
-                  onEnter={(i) => {
-                    setHover(i);
-                    setMark({ entity: si, bucket: null });
-                  }}
-                />
-              )),
-            ]}
-          >
-            {/* Stacked request bars, bottom-up in list order (1px seams would over-fragment thin bars, so segments sit flush). */}
-            {series.map((_, i) =>
-              segs[i]!.map((seg) => (
-                <ChartBar
-                  key={`${buckets[i]}-${seg.index}`}
-                  cx={geom.x(i)}
-                  band={geom.step}
-                  y={seg.y}
-                  height={seg.h}
-                  paint={entityPaint(drawn[seg.index]!, seg.index)}
-                  // Only the stack's top rounds: the segments below meet flush.
-                  top={seg.y === Math.min(...segs[i]!.map((s) => s.y))}
-                  className="transition-opacity duration-150"
-                  opacity={barOpacity(seg.index, i)}
-                />
-              )),
-            )}
-            {/* One success-rate line per entity on the right-hand scale, in that entity's hue,
-                drawn after the bars so a line is never hidden behind a tall segment. Dashed,
-                like the Token chart's hit-rate curve: a dash is what tells the reader a stroke
-                belongs to the right-hand percentage axis rather than to the bars — and here the
-                lines share their entity's bar color, so shape is the only separator left. */}
-            {drawn.map((e, si) => (
-              <RateLine
-                key={`rate-${e.label}:${si}`}
-                geom={rateGeom}
-                rates={rates[si]!}
-                breaks={breaks}
-                paint={entityPaint(e, si)}
-                dash="4 3"
-                className="pointer-events-none transition-opacity duration-150"
-                opacity={lineLit(si) ? 1 : 0.15}
-                hover={lineLit(si) ? hover : null}
-              />
-            ))}
-          </ChartFrame>
-          <RequestsLegend
-            entities={drawn}
-            active={mark?.bucket == null ? (mark?.entity ?? null) : null}
-            onHover={(i) => setMark(i === null ? null : { entity: i, bucket: null })}
+    <SettledWidth>
+      <ChartContainer
+        config={config}
+        className={CHART_CLASS}
+        aria-label={label}
+        role="group"
+        onKeyDown={closeOnEscape}
+        onMouseLeave={clearHover}
+      >
+        <ComposedChart
+          accessibilityLayer
+          aria-label={label}
+          data={rows}
+          margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+        >
+          <CartesianGrid vertical={false} />
+          {bucketAxis(granularity, locale)}
+          <YAxis
+            domain={[0, niceCountMax(...totals.requests)]}
+            tickCount={5}
+            allowDecimals={false}
+            tickLine={false}
+            axisLine={false}
+            width={32}
           />
-        </>
-      )}
-    </div>
+          {rateAxis()}
+          {axisBreaks(buckets, breaks)}
+          <ChartTooltip
+            cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+            content={
+              <ChartTooltipContent
+                labelFormatter={(_, payload) =>
+                  bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
+                }
+                // Each entity's row carries its requests and its success rate; the last one is
+                // followed by the bucket's total when there is more than one entity.
+                formatter={(_value, _name, item, index) => {
+                  const si = Number(String(item.dataKey).slice(3));
+                  const i = buckets.indexOf(
+                    String((item.payload as { bucket?: string } | undefined)?.bucket),
+                  );
+                  const e = drawn[si]!;
+                  return (
+                    <>
+                      <TooltipItem
+                        color={entityColor(e, si)}
+                        label={e.label}
+                        values={[String(e.requests[i] ?? 0), formatRate(rates[si]![i])]}
+                      />
+                      {index === drawn.length - 1 && drawn.length > 1 && (
+                        <TooltipItem
+                          label={S.usage.bucketTotal}
+                          strong
+                          values={[String(totals.requests[i] ?? 0), formatRate(totalRate[i])]}
+                        />
+                      )}
+                    </>
+                  );
+                }}
+              />
+            }
+          />
+          {/* Stacked request bars, bottom-up in list order; only the top of a stack rounds. */}
+          {drawn.map((e, si) => {
+            const key = `req${si}`;
+            return (
+              <Bar
+                key={key}
+                dataKey={key}
+                name={e.label}
+                stackId="requests"
+                fill={entityColor(e, si)}
+                fillOpacity={barOpacity(key)}
+                maxBarSize={24}
+                radius={si === drawn.length - 1 ? [3, 3, 0, 0] : 0}
+                isAnimationActive={false}
+                onMouseEnter={() => handleEnter(key)}
+                onMouseLeave={() => handleLeave(key)}
+              />
+            );
+          })}
+          {/* One success-rate line per entity on the right-hand scale, all in the chart's ink,
+            drawn after the bars so a tall segment never hides it. Dashed, like the Token chart's
+            hit-rate curve: the dash says the stroke belongs to the right-hand percentage axis. */}
+          {drawn.flatMap((e, si) =>
+            rateLines({
+              runs: runs[si]!,
+              color: HIT_RATE_COLOR,
+              dash: "4 3",
+              opacity: rateOpacity(si),
+              name: e.label,
+            }),
+          )}
+          {/* The success rate's legend entry: a line with no data, so it draws nothing but its key. */}
+          <Line
+            dataKey="rateLegend"
+            yAxisId="rate"
+            stroke="none"
+            dot={false}
+            activeDot={false}
+            tooltipType="none"
+            isAnimationActive={false}
+          />
+          <ChartLegend
+            // In the order the config lists them (the series, then the rate line), not by name.
+            itemSorter={sortLegendItems}
+            wrapperStyle={LEGEND_BAND_STYLE}
+            content={
+              <ChartLegendContent
+                className="flex-wrap gap-x-4 gap-y-1"
+                activeKey={activeKey}
+                onItemEnter={handleEnter}
+                onItemLeave={handleLeave}
+              />
+            }
+          />
+        </ComposedChart>
+      </ChartContainer>
+    </SettledWidth>
   );
 }
 
 // —— Token buckets: three-segment stacked bars + a cache-hit-rate curve in front ——
 
-/** Legend keys of the Token chart: the three Token buckets plus the hit-rate curve. */
-export type TokenLegendKey = TokenBucketKey | "hitRate";
-
-/** The hovered Token column, and within it the hovered mark (null = the column's empty space — the bubble still reports the whole bucket). */
-interface SegHover {
-  i: number;
-  key: TokenLegendKey | null;
-}
-
-/** A Token kind's paint: the theme's colour for that kind. */
-const tokenPaint = (key: TokenBucketKey): ChartPaint => ({ role: key });
-
-/** The cache-hit-rate curve's paint: the theme's reference-line colour. */
-const HIT_RATE_PAINT: ChartPaint = { role: "ref" };
-
 /**
- * Per-bucket Token buckets → a three-segment stacked bar (SVG, reusing the
- * shared coordinate system and grid), bottom-to-top output → cacheWrite →
- * cacheRead, with the cache hit rate drawn as a dashed line **in front of the
- * bars** on its own right-hand 0–100% axis (same x positions — the two geoms
- * share n / w / padR). A bucket with no cache traffic has no hit rate: the
- * line breaks there rather than claiming a rate it did not measure (RateLine),
- * and the bubble prints a dash for it.
+ * Per-bucket Token buckets → a three-segment stacked bar, bottom-to-top output → cacheWrite →
+ * cacheRead, with the cache hit rate drawn as a dashed line **in front of the bars** on its own
+ * right-hand 0–100% axis. A bucket with no cache traffic has no hit rate: the line breaks there
+ * rather than claiming a rate it did not measure, and the tooltip prints a dash for it.
  *
- * The series arrives with its empty buckets already dropped (compactSeries),
- * so the bars run left to right over only the intervals that recorded
- * something; `breaks` is where the axis skipped one. Bars always fit the
- * card: fitBarWidth caps them at 25px and shrinks them with the cell so the
- * chart never scrolls horizontally.
- *
- * Hovering anywhere in a column shows the whole bucket's bubble — all three
- * Token counts plus the hit rate; hovering a segment's own rect additionally
- * highlights just that segment, and hovering the curve's own band highlights
- * the curve alone (per-segment hit bands, see chart-geom's barSegments — small
- * segments have a height floor, otherwise a sub-pixel output segment would be
- * un-hoverable). When legend is passed in (legend hover), it highlights all
- * segments of the matching bucket — or the curve alone for `hitRate`.
- * No hover vertical line is drawn (hoverLine={false}): the bar itself already indicates the x position.
+ * Hovering a column (or walking the buckets with the arrow keys) shows the whole bucket: all three
+ * Token counts plus the hit rate.
  */
 export function TokenBarChart({
   label,
   series,
   granularity,
-  legend,
   breaks,
 }: {
   /** The chart's accessible name. */
   label: string;
   series: UsageSeriesPoint[];
   granularity: UsageGranularity;
-  /** The legend item currently hovered (highlights matching segments / the curve); null = none. */
-  legend?: TokenLegendKey | null;
-  /** Indices after which the series skipped at least one empty bucket (see compactSeries): ChartFrame marks the axis there. */
+  /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
 }) {
-  const [hover, setHover] = useState<SegHover | null>(null);
-  const [ref, width] = useChartWidth();
-  if (series.length === 0 || series.every((p) => p.total === 0)) return <Empty />;
+  const { locale } = useLocale();
+  const outputLabel = bucketLabel("output");
+  const cacheWriteLabel = bucketLabel("cacheWrite");
+  const cacheReadLabel = bucketLabel("cacheRead");
+  const hitRateLegendLabel = S.usage.legendHitRate;
 
-  const sums = series.map((p) => p.cacheRead + p.cacheWrite + p.output);
-  const max = Math.max(1, ...sums);
-  const geom = makeGeom(series.length, max, width, PAD_R_AXIS);
-  const rateGeom = makeRangeGeom(series.length, 0, 100, width, PAD_R_AXIS);
-  const buckets = series.map((p) => p.bucket);
-  const segs = series.map((p) => barSegments(geom, p));
-  const rates = hitRateValues(series);
+  const chartData = useMemo(() => {
+    if (series.length === 0 || series.every((p) => p.total === 0)) return null;
 
-  // Highlight = fade out the rest: segment-level hover leaves only "that bucket's that segment" (column-level hover highlights nothing), legend hover leaves all segments of the matching bucket (or the curve alone).
-  const dimmed = (i: number, key: TokenBucketKey) =>
-    (hover?.key != null && !(hover.i === i && hover.key === key)) ||
-    (legend != null && legend !== key);
-  const curveDim =
-    (legend != null && legend !== "hitRate") || (hover?.key != null && hover.key !== "hitRate");
+    const buckets = series.map((p) => p.bucket);
+    const rates = hitRateValues(series);
+    const rows: Record<string, unknown>[] = series.map((p) => ({
+      bucket: p.bucket,
+      output: p.output,
+      cacheWrite: p.cacheWrite,
+      cacheRead: p.cacheRead,
+    }));
+    const runs = writeRateRuns(rows, "hitRate", rates, breaks);
+    return { buckets, rates, rows, runs };
+  }, [series, breaks]);
 
-  /** One bubble row: swatch + label + value, shared by the three Token buckets and the hit-rate line. */
-  const bubbleRow = (swatch: React.ReactNode, label: string, value: string, strong: boolean) => (
-    <p
-      key={label}
-      className={`flex items-center gap-1.5 font-mono ${strong ? "font-semibold" : ""}`}
-    >
-      {swatch}
-      {label}
-      <span className="ml-auto pl-2 tabular-nums">{value}</span>
-    </p>
+  const config: ChartConfig = useMemo(
+    () => ({
+      output: { label: outputLabel, color: TOKEN_COLOR.output },
+      cacheWrite: { label: cacheWriteLabel, color: TOKEN_COLOR.cacheWrite },
+      cacheRead: { label: cacheReadLabel, color: TOKEN_COLOR.cacheRead },
+      hitRateLegend: { label: hitRateLegendLabel, icon: HIT_RATE_ICON },
+    }),
+    [outputLabel, cacheWriteLabel, cacheReadLabel, hitRateLegendLabel],
   );
 
+  const { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems } =
+    useSeriesHighlight(config);
+  if (!chartData) return <Empty />;
+
+  const { buckets, rates, rows, runs } = chartData;
+  const hitRateOpacity = activeKey === null || activeKey === "hitRateLegend" ? 1 : DIM_OPACITY;
+
   return (
-    <div ref={ref}>
-      {width > 0 && (
-        <ChartFrame
-          label={label}
-          inspectable
-          geom={geom}
-          fmtY={(v) => humanizeTokens(Math.round(v))}
-          dates={buckets}
-          fmtX={(b) => bucketAxisLabel(granularity, b)}
-          hover={hover?.i ?? null}
-          labels={autoLabelIdx(series.length, geom.step)}
-          // The bar itself indicates x position: no hover vertical line spanning the whole chart.
-          hoverLine={false}
-          rightAxis={{ y: rateGeom.y, ticks: [0, 50, 100], fmt: (v) => `${v}%` }}
-          axisBreaks={breaks}
-          // The pointer's hits go through hitLayer below; ChartFrame calls back when the mouse
-          // leaves the chart (null) and when the keyboard or a tap opens a whole bucket.
-          onHover={(i) => setHover(i === null ? null : { i, key: null })}
-          bubble={(i) => {
-            const p = series[i]!;
-            const key = hover?.key ?? null;
-            return (
-              <>
-                <p className="text-gray-400">{bucketFullLabel(granularity, p.bucket)}</p>
-                {(["cacheRead", "cacheWrite", "output"] as const).map((k) =>
-                  bubbleRow(
-                    <ChartSwatch paint={tokenPaint(k)} />,
-                    bucketLabel(k),
-                    humanizeTokens(p[k]),
-                    key === k,
-                  ),
-                )}
-                {bubbleRow(
-                  <ChartSwatch paint={HIT_RATE_PAINT} shape="tick" />,
-                  S.usage.legendHitRate,
-                  rateCell(rates[i]),
-                  key === "hitRate",
-                )}
-              </>
-            );
-          }}
-          hitLayer={[
-            // Column-level hits first (underneath): anywhere in the column — the empty
-            // space and the curve included — reports the whole bucket's bubble.
-            ...series.map((p, i) => (
-              <ChartHit
-                key={`col-${p.bucket}`}
-                x={geom.x(i) - geom.step / 2}
-                y={0}
-                width={geom.step}
-                height={geom.y(0)}
-                onMouseEnter={() => setHover({ i, key: null })}
-              />
-            )),
-            // Per-segment hits on top: the hit band is as wide as the bar horizontally,
-            // split by segment vertically with no overlap (small segments raised to the
-            // minimum hit height, see hitHeights). Leaving a segment falls back to the
-            // column hit underneath, so the bubble never flickers off inside the chart.
-            ...series.map((p, i) =>
-              segs[i]!.map((s) => (
-                <ChartBarHit
-                  key={`hit-${p.bucket}-${s.key}`}
-                  cx={geom.x(i)}
-                  band={geom.step}
-                  y={s.hitY}
-                  height={s.hitH}
-                  onMouseEnter={() => setHover({ i, key: s.key })}
-                  onMouseLeave={() =>
-                    setHover((h) => (h?.i === i && h.key === s.key ? { i, key: null } : h))
-                  }
-                />
-              )),
-            ),
-            // The hit-rate curve last, so it answers the pointer where it crosses a bar.
-            <LineHits
-              key="hit-rate-line"
-              geom={rateGeom}
-              values={rates}
-              onEnter={(i) => setHover({ i, key: "hitRate" })}
-            />,
-          ]}
+    <SettledWidth>
+      <ChartContainer
+        config={config}
+        className={CHART_CLASS}
+        aria-label={label}
+        role="group"
+        onKeyDown={closeOnEscape}
+        onMouseLeave={clearHover}
+      >
+        <ComposedChart
+          accessibilityLayer
+          aria-label={label}
+          data={rows}
+          margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
         >
-          {series.map((p, i) =>
-            segs[i]!.map((s) => (
-              <ChartBar
-                key={`${p.bucket}-${s.key}`}
-                cx={geom.x(i)}
-                band={geom.step}
-                y={s.y}
-                height={s.h}
-                paint={tokenPaint(s.key)}
-                top={s.y === Math.min(...segs[i]!.map((t) => t.y))}
-                className="transition-opacity duration-150"
-                opacity={dimmed(i, s.key) ? 0.2 : 1}
+          <CartesianGrid vertical={false} />
+          {bucketAxis(granularity, locale)}
+          <YAxis
+            tickFormatter={(v: number) => humanizeTokens(Math.round(v))}
+            tickLine={false}
+            axisLine={false}
+            width={44}
+          />
+          {rateAxis()}
+          {axisBreaks(buckets, breaks)}
+          <ChartTooltip
+            cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+            content={
+              <ChartTooltipContent
+                labelFormatter={(_, payload) =>
+                  bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
+                }
+                // The three Token kinds, then the bucket's hit rate (a dash where nothing was cached).
+                formatter={(value, _name, item, index) => {
+                  const k = item.dataKey as TokenBucketKey;
+                  const i = buckets.indexOf(
+                    String((item.payload as { bucket?: string } | undefined)?.bucket),
+                  );
+                  return (
+                    <>
+                      <TooltipItem
+                        color={TOKEN_COLOR[k]}
+                        label={bucketLabel(k)}
+                        values={[humanizeTokens(Number(value))]}
+                      />
+                      {index === TOKEN_KEYS.length - 1 && (
+                        <TooltipItem
+                          color={HIT_RATE_COLOR}
+                          dash
+                          label={S.usage.legendHitRate}
+                          values={[formatRate(rates[i])]}
+                        />
+                      )}
+                    </>
+                  );
+                }}
               />
-            )),
-          )}
-          {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale.
-              pointer-events-none: the column/segment hit rects stay hoverable through it. */}
-          <g
-            className="pointer-events-none transition-opacity duration-150"
-            opacity={curveDim ? 0.3 : 1}
-          >
-            <RateLine
-              geom={rateGeom}
-              rates={rates}
-              breaks={breaks}
-              paint={HIT_RATE_PAINT}
-              dash="5 4"
-              hover={hover?.i ?? null}
-              pointAtHover
+            }
+          />
+          {TOKEN_KEYS.map((k, n) => (
+            <Bar
+              key={k}
+              dataKey={k}
+              name={bucketLabel(k)}
+              stackId="tokens"
+              fill={TOKEN_COLOR[k]}
+              fillOpacity={barOpacity(k)}
+              maxBarSize={25}
+              radius={n === TOKEN_KEYS.length - 1 ? [3, 3, 0, 0] : 0}
+              isAnimationActive={false}
+              onMouseEnter={() => handleEnter(k)}
+              onMouseLeave={() => handleLeave(k)}
             />
-          </g>
-        </ChartFrame>
-      )}
-    </div>
-  );
-}
-
-/** Token chart legend (cacheRead / cacheWrite / output + the hit-rate curve): hovering an item highlights the matching marks (fading out the rest). */
-export function TokenLegend({
-  active,
-  onHover,
-}: {
-  active?: TokenLegendKey | null;
-  onHover?: (key: TokenLegendKey | null) => void;
-}) {
-  const bucket = (key: TokenBucketKey, label: string): LegendItem => ({
-    key,
-    label,
-    paint: tokenPaint(key),
-    shape: "chip",
-  });
-  const items: LegendItem[] = [
-    bucket("cacheRead", S.usage.colCacheRead),
-    bucket("cacheWrite", S.usage.colCacheWrite),
-    bucket("output", S.usage.colOutput),
-    // The curve's item wears a line-shaped swatch: it is a line on its own axis, not a fourth
-    // stack segment.
-    { key: "hitRate", label: S.usage.legendHitRate, paint: HIT_RATE_PAINT, shape: "dash" },
-  ];
-  return (
-    <Legend
-      items={items}
-      active={active ?? null}
-      // The items' keys are the legend keys, so the key a hover reports is one of them.
-      onHover={onHover && ((key) => onHover(key as TokenLegendKey | null))}
-    />
+          ))}
+          {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale. */}
+          {rateLines({
+            runs,
+            color: HIT_RATE_COLOR,
+            dash: "5 4",
+            opacity: hitRateOpacity,
+            name: hitRateLegendLabel,
+          })}
+          {/* The hit rate's legend entry: a line with no data, so it draws nothing but its key. */}
+          <Line
+            dataKey="hitRateLegend"
+            yAxisId="rate"
+            stroke="none"
+            dot={false}
+            activeDot={false}
+            tooltipType="none"
+            isAnimationActive={false}
+          />
+          <ChartLegend
+            // In the order the config lists them (the series, then the rate line), not by name.
+            itemSorter={sortLegendItems}
+            wrapperStyle={LEGEND_BAND_STYLE}
+            content={
+              <ChartLegendContent
+                className="flex-wrap gap-x-4 gap-y-1"
+                activeKey={activeKey}
+                onItemEnter={handleEnter}
+                onItemLeave={handleLeave}
+              />
+            }
+          />
+        </ComposedChart>
+      </ChartContainer>
+    </SettledWidth>
   );
 }

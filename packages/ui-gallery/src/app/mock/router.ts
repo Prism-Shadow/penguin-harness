@@ -25,6 +25,8 @@ export interface RequestContext {
   params: Record<string, string>;
   query: URLSearchParams;
   body: unknown;
+  /** The machine a request was proxied to (`/server/<id>/api/...`); null for this server. */
+  machineId: string | null;
 }
 
 export type Handler = (ctx: RequestContext) => unknown | Answer | Promise<unknown | Answer>;
@@ -156,6 +158,7 @@ export class Router {
       params: found.params,
       query,
       body,
+      machineId,
     });
     if (isAnswer(result)) return result;
     if (result === undefined) return { kind: "empty", status: 204 };

@@ -8,8 +8,9 @@
  * - Given a tab that reads its own data (the Vault), while that read is out the tab holds one
  *   waiting state under its description and nothing of what the read brings; when it answers,
  *   the switch, the keys and the prompt arrive together and the wait is gone.
- * - Given a change on the Schedules tab, the read after it refreshes the table in place: the
- *   table stays on screen while the answer is out, and the tab never drops back to its wait.
+ * - Given a change on the Schedules tab (a task's switch), the read after it refreshes the list in
+ *   place: the list stays on screen while the answer is out, and the tab never drops back to its
+ *   wait.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -26,7 +27,6 @@ import {
   button,
   click,
   field,
-  hasButton,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -43,8 +43,19 @@ const NIGHTLY: ScheduleItem = {
   queued: false,
 };
 
-const waits = () => document.querySelectorAll(".ui-waiting");
+/** The tab's waiting state: kit-parts' Loading, a status region that is pending or shown. */
+const WAIT = '[role="status"][data-state="pending"], [role="status"][data-state="shown"]';
+const waits = () => document.querySelectorAll(WAIT);
 const switches = () => document.querySelectorAll('[role="switch"]');
+
+/** The switch named `label`: the kit's switch, whatever element it is drawn on. */
+function switchNamed(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find(
+    (s) => s.getAttribute("aria-label") === label,
+  );
+  if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
+  return found;
+}
 
 /**
  * Every waiting state that entered the page while it was watched, however briefly: the
@@ -56,8 +67,8 @@ function watchWaits() {
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue;
-        if (node.matches(".ui-waiting")) entered++;
-        entered += node.querySelectorAll(".ui-waiting").length;
+        if (node.matches(WAIT)) entered++;
+        entered += node.querySelectorAll(WAIT).length;
       }
     }
   };
@@ -115,20 +126,22 @@ describe("switching Agent settings tabs", () => {
     expect(field(en.vault.injection.promptLabel)).toBeDefined();
   });
 
-  it("refreshes the Schedules table in place after a change, never dropping back to the wait", async () => {
+  it("refreshes the Schedules list in place after a change, never dropping back to the wait", async () => {
     const server = agentServer(agentConfig(), { schedules: [{ item: NIGHTLY }] });
     await mountAgentApp(h(AgentSettingsPage), { at: `${PAGE}?tab=schedules` });
     await waitFor(() => document.body.textContent?.includes(NIGHTLY.name) === true);
     const entered = watchWaits();
     const reread = server.holdNext(null, /\/schedules$/);
 
-    await click(button(en.schedule.disable));
+    await click(switchNamed(en.agent.scheduleSwitch(NIGHTLY.name)));
     await waitFor(() => server.requests().some((r) => r.method === "PUT"));
     expect(document.body.textContent).toContain(NIGHTLY.name);
     expect(waits()).toHaveLength(0);
 
     reread.release();
-    await waitFor(() => hasButton(en.schedule.enable));
+    await waitFor(
+      () => switchNamed(en.agent.scheduleSwitch(NIGHTLY.name)).getAttribute("aria-checked") === "false",
+    );
     expect(document.body.textContent).toContain(NIGHTLY.name);
     expect(entered()).toBe(0);
   });

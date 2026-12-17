@@ -1,0 +1,84 @@
+---
+title: Popover
+description: A panel that opens from a button, for a short note or a few settings beside it.
+descriptionZh: "从按钮弹出的面板，放一段简短说明或几项就近的设置。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/popover
+  api: https://base-ui.com/react/components/popover#api-reference
+---
+
+{/* en: sha256:79b216bb98be */}
+
+<ComponentPreview name="popover-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Popover>
+  <PopoverTrigger render={<Button variant="outline" />}>
+    Budget
+  </PopoverTrigger>
+  <PopoverContent>
+    <PopoverHeader>
+      <PopoverTitle>Session limits</PopoverTitle>
+      <PopoverDescription>The session pauses at $20.00.</PopoverDescription>
+    </PopoverHeader>
+  </PopoverContent>
+</Popover>
+```
+
+每个弹出层都要有名字：用 `PopoverTitle`；没有可见标题时，在 `PopoverContent` 上加 `aria-label`。
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Popover`：
+
+```text
+Popover
+├── PopoverTrigger
+└── PopoverContent
+```
+
+## 基础 \{#basic\}
+
+一个标题加一行说明，适合不需要控件的简短提示。
+
+<ComponentPreview name="popover-basic" />
+
+## 对齐 \{#align\}
+
+在 `PopoverContent` 上用 `align` prop 控制水平对齐。
+
+<ComponentPreview name="popover-alignments" />
+
+## 带表单 \{#with-form\}
+
+就地改一两项设置，不用离开当前页面。
+
+<ComponentPreview name="popover-form" />
+
+## 初始焦点 \{#initial-focus\}
+
+**这里与 shadcn/ui 不同**：内含 `Calendar` 的弹出层打开时，焦点落在选中的日期上，没有选中则落在今天，方向键马上就能用。其他弹出层聚焦第一个控件。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) 文档。

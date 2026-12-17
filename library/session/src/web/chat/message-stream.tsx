@@ -8,8 +8,12 @@
  * stream-selection-menu.tsx).
  */
 import {
+  createContext,
+  useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -17,17 +21,19 @@ import {
   type RefObject,
 } from "react";
 
+// Trusted action dispatch stays scoped to this message's A2UI blocks.
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  MessageBubble,
-  ReportIssueAction,
-  TextAction,
-  exceptionReport,
-  isReportable,
-} from "@prismshadow/penguin-ui";
+  Marker,
+  MarkerContent,
+  MessageScrollerFloatingButton,
+  MessageScrollerFrame,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { ArrowDownIcon, MessageSquareDashedIcon } from "lucide-react";
+import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { useNavigate } from "react-router";
 import {
   FIND_LOAD_OLDER_EVENT,
@@ -37,6 +43,8 @@ import {
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
+import { PlainLinksProvider } from "./linked-text";
+import { LineAction, NoticeLine, PaneState, ReportAction } from "./body/transcript-parts";
 import type {
   ChatItem,
   ComposerReference,
@@ -58,6 +66,28 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
+import { riseIn } from "../lib/motion-token";
+import { usePresence } from "./presence";
+import { ReplyTableRule } from "./reply-table-box";
+
+/**
+ * The main stream's entrance: a ref for each top-level row (a prompt, a turn). Called on mount,
+ * it lets the row rise in when it was added at the end after the conversation painted; rows
+ * present on load, and history prepended above, stay settled. Null outside a MessageStream.
+ */
+interface EnterContextValue {
+  enter: (el: HTMLElement | null) => void;
+  paintedRef: RefObject<boolean>;
+}
+const EnterRefContext = createContext<EnterContextValue | null>(null);
+const VirtualScrollContext = createContext<{
+  scrollRef: RefObject<HTMLDivElement | null>;
+  disabled: boolean;
+} | null>(null);
+
+const VIRTUALIZE_MIN_BLOCKS = 20;
+const VIRTUAL_ESTIMATE_PX = 240;
+const VIRTUAL_OVERSCAN_PX = 800;
 import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
@@ -218,6 +248,26 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   const liveReply =
     live !== undefined ? items[interactiveReplyIndex(items, ctx.origin)] : undefined;
   const keptActions = useRef(NO_ACTIONS);
+  // Only the main conversation's top level enters; nested renders (a subagent card) have none.
+  const enterCtx = useContext(EnterRefContext);
+  const virtualCtx = useContext(VirtualScrollContext);
+  const topEnter = ctx.origin.length === 0 ? enterCtx?.enter : undefined;
+  const paintedRef = enterCtx?.paintedRef;
+  // A turn's footer enters on its own only into a turn already there: when the turn arrives with
+  // it, the turn's own rise carries both (children attach first, so this waits a microtask).
+  const footEnter = useCallback(
+    (el: HTMLElement | null) => {
+      if (el === null || topEnter === undefined || !paintedRef?.current) return;
+      queueMicrotask(() => {
+        // A host without Web Animations has no parent rise in flight (and topEnter no-ops).
+        const parent = el.parentElement;
+        const rising =
+          typeof parent?.getAnimations === "function" ? parent.getAnimations().length : 0;
+        if (rising === 0) topEnter(el);
+      });
+    },
+    [topEnter, paintedRef],
+  );
   const still =
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
   if (still !== undefined) keptActions.current = still;
@@ -250,6 +300,13 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       >
         <MessageItem item={seg.item} ctx={ctx} />
       </A2uiActionsProvider>
+    ) : seg.item.kind === "task_stats" && topEnter !== undefined ? (
+      // The turn's footer (its stats, copy and the Task's file and memory cards) lands in a turn
+      // that is already on screen: it rises in at the end like a new message, where a footer that
+      // mounts with its turn (history) does not.
+      <div key={seg.item.id} ref={footEnter}>
+        <MessageItem item={seg.item} ctx={ctx} last={seg.item === tail} />
+      </div>
     ) : (
       <MessageItem
         key={seg.item.id}
@@ -285,19 +342,23 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
    * it is drawn as the person's message, so the reply around it splits into two containers, and
    * the Task's stats row surfaces with the part after it.
    */
-  const nodes: ReactNode[] = [];
+  type TopBlock = { key: string; anchorId?: number; render: () => ReactNode };
+  const blocks: TopBlock[] = [];
   let turn: { seg: Seg; i: number }[] = [];
   const flushTurn = () => {
     if (turn.length === 0) return;
     const first = turn[0]!.seg;
-    const key = first.type === "group" ? first.items[0]!.id : first.item.id;
+    const key = `turn-${first.type === "group" ? first.items[0]!.id : first.item.id}`;
     const body = turn;
     turn = [];
-    nodes.push(
-      <div key={`turn-${key}`} className="group">
-        {body.map((t) => renderSeg(t.seg, t.i))}
-      </div>,
-    );
+    blocks.push({
+      key,
+      render: () => (
+        <div key={key} ref={topEnter} className="group">
+          {body.map((t) => renderSeg(t.seg, t.i))}
+        </div>
+      ),
+    });
   };
 
   for (let i = 0; i < segs.length; i++) {
@@ -306,36 +367,208 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
       seg.type === "single" && (seg.item.kind === "user_text" || seg.item.kind === "user_image");
     if (seg.type === "single" && seg.item.kind === "user_steering") {
       // The person's message, but no outline entry: a steer starts no Task (outline-model.ts).
+      // A delivery that took the place of its queued row is drawn at once, in the same update
+      // the row leaves, with no entrance.
       flushTurn();
-      nodes.push(renderSeg(seg, i));
+      const segIdx = i;
+      const steer = seg.item;
+      const key = `steer-${steer.id}`;
+      const enter = steer.replacesPending === true ? undefined : topEnter;
+      blocks.push({
+        key,
+        render: () =>
+          ctx.origin.length === 0 ? (
+            <div key={key} ref={enter}>
+              {renderSeg(seg, segIdx)}
+            </div>
+          ) : (
+            renderSeg(seg, segIdx)
+          ),
+      });
       continue;
     }
     if (isUserMsg) {
       flushTurn();
-      // Outline jump anchor, top level only (ctx.origin is empty just for the main
-      // conversation): item ids restart per model, so stamping nested renders — subagent
-      // conversations in the panel — would duplicate anchor values; the outline queries
-      // them scoped to the main stream's scroll container. The wrapper stays classless:
-      // margins collapse straight through it, and the outline's transient flash class
-      // lives outside React's managed props (className would wipe it on re-render).
-      nodes.push(
-        ctx.origin.length === 0 ? (
-          <div key={`anchor-${seg.item.id}`} data-outline-anchor={seg.item.id}>
-            {renderSeg(seg, i)}
-          </div>
-        ) : (
-          renderSeg(seg, i)
-        ),
-      );
+      const segIdx = i;
+      const key = `anchor-${seg.item.id}`;
+      blocks.push({
+        key,
+        anchorId: ctx.origin.length === 0 ? seg.item.id : undefined,
+        render: () =>
+          ctx.origin.length === 0 ? (
+            <div key={key} ref={topEnter} data-outline-anchor={seg.item.id}>
+              {renderSeg(seg, segIdx)}
+            </div>
+          ) : (
+            renderSeg(seg, segIdx)
+          ),
+      });
       continue;
     }
     turn.push({ seg, i });
     // Stats row = end of this turn; seal the container here. Anything after belongs to the next turn.
     if (seg.type === "single" && seg.item.kind === "task_stats") flushTurn();
   }
-  flushTurn(); // Turn not yet finished (stats row hasn't arrived): container already exists, subsequent content is appended directly
+  flushTurn();
 
-  return <>{nodes}</>;
+  const canVirtualize =
+    ctx.origin.length === 0 &&
+    virtualCtx !== null &&
+    !virtualCtx.disabled &&
+    blocks.length > VIRTUALIZE_MIN_BLOCKS &&
+    typeof ResizeObserver !== "undefined";
+
+  if (!canVirtualize) {
+    return <>{blocks.map((b) => b.render())}</>;
+  }
+
+  return <VirtualizedMessageBlocks blocks={blocks} scrollRef={virtualCtx.scrollRef} />;
+}
+
+function VirtualizedMessageBlocks({
+  blocks,
+  scrollRef,
+}: {
+  blocks: { key: string; anchorId?: number; render: () => ReactNode }[];
+  scrollRef: RefObject<HTMLDivElement | null>;
+}) {
+  const heightsRef = useRef(new Map<string, number>());
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+  const [range, setRange] = useState<{ start: number; end: number }>(() => ({
+    start: Math.max(0, blocks.length - 12),
+    end: blocks.length,
+  }));
+  const [jumpTarget, setJumpTarget] = useState<number | null>(null);
+  const [, bumpMeasure] = useState(0);
+
+  const computeRange = useCallback(() => {
+    const scroller = scrollRef.current;
+    const list = blocksRef.current;
+    if (!scroller || list.length === 0) return;
+    const viewport = scroller.clientHeight || 800;
+    const top = Math.max(0, scroller.scrollTop - VIRTUAL_OVERSCAN_PX);
+    const bottom = scroller.scrollTop + viewport + VIRTUAL_OVERSCAN_PX;
+    let y = 0;
+    let start = list.length;
+    let end = list.length;
+    for (let i = 0; i < list.length; i++) {
+      const h = heightsRef.current.get(list[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+      const nextY = y + h;
+      if (start === list.length && nextY >= top) start = i;
+      if (y > bottom) {
+        end = i;
+        break;
+      }
+      y = nextY;
+    }
+    if (start >= list.length) start = Math.max(0, list.length - 8);
+    if (end <= start) end = Math.min(list.length, start + 8);
+    setRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, [scrollRef]);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    let raf = 0;
+    const schedule = () => {
+      if (raf === 0) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          computeRange();
+        });
+      }
+    };
+    const onJump = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: number }>).detail?.id;
+      if (typeof id !== "number") return;
+      const list = blocksRef.current;
+      const idx = list.findIndex((b) => b.anchorId === id);
+      if (idx < 0) return;
+      let offset = 0;
+      for (let i = 0; i < idx; i++) {
+        offset += heightsRef.current.get(list[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+      }
+      setJumpTarget(id);
+      setRange({ start: Math.max(0, idx - 3), end: Math.min(list.length, idx + 8) });
+      scroller.scrollTo({ top: Math.max(0, offset - 8) });
+    };
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    scroller.addEventListener("penguin:outline-jump", onJump);
+    const ro = new ResizeObserver(schedule);
+    ro.observe(scroller);
+    return () => {
+      scroller.removeEventListener("scroll", schedule);
+      scroller.removeEventListener("penguin:outline-jump", onJump);
+      ro.disconnect();
+      if (raf !== 0) cancelAnimationFrame(raf);
+    };
+  }, [scrollRef, computeRange]);
+
+  useEffect(() => {
+    if (jumpTarget === null) return;
+    const scroller = scrollRef.current;
+    const anchor = scroller?.querySelector<HTMLElement>(`[data-outline-anchor="${jumpTarget}"]`);
+    if (scroller && anchor) {
+      scroller.scrollTo({ top: Math.max(0, anchor.offsetTop - 8) });
+      setJumpTarget(null);
+    }
+  }, [jumpTarget, range, scrollRef]);
+
+  const itemRoRef = useRef<ResizeObserver | null>(null);
+  const nodeKeysRef = useRef(new WeakMap<Element, string>());
+  useEffect(() => {
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const key = nodeKeysRef.current.get(entry.target);
+        if (!key) continue;
+        const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+        if (h > 0 && heightsRef.current.get(key) !== h) {
+          heightsRef.current.set(key, h);
+          changed = true;
+        }
+      }
+      if (changed) bumpMeasure((n) => n + 1);
+    });
+    itemRoRef.current = ro;
+    return () => {
+      ro.disconnect();
+      itemRoRef.current = null;
+    };
+  }, []);
+
+  const start = Math.min(range.start, Math.max(0, blocks.length - 1));
+  const end = Math.min(blocks.length, Math.max(range.end, start + 1));
+
+  let topSpacer = 0;
+  for (let i = 0; i < start; i++) {
+    topSpacer += heightsRef.current.get(blocks[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+  }
+  let bottomSpacer = 0;
+  for (let i = end; i < blocks.length; i++) {
+    bottomSpacer += heightsRef.current.get(blocks[i]!.key) ?? VIRTUAL_ESTIMATE_PX;
+  }
+
+  return (
+    <>
+      {topSpacer > 0 && <div aria-hidden style={{ height: topSpacer }} />}
+      {blocks.slice(start, end).map((b) => (
+        <div
+          key={b.key}
+          ref={(el) => {
+            const ro = itemRoRef.current;
+            if (!el || !ro) return;
+            nodeKeysRef.current.set(el, b.key);
+            ro.observe(el);
+          }}
+        >
+          {b.render()}
+        </div>
+      ))}
+      {bottomSpacer > 0 && <div aria-hidden style={{ height: bottomSpacer }} />}
+    </>
+  );
 }
 
 /** Scroll-up backfill wiring (windowed history): state + trigger for the top-of-stream affordance. */
@@ -368,6 +601,46 @@ export interface OlderHistoryControls {
    * earlier, one window per press.
    */
   held?: boolean;
+}
+
+/**
+ * What a screen reader hears from the main conversation, politely and once: a reply finishing
+ * and a tool call starting to wait for the person. Not the streamed text, token by token.
+ * What is on screen when the stream mounts (history, an approval already waiting) is the
+ * baseline, and is not announced.
+ */
+function useTranscriptAnnouncement(
+  items: ChatItem[],
+  pending: ReadonlyMap<string, PendingApproval>,
+  enabled: boolean,
+): string {
+  const [said, setSaid] = useState("");
+  const seenStats = useRef<number | null>(null);
+  const seenApprovals = useRef<Set<string> | null>(null);
+  let lastStats = -1;
+  for (const item of items)
+    if (item.kind === "task_stats" && item.id > lastStats) lastStats = item.id;
+  useEffect(() => {
+    if (!enabled) return;
+    const words: string[] = [];
+    if (seenStats.current !== null && lastStats > seenStats.current) {
+      words.push(S.chat.announceReplyDone);
+    }
+    seenStats.current = Math.max(seenStats.current ?? -1, lastStats);
+    const known = seenApprovals.current;
+    const now = new Set(pending.keys());
+    if (known !== null) {
+      for (const [key, approval] of pending) {
+        if (!known.has(key)) words.push(S.chat.announceApproval(approval.toolCall.payload.name));
+      }
+    }
+    seenApprovals.current = now;
+    // The same words twice (two replies in a row) still change the region: a trailing
+    // no-break space alternates, which a screen reader does not read.
+    const text = words.join(". ");
+    if (words.length > 0) setSaid((prev) => (prev === text ? `${text}\u00a0` : text));
+  }, [enabled, lastStats, pending]);
+  return said;
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
@@ -414,9 +687,56 @@ export function MessageStream({
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
+  // Painted: the first frame after the conversation first showed messages. Rows that mount
+  // after it are new and rise in (lib/motion-token.ts riseIn); the stream remounts per conversation.
+  const paintedRef = useRef(false);
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (!hasItems || paintedRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      paintedRef.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasItems]);
+  const enterRef = useCallback((el: HTMLElement | null) => {
+    // Appended at the end only: nothing after it among the rows.
+    if (el !== null && paintedRef.current && el.nextElementSibling === null) riseIn(el);
+  }, []);
+  const enterContextValue = useMemo<EnterContextValue>(
+    () => ({ enter: enterRef, paintedRef }),
+    [enterRef],
+  );
+  const virtualScrollValue = useMemo(
+    () => ({ scrollRef, disabled: revealedForFind }),
+    [revealedForFind],
+  );
+  // The main conversation only: a subagent's stream in its panel would repeat its approvals.
+  const announcement = useTranscriptAnnouncement(
+    items,
+    ctx.pendingApprovals,
+    ctx.origin.length === 0,
+  );
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
-  const follow = (followRef.current ??= createStreamFollow());
+  const untouched = useRef(true);
+  const follow = (followRef.current ??= createStreamFollow(() => untouched.current));
+  useLayoutEffect(() => {
+    if (!untouched.current) return;
+    const controller = new AbortController();
+    const onInput = () => {
+      untouched.current = false;
+      controller.abort();
+    };
+    // A keyboard shortcut or a click in the outline can also move the transcript.
+    for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+      document.addEventListener(type, onInput, {
+        capture: true,
+        passive: true,
+        signal: controller.signal,
+      });
+    }
+    return () => controller.abort();
+  }, []);
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -472,6 +792,10 @@ export function MessageStream({
    */
   const anchorRef = useRef<{ id: string; top: number } | null>(null);
   const recordAnchor = (el: HTMLDivElement) => {
+    if (!olderRef.current?.hasMore) {
+      anchorRef.current = null;
+      return;
+    }
     const node = el.querySelector<HTMLElement>("[data-outline-anchor]");
     anchorRef.current =
       node === null
@@ -512,39 +836,53 @@ export function MessageStream({
   // following up with whatever arrived meanwhile; the user's own scrolling during the hold still
   // decides whether it was following (see stream-follow.ts).
   const menuOpen = selectionMenu.open;
+  const prevMenuOpenRef = useRef(menuOpen);
+  const followRafRef = useRef<number | null>(null);
+  const cancelFollowRaf = () => {
+    if (followRafRef.current !== null) {
+      cancelAnimationFrame(followRafRef.current);
+      followRafRef.current = null;
+    }
+  };
+  const scheduleFollowSync = () => {
+    if (followRafRef.current !== null) return;
+    followRafRef.current = requestAnimationFrame(() => {
+      followRafRef.current = null;
+      const el = scrollRef.current;
+      if (!el) return;
+      if (olderRef.current?.hasMore) lastHeightRef.current = el.scrollHeight;
+      if (!returningRef.current) followToBottom(el, follow);
+      recordAnchor(el);
+      syncJump();
+    });
+  };
+  useEffect(() => () => cancelFollowRaf(), []);
+
   useLayoutEffect(() => {
     follow.hold(menuOpen);
-    if (menuOpen) return;
-    const el = scrollRef.current;
-    if (el && !returningRef.current) followToBottom(el, follow);
-    syncJump();
+    const changed = prevMenuOpenRef.current !== menuOpen;
+    prevMenuOpenRef.current = menuOpen;
+    if (!changed || menuOpen) return;
+    if (typeof ResizeObserver === "undefined") {
+      const el = scrollRef.current;
+      if (el && !returningRef.current) followToBottom(el, follow);
+      syncJump();
+    } else {
+      scheduleFollowSync();
+    }
     // syncJump is recreated per render; the effect keys on the menu's open state only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen, follow]);
 
-  // Layout effect (not useEffect): the stick-to-bottom snap must land before paint, otherwise
-  // fast streams show the bottom edge "catching up" by the growth of each commit. Suppressed
-  // during the animated return — the glide owns the scroll position until it arrives — and
-  // while the selection menu holds the view (follow.snaps).
-  // Every snap goes through stickToBottom, which reports the landed position to the follow
-  // model synchronously — the snap's async scroll event otherwise races late content growth
-  // and could misinitialize follow as "parked above the bottom" right after entering a
-  // conversation (see stream-follow.ts). A following view's snap goes through followToBottom,
-  // which first judges the live position, so a scroll the browser has applied but not yet
-  // reported (a key, the scrollbar, a find or outline jump) is never undone.
+  // Prepend scroll anchoring runs synchronously before paint when older history lands above the
+  // viewport while scrolled up. Ordinary mount, session switch, and streaming growth defer layout
+  // reads out of the React commit task into ResizeObserver (which runs after Blink's natural
+  // layout pass and before paint) or rAF, avoiding forced synchronous layout right after DOM writes.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    // Prepend scroll anchoring: when older windows land ABOVE the viewport, keep the
-    // message the user was reading exactly where it was by moving scrollTop by however far
-    // the recorded prompt was displaced (same pre-paint timing as the stick snap, so
-    // nothing flashes); the content growth stands in when that prompt is gone.
-    // Keyed on the prepend count — ordinary streaming growth at the bottom must not
-    // shift the view. lastHeightRef is refreshed every commit, so at the prepend commit
-    // it still holds the pre-prepend height. Skipped while the snap below owns the
-    // position (a prepend while stuck at the bottom cannot move the tail); a held view is
-    // anchored like any other, since nothing snaps it.
     const prepended = older?.prependedCount ?? 0;
-    if (el && prepended > lastPrependedRef.current && !follow.snaps && !returningRef.current) {
+    const didPrepend = prepended > lastPrependedRef.current;
+    if (el && didPrepend && !follow.snaps && !returningRef.current) {
       const a = anchorRef.current;
       const node =
         a === null
@@ -554,36 +892,67 @@ export function MessageStream({
         a !== null && node !== null
           ? node.getBoundingClientRect().top - a.top
           : el.scrollHeight - lastHeightRef.current;
+      lastHeightRef.current = el.scrollHeight;
+      recordAnchor(el);
+      syncJump();
+      lastPrependedRef.current = prepended;
+      return;
     }
     lastPrependedRef.current = prepended;
-    if (el) lastHeightRef.current = el.scrollHeight;
-    if (el && !returningRef.current) followToBottom(el, follow);
-    if (el) recordAnchor(el);
-    syncJump();
+    if (!el) return;
+    if (typeof ResizeObserver === "undefined") {
+      if (olderRef.current?.hasMore) lastHeightRef.current = el.scrollHeight;
+      if (!returningRef.current) followToBottom(el, follow);
+      recordAnchor(el);
+      syncJump();
+      return;
+    }
+    // In a real browser, ResizeObserver fires after Blink's natural layout and before paint
+    // whenever mount/stream changes content height; rAF catches same-height updates cleanly.
+    scheduleFollowSync();
     // syncJump is recreated per render; the effect intentionally keys on stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, follow, older?.prependedCount]);
 
-  // The container and the content can also resize OUTSIDE stream commits: the app shell's
-  // notice banner (initial-password reminder) mounting after /api/me resolves shrinks the
-  // scroll viewport, and a late-loading image grows the transcript. Neither fires a scroll
-  // event nor bumps `version`, so while following, the view silently ended up a banner's
-  // height above the bottom right after opening a conversation. Re-snap on any such resize
-  // under the same guards as the commit snap; lastHeightRef stays in sync so a later
-  // prepend's anchor offset isn't inflated by off-commit growth the anchor already saw.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      lastHeightRef.current = el.scrollHeight;
-      if (!returningRef.current) followToBottom(el, follow);
+    const ro = new ResizeObserver((entries) => {
+      // Cancel any queued rAF since ResizeObserver runs post-layout and pre-paint in the same frame.
+      cancelFollowRaf();
+      let contentHeight: number | null = null;
+      let viewportHeight: number | null = null;
+      for (const entry of entries) {
+        const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+        if (entry.target === el) viewportHeight = h;
+        else if (entry.target === el.firstElementChild) contentHeight = h;
+      }
+      if (olderRef.current?.hasMore) {
+        lastHeightRef.current = contentHeight ?? el.scrollHeight;
+      }
+      if (!returningRef.current && follow.snaps) {
+        if (
+          contentHeight !== null &&
+          viewportHeight !== null &&
+          contentHeight <= viewportHeight + 0.5 &&
+          el.scrollTop === 0
+        ) {
+          follow.scrolled({ scrollTop: 0, scrollHeight: contentHeight, clientHeight: viewportHeight });
+        } else {
+          followToBottom(el, follow);
+        }
+      }
+      recordAnchor(el);
       syncJump();
     });
     ro.observe(el);
     // The content wrapper is the scroll container's only child and stays mounted for this
     // component's whole lifetime, so observing it once covers all content growth.
     if (el.firstElementChild) ro.observe(el.firstElementChild);
-    return () => ro.disconnect();
+    return () => {
+      cancelFollowRaf();
+      ro.disconnect();
+    };
     // syncJump is recreated per render; the observer only needs the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow]);
@@ -673,44 +1042,84 @@ export function MessageStream({
     older !== undefined &&
     (older.loading || (older.error === null && (older.transfer?.fill ?? null) !== null));
 
+  // The back-to-bottom button fades in and out (DESIGN.md §Motion, presence), out of reach while
+  // it leaves. It stays the scroller's own child, which the kit's mask band looks for.
+  const jumpRef = useRef<HTMLButtonElement | null>(null);
+  const jumpMounted = usePresence(jumpRef, showJump, false);
+
   return (
-    <div className="relative h-full min-h-0">
-      <div
-        ref={(el) => {
-          scrollRef.current = el;
-          if (scrollElRef) scrollElRef.current = el;
-          selectionMenu.hostRef(el);
-        }}
-        data-find-region={findRegion}
-        {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
-        // A selection inside the stream answers a secondary click with the app's own menu;
-        // everything else keeps the browser's (see stream-selection-menu.tsx).
-        onPointerDown={selectionMenu.hostProps.onPointerDown}
-        onContextMenu={selectionMenu.hostProps.onContextMenu}
-        onKeyDown={selectionMenu.hostProps.onKeyDown}
-        onScroll={onScroll}
-        onTouchStart={(e) => {
-          const t = e.touches[0];
-          if (t) follow.touchStart(t.clientY);
-        }}
-        onTouchMove={(e) => {
-          const t = e.touches[0];
-          if (t) follow.touchMove(t.clientY);
-          if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control
-          syncJump();
-        }}
-        onTouchEnd={() => follow.touchEnd()}
-        // The right padding makes room for the floating dock launcher, which publishes its
-        // gutter as --launcher-gutter on the body while it is up (launcher-geometry.ts): the
-        // padding grows only as far as it must for the column's right edge to keep that gutter
-        // — none where the centred column's own margin already does, the whole gutter where
-        // the column fills the stream — so a wide window keeps the column centred under the
-        // composer. 48rem is max-w-3xl, and 100% is the stream's width. On a phone the ball
-        // rides over the transcript's edge instead.
-        className="anim-fade h-full overflow-y-auto px-[var(--stream-pad)] py-4 [--stream-pad:1rem] sm:pr-[clamp(var(--stream-pad),calc(2*var(--launcher-gutter,0px)_+_48rem_+_var(--stream-pad)_-_100%),var(--launcher-gutter,0px))] md:[--stream-pad:1.5rem]"
-      >
-        <div className="mx-auto max-w-3xl">
-          {/* Top-of-history affordance: spinner while the previous window loads, a notice with
+    <MessageScrollerFrame
+      aria-label={S.chat.transcriptLabel}
+      ref={(el) => {
+        scrollRef.current = el;
+        if (scrollElRef) scrollElRef.current = el;
+        selectionMenu.hostRef(el);
+      }}
+      data-find-region={findRegion}
+      {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
+      // The vertical padding is the content's, not the scrollport's: a work group's head sticks
+      // to the scrollport's own top edge, with nothing of the transcript showing above it.
+      className="px-4 md:px-6"
+      contentClassName="mx-auto max-w-3xl py-4"
+      // A native anchor adjustment during reflow looks like the reader scrolling up.
+      // Let the browser anchor history only while automatic follow is paused.
+      style={{ overflowAnchor: showJump || menuOpen ? "auto" : "none" }}
+      // A selection inside the stream answers a secondary click with the app's own menu;
+      // everything else keeps the browser's (see stream-selection-menu.tsx).
+      onPointerDown={selectionMenu.hostProps.onPointerDown}
+      onContextMenu={selectionMenu.hostProps.onContextMenu}
+      onKeyDown={selectionMenu.hostProps.onKeyDown}
+      onScroll={onScroll}
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        if (t) follow.touchStart(t.clientY);
+      }}
+      onTouchMove={(e) => {
+        const t = e.touches[0];
+        if (t) follow.touchMove(t.clientY);
+        if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control
+        syncJump();
+      }}
+      onTouchEnd={() => follow.touchEnd()}
+      overlay={
+        <>
+          {outline}
+          {selectionMenu.panel}
+          <span role="status" aria-live="polite" className="sr-only">
+            {announcement}
+          </span>
+          {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
+              just above the composer; clicking returns to the bottom and re-enters follow, so the
+              view keeps tracking the live stream. */}
+          {jumpMounted && (
+            <Tooltip>
+              <TooltipTrigger
+                // The trigger stamps its own data-slot over the button's; the kit places the
+                // floating button by its slot, so the trigger carries it.
+                data-slot="message-scroller-floating-button"
+                render={
+                  // The kit's scroll-to-end control: opaque, at the scroller's inline end above its
+                  // foot, off the reading line. This stream keeps its own follow rules
+                  // (wheel-first pause, the glide back), so it is the floating button with no
+                  // scroll behaviour of its own, not MessageScrollerButton.
+                  <MessageScrollerFloatingButton
+                    ref={jumpRef}
+                    type="button"
+                    inert={!showJump || undefined}
+                    aria-label={S.chat.jumpToLatest}
+                    onClick={jumpToLatest}
+                  />
+                }
+              >
+                <ArrowDownIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
+            </Tooltip>
+          )}
+        </>
+      }
+    >
+      {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
               nothing — scrolling near the top triggers the fetch by itself — unless the page
@@ -719,84 +1128,80 @@ export function MessageStream({
               its height the moment there IS history above: a spinner that took space only
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
-          {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
-            <div className="flex min-h-7 items-center justify-center">
-              {reading ? (
-                <HistoryTransferLine
-                  loading={older.loading}
-                  older={older.transfer?.older ?? null}
-                  fill={older.transfer?.fill ?? null}
-                />
-              ) : older.error !== null ? (
-                // A notice line like the transcript's others, the error in it and Retry after it
-                // — not a red sentence that is itself the button. A press that starts no load
-                // (the stream is rebuilding after a reconnect) leaves Retry pressable.
-                <MessageBubble
-                  variant="notice"
-                  actions={
-                    <>
-                      <TextAction onClick={older.onLoad}>{S.common.retry}</TextAction>
-                      {isReportable(older.errorCause) && (
-                        <ReportIssueAction
-                          report={() =>
-                            exceptionReport(older.errorCause, {
-                              what: "earlier messages of the conversation could not be loaded",
-                            })
-                          }
-                        />
-                      )}
-                    </>
-                  }
-                >
-                  {S.chat.loadEarlierFailed(older.error)}
-                </MessageBubble>
-              ) : older.hasMore && older.held === true ? (
-                <TextAction onClick={older.onLoad}>{S.chat.loadEarlier}</TextAction>
-              ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
-                <span className="py-1 text-xs text-gray-400 dark:text-gray-500">
-                  {S.chat.historyBeginning}
-                </span>
-              ) : null}
-            </div>
-          )}
-          {items.length === 0 ? (
-            <EmptyState title={S.chat.emptyStream} />
-          ) : (
-            // Links in replies, reasoning and compaction summaries name files of this Session's
-            // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
-            // A web link's plain click goes to the link actions first: in the desktop app, the
-            // built-in browser opens it beside the conversation.
-            <WorkspaceLinksProvider
-              workspace={ctx.workspace ?? null}
-              onOpenFile={ctx.onOpenFile}
-              onOpenWeb={openLinkByContributor}
-              navigate={navigate}
+      {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
+        <div className="flex min-h-7 items-center justify-center">
+          {reading ? (
+            <HistoryTransferLine
+              loading={older.loading}
+              older={older.transfer?.older ?? null}
+              fill={older.transfer?.fill ?? null}
+            />
+          ) : older.error !== null ? (
+            // A notice line like the transcript's others, the error in it and Retry after it
+            // — not a red sentence that is itself the button. A press that starts no load
+            // (the stream is rebuilding after a reconnect) leaves Retry pressable.
+            <NoticeLine
+              actions={
+                <>
+                  <LineAction onClick={older.onLoad}>{S.common.retry}</LineAction>
+                  {isReportable(older.errorCause) && (
+                    <ReportAction
+                      report={() =>
+                        exceptionReport(older.errorCause, {
+                          what: "earlier messages of the conversation could not be loaded",
+                        })
+                      }
+                    />
+                  )}
+                </>
+              }
             >
-              <FindRevealContext.Provider value={revealedForFind}>
-                <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-                  <MessageItems items={items} ctx={ctx} />
-                </ElidedBodiesContext.Provider>
-              </FindRevealContext.Provider>
-            </WorkspaceLinksProvider>
-          )}
+              {S.chat.loadEarlierFailed(older.error)}
+            </NoticeLine>
+          ) : older.hasMore && older.held === true ? (
+            <LineAction onClick={older.onLoad}>{S.chat.loadEarlier}</LineAction>
+          ) : !older.hasMore && older.prependedCount > 0 && older.beyondTail !== false ? (
+            <Marker variant="separator" className="w-full py-1 text-xs">
+              <MarkerContent>{S.chat.historyBeginning}</MarkerContent>
+            </Marker>
+          ) : null}
         </div>
-      </div>
-      {outline}
-      {selectionMenu.panel}
-      {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
-          just above the composer; clicking returns to the bottom and re-enters follow, so the
-          view keeps tracking the live stream. */}
-      {showJump && (
-        <button
-          type="button"
-          aria-label={S.chat.jumpToLatest}
-          data-tooltip={S.chat.jumpToLatest}
-          onClick={jumpToLatest}
-          className="anim-pop absolute bottom-3 left-1/2 z-raised -translate-x-1/2 rounded-full border border-gray-300 bg-white p-1.5 text-gray-500 shadow-sm transition-colors duration-150 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-        >
-          <GlyphIcon d={ICONS.arrowDown} size={16} />
-        </button>
       )}
-    </div>
+      {items.length === 0 ? (
+        <PaneState icon={<MessageSquareDashedIcon />} title={S.chat.emptyStream} />
+      ) : (
+        // Links in replies, reasoning and compaction summaries name files of this Session's
+        // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
+        // A web link's plain click goes to the link actions first: in the desktop app, the
+        // built-in browser opens it beside the conversation.
+        <WorkspaceLinksProvider
+          workspace={ctx.workspace ?? null}
+          onOpenFile={ctx.onOpenFile}
+          onOpenWeb={openLinkByContributor}
+          navigate={navigate}
+        >
+          {/* The same handling for the web addresses in plain text: tool output, notices, the
+              person's own messages (linked-text.tsx). */}
+          <PlainLinksProvider
+            workspace={ctx.workspace ?? null}
+            onOpenFile={ctx.onOpenFile}
+            onOpenWeb={openLinkByContributor}
+            navigate={navigate}
+          >
+            <FindRevealContext.Provider value={revealedForFind}>
+              <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
+                <EnterRefContext.Provider value={enterContextValue}>
+                  <VirtualScrollContext.Provider value={virtualScrollValue}>
+                    <ReplyTableRule>
+                      <MessageItems items={items} ctx={ctx} />
+                    </ReplyTableRule>
+                  </VirtualScrollContext.Provider>
+                </EnterRefContext.Provider>
+              </ElidedBodiesContext.Provider>
+            </FindRevealContext.Provider>
+          </PlainLinksProvider>
+        </WorkspaceLinksProvider>
+      )}
+    </MessageScrollerFrame>
   );
 }

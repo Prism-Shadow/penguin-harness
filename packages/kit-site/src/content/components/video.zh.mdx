@@ -1,0 +1,135 @@
+---
+title: Video
+description: A video player with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
+descriptionZh: "支持键盘控制的视频播放器，可嵌入 YouTube、Vimeo 和 Bilibili。"
+base: base
+component: true
+---
+
+{/* en: sha256:df0af4f367fe */}
+
+
+<ComponentPreview
+  name="video-demo"
+  previewClassName="h-auto"
+/>
+
+自己托管的视频文件用 `Video`，YouTube、Vimeo 或 Bilibili 链接用 `VideoEmbed`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Video, VideoControls, VideoMedia } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Video>
+  <VideoMedia src="/replays/sess_01HZX8M4Q2K9WZ7RTV3B6N.mp4" preload="metadata" />
+  <VideoControls />
+</Video>
+```
+
+## 组合 \{#composition\}
+
+```text
+Video
+├── VideoMedia
+└── VideoControls
+    ├── VideoPlayButton
+    ├── VideoTime
+    ├── VideoSeek
+    ├── VideoMuteButton
+    ├── VideoSpeed
+    └── VideoFullscreenButton
+VideoEmbed
+```
+
+不传 children 时，`VideoControls` 按上面的顺序包含所有控件。
+
+## 示例 \{#examples\}
+
+### 自选控件 \{#your-own-controls\}
+
+只把你需要的控件传给 `VideoControls`。暂停、悬停和聚焦时显示控制栏；在触屏上始终显示。
+
+<ComponentPreview
+  name="video-controls"
+  previewClassName="h-auto"
+/>
+
+### 错误 \{#error\}
+
+无法播放的视频会在原位置显示错误。
+
+<ComponentPreview
+  name="video-error"
+  previewClassName="h-auto"
+/>
+
+### 嵌入 \{#embed\}
+
+传入 YouTube、Vimeo 或 Bilibili 的页面 URL；YouTube 通过 `youtube-nocookie.com` 播放。其他 URL 直接作为 iframe 的地址。画面比例是 16:9。
+
+```tsx showLineNumbers fragment
+<VideoEmbed src="https://www.youtube.com/watch?v=VIDEO_ID" title="Product tour" />
+```
+
+## 键盘 \{#keyboard\}
+
+焦点在播放器内时：
+
+| 按键          | 操作                 |
+| ------------ | ---------------------- |
+| `Space`, `K` | 播放或暂停          |
+| `←`, `→`     | 快退或快进 5 秒         |
+| `M`          | 静音或取消静音         |
+| `F`          | 进入或退出全屏 |
+
+## 无障碍 \{#accessibility\}
+
+- 给 `VideoMedia` 加 `aria-label`；视频有人声时，用 `track` 提供字幕。
+- `VideoEmbed` 需要 `title`。
+- 控件按它当前的作用命名（「播放」「暂停」），进度条读作「1:05 / 3:20」。
+
+## API 参考 \{#api-reference\}
+
+### Video
+
+播放器本身。接受 `div` 的 props。
+
+### VideoMedia
+
+`video` 元素。接受它的 props，比如 `src`、`poster` 和 `preload`。点击会播放或暂停。
+
+### VideoControls
+
+覆盖在视频底部的控制栏。
+
+### VideoPlayButton, VideoMuteButton, VideoFullscreenButton
+
+图标按钮。接受 [Button](/docs/components/button) 的 props。
+
+### VideoTime
+
+已播放时长和总时长。
+
+### VideoSeek
+
+覆盖整个时长的 [Slider](/docs/components/slider)。
+
+### VideoSpeed
+
+| 属性    | 类型       | 默认值                  | 说明                |
+| ------- | ---------- | ------------------------ | -------------------------- |
+| `rates` | `number[]` | `[0.5, 1, 1.25, 1.5, 2]` | 菜单中的播放速度。    |
+
+### VideoEmbed
+
+| 属性    | 类型     | 默认值 | 说明                                       |
+| ------- | -------- | ------- | ------------------------------------------------- |
+| `src`   | `string` | -       | 必填。视频的页面 URL 或嵌入 URL。      |
+| `title` | `string` | -       | 必填。iframe 的无障碍名称。            |

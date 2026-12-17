@@ -66,8 +66,8 @@ export interface DockPanelDefinition {
   id: string;
   /** Its name, read at call time (the language on screen). */
   label: () => string;
-  /** Its glyph's path (an `ICONS` value). */
-  glyph: string;
+  /** Its mark: an icon component sized by the slot it sits in. */
+  icon: ComponentType<{ className?: string }>;
   order: number;
   /** @deprecated As `DockPanelData.lead`: read by nothing. */
   lead?: boolean;

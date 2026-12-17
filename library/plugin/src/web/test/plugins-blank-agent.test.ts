@@ -102,7 +102,10 @@ const detailPath = (plugin: PluginItem) => `/plugins?plugin=${plugin.name}`;
 
 /** The location's choice of that name. */
 const choice = (name: string) =>
-  topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`);
+  topDialog().querySelector<HTMLElement>(`[role="radio"][aria-label="${name}"]`);
+/** Whether a kit radio (a `role="radio"` element) is held. */
+const isDisabled = (radio: Element) =>
+  radio.hasAttribute("data-disabled") || radio.getAttribute("aria-disabled") === "true";
 
 /** Chooses the new Agent, then Install. */
 async function installOnBlank() {
@@ -126,7 +129,7 @@ describe("installing a plugin on a new blank Agent", () => {
 
   it("is the location's last choice, and creates the Agent with the plugin in one request", async () => {
     const { server } = await openInstalls(CHARTS);
-    const choices = [...topDialog().querySelectorAll('input[type="radio"]')].map((box) =>
+    const choices = [...topDialog().querySelectorAll('[role="radio"]')].map((box) =>
       box.getAttribute("aria-label"),
     );
     expect(choices.at(-1)).toBe(en.plugins.blankAgent);
@@ -170,7 +173,7 @@ describe("installing a plugin on a new blank Agent", () => {
     await openGuide(CHARTS);
     const target = choice("Charts")!;
     expect(target.closest("label")?.textContent).toContain(en.plugins.guide.alreadyInstalled);
-    expect(target.disabled).toBe(true);
+    expect(isDisabled(target)).toBe(true);
   });
 
   it("skips an id the list already shows", async () => {

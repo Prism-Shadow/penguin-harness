@@ -1,41 +1,33 @@
 /**
- * A round's readings on demand: the context ring at the end of a round's row is a button, and the
- * panel it opens lists the exact figures, each once — input, cache hits with their rate, cache
- * misses, output and output speed (the round's throughput, summed over its requests, as the
- * global summary sums them), then the context usage the ring draws (the snapshot at the round's
- * last request, against the window). The panel names the round, so its labels are the global
- * summary's own.
+ * A round's context reading and its exact figures. On the round's row the context ring and its
+ * percentage are the last of the readings (a stat chip, like the four before it): the snapshot at
+ * the round's last request, against the window. Opened, the round lists the exact figures first,
+ * each once — input, cache hits with their rate, cache misses, output and output speed (the
+ * round's throughput, summed over its requests, as the global summary sums them), then the
+ * context usage the ring draws. The labels are the global summary's own.
  *
- * No token figure is printed on the row itself. Hovering the ring gives the percentage; the
- * figures are a click away. A pure compaction round has no snapshot: a tokens glyph stands where
- * the ring would, and its panel lists the throughput alone (its TPS is how fast the summary was
- * written, which is worth reading).
+ * No token figure is printed on the row itself: the ring and its percentage are. A pure
+ * compaction round has no snapshot: its ring is an empty track with a dash, and its list holds
+ * the throughput alone (its TPS is how fast the summary was written, which is worth reading).
  */
-import { useId, useState } from "react";
-import { createPortal } from "react-dom";
 import {
-  GlyphIcon,
-  ICON_SIZE,
-  KeyValue,
-  KeyValueRow,
-  TokenDonut,
-  usePortalPanel,
-} from "@prismshadow/penguin-ui";
+  Context,
+  ContextRing,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  StatChip,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   computeTps,
   formatPercent,
   formatTps,
   humanizeTokens,
-  STAT_ICONS,
 } from "@prismshadow/penguin-web/internal";
 import { hitRateOf, inputOf } from "./round-facts";
 import type { Buckets } from "./round-facts";
-
-/** Panel geometry in real pixels: usePortalPanel clamps the left edge with this width. */
-const PANEL_WIDTH = 264;
-/** Only decides whether the panel opens up or down: six rows. */
-const PANEL_HEIGHT = 160;
 
 export interface ReadingRow {
   label: string;
@@ -43,13 +35,16 @@ export interface ReadingRow {
 }
 
 export interface RoundReadings {
-  /** The panel's rows, in order; the context usage last, and only with a snapshot. */
+  /** The list's rows, in order; the context usage last, and only with a snapshot. */
   rows: ReadingRow[];
   /** The snapshot's share of the window (0–1); null with no snapshot. */
   usage: number | null;
 }
 
-/** What a round's readings panel lists, from the analysis' figures for that round. */
+/** The snapshot's size: what the context held at the round's last request. */
+const usedOf = (ctx: Buckets): number => ctx.cacheRead + ctx.cacheWrite + ctx.output;
+
+/** What a round's readings list holds, from the analysis' figures for that round. */
 export function roundReadingRows(
   tokens: Buckets,
   llmMs: number,
@@ -67,7 +62,7 @@ export function roundReadingRows(
     { label: S.chat.statTps, value: formatTps(computeTps(tokens.output, llmMs)) },
   ];
   if (ctx === null || ctx === undefined) return { rows, usage: null };
-  const used = ctx.cacheRead + ctx.cacheWrite + ctx.output;
+  const used = usedOf(ctx);
   const usage = contextMax > 0 ? used / contextMax : null;
   rows.push({
     label: S.chat.contextUsage,
@@ -77,11 +72,33 @@ export function roundReadingRows(
 }
 
 /**
- * The ring at the end of a round's row, as the button that opens the round's readings. The ring
- * draws the snapshot against the Session's window; its own name and hint are off, since the
- * button carries both — the percentage, nothing more.
+ * The context reading on a round's row: the kit's ring (decorative) and the percentage as text,
+ * a stat chip named "context usage" like the readings before it. Not a control: the row's toggle
+ * holds it, and the exact figures are in the opened round. The percentage has the room '100%'
+ * takes, so the chips line up down the rounds whatever each reads ('–', '2%', '100%').
  */
-export function ContextRingButton({
+export function RoundContextChip({
+  ctx,
+  contextMax,
+}: {
+  ctx: Buckets | null | undefined;
+  contextMax: number;
+}) {
+  const used = ctx ? usedOf(ctx) : undefined;
+  const percent =
+    used === undefined || !(contextMax > 0) ? "–" : `${Math.round(Math.min(1, used / contextMax) * 100)}%`;
+  return (
+    <StatChip data-slot="ring" label={S.chat.contextUsage}>
+      <Context usedTokens={used} maxTokens={contextMax}>
+        <ContextRing />
+      </Context>
+      <span className="min-w-[4.5ch] text-start">{percent}</span>
+    </StatChip>
+  );
+}
+
+/** An opened round's exact figures, before its timeline and its messages. */
+export function RoundReadingsList({
   tokens,
   llmMs,
   ctx,
@@ -92,80 +109,17 @@ export function ContextRingButton({
   ctx: Buckets | null | undefined;
   contextMax: number;
 }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const { triggerRef, panelRef, position } = usePortalPanel({
-    open,
-    onClose: () => setOpen(false),
-    estimatedHeight: PANEL_HEIGHT,
-    panelWidth: PANEL_WIDTH,
-  });
   const readings = roundReadingRows(tokens, llmMs, ctx, contextMax);
-  const name =
-    readings.usage === null
-      ? S.traces.roundReadings
-      : `${S.chat.contextUsage} ${formatPercent(readings.usage)}`;
   return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        data-slot="ring"
-        aria-label={name}
-        data-tooltip={name}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((v) => !v)}
-        className="flex shrink-0 items-center justify-center rounded-full p-1 text-fg-subtle transition-colors duration-150 hover:bg-control-hover hover:text-fg-muted"
-      >
-        {ctx ? (
-          <TokenDonut
-            cacheRead={ctx.cacheRead}
-            cacheWrite={ctx.cacheWrite}
-            output={ctx.output}
-            max={contextMax}
-            size={18}
-            labels={{
-              usage: S.chat.contextUsage,
-              cacheRead: S.usage.colCacheRead,
-              cacheWrite: S.usage.colCacheWrite,
-              output: S.usage.colOutput,
-            }}
-            format={humanizeTokens}
-            hint={false}
-          />
-        ) : (
-          <GlyphIcon d={STAT_ICONS.tokens} size={ICON_SIZE.iconButton} />
-        )}
-      </button>
-      {open &&
-        position &&
-        createPortal(
-          <div
-            ref={panelRef}
-            id={panelId}
-            role="group"
-            aria-label={S.traces.roundReadings}
-            style={{
-              position: "fixed",
-              top: position.topPx,
-              bottom: position.bottomPx,
-              left: position.left,
-              width: PANEL_WIDTH,
-              maxWidth: "calc(100vw - 32px)",
-            }}
-            className="anim-pop z-popover max-h-[70vh] overflow-y-auto rounded-md border border-line bg-overlay p-3 text-xs shadow-lg"
-          >
-            <KeyValue size="xs">
-              {readings.rows.map((r) => (
-                <KeyValueRow key={r.label} label={r.label}>
-                  {r.value}
-                </KeyValueRow>
-              ))}
-            </KeyValue>
-          </div>,
-          document.body,
-        )}
-    </>
+    <section aria-label={S.traces.roundReadings} data-slot="round-readings">
+      <DescriptionList size="sm">
+        {readings.rows.map((r) => (
+          <DescriptionListItem key={r.label}>
+            <DescriptionListTerm>{r.label}</DescriptionListTerm>
+            <DescriptionListDetails className="tabular-nums">{r.value}</DescriptionListDetails>
+          </DescriptionListItem>
+        ))}
+      </DescriptionList>
+    </section>
   );
 }

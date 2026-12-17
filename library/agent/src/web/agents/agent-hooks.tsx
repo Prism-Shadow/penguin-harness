@@ -9,9 +9,9 @@
  * from (the hook glyph when it has none), then the package name with — right beside it — the
  * puzzle mark naming the plugin that installed it, when one did (a press points at that plugin's
  * row on the Plugins sub-page), and the hook points it answers at (one bare chip each — `stop`,
- * `user_prompt` — wrapping under the name), its localized description below, then the version,
- * export and uninstall. The name, and a click anywhere else on the row that is not one of its
- * controls, opens the package's own files read-only (part-files-dialog.tsx). Export downloads the
+ * `user_prompt` — wrapping under the name), its localized description below, then the version
+ * and the "More" menu with Export and Uninstall. The name, and a click anywhere else on the row
+ * that is not one of its controls, opens the package's own files read-only (part-files-dialog.tsx). Export downloads the
  * installed directory as a zip; uninstall confirms first, and says which plugin installed the
  * package when one did. Both are member-level, matching the hooks routes.
  *
@@ -24,18 +24,11 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { HookItem } from "@prismshadow/penguin-library-plugin/types";
-import {
-  Badge,
-  ConfirmModal,
-  DownloadIcon,
-  GlyphAction,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  IconButton,
-  ListRow,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
+import { Badge, DropdownMenuItem, DropdownMenuSeparator } from "@prismshadow/penguin-kit";
+import { DownloadIcon, FishingHookIcon, Trash2Icon } from "lucide-react";
+import { ConfirmDialog } from "./kit-parts";
+import { PartRow, RowMenu, SourceMark } from "./part-row";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -51,6 +44,10 @@ import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildHookImportPrompt } from "./hook-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
+import {
+  type DialogPresenceProps,
+  DialogPresence,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /**
  * The rows of an Agent's hook packages and the one uninstall confirmation they share. `agentName`
@@ -116,15 +113,10 @@ export function useHookRows({
     const source = sourceOf(hook.name);
     const open = () => onOpenFiles({ kind: "hook", name: hook.name, title: hook.name });
     return (
-      <ListRow
+      <PartRow
         key={`hook:${hook.name}`}
-        as="li"
-        leading={<SkillTile icon={hook.icon} name={hook.name} fallback={ICONS.fishHook} />}
-        title={
-          <span className="font-mono text-[length:var(--ui-text-code-size)] font-semibold">
-            {hook.name}
-          </span>
-        }
+        leading={<SkillTile icon={hook.icon} name={hook.name} fallback={FishingHookIcon} />}
+        title={<span className="font-mono">{hook.name}</span>}
         onClick={open}
         onBodyClick={cardBodyClick(open)}
         // The plugin's mark, then the hook points it answers at: bare point names that wrap
@@ -132,64 +124,57 @@ export function useHookRows({
         titleTrail={
           <>
             {source !== undefined && (
-              <GlyphAction
-                glyph={ICONS.puzzle}
-                label={S.agentPlugins.partSource(source.title)}
-                onClick={() => onShowPlugin(source.name)}
-              />
+              <SourceMark title={source.title} onShow={() => onShowPlugin(source.name)} />
             )}
             {hook.events.map((event) => (
-              <Badge key={event}>{event}</Badge>
+              <Badge key={event} variant="secondary">
+                {event}
+              </Badge>
             ))}
           </>
         }
         description={description}
         meta={hook.version || undefined}
         trailing={
-          <>
-            <IconButton
-              label={`${S.hooks.exportHook} ${hook.name}`}
-              title={S.hooks.exportHook}
-              disabled={busy}
-              onClick={() => void exportHook(hook.name)}
-            >
-              <DownloadIcon size={ICON_SIZE.iconButton} />
-            </IconButton>
-            <IconButton
-              variant="danger"
-              label={`${S.skills.uninstall} ${hook.name}`}
-              title={S.skills.uninstall}
-              disabled={busy}
-              onClick={() => setRemoving(hook.name)}
-            >
-              <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-            </IconButton>
-          </>
+          <RowMenu name={hook.name} disabled={busy}>
+            <DropdownMenuItem onClick={() => void exportHook(hook.name)}>
+              <DownloadIcon aria-hidden />
+              <span>{S.hooks.exportHook}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => setRemoving(hook.name)}>
+              <Trash2Icon aria-hidden />
+              <span>{S.skills.uninstall}</span>
+            </DropdownMenuItem>
+          </RowMenu>
         }
       />
     );
   };
 
-  /** The plugin the package being uninstalled came from: the confirmation says where to get it back. */
-  const removingSource = removing !== null ? sourceOf(removing) : undefined;
-  // The uninstall confirmation (shared ConfirmModal, the Skill rows' pattern).
+  // The uninstall confirmation (the shared confirm dialog, the Skill rows' pattern).
   const modals = (
-    <ConfirmModal
-      open={removing !== null}
-      title={removing !== null ? S.hooks.uninstallConfirmTitle(removing) : ""}
-      busy={busy}
-      onClose={() => setRemoving(null)}
-      onConfirm={() => void confirmRemove()}
-      confirmLabel={S.skills.uninstall}
-      cancelLabel={S.common.cancel}
-    >
-      <div className="space-y-2 text-sm text-fg-muted">
-        <p>{removing !== null ? S.hooks.uninstallConfirmBody(removing, agentName) : ""}</p>
-        {removingSource !== undefined && (
-          <p>{S.agentPlugins.partFromPluginNote(removingSource.title)}</p>
-        )}
-      </div>
-    </ConfirmModal>
+    <DialogPresence when={removing}>
+      {(name, presence) => {
+        const source = sourceOf(name);
+        return (
+          <ConfirmDialog
+            {...presence}
+            title={S.hooks.uninstallConfirmTitle(name)}
+            busy={busy}
+            onClose={() => setRemoving(null)}
+            onConfirm={() => void confirmRemove()}
+            confirmLabel={S.skills.uninstall}
+            cancelLabel={S.common.cancel}
+          >
+            <div className="flex flex-col gap-2">
+              <p>{S.hooks.uninstallConfirmBody(name, agentName)}</p>
+              {source !== undefined && <p>{S.agentPlugins.partFromPluginNote(source.title)}</p>}
+            </div>
+          </ConfirmDialog>
+        );
+      }}
+    </DialogPresence>
   );
 
   return { row, modals };
@@ -206,16 +191,18 @@ export function HookImportDialog({
   agentId,
   onClose,
   onImported,
+  ...presence
 }: {
   projectId: string;
   agentId: string;
   onClose: () => void;
   /** A zip landed: the sub-page closes the dialog and reads the lists again. */
   onImported: () => void;
-}) {
+} & DialogPresenceProps) {
   const machineId = useAgentLocation();
   return (
     <ChatOrZipImportDialog
+      {...presence}
       title={S.hooks.importHook}
       strings={S.hooks}
       multilineSource

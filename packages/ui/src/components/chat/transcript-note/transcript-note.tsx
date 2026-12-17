@@ -120,6 +120,7 @@ export function TranscriptNote({
   }`;
   return (
     <div
+      data-activity-frame=""
       className={`ui-frame flex ${fill ? "w-full" : "w-fit max-w-full"} rounded-md border border-line bg-surface-muted ${className}`}
     >
       {action !== undefined ? (

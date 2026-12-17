@@ -40,6 +40,8 @@ const SCAN = scanSourceRoots(
 const TOGGLE_ROW_HOMES = new Set([
   "packages/ui/src/components/forms/toggle-row/toggle-row.tsx",
   "packages/ui/src/components/chat/menu-select/menu-toggle-row.tsx",
+  // The rewrite's Settings toggle row (SwitchField): its label with the "?" (`info`), the switch.
+  "library/setting/src/web/settings-kit.tsx",
 ]);
 
 /**
@@ -48,6 +50,12 @@ const TOGGLE_ROW_HOMES = new Set([
  * ToggleRow / MenuToggleRow, or earns a line here in review.
  */
 const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
+  "library/agent/src/web/agents/agent-settings-page.tsx": [
+    "a tool's call-description switch in its table cell; the column name repeats beside it only where the table stacks on a phone",
+  ],
+  "library/session/src/web/schedules/schedule-form-modal.tsx": [
+    "the task form's Enabled switch: a name only, in the form's field style",
+  ],
   "library/messaging/src/web/messaging-binding-editor.tsx": [
     "a delivery switch in the binding form's field style: FieldLabel, its '?', the switch",
     "the binding's Enabled switch in the status line; the line under it is the gate's reason",

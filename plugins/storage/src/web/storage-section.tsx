@@ -1,24 +1,55 @@
 /**
  * Settings › Personal › Storage: what the data root holds, and the cleanup of what can be
  * regenerated. A member sees the Projects they can open; an admin (the answer carries `server`)
- * the whole data root. Ruled sections, top to bottom:
+ * the whole data root. Kit Sections, ruled under their titles, top to bottom:
  *
- * - This server (My Projects for a member): the space used in large figures, beside it when it
- *   was measured (the exact time on hover) — or, while a measurement runs, a spinner and
- *   "Measuring…" with the numbers before it left in place — and Refresh; under them the usage bar
- *   by category with its legend of sizes. Why the last measurement failed, when it did, is one
+ * - This server (My Projects for a member): the space used in a large figure and beside it when
+ *   it was measured (the exact time in its tooltip) — or, while a measurement runs, a spinner and
+ *   "Measuring…" with the numbers before it left in place — Refresh at the heading's end, and under
+ *   the figure the kit's UsageBar by category with its legend of sizes. Why the last measurement failed, when it did, is one
  *   muted line.
  * - By Project and By folder (storage-breakdown.tsx).
- * - Clean up: one row per action, its title, one line of what it does and its button — Clean up
- *   temporary files (the review dialog, storage-cleanup-dialog.tsx), Clean up old chats and
- *   Manage chats (the chats dialog, storage-sessions-dialog.tsx, opened archived, idle for a month
+ * - Clean up: an Item per action, its title, the line that says its scope or its consequence,
+ *   and its button — Clean up
+ *   temporary files (the review, storage-cleanup-dialog.tsx), Clean up old chats and
+ *   Manage chats (the chats list, storage-sessions-dialog.tsx, opened archived, idle for a month
  *   and all chosen, or with no filter and nothing chosen), and Archived chats, which switches the
  *   Settings dialog to that page (`openPage`, which the dialog hands its contributed pages).
  *
+ * A review takes the page's place in the pane and its trail leads back: the page comes back
+ * scrolled where it was left, with focus on the button that opened the review.
+ *
  * The usage and its polling live in storage-state.ts; this renders it.
  */
-import { useEffect, useState } from "react";
-import { Button, SettingRow, SettingsGroup, Spinner, UsageBar } from "@prismshadow/penguin-ui";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  UsageBar,
+  UsageBarLegend,
+  UsageBarTrack,
+  useSwapAnimation,
+} from "@prismshadow/penguin-kit";
+import { RefreshCwIcon } from "lucide-react";
 import {
   formatDateTime,
   formatRelativeLong,
@@ -28,14 +59,24 @@ import {
 import { useStore } from "zustand/react";
 import type { StorageUsage } from "../types";
 import { FolderBreakdown, ProjectBreakdown } from "./storage-breakdown";
-import { StorageCleanupDialog } from "./storage-cleanup-dialog";
+import { StorageCleanupFlow } from "./storage-cleanup-dialog";
 import { categorySegments, formatSize } from "./storage-format";
-import { StorageSessionsDialog } from "./storage-sessions-dialog";
+import { StorageSessionsFlow } from "./storage-sessions-dialog";
 import { createStorageStore, type StorageStore } from "./storage-state";
 import { S } from "./strings";
+import { useSwapFade } from "./swap-fade";
 
-/** The dialog the page has open: the cleanup review, or the chats list in one of its two presets. */
-type StorageDialog = "temp" | "old" | "all";
+/** The review that has the pane: the cleanup review, or the chats list in one of its two presets. */
+type StorageFlow = "temp" | "old" | "all";
+
+/** The nearest box that scrolls an element: the Settings dialog's pane, where the page is in one. */
+function scrollerOf(el: HTMLElement | null): HTMLElement | null {
+  for (let node = el?.parentElement ?? null; node !== null; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return node;
+  }
+  return null;
+}
 
 export function StorageSection({ openPage }: SettingsPageProps) {
   const [store] = useState<StorageStore>(() =>
@@ -44,7 +85,33 @@ export function StorageSection({ openPage }: SettingsPageProps) {
     ),
   );
   const state = useStore(store);
-  const [dialog, setDialog] = useState<StorageDialog | null>(null);
+  const [flow, setFlow] = useState<StorageFlow | null>(null);
+  /** The page's root, hidden while a review has the pane. */
+  const root = useRef<HTMLDivElement>(null);
+  /** Where the page was left for a review: its scroll offset, and the review it opened. */
+  const left = useRef<{ top: number; flow: StorageFlow } | null>(null);
+
+  /** Opens a review; the page's offset is read now, while the page is still what is laid out. */
+  const openFlow = (next: StorageFlow) => {
+    left.current = { top: scrollerOf(root.current)?.scrollTop ?? 0, flow: next };
+    setFlow(next);
+  };
+
+  // A review starts at its top; the page comes back where it was, focus on the button that left it.
+  useLayoutEffect(() => {
+    const scroller = scrollerOf(root.current);
+    if (flow !== null) {
+      if (scroller !== null) scroller.scrollTop = 0;
+      return;
+    }
+    const from = left.current;
+    left.current = null;
+    if (from === null) return;
+    if (scroller !== null) scroller.scrollTop = from.top;
+    root.current
+      ?.querySelector<HTMLElement>(`[data-storage-action="${from.flow}"]`)
+      ?.focus({ preventScroll: true });
+  }, [flow]);
 
   useEffect(() => {
     void store.getState().load();
@@ -55,80 +122,141 @@ export function StorageSection({ openPage }: SettingsPageProps) {
   const usage = state.usage;
   const load = () => void store.getState().load();
   const refresh = () => void store.getState().refresh();
+
+  // DESIGN.md §Motion, presence: what replaces the first measurement, and a review taking the pane
+  // or giving it back, fades in where the old view was. One box holds every view, so it stays.
+  const view = useRef<HTMLDivElement>(null);
+  useSwapFade(
+    [view],
+    usage === null
+      ? state.loadError
+        ? "load-failed"
+        : "loading"
+      : (flow ?? (usage.measuredAt === null ? "measuring" : "page")),
+  );
   if (usage === null) {
     return (
-      <FirstMeasurement
-        error={state.loadError && S.storage.loadFailed(state.loadError)}
-        onRetry={load}
-      />
+      <div ref={view}>
+        <FirstMeasurement
+          error={state.loadError && S.storage.loadFailed(state.loadError)}
+          onRetry={load}
+        />
+      </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      {usage.measuredAt === null ? (
-        <FirstMeasurement
-          error={
-            state.loadError
-              ? S.storage.loadFailed(state.loadError)
-              : usage.measuring || state.refreshing
-                ? null
-                : usage.error
-                  ? S.storage.measureFailed(usage.error)
-                  : S.storage.unavailable
-          }
-          onRetry={usage.measuring ? load : refresh}
-        />
-      ) : (
-        <>
-          <UsageOverview usage={usage} refreshing={state.refreshing} onRefresh={refresh} />
-          <ProjectBreakdown usage={usage} />
-          <FolderBreakdown
-            usage={usage}
-            canReveal={state.canReveal}
-            onReveal={(body) => void store.getState().reveal(body)}
-          />
-        </>
-      )}
-      <SettingsGroup title={S.storage.cleanup}>
-        <SettingRow title={S.storage.cleanTemp} description={S.storage.cleanTempHint}>
-          <Button size="sm" onClick={() => setDialog("temp")}>
-            {S.storage.review}
-          </Button>
-        </SettingRow>
-        <SettingRow title={S.storage.cleanOld} description={S.storage.cleanOldHint}>
-          <Button size="sm" onClick={() => setDialog("old")}>
-            {S.storage.review}
-          </Button>
-        </SettingRow>
-        <SettingRow title={S.storage.manageSessions} description={S.storage.manageSessionsHint}>
-          <Button size="sm" onClick={() => setDialog("all")}>
-            {S.storage.review}
-          </Button>
-        </SettingRow>
-        <SettingRow title={S.storage.archived} description={S.storage.archivedHint}>
-          <Button size="sm" onClick={() => openPage("archived")}>
-            {S.storage.open}
-          </Button>
-        </SettingRow>
-      </SettingsGroup>
+  const actions: ReadonlyArray<{
+    key: string;
+    title: string;
+    hint?: string;
+    label: string;
+    run: () => void;
+  }> = [
+    {
+      key: "temp",
+      title: S.storage.cleanTemp,
+      hint: S.storage.cleanTempHint,
+      label: S.storage.review,
+      run: () => openFlow("temp"),
+    },
+    {
+      key: "old",
+      title: S.storage.cleanOld,
+      hint: S.storage.cleanOldHint,
+      label: S.storage.review,
+      run: () => openFlow("old"),
+    },
+    {
+      key: "all",
+      title: S.storage.manageSessions,
+      hint: S.storage.manageSessionsHint,
+      label: S.storage.review,
+      run: () => openFlow("all"),
+    },
+    {
+      key: "archived",
+      title: S.storage.archived,
+      label: S.storage.open,
+      run: () => openPage("archived"),
+    },
+  ];
 
-      {dialog === "temp" && (
-        <StorageCleanupDialog
-          onClose={() => setDialog(null)}
-          // The server measures again what the cleanup touched: read it, and follow the measuring.
-          onDone={() => void store.getState().load()}
-        />
+  return (
+    // While a review has the pane it fills the pane's height; the page itself runs its own length.
+    <div ref={view} className={flow !== null ? "h-full min-h-0" : undefined}>
+      {flow !== null && (
+        <div className="h-full min-h-0">
+          {flow === "temp" ? (
+            <StorageCleanupFlow
+              onClose={() => setFlow(null)}
+              // The server measures again what the cleanup touched: read it, and follow the measuring.
+              onDone={() => void store.getState().load()}
+            />
+          ) : (
+            <StorageSessionsFlow
+              preset={flow}
+              usage={usage}
+              onClose={() => setFlow(null)}
+              // Deleting a chat does not move the measurement by itself: ask for a new one.
+              onDeleted={() => void store.getState().refresh()}
+            />
+          )}
+        </div>
       )}
-      {(dialog === "old" || dialog === "all") && (
-        <StorageSessionsDialog
-          preset={dialog}
-          usage={usage}
-          onClose={() => setDialog(null)}
-          // Deleting a chat does not move the measurement by itself: ask for a new one.
-          onDeleted={() => void store.getState().refresh()}
-        />
-      )}
+      {/* The page stays mounted under a review, hidden, so what was opened on it is still open. */}
+      <div ref={root} hidden={flow !== null} className="flex flex-col gap-10">
+        {usage.measuredAt === null ? (
+          <FirstMeasurement
+            error={
+              state.loadError
+                ? S.storage.loadFailed(state.loadError)
+                : usage.measuring || state.refreshing
+                  ? null
+                  : usage.error
+                    ? S.storage.measureFailed(usage.error)
+                    : S.storage.unavailable
+            }
+            onRetry={usage.measuring ? load : refresh}
+          />
+        ) : (
+          <>
+            <UsageOverview usage={usage} refreshing={state.refreshing} onRefresh={refresh} />
+            <ProjectBreakdown usage={usage} />
+            <FolderBreakdown
+              usage={usage}
+              canReveal={state.canReveal}
+              onReveal={(body) => void store.getState().reveal(body)}
+            />
+          </>
+        )}
+        <Section>
+          <SectionHeader>
+            <SectionTitle render={<h3 />}>{S.storage.cleanup}</SectionTitle>
+          </SectionHeader>
+          <SectionContent>
+            <ItemGroup>
+              {actions.map((action) => (
+                <Item key={action.key} size="sm" className="px-0">
+                  <ItemContent>
+                    <ItemTitle>{action.title}</ItemTitle>
+                    {action.hint !== undefined && <ItemDescription>{action.hint}</ItemDescription>}
+                  </ItemContent>
+                  <ItemActions>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-storage-action={action.key}
+                      onClick={action.run}
+                    >
+                      {action.label}
+                    </Button>
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          </SectionContent>
+        </Section>
+      </div>
     </div>
   );
 }
@@ -136,23 +264,27 @@ export function StorageSection({ openPage }: SettingsPageProps) {
 /** Keep unmeasured totals, folders and charts out of both the screen and its accessibility tree. */
 function FirstMeasurement({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   return (
-    <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-md border border-line bg-surface px-4 py-8 text-center">
+    <Empty className="min-h-40 border">
       {error === null ? (
-        <div className="flex items-center gap-2 text-sm font-medium text-fg">
-          <Spinner size="sm" label={S.storage.firstMeasurement} />
-          <span aria-hidden>{S.storage.firstMeasurement}</span>
-        </div>
+        <EmptyHeader>
+          <EmptyTitle className="flex items-center gap-2">
+            <Spinner aria-label={S.storage.firstMeasurement} />
+            <span aria-hidden>{S.storage.firstMeasurement}</span>
+          </EmptyTitle>
+        </EmptyHeader>
       ) : (
         <>
-          <p role="alert" className="text-sm text-fg-muted">
-            {error}
-          </p>
-          <Button size="sm" onClick={onRetry}>
-            {S.storage.refresh}
-          </Button>
+          <EmptyHeader>
+            <EmptyDescription role="alert">{error}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button size="sm" variant="outline" onClick={onRetry}>
+              {S.storage.refresh}
+            </Button>
+          </EmptyContent>
         </>
       )}
-    </div>
+    </Empty>
   );
 }
 
@@ -170,46 +302,70 @@ function UsageOverview({
   const bytes = server?.bytes ?? usage.bytes;
   const categories = server?.categories ?? usage.categories;
   return (
-    <SettingsGroup title={server !== undefined ? S.storage.thisServer : S.storage.myProjects}>
-      <div className="space-y-3 pb-1">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="min-w-0 flex-1 text-lg font-semibold tabular-nums">
-            {S.storage.used(formatSize(bytes))}
-          </p>
-          <div className="flex shrink-0 items-center gap-3">
-            <MeasureStatus usage={usage} />
-            <Button size="sm" disabled={refreshing || usage.measuring} onClick={onRefresh}>
-              {S.storage.refresh}
-            </Button>
-          </div>
+    <Section>
+      <SectionHeader>
+        <SectionTitle render={<h3 />}>
+          {server !== undefined ? S.storage.thisServer : S.storage.myProjects}
+        </SectionTitle>
+        <SectionAction>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={refreshing || usage.measuring}
+            onClick={onRefresh}
+          >
+            <RefreshCwIcon data-icon="inline-start" />
+            {S.storage.refresh}
+          </Button>
+        </SectionAction>
+      </SectionHeader>
+      <SectionContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-2xl font-semibold tabular-nums">{S.storage.used(formatSize(bytes))}</p>
+          <MeasureStatus usage={usage} />
         </div>
-        <UsageBar segments={categorySegments(categories)} legend label={S.storage.usageLabel} />
+        <UsageBar items={categorySegments(categories)} label={S.storage.usageLabel}>
+          <UsageBarTrack />
+          <UsageBarLegend />
+        </UsageBar>
         {usage.error !== undefined && (
-          <p className="text-xs text-fg-muted">{S.storage.measureFailed(usage.error)}</p>
+          <p className="text-sm text-muted-foreground">{S.storage.measureFailed(usage.error)}</p>
         )}
-      </div>
-    </SettingsGroup>
+      </SectionContent>
+    </Section>
   );
 }
 
-/** When the numbers were measured, or that a measurement is running. */
+/**
+ * When the numbers were measured, or that a measurement is running: one cell, where the spinner
+ * and the time cross-fade as a measurement starts and ends.
+ */
 function MeasureStatus({ usage }: { usage: StorageUsage }) {
+  const cell = useRef<HTMLSpanElement>(null);
+  useSwapAnimation(cell, usage.measuring);
+  return (
+    <span ref={cell} className="inline-flex items-baseline">
+      <MeasureStatusBody usage={usage} />
+    </span>
+  );
+}
+
+function MeasureStatusBody({ usage }: { usage: StorageUsage }) {
   if (usage.measuring) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
-        <Spinner size="xs" label={S.storage.measuring} />
+      <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Spinner aria-label={S.storage.measuring} />
         <span aria-hidden>{S.storage.measuring}</span>
       </span>
     );
   }
   if (usage.measuredAt === null) return null;
   return (
-    <span
-      className="text-xs text-fg-muted"
-      data-tooltip={formatDateTime(usage.measuredAt)}
-      data-tooltip-extra
-    >
-      {S.storage.measuredAt(formatRelativeLong(usage.measuredAt))}
-    </span>
+    <Tooltip>
+      <TooltipTrigger render={<span className="text-sm whitespace-nowrap text-muted-foreground" />}>
+        {S.storage.measuredAt(formatRelativeLong(usage.measuredAt))}
+      </TooltipTrigger>
+      <TooltipContent>{formatDateTime(usage.measuredAt)}</TooltipContent>
+    </Tooltip>
   );
 }

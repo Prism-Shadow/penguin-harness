@@ -52,20 +52,16 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import type { LoadFailedActions } from "@prismshadow/penguin-web/internal-hub";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import {
-  Button,
-  GlyphAction,
-  ICONS,
-  ListRow,
-  Switch,
-  openReport,
-  toldReport,
-} from "@prismshadow/penguin-ui";
+import { openReport, toldReport } from "@prismshadow/penguin-ui";
+import { Button, Switch } from "@prismshadow/penguin-kit";
+import { Tip } from "./kit-parts";
+import { PartRow, SourceMark } from "./part-row";
 import * as api from "@prismshadow/penguin-web/internal";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildWorkbenchImportPrompt } from "./workbench-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
-import { LabelledSwitch, WorkbenchMark } from "./workbench-row";
+import { WorkbenchMark } from "./workbench-row";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** What a workbench row needs of the tab around it. */
 export interface WorkbenchRowsOptions {
@@ -115,16 +111,16 @@ function WorkbenchSwitch({
   });
   const allOff = options.allEnabled === false;
   const disabled = setting.busy || allOff || !options.canSwitch;
+  // Named for its workbench; why it is greyed while the Agent-wide switch is off, on hover.
   return (
-    <LabelledSwitch text={S.workbenches.enableLabel} disabled={disabled}>
+    <Tip label={allOff ? S.workbenches.offByAll : null} wrap>
       <Switch
         checked={setting.value}
         disabled={disabled}
-        onChange={(next) => void setting.set(next)}
+        onCheckedChange={(next) => void setting.set(next)}
         aria-label={S.workbenches.enableOne(title)}
-        {...(allOff ? { title: S.workbenches.offByAll, "data-tooltip-extra": true } : {})}
       />
-    </LabelledSwitch>
+    </Tip>
   );
 }
 
@@ -139,13 +135,9 @@ function loadNotice(workbench: WorkbenchInfo): ReactNode {
   const hints = workbench.tabs.length === 0 ? (workbench.hints ?? []) : [];
   if (hints.length === 0) return workbench.id;
   return (
-    <span
-      data-tooltip={hints.join("\n")}
-      data-tooltip-content="text"
-      data-tooltip-extra={hints.length > 1}
-    >
-      {hints[0]}
-    </span>
+    <Tip label={<span className="whitespace-pre-line">{hints.join("\n")}</span>}>
+      <span>{hints[0]}</span>
+    </Tip>
   );
 }
 
@@ -213,6 +205,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
         {first && running && projectId && (
           <Button
             size="sm"
+            variant="outline"
             aria-label={`${S.workbenches.open} ${title}`}
             onClick={() =>
               restore(
@@ -228,13 +221,11 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
       </>
     );
     return (
-      <ListRow
+      <PartRow
         key={`workbench:${workbench.id}`}
-        as="li"
         leading={
           <WorkbenchMark
             workbench={workbench}
-            plugin={source?.name}
             pluginIcon={source?.icon}
             pluginColorIcon={source?.colorIcon}
           />
@@ -254,13 +245,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
     const running = options.allEnabled !== false && workbench.enabled !== false;
     return (
       <>
-        {source && (
-          <GlyphAction
-            glyph={ICONS.puzzle}
-            label={S.agentPlugins.partSource(source.title)}
-            onClick={() => onShowPlugin(source.name)}
-          />
-        )}
+        {source && <SourceMark title={source.title} onShow={() => onShowPlugin(source.name)} />}
         {menu(workbench, title, running, source?.title, failedActions(workbench, title))}
       </>
     );
@@ -282,6 +267,7 @@ export function WorkbenchImportDialog({
   machineId,
   onClose,
   onImported,
+  ...presence
 }: {
   projectId: string;
   agentId: string;
@@ -289,9 +275,10 @@ export function WorkbenchImportDialog({
   onClose: () => void;
   /** A zip landed, as its load left the workbench: the sub-page closes the dialog and reads the lists again. */
   onImported: (workbench: WorkbenchInfo) => void;
-}) {
+} & DialogPresenceProps) {
   return (
     <ChatOrZipImportDialog
+      {...presence}
       title={S.workbenches.importTitle}
       strings={S.workbenches}
       buildPrompt={(source) => buildWorkbenchImportPrompt(source, projectId, agentId)}

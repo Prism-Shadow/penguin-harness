@@ -1,0 +1,135 @@
+---
+title: Find Bar
+description: Find text on a page, with a match counter and previous and next.
+descriptionZh: "在页面中查找文本，带匹配计数和上一个/下一个。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="find-bar-demo"
+  previewClassName="h-auto"
+/>
+
+`useFind` searches the rendered text of an element, such as a [Markdown](/docs/components/markdown) document or a transcript, and returns the props for `FindBar`.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { FindBar, FindBarControls, FindBarInput, useFind } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+const content = React.useRef<HTMLDivElement>(null)
+const find = useFind(content)
+
+<FindBar {...find}>
+  <FindBarInput />
+  <FindBarControls />
+</FindBar>
+<div ref={content}>…</div>
+```
+
+## Composition
+
+```text
+FindBar
+├── FindBarInput
+└── FindBarControls
+    ├── FindBarCount
+    ├── FindBarMatchCase
+    ├── FindBarPrevious
+    ├── FindBarNext
+    └── FindBarClose
+```
+
+Match case shows when the bar has `onMatchCaseChange`, and close when it has `onClose`.
+
+## How `useFind` Searches
+
+- A match can run across bold text or links (`say **hello** now` matches "hello now"), but never across two paragraphs.
+- Streaming text keeps rendering under an open search, and the bar stays on the same match. Browsers without the CSS Highlight API still count and scroll, without highlights.
+
+## Examples
+
+### Open and Close
+
+Pass `open` to `useFind` and `onClose` to the bar. `Escape` closes the bar but not a dialog around it. The bar doesn't bind ⌘F; this demo opens it on ⌘F or Ctrl+F inside the box.
+
+<ComponentPreview
+  name="find-bar-close"
+  previewClassName="h-auto"
+/>
+
+### Your Own Search
+
+Without `useFind`, pass `query`, `index`, `count` and the handlers yourself.
+
+<ComponentPreview
+  name="find-bar-custom"
+  previewClassName="h-auto"
+/>
+
+## Keyboard
+
+| Key                  | Action                     |
+| -------------------- | -------------------------- |
+| `Enter`, `↓`, `F3`   | Next match                 |
+| `Shift+Enter`, `Shift+F3`, `↑` | Previous match |
+| `Escape`             | Close (with `onClose`)     |
+
+## Accessibility
+
+- The bar is a `search` landmark. The input is named "Find".
+- Screen readers announce the count, such as "2 of 4" or "No results".
+- Match case is a toggle button with `aria-pressed`.
+
+## API Reference
+
+### FindBar
+
+The row. It accepts the props of [Input Group](/docs/components/input-group), and the find state:
+
+| Prop                | Type                          | Default | Description                                       |
+| ------------------- | ----------------------------- | ------- | ------------------------------------------------- |
+| `query`             | `string`                      | -       | The query.                                        |
+| `onQueryChange`     | `(query: string) => void`     | -       | Called as the user types.                         |
+| `index`             | `number`                      | -       | The current match, from 0; -1 for none.           |
+| `count`             | `number`                      | -       | The number of matches.                            |
+| `onNext`            | `() => void`                  | -       | Go to the next match.                             |
+| `onPrevious`        | `() => void`                  | -       | Go to the previous match.                         |
+| `onClose`           | `() => void`                  | -       | Called on close. Also shows the close button.     |
+| `matchCase`         | `boolean`                     | -       | Whether case must match.                          |
+| `onMatchCaseChange` | `(matchCase: boolean) => void` | -      | Shows the match case toggle.                      |
+| `finalFocus`        | `RefObject<HTMLElement>`      | -       | Where focus goes on close. Defaults to the element focused before. |
+
+Pass `aria-label` to name the search after what it searches.
+
+### FindBarInput
+
+The query box, with a search icon before it. It accepts the props of `input`.
+
+### FindBarControls
+
+The trailing controls. Pass children to choose your own.
+
+### FindBarCount, FindBarMatchCase, FindBarPrevious, FindBarNext, FindBarClose
+
+The controls inside `FindBarControls`. The buttons accept the props of `InputGroupButton`.
+
+### useFind
+
+```tsx fragment
+const find = useFind(ref, { open })
+```
+
+Searches the text of `ref.current`, highlights the matches and returns the props for `FindBar`.
+
+| Argument | Type                            | Description                                         |
+| -------- | ------------------------------- | --------------------------------------------------- |
+| `ref`    | `RefObject<HTMLElement \| null>` | The element whose text is searched.                |
+| `open`   | `boolean`                       | Highlights only while `true`. Default `true`.      |

@@ -295,12 +295,16 @@ export function formatYearMonthDay(iso: string, locale: "zh" | "en"): string {
 export function formatMessageTime(ms: number, locale: "zh" | "en"): string {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString(locale === "en" ? "en-US" : "zh-CN", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const month = d.getMonth();
+  const day = d.getDate();
+  const h = d.getHours();
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (locale === "en") {
+    const ampm = h < 12 ? "AM" : "PM";
+    const h12 = h % 12 || 12;
+    return `${EN_MONTHS[month]} ${day}, ${h12}:${mm} ${ampm}`;
+  }
+  return `${month + 1}月${day}日 ${h}:${mm}`;
 }
 
 /** Milliseconds at local calendar-day midnight (shared by relative-day calculations). */

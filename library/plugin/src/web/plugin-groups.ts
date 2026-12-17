@@ -261,13 +261,65 @@ export function pluginCategories(
   return [
     ...Array.from(categories.values(), (category) => ({
       id: category.id,
-      title: localizedText(locale, category.title, category.titleZh),
+      title: sentenceCase(localizedText(locale, category.title, category.titleZh)),
     })),
     {
       id: OTHER_CATEGORY,
-      title: other ? localizedText(locale, other.title, other.titleZh) : S.plugins.otherCategory,
+      title: other
+        ? sentenceCase(localizedText(locale, other.title, other.titleZh))
+        : S.plugins.otherCategory,
     },
   ];
+}
+
+/** Words that keep their capital inside a sentence-cased label (glossary terms kept in English). */
+const KEPT_CAPITALS = new Set(["Agent", "Agents", "Project", "Projects", "PenguinHarness"]);
+
+/**
+ * A category title from data in sentence case, as every label is drawn ("Office Productivity" →
+ * "Office productivity"): after the first word, a capitalised word is lowered unless it is an
+ * acronym or mixed case ("AI", "macOS") or a kept term ("Agent"). Text without Latin capitals
+ * (Chinese) passes unchanged.
+ */
+export function sentenceCase(title: string): string {
+  let first = true;
+  return title.replace(/[A-Za-z][A-Za-z'’]*/g, (word) => {
+    if (first) {
+      first = false;
+      return word;
+    }
+    if (KEPT_CAPITALS.has(word) || !/^[A-Z][a-z'’]*$/.test(word)) return word;
+    return word.toLowerCase();
+  });
+}
+
+/** One machine's rows on the page across machines: this server's first (`machineId` null). */
+export interface MachineSection {
+  machineId: string | null;
+  label: string | null;
+  rows: PluginRow[];
+}
+
+/**
+ * Rows split by the machine they come from, in the rows' order within each: this server's
+ * section first, then each machine in order of its first row. Empty sections are left out.
+ */
+export function machineSections(rows: readonly PluginRow[]): MachineSection[] {
+  const here: MachineSection = { machineId: null, label: null, rows: [] };
+  const out: MachineSection[] = [here];
+  for (const row of rows) {
+    if (row.origin === undefined) {
+      here.rows.push(row);
+      continue;
+    }
+    let section = out.find((s) => s.machineId === row.origin!.machineId);
+    if (section === undefined) {
+      section = { machineId: row.origin.machineId, label: row.origin.label, rows: [] };
+      out.push(section);
+    }
+    section.rows.push(row);
+  }
+  return out.filter((section) => section.rows.length > 0);
 }
 
 /** What a plugin carries: the payloads the grouping by content names. */

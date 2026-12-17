@@ -1,0 +1,26 @@
+---
+title: llms.txt
+description: 给 Agent 一个网址，不用再粘贴文档。
+---
+
+{/* en: sha256:984b3d994845 */}
+
+文件格式遵循 [llmstxt.org](https://llmstxt.org)。
+
+| 地址 | 内容 |
+|---|---|
+| [/llms.txt](/llms.txt) | 索引：每页的简介，按侧边栏分组 |
+| [/llms-full.txt](/llms-full.txt) | 所有页面合在一个文件里 |
+| `<route>.md` | 单个页面，附每个示例的源码，如 `/docs/components/button.md` |
+| [/charts.md](/charts.md)、<wbr />[/blocks.md](/blocks.md)、<wbr />[/design/color.md](/design/color.md) | 所有图表和区块的源码，以及所有颜色 Token |
+| [/skills.md](/skills.md) | [Agent Skill](/docs/skills)，参考文件在 `/skills/references/` 下 |
+
+有中文版的页面另有 `<route>.zh.md`。每页标题旁的**复制本页**会复制同一份 Markdown，也可以直接在 ChatGPT 或 Claude 中打开。
+
+## 使用方式 \{#use-it\}
+
+把索引地址交给 Agent，让它按需读取：
+
+```text
+先读 {{origin}}/llms.txt。用某个组件之前，先读取它的 .md 页面，严格按其中的用法写。
+```

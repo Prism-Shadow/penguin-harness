@@ -86,6 +86,66 @@ describe("createStreamFollow", () => {
     expect(f.stick).toBe(true);
   });
 
+  it("keeps the bottom edge when the viewport grows before a late block arrives", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollHeight: 2198, clientHeight: 487, scrollTop: 1711 });
+    // The composer shrank by 53px. The browser clamped the scroll offset before
+    // the reply grew another 91px, all before it delivered a scroll event.
+    f.observed({ scrollHeight: 2289, clientHeight: 540, scrollTop: 1658 });
+    expect(f.snaps).toBe(true);
+  });
+
+  it("still honors upward motion beyond a resize and an explicit wheel pause", () => {
+    for (const wheel of [false, true]) {
+      const f = createStreamFollow();
+      f.scrolled({ scrollHeight: 2198, clientHeight: 487, scrollTop: 1711 });
+      if (wheel) f.wheel(-1);
+      f.scrolled({ scrollHeight: 2289, clientHeight: 540, scrollTop: wheel ? 1658 : 1650 });
+      expect(f.stick).toBe(false);
+    }
+  });
+
+  it("follows through multiple initial layout passes before the first user input", () => {
+    let untouched = true;
+    const f = createStreamFollow(() => untouched);
+    f.scrolled({ scrollTop: 567, clientHeight: 539, scrollHeight: 1106 });
+    f.scrolled({ scrollTop: 567, clientHeight: 539, scrollHeight: 1133 });
+    f.scrolled({ scrollTop: 467, clientHeight: 593, scrollHeight: 1261 });
+    expect(f.snaps).toBe(true);
+    f.scrolled({ scrollTop: 668, clientHeight: 593, scrollHeight: 1261 });
+    untouched = false;
+    f.observed({ scrollTop: 600, clientHeight: 593, scrollHeight: 1352 });
+    expect(f.stick).toBe(false);
+  });
+
+  it("distinguishes initial reflow from an early scroll at constant size", () => {
+    const f = createStreamFollow(() => true);
+    f.scrolled({ scrollTop: 2461, clientHeight: 277, scrollHeight: 2738 });
+    f.observed({ scrollTop: 2440, clientHeight: 277, scrollHeight: 2808 });
+    expect(f.snaps).toBe(true);
+    f.scrolled({ scrollTop: 2400, clientHeight: 277, scrollHeight: 2808 });
+    expect(f.stick).toBe(false);
+  });
+
+  it("respects a selection hold, a wheel pause and callers without initial follow", () => {
+    const held = createStreamFollow(() => true);
+    held.scrolled({ scrollHeight: 2738, clientHeight: 277, scrollTop: 2461 });
+    held.hold(true);
+    held.scrolled({ scrollHeight: 2808, clientHeight: 277, scrollTop: 2440 });
+    expect(held.stick).toBe(false);
+
+    const wheeled = createStreamFollow(() => true);
+    wheeled.scrolled({ scrollHeight: 2738, clientHeight: 277, scrollTop: 2461 });
+    wheeled.wheel(-1);
+    wheeled.scrolled({ scrollHeight: 2808, clientHeight: 277, scrollTop: 2440 });
+    expect(wheeled.stick).toBe(false);
+
+    const defaulted = createStreamFollow();
+    defaulted.scrolled({ scrollHeight: 2738, clientHeight: 277, scrollTop: 2461 });
+    defaulted.scrolled({ scrollHeight: 2808, clientHeight: 277, scrollTop: 2440 });
+    expect(defaulted.stick).toBe(false);
+  });
+
   it("the first scroll event already at a historical position (≥ 80px from bottom): initialized as not following by position", () => {
     const f = createStreamFollow();
     // The first event has no direction to judge from (e.g. a restored scroll position),

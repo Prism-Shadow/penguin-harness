@@ -1,0 +1,74 @@
+---
+title: Toc
+description: A page's table of contents that follows the section being read.
+descriptionZh: "跟随当前阅读章节的页面目录。"
+base: base
+component: true
+---
+
+{/* en: sha256:fd6fee134b6f */}
+
+
+<ComponentPreview name="toc-demo" />
+
+滚动的不是窗口时，传入 `container`；页头固定时，调大 `offset`。滚到页面底部时，即使最后一节很短，它也会成为当前小节。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Toc>
+  <TocTitle />
+  <TocList>
+    <TocItem>
+      <TocLink href="#install">Install</TocLink>
+    </TocItem>
+    <TocItem level={3}>
+      <TocLink href="#models">Models</TocLink>
+    </TocItem>
+  </TocList>
+</Toc>
+```
+
+不传 children 时，`TocTitle` 显示「本页内容」。`TocItem` 上的 `level` 让子小节缩进。
+
+## 受控 \{#controlled\}
+
+传入 `value` 自己设置当前小节，比如一步一步展示的指南。这时 Toc 不再跟随滚动。
+
+<ComponentPreview name="toc-controlled" />
+
+## API 参考 \{#api-reference\}
+
+### Toc
+
+| 属性            | 类型                                    | 默认值 | 说明                                                    |
+| --------------- | --------------------------------------- | ------- | -------------------------------------------------------------- |
+| `value`         | `string \| null`                        | -       | 当前小节的 id。设置后不再跟踪滚动。      |
+| `defaultValue`  | `string \| null`                        | `null`  | Toc 第一次测量页面之前的当前小节，比如在服务端渲染的 HTML 里。 |
+| `onValueChange` | `(id: string \| null) => void`          | -       | 正在阅读的小节变化时调用。                    |
+| `offset`        | `number`                                | `96`    | 标题距滚动区域顶部多少像素以内算作已到达。 |
+| `container`     | `() => HTMLElement \| null \| undefined` | -       | 滚动的元素，不是窗口时传入。              |
+
+不传 `aria-label` 或 `aria-labelledby` 时，这个 nav 的名称是「本页内容」。
+
+### TocTitle, TocList
+
+分别接受 `<div>` 和 `<ul>` 的 props。
+
+### TocItem
+
+| 属性    | 类型          | 默认值 | 说明                         |
+| ------- | ------------- | ------- | ----------------------------------- |
+| `level` | `2 \| 3 \| 4` | `2`     | 标题级别；级别越深，缩进越多。  |
+
+### TocLink
+
+一个 `href` 为 `#id` 的 `<a>`。把路由库的链接传给 `render`：`<TocLink href="#install" render={<RouterLink to="#install" />}>`。当前链接会带上 `aria-current="location"`。

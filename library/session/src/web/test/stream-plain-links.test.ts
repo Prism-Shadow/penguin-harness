@@ -17,7 +17,6 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import { ClipboardWriterProvider } from "@prismshadow/penguin-ui";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { setLinkActions } from "@prismshadow/penguin-library-session/web/chat/link-actions";
@@ -29,8 +28,8 @@ const DOCS = "https://docs.example.test/guide?step=2";
 const BILLING = "https://platform.example.test/billing";
 const SESSION = "session-2026-11-02-08-40-00-a1b2c3d4";
 
-/** The app's clipboard entry, the boundary a bubble's Copy writes through. */
-const writeClipboard = vi.fn(async (_text: string) => true);
+/** The system clipboard, the boundary a bubble's Copy (the kit CopyButton) writes through. */
+const writeClipboard = vi.fn(async (_text: string) => {});
 
 const CTX: StreamRenderContext = {
   pendingApprovals: new Map(),
@@ -45,6 +44,10 @@ const open = vi.fn((_href: string) => true);
 beforeEach(() => {
   open.mockClear();
   writeClipboard.mockClear();
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: writeClipboard },
+    configurable: true,
+  });
   setLinkActions([
     { action: { row: () => null, subscribe: () => () => {}, open }, from: "browser-under-test" },
   ]);
@@ -61,6 +64,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   setLinkActions([]);
+  delete (navigator as { clipboard?: unknown }).clipboard;
   await unmountAll();
   vi.unstubAllGlobals();
 });
@@ -74,13 +78,9 @@ async function showStream(items: ChatItem[]): Promise<HTMLElement> {
         ThemeProvider,
         null,
         createElement(
-          ClipboardWriterProvider,
-          { write: writeClipboard },
-          createElement(
-            MemoryRouter,
-            { initialEntries: ["/chat/s-1"] },
-            createElement(MessageStream, { items, version: 1, ctx: CTX, onAddExcerpt: () => {} }),
-          ),
+          MemoryRouter,
+          { initialEntries: ["/chat/s-1"] },
+          createElement(MessageStream, { items, version: 1, ctx: CTX, onAddExcerpt: () => {} }),
         ),
       ),
     ),
@@ -162,7 +162,7 @@ describe("web addresses in the person's own messages", () => {
     const container = await showStream([{ kind: "user_text", id: 1, text: sent }]);
     const link = linkTo(container, DOCS);
     expect(link).not.toBeNull();
-    expect(link!.closest("p")!.textContent).toBe(sent);
+    expect(link!.closest('[data-slot="bubble-content"]')!.textContent).toBe(sent);
     expect(linkTo(container, `/chat/${SESSION}`)?.textContent).toBe(SESSION);
 
     const copy = container.querySelector(`button[aria-label="${S.chat.copyMessage}"]`);

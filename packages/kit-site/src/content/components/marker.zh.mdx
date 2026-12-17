@@ -1,0 +1,245 @@
+---
+title: Marker
+description: "A one-line note between messages, such as a status, an app event or a date."
+descriptionZh: "消息之间的一行提示，比如状态、应用事件或日期。"
+base: base
+component: true
+---
+
+{/* en: sha256:6850cd36a441 */}
+
+<ComponentPreview
+  name="marker-demo"
+  previewClassName="h-auto"
+/>
+
+放在对话里的[消息](/docs/components/message)之间。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Marker,
+  MarkerContent,
+  MarkerIcon,
+  Spinner,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Marker>
+  <MarkerIcon>
+    <CheckIcon />
+  </MarkerIcon>
+  <MarkerContent>Explored 6 files</MarkerContent>
+</Marker>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建标记：
+
+```text
+Marker
+├── MarkerIcon
+└── MarkerContent
+```
+
+## 特性 \{#features\}
+
+- 行内标记、带边框的行、带文字的分隔线三种变体
+- 装饰性的图标位置，对辅助技术隐藏
+- 根元素可通过 `render` 渲染成链接或按钮
+- 搭配组件库的 `shimmer` 工具类显示流式状态文字
+- 每个部件都能通过 `className` 自定义样式
+
+## 变体 \{#variants\}
+
+用 `variant` 在行内标记、带边框的行和带文字的分隔线之间切换。
+
+<ComponentPreview
+  name="marker-variants"
+  previewClassName="h-auto"
+/>
+
+| 变体 | 说明 |
+| ----------- | ---------------------------------------------------- |
+| `default`   | 行内标记，用于状态、备注和操作。 |
+| `border`    | 默认标记，行下方加一条边框。 |
+| `separator` | 居中的文字，两侧是分隔线。 |
+
+## 状态 \{#status\}
+
+流式输出或进行中的标记，设置 `role="status"` 并放一个 [`Spinner`](/docs/components/spinner)，让更新得到播报。
+
+<ComponentPreview
+  name="marker-status"
+  previewClassName="h-auto"
+/>
+
+## 微光 \{#shimmer\}
+
+给 `MarkerContent` 加上 `shimmer` 工具类，得到流式文字的动画效果。这个类随组件库的样式一起提供，无需另外安装。
+
+<ComponentPreview
+  name="marker-shimmer"
+  previewClassName="h-auto"
+/>
+
+## 分隔线 \{#separator\}
+
+对话中带文字的分隔线（比如日期或段落分隔）用 `separator` 变体。
+
+<ComponentPreview
+  name="marker-separator"
+  previewClassName="h-auto"
+/>
+
+## 边框 \{#border\}
+
+状态行既要保持默认标记的对齐，又要与下一行隔开时，用 `border` 变体。
+
+<ComponentPreview
+  name="marker-border"
+  previewClassName="h-auto"
+/>
+
+## 带图标 \{#with-icon\}
+
+用 `MarkerIcon` 在内容旁渲染图标。用 `flex-col` 把图标放到内容上方。
+
+<ComponentPreview
+  name="marker-icon"
+  previewClassName="h-auto"
+/>
+
+## 链接与按钮 \{#links-and-buttons\}
+
+用 `Marker` 的 `render` 属性把标记变成链接或按钮。
+
+<ComponentPreview
+  name="marker-link-button"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+import { Marker, MarkerContent } from "@prismshadow/penguin-kit"
+
+export function MarkerLinkDemo() {
+  return (
+    <Marker render={<a href="#" />}>
+      <MarkerContent>View the pull request</MarkerContent>
+    </Marker>
+  )
+}
+```
+
+## 应用备注 \{#app-notes\}
+
+应用（而不是 Agent）做的事用标记显示，比如启动这次运行的定时任务，或某条消息用到的技能。名称用前景色显示；标记能跳转到别处时，把它渲染成按钮。
+
+<ComponentPreview
+  name="marker-transcript-note"
+  previewClassName="h-auto"
+/>
+
+## 无障碍 \{#accessibility\}
+
+`Marker` 默认只负责呈现。正确的语义取决于用法，所以按用途选择 role，不要依赖单一的默认值。
+
+### 状态与进度 \{#status-and-progress\}
+
+流式输出或进度类标记（比如「思考中…」或正在运行的工具），设置 `role="status"`，让辅助技术在更新出现时播报。`Marker` 会把 `role` 传给底层元素。
+
+```tsx showLineNumbers
+<Marker role="status">
+  <MarkerIcon>
+    <Spinner />
+  </MarkerIcon>
+  <MarkerContent>Compacting conversation</MarkerContent>
+</Marker>
+```
+
+### 带文字的分隔线 \{#labeled-separators\}
+
+带文字的分隔线（比如日期或段落标签）不需要 role。分隔线是装饰性的 CSS 伪元素，文字按普通内容播报。
+
+```tsx showLineNumbers
+<Marker variant="separator">
+  <MarkerContent>Today</MarkerContent>
+</Marker>
+```
+
+<Callout>
+  **注意**：不要给带文字的分隔线加 `role="separator"`。separator 的可访问名称来自 `aria-label` 而不是文字，其内容也被当作纯呈现，可见的文字就不会被播报。`role="separator"` 只留给没有实际文字的分隔线。
+</Callout>
+
+### 带边框的标记 \{#bordered-markers\}
+
+带边框的标记与默认标记语义相同。底部边框只是装饰，所以按标记的用途选择 `role="status"`、`render` 或不设 role。
+
+```tsx showLineNumbers
+<Marker variant="border">
+  <MarkerIcon>
+    <FileTextIcon />
+  </MarkerIcon>
+  <MarkerContent>Opened implementation notes</MarkerContent>
+</Marker>
+```
+
+### 装饰性图标 \{#decorative-icons\}
+
+`MarkerIcon` 是装饰性的，用 `aria-hidden` 对辅助技术隐藏，含义由旁边的 `MarkerContent` 承载。只有图标的标记要提供 `aria-label` 或可见文字，以免被播报成空内容。
+
+```tsx showLineNumbers
+<Marker aria-label="Synced">
+  <MarkerIcon>
+    <CheckIcon />
+  </MarkerIcon>
+</Marker>
+```
+
+### 可交互的标记 \{#interactive-markers\}
+
+标记用作链接或触发操作时，用 `render` 属性把它渲染成真正的 `<button>` 或 `<a>`，这样它能获得焦点并暴露正确的 role。可访问名称来自标记的文字。
+
+```tsx showLineNumbers
+<Marker render={<a href="/files" />}>
+  <MarkerIcon>
+    <FileTextIcon />
+  </MarkerIcon>
+  <MarkerContent>Explored 6 files</MarkerContent>
+</Marker>
+```
+
+## API 参考 \{#api-reference\}
+
+### Marker
+
+标记的根元素。该文件还导出 `markerVariants`，可把标记样式组合进自定义组件。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------------------------------------- | ----------- | ------------------------------------------------ |
+| `variant`   | `"default" \| "border" \| "separator"` | `"default"` | 标记的布局。 |
+| `render`    | `ReactElement \| function`             | -           | 渲染成别的元素，比如链接。 |
+| `className` | `string`                               | -           | 附加到根元素上的类名。 |
+
+### MarkerIcon
+
+装饰性的图标位置，用 `aria-hidden` 对辅助技术隐藏。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | --------------------------------------------- |
+| `className` | `string` | -       | 附加到图标位置上的类名。 |
+
+### MarkerContent
+
+标记的文字内容。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ------------------------------------------------ |
+| `className` | `string` | -       | 附加到内容位置上的类名。 |

@@ -1,7 +1,7 @@
 /**
  * The work group's one head and body, shared by both groups the transcript draws: the agent's run
  * (运行中 / 运行完毕, work-group.tsx) and a compaction (压缩中 / 压缩完毕, compaction-banner.tsx).
- * Both are the shared UI package's `ActivityGroup` given step navigation, so they share one
+ * Both are the transcript's `ActivityGroup` (body/activity-card.tsx, on the kit's Trace) given step navigation, so they share one
  * header (title as status, step count, duration, chevron, the running mark, the failed state),
  * one body (the steps one tree level down, each the transcript's own thinking or tool row) and
  * one expand policy (open while running, folded once settled, the reader's toggles kept, the
@@ -20,7 +20,7 @@ import {
   type ActivityGroupProps,
   type ActivityGroupRow,
   type ActivityStepSummary,
-} from "@prismshadow/penguin-ui";
+} from "./body/activity-card";
 
 import {
   FindRevealContext,
@@ -31,7 +31,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
-import { toolHeaderDetails } from "./tool-call-card";
+import { toolRowDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
 import { summarizeWork } from "./work-summary";
@@ -70,16 +70,16 @@ function stepSummary(
   }
   if (item.kind === "tool_call") {
     const { state, stateLabel } = toolActivity(item, stepNeedsAction(item, ctx));
-    const { description, path } = toolHeaderDetails(
+    const { description, target } = toolRowDetails(
       item.name,
       item.argumentsText,
       !item.callStreaming,
-    );
+    ).shown;
     return {
       kind: "tool",
       label: toolDisplayName(item.name, toolAliases) || S.chat.unknownTool,
       description,
-      path,
+      target,
       state,
       stateLabel,
     };
@@ -141,7 +141,7 @@ export function SessionStepGroup({
       summary: () => stepSummary(item, ctx, toolAliases),
       active: stepActive(item, ctx) || stepNeedsAction(item, ctx),
       needsAction: stepNeedsAction(item, ctx),
-      content: renderStep(item),
+      content: () => renderStep(item),
     })),
     ...after,
   ];

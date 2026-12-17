@@ -16,6 +16,7 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 import type { Tone } from "@prismshadow/penguin-web/internal";
 import { DEFAULT_CHANNEL_ID } from "./channel-list";
+import { mentionNameHandles, mentionRuns } from "./channel-mentions";
 import { TICKET_COLUMNS, ticketCreatedDate } from "./ticket-board";
 
 export interface EmployeeCounts {
@@ -224,6 +225,11 @@ export interface InboxInput {
    * localized names: the page passes its own `principalLabel` bound to the employee names.
    */
   names: (principal: string) => string;
+  /**
+   * The employees' names by agent id, so a mention written by name is recognised as the
+   * channel recognises it. Without them only the id-shaped tokens are found.
+   */
+  employeeNames?: ReadonlyMap<string, string>;
 }
 
 /** The first line of a message that carries anything; "" when the whole text is blank. */
@@ -233,6 +239,26 @@ function firstLine(text: string): string {
     if (trimmed !== "") return trimmed;
   }
   return "";
+}
+
+/**
+ * A message line as plain text with its mentions read the way the channel draws them: `@all`
+ * reads "@Everyone", `@agent:id` and a bare id the employee's name, `@user:x` the user id. The
+ * wire tokens never reach a preview.
+ */
+function mentionText(
+  line: string,
+  names: (principal: string) => string,
+  employeeNames: ReadonlyMap<string, string>,
+): string {
+  return mentionRuns(line, mentionNameHandles(employeeNames))
+    .map((run) => {
+      if (run.mention === null) return run.text;
+      const token = run.mention;
+      const principal = token === "all" || /^(agent|user):/.test(token) ? token : `agent:${token}`;
+      return `@${names(principal)}`;
+    })
+    .join("");
 }
 
 /**
@@ -274,7 +300,7 @@ export function inboxRows(input: InboxInput): InboxRow[] {
     rows.push({
       key: `mention/${message.id}`,
       category: "mention",
-      title: firstLine(message.text),
+      title: mentionText(firstLine(message.text), input.names, input.employeeNames ?? new Map()),
       detail: input.names(message.sender),
       time: message.time,
       tone: "attention",

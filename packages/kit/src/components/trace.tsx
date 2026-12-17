@@ -1,0 +1,544 @@
+import { ChevronRightIcon } from "lucide-react"
+import * as React from "react"
+import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { cn } from "../lib/utils"
+
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "./collapsible"
+import { Truncate } from "./truncate"
+
+function Trace({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="trace"
+      className={cn(
+        "pk-trace flex w-full min-w-0 flex-col [&>[data-has-trace-line]]:flex [&>[data-has-trace-line]]:w-full [&>[data-has-trace-line]]:min-w-0 [&>[data-has-trace-line]]:text-left [&>[data-has-trace-line]]:outline-none",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Below this row width (px) an end-cut target keeps its least form and the meta wraps instead. */
+const META_WRAP_BELOW = 240
+
+/**
+ * Whether a row's meta takes a second line: the parts that never give way (`fixed`, their widths in
+ * px: the mark, the title, the meta, a trailing chevron), the gaps between all of them and the
+ * part that gives way at its least form (`keep`) are wider than the line (`room`). An end-cut
+ * target (`endCut`) has no least form in a row of `META_WRAP_BELOW` px or more: it gives way to
+ * nothing before the meta wraps.
+ */
+function metaWraps({
+  room,
+  gap,
+  fixed,
+  keep,
+  endCut = false,
+}: {
+  room: number
+  gap: number
+  fixed: number[]
+  keep: number
+  endCut?: boolean
+}) {
+  const floor = endCut && room >= META_WRAP_BELOW ? 0 : keep
+  const need = floor + fixed.reduce((sum, width) => sum + width, 0) + gap * fixed.length
+  return need > room + 0.5
+}
+
+/** The extent of an element's text in fractional px (a cut title's whole width). */
+function textExtent(el: HTMLElement) {
+  if (typeof document.createRange === "function") {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const width = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect().width : 0
+    if (width > 0) return width
+  }
+  return el.scrollWidth
+}
+
+/** The head line of a group of rows (a turn's work), whose title is never cut for its meta. */
+function isGroupHead(line: HTMLElement) {
+  const head = line.parentElement?.closest<HTMLElement>("[data-slot=trace-collapsible-trigger], [data-sticky-head]")
+  return head?.closest<HTMLElement>("[data-slot=trace-collapsible]")?.dataset.variant === "group"
+}
+
+/**
+ * One priority for every row, on one line while it can: the target gives way first; the title and
+ * the meta stay whole. A path target gives way down to its least form (its Truncate's `data-keep`:
+ * the file name cut inside its stem with its start and extension kept); an end-cut target (a
+ * command, a preview, prose) gives way down to nothing in a row of 240px or more, and to its least
+ * form (its first two words) only below that. Only when the mark, the title, that least form and
+ * the meta still do not fit does the meta take a second line
+ * under the target (`data-meta-wrap`), and a trailing mark stays at the end of the first. A group's
+ * head has no target: its meta yields before its title is cut. The decision comes from the line's
+ * width and the parts' natural widths, never from the target's cut state, so it cannot flip back
+ * and forth.
+ */
+const metaWrapLines = new Set<HTMLElement>()
+let sharedMetaWrapRO: ResizeObserver | null = null
+let sharedMetaWrapROImpl: typeof ResizeObserver | null = null
+let sharedMetaWrapFontsAttached = false
+
+function updateMetaWrap(line: HTMLElement) {
+  if (!line.isConnected || line.getClientRects().length === 0) return
+  const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
+  const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
+  const firstChild = line.firstElementChild
+  const hasLeadIcon = Boolean(
+    firstChild &&
+      (firstChild.classList.contains("pk-trace-icon") ||
+        firstChild.querySelector(':scope > [data-slot="trace-icon"]') !== null)
+  )
+  const groupCollapsible = isGroupHead(line)
+    ? line.closest<HTMLElement>('[data-slot="trace-collapsible"]')
+    : null
+  let yielding: HTMLElement | null = null
+  let keep = Number.NaN
+  let endCut = false
+  if (target) {
+    yielding = target
+    const cut = target.querySelector<HTMLElement>("[data-slot=truncate]")
+    keep = Number(cut?.dataset.keep)
+    endCut = cut?.dataset.position === "end"
+  } else if (meta && groupCollapsible) {
+    yielding = line.querySelector<HTMLElement>(":scope > .pk-trace-title")
+    if (yielding) keep = textExtent(yielding)
+  }
+  const hasTargetNow = target !== null
+  const hasMetaNow = meta !== null
+  if (!yielding || !meta || !(keep > 0)) {
+    if (line.hasAttribute("data-has-target") !== hasTargetNow) line.toggleAttribute("data-has-target", hasTargetNow)
+    if (line.hasAttribute("data-has-meta") !== hasMetaNow) line.toggleAttribute("data-has-meta", hasMetaNow)
+    if (line.hasAttribute("data-has-lead-icon") !== hasLeadIcon) line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
+    if ("metaWrap" in line.dataset) delete line.dataset.metaWrap
+    if (groupCollapsible?.hasAttribute("data-head-meta-wrap")) groupCollapsible.removeAttribute("data-head-meta-wrap")
+    return
+  }
+  const wrapped = "metaWrap" in line.dataset
+  if (wrapped) delete line.dataset.metaWrap
+  const room = line.clientWidth
+  const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
+  const fixed: number[] = []
+  for (let i = 0; i < line.children.length; i++) {
+    const child = line.children[i]
+    if (
+      child instanceof HTMLElement &&
+      child !== yielding &&
+      child.getClientRects().length > 0 &&
+      getComputedStyle(child).position !== "absolute"
+    ) {
+      fixed.push(child.getBoundingClientRect().width)
+    }
+  }
+  const wrap = metaWraps({ room, gap, fixed, keep, endCut })
+  if (line.hasAttribute("data-has-target") !== hasTargetNow) line.toggleAttribute("data-has-target", hasTargetNow)
+  if (line.hasAttribute("data-has-meta") !== hasMetaNow) line.toggleAttribute("data-has-meta", hasMetaNow)
+  if (line.hasAttribute("data-has-lead-icon") !== hasLeadIcon) line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
+  if (wrap) line.dataset.metaWrap = ""
+  else if (wrapped) delete line.dataset.metaWrap
+  groupCollapsible?.toggleAttribute("data-head-meta-wrap", wrap)
+}
+
+function onMetaWrapFonts() {
+  for (const line of metaWrapLines) updateMetaWrap(line)
+}
+
+function getSharedMetaWrapRO(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null
+  if (sharedMetaWrapROImpl !== ResizeObserver) {
+    sharedMetaWrapRO?.disconnect()
+    sharedMetaWrapROImpl = ResizeObserver
+    sharedMetaWrapRO = new ResizeObserver((entries) => {
+      if (!entries) {
+        for (const line of metaWrapLines) updateMetaWrap(line)
+        return
+      }
+      for (let i = 0; i < entries.length; i++) {
+        const el = entries[i]?.target
+        if (el instanceof HTMLElement && metaWrapLines.has(el)) updateMetaWrap(el)
+      }
+    })
+  }
+  return sharedMetaWrapRO
+}
+
+function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: boolean, hasMeta: boolean) {
+  React.useEffect(() => {
+    const line = ref.current
+    if (!line || typeof ResizeObserver === "undefined") return
+    const hasNativeRO = String(ResizeObserver).includes("[native code]")
+    if (!hasNativeRO) {
+      updateMetaWrap(line)
+      const observer = new ResizeObserver(() => updateMetaWrap(line))
+      observer.observe(line)
+      const fonts = document.fonts
+      const onFonts = () => updateMetaWrap(line)
+      fonts?.addEventListener?.("loadingdone", onFonts)
+      return () => {
+        observer.disconnect()
+        fonts?.removeEventListener?.("loadingdone", onFonts)
+      }
+    }
+    const ro = getSharedMetaWrapRO()
+    if (!ro) return
+    metaWrapLines.add(line)
+    ro.observe(line)
+    if (!sharedMetaWrapFontsAttached) {
+      sharedMetaWrapFontsAttached = true
+      document.fonts?.addEventListener?.("loadingdone", onMetaWrapFonts)
+    }
+    return () => {
+      ro.unobserve(line)
+      metaWrapLines.delete(line)
+    }
+  }, [ref, hasTarget, hasMeta])
+}
+
+/**
+ * One row of work, the full width of its list, with a fixed anatomy:
+ * `TraceIcon`, `TraceTitle` (what was done, a word or two), `TraceTarget` (what it was done to: a
+ * path, a command, a query; it takes the free space and is the part that truncates) and
+ * `TraceMeta` (a duration, a count, `+12 −3`; at the row's end, never cut). Every row of a list
+ * is set alike (14px, regular, muted): a failed row is told by its mark and its word. The row stays
+ * on one line while the target's least form fits beside the title and the meta (an end-cut target
+ * has none in a row of 240px or more); below that the meta moves under the target
+ * (`data-meta-wrap`), and a trailing mark stays at the end of the first line.
+ */
+function TraceLine({
+  className,
+  status,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<"span"> & {
+  status?: "running" | "error" | "pending"
+}) {
+  const lineRef = React.useRef<HTMLSpanElement>(null)
+  const composedRef = useComposedRefs(lineRef, ref)
+  const hasTarget = hasChildElement(children, (el) => el.type === TraceTarget)
+  const hasMeta = hasChildElement(children, (el) => el.type === TraceMeta)
+  React.useLayoutEffect(() => {
+    const parent = lineRef.current?.parentElement
+    if (!parent || parent.parentElement?.getAttribute("data-slot") !== "trace") return
+    return incrementFlag(parent, "data-has-trace-line")
+  }, [])
+  useMetaWrap(lineRef, hasTarget, hasMeta)
+  return (
+    <span
+      ref={composedRef}
+      data-slot="trace-line"
+      data-status={status}
+      data-has-target={hasTarget ? "" : undefined}
+      data-has-meta={hasMeta ? "" : undefined}
+      className={cn(
+        "pk-trace-line flex w-full min-w-0 text-muted-foreground transition-colors in-[a]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:*:data-[slot=trace-icon]:text-destructive data-[status=pending]:*:data-[slot=trace-icon]:opacity-60 data-[status=running]:*:data-[slot=trace-title]:shimmer",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </span>
+  )
+}
+
+function TraceIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
+  const localRef = React.useRef<HTMLSpanElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  React.useLayoutEffect(() => {
+    const parent = localRef.current?.parentElement
+    if (!parent) return
+    const slot = parent.getAttribute("data-slot")
+    if (slot?.startsWith("trace-")) return
+    if (parent.parentElement?.getAttribute("data-slot") !== "trace-line") return
+    return incrementFlag(parent, "data-trace-icon-wrap")
+  }, [])
+  return (
+    <span
+      ref={composedRef}
+      data-slot="trace-icon"
+      aria-hidden="true"
+      className={cn(
+        "pk-trace-icon flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
+  return (
+    <span
+      ref={composedRef}
+      data-slot="trace-title"
+      className={cn(
+        "pk-trace-title min-w-0 motion-reduce:shimmer-none",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * What the row acted on, after the title: a path, a command, a query, or a short description.
+ * It takes the row's free space and is the part that gives way. `code` sets it in the code face.
+ * A code target that is a path (no space, a `/` or `\`) is cut in the middle, so the file name at
+ * its end survives: it shows whole or as `…/refresh.ts`, and only when that does not fit is the
+ * name cut inside its stem with its extension kept (`refresh.te….ts`). An identifier, a pattern,
+ * a command and any other target are cut at the end, so they read in order (`cache_con…`,
+ * `curl -T .env pas…`). A path is cut only down to its least form (its stem keeps its first 4
+ * characters): below that the row's meta moves to a second line instead. An end-cut target gives
+ * way first and the meta wraps only in a row narrower than about 240px.
+ * `position` overrides where the cut goes. The full text is the title while it is cut. Pass a
+ * plain string to get the cut; other children are cut at the end.
+ */
+/** How many characters a middle cut keeps at the end of a target: its last path segment. */
+function targetTail(text: string) {
+  const slash = Math.max(text.lastIndexOf("/", text.length - 2), text.lastIndexOf("\\", text.length - 2))
+  return slash > 0 ? text.length - slash : undefined
+}
+
+function TraceTarget({
+  className,
+  children,
+  code = false,
+  position,
+  title,
+  ...props
+}: React.ComponentProps<"span"> & {
+  code?: boolean
+  position?: "end" | "middle"
+}) {
+  return (
+    <span
+      data-slot="trace-target"
+      data-code={code || undefined}
+      className={cn("pk-trace-target flex min-w-0 flex-1", code && "font-mono", className)}
+      {...props}
+    >
+      {typeof children === "string" ? (
+        <Truncate position={position ?? (code && !/\s/.test(children.trim()) && targetTail(children) !== undefined ? "middle" : "end")} tail={targetTail(children)} title={title}>
+          {children}
+        </Truncate>
+      ) : (
+        <span className="min-w-0 truncate" title={title}>
+          {children}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/**
+ * The row's trailing figures: a duration, a count, `+12 −3`, "1 failed". It sits at the row's end
+ * in tabular figures and never shrinks, so the figures of a list form one column.
+ */
+function TraceMeta({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="trace-meta"
+      className={cn("pk-trace-meta ms-auto flex shrink-0 items-center whitespace-nowrap tabular-nums", className)}
+      {...props}
+    />
+  )
+}
+
+/** A short muted fact right after the title. Figures that should line up go in `TraceMeta`. */
+function TraceDescription({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="trace-description"
+      className={cn(
+        "pk-trace-description shrink-0 text-muted-foreground tabular-nums",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+type TraceCollapsibleContextValue = {
+  sticky: boolean
+  /** False once the collapsible has mounted with no content part: its line is then not a button. */
+  disclosing: boolean
+  registerContent: () => () => void
+}
+
+const TraceCollapsibleContext = React.createContext<TraceCollapsibleContextValue>({
+  sticky: false,
+  disclosing: true,
+  registerContent: () => () => {},
+})
+
+/** True inside a row that wraps the trigger (a header with actions): the row is the sticky head. */
+const TraceHeadRowContext = React.createContext(false)
+
+/**
+ * The props of the element that sticks: the trigger, or the row a header puts around it. Inside a
+ * MessageScroller an open collapsible's head stays at the top of the scroller while its body
+ * scrolls under it, and lets go when the body ends.
+ */
+function useTraceStickyHead() {
+  const { sticky } = React.useContext(TraceCollapsibleContext)
+  return sticky ? { "data-sticky-head": "" } : {}
+}
+
+/**
+ * A row that opens. `variant="group"` marks the head of a group of rows (a turn's work): its
+ * title is medium, and the open rows under it stick beneath it. `sticky={false}` keeps the head
+ * from sticking inside a MessageScroller. With no content part inside, the line is plain text:
+ * no chevron, not a button.
+ */
+function TraceCollapsible({
+  className,
+  variant = "default",
+  sticky = true,
+  ref,
+  ...props
+}: Omit<React.ComponentProps<typeof Collapsible>, "open"> & {
+  variant?: "default" | "group"
+  sticky?: boolean
+} & (
+    | { open?: undefined }
+    | {
+        open: boolean
+        onOpenChange: NonNullable<
+          React.ComponentProps<typeof Collapsible>["onOpenChange"]
+        >
+      }
+  )) {
+  const [contents, setContents] = React.useState(0)
+  const [settled, setSettled] = React.useState(false)
+  const registerContent = React.useCallback(() => {
+    setContents((n) => n + 1)
+    return () => setContents((n) => n - 1)
+  }, [])
+  // Children's layout effects run first, so by now every content part has registered.
+  React.useLayoutEffect(() => setSettled(true), [])
+  const disclosing = !settled || contents > 0
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(localRef, ref)
+  useAncestorFlag(localRef, "parent", "data-has-disclosing-trace", disclosing)
+  useAncestorFlag(
+    localRef,
+    '[data-slot="trace"], [data-slot="trace-collapsible-content-inner"]',
+    "data-has-disclosing-trace",
+    disclosing,
+  )
+  const context = React.useMemo(
+    () => ({ sticky, disclosing, registerContent }),
+    [sticky, disclosing, registerContent]
+  )
+  return (
+    <TraceCollapsibleContext.Provider value={context}>
+      <Collapsible
+        ref={composedRef}
+        data-slot="trace-collapsible"
+        data-variant={variant}
+        data-sticky={sticky || undefined}
+        className={cn(
+          "pk-trace-collapsible flex w-full min-w-0 flex-col",
+          className
+        )}
+        {...props}
+      />
+    </TraceCollapsibleContext.Provider>
+  )
+}
+
+function TraceCollapsibleTrigger({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof CollapsibleTrigger>) {
+  const { disclosing } = React.useContext(TraceCollapsibleContext)
+  const inRow = React.useContext(TraceHeadRowContext)
+  const head = useTraceStickyHead()
+  const classes = cn(
+    "pk-trace-collapsible-trigger group/trace-collapsible-trigger flex w-full min-w-0 items-center text-left text-muted-foreground transition-colors outline-none",
+    disclosing && "hover:text-foreground",
+    className
+  )
+  if (!disclosing) {
+    // Nothing to open: the line is text, with no chevron and no button semantics.
+    const { render: _render, nativeButton: _nativeButton, disabled: _disabled, ...rest } = props
+    return (
+      <div
+        data-slot="trace-collapsible-trigger"
+        data-static=""
+        className={classes}
+        {...(rest as React.ComponentProps<"div">)}
+      >
+        {children}
+      </div>
+    )
+  }
+  return (
+    <CollapsibleTrigger
+      data-slot="trace-collapsible-trigger"
+      className={classes}
+      {...(inRow ? {} : head)}
+      {...props}
+    >
+      {children}
+      <TraceIcon data-slot="trace-chevron" className="motion-chevron group-aria-expanded/trace-collapsible-trigger:rotate-90">
+        <ChevronRightIcon />
+      </TraceIcon>
+    </CollapsibleTrigger>
+  )
+}
+
+function TraceCollapsibleContent({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof CollapsibleContent>) {
+  const { registerContent } = React.useContext(TraceCollapsibleContext)
+  React.useLayoutEffect(() => registerContent(), [registerContent])
+  return (
+    <CollapsibleContent
+      data-slot="trace-collapsible-content"
+      className="pk-trace-collapsible-content min-w-0"
+      {...props}
+    >
+      <div
+        data-slot="trace-collapsible-content-inner"
+        className={cn(
+          "pk-trace-collapsible-content-inner min-w-0 wrap-break-word text-muted-foreground",
+          className
+        )}
+      >
+        {children}
+      </div>
+    </CollapsibleContent>
+  )
+}
+
+export {
+  Trace,
+  TraceLine,
+  TraceIcon,
+  TraceTitle,
+  TraceTarget,
+  TraceMeta,
+  TraceDescription,
+  TraceCollapsible,
+  TraceCollapsibleTrigger,
+  TraceCollapsibleContent,
+  TraceHeadRowContext,
+  useTraceStickyHead,
+  metaWraps,
+}

@@ -1,0 +1,82 @@
+---
+title: File Upload
+description: Picks files by browsing or by dropping them, with checks on type, size and count.
+descriptionZh: "通过浏览或拖放选取文件，并检查类型、大小和数量。"
+base: base
+component: true
+---
+
+<ComponentPreview name="file-upload-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<FileUpload multiple accept="image/*,.pdf" maxSize={10 * 1024 * 1024} onValueChange={(files) => console.log(files)}>
+  <FileUploadDropzone />
+</FileUpload>
+```
+
+Files that pass `accept`, `maxSize` and `maxFiles` become the value. Refused files go to `onFileReject` with the reason, for a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
+
+`FileUpload` only picks files; you upload them. Show them with [Attachment](/docs/components/attachment). Inside `FileUpload`, `useFileUpload()` returns the files and `open()`, `remove(file)` and `clear()`.
+
+## Composition
+
+```text
+FileUpload
+├── FileUploadDropzone
+├── FileUploadTrigger
+└── FileUploadOverlay
+```
+
+## Trigger
+
+<ComponentPreview name="file-upload-trigger" />
+
+## Overlay
+
+To make a whole region a drop target, such as a chat column, wrap it in `FileUpload` and add `FileUploadOverlay`, which shows while files are dragged over it. `veil` covers the region; `frame` outlines it and keeps its content visible. Screen readers don't see the overlay, so keep an upload button in the region.
+
+<ComponentPreview name="file-upload-overlay" />
+
+## API Reference
+
+### FileUpload
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `File[]` | `[]` | The accepted files. |
+| `onValueChange` | `(files: File[]) => void` | - | Called with the accepted files. |
+| `onFileReject` | `(file, reason) => void` | - | Called for each refused file; `reason` is `"type"`, `"size"` or `"count"`. |
+| `accept` | `string` | - | MIME types, `type/*` and extensions. |
+| `multiple` | `boolean` | `false` | Allow more than one file. |
+| `maxSize` | `number` | - | Bytes. |
+| `maxFiles` | `number` | - | The most files, with `multiple`. Extra files are refused with `"count"`. |
+| `disabled` | `boolean` | `false` | Ignore clicks and drops. |
+| `name` | `string` | - | The input's name in a form post. |
+
+### FileUploadDropzone
+
+Click, `Enter` or `Space` opens the file browser. Without children it shows an icon, "Drop files here" and "or click to browse".
+
+### FileUploadTrigger
+
+Opens the file browser. Pass `render={<Button />}` for a kit button.
+
+### FileUploadOverlay
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `variant` | `"veil" \| "frame"` | `"veil"` | |
+| `title` | `ReactNode` | "Drop files here" | What dropping does. |
+| `description` | `ReactNode` | - | What is accepted. `veil` only. |
+| `icon` | `ReactNode` | `<UploadIcon />` | |
+| `open` | `boolean` | - | Shows or hides it whatever the drag. |

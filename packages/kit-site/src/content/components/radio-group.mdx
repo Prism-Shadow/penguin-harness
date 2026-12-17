@@ -1,0 +1,86 @@
+---
+title: Radio Group
+description: Pick exactly one of a few options that should all stay in view.
+descriptionZh: "从几个都要一直可见的选项里选一个。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/radio-group
+  api: https://base-ui.com/react/components/radio-group#api-reference
+---
+
+<ComponentPreview name="radio-group-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Label } from "@prismshadow/penguin-kit"
+import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<RadioGroup defaultValue="default">
+  <div className="flex items-center gap-3">
+    <RadioGroupItem value="default" id="density-default" />
+    <Label htmlFor="density-default">Default</Label>
+  </div>
+  <div className="flex items-center gap-3">
+    <RadioGroupItem value="compact" id="density-compact" />
+    <Label htmlFor="density-compact">Compact</Label>
+  </div>
+</RadioGroup>
+```
+
+## Composition
+
+Use the following composition to build a `RadioGroup`:
+
+```text
+RadioGroup
+├── RadioGroupItem
+└── RadioGroupItem
+```
+
+## Description
+
+Radio group items with a description using the `Field` component.
+
+<ComponentPreview name="radio-group-description" />
+
+## Choice Card
+
+Use `FieldLabel` to wrap the entire `Field` for a clickable card-style selection.
+
+<ComponentPreview name="radio-group-choice-card" />
+
+### With a Picture
+
+For a theme, layout or chart style, show a picture above the title. Mark it `aria-hidden` when the title already names the choice, and lay the group out as a grid.
+
+<ComponentPreview name="radio-group-image" />
+
+## Fieldset
+
+Use `FieldSet` and `FieldLegend` to give a group of radio items one label.
+
+<ComponentPreview name="radio-group-fieldset" />
+
+## Disabled
+
+Set `disabled` on a `RadioGroupItem` to rule out one choice, or on `RadioGroup` to lock them all.
+
+<ComponentPreview name="radio-group-disabled" />
+
+## Invalid
+
+Use `aria-invalid` on `RadioGroupItem` and `data-invalid` on `Field` to show validation errors.
+
+<ComponentPreview name="radio-group-invalid" />
+
+## API Reference
+
+See the [Base UI Radio Group](https://base-ui.com/react/components/radio-group#api-reference) documentation.

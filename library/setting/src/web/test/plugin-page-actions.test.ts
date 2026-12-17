@@ -34,6 +34,7 @@ import {
   dialogs,
   hasButton,
   mount,
+  run,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -92,6 +93,20 @@ const posts = (fetch: FakeFetch) => fetch.requests.filter(isAction).map((r) => r
 const versionState = () =>
   document.querySelector<HTMLElement>("[data-version-state]")?.dataset.versionState;
 
+/**
+ * Picks an entry of the open machine picker (a kit `Select` option) by its words, as a mouse
+ * does: a press on it, then its click — the select takes a click only from a press that started
+ * on the entry.
+ */
+async function choose(name: string): Promise<void> {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (o) => o.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`no option named ${JSON.stringify(name)}`);
+  await run(() => found.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  await click(found);
+}
+
 describe("a plugin's page", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -107,7 +122,12 @@ describe("a plugin's page", () => {
     await click(button("Retry"));
     expect(dialogs()).toHaveLength(1);
     expect(posts(fetch)).toEqual([]);
-    await click(button("Run"));
+    // The confirm names the action and its button repeats it.
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ).find((b) => b.textContent?.trim() === "Retry");
+    expect(confirm).toBeDefined();
+    await click(confirm!);
     expect(posts(fetch)).toEqual([{ name: "acme-helper", action: "install" }]);
   });
 
@@ -166,7 +186,7 @@ describe("a plugin's page with a connected machine", () => {
     await waitFor(() => hasButton("Machine"), 40);
     expect(document.querySelector("[data-plugin-config]")).toBeNull();
     await click(button("Machine"));
-    await click(button("lab"));
+    await choose("lab");
     await waitFor(() => document.querySelector('[data-plugin-config="acme-helper"]') !== null, 40);
     expect(fetch.requests.filter(isConfig).map((r) => r.machine)).toEqual([null, MACHINE]);
   });
@@ -183,7 +203,7 @@ describe("a plugin's page with a connected machine", () => {
     await waitFor(() => document.querySelector('[data-plugin-config="acme-helper"]') !== null, 40);
     expect(button("Machine").textContent).toContain("lab");
     await click(button("Machine"));
-    await click(button("This server"));
+    await choose("This machine");
     await waitFor(
       () => document.body.textContent?.includes("not installed on this server") === true,
       40,
@@ -195,7 +215,7 @@ describe("a plugin's page with a connected machine", () => {
     await mountInWorld(pluginPage());
     await waitFor(() => hasButton("Machine"), 40);
     await click(button("Machine"));
-    await click(button("lab"));
+    await choose("lab");
     await waitFor(() => document.body.textContent?.includes("older build") === true, 40);
     expect(document.body.textContent).toContain("Plugin sources");
     expect(document.body.textContent).not.toContain("has no options for this plugin");

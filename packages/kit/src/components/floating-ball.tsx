@@ -1,0 +1,269 @@
+"use client"
+
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
+import * as React from "react"
+import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
+import { usePresence } from "../lib/presence"
+
+/**
+ * A round button that floats over a page and that the reader can move: drag it anywhere and it
+ * settles against the nearer side edge; drop it on an edge, or press its ×, and it tucks into a
+ * slim handle on that edge, which brings it back.
+ *
+ * `FloatingBall` is the area it moves in: it fills its nearest positioned ancestor (`absolute
+ * inset-0`) and lets every press it does not need through to the page. `FloatingBallTrigger` is the
+ * ball. Where it rests is `value` / `defaultValue` (`{ side, y, tucked }`, `y` from 0 at the top
+ * of the area to 1 at the bottom); each drop, tuck and untuck calls `onValueChange` once.
+ *
+ * At rest the ball is whole inside its area at every width: 16px in from the edge, and in an area
+ * too narrow for that, as far in as fits, never past the opposite edge. `hideBelow` takes the ball
+ * and its handle away while the area is narrower than that many pixels, for a pane where a
+ * floating control would sit on the text.
+ */
+type FloatingBallValue = {
+  side: "left" | "right"
+  /** 0 at the top of the area, 1 at the bottom. */
+  y: number
+  tucked: boolean
+}
+
+const BALL = 48
+const INSET = 16
+/** The least the resting ball keeps from either side edge, however narrow its area. */
+const MIN_INSET = 8
+const TUCK_ZONE = 24
+const DRAG_THRESHOLD = 4
+
+type FloatingBallContextValue = {
+  value: FloatingBallValue
+  commit: (next: FloatingBallValue) => void
+  areaRef: React.RefObject<HTMLDivElement | null>
+  ballRef: React.RefObject<HTMLDivElement | null>
+  handleRef: React.RefObject<HTMLButtonElement | null>
+  drag: { x: number; y: number } | null
+  setDrag: (point: { x: number; y: number } | null) => void
+}
+
+const FloatingBallContext = React.createContext<FloatingBallContextValue | null>(null)
+
+function useFloatingBall() {
+  const context = React.useContext(FloatingBallContext)
+  if (!context) throw new Error("FloatingBallTrigger must be used within a FloatingBall.")
+  return context
+}
+
+function FloatingBall({
+  className,
+  value: valueProp,
+  defaultValue = { side: "right", y: 0.75, tucked: false },
+  onValueChange,
+  hideBelow,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"div">, "defaultValue"> & {
+  value?: FloatingBallValue
+  defaultValue?: FloatingBallValue
+  onValueChange?: (value: FloatingBallValue) => void
+  /** Area width in px under which neither the ball nor its handle is rendered. */
+  hideBelow?: number
+}) {
+  const t = useKitStrings()
+  const [valueState, setValueState] = React.useState(defaultValue)
+  const value = valueProp ?? valueState
+  const areaRef = React.useRef<HTMLDivElement>(null)
+  const ballRef = React.useRef<HTMLDivElement>(null)
+  const handleRef = React.useRef<HTMLButtonElement>(null)
+  const [drag, setDrag] = React.useState<{ x: number; y: number } | null>(null)
+  const [areaSize, setAreaSize] = React.useState({ width: 0, height: 0 })
+
+  const commit = React.useCallback(
+    (next: FloatingBallValue) => {
+      setValueState(next)
+      onValueChange?.(next)
+    },
+    [onValueChange]
+  )
+
+  // The rest position depends on the area's size: follow it post-layout via ResizeObserver.
+  React.useLayoutEffect(() => {
+    const area = areaRef.current
+    if (!area || typeof ResizeObserver === "undefined") return
+    const update = (w: number, h: number) => {
+      setAreaSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }))
+    }
+    const hasNativeRO = String(ResizeObserver).includes("[native code]")
+    if (!hasNativeRO) update(area.clientWidth, area.clientHeight)
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries?.[0]
+      const box = entry?.contentBoxSize?.[0]
+      const w = box ? Math.round(box.inlineSize) : entry?.contentRect ? Math.round(entry.contentRect.width) : area.clientWidth
+      const h = box ? Math.round(box.blockSize) : entry?.contentRect ? Math.round(entry.contentRect.height) : area.clientHeight
+      update(w, h)
+    })
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [])
+
+  const { width, height } = areaSize
+  const top = INSET + value.y * Math.max(0, height - BALL - INSET * 2)
+  // Whole inside the area at every width: the usual inset where it fits, else centred between the
+  // minimum insets, never past an edge.
+  const inset = Math.max(MIN_INSET, Math.min(INSET, (width - BALL) / 2))
+  const left = value.side === "left" ? inset : Math.max(inset, width - BALL - inset)
+  const shown = width > 0 && (hideBelow == null || width >= hideBelow)
+  // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
+  const away = value.side === "left" ? -BALL - INSET : width + INSET
+  const position = drag ?? { x: value.tucked ? away : left, y: top }
+
+  const context = React.useMemo(
+    () => ({ value, commit, areaRef, ballRef, handleRef, drag, setDrag }),
+    [value, commit, drag]
+  )
+
+  const tuck = (fromKeyboard: boolean) => {
+    commit({ ...value, tucked: true })
+    if (fromKeyboard) requestAnimationFrame(() => handleRef.current?.focus())
+  }
+
+  // The edge handle fades in as the ball tucks away and out as it comes back.
+  const handleShown = usePresence(handleRef, shown && value.tucked)
+  return (
+    <FloatingBallContext.Provider value={context}>
+      <div
+        ref={areaRef}
+        data-slot="floating-ball"
+        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 overflow-hidden", className)}
+        {...props}
+      >
+        {shown && (
+          <div
+            ref={ballRef}
+            data-slot="floating-ball-wrapper"
+            data-dragging={drag ? "" : undefined}
+            data-tucked={value.tucked ? "" : undefined}
+            inert={value.tucked}
+            aria-hidden={value.tucked || undefined}
+            data-side={value.side}
+            className="pk-floating-ball-wrapper group/floating-ball pointer-events-auto absolute top-0 left-0"
+            style={{ transform: `translate(${position.x}px, ${position.y}px)` }}
+          >
+            {children}
+            <button
+              type="button"
+              data-slot="floating-ball-tuck"
+              aria-label={t.hideToEdge}
+              title={t.hideToEdge}
+              onClick={(event) => tuck(event.detail === 0)}
+              className="pk-floating-ball-tuck absolute -top-1 flex items-center justify-center group-data-[side=left]/floating-ball:-right-1 group-data-[side=right]/floating-ball:-left-1"
+            >
+              <XIcon />
+            </button>
+          </div>
+        )}
+        {handleShown && (
+          <button
+            ref={handleRef}
+            inert={!(shown && value.tucked)}
+            type="button"
+            data-slot="floating-ball-handle"
+            data-side={value.side}
+            aria-label={t.showFloatingBall}
+            title={t.showFloatingBall}
+            onClick={(event) => {
+              commit({ ...value, tucked: false })
+              if (event.detail === 0) {
+                requestAnimationFrame(() =>
+                  ballRef.current?.querySelector<HTMLElement>('[data-slot="floating-ball-trigger"]')?.focus()
+                )
+              }
+            }}
+            className="pk-floating-ball-handle pointer-events-auto absolute flex items-center justify-center data-[side=left]:left-0 data-[side=right]:right-0"
+            style={{ top, height: BALL }}
+          >
+            {value.side === "left" ? <ChevronRightIcon /> : <ChevronLeftIcon />}
+          </button>
+        )}
+      </div>
+    </FloatingBallContext.Provider>
+  )
+}
+
+/**
+ * The ball: a button with one icon and an accessible name (`aria-label`). A press that moves less
+ * than a few pixels is a click; a longer one drags the ball, and the click after it is dropped.
+ */
+function FloatingBallTrigger({
+  className,
+  onClick,
+  onPointerDown,
+  ...props
+}: React.ComponentProps<"button">) {
+  const { value, commit, areaRef, ballRef, setDrag } = useFloatingBall()
+  const dragged = React.useRef(false)
+  return (
+    <button
+      type="button"
+      data-slot="floating-ball-trigger"
+      className={cn(
+        "pk-floating-ball-trigger flex touch-none items-center justify-center select-none",
+        className
+      )}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        const area = areaRef.current
+        const ball = ballRef.current
+        if (event.defaultPrevented || event.button !== 0 || !area || !ball) return
+        const button = event.currentTarget
+        button.setPointerCapture(event.pointerId)
+        dragged.current = false
+        const box = area.getBoundingClientRect()
+        const start = ball.getBoundingClientRect()
+        const grab = { x: event.clientX - start.left, y: event.clientY - start.top }
+        const origin = { x: event.clientX, y: event.clientY }
+        let last: { x: number; y: number } | null = null
+        const move = (e: PointerEvent) => {
+          if (!dragged.current && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < DRAG_THRESHOLD) return
+          dragged.current = true
+          last = {
+            x: Math.min(box.width - BALL / 2, Math.max(-BALL / 2, e.clientX - box.left - grab.x)),
+            y: Math.min(box.height - BALL - INSET, Math.max(INSET, e.clientY - box.top - grab.y)),
+          }
+          ball.toggleAttribute(
+            "data-tuck-zone",
+            last.x + BALL / 2 < TUCK_ZONE || box.width - (last.x + BALL / 2) < TUCK_ZONE
+          )
+          setDrag(last)
+        }
+        const up = () => {
+          button.removeEventListener("pointermove", move)
+          button.removeEventListener("pointerup", up)
+          button.removeEventListener("pointercancel", up)
+          ball.removeAttribute("data-tuck-zone")
+          setDrag(null)
+          if (!last) return
+          const centre = last.x + BALL / 2
+          const side = centre < box.width / 2 ? "left" : "right"
+          const span = Math.max(1, box.height - BALL - INSET * 2)
+          const y = Math.min(1, Math.max(0, (last.y - INSET) / span))
+          const tucked = centre < TUCK_ZONE || box.width - centre < TUCK_ZONE
+          commit({ side, y, tucked: tucked || value.tucked })
+        }
+        button.addEventListener("pointermove", move)
+        button.addEventListener("pointerup", up)
+        button.addEventListener("pointercancel", up)
+      }}
+      onClick={(event) => {
+        if (dragged.current) {
+          dragged.current = false
+          event.preventDefault()
+          return
+        }
+        onClick?.(event)
+      }}
+      {...props}
+    />
+  )
+}
+
+export { FloatingBall, FloatingBallTrigger, type FloatingBallValue }

@@ -65,6 +65,42 @@ entry, a PR body.
   caption states a fact (what it cost), not what the video shows, and a small chart is laid out
   at the width it is shown at so its labels keep the page's sizes.
 
+## Secondary text has to earn its place
+
+The six rules cap how copy sounds; these decide whether a line exists at all. Secondary text is
+every subtitle, description, lead, hint, ⓘ popover, tooltip and empty-state body. The test: delete
+the line, and keep it only if the reader loses a fact the title, label, value or control doesn't
+give — scope, state, a unit, a constraint, a consequence or a decision. The source, with an en/zh
+do/don't per rule, is `packages/kit/DESIGN.md` §Voice ("Secondary text earns its place"); for the
+kit and its site that page wins.
+
+- **R1** A description never defines its title: **Machines** / "Where sessions run." goes.
+- **R2** No page subtitle without state or a decision, and none opens "This page…", "Here you
+  can…", "Manage your…", "Welcome…" / 「本页…」「在这里你可以…」「管理你的…」「欢迎…」.
+- **R3** A field hint is a constraint or a consequence (format, range, unit, empty default,
+  irreversible, who sees it), never the label paraphrased.
+- **R4** An ⓘ answers a question the control raises ("Display only; stored in USD"), or it goes.
+- **R5** A tooltip never repeats visible text: an icon-only control's name, a truncated label's
+  full text, a shortcut or a disabled reason only.
+- **R6** An empty state is one line plus the action that fills it; the concept is a docs page.
+- **R7** An error body gives the cause or the next step, never the title again.
+- **R8** Mechanism (storage paths, protocols, why a button sits where it does) goes to docs behind
+  a link; over two sentences is a docs page, and folding it into a HelpFold is not cutting it.
+- **R9** Say it once per screen; a lead doesn't list the cards right below it.
+- **R10** A switch's description gives the consequence, not the on/off state it shows.
+- **R11** A title that needs a description gets renamed instead.
+- **R12** Demos and blocks are product copy — agents copy them.
+
+When an agent writes UI: write the title, the label and the action; add a description only if you
+can name which of scope / state / unit / constraint / consequence / decision it carries.
+
+The scanner carries these as tells 36–41, all warnings: 36 a description, hint or ⓘ that restates
+its title or label (word overlap in en, character bigrams in zh, escaped by a number, a unit or a
+constraint word), 37 a tooltip / `title` / `aria-label` equal to the element's text, 38 the
+openers above, 39 the length budget per kind, 40 a description on most rows or cards of a file,
+41 the same secondary text under several keys. For the kit and its site the AST version,
+`packages/kit-site/scripts/check-copy.mjs`, runs in the kit-site tests and fails on 37 and 38.
+
 ## How to check a change
 
 Read the diff once as a user would see it, against the six rules and the list above. Then run the
@@ -74,6 +110,7 @@ scanner over what you touched — it is dependency-free Node and never edits any
 node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs packages/web/src
 node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs packages/landing --only=14,15,29
 node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs <dir> --json   # for triage
+node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs packages/web/src --only=36,37,38,39,40,41
 ```
 
 Every hit is a lead, not a verdict: open the file and decide **slop vs. chosen**. A deliberate
@@ -97,5 +134,8 @@ still say `references/` and `scripts/` for their own layout; here they all sit i
 | `ai-slop/detection.md` | The patterns the scanner greps for, and their common false positives |
 | `ai-slop/fixes.md` | Before → after remediation per tell |
 | `ai-slop/scan.mjs` | The scanner (`--only`, `--skip`, `--exclude`, `--json`) |
+| `ai-slop/copy-tells.mjs` | Ours, not upstream: the copy tells 36–41 above, loaded by `scan.mjs` |
 
-To refresh from upstream, copy the same four files over and update the commit above.
+To refresh from upstream, copy the same four files over, update the commit above, and re-apply
+the local patch in `scan.mjs`: it loads `copy-tells.mjs`, runs a tell's `check(text, path)` where
+it has one, and prints a `warn` tell as `warn`.

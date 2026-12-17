@@ -40,6 +40,7 @@ export function useFrameSrc(surface: Surface, theme: ThemeId): string {
       ...(surface.signedOut ? { signedOut: true } : {}),
       ...(surface.open ? { open: surface.open } : {}),
       ...(surface.window ? { window: surface.window } : {}),
+      ...(surface.company ? { company: true } : {}),
     },
   );
 }

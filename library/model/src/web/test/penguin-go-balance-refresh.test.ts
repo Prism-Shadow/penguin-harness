@@ -23,7 +23,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
-  button,
   click,
   mount,
   unmountAll,
@@ -92,13 +91,22 @@ describe("Penguin Go balance refresh", () => {
     });
     expect(balances()).toHaveLength(1);
 
-    const openMenu = () => click(document.querySelector('button[aria-haspopup="menu"]')!);
+    /** Opens the balance menu, unless it is open already (a row's close can still be settling). */
+    const openMenu = async () => {
+      const trigger = document.querySelector('button[aria-haspopup="menu"]')!;
+      if (trigger.getAttribute("aria-expanded") !== "true") await click(trigger);
+    };
+    /** The open balance menu's row that reads `label`. */
+    const row = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (item) => item.textContent?.trim() === label,
+      )!;
     await openMenu();
-    await click(button(en.models.balanceRefresh));
+    await click(row(en.models.balanceRefresh));
     await waitFor(() => reads === 2);
     expect(balances()[1]!.query.get("force")).toBe("1");
     await openMenu();
-    await click(button(en.models.pinBalance));
+    await click(row(en.models.pinBalance));
     await waitFor(() => reads === 3);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(299_999);
@@ -120,7 +128,7 @@ describe("Penguin Go balance refresh", () => {
     expect(amounts).toEqual(["¥28.00", "¥28.00"]);
 
     await openMenu();
-    await click(button(en.models.unpinBalance));
+    await click(row(en.models.unpinBalance));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600_000);
     });

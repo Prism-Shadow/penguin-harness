@@ -1,0 +1,93 @@
+---
+title: Resizable
+description: Panels the person resizes by dragging the handle between them, or with the keyboard.
+descriptionZh: "可拖动中间的手柄调整大小的面板，也能用键盘调整。"
+base: base
+component: true
+links:
+  doc: https://github.com/bvaughn/react-resizable-panels
+  api: https://github.com/bvaughn/react-resizable-panels/tree/main/packages/react-resizable-panels
+---
+
+{/* en: sha256:aa47ab5ab424 */}
+
+<ComponentPreview
+  name="resizable-demo"
+  previewClassName="h-80"
+/>
+
+## 关于 \{#about\}
+
+`Resizable` 组件基于 [bvaughn](https://github.com/bvaughn) 的 [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ResizablePanelGroup orientation="horizontal">
+  <ResizablePanel>Sessions</ResizablePanel>
+  <ResizableHandle />
+  <ResizablePanel>Conversation</ResizablePanel>
+</ResizablePanelGroup>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `ResizablePanelGroup`：
+
+```text
+ResizablePanelGroup
+├── ResizablePanel
+├── ResizableHandle
+└── ResizablePanel
+```
+
+## 垂直 \{#vertical\}
+
+用 `orientation="vertical"` 在垂直方向调整大小。
+
+<ComponentPreview name="resizable-vertical" />
+
+## 拖动手柄 \{#handle\}
+
+在 `ResizableHandle` 上用 `withHandle` prop 显示可见的拖动手柄。
+
+<ComponentPreview name="resizable-handle" />
+
+## API 参考 \{#api-reference\}
+
+见 [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels/tree/main/packages/react-resizable-panels) 文档。
+
+## 更新日志 \{#changelog\}
+
+### 2025-02-02 `react-resizable-panels` v4 \{#2025-02-02-react-resizable-panels-v4\}
+
+升级到 `react-resizable-panels` v4。完整说明见 [v4.0.0 发布说明](https://github.com/bvaughn/react-resizable-panels/releases/tag/4.0.0)。
+
+如果你直接使用 `react-resizable-panels` 的底层组件，请注意以下变化：
+
+| v3                           | v4                      |
+| ---------------------------- | ----------------------- |
+| `PanelGroup`                 | `Group`                 |
+| `PanelResizeHandle`          | `Separator`             |
+| `direction` prop             | `orientation` prop      |
+| `defaultSize={50}`           | `defaultSize="50%"`     |
+| `onLayout`                   | `onLayoutChange`        |
+| `ImperativePanelHandle`      | `PanelImperativeHandle` |
+| Panel 上的 `ref` prop          | `panelRef` prop         |
+| `data-panel-group-direction` | `aria-orientation`      |
+
+<Callout>
+  组件库的 `ResizablePanelGroup`、`ResizablePanel` 和 `ResizableHandle` 没有变化。
+</Callout>

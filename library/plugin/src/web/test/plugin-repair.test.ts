@@ -130,7 +130,8 @@ describe("the row of a plugin the build cannot fully run", () => {
   it("says it is disabled on this build, why, and offers the repair", () => {
     const html = row({});
     expect(html).toContain(en.plugins.status.incompatible);
-    expect(html).toContain("names interface");
+    // The reason in words on the row; the loader's own text is the detail's disclosure.
+    expect(html).toContain("which this build does not have");
     expect(html).toContain(repairButton);
   });
 

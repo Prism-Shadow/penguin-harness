@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 /**
- * The models page's two catalog actions (preset-sync.tsx), as their controls run them. Each
- * control's handler is reached through the element it returns (node env, no DOM) and drives the
- * real `syncPresets` wrapper over the package's fetch fake, so what is asserted is the request
- * that goes over the wire.
+ * The models page's two catalog actions (preset-sync.tsx), as their controls run them. A
+ * confirmation's handler is reached through the element it returns, the header button and the
+ * Restore defaults body are mounted, and each drives the real `syncPresets` wrapper over the
+ * package's fetch fake, so what is asserted is the request that goes over the wire.
  *
  * - Given the header's "Add new models", when it is clicked, one POST …/models/sync-presets goes
  *   out with mode "add", and the table the server answers with is adopted.
@@ -12,9 +13,8 @@
  * - Given the server refuses, nothing is adopted, and the busy flag and the badge re-probe still
  *   run.
  */
-import type { ReactElement, ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { createElement as h, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { ModelsResponse, PresetSyncResponse } from "@prismshadow/penguin-server/api";
 import {
   AddNewModelsButton,
@@ -22,7 +22,17 @@ import {
   RestoreDefaultsConfirm,
   type PresetSyncHost,
 } from "@prismshadow/penguin-library-model/web/models/preset-sync";
+import { S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import {
+  button,
+  click,
+  dialogs,
+  mount,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+
+afterEach(() => unmountAll());
 
 const ANSWER: PresetSyncResponse = {
   providers: {},
@@ -68,15 +78,11 @@ function syncRequests(fetch: ReturnType<typeof stubFetch>) {
 }
 
 describe("the catalog actions send the server's sync in their own mode", () => {
-  it('the "Add new models" button only opens its confirmation; it sends nothing itself', () => {
+  it('the "Add new models" button only opens its confirmation; it sends nothing itself', async () => {
     const fetch = stubFetch(() => json(ANSWER));
     let opened = 0;
-    const button = AddNewModelsButton({
-      onOpen: () => (opened += 1),
-      disabled: false,
-      note: "",
-    }) as ReactElement<{ onClick: () => void }>;
-    button.props.onClick();
+    await mount(h(AddNewModelsButton, { onOpen: () => (opened += 1), disabled: false, note: "2 new" }));
+    await click(button(`${S.models.syncNewPresets} · 2 new`));
 
     expect(opened).toBe(1);
     expect(syncRequests(fetch)).toEqual([]);
@@ -125,19 +131,18 @@ describe("the catalog actions send the server's sync in their own mode", () => {
     expect(syncing).toEqual([true, false]);
   });
 
-  it("the Restore defaults confirmation draws its warning and sends nothing until confirmed", () => {
+  it("the Restore defaults confirmation draws its warning and sends nothing until confirmed", async () => {
     const fetch = stubFetch(() => json(ANSWER));
-    const confirm = RestoreDefaultsConfirm({
-      host: host(),
-      busy: false,
-      setSyncing: () => {},
-      onClose: () => {},
-    }) as ReactElement<{ children: ReactNode }>;
-    // The body is what the dialog shows above its buttons (the modal itself portals, which the
-    // node renderer cannot draw).
-    const body = renderToStaticMarkup(confirm.props.children as ReactElement);
+    await mount(
+      h(RestoreDefaultsConfirm, {
+        host: host(),
+        busy: false,
+        setSyncing: () => {},
+        onClose: () => {},
+      }),
+    );
 
-    expect(body.replace(/<[^>]+>/g, "").trim()).not.toBe("");
+    expect(dialogs().at(-1)?.textContent).toContain(S.models.restoreDefaultsBody);
     expect(syncRequests(fetch)).toEqual([]);
   });
 

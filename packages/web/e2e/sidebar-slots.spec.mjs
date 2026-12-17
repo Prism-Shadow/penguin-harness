@@ -77,8 +77,8 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
   await expect(page.getByRole("dialog", { name: "远程控制" })).toHaveCount(0);
 
   // --- The list's state outlives its mode: search, go to company mode and back ---
-  await sidebar.getByRole("button", { name: /^搜索会话/ }).click();
-  const search = sidebar.getByRole("searchbox", { name: "搜索会话" });
+  await sidebar.getByRole("button", { name: /^搜索对话/ }).click();
+  const search = sidebar.getByRole("searchbox", { name: "搜索对话" });
   await search.fill("alpha");
   await expect(row).toBeVisible();
   const modeSwitch = page.getByRole("group", { name: "工作模式" });

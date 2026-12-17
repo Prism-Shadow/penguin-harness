@@ -1,9 +1,7 @@
 import { SessionElapsed, sessionElapsedSplit } from "../session-stats";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { CopyButton } from "@prismshadow/penguin-ui";
 import {
-  S,
   humanizeDuration,
   humanizeDurationLive,
   humanizeTokens,
@@ -15,20 +13,6 @@ import type { StreamModel, TaskStatsTracker } from "@prismshadow/penguin-web/int
 import type { CostStatDisplay } from "../header-stats";
 
 export const PROCESS_POLL_MS = 15_000;
-
-export function SessionIdRow({ sessionId }: { sessionId: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-        {S.chat.sessionIdLabel}
-      </p>
-      <div className="flex items-start gap-1.5">
-        <span className="min-w-0 flex-1 break-all font-mono text-xs leading-5">{sessionId}</span>
-        <CopyButton text={sessionId} label={S.chat.copySessionId} size="sm" className="shrink-0" />
-      </div>
-    </div>
-  );
-}
 
 export interface HeaderStats {
   tokensText: string;

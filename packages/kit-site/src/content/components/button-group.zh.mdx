@@ -1,0 +1,190 @@
+---
+title: Button Group
+description: Related buttons joined into one control, such as a split button.
+descriptionZh: "把相关按钮连成一个控件，比如拆分按钮。"
+base: base
+component: true
+---
+
+{/* en: sha256:0e0bb640407f */}
+
+<ComponentPreview name="button-group-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import {
+  ButtonGroup,
+  ButtonGroupSeparator,
+  ButtonGroupText,
+  Button,
+  Input,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ButtonGroup>
+  <Button>Button 1</Button>
+  <Button>Button 2</Button>
+</ButtonGroup>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `ButtonGroup`：
+
+```text
+ButtonGroup
+├── Button or Input
+├── ButtonGroupSeparator
+└── ButtonGroupText
+```
+
+## 无障碍 \{#accessibility\}
+
+- `ButtonGroup` 组件的 `role` 属性为 `group`。
+- 用 <Kbd>Tab</Kbd> 在组内的按钮之间移动。
+- 用 `aria-label` 或 `aria-labelledby` 给按钮组加标签。
+
+```tsx showLineNumbers
+<ButtonGroup aria-label="Button group">
+  <Button>Button 1</Button>
+  <Button>Button 2</Button>
+</ButtonGroup>
+```
+
+## ButtonGroup 与 ToggleGroup \{#buttongroup-vs-togglegroup\}
+
+- 要把执行操作的按钮放在一起，用 `ButtonGroup` 组件。
+- 要把切换状态的按钮放在一起，用 `ToggleGroup` 组件。
+
+## 方向 \{#orientation\}
+
+设置 `orientation` 属性改变按钮组的排列方向。
+
+<ComponentPreview name="button-group-orientation" />
+
+## 尺寸 \{#size\}
+
+在各个按钮上用 `size` 属性控制按钮尺寸。
+
+<ComponentPreview name="button-group-size" />
+
+## 嵌套 \{#nested\}
+
+嵌套 `<ButtonGroup>` 组件，做出带间距的按钮组。
+
+<ComponentPreview name="button-group-nested" />
+
+## 分隔线 \{#separator\}
+
+`outline` 变体的按钮自带边框，不需要分隔线。其他变体建议加分隔线，让层次更清楚。
+
+<ComponentPreview name="button-group-separator" />
+
+## 拆分按钮 \{#split\}
+
+用 `ButtonGroupSeparator` 隔开两个按钮，就是一个拆分按钮组。
+
+<ComponentPreview name="button-group-split" />
+
+## 输入框 \{#input\}
+
+用按钮包住 `Input` 组件。
+
+<ComponentPreview name="button-group-input" />
+
+## 输入组 \{#input-group\}
+
+包住 `InputGroup` 组件，做出复杂的输入布局。
+
+<ComponentPreview name="button-group-input-group" />
+
+## 下拉菜单 \{#dropdown-menu\}
+
+配合 `DropdownMenu` 组件做出拆分按钮组。
+
+<ComponentPreview name="button-group-dropdown" />
+
+## 选择器 \{#select\}
+
+和 `Select` 组件搭配使用。
+
+<ComponentPreview name="button-group-select" />
+
+## 弹出层 \{#popover\}
+
+和 `Popover` 组件搭配使用。
+
+<ComponentPreview name="button-group-popover" />
+
+## API 参考 \{#api-reference\}
+
+### ButtonGroup \{#buttongroup\}
+
+| 属性 | 类型 | 默认值 |
+| ------------- | ---------------------------- | -------------- |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` |
+
+```tsx
+<ButtonGroup>
+  <Button>Button 1</Button>
+  <Button>Button 2</Button>
+</ButtonGroup>
+```
+
+嵌套多个按钮组，做出带间距的复杂布局。详见[嵌套](/docs/components/button-group#nested)示例。
+
+```tsx
+<ButtonGroup>
+  <ButtonGroup />
+  <ButtonGroup />
+</ButtonGroup>
+```
+
+### ButtonGroupSeparator \{#buttongroupseparator\}
+
+| 属性 | 类型 | 默认值 |
+| ------------- | ---------------------------- | ------------ |
+| `orientation` | `"horizontal" \| "vertical"` | `"vertical"` |
+
+```tsx
+<ButtonGroup>
+  <Button>Button 1</Button>
+  <ButtonGroupSeparator />
+  <Button>Button 2</Button>
+</ButtonGroup>
+```
+
+### ButtonGroupText \{#buttongrouptext\}
+
+| 属性 | 类型 | 默认值 |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | - |
+
+```tsx
+<ButtonGroup>
+  <ButtonGroupText>Text</ButtonGroupText>
+  <Button>Button</Button>
+</ButtonGroup>
+```
+
+要把文字换成 `<label>` 或其他元素，把它传给 `render`。
+
+```tsx showLineNumbers
+import { ButtonGroupText } from "@prismshadow/penguin-kit"
+import { Label } from "@prismshadow/penguin-kit"
+
+export function ButtonGroupTextDemo() {
+  return (
+    <ButtonGroup>
+      <ButtonGroupText render={<Label htmlFor="machine" />}>Machine</ButtonGroupText>
+      <Input placeholder="build-box-03" id="machine" />
+    </ButtonGroup>
+  )
+}
+```

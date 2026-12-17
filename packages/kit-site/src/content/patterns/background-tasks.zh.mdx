@@ -1,0 +1,72 @@
+---
+title: Background tasks
+titleZh: 后台任务
+description: Let the person leave a running task and come back to what it changed.
+descriptionZh: 用户可以离开正在运行的任务，回来时先看它改了什么。
+covers: Detach, needs-you badge, notifications, the summary
+coversZh: 转到后台、「需要你处理」标记、通知、完成后的摘要
+group: agent
+order: 7
+---
+
+{/* en: sha256:614c54e0ce53 */}
+
+<Hero name="background-tasks" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 任何正在运行的任务都能转到后台，而且不会因此停下。
+- 后台任务在等用户时，在列表里和应用角标或标签页标题上标出来。
+- 只在任务需要用户、完成或失败时通知，不为每一步发通知。
+- 桌面端用系统通知；网页端用标签页标题和 Toast。
+- 打开已完成的任务时，先展示改了什么，步骤收起放在下面。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="background-return-summary">
+
+用户回来时先看到改动的文件。
+
+</Do>
+<Dont art="background-return-top">
+
+用户回来时看到的是 86 步中的第一步。
+
+</Dont>
+<Do art="background-notify-needs">
+
+通知写明了任务需要用户做什么。
+
+</Do>
+<Dont art="background-notify-step">
+
+每一步都发通知，结果哪条都没人看。
+
+</Dont>
+<Do art="background-row-needs">
+
+列表显示这个任务在等用户。
+
+</Do>
+<Dont art="background-row-spinner">
+
+任务在等回答，看起来却还在运行。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [通知](/patterns/notification-hierarchy)
+- [审阅与撤销](/patterns/review-and-undo)
+- [状态 Status](/docs/components/status)
+- [改动 Changes](/docs/components/changes)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-background-summary" label="已完成任务的摘要" />

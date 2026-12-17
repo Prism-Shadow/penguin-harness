@@ -1,34 +1,28 @@
 /**
- * The organization's overview, a calm dashboard: a hero naming the organization (its status
- * pill, the line of metadata and the mission folded to one line), a KPI strip — employees
- * (on desk / running / paused), the board as a segmented bar with its blocked count, today's
- * calendar, and this period's spend as the ring beside the amount with the budget bar under
- * it — and then three full-width runs, one under the other: the inbox (what names the reader,
- * what is stuck and what has landed, newest first), today's timeline with each instance's
- * outcome, and the budget alerts. Each reading is stated once: the spend lives in its KPI cell
- * alone, and nothing on this page is clickable as a whole — no card, no row, no heading. Every
- * jump is a named control: in the three lists the row's title is the link (a text button, the
- * rest of the row inert), and where there is no title to click — a KPI cell, the counts under
- * the board bar — a named corner button carries it. The controls inside a card stay clickable,
- * and the destination is read rather than guessed.
- * The overview is the one page whose rows cross into another menu — it is the dashboard, and
- * its readings are links to where each lives: today's schedule to the calendar, a budget alert
- * to finance, an inbox line to the channel it was said in. A ticket is the exception in the
- * other direction: it opens as the detail dialog, in place, like everywhere else.
- * A brand-new organization (nobody hired, empty board) gets the three-step guide in place of
- * the sections, and the header then drops its "open the CEO's desk" button: the guide's first
- * step is that same call to action, and one screen carries a control once.
+ * The organization's overview, the kit's dashboard block: a PageHeader naming the organization
+ * (its status badge, the period under it, the CEO's desk as the page action), the mission in a
+ * Card with ClampedText, a row of four Stat readings, each a value and one line — employees,
+ * the open tickets (what is blocked opens the board filtered to it), today's schedule, and the
+ * period's spend against its budget (a warning word from 80%) — then the inbox (an ItemGroup whose rows open the
+ * ticket or the channel they name, filtered with a Segmented), today's Timeline and the
+ * budget alerts.
+ *
+ * Every Stat carries the one named button to the page it summarizes, in its StatAction. A
+ * ticket opens as the detail dialog over this page; what was said in a channel opens the
+ * channel.
+ * A brand-new organization (nobody hired, empty board) gets the three first steps as a Stepper
+ * in place of the sections, and the header then drops its "open the CEO's desk" button: the
+ * first step is that same call to action, and one screen carries a control once.
  *
  * Loading discipline: the skeleton shows only until the first response or the first error;
- * a failed refresh keeps what was last read on screen under one error line with its retry.
+ * a failed refresh keeps what was last read on screen under one error Alert with its retry.
  */
 import {
   useCallback,
   useEffect,
-  useId,
-  useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 
@@ -41,32 +35,70 @@ import type {
 import {
   Badge,
   Button,
-  Chevron,
-  EmptyState,
-  GlyphIcon,
-  Heading,
-  ICON_GAP,
-  ICON_SIZE,
-  RuledSection,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  ClampedText,
+  ClampedTextContent,
+  ClampedTextTrigger,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
+  GlideHighlight,
+  InfoPopover,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
+  PageFrame,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+  Section,
   Segmented,
-  Text,
-} from "@prismshadow/penguin-ui";
+  SegmentedItem,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Stat,
+  StatGroup,
+  StatAction,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+  Status,
+  StatusIcon,
+  Stepper,
+  StepperContent,
+  StepperDescription,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useSwapAnimation,
+  type RunStatus,
+} from "@prismshadow/penguin-kit";
+import { HashIcon, SquareKanbanIcon, type LucideIcon } from "lucide-react";
 import {
   api,
   S,
   formatDateTime,
-  formatMoney,
   formatRelativeShort,
   useDocumentTitle,
-  toneDot,
-  toneInk,
-  toneSurface,
-  type Tone,
   useLocale,
   useLiveSessionStatuses,
   useTheme,
-  NAV_ICONS,
-  STAT_ICONS,
   orgChannelPath,
   orgKey,
   orgPagePath,
@@ -75,41 +107,30 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
+import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
-import { CHANNEL_ICON } from "./channel-sidebar";
-import { OrgEmptyLine, OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
-import {
-  BudgetBar,
-  ErrorLine,
-  JumpButton,
-  OrgStatusPill,
-  PrincipalChip,
-  SpendRing,
-  TitleButton,
-  principalLabel,
-} from "./shared";
+import { OrgPage, OrgPageSkeleton, OrgEmptyLine, useOrg } from "./org-layout";
+import { ErrorLine, JumpButton, OrgStatusPill, PrincipalChip, principalLabel } from "./shared";
+import { EmployeeAvatar } from "./employee-avatar";
+import { budgetTone } from "./finance-tree";
 import { agentPrincipal } from "./principals";
 import { liveEmployeeStates } from "./org-sessions";
 import { timeLabel } from "./calendar-geom";
 import {
-  BOARD_SEGMENT_TONE,
   FIRST_STEPS,
   INBOX_FILTERS,
-  TIMELINE_TONE,
   boardSummary,
   employeeCounts,
   firstSteps,
   inboxCounts,
   inboxMatches,
   inboxRows,
-  missionClampedGuess,
   spendSummary,
   todaySummary,
   type FirstStep,
   type InboxCategory,
   type InboxFilter,
-  type InboxRow,
   type InboxTarget,
   type TimelineMark,
 } from "./overview-summary";
@@ -118,37 +139,20 @@ import {
 const TIMELINE_ROWS = 6;
 
 /** The mark that leads an inbox row: the channel hash for what was said, the board's glyph for a ticket. */
-const INBOX_ICON: Record<InboxCategory, string> = {
-  mention: CHANNEL_ICON,
-  blocked: NAV_ICONS.orgTickets,
-  done: NAV_ICONS.orgTickets,
+const INBOX_ICON: Record<InboxCategory, LucideIcon> = {
+  mention: HashIcon,
+  blocked: SquareKanbanIcon,
+  done: SquareKanbanIcon,
 };
 
-/**
- * A row of a section: full width, the content decides the rest. The row is inert — it carries
- * no click of its own and no hover wash that would imply one; where it leads somewhere, its
- * title is the only thing that goes there.
- */
-const rowClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm";
-
-/** A small tone-marked count: the dot, the label, the number. */
-function ToneCount({ tone, label, value }: { tone: Tone; label: string; value: number }) {
-  return (
-    <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
-      <span className={`block h-1.5 w-1.5 rounded-full ${toneDot[tone]}`} />
-      <span>{label}</span>
-      <span className="font-semibold tabular-nums text-gray-700 dark:text-gray-200">{value}</span>
-    </span>
-  );
-}
-
-/** The bar segments' fills: the ticket status badges' tones, with done as the heavier neutral its badge wears. */
-const BOARD_FILL: Record<OrgTicketStatus, string> = {
-  proposed: toneDot.muted,
-  in_progress: toneDot.busy,
-  review: toneDot.attention,
-  done: "bg-gray-500 dark:bg-gray-400",
-  rejected: toneDot.danger,
+/** A timeline mark as a run state: its own shape on the rail. */
+const MARK_STATUS: Record<TimelineMark, RunStatus> = {
+  fired: "success",
+  queued: "pending",
+  paused: "stopped",
+  missed: "error",
+  error: "error",
+  upcoming: "idle",
 };
 
 /** The label of a timeline mark: the calendar's own outcome names, plus "upcoming". */
@@ -159,178 +163,105 @@ function markLabel(mark: TimelineMark): string {
 }
 
 /**
- * The label row of a summary block: its name, and the one button that opens the page the
- * block summarizes. Every KPI cell wears it, so the corner button sits in the same place in
- * all of them.
+ * When a row's fact happened, on the title line's end: 12px tabular, the full date and time on
+ * hover. A row with no time shows nothing there (no placeholder dash).
  */
-function SummaryLabel({
-  label,
-  jump,
-  onJump,
-}: {
-  label: string;
-  /** The corner button's name — where it goes, e.g. "Open the org chart". */
-  jump: string;
-  onJump: () => void;
-}) {
+function RowTime({ at, label }: { at: string | null; label: (iso: string) => string }) {
+  if (at === null) return null;
   return (
-    <div className="flex items-start justify-between gap-2">
-      <Text variant="eyebrow" as="span" className="block">
-        {label}
-      </Text>
-      <JumpButton label={jump} onClick={onJump} />
-    </div>
-  );
-}
-
-/**
- * One cell of the KPI strip: its label with the corner button, the headline number, and the
- * detail line under it. The cell is a plain card rather than a link — several cells carry
- * their own controls in the detail, which a card-wide click would swallow, and a card that is
- * silently clickable never says where the click lands.
- */
-function KpiCell({
-  label,
-  value,
-  detail,
-  jump,
-  onJump,
-}: {
-  label: string;
-  value: ReactNode;
-  detail: ReactNode;
-  jump: string;
-  onJump: () => void;
-}) {
-  return (
-    <div className="flex min-h-28 flex-col justify-between bg-white px-4 py-3 dark:bg-gray-950">
-      <div>
-        <SummaryLabel label={label} jump={jump} onJump={onJump} />
-        <span className="mt-1 block text-2xl font-semibold leading-none tabular-nums">{value}</span>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-        {detail}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The organization's mission under the hero's metadata line: a label, one clamped line, and
- * the chevron that opens it. Missions run to paragraphs, and a hero that prints one whole
- * pushes the dashboard itself below the fold. Collapsed on every visit — the mission is read
- * once, not tracked — so nothing is persisted.
- *
- * Whether the toggle is offered at all is a measurement (`scrollHeight > clientHeight` on the
- * clamped paragraph, re-taken on resize), seeded by a guess from the text so the toggle does
- * not flicker in after the first paint. The measurement only holds while collapsed: unclamped,
- * the two heights are equal and re-measuring would take the toggle away mid-read.
- */
-function MissionFold({ mission }: { mission: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(() => missionClampedGuess(mission));
-  const textRef = useRef<HTMLParagraphElement>(null);
-  const bodyId = useId();
-  useLayoutEffect(() => {
-    if (expanded) return;
-    const el = textRef.current;
-    if (el === null) return;
-    // A sub-pixel line height leaves the two heights a fraction apart on a text that fits.
-    const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [expanded, mission]);
-  if (mission.trim() === "") return null;
-  const toggle = expanded ? S.company.overview.collapse : S.company.overview.expand;
-  return (
-    <div className="mt-3 max-w-3xl">
-      <Text variant="eyebrow">{S.company.overview.mission}</Text>
-      <div className="mt-0.5 flex items-baseline gap-3">
-        <p
-          ref={textRef}
-          id={bodyId}
-          className={`min-w-0 flex-1 text-sm text-gray-600 dark:text-gray-300 ${
-            expanded ? "whitespace-pre-line" : "line-clamp-1"
-          }`}
-        >
-          {mission}
-        </p>
-        {overflows && (
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            aria-controls={bodyId}
-            className={`inline-flex shrink-0 items-center ${ICON_GAP.tight} rounded text-xs text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200`}
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <time
+            dateTime={at}
+            className="ms-auto shrink-0 text-xs font-normal tabular-nums text-muted-foreground"
           >
-            {toggle}
-            <Chevron open={expanded} size={ICON_SIZE.chevronDense} />
-          </button>
-        )}
-      </div>
-    </div>
+            {label(at)}
+          </time>
+        }
+      />
+      <TooltipContent>{formatDateTime(at)}</TooltipContent>
+    </Tooltip>
   );
 }
 
 /**
- * An inbox row's state dot: attention while the row needs the reader, muted once it is only
- * news. Nothing here rests on the colour alone — every row wears the chip that names its
- * category beside it.
+ * The one row the overview's three lists share (inbox, today's schedule, alerts): a 16px mark
+ * or face, the title with its time at the line's end, and a 12px muted MetaLine under it. The
+ * same media column in all three puts every title at the same x. A row that opens something is
+ * rendered as its button and sits in a GlideHighlight, which gives it the hover fill.
  */
-function InboxDot({ row }: { row: InboxRow }) {
+function OverviewRow({
+  media,
+  title,
+  at,
+  timeLabel: label,
+  meta,
+  render,
+}: {
+  media: ReactNode;
+  title: string;
+  at: string | null;
+  timeLabel: (iso: string) => string;
+  meta: ReactNode;
+  render?: ComponentProps<typeof Item>["render"];
+}) {
   return (
-    <span className="flex shrink-0 items-center">
-      <span aria-hidden className={`block h-1.5 w-1.5 rounded-full ${toneDot[row.tone]}`} />
-    </span>
+    <Item size="sm" render={render} className={render !== undefined ? "text-start" : undefined}>
+      <ItemMedia variant="icon" className="size-4 [&>*]:size-4">
+        {media}
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle className="w-full">
+          {title}
+          <RowTime at={at} label={label} />
+        </ItemTitle>
+        <MetaLine className="text-xs text-muted-foreground">{meta}</MetaLine>
+      </ItemContent>
+    </Item>
   );
 }
 
-/** One step of the first-steps guide: its number (a check once done), title, what to do, and the button that does it. */
-function StepCard({
-  index,
-  done,
-  current,
+/**
+ * A warning caption in a stat tile: the tile's own caption size, not a status row's. It is never
+ * cut: where the tile is too narrow for it (two across on a phone) the words wrap onto a second
+ * line, the icon staying on the first line's centre.
+ */
+const CAPTION =
+  "text-sm items-start [&_[data-slot=status-label]]:whitespace-normal [&_[data-slot=status-icon]]:h-[1lh]";
+/**
+ * The caption's row: at least one line, the same whether it holds words or a warning with its icon,
+ * so the four share a baseline; a wrapped warning grows it rather than being cut.
+ */
+const CAPTION_ROW = "flex min-h-5 items-center";
+
+function OrgSection({
   title,
-  body,
+  info,
+  count,
   action,
+  children,
 }: {
-  index: number;
-  done: boolean;
-  current: boolean;
   title: string;
-  body: string;
-  action: ReactNode;
+  info?: string;
+  count?: number;
+  action?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <li
-      className={`flex flex-col gap-2 rounded-md border p-4 ${
-        current ? "border-gray-300 dark:border-gray-700" : "border-gray-200 dark:border-gray-800"
-      }`}
-    >
-      <span className={`flex items-center ${ICON_GAP.menu}`}>
-        <span
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-            done
-              ? toneSurface.success
-              : current
-                ? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
-                : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-          }`}
-        >
-          {done ? <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.inlineGlyph} /> : index}
-        </span>
-        <span className="text-sm font-medium">{title}</span>
-      </span>
-      <p className="flex-1 text-xs text-gray-500 dark:text-gray-400">{body}</p>
-      {/* The action keeps the row's end, and drops below the done mark when both do not fit. */}
-      <span className="flex flex-wrap items-center gap-2">
-        {done && (
-          <span className={`text-xs ${toneInk.success}`}>{S.company.overview.stepDone}</span>
-        )}
-        <span className="ml-auto">{action}</span>
-      </span>
-    </li>
+    <Section>
+      {/* Wrapping rather than the header's grid: a wide action (the inbox's filter) drops under
+          the title in a narrow column instead of squeezing it. */}
+      <SectionHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <SectionTitle className="shrink-0 gap-1.5">
+          {title}
+          {count !== undefined && <Badge variant="secondary">{count}</Badge>}
+          {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
+        </SectionTitle>
+        {action !== undefined && <SectionAction>{action}</SectionAction>}
+      </SectionHeader>
+      <SectionContent>{children}</SectionContent>
+    </Section>
   );
 }
 
@@ -348,8 +279,12 @@ export function OverviewPage() {
   const [calendarCount, setCalendarCount] = useState<number | null>(null);
   const [error, setError] = useState<ReactNode>(null);
   const [openingDesk, setOpeningDesk] = useState(false);
-  /** The inbox chip in force; local to the visit, as a filter over one section should be. */
+  /** The inbox filter in force; local to the visit, as a filter over one section should be. */
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>("all");
+  // A filter swaps the inbox's rows at once: the box fades the new ones in and glides from the
+  // old list's height to the new one's instead of jumping (DESIGN.md §Motion, swap presence).
+  const inboxBox = useRef<HTMLDivElement>(null);
+  useSwapAnimation(inboxBox, inboxFilter, { height: true });
 
   // Another organization's data must not linger while this one loads.
   useEffect(() => {
@@ -418,17 +353,20 @@ export function OverviewPage() {
     }
   };
 
-  const title = S.nav.org.overview;
-  const info = S.company.overview.info;
-
   if (detail === null || chart === null) {
     return (
-      <OrgPage title={title} info={info}>
+      <OrgPage title={org?.name ?? S.nav.org.overview}>
         {error !== null ? (
-          <EmptyState
-            title={error}
-            action={<Button onClick={() => void load()}>{S.common.retry}</Button>}
-          />
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{error}</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={() => void load()}>
+                {S.common.retry}
+              </Button>
+            </EmptyContent>
+          </Empty>
         ) : (
           <OrgPageSkeleton />
         )}
@@ -459,35 +397,39 @@ export function OverviewPage() {
   const inbox = inboxRows({
     inbox: detail.inbox,
     names: (principal) => principalLabel(principal, names),
+    employeeNames: names,
   });
   const inboxTotals = inboxCounts(inbox);
   const visibleInbox = inbox.filter((row) => inboxMatches(row, inboxFilter));
   const ceoName = names.get(chart.ceoAgentId) ?? chart.ceoAgentId;
+  const relative = (iso: string) => formatRelativeShort(iso, locale);
+  const columnName = (status: OrgTicketStatus) => S.company.tickets.columns[status] ?? status;
 
-  const deskButton = (variant: "primary" | "secondary", size: "sm" | "md") => (
-    <Button
-      size={size}
-      variant={variant}
-      disabled={openingDesk}
-      onClick={() => void openCeoDesk()}
-      title={`${ceoName} · ${S.company.openDesk}`}
-    >
-      {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
-    </Button>
+  const deskButton = (variant: "default" | "outline") => (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button variant={variant} disabled={openingDesk} onClick={() => void openCeoDesk()}>
+            {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
+          </Button>
+        }
+      />
+      <TooltipContent>{`${ceoName} · ${S.company.openDesk}`}</TooltipContent>
+    </Tooltip>
   );
 
   const stepAction = (step: FirstStep, current: boolean) => {
-    const variant = current ? "primary" : "secondary";
-    if (step === "ceo") return deskButton(variant, "sm");
+    const variant = current ? "default" : "outline";
+    if (step === "ceo") return deskButton(variant);
     if (step === "hire") {
       return (
-        <Button size="sm" variant={variant} onClick={() => page("chart")}>
+        <Button variant={variant} onClick={() => page("chart")}>
           {S.company.overview.goToChart}
         </Button>
       );
     }
     return (
-      <Button size="sm" variant={variant} onClick={() => page("calendar")}>
+      <Button variant={variant} onClick={() => page("calendar")}>
         {S.company.overview.goToCalendar}
       </Button>
     );
@@ -501,376 +443,324 @@ export function OverviewPage() {
     },
   };
 
+  // The organization's own warning and pause ratios, not fixed ones.
+  const spendTone = budgetTone(
+    spend.ratio ?? undefined,
+    detail.settings.budgetWarnRatio,
+    detail.settings.budgetPauseRatio,
+  );
   const spendDetail =
     spend.budget === null
       ? S.company.noBudget
       : spend.remaining !== null && spend.remaining < 0
-        ? S.company.overview.overBudget(formatMoney(-spend.remaining, currency))
-        : S.company.overview.budgetLeft(formatMoney(spend.remaining ?? 0, currency));
+        ? S.company.overview.overBudget(formatOrgMoney(-spend.remaining, currency))
+        : S.company.overview.budgetLeft(formatOrgMoney(spend.remaining ?? 0, currency));
+  const reviewCount = board.segments.find((seg) => seg.status === "review")?.count ?? 0;
 
   return (
-    // While the first-steps guide is on screen its step 1 IS the "open the CEO's desk"
-    // button, so the header does not draw a second one.
-    <OrgPage
-      title={title}
-      info={info}
-      {...(steps.fresh ? {} : { actions: deskButton("secondary", "sm") })}
-    >
-      {error !== null && (
-        <ErrorLine
-          message={S.company.overview.refreshFailed}
-          detail={error}
-          onRetry={() => void load()}
-          className="mb-4"
-        />
-      )}
-
-      {/* Hero: name and state, the metadata line, and the mission folded to one line. The
-          period's spend is not repeated here — it is the last cell of the KPI strip. */}
-      <header className="min-w-0 border-b border-gray-200 pb-5 dark:border-gray-800">
-        <div className="flex flex-wrap items-center gap-2">
-          {/* The organization's name on the h1 rung, one outline level under the page title. */}
-          <Heading level={1} as="h2">
+    <PageFrame>
+      {/* The organization is what this page is about: its name is the page's title, with its
+          state; the period the spend counts is the line under it. */}
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle className="gap-2">
             {detail.name}
-          </Heading>
-          <OrgStatusPill org={detail} />
-        </div>
-        <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-          {S.company.overview.createdBy(detail.createdBy)} ·{" "}
-          {S.company.overview.employeesCount(counts.total)} ·{" "}
-          {S.company.overview.period(detail.spend.period)}
-        </p>
-        <MissionFold mission={detail.mission} />
-      </header>
+            <OrgStatusPill org={detail} />
+          </PageHeaderTitle>
+          <PageHeaderDescription>
+            {S.company.overview.period(detail.spend.period)}
+          </PageHeaderDescription>
+        </PageHeaderContent>
+        {/* While the first steps are on screen their step 1 IS this button. */}
+        {!steps.fresh && <PageHeaderActions>{deskButton("outline")}</PageHeaderActions>}
+      </PageHeader>
 
-      {/* KPI strip: four cells ruled by hairlines, each with the button that opens its page.
-          Four abreast only where the strip itself is wide enough for the board cell's count
-          buttons at the reader's text size (the sidebar and the text size both take from it,
-          so the viewport cannot say); two by two otherwise. */}
-      <div className="@container mt-5">
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-gray-200 bg-gray-200 @xl:grid-cols-4 dark:border-gray-800 dark:bg-gray-800">
-          <KpiCell
-            label={S.company.overview.employees}
-            value={counts.total}
-            jump={S.company.overview.openChart}
-            onJump={() => page("chart")}
-            detail={
-              <>
-                <ToneCount tone="success" label={S.company.overview.onDesk} value={counts.onDesk} />
-                <ToneCount tone="busy" label={S.company.overview.running} value={counts.running} />
-                <ToneCount
-                  tone="attention"
-                  label={S.company.overview.paused}
-                  value={counts.paused}
-                />
-              </>
-            }
+      <div className="@container flex flex-col gap-6">
+        {error !== null && (
+          <ErrorLine
+            message={S.company.overview.refreshFailed}
+            detail={error}
+            onRetry={() => void load()}
           />
-          <KpiCell
-            label={S.company.overview.board}
-            value={board.open}
-            jump={S.company.overview.openBoard}
-            onJump={() => page("tickets")}
-            detail={
-              <span className="block w-full">
-                <span
-                  className="flex h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
-                  role="img"
-                  aria-label={`${S.company.overview.openTickets} ${board.open} · ${S.company.overview.boardTotal(board.total)}`}
+        )}
+
+        {detail.mission.trim() !== "" && (
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>{S.company.overview.mission}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ClampedText lines={2}>
+                <ClampedTextContent className="whitespace-pre-line text-pretty text-muted-foreground">
+                  {detail.mission}
+                </ClampedTextContent>
+                <ClampedTextTrigger />
+              </ClampedText>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* The dashboard block's stat row: each tile is its value and ONE caption line, the same
+            size and on the same baseline in all four, quiet unless something waits on the
+            reader (a paused budget, a blocked ticket, a run that did not fire on time, a budget
+            near or past its cap), which is a warning word. The kit's StatGroup shares the row:
+            four across, two by two where a column would get too narrow (a phone). */}
+        <StatGroup columns={4}>
+          <Stat variant="outline">
+            <StatLabel>{S.company.overview.employees}</StatLabel>
+            <StatAction>
+              <JumpButton label={S.company.overview.openChart} onClick={() => page("chart")} />
+            </StatAction>
+            <StatValue className="tabular-nums">{counts.total}</StatValue>
+            <StatDescription className={CAPTION_ROW}>
+              {counts.paused > 0 ? (
+                <Status status="warning" className={CAPTION}>
+                  {S.company.overview.pausedCount(counts.paused)}
+                </Status>
+              ) : (
+                S.company.overview.employeesLine(counts.onDesk, counts.running)
+              )}
+            </StatDescription>
+          </Stat>
+
+          <Stat variant="outline">
+            <StatLabel>{S.company.overview.board}</StatLabel>
+            <StatAction>
+              <JumpButton label={S.company.overview.openBoard} onClick={() => page("tickets")} />
+            </StatAction>
+            <StatValue className="tabular-nums">
+              {board.open}
+              <StatUnit>{S.company.overview.boardTotal(board.total)}</StatUnit>
+            </StatValue>
+            <StatDescription className={CAPTION_ROW}>
+              {/* What is stuck opens the board filtered to it; otherwise what waits for review. */}
+              {detail.blockedTickets > 0 ? (
+                <Button
+                  variant="link"
+                  size="xs"
+                  className="flex h-auto min-h-0 w-fit p-0 font-normal"
+                  onClick={() => page("tickets", "?blocked=1")}
                 >
-                  {board.segments
-                    .filter((seg) => seg.count > 0)
-                    .map((seg) => (
-                      <span
-                        key={seg.status}
-                        data-tooltip={`${S.company.tickets.columns[seg.status] ?? seg.status} ${seg.count}`}
-                        className={`block h-full ${BOARD_FILL[seg.status]}`}
-                        style={{ width: `${seg.share * 100}%` }}
+                  <Status status="warning" className={CAPTION}>
+                    {S.company.overview.blockedCount(detail.blockedTickets)}
+                  </Status>
+                </Button>
+              ) : (
+                S.company.overview.reviewCount(reviewCount)
+              )}
+            </StatDescription>
+          </Stat>
+
+          <Stat variant="outline">
+            <StatLabel>{S.company.overview.today}</StatLabel>
+            <StatAction>
+              <JumpButton
+                label={S.company.overview.openCalendar}
+                onClick={() => page("calendar")}
+              />
+            </StatAction>
+            <StatValue className="tabular-nums">{today.total}</StatValue>
+            <StatDescription className={CAPTION_ROW}>
+              {today.total === 0 ? (
+                S.company.overview.todayEmpty
+              ) : today.failed > 0 ? (
+                <Status status="warning" className={CAPTION}>
+                  {S.company.overview.failedCount(today.failed)}
+                </Status>
+              ) : (
+                S.company.overview.upcomingCount(today.upcoming)
+              )}
+            </StatDescription>
+          </Stat>
+
+          {/* Spend against the budget: the amount over the budget, and what is left, a warning
+              word from 80% (at 100% the budget pauses its employees). */}
+          <Stat variant="outline">
+            <StatLabel>{S.company.overview.spend}</StatLabel>
+            <StatAction>
+              <JumpButton label={S.company.overview.openFinance} onClick={() => page("finance")} />
+            </StatAction>
+            <StatValue className="tabular-nums">
+              {formatOrgMoney(spend.cost, currency, { compact: true })}
+              {spend.budget !== null && (
+                // In a narrow tile (two across on a phone) the budget would wrap the value onto
+                // a second line; the caption's "left" carries it there.
+                <StatUnit className="@max-[12.5rem]/stat:hidden">
+                  / {formatOrgMoney(spend.budget, currency, { compact: true })}
+                </StatUnit>
+              )}
+            </StatValue>
+            {/* One line like its neighbours': what is left. The bar of the budget used is the
+                finance page's (one click away through the tile's arrow). */}
+            <StatDescription className={CAPTION_ROW}>
+              {spendTone === "danger" || spendTone === "attention" ? (
+                <Status status="warning" className={CAPTION}>
+                  {spendDetail}
+                </Status>
+              ) : (
+                spendDetail
+              )}
+            </StatDescription>
+          </Stat>
+        </StatGroup>
+
+        {steps.fresh ? (
+          <OrgSection
+            title={S.company.overview.firstStepsTitle}
+            info={S.company.overview.firstStepsInfo}
+          >
+            <Stepper orientation="vertical" value={FIRST_STEPS.indexOf(steps.next ?? "ceo")}>
+              {FIRST_STEPS.map((step) => {
+                const current = steps.next === step;
+                return (
+                  <StepperItem
+                    key={step}
+                    status={steps.done[step] ? "complete" : current ? "current" : "upcoming"}
+                  >
+                    <StepperIndicator />
+                    <StepperContent className="items-start gap-2 pb-6">
+                      <StepperTitle>{stepText[step].title}</StepperTitle>
+                      <StepperDescription>{stepText[step].body}</StepperDescription>
+                      {stepAction(step, current)}
+                    </StepperContent>
+                  </StepperItem>
+                );
+              })}
+            </Stepper>
+          </OrgSection>
+        ) : (
+          <>
+            {/* The inbox: everything that needs the reader, newest first. Each row opens the
+                ticket or the channel it names. */}
+            <OrgSection
+              title={S.company.overview.inbox}
+              info={S.company.overview.inboxInfo}
+              count={inbox.length}
+              action={
+                <Segmented
+                  aria-label={S.company.overview.inbox}
+                  value={inboxFilter}
+                  onValueChange={(next) => setInboxFilter(next as InboxFilter)}
+                >
+                  {INBOX_FILTERS.map((f) => (
+                    <SegmentedItem key={f} value={f}>
+                      {S.company.overview.inboxFilters[f]}
+                      <span className="tabular-nums text-muted-foreground">{inboxTotals[f]}</span>
+                    </SegmentedItem>
+                  ))}
+                </Segmented>
+              }
+            >
+              <div ref={inboxBox}>
+                {visibleInbox.length === 0 ? (
+                  <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
+                ) : (
+                  // The kit's hover fill for a list of rows that open something (a button-rendered
+                  // Item has none of its own).
+                  <GlideHighlight render={<ItemGroup className="gap-1" />}>
+                    {visibleInbox.map((row) => {
+                      const Icon = INBOX_ICON[row.category];
+                      return (
+                        <OverviewRow
+                          key={row.key}
+                          // kit-native: an Item renders as its row's button, the kit's link row
+                          render={<button type="button" onClick={() => openInboxRow(row.target)} />}
+                          media={<Icon />}
+                          title={row.title}
+                          at={row.time}
+                          timeLabel={relative}
+                          meta={
+                            <>
+                              <MetaLineItem>
+                                {S.company.overview.inboxCategories[row.category]}
+                              </MetaLineItem>
+                              {row.detail !== undefined && (
+                                <MetaLineItem>{row.detail}</MetaLineItem>
+                              )}
+                            </>
+                          }
+                        />
+                      );
+                    })}
+                  </GlideHighlight>
+                )}
+              </div>
+            </OrgSection>
+
+            <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
+              {/* Today's schedule, each instance marked with its outcome's state. */}
+              <OrgSection title={S.company.overview.today} count={today.total}>
+                {today.entries.length === 0 ? (
+                  <OrgEmptyLine>{S.company.overview.todayEmpty}</OrgEmptyLine>
+                ) : (
+                  <div className="flex flex-col items-start gap-2">
+                    <ItemGroup className="gap-1">
+                      {today.entries.slice(0, TIMELINE_ROWS).map((entry) => (
+                        <OverviewRow
+                          key={entry.key}
+                          media={<StatusIcon status={MARK_STATUS[entry.mark]} />}
+                          title={entry.title}
+                          at={entry.at === null ? null : new Date(entry.at).toISOString()}
+                          timeLabel={(iso) => timeLabel(Date.parse(iso))}
+                          meta={
+                            <>
+                              <MetaLineItem>
+                                <PrincipalChip
+                                  principal={agentPrincipal(entry.agentId)}
+                                  names={names}
+                                  size={14}
+                                />
+                              </MetaLineItem>
+                              <MetaLineItem>{markLabel(entry.mark)}</MetaLineItem>
+                            </>
+                          }
+                        />
+                      ))}
+                    </ItemGroup>
+                    {today.entries.length > TIMELINE_ROWS && (
+                      <Button variant="link" size="xs" onClick={() => page("calendar")}>
+                        {S.company.overview.timelineMore(today.entries.length - TIMELINE_ROWS)}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </OrgSection>
+
+              {/* Budget alerts: who was warned or paused, and when. */}
+              <OrgSection title={S.company.overview.alerts} count={detail.alerts.length}>
+                {detail.alerts.length === 0 ? (
+                  <OrgEmptyLine>{S.company.overview.alertsEmpty}</OrgEmptyLine>
+                ) : (
+                  <ItemGroup className="gap-1">
+                    {detail.alerts.map((a) => (
+                      <OverviewRow
+                        key={`${a.agentId}/${a.period}`}
+                        media={<EmployeeAvatar id={a.agentId} size={16} className="rounded" />}
+                        title={principalLabel(agentPrincipal(a.agentId), names)}
+                        at={a.pausedAt ?? a.warnedAt ?? null}
+                        timeLabel={relative}
+                        meta={
+                          // The tone is the mark's ink; the word keeps the line's muted ink
+                          // (the warning tone is a fill, not a text colour, on a light page).
+                          // flex: an inline Status sits on the line's baseline and grows the
+                          // meta line by its strut (16 -> 18.8px).
+                          <MetaLineItem>
+                            <Status status="warning" className="flex text-xs">
+                              {a.pausedAt !== undefined
+                                ? S.company.finance.paused
+                                : S.company.finance.warned}
+                            </Status>
+                          </MetaLineItem>
+                        }
                       />
                     ))}
-                </span>
-                {/* The counts under the bar are the controls, not the bar and not the cell: each
-                  is a small button that opens the board filtered to what it counts, and its
-                  tooltip says so rather than leaving the reader to guess. */}
-                <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  {board.segments.map((seg) => (
-                    <button
-                      key={seg.status}
-                      type="button"
-                      data-tooltip={S.company.overview.openColumn(
-                        S.company.tickets.columns[seg.status] ?? seg.status,
-                      )}
-                      data-tooltip-extra
-                      onClick={() => page("tickets", `?column=${seg.status}`)}
-                      className={`inline-flex items-center ${ICON_GAP.tight} whitespace-nowrap rounded px-1 text-xs transition-colors duration-150 hover:bg-gray-100 dark:hover:bg-gray-800`}
-                    >
-                      <span
-                        className={`block h-1.5 w-1.5 rounded-full ${BOARD_FILL[seg.status]}`}
-                        aria-hidden
-                      />
-                      {S.company.tickets.columns[seg.status] ?? seg.status}
-                      <span className="font-semibold tabular-nums text-gray-700 dark:text-gray-200">
-                        {seg.count}
-                      </span>
-                    </button>
-                  ))}
-                  {/* The blocked count is one more label in this row, not a pill: it is read
-                    beside the five column counts and has to weigh the same as they do. */}
-                  <button
-                    type="button"
-                    data-tooltip={S.company.overview.openColumn(S.company.overview.blocked)}
-                    data-tooltip-extra
-                    onClick={() => page("tickets", "?blocked=1")}
-                    className={`inline-flex items-center ${ICON_GAP.tight} whitespace-nowrap rounded px-1 text-xs transition-colors duration-150 hover:bg-gray-100 dark:hover:bg-gray-800`}
-                  >
-                    <span
-                      className={`block h-1.5 w-1.5 rounded-full ${
-                        detail.blockedTickets > 0 ? toneDot.attention : toneDot.muted
-                      }`}
-                      aria-hidden
-                    />
-                    {S.company.overview.blocked}
-                    <span className="font-semibold tabular-nums text-gray-700 dark:text-gray-200">
-                      {detail.blockedTickets}
-                    </span>
-                  </button>
-                </span>
-              </span>
-            }
-          />
-          <KpiCell
-            label={S.company.overview.today}
-            value={today.total}
-            jump={S.company.overview.openCalendar}
-            onJump={() => page("calendar")}
-            detail={
-              today.total === 0 ? (
-                <span>{S.company.overview.todayEmpty}</span>
-              ) : (
-                <>
-                  {today.fired > 0 && (
-                    <ToneCount tone="success" label={markLabel("fired")} value={today.fired} />
-                  )}
-                  {today.queued > 0 && (
-                    <ToneCount tone="attention" label={markLabel("queued")} value={today.queued} />
-                  )}
-                  {today.failed > 0 && (
-                    <ToneCount
-                      tone="danger"
-                      label={S.company.overview.failed}
-                      value={today.failed}
-                    />
-                  )}
-                  {today.paused > 0 && (
-                    <ToneCount tone="muted" label={markLabel("paused")} value={today.paused} />
-                  )}
-                  <ToneCount
-                    tone="attention"
-                    label={S.company.overview.upcoming}
-                    value={today.upcoming}
-                  />
-                </>
-              )
-            }
-          />
-          <KpiCell
-            label={S.company.overview.spend}
-            value={
-              <span className={`flex items-center ${ICON_GAP.card}`}>
-                {/* Small: the cell is a quarter of the strip, and the ring is the picture of a
-                  number already spelled out beside it. */}
-                <SpendRing
-                  size={40}
-                  cost={spend.cost}
-                  currency={currency}
-                  warnRatio={detail.settings.budgetWarnRatio}
-                  pauseRatio={detail.settings.budgetPauseRatio}
-                  {...(spend.budget !== null ? { budget: spend.budget } : {})}
-                  {...(spend.ratio !== null ? { ratio: spend.ratio } : {})}
-                />
-                <span className="min-w-0 truncate">{formatMoney(spend.cost, currency)}</span>
-              </span>
-            }
-            jump={S.company.overview.openFinance}
-            onJump={() => page("finance")}
-            detail={
-              <span className="block w-full">
-                <BudgetBar
-                  cost={spend.cost}
-                  currency={currency}
-                  compact
-                  warnRatio={detail.settings.budgetWarnRatio}
-                  pauseRatio={detail.settings.budgetPauseRatio}
-                  {...(spend.budget !== null ? { budget: spend.budget } : {})}
-                  {...(spend.ratio !== null ? { ratio: spend.ratio } : {})}
-                />
-                <span className="mt-1.5 block">{spendDetail}</span>
-              </span>
-            }
-          />
-        </div>
-      </div>
-
-      {steps.fresh ? (
-        <RuledSection
-          title={S.company.overview.firstStepsTitle}
-          info={S.company.overview.firstStepsInfo}
-          className="mt-8"
-        >
-          {/* As many cards abreast as hold a step's action whole; the others wrap below. */}
-          <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4">
-            {FIRST_STEPS.map((step, i) => (
-              <StepCard
-                key={step}
-                index={i + 1}
-                done={steps.done[step]}
-                current={steps.next === step}
-                title={stepText[step].title}
-                body={stepText[step].body}
-                action={stepAction(step, steps.next === step)}
-              />
-            ))}
-          </ol>
-        </RuledSection>
-      ) : (
-        <>
-          {/* The inbox: everything that needs the reader, newest first. */}
-          <RuledSection
-            title={S.company.overview.inbox}
-            info={S.company.overview.inboxInfo}
-            count={inbox.length}
-            className="mt-8"
-            actions={
-              <div role="group" aria-label={S.company.overview.inbox}>
-                <Segmented
-                  cols={4}
-                  value={inboxFilter}
-                  onChange={setInboxFilter}
-                  options={INBOX_FILTERS.map((f) => ({
-                    value: f,
-                    label: `${S.company.overview.inboxFilters[f]} ${inboxTotals[f]}`,
-                  }))}
-                />
-              </div>
-            }
-          >
-            {visibleInbox.length === 0 ? (
-              <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
-            ) : (
-              <ul className="space-y-1">
-                {visibleInbox.map((row) => (
-                  <li key={row.key} className={rowClass}>
-                    <span
-                      className={`flex w-20 shrink-0 items-center ${ICON_GAP.tight} text-xs text-gray-500 dark:text-gray-400`}
-                    >
-                      <GlyphIcon d={INBOX_ICON[row.category]} size={ICON_SIZE.rowLead} />
-                      <span className="truncate">
-                        {S.company.overview.inboxCategories[row.category]}
-                      </span>
-                    </span>
-                    <InboxDot row={row} />
-                    <TitleButton
-                      className="flex-1 truncate"
-                      hint={row.title}
-                      onClick={() => openInboxRow(row.target)}
-                    >
-                      {row.title}
-                    </TitleButton>
-                    {row.detail !== undefined && (
-                      <span className="hidden max-w-40 shrink-0 truncate text-xs text-gray-500 sm:inline dark:text-gray-400">
-                        {row.detail}
-                      </span>
-                    )}
-                    <span
-                      className="w-20 shrink-0 text-right text-xs tabular-nums text-gray-400 dark:text-gray-500"
-                      {...(row.time !== null
-                        ? { "data-tooltip": formatDateTime(row.time), "data-tooltip-extra": true }
-                        : {})}
-                    >
-                      {row.time === null ? "—" : formatRelativeShort(row.time, locale)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </RuledSection>
-
-          {/* Today's timeline: a dot per instance on a rule, in the tone of its outcome. */}
-          {/* No jump of its own: the KPI cell above carries the one button to the calendar,
-              and every row's title opens it too. */}
-          <RuledSection title={S.company.overview.today} count={today.total} className="mt-8">
-            {today.entries.length === 0 ? (
-              <OrgEmptyLine>{S.company.overview.todayEmpty}</OrgEmptyLine>
-            ) : (
-              <ol className="ml-1.5 border-l border-gray-200 dark:border-gray-800">
-                {today.entries.slice(0, TIMELINE_ROWS).map((entry) => {
-                  const tone = TIMELINE_TONE[entry.mark];
-                  return (
-                    <li key={entry.key} className="relative pl-4">
-                      <span
-                        aria-hidden
-                        className={`absolute -left-1 top-3 block h-1.5 w-1.5 rounded-full ${toneDot[tone]}`}
-                      />
-                      <div className={`${rowClass} px-1.5`}>
-                        <span className="w-11 shrink-0 font-mono text-xs tabular-nums text-gray-500 dark:text-gray-400">
-                          {entry.at === null ? "—" : timeLabel(entry.at)}
-                        </span>
-                        <TitleButton
-                          className="flex-1 truncate"
-                          hint={entry.title}
-                          onClick={() => page("calendar")}
-                        >
-                          {entry.title}
-                        </TitleButton>
-                        <span className="hidden shrink-0 text-xs text-gray-500 sm:inline-flex dark:text-gray-400">
-                          <PrincipalChip principal={agentPrincipal(entry.agentId)} names={names} />
-                        </span>
-                        <span className={`shrink-0 text-xs ${toneInk[tone]}`}>
-                          {markLabel(entry.mark)}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-                {today.entries.length > TIMELINE_ROWS && (
-                  <li className="pl-4 pt-1 text-xs text-gray-400 dark:text-gray-500">
-                    {S.company.overview.timelineMore(today.entries.length - TIMELINE_ROWS)}
-                  </li>
+                  </ItemGroup>
                 )}
-              </ol>
-            )}
-          </RuledSection>
-
-          {/* Budget alerts: who, warned or paused, when. */}
-          <RuledSection
-            title={S.company.overview.alerts}
-            count={detail.alerts.length}
-            className="mt-8"
-          >
-            {detail.alerts.length === 0 ? (
-              <OrgEmptyLine>{S.company.overview.alertsEmpty}</OrgEmptyLine>
-            ) : (
-              <ul className="space-y-1">
-                {detail.alerts.map((a) => (
-                  <li key={`${a.agentId}/${a.period}`} className={rowClass}>
-                    <TitleButton className="flex-1 truncate" onClick={() => page("finance")}>
-                      <PrincipalChip principal={agentPrincipal(a.agentId)} names={names} />
-                    </TitleButton>
-                    {a.pausedAt !== undefined ? (
-                      <Badge tone="danger">{S.company.finance.paused}</Badge>
-                    ) : (
-                      <Badge tone="attention">{S.company.finance.warned}</Badge>
-                    )}
-                    <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
-                      {formatRelativeShort(a.pausedAt ?? a.warnedAt ?? "", locale)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </RuledSection>
-        </>
-      )}
-    </OrgPage>
+              </OrgSection>
+            </div>
+          </>
+        )}
+      </div>
+    </PageFrame>
   );
 }

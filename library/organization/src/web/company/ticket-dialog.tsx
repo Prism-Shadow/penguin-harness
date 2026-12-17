@@ -1,19 +1,21 @@
 /**
- * A ticket's detail, as the dialog every company surface opens in place — the board, the
- * finance ledger, the overview's inbox and a channel's ticket reference all put the same
- * window on screen instead of carrying the reader to another page. The shell state says which
+ * A ticket's detail, as the sheet every company surface opens beside itself — the board, the
+ * finance ledger, the overview's inbox and a channel's ticket reference all put the same panel
+ * on screen with the page still in view, instead of carrying the reader to another page
+ * (Surfaces: a sheet edits one row with the list beside it). The shell state says which
  * ticket is open (company-state.tsx) and `TicketDialogHost`, mounted once by the organization
  * layout, is what renders it.
  *
- * The header names the ticket with its priority chip on the same line, and carries the back
- * control while a parent or a child has been followed from inside the dialog. The body holds,
- * in reading order, the identity line (status, the blocked mark, the id with a copy button,
- * this ticket's cost and the total), the blocked strip saying why and on whom it waits, the
- * header fields (the one owner, parent, notify, due, created), the goal, the acceptance
- * criteria, the progress prose with its one-line append, the result, and under them three
- * disclosures folded on every visit: the child tickets with the total cost, the ticket's own
- * sessions, and the operation history, newest first. Each editable section edits in place with
- * its own save / cancel; the footer holds the block / unblock and move actions. A section's
+ * The header names the ticket, its status, priority and blocked badges, and its facts line (the
+ * id with a copy button, this ticket's cost and the total); it carries the back control while a
+ * parent or a child has been followed from inside the sheet. The body holds, in reading order,
+ * the blocked callout saying why and on whom it waits, the header fields (the one owner,
+ * parent, notify, due, created), the goal, the acceptance criteria, the progress prose with its
+ * one-line append, the result, and under them three folds closed on every visit: the child
+ * tickets with the total cost, the ticket's own sessions, and the operation history as a
+ * timeline, newest first. Each editable section edits in place with its own save / cancel; so
+ * does marking the ticket blocked (a reason and on whom it waits), opened from the footer,
+ * which also holds unblock and the move. A section's
  * Save writes at once and is live only while the section differs from the ticket and its title
  * is not empty; leaving a section with unsaved edits — its Cancel, the dialog's close, a parent
  * or child followed, Back, a session opened — asks first. The move and the unblock still
@@ -28,7 +30,11 @@
  * A session's live status is not drawn: a ticket reports its own work, not what a session is
  * doing this second.
  */
-import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type {
   OrgEmployeeItem,
@@ -40,38 +46,97 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 
 import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Badge,
   Button,
-  Chevron,
-  CloseButton,
-  ConfirmModal,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
   CopyButton,
-  DateField,
+  DatePicker,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
   FieldLabel,
-  ICON_GAP,
-  ICON_SIZE,
   Input,
-  KeyValue,
-  KeyValueRow,
-  Modal,
-  Notice,
-  RuledSection,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Segmented,
+  SegmentedItem,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
   Skeleton,
-  Text,
+  Spinner,
   Textarea,
-  guardLeave,
-  toastSuccess,
-  useFormDraft,
-  useGuardedClose,
-  useUnsavedChanges,
-} from "@prismshadow/penguin-ui";
+  Timeline,
+  TimelineContent,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineTime,
+  TimelineTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  toast,
+  useComboboxAnchor,
+} from "@prismshadow/penguin-kit";
+import {
+  ArrowLeftIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  PencilIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { guardLeave, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import {
   api,
   S,
   formatDateTime,
-  formatMoney,
-  toneInk,
   useAuth,
   useProject,
   useTheme,
@@ -79,13 +144,17 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
+import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
 import { PathMarkdown, PathText } from "./path-capsule";
+import { EmployeeAvatar } from "./employee-avatar";
 import {
   BlockedBadge,
+  ErrorLine,
   PrincipalChip,
   PriorityBadge,
+  QuietLine,
   TicketStatusBadge,
   TitleButton,
   principalLabel,
@@ -106,8 +175,21 @@ import { chatPath } from "./temp-session";
 
 const PRIORITIES: readonly OrgTicketPriority[] = ["P0", "P1", "P2"];
 
+/**
+ * The sheet's section heads, all one shape whether or not a head has an action or folds: the
+ * title sits in a row as tall as the head's `sm` button, so it is centred on that button and a
+ * head without one is no shorter; the action keeps the title's row on a phone too (the sheet is
+ * the full width there, and the titles are one or two words).
+ */
+const SECTION_HEAD = "max-sm:has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)_auto]";
+const SECTION_TITLE = "min-h-7";
+const SECTION_ACTION =
+  "row-span-1 flex-nowrap max-sm:col-start-2 max-sm:row-start-1 max-sm:mt-0 max-sm:justify-self-end";
+
 /** The sections that edit in place; one at a time, so a save always names what it rewrites. */
 type Section = "summary" | "goal" | "acceptance" | "result";
+/** What may be open for editing: one section, or the block form. */
+type Editing = Section | "block";
 
 interface SummaryDraft {
   title: string;
@@ -175,19 +257,23 @@ function sectionUpdate(
  */
 export function TicketDialogHost() {
   const company = useCompany();
-  const target = company.ticketDialog;
-  if (target === null) return null;
+  // The sheet stays mounted through its exit, on the ticket it showed (DialogPresence).
   return (
-    <TicketDialog
-      projectId={target.projectId}
-      orgId={target.orgId}
-      ticketId={target.ticketId}
-      canGoBack={company.ticketBackDepth > 0}
-      onBack={company.backTicket}
-      onClose={company.closeTicket}
-      onOpenTicket={(ticketId) => company.openTicket(target.projectId, target.orgId, ticketId)}
-      onChanged={company.ticketsChanged}
-    />
+    <DialogPresence when={company.ticketDialog}>
+      {(target, presence) => (
+        <TicketDialog
+          {...presence}
+          projectId={target.projectId}
+          orgId={target.orgId}
+          ticketId={target.ticketId}
+          canGoBack={company.ticketBackDepth > 0}
+          onBack={company.backTicket}
+          onClose={company.closeTicket}
+          onOpenTicket={(ticketId) => company.openTicket(target.projectId, target.orgId, ticketId)}
+          onChanged={company.ticketsChanged}
+        />
+      )}
+    </DialogPresence>
   );
 }
 
@@ -200,7 +286,9 @@ function TicketDialog({
   onClose,
   onChanged,
   onOpenTicket,
-}: {
+  open,
+  onOpenChangeComplete,
+}: Required<DialogPresenceProps> & {
   projectId: string;
   orgId: string;
   ticketId: string;
@@ -230,15 +318,17 @@ function TicketDialog({
    * waiting for names that are never coming would hold the skeleton open forever.
    */
   const [contextOrg, setContextOrg] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Section | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [summaryDraft, setSummaryDraft] = useState<SummaryDraft | null>(null);
   const [textDraft, setTextDraft] = useState("");
   const [confirmUnblock, setConfirmUnblock] = useState(false);
-  const [blockOpen, setBlockOpen] = useState(false);
+  /** The block form's fields while it is open: why, and on whom the ticket waits. */
+  const [blockDraft, setBlockDraft] = useState({ reason: "", by: "" });
   const [progressText, setProgressText] = useState("");
   const [moveTarget, setMoveTarget] = useState("");
   const [pendingMove, setPendingMove] = useState<OrgTicketStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const memberIds = useProjectMemberIds(projectId);
   const names = new Map(employees.map((e) => [e.agentId, e.name]));
   const titles = new Map(tickets.map((t) => [t.ticketId, t.title]));
   /** Whether the board and roster on hand are this organization's, so the fields can read names. */
@@ -246,17 +336,43 @@ function TicketDialog({
   const { tickets: ticketsVersion, runs: runsVersion } = company.versions;
   /** The open section's update: what Save would send; empty while nothing changed. */
   const pendingUpdate =
-    detail === null || editing === null
+    detail === null || editing === null || editing === "block"
       ? {}
       : sectionUpdate(detail, editing, summaryDraft, textDraft);
-  /** The open section holds an edit; an emptied title is one too, though it holds Save. */
+  /**
+   * The open section holds an edit; an emptied title is one too, though it holds Save. The
+   * block form holds one once anything is typed in it.
+   */
   const sectionDirty =
     detail !== null &&
     editing !== null &&
-    (Object.keys(pendingUpdate).length > 0 ||
-      (editing === "summary" && summaryDraft !== null && summaryDraft.title.trim() === ""));
+    (editing === "block"
+      ? blockDraft.reason.trim() !== "" || blockDraft.by.trim() !== ""
+      : Object.keys(pendingUpdate).length > 0 ||
+        (editing === "summary" && summaryDraft !== null && summaryDraft.title.trim() === ""));
   const sectionValid = !(editing === "summary" && summaryDraft?.title.trim() === "");
-  // The dialog's own scope: its close, a section's Cancel and a swap of the ticket ask about the
+  // The open section's Save (or Block) checks it when pressed (the kit's Forms pattern); a new
+  // section starts unchecked.
+  const [sectionTried, setSectionTried] = useState(false);
+  useEffect(() => setSectionTried(false), [editing]);
+  const titleError =
+    sectionTried && editing === "summary" && summaryDraft?.title.trim() === ""
+      ? S.company.tickets.titleMissing
+      : undefined;
+  const blockReasonError =
+    sectionTried && editing === "block" && blockDraft.reason.trim() === ""
+      ? S.company.tickets.blockReasonMissing
+      : undefined;
+  /** After a check found a problem: the caret goes to the field that now says so. */
+  const focusProblem = () =>
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(
+          '[data-slot="sheet-content"] [aria-invalid="true"], [data-slot="dialog-content"] [aria-invalid="true"]',
+        )
+        ?.focus(),
+    );
+  // The sheet's own scope: its close, a section's Cancel and a swap of the ticket ask about the
   // open section, and nothing on the page beneath.
   const scope = `ticket-dialog:${projectId}/${orgId}`;
   useUnsavedChanges(sectionDirty, { scope, discard: () => setEditing(null) });
@@ -315,7 +431,7 @@ function TicketDialog({
     setBusy(true);
     try {
       await work();
-      if (done !== undefined) toastSuccess(done);
+      if (done !== undefined) toast.success(done);
       await load();
       onChanged();
     } catch (e) {
@@ -334,12 +450,41 @@ function TicketDialog({
 
   /** Writes what the open section changed; the section closes once it landed. */
   const save = () => {
-    if (detail === null || !sectionDirty || !sectionValid) return;
+    if (detail === null || !sectionDirty) return;
+    if (!sectionValid) {
+      setSectionTried(true);
+      focusProblem();
+      return;
+    }
     const body = pendingUpdate;
     void run(async () => {
       await api.updateOrgTicket(projectId, orgId, detail.ticketId, body);
       setEditing(null);
     }, S.company.tickets.saved);
+  };
+
+  /** Opens the block form, empty, in place of the footer's Mark blocked. */
+  const startBlock = () => {
+    setBlockDraft({ reason: "", by: "" });
+    setEditing("block");
+  };
+
+  /** Marks the ticket blocked with what the form says; the form closes once it landed. */
+  const submitBlock = () => {
+    if (detail === null || busy) return;
+    if (blockDraft.reason.trim() === "") {
+      setSectionTried(true);
+      focusProblem();
+      return;
+    }
+    const by = blockDraft.by.trim();
+    void run(async () => {
+      await api.blockOrgTicket(projectId, orgId, detail.ticketId, {
+        reason: blockDraft.reason.trim(),
+        ...(by !== "" ? { by } : {}),
+      });
+      setEditing(null);
+    });
   };
 
   const addProgress = () => {
@@ -402,12 +547,7 @@ function TicketDialog({
         >
           {S.common.cancel}
         </Button>
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={busy || !sectionDirty || !sectionValid}
-          onClick={save}
-        >
+        <Button size="sm" disabled={busy || !sectionDirty} onClick={save}>
           {S.common.save}
         </Button>
       </>
@@ -418,6 +558,7 @@ function TicketDialog({
         disabled={busy || editing !== null}
         onClick={() => startEdit(section)}
       >
+        <PencilIcon />
         {S.common.edit}
       </Button>
     );
@@ -426,7 +567,6 @@ function TicketDialog({
   const textSection = (section: Exclude<Section, "summary">, text: string, empty: string) =>
     editing === section ? (
       <Textarea
-        size="sm"
         rows={6}
         aria-label={S.company.tickets[section]}
         value={textDraft}
@@ -434,15 +574,13 @@ function TicketDialog({
         onChange={(e) => setTextDraft(e.target.value)}
       />
     ) : text.trim() === "" ? (
-      <p className="text-xs text-gray-400 dark:text-gray-500">{empty}</p>
+      <QuietLine>{empty}</QuietLine>
     ) : (
-      <div className="md-body text-sm leading-relaxed text-gray-800 dark:text-gray-100">
-        <PathMarkdown text={text} scope={{ projectId }} />
-      </div>
+      <PathMarkdown text={text} scope={{ projectId }} />
     );
 
   /**
-   * Opens a ticket session: the one way out of the dialog. The conversation opens as its full
+   * Opens a ticket session: the one way out of the sheet. The conversation opens as its full
    * page, and the chat lifecycle lists it in the company sidebar's Temporary group (the one
    * writer for that list — see main-chat-lifecycle.tsx). The current Agent follows it, as a
    * desk row's does.
@@ -452,194 +590,222 @@ function TicketDialog({
     onClose();
     navigate(chatPath(session.sessionId));
   };
-  /** Swaps the dialog's ticket for another, asking first while a section holds edits. */
+  /** Swaps the sheet's ticket for another, asking first while a section holds edits. */
   const openTicket = (ticketId: string) => leaveSection(() => onOpenTicket(ticketId));
 
-  /** One field of the summary list: every row is one line tall, so labels and values line up down the column. */
+  /** One field of the summary list. */
   const row = (label: string, value: ReactNode) => (
-    <KeyValueRow label={label}>
-      <span className="flex min-w-0 items-center gap-1.5">{value}</span>
-    </KeyValueRow>
+    <DescriptionListItem>
+      <DescriptionListTerm>{label}</DescriptionListTerm>
+      <DescriptionListDetails>{value}</DescriptionListDetails>
+    </DescriptionListItem>
   );
 
+  /** A section of the body: its title, its edit controls, what it holds. */
+  const section = (title: string, actions: ReactNode, body: ReactNode) => (
+    <Section>
+      <SectionHeader className={SECTION_HEAD}>
+        <SectionTitle render={<h3 />} className={SECTION_TITLE}>
+          {title}
+        </SectionTitle>
+        {actions !== null && <SectionAction className={SECTION_ACTION}>{actions}</SectionAction>}
+      </SectionHeader>
+      <SectionContent>{body}</SectionContent>
+    </Section>
+  );
+
+  const overdue =
+    detail?.due !== undefined &&
+    isOverdue(detail.due, todayKey) &&
+    detail.status !== "done" &&
+    detail.status !== "rejected";
+  const moveItems = TICKET_COLUMNS.filter((s) => s !== detail?.status).map((s) => ({
+    value: s,
+    label: S.company.tickets.columns[s] ?? s,
+  }));
+
   return (
-    // Headerless and bare: the header below carries the back control and the priority chip
-    // beside the title, and the body owns its own scroller so the footer stays on screen.
-    <Modal
-      open
-      title={detail?.title ?? S.company.tickets.detail}
-      onClose={requestClose}
-      headerless
-      bare
-      widthClass="sm:max-w-3xl"
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
-      <div className="flex max-h-[85vh] flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+      {/* The body scrolls on its own between the pinned header and footer, so the sheet's own
+          scroll hint stands down. */}
+      <SheetContent className="gap-0 overflow-hidden after:hidden data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetHeader className="border-b pe-12">
           {canGoBack && (
-            <Button size="sm" variant="ghost" onClick={() => leaveSection(onBack)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="-ms-2 self-start"
+              onClick={() => leaveSection(onBack)}
+            >
+              <ArrowLeftIcon />
               {S.company.tickets.back}
             </Button>
           )}
-          {/* The priority sits on the title's line, one size under it: it is read with the
-              title, and a chip of its own line would push the ticket's first words down. */}
-          <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
-            <span className="min-w-0 truncate">{detail?.title ?? S.company.tickets.detail}</span>
-            {detail !== null && (
-              <span className="shrink-0">
-                <PriorityBadge priority={detail.priority} />
-              </span>
-            )}
-          </h2>
-          <CloseButton onClose={requestClose} />
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4 sm:px-6">
-          {error !== null && detail === null ? (
-            <Notice
-              tone="danger"
-              role="alert"
-              retry={{ label: S.common.retry, onClick: () => void load() }}
-            >
-              {error}
-            </Notice>
-          ) : detail === null || !contextReady ? (
-            <div className="space-y-6">
-              <div className="flex gap-2">
-                <Skeleton className="h-5 w-14 rounded-full" />
-                <Skeleton className="h-5 w-10 rounded-full" />
-                <Skeleton className="h-5 w-40" />
-              </div>
-              <Skeleton className="h-28" />
-              <Skeleton className="h-20" />
-              <Skeleton className="h-20" />
-            </div>
-          ) : (
+          <SheetTitle>{detail?.title ?? S.company.tickets.detail}</SheetTitle>
+          {detail !== null && (
             <>
-              {/* Identity line: status, the blocked mark, the id with its copy, the cost. */}
-              <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <TicketStatusBadge status={detail.status} />
+                <PriorityBadge priority={detail.priority} />
                 {blocked && (
                   <BlockedBadge
                     reason={detail.blocked ?? ""}
                     {...(detail.blockedBy !== undefined ? { by: detail.blockedBy } : {})}
                   />
                 )}
-                <span className="inline-flex items-center gap-1 font-mono">
-                  {detail.ticketId}
-                  <CopyButton
-                    text={detail.ticketId}
-                    label={S.company.tickets.copyId}
-                    size="sm"
-                    className="shrink-0"
-                  />
-                </span>
-                <span className="ml-auto tabular-nums">
-                  {S.company.tickets.cost}{" "}
-                  <span className="font-medium text-gray-700 dark:text-gray-200">
-                    {formatMoney(detail.cost, currency)}
-                  </span>
-                  {" · "}
-                  {S.company.tickets.rolledUpCost}{" "}
-                  <span className="font-medium text-gray-700 dark:text-gray-200">
-                    {formatMoney(detail.rolledUpCost, currency)}
-                  </span>
-                </span>
               </div>
-              {detail.invalid !== undefined && <Notice tone="danger">{detail.invalid}</Notice>}
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                {detail.ticketId}
+                <CopyButton
+                  value={detail.ticketId}
+                  size="icon-xs"
+                  aria-label={S.company.tickets.copyId}
+                />
+              </span>
+              <MetaLine className="text-xs text-muted-foreground">
+                <MetaLineItem className="tabular-nums">
+                  {`${S.company.tickets.cost} ${formatOrgMoney(detail.cost, currency)}`}
+                </MetaLineItem>
+                <MetaLineItem className="tabular-nums">
+                  {`${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
+                </MetaLineItem>
+              </MetaLine>
+            </>
+          )}
+        </SheetHeader>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
+          {error !== null && detail === null ? (
+            <ErrorLine message={error} onRetry={() => void load()} />
+          ) : detail === null || !contextReady ? (
+            <div className="flex flex-col gap-6" aria-busy="true">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-28" />
+              <Skeleton className="h-20" />
+              <Skeleton className="h-20" />
+            </div>
+          ) : (
+            <>
+              {detail.invalid !== undefined && (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertDescription>{detail.invalid}</AlertDescription>
+                </Alert>
+              )}
               {blocked && (
-                <Notice tone="attention">
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span>
-                      <span className="font-medium">{S.company.tickets.blockedReason}:</span>{" "}
-                      <PathText text={detail.blocked ?? ""} scope={{ projectId }} />
-                    </span>
-                    {detail.blockedBy !== undefined && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span>{S.company.tickets.blockedBy}:</span>
-                        <PrincipalChip principal={detail.blockedBy} names={names} />
-                      </span>
-                    )}
-                  </span>
-                </Notice>
+                <Alert variant="warning">
+                  <TriangleAlertIcon />
+                  <AlertDescription>
+                    <DescriptionList size="sm">
+                      {row(
+                        S.company.tickets.blockedReason,
+                        <PathText text={detail.blocked ?? ""} scope={{ projectId }} />,
+                      )}
+                      {detail.blockedBy !== undefined &&
+                        row(
+                          S.company.tickets.blockedBy,
+                          <PrincipalChip principal={detail.blockedBy} names={names} />,
+                        )}
+                    </DescriptionList>
+                  </AlertDescription>
+                </Alert>
               )}
 
-              {/* Summary: the header fields as a definition list, a form while editing. */}
-              <RuledSection
-                level={3}
-                title={S.company.tickets.summary}
-                actions={sectionActions("summary")}
-              >
-                {editing === "summary" && summaryDraft !== null ? (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div className="md:col-span-2">
-                      <Input
-                        size="sm"
+              {/* Marking it blocked: one more section editing in place, opened from the
+                  footer, with its own cancel and verb. */}
+              {editing === "block" &&
+                section(
+                  S.company.tickets.blockTitle,
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => leaveSection(() => setEditing(null))}
+                    >
+                      {S.common.cancel}
+                    </Button>
+                    <Button size="sm" disabled={busy} onClick={submitBlock}>
+                      {S.company.tickets.block}
+                    </Button>
+                  </>,
+                  <FieldGroup className="gap-4">
+                    <TicketTextField
+                      label={S.company.tickets.blockedReason}
+                      required
+                      {...(blockReasonError !== undefined ? { error: blockReasonError } : {})}
+                      value={blockDraft.reason}
+                      info={S.company.tickets.blockReasonHint}
+                      autoFocus
+                      onChange={(reason) => setBlockDraft({ ...blockDraft, reason })}
+                    />
+                    <TicketTextField
+                      label={S.company.tickets.blockedBy}
+                      value={blockDraft.by}
+                      info={S.company.tickets.blockByHint}
+                      mono
+                      onChange={(by) => setBlockDraft({ ...blockDraft, by })}
+                    />
+                  </FieldGroup>,
+                )}
+
+              {/* Summary: the header fields as a description list, a form while editing. */}
+              {section(
+                S.company.tickets.summary,
+                sectionActions("summary"),
+                editing === "summary" && summaryDraft !== null ? (
+                  <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <TicketTextField
                         label={S.company.tickets.ticketTitle}
                         required
+                        {...(titleError !== undefined ? { error: titleError } : {})}
                         value={summaryDraft.title}
-                        onChange={(e) =>
-                          setSummaryDraft({ ...summaryDraft, title: e.target.value })
-                        }
+                        onChange={(title) => setSummaryDraft({ ...summaryDraft, title })}
                       />
                     </div>
-                    <Select
-                      size="sm"
+                    <TicketSelectField
                       label={S.company.tickets.owner}
                       value={summaryDraft.owner}
-                      onChange={(e) => setSummaryDraft({ ...summaryDraft, owner: e.target.value })}
-                    >
-                      {ownerOptions.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </Select>
-                    <Select
-                      size="sm"
+                      items={ownerOptions}
+                      onChange={(owner) => setSummaryDraft({ ...summaryDraft, owner })}
+                    />
+                    <TicketSelectField
                       label={S.company.tickets.parent}
                       value={summaryDraft.parent}
-                      onChange={(e) => setSummaryDraft({ ...summaryDraft, parent: e.target.value })}
-                    >
-                      <option value="">{S.company.tickets.noParent}</option>
-                      {tickets
-                        .filter((t) => t.ticketId !== detail.ticketId)
-                        .map((t) => (
-                          <option key={t.ticketId} value={t.ticketId}>
-                            {t.title}
-                          </option>
-                        ))}
-                    </Select>
-                    <div>
-                      <FieldLabel>{S.company.tickets.priority}</FieldLabel>
-                      <Segmented
-                        options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-                        value={summaryDraft.priority}
-                        onChange={(priority) => setSummaryDraft({ ...summaryDraft, priority })}
-                        cols={3}
-                      />
-                    </div>
-                    <DateField
-                      size="sm"
-                      label={S.company.tickets.due}
+                      items={[
+                        { value: "", label: S.company.tickets.noParent },
+                        ...tickets
+                          .filter((t) => t.ticketId !== detail.ticketId)
+                          .map((t) => ({ value: t.ticketId, label: t.title })),
+                      ]}
+                      onChange={(parent) => setSummaryDraft({ ...summaryDraft, parent })}
+                    />
+                    <PriorityField
+                      value={summaryDraft.priority}
+                      onChange={(priority) => setSummaryDraft({ ...summaryDraft, priority })}
+                    />
+                    <DueField
                       value={summaryDraft.due}
                       onChange={(due) => setSummaryDraft({ ...summaryDraft, due })}
                     />
-                    <div className="md:col-span-2">
-                      <Input
-                        size="sm"
-                        label={S.company.tickets.notify}
+                    <div className="sm:col-span-2">
+                      <NotifyField
                         value={summaryDraft.notify}
-                        hint={S.company.tickets.notifyHint}
-                        info={S.company.tickets.notifyInfo}
-                        className="font-mono"
-                        onChange={(e) =>
-                          setSummaryDraft({ ...summaryDraft, notify: e.target.value })
-                        }
+                        employees={employees}
+                        members={memberIds}
+                        onChange={(notify) => setSummaryDraft({ ...summaryDraft, notify })}
                       />
                     </div>
-                  </div>
+                  </FieldGroup>
                 ) : (
-                  <KeyValue>
+                  <DescriptionList>
                     {row(
                       S.company.tickets.owner,
                       <PrincipalChip principal={detail.owner} names={names} />,
@@ -655,15 +821,13 @@ function TicketDialog({
                           {titles.get(detail.parent) ?? detail.parent}
                         </TitleButton>
                       ) : (
-                        <span className="text-gray-400 dark:text-gray-500">
-                          {S.company.tickets.noParent}
-                        </span>
+                        <span className="text-muted-foreground">{S.company.tickets.noParent}</span>
                       ),
                     )}
                     {row(
                       S.company.tickets.notify,
                       detail.notify.length === 0 ? (
-                        <span className="text-gray-400 dark:text-gray-500">{S.common.none}</span>
+                        <span className="text-muted-foreground">{S.company.tickets.noneValue}</span>
                       ) : (
                         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           {detail.notify.map((p) => (
@@ -675,25 +839,14 @@ function TicketDialog({
                     {row(
                       S.company.tickets.due,
                       detail.due !== undefined ? (
-                        <span
-                          className={`font-mono tabular-nums ${
-                            isOverdue(detail.due, todayKey) &&
-                            detail.status !== "done" &&
-                            detail.status !== "rejected"
-                              ? toneInk.danger
-                              : ""
-                          }`}
-                        >
-                          {detail.due}
-                          {isOverdue(detail.due, todayKey) &&
-                            detail.status !== "done" &&
-                            detail.status !== "rejected" &&
-                            ` · ${S.company.tickets.overdue}`}
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono tabular-nums">{detail.due}</span>
+                          {overdue && (
+                            <Badge variant="destructive">{S.company.tickets.overdue}</Badge>
+                          )}
                         </span>
                       ) : (
-                        <span className="text-gray-400 dark:text-gray-500">
-                          {S.company.tickets.noDue}
-                        </span>
+                        <span className="text-muted-foreground">{S.company.tickets.noDue}</span>
                       ),
                     )}
                     {created !== null &&
@@ -701,261 +854,282 @@ function TicketDialog({
                         S.common.created,
                         <span className="font-mono tabular-nums">{created}</span>,
                       )}
-                  </KeyValue>
-                )}
-              </RuledSection>
+                  </DescriptionList>
+                ),
+              )}
 
-              <RuledSection
-                level={3}
-                title={S.company.tickets.goal}
-                actions={sectionActions("goal")}
-              >
-                {textSection("goal", detail.goal, S.company.tickets.noGoal)}
-              </RuledSection>
+              {section(
+                S.company.tickets.goal,
+                sectionActions("goal"),
+                textSection("goal", detail.goal, S.company.tickets.noGoal),
+              )}
 
-              <RuledSection
-                level={3}
-                title={S.company.tickets.acceptance}
-                actions={sectionActions("acceptance")}
-              >
-                {textSection(
+              {section(
+                S.company.tickets.acceptance,
+                sectionActions("acceptance"),
+                textSection(
                   "acceptance",
                   detail.acceptanceCriteria,
                   S.company.tickets.noAcceptance,
-                )}
-              </RuledSection>
+                ),
+              )}
 
               {/* Progress: the sentences as written, oldest first, plus the one-line append.
-                  Who wrote one and when is a history entry, not a chip on the sentence; the
-                  bullets are md-compact so a one-line note reads as a line, not a paragraph. */}
-              <RuledSection level={3} title={S.company.tickets.progress}>
-                {detail.progress.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">
-                    {S.company.tickets.progressEmpty}
-                  </p>
-                ) : (
-                  <ul className="md-body md-compact list-disc pl-5 text-sm text-gray-800 marker:text-gray-400 dark:text-gray-100 dark:marker:text-gray-500">
-                    {detail.progress.map((p, i) => (
-                      <li key={`${i}-${p}`}>
-                        <PathMarkdown text={p} scope={{ projectId }} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="mt-3 flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
+                  Who wrote one and when is a history entry, not a chip on the sentence. */}
+              {section(
+                S.company.tickets.progress,
+                null,
+                <div className="flex flex-col gap-3">
+                  {detail.progress.length === 0 ? (
+                    <QuietLine>{S.company.tickets.progressEmpty}</QuietLine>
+                  ) : (
+                    // The Markdown body's own list metrics (indent, marker, item inset): one list style.
+                    <ul className="ms-6 flex list-disc flex-col gap-1 marker:text-muted-foreground *:ps-1">
+                      {detail.progress.map((p, i) => (
+                        <li key={`${i}-${p}`}>
+                          <PathMarkdown text={p} scope={{ projectId }} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <form
+                    className="flex items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      addProgress();
+                    }}
+                  >
                     <Input
-                      size="sm"
+                      className="min-w-0 flex-1"
                       aria-label={S.company.tickets.addProgress}
                       placeholder={S.company.tickets.progressPlaceholder}
                       value={progressText}
                       onChange={(e) => setProgressText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.nativeEvent.isComposing) addProgress();
-                      }}
                     />
-                  </div>
-                  <Button size="sm" disabled={busy || !progressText.trim()} onClick={addProgress}>
-                    {S.company.tickets.addProgress}
-                  </Button>
-                </div>
-              </RuledSection>
+                    <Button type="submit" variant="outline" disabled={busy || !progressText.trim()}>
+                      {S.company.tickets.addProgress}
+                    </Button>
+                  </form>
+                </div>,
+              )}
 
-              <RuledSection
-                level={3}
-                title={S.company.tickets.result}
-                actions={sectionActions("result")}
-              >
-                {textSection("result", detail.result, S.company.tickets.noResult)}
-              </RuledSection>
+              {section(
+                S.company.tickets.result,
+                sectionActions("result"),
+                textSection("result", detail.result, S.company.tickets.noResult),
+              )}
 
-              {/* The child tickets, folded: a plain list, each opened by clicking its title. */}
-              <Fold
-                title={S.company.tickets.children}
-                summary={
-                  counts === null || counts.childrenEmpty
-                    ? S.common.none
-                    : `${counts.children} · ${S.company.tickets.rolledUpCost} ${formatMoney(detail.rolledUpCost, currency)}`
-                }
-              >
-                {children.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">
-                    {S.company.tickets.childrenEmpty}
-                  </p>
-                ) : (
-                  <ul className="space-y-1">
-                    {children.map((c) => (
-                      <li key={c.ticketId} className="flex items-center gap-2 px-2 py-1.5 text-sm">
-                        <span className="flex min-w-0 flex-1">
-                          <TitleButton
-                            hint={titledHint(c.title, c.ticketId)}
-                            className="truncate"
-                            onClick={() => openTicket(c.ticketId)}
-                          >
-                            {c.title}
-                          </TitleButton>
-                        </span>
-                        {"status" in c && <TicketStatusBadge status={c.status} />}
-                        {"owner" in c && (
-                          <span className="shrink-0 text-xs text-gray-600 dark:text-gray-300">
-                            <PrincipalChip principal={c.owner} names={names} />
-                          </span>
-                        )}
-                        {"cost" in c && (
-                          <span
-                            className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500"
-                            data-tooltip={S.company.tickets.cost}
-                          >
-                            {formatMoney(c.cost, currency)}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Fold>
-
-              {/* The sessions this ticket was worked in, folded, each opened by clicking its
-                  title. They are opened from here and nowhere else: starting one and attaching
-                  one belong to the owner's desk and to the CLI, not to a reader of the board. */}
-              <Fold
-                title={S.company.tickets.sessions}
-                summary={
-                  counts === null || counts.sessionsEmpty
-                    ? S.common.none
-                    : S.company.tickets.sessionsCount(counts.sessions)
-                }
-              >
-                {detail.sessionItems.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">{S.common.none}</p>
-                ) : (
-                  <ul className="space-y-1">
-                    {detail.sessionItems.map((s) => (
-                      <li key={s.sessionId} className="flex items-center gap-2 px-2 py-1.5 text-sm">
-                        <PrincipalChip principal={agentPrincipal(s.agentId)} names={names} />
-                        <span className="flex min-w-0 flex-1">
-                          {s.agentId === "" ? (
-                            // The ticket still names a session whose row is gone (its Agent
-                            // was deleted, say): the server answers it with no Agent, and
-                            // there is nothing to open, so it is plain text and never
-                            // becomes a Temporary entry.
-                            <span
-                              className="truncate text-gray-400 dark:text-gray-500"
-                              data-tooltip={titledHint(s.title, s.sessionId)}
-                              data-tooltip-content="text"
-                            >
-                              {s.title ?? s.sessionId}
-                            </span>
-                          ) : (
-                            <TitleButton
-                              hint={titledHint(s.title, s.sessionId)}
-                              className="truncate text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
-                              onClick={() => leaveSection(() => openSession(s))}
-                            >
-                              {s.title ?? s.sessionId}
-                            </TitleButton>
-                          )}
-                        </span>
-                        {s.lastActiveAt !== undefined && (
-                          <span className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500">
-                            {formatDateTime(s.lastActiveAt)}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Fold>
-
-              {/* Every write the ticket file recorded, newest first. */}
-              <Fold
-                title={S.company.tickets.history}
-                summary={history.length === 0 ? S.common.none : `${history.length}`}
-              >
-                {history.length === 0 ? (
-                  <p className="text-xs text-gray-400 dark:text-gray-500">
-                    {S.company.tickets.historyEmpty}
-                  </p>
-                ) : (
-                  <ol className="space-y-1.5 text-xs">
-                    {history.map((h) => {
-                      const parts: ReactNode[] = [
-                        // A ticket converted from the format that predates the history has no
-                        // time on its first entry; the line then starts with who did it.
-                        ...(h.at === ""
-                          ? []
-                          : [
-                              <span
-                                key="at"
-                                className="shrink-0 font-mono tabular-nums text-gray-400 dark:text-gray-500"
-                                data-tooltip={h.at}
+              {/* What hangs off the ticket, folded on every visit: each fold's label says how
+                  much is inside, so a reader decides from the closed row whether to open it. */}
+              <>
+                <TicketFold
+                  title={S.company.tickets.children}
+                  summary={
+                    counts === null || counts.childrenEmpty
+                      ? S.company.tickets.noneValue
+                      : `${counts.children}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`
+                  }
+                >
+                  {children.length === 0 ? (
+                    <QuietLine>{S.company.tickets.childrenEmpty}</QuietLine>
+                  ) : (
+                    <ItemGroup>
+                      {children.map((c) => (
+                        <Item key={c.ticketId} size="sm" variant="outline">
+                          <ItemContent>
+                            <ItemTitle>
+                              <TitleButton
+                                hint={titledHint(c.title, c.ticketId)}
+                                className="truncate"
+                                onClick={() => openTicket(c.ticketId)}
                               >
-                                {formatDateTime(h.at)}
-                              </span>,
-                            ]),
-                        <span key="by" className="text-gray-700 dark:text-gray-200">
-                          {historyPrincipal(h.by)}
-                        </span>,
-                        <span key="action" className="text-gray-500 dark:text-gray-400">
-                          {S.company.tickets.historyActions[h.action] ?? h.action}
-                        </span>,
-                      ];
-                      return (
-                        <li
-                          key={h.key}
-                          className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-gray-600 dark:text-gray-300"
-                        >
-                          {parts.map((part, i) => (
-                            <Fragment key={i}>
-                              {i > 0 && (
-                                <span aria-hidden className="text-gray-300 dark:text-gray-600">
-                                  ·
-                                </span>
+                                {c.title}
+                              </TitleButton>
+                            </ItemTitle>
+                            {"owner" in c && (
+                              <ItemDescription>
+                                <PrincipalChip principal={c.owner} names={names} />
+                              </ItemDescription>
+                            )}
+                          </ItemContent>
+                          <ItemActions>
+                            {"status" in c && <TicketStatusBadge status={c.status} />}
+                            {"cost" in c && (
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                      {formatOrgMoney(c.cost, currency)}
+                                    </span>
+                                  }
+                                />
+                                <TooltipContent>{S.company.tickets.cost}</TooltipContent>
+                              </Tooltip>
+                            )}
+                          </ItemActions>
+                        </Item>
+                      ))}
+                    </ItemGroup>
+                  )}
+                </TicketFold>
+
+                {/* The sessions this ticket was worked in, each opened by clicking its title.
+                    They are opened from here and nowhere else: starting one and attaching one
+                    belong to the owner's desk and to the CLI, not to a reader of the board. */}
+                <TicketFold
+                  title={S.company.tickets.sessions}
+                  summary={
+                    counts === null || counts.sessionsEmpty
+                      ? S.company.tickets.noneValue
+                      : S.company.tickets.sessionsCount(counts.sessions)
+                  }
+                >
+                  {detail.sessionItems.length === 0 ? (
+                    <QuietLine>{S.company.tickets.noneValue}</QuietLine>
+                  ) : (
+                    <ItemGroup>
+                      {detail.sessionItems.map((s) => (
+                        <Item key={s.sessionId} size="sm" variant="outline">
+                          <ItemMedia>
+                            <EmployeeAvatar id={s.agentId} size={24} className="rounded-md" />
+                          </ItemMedia>
+                          <ItemContent>
+                            <ItemTitle>
+                              {s.agentId === "" ? (
+                                // The ticket still names a session whose row is gone (its Agent
+                                // was deleted, say): the server answers it with no Agent, and
+                                // there is nothing to open, so it is plain text and never
+                                // becomes a Temporary entry.
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <span className="truncate text-muted-foreground">
+                                        {s.title ?? s.sessionId}
+                                      </span>
+                                    }
+                                  />
+                                  <TooltipContent>
+                                    {titledHint(s.title, s.sessionId)}
+                                  </TooltipContent>
+                                </Tooltip>
+                              ) : (
+                                <TitleButton
+                                  hint={titledHint(s.title, s.sessionId)}
+                                  className="truncate"
+                                  onClick={() => leaveSection(() => openSession(s))}
+                                >
+                                  {s.title ?? s.sessionId}
+                                </TitleButton>
                               )}
-                              {part}
-                            </Fragment>
-                          ))}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
-              </Fold>
+                            </ItemTitle>
+                            <ItemDescription>
+                              {principalLabel(agentPrincipal(s.agentId), names)}
+                            </ItemDescription>
+                          </ItemContent>
+                          {s.lastActiveAt !== undefined && (
+                            <ItemActions>
+                              <time
+                                dateTime={s.lastActiveAt}
+                                className="font-mono text-xs text-muted-foreground tabular-nums"
+                              >
+                                {formatDateTime(s.lastActiveAt)}
+                              </time>
+                            </ItemActions>
+                          )}
+                        </Item>
+                      ))}
+                    </ItemGroup>
+                  )}
+                </TicketFold>
+
+                {/* Every write the ticket file recorded, newest first. */}
+                <TicketFold
+                  title={S.company.tickets.history}
+                  summary={history.length === 0 ? S.company.tickets.noneValue : `${history.length}`}
+                >
+                  {history.length === 0 ? (
+                    <QuietLine>{S.company.tickets.historyEmpty}</QuietLine>
+                  ) : (
+                    <Timeline>
+                      {history.map((h) => (
+                        <TimelineItem key={h.key}>
+                          <TimelineIndicator />
+                          <TimelineContent>
+                            <TimelineHeader>
+                              <TimelineTitle>
+                                <span className="font-medium">{historyPrincipal(h.by)}</span>{" "}
+                                {/* A move names the column it went to and an assignment its
+                                    owner; an entry without that object takes the verb form
+                                    that needs none, so no line ends on "moved to". */}
+                                {h.action === "moved" && h.to !== null ? (
+                                  <>
+                                    <span className="text-muted-foreground">
+                                      {S.company.tickets.historyActions.moved}
+                                    </span>{" "}
+                                    <TicketStatusBadge status={h.to} />
+                                  </>
+                                ) : h.action === "assigned" && h.owner !== null ? (
+                                  <>
+                                    <span className="text-muted-foreground">
+                                      {S.company.tickets.historyActions.assigned}
+                                    </span>{" "}
+                                    <span className="font-medium">{historyPrincipal(h.owner)}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-muted-foreground">
+                                    {(h.action === "moved" || h.action === "assigned"
+                                      ? S.company.tickets.historyActionsBare[h.action]
+                                      : S.company.tickets.historyActions[h.action]) ?? h.action}
+                                  </span>
+                                )}
+                              </TimelineTitle>
+                              {/* A ticket converted from the format that predates the history
+                                  has no time on its first entry. */}
+                              {h.at !== "" && (
+                                <TimelineTime dateTime={h.at}>{formatDateTime(h.at)}</TimelineTime>
+                              )}
+                            </TimelineHeader>
+                          </TimelineContent>
+                        </TimelineItem>
+                      ))}
+                    </Timeline>
+                  )}
+                </TicketFold>
+              </>
             </>
           )}
         </div>
 
-        {/* Footer: block / unblock on the left, the move on the right. */}
+        {/* Footer: block / unblock at the start, the move at the end. */}
         {detail !== null && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+          <SheetFooter className="flex-row flex-wrap items-center gap-2 border-t">
             {blocked ? (
-              <Button size="sm" disabled={busy} onClick={() => setConfirmUnblock(true)}>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirmUnblock(true)}>
                 {S.company.tickets.unblock}
               </Button>
             ) : (
-              <Button size="sm" disabled={busy} onClick={() => setBlockOpen(true)}>
+              <Button variant="outline" disabled={busy || editing !== null} onClick={startBlock}>
                 {S.company.tickets.block}
               </Button>
             )}
-            <div className="ml-auto flex items-center gap-2">
-              <div className="w-36">
-                <Select
-                  size="sm"
-                  aria-label={S.company.tickets.moveTitle}
-                  value={moveTarget}
-                  onChange={(e) => setMoveTarget(e.target.value)}
-                >
-                  <option value="">{S.company.tickets.moveTo}</option>
-                  {TICKET_COLUMNS.filter((s) => s !== detail.status).map((s) => (
-                    <option key={s} value={s}>
-                      {S.company.tickets.columns[s] ?? s}
-                    </option>
+            <div className="ms-auto flex items-center gap-2">
+              <Select
+                items={moveItems}
+                value={moveTarget === "" ? null : moveTarget}
+                onValueChange={(v) => setMoveTarget(typeof v === "string" ? v : "")}
+              >
+                <SelectTrigger className="w-36" aria-label={S.company.tickets.moveTitle}>
+                  <SelectValue placeholder={S.company.tickets.moveTo} />
+                </SelectTrigger>
+                <SelectContent>
+                  {moveItems.map((m) => (
+                    <SelectItem key={m.value} value={m.value}>
+                      {m.label}
+                    </SelectItem>
                   ))}
-                </Select>
-              </div>
+                </SelectContent>
+              </Select>
               <Button
-                size="sm"
-                variant="primary"
                 disabled={busy || moveTarget === ""}
                 onClick={() => {
                   const to = TICKET_COLUMNS.find((s) => s === moveTarget);
@@ -965,122 +1139,323 @@ function TicketDialog({
                 {S.company.tickets.move}
               </Button>
             </div>
-          </div>
+          </SheetFooter>
         )}
-      </div>
 
-      <MoveTicketConfirm
-        move={
-          detail === null || pendingMove === null ? null : { title: detail.title, to: pendingMove }
-        }
-        busy={busy}
-        onClose={() => (busy ? undefined : setPendingMove(null))}
-        onConfirm={commitMove}
-      />
-      <ConfirmModal
-        open={confirmUnblock}
-        title={S.company.tickets.unblock}
-        tone="primary"
-        confirmLabel={S.common.confirm}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setConfirmUnblock(false))}
-        onConfirm={() => {
-          if (detail === null) return;
-          setConfirmUnblock(false);
-          void run(async () => {
-            await api.unblockOrgTicket(projectId, orgId, detail.ticketId);
-          });
-        }}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.company.tickets.unblockConfirm(detail?.title ?? "")}
-        </p>
-      </ConfirmModal>
-      {blockOpen && detail !== null && (
-        <BlockTicketDialog
+        <MoveTicketConfirm
+          move={
+            detail === null || pendingMove === null
+              ? null
+              : { title: detail.title, to: pendingMove }
+          }
           busy={busy}
-          onClose={() => setBlockOpen(false)}
-          onBlock={(body) => {
-            setBlockOpen(false);
-            void run(async () => {
-              await api.blockOrgTicket(projectId, orgId, detail.ticketId, body);
-            });
-          }}
+          onClose={() => (busy ? undefined : setPendingMove(null))}
+          onConfirm={commitMove}
         />
-      )}
-    </Modal>
+        <AlertDialog
+          open={confirmUnblock}
+          onOpenChange={(open) => {
+            if (!open && !busy) setConfirmUnblock(false);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{S.company.tickets.unblock}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {S.company.tickets.unblockConfirm(detail?.title ?? "")}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={busy}
+                onClick={() => {
+                  if (detail === null) return;
+                  setConfirmUnblock(false);
+                  void run(async () => {
+                    await api.unblockOrgTicket(projectId, orgId, detail.ticketId);
+                  });
+                }}
+              >
+                {S.company.tickets.unblock}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 
 /**
- * Marking the ticket blocked: why (required) and on whom it waits. The two fields are typed, so
- * closing the dialog with them filled asks first; the block itself is the dialog's verb.
+ * A ticket form's text box: its label (with the "?" when there is more to say), the box, the
+ * line under it, and the error that replaces that line as it is typed. Exported for the board's
+ * create form, which asks the same questions.
  */
-function BlockTicketDialog({
-  busy,
-  onClose,
-  onBlock,
+export function TicketTextField({
+  id: givenId,
+  label,
+  value,
+  onChange,
+  info,
+  required = false,
+  optional = false,
+  description,
+  error,
+  mono = false,
+  rows,
+  autoFocus = false,
 }: {
-  busy: boolean;
-  onClose: () => void;
-  onBlock: (body: { reason: string; by?: string }) => void;
+  /** The control's id, for a form that focuses its first problem; generated otherwise. */
+  id?: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  info?: ReactNode;
+  /** The native required attribute (the kit's Forms pattern marks the optional fields, not these). */
+  required?: boolean;
+  /** Says "(optional)" after the title. */
+  optional?: boolean;
+  description?: ReactNode;
+  error?: string;
+  mono?: boolean;
+  /** A multi-line box of this many rows. */
+  rows?: number;
+  autoFocus?: boolean;
 }) {
-  const form = useFormDraft({ reason: "", by: "" });
-  const { reason, by } = form.draft;
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const ownId = useId();
+  const id = givenId ?? ownId;
+  const noteId = `${id}-note`;
+  const invalid = error !== undefined;
+  const control = {
+    id,
+    value,
+    required,
+    autoFocus,
+    "aria-invalid": invalid || undefined,
+    ...(invalid || description !== undefined ? { "aria-describedby": noteId } : {}),
+    className: cn(mono && "font-mono"),
+  };
   return (
-    <Modal
-      open
-      title={S.company.tickets.blockTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !reason.trim()}
-            onClick={() =>
-              onBlock({ reason: reason.trim(), ...(by.trim() ? { by: by.trim() } : {}) })
-            }
-          >
-            {S.company.tickets.block}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <Input
-          size="sm"
-          label={S.company.tickets.blockedReason}
-          required
-          value={reason}
-          info={S.company.tickets.blockReasonHint}
-          autoFocus
-          onChange={(e) => form.patch({ reason: e.target.value })}
-        />
-        <Input
-          size="sm"
-          label={S.company.tickets.blockedBy}
-          value={by}
-          info={S.company.tickets.blockByHint}
-          className="font-mono"
-          onChange={(e) => form.patch({ by: e.target.value })}
-        />
-      </div>
-    </Modal>
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id} {...(info !== undefined ? { info } : {})} optional={optional}>
+        {label}
+      </FieldLabel>
+      {rows !== undefined ? (
+        <Textarea {...control} rows={rows} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <Input {...control} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+      )}
+      {invalid ? (
+        <FieldError id={noteId}>{error}</FieldError>
+      ) : (
+        description !== undefined && <FieldDescription id={noteId}>{description}</FieldDescription>
+      )}
+    </Field>
+  );
+}
+
+/** The "" choice of a pick-one list, as the Select holds it. */
+const NO_VALUE = "\u0000none";
+
+/** Who can be told about a ticket: the organization's employees, then the Project's members. */
+interface NotifyOption {
+  value: string;
+  label: string;
+}
+
+/** The Project's members' user ids, for the pickers that name people; empty until read (or refused). */
+export function useProjectMemberIds(projectId: string): readonly string[] {
+  const [ids, setIds] = useState<readonly string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    setIds([]);
+    api
+      .listMembers(projectId)
+      .then((res) => {
+        if (!cancelled) setIds(res.members.map((m) => m.userId));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+  return ids;
+}
+
+/**
+ * Who hears about the ticket: a multi-select of employees and members (the kit's Combobox with
+ * chips), each drawn as on the rest of the board. The form keeps the comma-separated list the
+ * ticket file stores; a principal already on the ticket that is neither an employee nor a
+ * member stays on the list, so opening the form never drops it.
+ */
+export function NotifyField({
+  value,
+  onChange,
+  employees,
+  members,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  employees: ReadonlyArray<{ agentId: string; name: string }>;
+  members: readonly string[];
+}) {
+  const id = useId();
+  const anchor = useComboboxAnchor();
+  const names = new Map(employees.map((e) => [e.agentId, e.name]));
+  const picked = splitPrincipalList(value);
+  const known: NotifyOption[] = [
+    ...employees.map((e) => ({ value: agentPrincipal(e.agentId), label: e.name })),
+    ...members.map((m) => ({ value: `user:${m}`, label: m })),
+  ];
+  const options: NotifyOption[] = [
+    ...known,
+    ...picked
+      .filter((p) => !known.some((o) => o.value === p))
+      .map((p) => ({ value: p, label: principalLabel(p, names) })),
+  ];
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} info={S.company.tickets.notifyInfo} optional>
+        {S.company.tickets.notify}
+      </FieldLabel>
+      <Combobox
+        multiple
+        autoHighlight
+        items={options}
+        value={options.filter((o) => picked.includes(o.value))}
+        onValueChange={(next: NotifyOption[]) => onChange(next.map((o) => o.value).join(", "))}
+        isItemEqualToValue={(a: NotifyOption, b: NotifyOption) => a.value === b.value}
+        itemToStringLabel={(o: NotifyOption) => o.label}
+      >
+        <ComboboxChips ref={anchor} className="w-full">
+          <ComboboxValue>
+            {(values: NotifyOption[]) => (
+              <>
+                {values.map((o) => (
+                  <ComboboxChip key={o.value}>{o.label}</ComboboxChip>
+                ))}
+                <ComboboxChipsInput
+                  id={id}
+                  placeholder={values.length === 0 ? S.company.tickets.notifySearch : ""}
+                />
+              </>
+            )}
+          </ComboboxValue>
+        </ComboboxChips>
+        <ComboboxContent anchor={anchor}>
+          <ComboboxEmpty>{S.company.tickets.notifyNoMatch}</ComboboxEmpty>
+          <ComboboxList>
+            {(o: NotifyOption) => (
+              <ComboboxItem key={o.value} value={o}>
+                <PrincipalChip principal={o.value} names={names} size={16} />
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </Field>
+  );
+}
+
+/** A ticket form's pick-one list (owner, parent). "" is a real choice here: yourself, no parent. */
+export function TicketSelectField({
+  label,
+  value,
+  items,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  items: ReadonlyArray<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  // "" is a choice like the others ("Yourself", "None"), so it is held as a value of its own:
+  // the kit's Select draws null, "nothing chosen", in the placeholder's colour.
+  const options = items.map((i) => ({
+    value: i.value === "" ? NO_VALUE : i.value,
+    label: i.label,
+  }));
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select
+        items={options}
+        value={value === "" ? NO_VALUE : value}
+        onValueChange={(v) => onChange(typeof v === "string" && v !== NO_VALUE ? v : "")}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+/** The priority, P0 to P2, as one three-way control. */
+export function PriorityField({
+  value,
+  onChange,
+}: {
+  value: OrgTicketPriority;
+  onChange: (value: OrgTicketPriority) => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel id={id}>{S.company.tickets.priority}</FieldLabel>
+      <Segmented
+        aria-labelledby={id}
+        className="w-full"
+        value={value}
+        onValueChange={(next) => {
+          const p = PRIORITIES.find((x) => x === next);
+          if (p !== undefined) onChange(p);
+        }}
+      >
+        {PRIORITIES.map((p) => (
+          <SegmentedItem key={p} value={p}>
+            {p}
+          </SegmentedItem>
+        ))}
+      </Segmented>
+    </Field>
+  );
+}
+
+/** The due date, `YYYY-MM-DD` or "" for none, on the kit's date picker. */
+export function DueField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} optional>
+        {S.company.tickets.due}
+      </FieldLabel>
+      <DatePicker id={id} className="w-full" value={value} onValueChange={onChange} />
+    </Field>
   );
 }
 
 /**
  * The confirmation every move goes through, wherever the move was asked for — a card dragged
- * on the board and the dialog's footer — so a card dropped in a column and a ticket moved
- * from its detail ask the same question. Moving into rejected also asks for the one-line
- * reason that is recorded under the ticket's result; the box empties whenever a new move is
- * proposed, so yesterday's wording cannot ride along.
+ * on the board and the sheet's footer — so a card dropped in a column and a ticket moved from
+ * its detail ask the same question. Moving into rejected also asks for the one-line reason that
+ * is recorded under the ticket's result; the box empties whenever a new move is proposed, so
+ * yesterday's wording cannot ride along.
  */
 export function MoveTicketConfirm({
   move,
@@ -1099,56 +1474,84 @@ export function MoveTicketConfirm({
   // so a dependency on its identity would clear the box on every keystroke's render.
   const movedTitle = move?.title ?? null;
   const movedTo = move?.to ?? null;
+  /** Move was pressed without the reason it needs; cleared with the box. */
+  const [tried, setTried] = useState(false);
   useEffect(() => {
     setReason("");
+    setTried(false);
   }, [movedTitle, movedTo]);
   const needsReason = move !== null && moveNeedsReason(move.to);
+  const reasonError =
+    tried && needsReason && reason.trim() === ""
+      ? S.company.tickets.rejectReasonMissing
+      : undefined;
   return (
-    <ConfirmModal
+    <AlertDialog
       open={move !== null}
-      title={S.company.tickets.moveTitle}
-      tone={move?.to === "rejected" ? "danger" : "primary"}
-      confirmLabel={S.common.confirm}
-      cancelLabel={S.common.cancel}
-      confirmDisabled={needsReason && reason.trim() === ""}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => onConfirm(reason)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      <div className="space-y-2">
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {move !== null
-            ? S.company.tickets.moveConfirm(
-                move.title,
-                S.company.tickets.columns[move.to] ?? move.to,
-              )
-            : ""}
-        </p>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{S.company.tickets.moveTitle}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {move !== null
+              ? S.company.tickets.moveConfirm(
+                  move.title,
+                  S.company.tickets.columns[move.to] ?? move.to,
+                )
+              : ""}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
         {needsReason && (
-          <Input
-            size="sm"
+          <TicketTextField
             label={S.company.tickets.rejectReason}
             required
+            {...(reasonError !== undefined ? { error: reasonError } : {})}
             value={reason}
             info={S.company.tickets.rejectReasonHint}
             autoFocus
-            onChange={(e) => setReason(e.target.value)}
+            onChange={setReason}
           />
         )}
-      </div>
-    </ConfirmModal>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={move?.to === "rejected" ? "destructive" : "default"}
+            disabled={busy}
+            onClick={() => {
+              // Checked on the press (the kit's Forms pattern): the missing reason is said
+              // under its box, and the caret goes there.
+              if (needsReason && reason.trim() === "") {
+                setTried(true);
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector<HTMLElement>(
+                      '[data-slot="alert-dialog-content"] textarea, [data-slot="alert-dialog-content"] input',
+                    )
+                    ?.focus(),
+                );
+                return;
+              }
+              onConfirm(reason);
+            }}
+          >
+            {busy && <Spinner />}
+            {S.company.tickets.move}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
 /**
- * A section of the dialog that is folded on every visit: the ruled header of a `RuledSection`
- * with the app's one collapse chevron in front of it, and what it holds after it — a count,
- * a count and a cost — so a reader decides from the closed row whether to open it. The panel
- * stays in the DOM and is `hidden` while collapsed — the WAI-ARIA disclosure pattern, so
- * `aria-controls` always resolves — and nothing is persisted: what hangs off a ticket is
- * looked up, not tracked.
+ * What hangs off the ticket, folded on every visit: a section like the ones above it (the same
+ * title style, rule and left edge) whose title is the fold's button, carrying how much is
+ * inside. Nothing is persisted: what hangs off a ticket is looked up, not tracked.
  */
-function Fold({
+function TicketFold({
   title,
   summary,
   children,
@@ -1158,31 +1561,25 @@ function Fold({
   summary: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
   return (
-    <section className="min-w-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
-        className={`group/fold flex w-full items-center ${ICON_GAP.row} border-b border-gray-200 pb-2 text-left text-xs text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:border-gray-800 dark:text-gray-400 dark:hover:text-gray-200`}
-      >
-        <Chevron open={open} size={ICON_SIZE.chevronDense} />
-        {/* The title is a group label, like the ruled sections' above it. */}
-        <Text
-          variant="eyebrow"
-          as="span"
-          className="min-w-0 truncate transition-colors duration-150 group-hover/fold:text-fg"
-        >
-          {title}
-        </Text>
-        <span className="min-w-0 truncate text-gray-400 dark:text-gray-500">· {summary}</span>
-      </button>
-      <div id={panelId} hidden={!open} className="mt-3 space-y-4">
-        {children}
-      </div>
-    </section>
+    <Collapsible render={<Section />} className="group/fold not-data-open:gap-0">
+      <SectionHeader>
+        <SectionTitle render={<h3 />} className={SECTION_TITLE}>
+          <CollapsibleTrigger className="-mx-1 flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {title}
+            <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">
+              {summary}
+            </span>
+            <ChevronDownIcon
+              aria-hidden
+              className="ms-auto size-4 shrink-0 text-muted-foreground motion-chevron group-data-open/fold:rotate-180"
+            />
+          </CollapsibleTrigger>
+        </SectionTitle>
+      </SectionHeader>
+      <CollapsibleContent>
+        <SectionContent>{children}</SectionContent>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

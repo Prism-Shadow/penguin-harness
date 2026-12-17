@@ -1,6 +1,10 @@
 /**
- * A tool call of the session's stream, drawn by the shared UI package's `ToolCallCard`: this
- * binds the stream item, the pending-approval map and the session's callbacks to the card, and
+ * A tool call of the session's stream, as the kit's Tool (a Trace line: status mark, the tool's
+ * name as a word, what the call acts on — its description, its path, its command — and its
+ * duration at the row's end; opening to the parameters the row does not already say and the
+ * output) with the kit's Confirmation under it while the call waits on the reader: this binds
+ * the stream item,
+ * the pending-approval map and the session's callbacks to them, and
  * holds the tool-specific reading of the call's arguments (the previews below), which is the
  * app's knowledge of its tools, not the card's.
  *
@@ -17,10 +21,43 @@
  * then shows that instead. An approval never shows a folded value: its block reads the call the
  * pending approval carries, which the server always sends whole.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, type ReactElement } from "react";
 import { Link } from "react-router";
+import {
+  Button,
+  CodeBlock,
+  CodeBlockContent,
+  Confirmation,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationCaption,
+  ConfirmationDescription,
+  ConfirmationRequest,
+  ConfirmationTitle,
+  Diff,
+  DiffContent,
+  Image,
+  ImageLightbox,
+  ImageLightboxContent,
+  ImageLightboxTrigger,
+  Tool,
+  ToolAction,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolParameter,
+  ToolTarget,
+  ToolTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type ToolState,
+} from "@prismshadow/penguin-kit";
+import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
+import { LinkedText, findPlainWebUrls } from "./linked-text";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
-import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
 
 import {
   S,
@@ -37,7 +74,15 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
+import { Presence, usePresence } from "./presence";
 import { toolActivity } from "./tool-activity";
+import {
+  DurationText,
+  RequestedScope,
+  useElapsedPast,
+  useRowOpen,
+  type RunState,
+} from "./body/transcript-parts";
 import { SessionSubagentChip } from "./subagent-chip";
 import type { StreamRenderContext } from "./message-stream";
 
@@ -138,6 +183,81 @@ export function toolHeaderDetails(name: string, argsJson: string, settled = true
     path,
     subtitle: description ?? path?.short ?? null,
     subtitleFull: !description && path && path.short !== full ? full : null,
+  };
+}
+
+/**
+ * The argument that says what a call acts on, in the order tools most often name it, and whether
+ * it is code (a path, a command, a URL, a pattern) or words (a query).
+ */
+const TARGET_KEYS: readonly (readonly [key: string, code: boolean])[] = [
+  ["file_path", true],
+  ["path", true],
+  ["source", true],
+  ["cmd", true],
+  ["command", true],
+  ["url", true],
+  ["query", false],
+  ["q", false],
+  ["pattern", true],
+];
+
+/** The arguments that name a file. */
+const PATH_KEYS = new Set(["file_path", "path", "source"]);
+
+/** What a row's target is: its text whole (the row cuts it), the argument it came from, and its face. */
+export interface ToolRowTarget {
+  key: string;
+  text: string;
+  code: boolean;
+}
+
+/**
+ * What a call's row says after the tool's name: the model-written description (the tools that
+ * declare one) and the target, read from the arguments as they stream — a file tool's path, a
+ * command, a URL, a query, and for a tool this app does not know the first of those its
+ * arguments name, else its first string argument. A field shows once its closing quote has
+ * arrived, or the call has settled.
+ *
+ * `shown` is what the row draws: the description alone when it stands for a command (the command
+ * itself is one click away, in the parameters), the path beside it for a file tool, otherwise
+ * the target.
+ */
+export function toolRowDetails(name: string, argsJson: string, settled = true) {
+  const { description } = toolHeaderDetails(name, argsJson, settled);
+  const read = (key: string): string | null => {
+    const field = extractStringField(argsJson, key);
+    if (field === null || !(field.complete || settled)) return null;
+    // A path keeps its own spaces (a file name may hold two in a row); anything else is one line.
+    const text = PATH_KEYS.has(key) ? field.value.trim() : field.value.replace(/\s+/g, " ").trim();
+    return text === "" ? null : text;
+  };
+  let target: ToolRowTarget | undefined;
+  for (const [key, code] of TARGET_KEYS) {
+    const text = read(key);
+    if (text !== null) {
+      target = { key, text, code };
+      break;
+    }
+  }
+  if (target === undefined) {
+    // An unknown tool: its first string argument, as words.
+    for (const match of argsJson.matchAll(/"([^"\\]+)"\s*:\s*"/g)) {
+      const key = match[1]!;
+      if (key === "description" && description !== undefined) continue;
+      const text = read(key);
+      if (text !== null && text !== description) target = { key, text, code: false };
+      break;
+    }
+  }
+  const path = target !== undefined && PATH_KEYS.has(target.key);
+  return {
+    description,
+    target,
+    shown: {
+      description,
+      target: description === undefined || path ? target : undefined,
+    },
   };
 }
 
@@ -318,6 +438,127 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
   return extractOutputSessionIds(stripAnsi(item.output));
 }
 
+/**
+ * The kit's state for a call: its arguments streaming or the call executing is running, a wait on
+ * the reader is the approval, a failure an error — save a denial (the person's or the command
+ * policy's, whose abort IS the decision) and a call cut short, which have their own marks.
+ */
+function toolState(item: ToolCallItem, state: RunState): ToolState {
+  if (state === "waiting") return "approval-requested";
+  if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
+  if (state === "failed") {
+    if ((item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted")
+      return "output-denied";
+    if (item.outputStatus === "aborted") return "output-cancelled";
+    return "output-error";
+  }
+  return "output-available";
+}
+
+/** Text that may be cut, with its whole form one hover away when it differs. */
+function Hinted({ text, full, children }: { text: string; full?: string | null | undefined; children: ReactElement }) {
+  if (!full || full === text) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent className="max-w-md font-mono wrap-anywhere">{full}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * The output in the tool's own code well (its label, a copy button, capped with a fade): kept
+ * scrolled to its end while it streams, left where the reader put it once settled. A failed
+ * call's output is the well's "Failed" form.
+ */
+function OutputBlock({ text, streaming, failed }: { text: string; streaming: boolean; failed: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!streaming) return;
+    const well = ref.current?.querySelector('[data-slot="code-block-content"]');
+    if (well) well.scrollTop = well.scrollHeight;
+  }, [text, streaming]);
+  // A settled output that prints web addresses shows them as the conversation's links
+  // (LinkedText): the kit's own result well, its text drawn with the anchors in it. While it
+  // streams, and for output with no address, the kit's well as is.
+  const linked = useMemo(
+    () => !streaming && !failed && text !== "" && findPlainWebUrls(text).length > 0,
+    [text, streaming, failed],
+  );
+  if (failed && text !== "") return <ToolOutput ref={ref} errorText={text} />;
+  return (
+    <ToolOutput
+      ref={ref}
+      output={text}
+      {...(linked ? { display: <LinkedText text={text} /> } : {})}
+    />
+  );
+}
+
+/** One value of a call's arguments as a parameter row shows it: a line, or a well for many. */
+function ParameterValue({ value }: { value: unknown }) {
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  if (!text.includes("\n")) return text;
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap>{text}</CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
+/**
+ * A call's parameters under its row: one row per argument the row above does not already say
+ * (its description, its path), a command as a shell line, an edit as a diff, a file's content
+ * in a code well. Arguments that do not parse (still streaming, or folded by a history window)
+ * show as they are in the tool's code well.
+ */
+function ToolArguments({ name, text, said }: { name: string; text: string; said: ReadonlySet<string> }) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return <ToolInput input={text} />;
+  }
+  const args = parsed as Record<string, unknown>;
+  const edit =
+    name === "edit_file" &&
+    typeof args["old_string"] === "string" &&
+    typeof args["new_string"] === "string"
+      ? { before: args["old_string"], after: args["new_string"] }
+      : null;
+  const rows = Object.entries(args).filter(
+    ([key]) => !said.has(key) && !(edit !== null && (key === "old_string" || key === "new_string")),
+  );
+  if (rows.length === 0 && edit === null) return null;
+  const label = (key: string) =>
+    key === "cmd" || key === "command"
+      ? S.chat.toolParamCommand
+      : key === "content" && name === "write_file"
+        ? S.chat.toolParamContent
+        : key;
+  return (
+    <ToolInput>
+      {edit !== null && (
+        <ToolParameter label={S.chat.toolParamChange} code={false}>
+          <Diff before={edit.before} after={edit.after}>
+            {/* Unwrapped: a narrow pane scrolls the diff sideways (or the kit drops to unified
+                rows) rather than wrapping each line word by word. */}
+            <DiffContent />
+          </Diff>
+        </ToolParameter>
+      )}
+      {rows.map(([key, value]) => (
+        <ToolParameter key={key} label={label(key)} code>
+          <ParameterValue value={value} />
+        </ToolParameter>
+      ))}
+    </ToolInput>
+  );
+}
+
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
@@ -328,11 +569,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // the app (the tools config table, permission rules, the Trace viewer) keeps reading
   // `item.name`, so an alias can never change what a call means.
   const displayName = toolDisplayName(item.name, toolAliases);
-  const { subtitle, subtitleFull } = toolHeaderDetails(
-    item.name,
-    item.argumentsText,
-    !item.callStreaming,
-  );
+  const { shown } = toolRowDetails(item.name, item.argumentsText, !item.callStreaming);
   // What is approved is what the approval itself carries: the whole call, never a history
   // window's folded copy of it.
   const approvalArguments = pending?.toolCall.payload.arguments ?? item.argumentsText;
@@ -369,105 +606,225 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const { state, stateLabel, duration } = toolActivity(item, !!pending);
   const sendToBackground = ctx.onSendToBackground;
 
+  const row = useRowOpen(false);
+  const kitState = toolState(item, state);
+  const shownName = displayName || S.chat.unknownTool;
+  const background = isBackgroundCall(item.argumentsText) || isDetachedCall(item.output);
+  const action =
+    sendToBackground !== undefined &&
+    showsBackgroundAction(item.name, item.argumentsText, executing, ctx.origin, executedPastDelay);
+  const argumentsShown = elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n");
+  const preview = pending ? previewArguments(item.name, approvalArguments) : "";
+  // What is being approved, in the model's words when it gave them: the card's title. The
+  // tool's name is then the caption over it, and the real arguments are in the request below.
+  const approvalTitle = pending ? toolRowDetails(item.name, approvalArguments).description : undefined;
+  // The arguments the row already says are not repeated under it; a command stays, since the
+  // row may cut it and its description is the model's summary, not the command.
+  const said = new Set<string>();
+  if (shown.description !== undefined) said.add("description");
+  if (shown.target !== undefined && shown.target.key !== "cmd" && shown.target.key !== "command")
+    said.add(shown.target.key);
+  const payload = pending ? pendingFilePayload(item.name, approvalArguments) : null;
+  // The row's figures arrive once the call has run (its duration): they fade in where they sit,
+  // and a row that loads already settled shows them at once.
+  const metaRef = useRef<HTMLSpanElement>(null);
+  const metaMounted = usePresence(metaRef, duration !== undefined || background, false);
+
   return (
-    <ToolCallCard
-      state={state}
-      stateLabel={stateLabel}
-      name={displayName || S.chat.unknownTool}
-      // The tool's own name stays one hover away, for matching a Trace or writing a permission
-      // rule; when nothing was aliased the tooltip would only repeat the visible text.
-      nameTooltip={displayName === item.name ? undefined : item.name}
-      // Settled once argument streaming stopped (or the complete call arrived): the subtitle's
-      // completeness gate is lifted — whatever is there is final.
-      subtitle={subtitle}
-      // A file path the subtitle shortened keeps its whole form one hover away.
-      subtitleFull={subtitleFull}
-      duration={duration}
-      // A call made with run_in_background, or moved there: the row says where its work went.
-      marker={
-        isBackgroundCall(item.argumentsText) || isDetachedCall(item.output)
-          ? S.chat.backgroundCall
-          : undefined
-      }
-      // "Send to background" once the call has been executing for a while: the tool hands its
-      // work back as a background task and the turn carries on. No click guard: a second detach
-      // is a no-op on an already-fired controller, and once the call closes the action unmounts
-      // on its own — which is also the feedback.
-      action={
-        sendToBackground !== undefined &&
-        showsBackgroundAction(
-          item.name,
-          item.argumentsText,
-          executing,
-          ctx.origin,
-          executedPastDelay,
-        )
-          ? {
-              label: S.chat.sendToBackground,
-              hint: S.chat.sendToBackgroundHint,
-              onClick: () => void sendToBackground(item.toolCallId),
-            }
-          : undefined
-      }
-      pending={
-        pending
-          ? {
-              preview: previewArguments(item.name, approvalArguments),
-              payload: pendingFilePayload(item.name, approvalArguments),
-              // A command-policy rule asked, not the approval mode: the block says which one,
-              // or a person who allowed everything would not know why this call stopped.
-              ...(pending.reason?.kind === "policy"
-                ? {
-                    reason: {
-                      text: S.chat.approvalPolicyReason(pending.reason.rule),
-                      hint: S.chat.approvalPolicyReasonHint,
-                    },
+    <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
+      <Tool state={kitState} open={row.open} onOpenChange={(open) => row.setOpen(open)}>
+        <ToolHeader>
+          {/* The tool's own name stays one hover away when an alias shows (for matching a Trace
+              or writing a permission rule); the decision wording is the mark's, to a screen
+              reader. */}
+          <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
+            <ToolTitle>{shownName}</ToolTitle>
+          </Hinted>
+          {stateLabel !== undefined && <span className="sr-only">{stateLabel}</span>}
+          {/* What the call acts on, the part of the row that gives way: the model's line about
+              it, then the path (cut in the middle, so the file name stays), whole on hover. */}
+          {shown.description !== undefined && (
+            <ToolTarget
+              data-detail="description"
+              // Beside a path the description takes its own width at most, and the path the rest.
+              className={shown.target !== undefined ? "max-w-1/2 flex-initial" : undefined}
+            >
+              {shown.description}
+            </ToolTarget>
+          )}
+          {shown.target !== undefined && (
+            <ToolTarget data-detail={shown.target.key} code={shown.target.code}>
+              {shown.target.text}
+            </ToolTarget>
+          )}
+          {metaMounted && (
+            // The row's figures, in the list's column: a call made with run_in_background (or
+            // moved there) says where its work went, then how long it ran.
+            <ToolMeta ref={metaRef}>
+              {background && S.chat.backgroundCall}
+              {background && duration !== undefined && " · "}
+              {duration !== undefined && <DurationText duration={duration} />}
+            </ToolMeta>
+          )}
+          {action && (
+            // "Send to background" once the call has executed for a while: the tool hands its
+            // work back as a background task and the turn carries on. The kit puts it on a line of
+            // its own under the row at every width, so the row's figures and chevron keep the
+            // list's column. No click guard: a second detach is a no-op, and once the call closes
+            // the action unmounts on its own.
+            <ToolAction>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void sendToBackground?.(item.toolCallId)}
+                    />
                   }
-                : {}),
-              onDecide: (decision) => ctx.onApprove(item.toolCallId, decision, ctx.origin),
-              labels: { allow: S.chat.approve, deny: S.chat.deny },
-            }
-          : undefined
-      }
-      argumentsText={elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n")}
-      output={output}
-      outputStreaming={item.outputStreaming}
-      images={
-        // The live stream's links, a windowed history page's Trace references, or inline bytes
-        // (a subagent's history): the browser fetches a link or a reference from the machine the
-        // Session lives on.
-        images.length > 0 ? { srcs: images.map(routedUrl), alt: S.chat.toolImageAlt } : undefined
-      }
-      bodyNote={hasElidedNote(item) ? <ElidedBodyNote item={item} /> : undefined}
-      // A bound subagent: a shortcut row into the subagents panel, shown whatever the card's
-      // collapsed state (the nested conversation itself no longer renders inline). A child the
-      // history page named only by its pointer gets the same row; the panel reads its history.
-      footer={
-        item.subagent || item.subagentPointer !== undefined ? (
-          <SessionSubagentChip
-            sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
-            model={item.subagent ?? null}
-            running={!item.outputComplete}
-            agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
-            ctx={ctx}
-          />
-        ) : outputSessionIds.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {outputSessionIds.map((sid) => (
-              // The Router's own link: an internal navigation with the history entry and the
-              // unsaved-form guard; a modified or middle click keeps the browser's default.
-              <Link
-                key={sid}
-                to={`/chat/${sid}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2.5 py-1 font-mono text-xs text-fg transition-colors hover:bg-surface-hover"
-              >
-                <span>↗</span>
-                <span>{sid}</span>
-              </Link>
-            ))}
-          </div>
-        ) : undefined
-      }
-    />
+                >
+                  <SendToBackIcon data-icon="inline-start" />
+                  {S.chat.sendToBackground}
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">{S.chat.sendToBackgroundHint}</TooltipContent>
+              </Tooltip>
+            </ToolAction>
+          )}
+        </ToolHeader>
+        <ToolContent>
+          <RequestedScope requested={row.requested}>
+            {/* While the call waits on the reader the approval block under the row shows what
+                is asked, whole: the parameters are not said twice. */}
+            {argumentsShown && !pending && (
+              <ToolArguments name={item.name} text={argumentsShown} said={said} />
+            )}
+            {(output || item.outputStreaming) && (
+              <OutputBlock
+                text={output}
+                streaming={item.outputStreaming}
+                failed={kitState === "output-error"}
+              />
+            )}
+            {images.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {images.map(routedUrl).map((src, i) => (
+                  <ImageLightbox key={i}>
+                    <ImageLightboxTrigger
+                      // kit-native: ImageLightboxTrigger's documented render, a button around the thumbnail
+                      render={<button type="button" />}
+                    >
+                      <Image
+                        src={src}
+                        alt={S.chat.toolImageAlt}
+                        loading="lazy"
+                        variant="outline"
+                        className="h-40 w-auto max-w-full [&_img]:object-contain"
+                      />
+                    </ImageLightboxTrigger>
+                    <ImageLightboxContent src={src} alt={S.chat.toolImageAlt} />
+                  </ImageLightbox>
+                ))}
+              </div>
+            )}
+            {hasElidedNote(item) && <ElidedBodyNote item={item} />}
+          </RequestedScope>
+        </ToolContent>
+      </Tool>
+      {/* Once answered, the block closes up under the row (fading on effects.fast, its height on
+          spatial.fast) instead of vanishing: the box takes the column's gap inside it, so the gap
+          closes with it. It takes no clicks while it leaves. */}
+      <Presence show={pending !== undefined} className="-mt-2" inert={pending === undefined}>
+        <div className="pt-2">
+          {pending && (
+            // What is approved is what the approval itself carries: the whole call. Y and N
+            // answer it while the focus is in the block.
+            <Confirmation state="approval-requested" className="ms-6">
+              {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
+              <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
+              <ConfirmationRequest className="flex flex-col gap-2">
+                <CodeBlock size="sm">
+                  <CodeBlockContent wrap className="max-h-24">
+                    {preview}
+                  </CodeBlockContent>
+                </CodeBlock>
+                {payload !== null && (
+                  <CodeBlock size="sm">
+                    <CodeBlockContent wrap className="max-h-72">
+                      {payload}
+                    </CodeBlockContent>
+                  </CodeBlock>
+                )}
+              </ConfirmationRequest>
+              {/* A command-policy rule asked, not the approval mode: the block says which one,
+                  or a person who allowed everything would not know why this call stopped. */}
+              {pending.reason?.kind === "policy" && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <ConfirmationDescription className="flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0" />
+                    }
+                  >
+                    <ShieldAlertIcon aria-hidden />
+                    <span className="min-w-0">
+                      {S.chat.approvalPolicyReason[0]}
+                      <code className="font-mono">{pending.reason.rule}</code>
+                      {S.chat.approvalPolicyReason[1]}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
+                </Tooltip>
+              )}
+              <ConfirmationActions>
+                <ConfirmationAction
+                  decision="deny"
+                  aria-label={S.chat.deny}
+                  onClick={() => ctx.onApprove(item.toolCallId, "deny", ctx.origin)}
+                >
+                  {S.chat.deny}
+                </ConfirmationAction>
+                <ConfirmationAction
+                  decision="allow"
+                  aria-label={S.chat.approve}
+                  onClick={() => ctx.onApprove(item.toolCallId, "allow", ctx.origin)}
+                >
+                  {S.chat.approve}
+                </ConfirmationAction>
+              </ConfirmationActions>
+            </Confirmation>
+          )}
+        </div>
+      </Presence>
+      {/* A bound subagent: a shortcut row into the subagents panel, whatever the row's state. A
+          child the history page named only by its pointer gets the same row; the panel reads
+          its history. */}
+      {item.subagent || item.subagentPointer !== undefined ? (
+        <SessionSubagentChip
+          sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
+          model={item.subagent ?? null}
+          running={!item.outputComplete}
+          agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
+          ctx={ctx}
+        />
+      ) : outputSessionIds.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 ps-6">
+          {outputSessionIds.map((sid) => (
+            // The Router's own link: an internal navigation with the history entry and the
+            // unsaved-form guard; a modified or middle click keeps the browser's default.
+            <Button
+              key={sid}
+              size="xs"
+              variant="outline"
+              nativeButton={false}
+              className="font-mono"
+              render={<Link to={`/chat/${sid}`} />}
+            >
+              <ArrowUpRightIcon data-icon="inline-start" />
+              {sid}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

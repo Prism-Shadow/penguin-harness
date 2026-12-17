@@ -94,10 +94,17 @@ async function importZip(): Promise<void> {
     await click(button(en.workbenches.importTitle));
     await waitFor(() => dialogs().length === 1);
   }
+  // The zip is the dialog's second way: picked there, and sent by Import.
+  const zipWay = [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (item) => item.textContent === en.agentPlugins.importWayZip,
+  );
+  if (zipWay === undefined) throw new Error("no zip segment in the import dialog");
+  await click(zipWay);
   await pickFile(
     topDialog().querySelector<HTMLInputElement>('input[type="file"]')!,
     new File([ZIP], "todo.zip"),
   );
+  await click(buttonIn(topDialog(), en.agent.importAction));
 }
 
 describe("a workbench's archives on the Workbenches sub-page", () => {

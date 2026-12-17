@@ -38,7 +38,7 @@ export function focusHolder(active: Element | null, doc: Document): FocusHolder 
 export interface FocusMoment {
   /** The primary pointer is a finger. */
   coarsePointer: boolean;
-  /** A dialog or menu is open (the UI package's Escape-layer stack). */
+  /** A dialog or menu is open (the UI package's Escape layers or an open kit popup). */
   layerOpen: boolean;
   /** This composer's page is the one in front (always true outside the page workspace). */
   paneFocused: boolean;

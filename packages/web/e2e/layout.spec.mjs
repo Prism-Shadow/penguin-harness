@@ -126,7 +126,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // Goal mode keeps its chip compact: the committed budget is a value button, while editing
   // happens in a fixed upward popover (never inline and never covering the objective textarea).
   await page.getByRole("button", { name: "More input options" }).click();
-  await page.getByRole("button", { name: /Goal mode/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
   const budgetTrigger = page.getByRole("button", { name: "Budget unlimited" });
   await expect(budgetTrigger).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Token budget" })).toHaveCount(0);
@@ -134,29 +134,30 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await budgetTrigger.click();
   const budget = page.getByRole("textbox", { name: "Token budget" });
   await expect(budget).toBeVisible();
-  const popoverPosition = await budget.evaluate((el) => {
-    const panel = el.closest(".absolute");
-    const trigger = panel.parentElement.querySelector('button[aria-expanded="true"]');
-    const p = panel.getBoundingClientRect();
-    const t = trigger.getBoundingClientRect();
-    return { panelBottom: p.bottom, triggerTop: t.top };
-  });
-  expect(
-    popoverPosition.panelBottom,
-    "goal budget popover stays above its trigger",
-  ).toBeLessThanOrEqual(popoverPosition.triggerTop);
+  const budgetPanel = page.locator('[data-slot="popover-content"]').filter({ has: budget });
+  await expect
+    .poll(
+      async () => {
+        const panel = await budgetPanel.boundingBox();
+        const trigger = await budgetTrigger.boundingBox();
+        return panel !== null && trigger !== null && panel.y + panel.height <= trigger.y;
+      },
+      { message: "goal budget popover stays above its trigger" },
+    )
+    .toBe(true);
 
   await budget.fill("500k");
   await budget.press("Enter");
   await expect(page.getByRole("button", { name: "Budget 500k" })).toBeVisible();
   await expect(budget).toHaveCount(0);
 
-  // Invalid edits stay local to the popover: save is disabled and Escape restores the
-  // previously committed value rather than poisoning the send state.
+  // Save explains an invalid draft. Escape restores the previously committed value.
   const committedBudget = page.getByRole("button", { name: "Budget 500k" });
   await committedBudget.click();
   await budget.fill("not-a-budget");
-  await expect(page.getByRole("button", { name: "Save budget" })).toBeDisabled();
+  await page.getByRole("button", { name: "Save budget" }).click();
+  await expect(budget).toHaveAttribute("aria-invalid", "true");
+  await expect(budget).toBeFocused();
   await budget.press("Escape");
   await expect(committedBudget).toBeVisible();
 
@@ -176,8 +177,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await page.getByPlaceholder(/Type a message/).click();
   await expect(budget).toBeVisible();
-  // Escape is focus-independent: after the refused outside click, focus sits in the
-  // objective textarea — Escape must still cancel the editor from there.
+  // After refusing an outside click, the editor still accepts Escape.
   await page.keyboard.press("Escape");
   await expect(recommittedBudget).toBeVisible();
 
@@ -197,8 +197,8 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   expect(d.scrollWidth, "goal-mode draft @390 no horizontal overflow").toBeLessThanOrEqual(
     d.clientWidth,
   );
-  const budgetPopoverBounds = await budget.evaluate((el) => {
-    const rect = el.closest(".absolute").getBoundingClientRect();
+  const budgetPopoverBounds = await budgetPanel.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
     return { left: rect.left, right: rect.right, viewport: window.innerWidth };
   });
   expect(
@@ -503,12 +503,12 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   const rail = page.locator("aside nav");
   const entries = rail.locator("a, button");
   await expect(entries).toHaveCount(4);
-  await expect(rail.getByRole("button", { name: "Last conversation" })).toBeDisabled();
+  await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
 
   // --- Order and tooltips (en): aria-label defines the order, and the styled tooltip shows the
   // same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = ["Last conversation", "New chat", "Agents", "App Center"];
+  const EN = ["Last chat", "New chat", "Agents", "App Center"];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
   // An entry on a badge trail appends what is waiting (" · …") to its name. The order is about
@@ -521,8 +521,8 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   const tooltip = page.getByTestId("tooltip");
   await rail.getByRole("link", { name: "App Center" }).hover();
   await expect(tooltip, "rail tooltip (en)").toHaveText(/^App Center/);
-  await rail.getByRole("button", { name: "Last conversation" }).hover();
-  await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText("Last conversation");
+  await rail.getByRole("button", { name: "Last chat" }).hover();
+  await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText("Last chat");
 
   // --- Three sessions via the API (distinct createdAt, so distinct lastActiveAt — a row starts
   // out last-active at its creation), newest archived: the rail must target the most recently
@@ -549,7 +549,7 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // A click during the fetch window is a graceful no-op (the entry stays enabled while the
   // list loads), so retry click+assert until the store has settled.
   await expect(async () => {
-    await rail.getByRole("button", { name: "Last conversation" }).click();
+    await rail.getByRole("button", { name: "Last chat" }).click();
     await expect(page, "last conversation → newest non-archived session").toHaveURL(
       `${BASE}/chat/${target}`,
       { timeout: 1000 },
@@ -559,14 +559,14 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // resting state carries hover:bg-fg/7, which a bare substring match would also hit).
   const ACTIVE_FILL = /(^|\s)bg-fg\/7(\s|$)/;
   // On a conversation, the entry lights as "you are here" (any non-draft /chat/:id).
-  await expect(rail.getByRole("button", { name: "Last conversation" })).toHaveClass(ACTIVE_FILL);
+  await expect(rail.getByRole("button", { name: "Last chat" })).toHaveClass(ACTIVE_FILL);
 
   // --- New chat enters the draft page and shows the rail's gray active fill there ---
   await rail.getByRole("button", { name: "New chat" }).click();
   await expect(page).toHaveURL(`${BASE}/chat/new`);
   await expect(rail.getByRole("button", { name: "New chat" })).toHaveClass(ACTIVE_FILL);
   // The draft belongs to the new-chat entry: the last-conversation one must not stay lit here.
-  await expect(rail.getByRole("button", { name: "Last conversation" })).not.toHaveClass(
+  await expect(rail.getByRole("button", { name: "Last chat" })).not.toHaveClass(
     ACTIVE_FILL,
   );
 
@@ -583,7 +583,7 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
   await expect(entries).toHaveCount(4);
-  const ZH = ["最近一次对话", "新建对话", "智能体", "应用中心"];
+  const ZH = ["最近一次对话", "新建对话", "Agent", "应用中心"];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
@@ -666,7 +666,11 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     expect(hit, `${name}: panel not clipped by an ancestor`).toBe(true);
   };
   const open = async (label, name) => {
-    await page.locator(`button[aria-label="${label}"]`).click();
+    // The agent pill's name ends with what it does, after the Agent it shows (WCAG 2.5.3).
+    await page
+      .locator(`button[aria-label="${label}"], button[aria-label$=", ${label.toLowerCase()}"]`)
+      .first()
+      .click();
     await checkPanel(name);
   };
   const close = async () => {

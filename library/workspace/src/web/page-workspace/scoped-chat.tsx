@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { EmptyState, Spinner } from "@prismshadow/penguin-ui";
+import { Empty, EmptyHeader, EmptyTitle, Spinner } from "@prismshadow/penguin-kit";
 import {
   getSession,
   apiErrorText,
@@ -49,8 +49,19 @@ function QualifiedSession({ page, children }: { page: OpenPage; children: ReactN
     if (authorized && project === targetProject) return focusSessionMachine(id, machineId);
   }, [authorized, project, targetProject, id, machineId]);
   if (error || (project && project !== targetProject))
-    return <EmptyState title={error ?? S.chat.sessionNotFound} />;
-  if (!authorized || !project) return <Spinner label={S.common.loading} />;
+    return (
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyTitle>{error ?? S.chat.sessionNotFound}</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    );
+  if (!authorized || !project)
+    return (
+      <div className="flex h-full items-center justify-center text-muted-foreground">
+        <Spinner />
+      </div>
+    );
   return (
     <PageIdentity.Provider value={{ ...page, sessionHost: authorized }}>
       {children}

@@ -33,7 +33,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp";
-import { ApprovalButtons } from "@prismshadow/penguin-ui";
+import { TryApproval } from "../agents/api-try-parts";
 import {
   addRecord,
   approvalDesk,
@@ -223,7 +223,8 @@ const tagged = (markup: string, testid: string) =>
   );
 const words = (inner: string) =>
   inner
-    .replace(/<[^>]+>/g, " ")
+    // A tag, its quoted attributes whole: a class can hold a ">" (`[&>svg]:…`).
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 /** The rendered view's rows as a reader sees them: the number, the label, the content. */
@@ -331,7 +332,7 @@ describe("the panel", () => {
     expect(shown[10]).toBe("11 text It is 09:30 UTC.");
     expect(h.state.sessionId).toBe(SESSION);
     expect(h.state.input).toBe("");
-    const strip = words(html(h.state).split('data-slot="foot"')[1]!);
+    const strip = words(html(h.state).split('data-testid="api-try-outcome"')[1]!);
     expect(strip).toContain("completed");
     expect(strip).toContain("86 / 2728");
 
@@ -412,16 +413,16 @@ describe("the panel", () => {
       desk,
     );
     await vi.waitFor(() => {
-      expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(1);
+      expect(find(ApiTryView(viewProps(h.state)), TryApproval)).toHaveLength(1);
     });
     const [buttons] = find(
       ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
-      ApprovalButtons,
+      TryApproval,
     );
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
     expect(answered).toEqual({ decision: "allow" });
-    expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
+    expect(find(ApiTryView(viewProps(h.state)), TryApproval)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
   });
 

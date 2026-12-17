@@ -13,12 +13,13 @@
  * - The group clock runs only while thinking, generating tool arguments or executing a tool.
  * - The last step of a settled Task carries how the Task ended, which the title reports.
  */
+import { memo } from "react";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
-import { SessionStepGroup, stepActive, type StepGroupHead } from "./step-group";
+import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } from "./step-group";
 import { summarizeWork } from "./work-summary";
 
 /**
@@ -46,27 +47,38 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   // Last segment + Task running = the model might still call another tool → Running, even with
   // no active item right now.
   const running = (isLast && ctx.taskRunning) || stepRunning || hasWaitingRetry(items);
-  const { durationMs, startMs } = summarizeWork(items);
   const last = items.at(-1);
   const work =
     last && (last.kind === "thinking" || last.kind === "tool_call" || last.kind === "reconnect")
       ? last
       : undefined;
   const outcome = work?.workOutcome;
+  const { durationMs, startMs } = summarizeWork(
+    items,
+    isLast && ctx.taskRunning && !outcome ? (item) => stepNeedsAction(item, ctx) : undefined,
+  );
+  // A group of thinking alone names what it is: "Thinking" while it may still go on, "Thought"
+  // once the reply has moved past it. "Done" would be read as the run's state, and the run may
+  // still be writing its reply under this very group.
+  const thinkingOnly = items.every((it) => it.kind === "thinking");
   const title =
     outcome?.state === "failed"
       ? S.chat.workFailed
       : outcome?.state === "stopped"
         ? S.chat.workStopped
         : !outcome && running
-          ? S.chat.workRunning
-          : S.chat.workDone;
+          ? thinkingOnly
+            ? S.chat.workThinking
+            : S.chat.workRunning
+          : thinkingOnly
+            ? S.chat.workThought
+            : S.chat.workDone;
   return {
     terminal: outcome && { ...outcome, label: title },
     state: outcome?.state ?? (running ? "running" : "done"),
     stepRunning,
     // A group of thinking only is thinking; anything with a tool call in it is tool work.
-    kind: items.some((it) => it.kind === "tool_call") ? "tool" : "thinking",
+    kind: thinkingOnly ? "thinking" : "tool",
     // The title doubles as status: "Running" while in progress, "Done" when finished.
     title,
     ...(startMs !== undefined ? { startMs } : {}),
@@ -74,7 +86,7 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   };
 }
 
-export function SessionWorkGroup({
+export const SessionWorkGroup = memo(function SessionWorkGroup({
   items,
   ctx,
   isLast,
@@ -92,4 +104,29 @@ export function SessionWorkGroup({
       renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
     />
   );
-}
+},
+(prev, next) => {
+  if (prev.isLast !== next.isLast || prev.ctx !== next.ctx || prev.items.length !== next.items.length) {
+    return false;
+  }
+  if (next.isLast || next.ctx.taskRunning) return false;
+  for (let i = 0; i < next.items.length; i++) {
+    const a = prev.items[i];
+    const b = next.items[i]!;
+    if (a !== b) return false;
+    if (b.kind === "thinking" && (b.streaming || b.elided || b.bodyLoad)) return false;
+    if (
+      b.kind === "tool_call" &&
+      (b.callStreaming ||
+        b.outputStreaming ||
+        !b.outputComplete ||
+        b.elidedCall ||
+        b.elidedOutput ||
+        b.bodyLoad)
+    ) {
+      return false;
+    }
+    if (b.kind === "reconnect") return false;
+  }
+  return true;
+});

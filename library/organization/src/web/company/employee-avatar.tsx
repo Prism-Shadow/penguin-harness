@@ -8,8 +8,9 @@
  * message, a desk row and a ticket all name an employee by id only — and the Agent's own in the
  * Agent list, through the one lookup every surface uses (lib/agent-avatar.ts).
  */
+import { AgentAvatar, Avatar, AvatarFallback, cn } from "@prismshadow/penguin-kit";
+import { CogIcon } from "lucide-react";
 import { api, useAgentAvatarSrc } from "@prismshadow/penguin-web/internal";
-import { AgentAvatar, CHANNEL_RUN_AVATAR_PX } from "@prismshadow/penguin-ui";
 
 import { useCompany } from "./company-state";
 
@@ -25,9 +26,8 @@ export const FACE_PX = {
   row: 22,
   /** The collapsed sidebar's rail, where the face is the whole row. */
   rail: 24,
-  /** The avatar that leads somebody's run of messages: the UI package's run tile, which a
-   * person's initial is drawn at too. */
-  message: CHANNEL_RUN_AVATAR_PX,
+  /** The size-9 tile that leads a run of channel messages. */
+  message: 36,
 } as const;
 
 /** The picture an employee is drawn with on a company surface; undefined draws the default. */
@@ -61,4 +61,43 @@ export function EmployeeAvatar({
       {...(className !== undefined ? { className } : {})}
     />
   );
+}
+
+/**
+ * Whoever is not an employee, at any size: a person is the kit's default person glyph, "everyone"
+ * the people glyph, the system a cog. One drawing on every company surface (a member row, a
+ * mention, a ticket's owner, a message's sender); nothing is ever a letter taken from a name, so
+ * two people differ by the name beside the avatar, never by an initial.
+ */
+export function PersonAvatar({
+  kind = "person",
+  size = 18,
+  className,
+}: {
+  kind?: "person" | "group" | "system";
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <Avatar
+      aria-hidden
+      style={{ width: size, height: size }}
+      // The glyph stays half the avatar inside a menu or list row too, whose own rule for a row's
+      // icons would otherwise draw it at the row's icon size.
+      className={cn("[&_[data-slot=avatar-glyph]]:size-1/2!", className)}
+    >
+      {kind === "system" ? (
+        <AvatarFallback>
+          <CogIcon className="size-1/2!" />
+        </AvatarFallback>
+      ) : (
+        <AvatarFallback kind={kind} />
+      )}
+    </Avatar>
+  );
+}
+
+/** How a principal that is not an employee is drawn. */
+export function personAvatarKind(kind: string): "person" | "group" | "system" {
+  return kind === "all" ? "group" : kind === "system" ? "system" : "person";
 }

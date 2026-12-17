@@ -20,6 +20,7 @@ import {
   hasButton,
   mount,
   unmountAll,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const context: StreamRenderContext = {
@@ -88,13 +89,47 @@ beforeEach(() => {
 });
 afterEach(unmountAll);
 const header = () => document.querySelector<HTMLButtonElement>("button[data-group-header]")!;
-const rows = () => Array.from(document.querySelectorAll(".ui-tree > [data-depth]"));
+const rows = () => Array.from(document.querySelectorAll("[data-slot='rows'] > [data-depth]"));
 const stepToggle = () => rows()[0]!.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
 function mode(value: "compact" | "expanded" | "standard") {
   stubLocalStorage(memoryStorage({ "penguin.activityDisplayMode": value }));
 }
 
 describe("work display modes", () => {
+  it("counts a running tool before its first output but pauses the group during approval", async () => {
+    const now = Date.now();
+    const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };
+    const active = { ...call(2), callStartedAtMs: now - 86_000, output: "", outputComplete: false };
+    const elapsed = () => shownText(header().querySelector("[data-step-elapsed]")!);
+    const view = await mount(group([previous, active]));
+    expect(elapsed()).toMatch(/^1m\d+s$/);
+    await view.rerender(
+      group([previous, active], { ...context, pendingApprovals: waitingOn([active]) }),
+    );
+    expect(elapsed()).toBe("400ms");
+  });
+
+  it("keeps an incomplete history record from restarting the group clock on a new turn", async () => {
+    const now = Date.now();
+    const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };
+    const interrupted = {
+      ...call(2),
+      callStartedAtMs: now - 86_000,
+      output: "",
+      outputComplete: false,
+    };
+    const elapsed = () => shownText(header().querySelector("[data-step-elapsed]")!);
+    const items = [previous, interrupted];
+    const view = await mount(
+      h(ThemeProvider, null, h(SessionWorkGroup, { items, ctx: context, isLast: false })),
+    );
+    expect(elapsed()).toBe("400ms");
+    await view.rerender(group(items, { ...context, taskRunning: false }));
+    expect(elapsed()).toBe("400ms");
+    await view.rerender(group([previous, { ...interrupted, workOutcome: { state: "stopped" } }]));
+    expect(elapsed()).toBe("400ms");
+  });
+
   it("defaults to running groups whose closed tool rows keep their description", async () => {
     const view = await mount(group([think(1, "First decision"), call(2)]));
     expect(header().getAttribute("aria-expanded")).toBe("true");
@@ -108,6 +143,8 @@ describe("work display modes", () => {
     await view.rerender(
       group([think(1, "First decision"), call(2)], { ...context, taskRunning: false }),
     );
+    // It settles and folds once the page is idle again (activity-card.tsx), not in that frame.
+    await waitForMotion(() => header().getAttribute("aria-expanded") === "false");
     expect(header().getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -190,6 +227,8 @@ describe("work display modes", () => {
       const view = await mount(group([think(1, "First decision"), call(2)]));
       expect(header().textContent).toContain("Details for command 2");
       await view.rerender(finished());
+      // The line settles once the page is idle again (activity-card.tsx), not in that frame.
+      await waitForMotion(() => header().hasAttribute("data-step-terminal"));
       const label =
         state === "done"
           ? S.chat.workDone
@@ -223,17 +262,16 @@ describe("work display modes", () => {
       expect(header().textContent).not.toContain("资");
       item.argumentsText = JSON.stringify({ description: "核对会议记录", file_path: path });
       await view.rerender(group([item]));
-      const details = () => header().querySelectorAll('[data-step-summary] [data-slot="detail"]');
+      const details = () => header().querySelectorAll('[data-slot="trace-target"]');
       expect(details()).toHaveLength(2);
-      expect(header().textContent).toContain("…/每周 计划/项目  记录.md");
-      expect(
-        header().querySelector('[data-tooltip-content="code"]')?.getAttribute("data-tooltip"),
-      ).toBe(path);
+      // The path is whole in the row (the kit's target cuts it in the middle, keeping the file
+      // name, when the row is too narrow), in the code face.
+      expect(header().textContent).toContain(path);
+      expect(details()[1]!.classList.contains("font-mono")).toBe(true);
       item.argumentsText = JSON.stringify({ description: path, file_path: path });
       await view.rerender(group([item]));
       expect(details()).toHaveLength(1);
-      expect(details()[0]!.getAttribute("data-tooltip-content")).toBe("code");
-      expect(details()[0]!.getAttribute("data-tooltip")).toBe(path);
+      expect(details()[0]!.classList.contains("font-mono")).toBe(true);
       expect(rows()).toHaveLength(0);
     },
   );
@@ -301,7 +339,7 @@ describe("work display modes", () => {
     await click(header());
     const standard = rowHeads();
     expect(standard.join(" ")).toContain("Details for command 2");
-    expect(standard.join(" ")).toContain("…/weekly/plan.md");
+    expect(standard.join(" ")).toContain("notes/weekly/plan.md");
     await unmountAll();
     mode("compact");
     await mount(group(items, settled));

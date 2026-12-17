@@ -9,6 +9,7 @@
  *   built-in browser open like any other. Closing a tab removes it, and closing the last one
  *   leaves the dock open on its start page, which the dock's own × still puts away.
  * - An open dock with no tabs is visible (its start page); toggling a dock closed keeps its tabs.
+ *   Below the breakpoint one toggle stands for both: it opens the bottom dock, and puts both away.
  * - A panel with no tab yet lands in the dock asked for, else at its own default edge (the
  *   terminal's is the bottom), and stays one tab; the shell the terminal panel shows is kept per
  *   conversation.
@@ -154,6 +155,19 @@ describe("the toolbar's dock toggles and the picker", () => {
     expect(dock.dockTabs("bottom")).toHaveLength(1);
     dock.toggleDock("bottom");
     expect(dock.dockActiveKey("bottom")).toBe("workspace");
+  });
+
+  it("the narrow layout's one toggle opens the bottom dock and puts both away", () => {
+    dock.toggleDock("right");
+    expect(dock.mergedDockOpen()).toBe(true);
+    dock.toggleMergedView();
+    expect(dock.isDockVisible("right")).toBe(false);
+    expect(dock.isDockVisible("bottom")).toBe(false);
+    expect(dock.mergedDockOpen()).toBe(false);
+    dock.toggleMergedView();
+    expect(dock.isDockVisible("bottom")).toBe(true);
+    expect(dock.isDockVisible("right")).toBe(false);
+    expect(dock.mergedDockOpen()).toBe(true);
   });
 });
 

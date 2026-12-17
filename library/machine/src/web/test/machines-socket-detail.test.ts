@@ -17,15 +17,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MachineInfo, MachineSocketFact } from "@prismshadow/penguin-library-machine/contract";
-import { MachineSocketDetails as MachineRecord } from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
 import {
-  formatDateTime,
-  formatRelativeShort,
-  setActiveStrings,
-  zh,
-  toneInk,
-  en,
-} from "@prismshadow/penguin-web/internal";
+  MachineSocketDetails as MachineRecord,
+  TONE_INK as toneInk,
+} from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
+import { formatRelativeShort, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 
 afterEach(() => setActiveStrings(zh));
 
@@ -52,7 +48,8 @@ const record = (socket: MachineSocketFact | null, locale: "zh" | "en" = "en"): s
 describe("the Machines record's socket line", () => {
   it("shows the state, how long it has held, and the transport's own words", () => {
     // Five and a half minutes back: the compact relative form floors to whole minutes, so the
-    // reading is "5m" whenever the test runs, and the exact instant rides the `title`.
+    // reading is "5m" whenever the test runs, and the exact instant rides the line's `time`
+    // (its hover says it in words).
     const since = new Date(Date.now() - 5 * 60_000 - 30_000).toISOString();
     const html = record({
       state: "failed",
@@ -64,7 +61,7 @@ describe("the Machines record's socket line", () => {
     // one the sidebar and the proposal list read), so "how long" is on the line — not a second
     // convention invented for this page.
     expect(html).toContain(`${en.machines.socket.failed} · ${formatRelativeShort(since, "en")}`);
-    expect(html).toContain(formatDateTime(since));
+    expect(html).toContain(`<time dateTime="${since}"`);
     expect(html).toContain("connect ECONNREFUSED 10.0.0.7:7364");
   });
 

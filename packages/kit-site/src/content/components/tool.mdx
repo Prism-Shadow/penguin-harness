@@ -1,0 +1,205 @@
+---
+title: Tool
+description: One tool call the agent makes, with its input, output, errors and approval.
+descriptionZh: "Agent 的一次工具调用，含输入、输出、错误和审批。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="tool-demo"
+  previewClassName="h-auto"
+/>
+
+`Tool` is a [Trace](/docs/components/trace) line that expands to a call's input and result. Set `state` to the AI SDK tool state; the icon shows it and screen readers announce it.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolTarget,
+  ToolTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tool state="output-available">
+  <ToolHeader>
+    <ToolTitle>Ran</ToolTitle>
+    <ToolTarget code>git status --short</ToolTarget>
+    <ToolMeta>0.4s</ToolMeta>
+  </ToolHeader>
+  <ToolContent>
+    <ToolInput input={{ command: "git status --short" }} />
+    <ToolOutput output=" M packages/web/src/settings/page.tsx" />
+  </ToolContent>
+</Tool>
+```
+
+The header reads name, target, figures: `ToolTitle` is the tool’s name in a word or two. `ToolTarget` is what the call acts on, such as a path, a command or a query; it takes the free space and is the part that truncates. `ToolMeta` holds the duration or a count at the row’s end.
+
+A path target is cut in the middle so its file name shows; a command is cut at the end so it reads in order. A row with nothing to open keeps the chevron's column only when a sibling row opens; otherwise its figures end at the list's edge.
+
+`ToolInput` shows an object of plain values as one row per key, and anything deeper as JSON in a code block labelled “Parameters” with a copy button. `ToolOutput` shows text or JSON in the same kind of block, labelled “Result”, or “Failed” for an error. A long block is capped at twelve lines and scrolls.
+
+## Composition
+
+```text
+Tool
+├── ToolHeader
+│   ├── ToolStatusIcon (rendered for you)
+│   ├── ToolTitle
+│   ├── ToolTarget
+│   ├── ToolMeta
+│   └── ToolAction
+└── ToolContent
+    ├── ToolInput
+    │   └── ToolParameter
+    └── ToolOutput
+```
+
+## Examples
+
+### From AI SDK Parts
+
+`ToolHeader` takes AI SDK Elements' props, so you can pass a message part straight in. Without a `title`, `type` names the call, with the tool ID written as words: `tool-web_search` shows “Web search”. Pass the part’s `input` too, and the line shows what the call acts on after the name: its `path`, `command`, `url` or `query`.
+
+<ComponentPreview
+  name="tool-ai-sdk"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  type ToolState,
+  type ToolType,
+} from "@prismshadow/penguin-kit"
+
+// A tool part of an AI SDK message (`ToolUIPart`), narrowed to what the parts read.
+type ToolPart = {
+  type: ToolType
+  toolCallId: string
+  state: ToolState
+  input?: unknown
+  output?: unknown
+  errorText?: string
+}
+
+export function ToolPartView({ part }: { part: ToolPart }) {
+  return (
+    <Tool>
+      <ToolHeader type={part.type} state={part.state} input={part.input} />
+      <ToolContent>
+        <ToolInput input={part.input} />
+        <ToolOutput output={part.output} errorText={part.errorText} />
+      </ToolContent>
+    </Tool>
+  )
+}
+```
+
+### Approval
+
+A call in `approval-requested` waits for a person. Put a [Confirmation](/docs/components/confirmation) under it, outside `ToolContent`, so it shows even when the line is closed. Pass `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses` to `useChat` so the chat continues once every approval has an answer.
+
+<ComponentPreview
+  name="tool-approval"
+  previewClassName="h-auto"
+/>
+
+### Actions
+
+Put a `ToolAction` in the header for a control on the call, such as Cancel on a slow call. It takes a line of its own under the row, outside the line's button, so the duration and the chevron stay in the list's column. A cancelled call takes `output-cancelled`; the run goes on without it.
+
+<ComponentPreview
+  name="tool-action"
+  previewClassName="h-auto"
+/>
+
+### Built From Trace
+
+The same call, written with [Trace](/docs/components/trace) and [Code Block](/docs/components/code-block).
+
+<ComponentPreview
+  name="tool-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="tool-states"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Tool
+
+A `TraceCollapsible`, with its props, such as `sticky`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied" \| "output-cancelled"` | `"output-available"` | Where the call is. Wins over `ToolHeader`'s `state`. |
+
+### ToolHeader
+
+The line, starting with `ToolStatusIcon`. The title shimmers while the call runs.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `type` | `` `tool-${string}` \| "dynamic-tool" `` | - | The AI SDK part type; `tool-web_search` shows “Web search” when there is no `title` and no children. |
+| `toolName` | `string` | - | The name shown for a `dynamic-tool`. |
+| `title` | `ReactNode` | - | The title, instead of the one `type` gives. Children replace both. |
+| `input` | `unknown` | - | The call’s input. When there are no children, the line shows its target after the name: the first of `path`, `file_path`, `filePath`, `file`, `command`, `cmd`, `url`, `query`, `q` or `pattern` that holds text. |
+| `state` | Tool state | - | The call's state, when `Tool` has none. |
+
+### ToolAction
+
+A `div` on its own line under the row, outside the line's button, starting at the title. Put Cancel or Retry in it as `size="xs"` buttons. A mark such as "background" is a fact, not a control: it goes in `ToolMeta`.
+
+### ToolTitle, ToolTarget, ToolMeta, ToolDescription
+
+`TraceTitle`, `TraceTarget`, `TraceMeta` and `TraceDescription`, with the same props. See [Trace](/docs/components/trace#tracetarget) for `code` and `position` on the target. Put a duration or a count in `ToolMeta`, not `ToolDescription`, so the figures of a list line up.
+
+### ToolInput
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `input` | `unknown` | - | The parameters. An object whose values are all text, numbers, booleans or `null` shows as one row per key; a React element shows as is; anything else shows as JSON in a code block with a copy button. Children replace it. |
+
+### ToolParameter
+
+One parameter as a row inside `ToolInput`: its name, then its value. Use it to write the rows yourself.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `label` | `ReactNode` | - | The parameter’s name. |
+| `code` | `boolean` | `true` for text or a number | Set the value in the code face. |
+| `children` | `ReactNode` | - | The value. It can be any node, such as a link or a diff. |
+
+### ToolOutput
+
+Renders nothing without `output`, `errorText` or children.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `output` | `unknown` | - | The result: a React element as is, a string as text, anything else as JSON. Text and JSON show in a code block labelled “Result” with a copy button. Children render it your way. |
+| `errorText` | `string` | - | The error, in a destructive code block labelled “Failed”. |
+
+### ToolStatusIcon
+
+The state's icon and its screen-reader label, for a header of your own. `useToolState()` returns the state.

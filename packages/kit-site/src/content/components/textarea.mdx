@@ -1,0 +1,63 @@
+---
+title: Textarea
+description: Multi-line text input, such as a prompt or a commit message.
+descriptionZh: "多行文本输入，例如提示词或提交信息。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="textarea-demo"
+  previewClassName="*:max-w-xs"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Textarea } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Textarea />
+```
+
+## Field
+
+Use `Field` and `FieldLabel` to give the textarea a label. Add a `FieldDescription` for a hint.
+
+<ComponentPreview
+  name="textarea-field"
+  previewClassName="*:max-w-xs"
+/>
+
+## Disabled
+
+Use the `disabled` prop to disable the textarea. To style the disabled state, add the `data-disabled` attribute to the `Field` component.
+
+<ComponentPreview
+  name="textarea-disabled"
+  previewClassName="*:max-w-xs"
+/>
+
+## Invalid
+
+Use the `aria-invalid` prop to mark the textarea as invalid. To style the invalid state, add the `data-invalid` attribute to the `Field` component.
+
+<ComponentPreview
+  name="textarea-invalid"
+  previewClassName="*:max-w-xs"
+/>
+
+## Button
+
+Pair with `Button` to create a textarea with a submit button.
+
+<ComponentPreview
+  name="textarea-button"
+  previewClassName="*:max-w-xs"
+/>
+

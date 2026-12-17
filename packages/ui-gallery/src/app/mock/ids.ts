@@ -69,6 +69,11 @@ export const IDS = {
     session: "s-gpu-eval",
     workspace: "/home/ubuntu/projects/docs-expert",
   },
+  /** A connected machine on the build before this server's: the Machines page's "Update needed" row. */
+  behind: {
+    machine: "ssh:build-runner",
+    machineId: "build-runner-5d71e0",
+  },
 } as const;
 
 /** Every session id the store seeds, for the tests that walk them. */

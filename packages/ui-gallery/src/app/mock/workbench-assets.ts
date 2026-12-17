@@ -1,5 +1,5 @@
 /** Serve the same installed HTML, assets and SDK by URL in dev and on the static site. */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,12 @@ const apps = [
   ["penguin_support", "support", shipped("penguin-support", "support")],
 ] as const;
 const modelControl = join(root, "plugins/use-bento-slides/workbenches/slides/ui/model-control.tsx");
-const png = join(root, "packages/desktop/build/icons/256x256.png");
+/** The demo image a workbench shows. The desktop build's icon, or the extension's when a checkout
+ *  has no desktop build files, so the framed app still starts. */
+const png = [
+  join(root, "packages/desktop/build/icons/256x256.png"),
+  join(root, "packages/browser-extension/icons/penguin-128.png"),
+].find((p) => existsSync(p))!;
 const css = join(root, "packages/web/public/workbench-ui.css");
 
 /** Keep the document beside its ordinary API mount, even when it uses a historical asset set. */

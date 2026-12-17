@@ -35,7 +35,7 @@ import {
   dialogs,
   hasButton,
   mount,
-  pressScrim,
+  pressEscape,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -128,7 +128,7 @@ function server(initial: PluginModuleRequest[], stillListed?: string[]): FakeFet
 const decisions = (fake: FakeFetch) =>
   fake.requests.filter((r) => r.path === "/api/admin/plugin-modules/decide").map((r) => r.body);
 
-const rowText = () => document.querySelector(`ul[aria-label="${words.title}"]`)?.textContent ?? "";
+const rowText = () => document.querySelector(`[role="list"][aria-label="${words.title}"]`)?.textContent ?? "";
 const toasts = () => toastStore.getState().items.map((t) => t.text);
 
 const open = () => mount(h(LocaleProvider, null, h(PluginModuleRequests, { machine: null })));
@@ -178,7 +178,8 @@ describe("the administrator's server module requests", () => {
 
     await click(button(`${words.stop} Charts`));
     expect(dialogs().at(-1)?.textContent).toContain(words.stopBody("Charts"));
-    await pressScrim();
+    // The kit's confirmation is an alert dialog: a press outside leaves it, Esc cancels it.
+    await pressEscape();
     await waitFor(() => dialogs().length === 0);
     expect(decisions(fake)).toEqual([]);
 
@@ -246,7 +247,7 @@ describe("the administrator's server module requests", () => {
     await open();
     await waitFor(() => rowText().includes("Backup"));
     expect(hasButton(`${words.stop} Backup`)).toBe(true);
-    const tile = document.querySelector(`ul[aria-label="${words.title}"] li`);
+    const tile = document.querySelector(`[aria-label="${words.title}"] [data-slot="item"]`);
     expect(tile?.innerHTML).toContain("/api/plugins/registry/icon?name=%40penguinharness%2Fbackup");
     await unmountAll();
 
@@ -258,7 +259,7 @@ describe("the administrator's server module requests", () => {
     const zhTitle = zh.settings.moduleRequests.title;
     await waitFor(
       () =>
-        document.querySelector(`ul[aria-label="${zhTitle}"]`)?.textContent?.includes("备份") ===
+        document.querySelector(`[role="list"][aria-label="${zhTitle}"]`)?.textContent?.includes("备份") ===
         true,
     );
   });

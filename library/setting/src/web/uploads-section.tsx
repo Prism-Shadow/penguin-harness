@@ -3,30 +3,38 @@
  * whole-MB numbers — the per-file attachment cap and the per-message total — written together
  * by a single PUT to /api/admin/settings, so a rejected value writes nothing.
  *
- * The bounds quoted under each field, and the fixed limits the page's "?" names, come from the
- * server (`/api/me` uploadLimits) rather than from constants here: the range is a statement
- * about what the server can survive, and a second copy of it in the browser would be a copy
- * that goes stale. A value outside it is refused by the server with `invalid_attachment_limit`
- * and rendered inline under the field, the same way the proxy section handles a bad address.
+ * The bounds quoted under each field, and the fixed limits the line under the form names, come
+ * from the server (`/api/me` uploadLimits) rather than from constants here: the range is a
+ * statement about what the server can survive, and a second copy of it in the browser would be a
+ * copy that goes stale.
  *
- * The two boxes are a typed form (the settings commit model): Save is live only while a value
- * differs from the stored one and both are whole numbers — a box left empty or holding anything
- * else is marked inline, with Save held, rather than refused after the click — and Reset puts
- * the stored values back. Leaving the page, or the dialog, with unsaved values asks first
+ * The two boxes are a typed form (the settings commit model, the kit's Forms pattern): Save is
+ * pressable whenever a value differs from the stored one. Pressing it checks both boxes against
+ * the server's range and against each other; a box at fault is marked, says under it what to
+ * type, takes the caret, and nothing is sent. After that first press the boxes are rechecked as
+ * they change. A value the server still refuses (`invalid_attachment_limit`) is said in the same
+ * place. Reset puts the stored values back. Leaving the page, or the dialog, with unsaved values asks first
  * (settings-dialog.tsx), and the dialog does not close while Save is in flight. Saving takes
  * effect immediately — the attachment validators and the request body cap both read the setting
  * per request — so there is nothing to restart and nothing to warn about.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
 import {
   Button,
-  Input,
-  SettingsSection,
-  toastSuccess,
-  useFormDraft,
-  useSaving,
-} from "@prismshadow/penguin-ui";
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  NumberInput,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputInput,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -36,6 +44,67 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
+import { SettingsSection } from "./settings-kit";
+
+/**
+ * One whole-MB box: its label, the box, and under it the error when it is at fault or else the
+ * range it takes. `invalid` marks the box without repeating an error another box already says.
+ */
+function LimitField({
+  id,
+  label,
+  hint,
+  value,
+  disabled,
+  error,
+  invalid,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  value: string;
+  disabled: boolean;
+  error?: string | undefined;
+  invalid?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const under = `${id}-under`;
+  const bad = invalid === true || error !== undefined;
+  return (
+    <Field data-invalid={bad || undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {/* The kit's number field at the width the Limits page uses. The range is checked on Save
+          and said under the box, not clamped on blur, so no min or max goes to the field. */}
+      <NumberInput
+        className="max-w-48"
+        value={draftNumber(value)}
+        onValueChange={(next) => onChange(next === null ? "" : String(next))}
+        step={1}
+        disabled={disabled}
+        required
+      >
+        <NumberInputGroup>
+          <NumberInputDecrement />
+          <NumberInputInput id={id} aria-invalid={bad || undefined} aria-describedby={under} />
+          <NumberInputIncrement />
+        </NumberInputGroup>
+      </NumberInput>
+      {error !== undefined ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        <FieldDescription id={under}>{hint}</FieldDescription>
+      )}
+    </Field>
+  );
+}
+
+/** A box's text as the number field shows it: empty, or the number it reads as. */
+function draftNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
 
 /** The two boxes as typed. Kept as strings: a number input that clears to NaN cannot be typed into. */
 interface LimitsDraft {
@@ -51,6 +120,24 @@ function limitOf(text: string): number | string {
 }
 
 const limitsOf = (draft: LimitsDraft) => ({ max: limitOf(draft.max), total: limitOf(draft.total) });
+
+/** What is wrong with each box, in the words under it; a box that is fine has no entry. */
+export function limitErrors(
+  draft: LimitsDraft,
+  min: number,
+  max: number,
+): { max?: string; total?: string } {
+  const limits = limitsOf(draft);
+  const inRange = (value: number | string): value is number =>
+    typeof value === "number" && value >= min && value <= max;
+  const errors: { max?: string; total?: string } = {};
+  if (!inRange(limits.max)) errors.max = S.settings.attachmentLimitError(min, max);
+  if (!inRange(limits.total)) errors.total = S.settings.attachmentLimitError(min, max);
+  else if (inRange(limits.max) && limits.total < limits.max) {
+    errors.total = S.settings.attachmentTotalError;
+  }
+  return errors;
+}
 
 export function UploadsSection() {
   const { uploadLimits, refresh } = useAuth();
@@ -91,22 +178,32 @@ export function UploadsSection() {
     };
   }, []);
 
-  // The shape is checked here, so an empty or non-numeric box never becomes a NaN in the request
-  // body; the RANGE is left to the server, which owns it (this form only reports its verdict).
+  // Checked on Save; after the first press, as the boxes change. The server's own refusal marks
+  // both boxes: it is a statement about the pair.
+  const [submitted, setSubmitted] = useState(false);
+  const baseId = useId();
+  const maxId = `${baseId}-max`;
+  const totalId = `${baseId}-total`;
   const limits = limitsOf(form.draft);
-  const maxBad = typeof limits.max !== "number";
-  const totalBad = typeof limits.total !== "number";
-  const shapeError = S.errors.byCode.invalid_attachment_limit;
-  // Only an edit is judged: the boxes are empty, and clean, until the stored values arrive.
-  const limitError =
-    form.dirty && (maxBad || totalBad)
-      ? { text: shapeError, max: maxBad, total: totalBad }
+  const errors = limitErrors(
+    form.draft,
+    uploadLimits.attachmentLimitMinMb,
+    uploadLimits.attachmentLimitMaxMb,
+  );
+  const shown: { max?: string; total?: string; totalMarked?: boolean } =
+    submitted && form.dirty && (errors.max !== undefined || errors.total !== undefined)
+      ? errors
       : rangeError !== null
-        ? { text: rangeError, max: true, total: true }
-        : null;
+        ? { max: rangeError, totalMarked: true }
+        : {};
 
   const save = async () => {
     if (settings === null || busy || !form.dirty) return;
+    setSubmitted(true);
+    if (errors.max !== undefined || errors.total !== undefined) {
+      document.getElementById(errors.max !== undefined ? maxId : totalId)?.focus();
+      return;
+    }
     if (typeof limits.max !== "number" || typeof limits.total !== "number") return;
     setBusy(true);
     setRangeError(null);
@@ -116,6 +213,7 @@ export function UploadsSection() {
         attachmentTotalMb: limits.total,
       });
       adopt(res.settings);
+      setSubmitted(false);
       // The composer reads the limits from /api/me, so re-pull them: without this the tab that
       // just raised the cap would keep refusing files at the old number until the next reload.
       await refresh().catch(() => {});
@@ -138,71 +236,61 @@ export function UploadsSection() {
         <>
           <Button
             size="sm"
+            variant="outline"
             disabled={!form.dirty || busy}
             onClick={() => {
               form.reset();
               setRangeError(null);
+              setSubmitted(false);
             }}
           >
             {S.common.reset}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!hydrated || !form.dirty || maxBad || totalBad || busy}
-            onClick={() => void save()}
-          >
+          <Button size="sm" disabled={!hydrated || !form.dirty || busy} onClick={() => void save()}>
+            {busy && <Spinner />}
             {S.common.save}
           </Button>
         </>
       }
     >
-      <Input
-        label={S.settings.attachmentMaxMb}
-        required
-        size="sm"
-        type="number"
-        inputMode="numeric"
-        min={uploadLimits.attachmentLimitMinMb}
-        max={uploadLimits.attachmentLimitMaxMb}
-        hint={S.settings.attachmentMaxMbHint(
-          uploadLimits.attachmentLimitMinMb,
-          uploadLimits.attachmentLimitMaxMb,
-        )}
-        value={form.draft.max}
-        disabled={!hydrated}
-        {...(limitError?.max === true ? { error: limitError.text } : {})}
-        onChange={(e) => {
-          form.patch({ max: e.target.value });
-          setRangeError(null);
-        }}
-      />
-      <Input
-        label={S.settings.attachmentTotalMb}
-        required
-        size="sm"
-        type="number"
-        inputMode="numeric"
-        min={uploadLimits.attachmentLimitMinMb}
-        max={uploadLimits.attachmentLimitMaxMb}
-        hint={S.settings.attachmentTotalMbHint(
-          uploadLimits.attachmentLimitMinMb,
-          uploadLimits.attachmentLimitMaxMb,
-        )}
-        value={form.draft.total}
-        disabled={!hydrated}
-        {...(limitError?.total === true
-          ? // The message renders once, on the first field at fault; a second faulty field is
-            // marked without repeating the sentence.
-            limitError.max
-            ? { invalid: true }
-            : { error: limitError.text }
-          : {})}
-        onChange={(e) => {
-          form.patch({ total: e.target.value });
-          setRangeError(null);
-        }}
-      />
+      <FieldGroup className="gap-4">
+        <LimitField
+          id={maxId}
+          label={S.settings.attachmentMaxMb}
+          hint={S.settings.attachmentMaxMbHint(
+            uploadLimits.attachmentLimitMinMb,
+            uploadLimits.attachmentLimitMaxMb,
+          )}
+          value={form.draft.max}
+          disabled={!hydrated}
+          error={shown.max}
+          onChange={(value) => {
+            form.patch({ max: value });
+            setRangeError(null);
+          }}
+        />
+        <LimitField
+          id={totalId}
+          label={S.settings.attachmentTotalMb}
+          hint={S.settings.attachmentTotalMbHint(
+            uploadLimits.attachmentLimitMinMb,
+            uploadLimits.attachmentLimitMaxMb,
+          )}
+          value={form.draft.total}
+          disabled={!hydrated}
+          // The server's refusal is said once, under the first box; the second is marked.
+          error={shown.total}
+          invalid={shown.totalMarked === true}
+          onChange={(value) => {
+            form.patch({ total: value });
+            setRangeError(null);
+          }}
+        />
+        {/* What these two numbers do not govern: fixed limits, said where the others are set. */}
+        <FieldDescription>
+          {S.settings.uploadLimitsInfo(uploadLimits.attachmentMaxCount, uploadLimits.imageMaxMb)}
+        </FieldDescription>
+      </FieldGroup>
     </SettingsSection>
   );
 }

@@ -1,0 +1,1064 @@
+/**
+ * The settings pages' shared pieces, in the kit's own parts (the kit site's "Settings dialog with a
+ * fixed save row" block and its Forms pattern):
+ *
+ * - `PagedDialog`: a Dialog whose nav rail switches pages; the page heading (with its "?") stays
+ *   put, the page scrolls in its own region, and a page with a typed form puts Reset and Save in
+ *   the fixed row under it (`SettingsSection`'s `actions`).
+ * - `SettingsGroup`: a titled part of a page, the kit Section (title, "?" and action over a rule).
+ *   It is the one section heading on every settings page; an untitled run of rows needs none.
+ * - `SettingRow`: one setting with one control: the label (and its line) at the start, the
+ *   control at the content's end edge. `SwitchField` is that row with a Switch. A full-width
+ *   input or a group of controls is a vertical Field instead.
+ * - `ConfirmDialog`: the kit AlertDialog every consequential action goes through; the action runs
+ *   only from its `onConfirm`.
+ * - `ChoiceSelect`, `IconAction`: a kit Select over labelled choices, an icon Button with its name
+ *   as its tooltip.
+ *
+ * Everything else a page needs it composes from the kit directly: FieldGroup for a run of rows,
+ * Field / FieldLabel (with `info` for the "?") / FieldDescription / FieldError for a stacked
+ * field. An instant control commits on the spot and draws no Save; a typed form saves explicitly.
+ * Field controls are the kit's default size, and so is any button or select that shares a row or a
+ * form column with them (Choose file beside two selects, Add under a list of inputs). The small
+ * size is for a row's own action inside a list (Remove on a member) and the fixed action row.
+ */
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { hasEscLayers } from "@prismshadow/penguin-ui";
+import { fadeIn, fadeOut, observeFillFade } from "./lib/swap-fade";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  InfoPopover,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+  Switch,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import {
+  AppWindowIcon,
+  ArchiveIcon,
+  BuildingIcon,
+  CloudUploadIcon,
+  CodeIcon,
+  CpuIcon,
+  GlobeIcon,
+  HandIcon,
+  HardDriveIcon,
+  KeyboardIcon,
+  PaletteIcon,
+  PlugIcon,
+  PuzzleIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  ShieldIcon,
+  SlidersIcon,
+  TerminalIcon,
+  UserIcon,
+  UserRoundIcon,
+  UsersIcon,
+} from "kubai-icons-react";
+
+// ---------------------------------------------------------------------------------------------
+// Page icons
+
+/** A page's drawing on the rail and its accent: Kubai's colour style, as the app's sidebar draws its destinations. */
+export interface PageIcon {
+  icon: KubaiIconComponent;
+  color: string;
+}
+
+/**
+ * The rail's drawings, by the names pages give them: the host's own pages by their key, a
+ * contributed page by the registry name its data carries (`hardDrive`, `globe`…), and the Project
+ * settings tabs by theirs. A name this map lacks gets the plain app window.
+ */
+const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
+  // Settings: personal
+  profile: { icon: UserRoundIcon, color: "#3B82F6" },
+  general: { icon: SettingsIcon, color: "#64748B" },
+  appearance: { icon: PaletteIcon, color: "#EC4899" },
+  shortcuts: { icon: KeyboardIcon, color: "#6366F1" },
+  archived: { icon: ArchiveIcon, color: "#F59E0B" },
+  account: { icon: UserIcon, color: "#0EA5E9" },
+  // Settings: server
+  proxy: { icon: GlobeIcon, color: "#14B8A6" },
+  uploads: { icon: CloudUploadIcon, color: "#3B82F6" },
+  resourceLimits: { icon: TerminalIcon, color: "#64748B" },
+  company: { icon: BuildingIcon, color: "#0EA5E9" },
+  agentApi: { icon: CodeIcon, color: "#8B5CF6" },
+  plugins: { icon: PuzzleIcon, color: "#F59E0B" },
+  moduleRequests: { icon: HandIcon, color: "#F97316" },
+  sandbox: { icon: ShieldIcon, color: "#22C55E" },
+  users: { icon: UsersIcon, color: "#8B5CF6" },
+  // Registry names a contributed page may carry
+  hardDrive: { icon: HardDriveIcon, color: "#64748B" },
+  globe: { icon: GlobeIcon, color: "#14B8A6" },
+  appWindow: { icon: AppWindowIcon, color: "#6366F1" },
+  plug: { icon: PlugIcon, color: "#22C55E" },
+  gear: { icon: SettingsIcon, color: "#64748B" },
+  puzzle: { icon: PuzzleIcon, color: "#F59E0B" },
+  // Project settings
+  members: { icon: UsersIcon, color: "#8B5CF6" },
+  defaults: { icon: SlidersIcon, color: "#6366F1" },
+  security: { icon: ShieldCheckIcon, color: "#22C55E" },
+  multimodal: { icon: CpuIcon, color: "#22C55E" },
+};
+
+const FALLBACK_ICON: PageIcon = { icon: AppWindowIcon, color: "#64748B" };
+
+/** The rail drawing a page key or a registry name stands for. */
+export function pageIcon(name: string | undefined): PageIcon {
+  return (
+    (name !== undefined && Object.hasOwn(PAGE_ICONS, name) && PAGE_ICONS[name]) || FALLBACK_ICON
+  );
+}
+
+/** A rail icon: the page's drawing in its accent, at the nav row's 16px. */
+export function PageIconMark({ name, box = 16 }: { name: string | undefined; box?: number }) {
+  const { icon: Icon, color } = pageIcon(name);
+  const style: CSSProperties = { width: box, height: box, flexShrink: 0 };
+  // No Kubai hover motion (ML6): its tween runs outside the kit's motion tokens. The row's own
+  // fill fades on effects.fast instead.
+  return <Icon aria-hidden size={box} color={color} style={style} trigger="none" />;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rows
+
+/**
+ * A titled part of a settings page: the kit Section, its title an `h3` (the page's own title is
+ * the dialog's `h2`) with the "?" after it and an action at the rule's end.
+ */
+export function SettingsGroup({
+  title,
+  info,
+  infoSubject,
+  action,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  /** What the group is, behind a "?" after its title. */
+  info?: ReactNode;
+  /** The "?"'s subject when the title is not plain text. */
+  infoSubject?: string;
+  /** A control at the rule's end (Run, Import…). */
+  action?: ReactNode;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const subject = infoSubject ?? (typeof title === "string" ? title : undefined);
+  return (
+    <Section data-slot="settings-group" className={className}>
+      <SectionHeader>
+        <SectionTitle render={<h3 />} className="gap-1">
+          {title}
+          {info !== undefined && info !== null && info !== false && (
+            <InfoPopover {...(subject !== undefined ? { subject } : {})}>{info}</InfoPopover>
+          )}
+        </SectionTitle>
+        {action !== undefined && action !== null && action !== false && (
+          <SectionAction className="gap-2">{action}</SectionAction>
+        )}
+      </SectionHeader>
+      <SectionContent>{children}</SectionContent>
+    </Section>
+  );
+}
+
+/**
+ * One setting with one control: the label (with the "?" when `info` is given) and the line under
+ * it at the start, the control at the content's end edge, so every control on a page ends on one
+ * line. The row decides by the width of the field group it sits in (the kit Field's responsive
+ * orientation, a container query at 28rem), not by the viewport: narrower than that it stacks,
+ * the label block on top and the control under it at the start edge, a select taking the full
+ * width and a segmented control or swatches keeping their own. An `inline` row (a switch, a
+ * single small button) stays on one line at every width.
+ */
+export function SettingRow({
+  label,
+  labelId,
+  htmlFor,
+  info,
+  description,
+  error,
+  disabled,
+  inline = false,
+  children,
+}: {
+  label: ReactNode;
+  /** The label's id, for a control named by `aria-labelledby` (a segmented control, swatches). */
+  labelId?: string;
+  /** The control's id, for one a `<label>` can point at (a select, an input). */
+  htmlFor?: string;
+  info?: ReactNode;
+  /** A line that stays on screen: a consequence, a state or the format the value takes. */
+  description?: ReactNode;
+  /** What is wrong with the value, in the destructive ink under the label. */
+  error?: ReactNode;
+  disabled?: boolean | undefined;
+  /** The control is small enough to share the label's line at any width (a Switch, one button). */
+  inline?: boolean;
+  children: ReactNode;
+}) {
+  const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
+  return (
+    <Field
+      orientation={inline ? "horizontal" : "responsive"}
+      className={cn(
+        "gap-x-4",
+        inline ? "flex-wrap" : "@md/field-group:flex-wrap @md/field-group:gap-y-2",
+      )}
+      data-disabled={disabled || undefined}
+      data-invalid={shown(error) || undefined}
+    >
+      <FieldContent className="min-w-32">
+        <FieldLabel
+          {...(labelId !== undefined ? { id: labelId } : {})}
+          {...(htmlFor !== undefined ? { htmlFor } : {})}
+          info={info}
+        >
+          {label}
+        </FieldLabel>
+        {shown(description) && <FieldDescription>{description}</FieldDescription>}
+        {shown(error) && <FieldError>{error}</FieldError>}
+      </FieldContent>
+      <div
+        data-slot="setting-control"
+        className={cn(
+          "flex max-w-full min-w-0 items-center gap-2",
+          inline
+            ? "ms-auto justify-end"
+            : // Stacked: from the start edge, a select across the row. Side by side: at the end edge.
+              "flex-wrap justify-start @max-md/field-group:[&>[data-slot=select-trigger]]:w-full @md/field-group:ms-auto @md/field-group:justify-end",
+        )}
+      >
+        {children}
+      </div>
+    </Field>
+  );
+}
+
+/**
+ * An on/off setting: its label (with the "?" when `info` is given) and the line under it on the
+ * start side, the Switch on the end side. The switch commits when flipped.
+ */
+export function SwitchField({
+  id,
+  label,
+  description,
+  info,
+  checked,
+  onChange,
+  disabled,
+}: {
+  /** The switch's id, which the label points at; generated when omitted. */
+  id?: string;
+  label: string;
+  /** A line that stays on screen: a consequence or a state (R10), never what the switch shows. */
+  description?: ReactNode;
+  /** What the setting means, behind a "?" after the label. */
+  info?: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  const fallbackId = useId();
+  const switchId = id ?? fallbackId;
+  return (
+    <SettingRow
+      inline
+      label={label}
+      htmlFor={switchId}
+      info={info}
+      description={description}
+      disabled={disabled}
+    >
+      <Switch
+        id={switchId}
+        checked={checked}
+        onCheckedChange={(next) => onChange(next)}
+        disabled={disabled}
+        aria-label={label}
+      />
+    </SettingRow>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page frame and the dialog's fixed action row
+
+interface ActionsSlotStore {
+  get: () => HTMLElement | null;
+  set: (el: HTMLElement | null) => void;
+  subscribe: (fn: () => void) => () => void;
+}
+const NOOP_SUB = () => () => {};
+const NULL_SNAP = () => null;
+
+/** Where a page's actions go: the paged dialog's fixed row, while one is mounted. */
+const ActionsSlot = createContext<ActionsSlotStore | null>(null);
+
+/**
+ * A settings page's body and, for a page that saves explicitly, its actions (Reset, Save…).
+ * Inside a PagedDialog the actions sit in the fixed row under the page, so Save stays in reach
+ * however long the page; elsewhere they end the page. A page that applies on the spot passes
+ * none, and no row is drawn.
+ */
+export function SettingsSection({
+  actions,
+  children,
+  className,
+}: {
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const store = useContext(ActionsSlot);
+  const active = actions !== undefined && store !== null;
+  const slot = useSyncExternalStore(
+    active ? store.subscribe : NOOP_SUB,
+    active ? store.get : NULL_SNAP,
+    NULL_SNAP,
+  );
+  const row =
+    actions === undefined ? null : (
+      <div data-slot="settings-actions" className="flex flex-wrap items-center justify-end gap-2">
+        {actions}
+      </div>
+    );
+  return (
+    <section className={cn("flex flex-col gap-10", className)}>
+      {children}
+      {row !== null &&
+        (slot !== null ? createPortal(row, slot) : <div className="border-t pt-4">{row}</div>)}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Confirmation
+
+/**
+ * Asks before a consequential action, and runs it only from its confirm button (`onConfirm`).
+ * Cancel, Esc and a press outside all go to `onClose`; while `busy`, the confirm waits with a
+ * spinner and nothing closes the dialog.
+ */
+export function ConfirmDialog({
+  open,
+  title,
+  onClose,
+  onConfirm,
+  confirmLabel,
+  cancelLabel,
+  confirmDisabled = false,
+  tone = "danger",
+  busy = false,
+  className,
+  children,
+}: {
+  open: boolean;
+  title: ReactNode;
+  onClose: () => void;
+  onConfirm: () => void;
+  confirmLabel: string;
+  cancelLabel: string;
+  confirmDisabled?: boolean;
+  /** `danger` for what cannot be undone, `default` for a consequential but reversible step. */
+  tone?: "danger" | "default";
+  busy?: boolean;
+  className?: string;
+  /** The body: a sentence (the description), or the lines and controls the answer depends on. */
+  children?: ReactNode;
+}) {
+  const sentence = typeof children === "string";
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent className={className}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {sentence && children !== "" && (
+            <AlertDialogDescription>{children}</AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        {!sentence && children !== undefined && children !== null && (
+          <div className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
+            {children}
+          </div>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" disabled={busy}>
+            {cancelLabel}
+          </AlertDialogCancel>
+          <Button
+            size="sm"
+            variant={tone === "danger" ? "destructive" : "default"}
+            disabled={confirmDisabled || busy}
+            onClick={onConfirm}
+          >
+            {busy && <Spinner />}
+            {confirmLabel}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The paged dialog
+
+export interface PagedDialogItem<K extends string> {
+  key: K;
+  label: string;
+  /** The rail's drawing: a page key or registry name for {@link PageIconMark}, or a node of the caller's. */
+  icon?: string | ReactNode;
+  /** What the page is, behind the "?" beside the page heading. */
+  info?: ReactNode;
+  /** The heading's content when it says more than the label (a plugin page's icon and version). */
+  heading?: ReactNode;
+  /**
+   * The first line of the phone's About fold, where the heading is not drawn: what the heading
+   * says besides the label (a plugin page's version).
+   */
+  aboutMeta?: string;
+  /** The row's trailing count of what waits on the page. */
+  badge?: ReactNode;
+  /** The row's accessible name when the badge adds to the label. */
+  ariaLabel?: string;
+}
+
+export interface PagedDialogGroup<K extends string> {
+  key: string;
+  /** Rail heading; drawn only when the dialog has more than one group. */
+  label?: string;
+  items: ReadonlyArray<PagedDialogItem<K>>;
+}
+
+/**
+ * The settings dialog (the kit's Settings dialog block): the nav rail of pages, the page heading,
+ * the page in its own scrolling region, and the fixed action row a typed form fills. At phone
+ * width the rail is a scrolling strip above the page, faded at whichever edge it can scroll
+ * toward; its group headings drop, and so does the page heading the selected tab already says
+ * (the heading's "?" becomes a fold at the top of the page, named by `aboutLabel`). The caller owns
+ * which pages exist and which is active; `onClose` is every way out (Esc, the ×, a press outside),
+ * so a caller with forms passes its guarded close.
+ */
+export function PagedDialog<K extends string>({
+  open,
+  onClose,
+  title,
+  groups,
+  active,
+  onSelect,
+  aboutLabel,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** The dialog's name; the visible heading is the active page's. */
+  title: string;
+  /** Names the fold that holds a page's explanation at phone width ("About Proxy options"). */
+  aboutLabel?: (page: string) => string;
+  groups: ReadonlyArray<PagedDialogGroup<K>>;
+  active: K;
+  onSelect: (key: K) => void;
+  children: ReactNode;
+}) {
+  const showGroupHeadings = groups.length > 1;
+  const railRef = useRef<HTMLElement | null>(null);
+  const railCleanupRef = useRef<(() => void) | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const actionsRowRef = useRef<HTMLElement | null>(null);
+  const fillFadeCleanupRef = useRef<(() => void) | null>(null);
+  const actionsStoreRef = useRef<ActionsSlotStore | null>(null);
+  if (actionsStoreRef.current === null) {
+    let current: HTMLElement | null = null;
+    const listeners = new Set<() => void>();
+    actionsStoreRef.current = {
+      get: () => current,
+      set: (el) => {
+        if (el === current) return;
+        current = el;
+        for (const fn of listeners) fn();
+      },
+      subscribe: (fn) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    };
+  }
+  const actionsStore = actionsStoreRef.current;
+  const setActionsRow = useCallback(
+    (el: HTMLElement | null) => {
+      if (el === actionsRowRef.current) return;
+      fillFadeCleanupRef.current?.();
+      fillFadeCleanupRef.current = null;
+      actionsRowRef.current = el;
+      actionsStore.set(el);
+      if (el) fillFadeCleanupRef.current = observeFillFade(el);
+    },
+    [actionsStore],
+  );
+  useEffect(
+    () => () => {
+      fillFadeCleanupRef.current?.();
+      fillFadeCleanupRef.current = null;
+      railCleanupRef.current?.();
+      railCleanupRef.current = null;
+    },
+    [],
+  );
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // DESIGN.md §Motion, presence: a page switch is a fade-through. The rail marks the new page at
+  // once; the old page (its heading, body and action row) fades out on effects.fast and stays
+  // drawn until it has, then the new page fades in where it was. Under reduced motion both fades
+  // stay (they never move anything). While the dialog is closed, or once the old page has gone,
+  // the page drawn is simply the active one.
+  const shown = useRef<{ key: K; body: ReactNode }>({ key: active, body: children });
+  const released = useRef<K | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  if (!open || shown.current.key === active || released.current === active) {
+    shown.current = { key: active, body: children };
+  }
+  const page = shown.current.key;
+  const switching = page !== active;
+  const leaving = useRef<Animation[]>([]);
+  useLayoutEffect(() => {
+    const actionsRow = actionsRowRef.current;
+    if (!switching) {
+      // The old page has gone (or the person came back to it mid-fade): end the held fades and
+      // bring the page drawn now in from transparent.
+      if (leaving.current.length === 0) return;
+      for (const a of leaving.current) a.cancel();
+      leaving.current = [];
+      released.current = null;
+      for (const el of [headingRef.current, paneRef.current, actionsRow]) if (el) fadeIn(el);
+      return;
+    }
+    const fading = leaving.current;
+    // Each fade starts from where the page is now, so a second switch mid-fade carries on.
+    const next = [headingRef.current, paneRef.current, actionsRow].flatMap((el) => {
+      const a = el ? fadeOut(el) : undefined;
+      return a ? [a] : [];
+    });
+    for (const a of fading) a.cancel();
+    leaving.current = next;
+    let current = true;
+    const release = () => {
+      if (!current) return;
+      released.current = active;
+      redraw();
+    };
+    if (next.length === 0) release();
+    else void Promise.all(next.map((a) => a.finished)).then(release, () => {});
+    return () => {
+      current = false;
+    };
+  }, [switching, active]);
+
+  const pageItem = groups.flatMap((g) => g.items).find((item) => item.key === page);
+  const pageLabel = pageItem?.label ?? title;
+
+  // At phone width the rail is a strip: keep the active page's entry in the visible safe area.
+  const revealRailRef = useRef<(() => void) | null>(null);
+  const attachRail = useCallback((rail: HTMLElement | null) => {
+    railCleanupRef.current?.();
+    railCleanupRef.current = null;
+    revealRailRef.current = null;
+    railRef.current = rail;
+    if (!rail || !openRef.current) return;
+    let expectedLeft = rail.scrollLeft;
+    let userScrolled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let mutationObserver: MutationObserver | null = null;
+    let cachedRem: number | null = null;
+    const isStrip = () => {
+      if (rail.scrollWidth > rail.clientWidth) return true;
+      expectedLeft = rail.scrollLeft;
+      userScrolled = false;
+      return false;
+    };
+    const onScroll = () => {
+      if (isStrip() && Math.abs(rail.scrollLeft - expectedLeft) > 1) userScrolled = true;
+    };
+    rail.addEventListener("scroll", onScroll, { passive: true });
+    const ensureMutationObserver = () => {
+      if (mutationObserver || typeof MutationObserver === "undefined") return;
+      mutationObserver = new MutationObserver(() => {
+        observeTargets();
+        reveal();
+      });
+      mutationObserver.observe(rail, { childList: true, subtree: true });
+    };
+    const reveal = () => {
+      if (!isStrip()) return;
+      ensureMutationObserver();
+      if (userScrolled) return;
+      const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!selected) return;
+      const strip = rail.getBoundingClientRect();
+      const tab = selected.getBoundingClientRect();
+      if (cachedRem === null) {
+        cachedRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      }
+      const fade = Math.min(2 * cachedRem, strip.width / 4);
+      const safeLeft = strip.left + fade;
+      const safeRight = strip.right - fade;
+      if (tab.left < safeLeft || tab.right > safeRight) {
+        rail.scrollLeft += (tab.left + tab.right - safeLeft - safeRight) / 2;
+        expectedLeft = rail.scrollLeft;
+      }
+    };
+    const observeTargets = () => {
+      if (!resizeObserver) return;
+      resizeObserver.observe(rail);
+      const selected = rail.querySelector<HTMLElement>('[aria-current="page"]');
+      if (selected) resizeObserver.observe(selected);
+    };
+    revealRailRef.current = () => {
+      userScrolled = false;
+      reveal();
+    };
+    const hasNativeRO =
+      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(reveal);
+      observeTargets();
+    }
+    if (!hasNativeRO) reveal();
+    railCleanupRef.current = () => {
+      rail.removeEventListener("scroll", onScroll);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+    };
+  }, []);
+
+  const setRail = useCallback(
+    (rail: HTMLElement | null) => {
+      if (rail === railRef.current) return;
+      attachRail(rail);
+    },
+    [attachRail],
+  );
+
+  useLayoutEffect(() => {
+    if (!open) {
+      railCleanupRef.current?.();
+      railCleanupRef.current = null;
+      revealRailRef.current = null;
+      return;
+    }
+    if (railRef.current && !railCleanupRef.current) {
+      attachRail(railRef.current);
+      return;
+    }
+    revealRailRef.current?.();
+  }, [open, active, attachRail]);
+
+  const focusWatchRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!open) stopPageFocusWatch(focusWatchRef);
+    return () => stopPageFocusWatch(focusWatchRef);
+  }, [open]);
+
+  // If a section swap unmounts the focused control (e.g. a lazy section replacing the fallback
+  // page), focus drops to the dialog root or body; move it to the new page's first control
+  // without touching focus that is already on the rail or any other control.
+  const prevPageRef = useRef({ open, page });
+  useLayoutEffect(() => {
+    const prev = prevPageRef.current;
+    prevPageRef.current = { open, page };
+    if (!open || !prev.open || prev.page === page) return;
+    const content = contentRef.current;
+    if (!content) return;
+    const focused = document.activeElement;
+    if (focused === content || focused === document.body) {
+      const target = resolvePageFocus(paneRef.current, focusWatchRef);
+      if (target instanceof HTMLElement) target.focus();
+    }
+  }, [open, page]);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next) return;
+        // An Escape pressed in a layer above this dialog (the leave prompt, drawn by the shared
+        // UI package outside this dialog) was that layer's to answer; it still bubbles to the
+        // document, where this dialog would read it as its own.
+        if (details.reason === "escape-key") {
+          const target = details.event.target;
+          const inside = target instanceof Node && contentRef.current?.contains(target) === true;
+          if (!inside && (hasEscLayers() || target !== document.body)) {
+            // Left for that layer: the dialog stays, and the key goes on to the window.
+            details.allowPropagation();
+            return;
+          }
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        ref={contentRef}
+        data-slot="paged-dialog"
+        // DESIGN.md §Focus and state: a settings dialog opens on the first control of its page,
+        // not on its own section list (Shift+Tab reaches the list); a page with no control yet
+        // (still loading) starts on the page's scroll region.
+        initialFocus={() => resolvePageFocus(paneRef.current, focusWatchRef)}
+        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(44rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
+      >
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        {/* The rail's box: at phone width it ends short of the dialog's ×, so the strip inside it
+            fades at both of its own edges; from `md` up it is the column beside the page. */}
+        <div
+          data-slot="paged-dialog-rail"
+          className="flex min-h-0 shrink-0 border-b bg-surface max-md:pe-11 md:w-56 md:border-e md:border-b-0"
+        >
+          <nav
+            ref={setRail}
+            aria-label={title}
+            className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-2 [--scroll-fade-size:--spacing(8)] max-md:scroll-fade-x md:flex-col md:gap-4 md:overflow-x-hidden md:overflow-y-auto md:p-3 md:scroll-fade-y"
+          >
+            {groups.map((group) => (
+              <div key={group.key} className="flex shrink-0 gap-1 md:flex-col md:gap-px">
+                {showGroupHeadings && group.label !== undefined && (
+                  <p
+                    data-slot="paged-dialog-group-label"
+                    className="px-2 pb-1 text-xs font-medium text-muted-foreground max-md:hidden"
+                  >
+                    {group.label}
+                  </p>
+                )}
+                {group.items.map((item) => (
+                  <RailEntry
+                    key={item.key}
+                    item={item}
+                    active={item.key === active}
+                    onSelect={() => onSelect(item.key)}
+                  />
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* The page's title. At phone width the selected tab right above already says it, so
+              no page draws it there; what a heading says besides the label (a plugin page's
+              version) moves into the About fold below. */}
+          <header className="flex min-h-14 shrink-0 items-center border-b px-4 py-2 pe-14 sm:px-6 sm:pe-14 max-md:hidden">
+            <h2
+              ref={headingRef}
+              className="flex min-w-0 items-center gap-2 font-heading text-lg font-semibold"
+            >
+              {pageItem?.heading ?? pageLabel}
+              {pageItem?.info !== undefined && (
+                <InfoPopover subject={pageLabel}>{pageItem.info}</InfoPopover>
+              )}
+            </h2>
+          </header>
+          {/* With the heading gone at phone width, its "?" has no title to stand beside: the
+              explanation is a fold that names itself, above the page's scroll region so a page
+              that fills the region keeps its full height. */}
+          {(pageItem?.info !== undefined || pageItem?.aboutMeta !== undefined) && (
+            <Fold className="shrink-0 px-4 pt-3 md:hidden">
+              <FoldTrigger size="sm">{aboutLabel?.(pageLabel) ?? pageLabel}</FoldTrigger>
+              <FoldContent>
+                {pageItem.aboutMeta !== undefined && (
+                  <p className="pt-1 font-mono text-sm text-muted-foreground tabular-nums">
+                    {pageItem.aboutMeta}
+                  </p>
+                )}
+                {pageItem.info !== undefined && (
+                  <p className="pt-1 text-sm text-pretty text-muted-foreground">{pageItem.info}</p>
+                )}
+              </FoldContent>
+            </Fold>
+          )}
+          <div
+            ref={paneRef}
+            tabIndex={0}
+            role="region"
+            aria-label={pageLabel}
+            data-slot="paged-dialog-pane"
+            className="scroll-fade-y min-h-0 flex-1 overflow-y-auto px-4 py-5 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:px-6 sm:py-6"
+          >
+            <ActionsSlot.Provider value={actionsStore}>{shown.current.body}</ActionsSlot.Provider>
+          </div>
+          {/* The fixed action row: drawn as nothing unless the page fills it. */}
+          <div
+            ref={setActionsRow}
+            data-slot="paged-dialog-actions"
+            className="shrink-0 border-t px-4 py-3 empty:hidden sm:px-6"
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const TABBABLE =
+  'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The first visible control inside a PagedDialog's page, else the page's scroll region. A "?"
+ * beside a field's label explains it rather than acting on it, so focus passes over it.
+ */
+function firstPageControl(pane: HTMLElement | null): HTMLElement | true {
+  if (!pane) return true;
+  const candidates = pane.querySelectorAll<HTMLElement>(TABBABLE);
+  let fallbackInfo: HTMLElement | null = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const el = candidates[i]!;
+    if (el.tabIndex < 0 || el.hidden || el.closest('[inert], [aria-hidden="true"]')) continue;
+    if (el.getClientRects().length === 0) continue;
+    if (!el.matches('[data-slot="info-popover-trigger"]')) return el;
+    if (fallbackInfo === null) fallbackInfo = el;
+  }
+  return fallbackInfo ?? pane;
+}
+
+function stopPageFocusWatch(watchRef: { current: (() => void) | null }): void {
+  watchRef.current?.();
+  watchRef.current = null;
+}
+
+/**
+ * Resolves a PagedDialog page's initial focus target via `firstPageControl`. When the page is
+ * still loading and falls back to the scroll region, watches `pane` until the first control
+ * arrives and moves focus there only if focus is still on `pane`; disconnects on arrival or blur.
+ */
+function resolvePageFocus(
+  pane: HTMLElement | null,
+  watchRef: { current: (() => void) | null },
+): HTMLElement | true {
+  stopPageFocusWatch(watchRef);
+  const target = firstPageControl(pane);
+  if (!pane || target !== pane) return target;
+
+  const observer = new MutationObserver(() => {
+    const next = firstPageControl(pane);
+    if (!(next instanceof HTMLElement) || next === pane) return;
+    stop();
+    if (document.activeElement === pane) next.focus();
+  });
+  const stop = () => {
+    observer.disconnect();
+    pane.removeEventListener("blur", stop);
+    if (watchRef.current === stop) watchRef.current = null;
+  };
+  watchRef.current = stop;
+  pane.addEventListener("blur", stop);
+  observer.observe(pane, { childList: true, subtree: true, attributes: true });
+  return pane;
+}
+
+/** One page on the rail: its drawing, its name and its count; the active page takes the accent fill. */
+function RailEntry<K extends string>({
+  item,
+  active,
+  onSelect,
+}: {
+  item: PagedDialogItem<K>;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const icon =
+    item.icon === undefined ? null : typeof item.icon === "string" ? (
+      <PageIconMark name={item.icon} />
+    ) : (
+      item.icon
+    );
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-current={active ? "page" : undefined}
+      {...(item.ariaLabel !== undefined ? { "aria-label": item.ariaLabel } : {})}
+      onClick={onSelect}
+      className={cn(
+        "shrink-0 justify-start gap-2 px-2 font-normal",
+        // Selected is the accent fill in ink at 500; hover is a half-step fill and leaves the
+        // text muted, so a hovered row never reads as a second selected one.
+        active
+          ? "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent"
+          : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-muted-foreground",
+      )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 text-start whitespace-nowrap md:truncate">{item.label}</span>
+      {item.badge}
+    </Button>
+  );
+}
+
+/**
+ * A row held to the bottom edge of a PagedDialog's page while it scrolls under it (a table's
+ * pager), resting at the end of the page once scrolled there.
+ */
+export function PagedDialogFoot({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "sticky -bottom-5 -mb-5 border-t bg-popover pt-2 pb-5 sm:-bottom-6 sm:-mb-6 sm:pb-6",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Small helpers
+
+/**
+ * A select over a short list of labelled choices: the kit's Select with its items, so the trigger
+ * shows the label rather than the value. `onChange` gets only values the list holds. It is the
+ * field size by default, the height of the inputs beside it; a toolbar of small controls passes
+ * `size="sm"`.
+ */
+export function ChoiceSelect<T extends string>({
+  value,
+  options,
+  onChange,
+  "aria-label": ariaLabel,
+  size = "default",
+  disabled,
+  className,
+  id,
+}: {
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (next: T) => void;
+  "aria-label": string;
+  size?: "sm" | "default";
+  disabled?: boolean;
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <Select
+      items={options}
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        const hit = options.find((option) => option.value === next);
+        if (hit !== undefined) onChange(hit.value);
+      }}
+    >
+      <SelectTrigger
+        size={size}
+        aria-label={ariaLabel}
+        className={cn("min-w-0", className)}
+        {...(id !== undefined ? { id } : {})}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** An icon-only button with its name as its tooltip (R5): the name and the tooltip are one string. */
+export function IconAction({
+  label,
+  onClick,
+  disabled,
+  children,
+  variant = "ghost",
+  size = "icon-sm",
+  className,
+}: {
+  label: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+  variant?: "ghost" | "outline";
+  size?: "icon-xs" | "icon-sm";
+  className?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant={variant}
+            size={size}
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+            className={className}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}

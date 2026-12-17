@@ -19,7 +19,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { MODEL_PROVIDERS, PENGUIN_GO_PROVIDER_ID } from "../../model-catalog/index";
-import { ModelSetupGuide } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   onDefaultModelsRequest,
@@ -35,6 +51,7 @@ import {
 import { ProjectDefaultModelsDialog } from "./default-models";
 import { connectPath } from "./connect-link";
 import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";
+import { ProviderMark } from "../brand-mark";
 
 /**
  * Where the layer is: nothing on screen; the guide; waiting for a key while the reader is on the
@@ -146,24 +163,57 @@ export function DefaultModelsLayer() {
   const label = (id: string) => MODEL_PROVIDERS.find((p) => p.id === id)?.label ?? id;
   return (
     <>
-      <ModelSetupGuide
+      {/* The guide: a Dialog whose body is an ItemGroup, one Item per provider that hands the
+          Project a key (its mark, its name and what connecting brings, its Connect), then the
+          other way out — a key typed on the Models page. "Later" closes it. */}
+      <Dialog
         open={phase === "guide" && (onChat || anywhere)}
-        title={S.defaultModels.guideTitle}
-        body={S.defaultModels.guideBody}
-        providers={GUIDE_PROVIDERS.map((id) => ({
-          id,
-          label: label(id),
-          description:
-            id === TOKENDANCE_PROVIDER_ID ? S.defaultModels.tokendance : S.defaultModels.penguinGo,
-          connectLabel: S.defaultModels.connect,
-          onConnect: () => toModels(connectPath(id)),
-        }))}
-        keyText={S.defaultModels.keyText}
-        keyAction={{ label: S.defaultModels.keyAction, onClick: () => toModels("/models") }}
-        laterLabel={S.defaultModels.later}
-        onClose={close}
-        closeLabel={S.common.close}
-      />
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.defaultModels.guideTitle}</DialogTitle>
+            <DialogDescription>{S.defaultModels.guideBody}</DialogDescription>
+          </DialogHeader>
+          <ItemGroup className="gap-2">
+            {GUIDE_PROVIDERS.map((id) => (
+              <Item key={id} variant="outline" data-setup-provider={id}>
+                <ItemMedia>
+                  <ProviderMark id={id} label={label(id)} className="size-5" />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{label(id)}</ItemTitle>
+                  <ItemDescription>
+                    {id === TOKENDANCE_PROVIDER_ID
+                      ? S.defaultModels.tokendance
+                      : S.defaultModels.penguinGo}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Button size="sm" onClick={() => toModels(connectPath(id))}>
+                    {S.defaultModels.connect}
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+            <Item variant="muted">
+              <ItemContent>
+                <ItemDescription>{S.defaultModels.keyText}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button size="sm" variant="outline" onClick={() => toModels("/models")}>
+                  {S.defaultModels.keyAction}
+                </Button>
+              </ItemActions>
+            </Item>
+          </ItemGroup>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{S.defaultModels.later}</DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ProjectDefaultModelsDialog
         // A fresh read each time it opens, and nothing held across Projects.
         key={projectId}

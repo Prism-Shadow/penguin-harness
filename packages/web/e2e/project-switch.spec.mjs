@@ -387,7 +387,7 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   }
 
   // The Agents page of each Project lists its own Agent and never the other's.
-  await page.getByRole("link", { name: "智能体" }).click();
+  await page.getByRole("link", { name: "Agent" }).click();
   const main = page.getByRole("main");
   await expect(main.getByText("Alpha Agent", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(main.getByText("Beta Agent", { exact: true })).toHaveCount(0);

@@ -14,7 +14,6 @@
  */
 import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { DEFAULT_APP_ART, appArtLayers } from "@prismshadow/penguin-ui";
 import type { UiPrefs, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
@@ -37,6 +36,7 @@ import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import {
   AGENT_ID,
@@ -46,8 +46,16 @@ import {
   mountAgentApp,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, menuItem, pressEscape, run, unmountAll } from "./helpers/dom";
-import { hoverHint } from "./helpers/hover-hint";
+import {
+  button,
+  click,
+  menuItem,
+  pressEscape,
+  run,
+  unmountAll,
+  waitForMotion,
+} from "./helpers/dom";
+import { hint } from "./helpers/kit-dom";
 
 const page = (id: string, key: string, title: string) => ({
   id: `${id}.${key}`,
@@ -201,7 +209,11 @@ async function open(
           null,
           h(DropTarget),
           options.nav
-            ? h(CompanyProvider, null, h("aside", { "aria-label": "Nav" }, h(Column)))
+            ? h(
+                CompanyProvider,
+                null,
+                h(SidebarProvider, null, h("aside", { "aria-label": "Nav" }, h(Column))),
+              )
             : null,
         ),
       ),
@@ -317,25 +329,23 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
 
 it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
   await open([workbench("board")], { at: "/apps" });
-  await until(
-    () => document.querySelector(`li[data-app="${key("board")}"] [data-app-tile]`) !== null,
-  );
-  const tile = document.querySelector<HTMLElement>(
-    `li[data-app="${key("board")}"] [data-app-tile]`,
-  )!;
+  const tileIcon = () =>
+    document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] [data-slot="entity-icon"]`);
+  await until(() => tileIcon() !== null);
+  const tile = tileIcon()!;
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
-  // The drawing's main shape, its first layer.
-  const body = (el: Element) => el.querySelector("[data-app-art] path")?.getAttribute("d");
+  const mark = row(key("board"))!.querySelector<HTMLElement>('[data-slot="entity-icon"]')!;
+  // The drawing: a Lucide glyph, the same one on the tile and on the row.
+  const glyph = (el: Element) => el.querySelector("svg")?.getAttribute("class");
 
-  expect(mark.dataset.appId).toBe(tile.dataset.appId);
-  expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
-  expect(mark.style.background).toBe(tile.style.background);
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
-  // tile draws its artwork, the row's small disc the same artwork's round-mark form.
-  expect(body(tile)).toBe(DEFAULT_APP_ART.layers[0]!.d);
-  expect(body(mark)).toBe(appArtLayers(DEFAULT_APP_ART, true)[0]!.d);
+  // tile and the row's mark draw the same seeded drawing in the same hue.
+  expect(glyph(tile)).toBeTruthy();
+  expect(glyph(mark)).toBe(glyph(tile));
+  expect(mark.style.getPropertyValue("--pk-entity-hue")).toBe(
+    tile.style.getPropertyValue("--pk-entity-hue"),
+  );
   expect(mark.textContent).toBe("");
 });
 
@@ -376,24 +386,24 @@ it("shows no hover hint over a title already on screen: an app's row, its tile, 
   const appCenterRow = () =>
     document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
   await until(() => tile() !== null && appCenterRow() !== null);
-  expect(await hoverHint(tile()!)).toBeNull();
-  expect(await hoverHint(appCenterRow()!)).toBeNull();
+  expect(await hint(tile()!)).toBeNull();
+  expect(await hint(appCenterRow()!)).toBeNull();
 
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  expect(await hoverHint(row(key("board"))!)).toBeNull();
+  expect(await hint(row(key("board"))!)).toBeNull();
   // The accessible name still says what the title leaves out.
   expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
-  expect(await hoverHint(closeOf(key("board")))).toBe(en.common.close);
-  expect(
-    await hoverHint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!),
-  ).toBe(en.sidebarApps.search);
+  expect(await hint(closeOf(key("board")))).toBe(en.common.close);
+  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!)).toBe(
+    en.sidebarApps.search,
+  );
 
   // Back on the grid, the running app's tile has no hint either.
   await back(router);
   await run(() => router.navigate("/apps"));
   await until(() => tile() !== null);
-  expect(await hoverHint(tile()!)).toBeNull();
+  expect(await hint(tile()!)).toBeNull();
 });
 
 it("leaving the window for the conversation keeps the app running, and its row brings back the same frame", async () => {
@@ -524,14 +534,16 @@ it("keeps remote and local pages with the same Agent and workbench ID distinct",
   await until(() => row(remote) !== null && frameOf("Board") !== null);
   expect(whereIs(router)).toBe("/apps?app=" + encodeURIComponent(remote));
   expect(frameOf("Board")!.getAttribute("src")).toContain("/server/m1/");
-  expect(row(remote)?.textContent).toContain("Board [SSH: box]");
-  expect(row(remote)?.getAttribute("aria-label")).toContain("Board [SSH: box]");
+  expect(row(remote)?.textContent).toContain("Board on box");
+  expect(row(remote)?.getAttribute("aria-label")).toContain("Board on box");
   await back(router);
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   await click(button("Switch"));
   expect(rows()).toHaveLength(2);
   await click(closeOf(remote));
+  // A closed row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => row(remote) === null);
   expect(row(remote)).toBeNull();
   expect(row(key("board"))).not.toBeNull();
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
@@ -563,6 +575,8 @@ it("keeps an app hidden from the App Center running through a visit there, and e
   await news();
   await until(() => frameOf("Board") === null);
   expect(desk.isConnected).toBe(true);
+  // The ended app's row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => rows().length === 1);
   expect(rows()).toEqual([running("Desk")]);
 });
 
@@ -575,11 +589,14 @@ it("switches subpages in a multi-page workbench", async () => {
   await launch(key("board"));
   await until(() => frameOf("Clear") !== null);
   const bar = windowOf("Clear")!;
-  expect(buttonIn(bar, "Clear").getAttribute("aria-pressed")).toBe("true");
+  // The pages are the window's tabs.
+  const tab = (name: string) =>
+    [...bar.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+  expect(tab("Clear").getAttribute("aria-selected")).toBe("true");
 
-  await click(buttonIn(bar, "Solid"));
+  await click(tab("Solid"));
   expect(windowOf("Clear")!.querySelector("iframe")!.getAttribute("title")).toBe("Solid");
-  expect(buttonIn(bar, "Solid").getAttribute("aria-pressed")).toBe("true");
+  expect(tab("Solid").getAttribute("aria-selected")).toBe("true");
 });
 
 it("lists each opened native app once in Apps and restores its last address", async () => {
@@ -601,9 +618,27 @@ it("lists each opened native app once in Apps and restores its last address", as
   await click(row(app)!);
   expect(whereIs(router)).toBe("/plugins?tab=installed");
   await click(closeOf(app));
+  // A closed row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => row(app) === null);
   expect(row(app)).toBeNull();
   await run(() => router.navigate("/apps"));
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
+});
+
+it("draws each row's tile as the App Center does: a declared Lucide icon, a native app's chosen one", async () => {
+  const { router } = await open([
+    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
+  ]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const glyph = (appKey: string) =>
+    row(appKey)?.querySelector('[data-slot="entity-icon"] svg') ?? null;
+  await until(() => glyph(key("board")) !== null);
+  expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
+  await run(() => router.navigate("/usage"));
+  expect(glyph("system_agent/usage")!.classList.contains("lucide-chart-column")).toBe(true);
+  // The sidebar's destinations keep their own drawings: no app row draws an image.
+  expect(group()!.querySelector("img")).toBeNull();
 });
 
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {

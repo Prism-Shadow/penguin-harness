@@ -3,8 +3,8 @@
  * The Agents page's Create Agent dialog (the agents feature's create-agent-dialog.tsx) as one record
  * form under the settings commit model.
  *
- * - Create waits for something to be filled in and an id that keeps the naming rule; a broken id
- *   is marked as it is typed.
+ * - Create is always pressable: pressed with no id it says under the id what to type and sends
+ *   nothing; a broken id is named on Create, then rechecked as it changes.
  * - Esc, Cancel, a press outside and the × each ask while anything is filled in; "keep editing"
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
@@ -24,7 +24,7 @@
  *   out and ticking it back is clean again.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createElement as h, useState } from "react";
+import { act, createElement as h, useState } from "react";
 import { useNavigate } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
@@ -51,12 +51,35 @@ import {
   click,
   dialogs,
   hasButton,
-  pressEscape,
-  pressScrim,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { pressOption } from "@prismshadow/penguin-web/test-helpers/agent-card";
+
+/** Escape from where the focus is: the kit dialog listens on the document. */
+async function pressEscape() {
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle();
+}
+
+/** A press on the kit dialog's backdrop. */
+async function pressScrim() {
+  const scrims = document.querySelectorAll('[data-slot="dialog-overlay"]');
+  const top = scrims[scrims.length - 1];
+  if (top === undefined) throw new Error("no dialog backdrop on screen");
+  await act(async () => {
+    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      top.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0 }));
+    }
+  });
+  await settle();
+}
 
 /** A library plugin whose MCP server is a command this server runs. */
 const MAIL = {
@@ -150,23 +173,35 @@ const WITH_DEFAULTS = [MODE("goal", "Goal Mode"), MODE("plan", "Plan mode"), MAI
 /** Picks `label` in the dialog's Location dropdown. */
 async function pickLocation(label: string) {
   await click(buttonIn(topDialog(), en.agent.createLocation));
-  // The menu is portaled out of the dialog; its rows are the dropdown's options.
-  const option = [...document.querySelectorAll("button")].find(
-    (b) => !topDialog().contains(b) && b.textContent?.trim() === label,
+  // The list is portaled out of the dialog; its rows are the select's options.
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (b) => b.textContent?.trim() === label,
   );
   if (option === undefined) throw new Error(`no location ${label}`);
-  await click(option);
+  await pressOption(option);
+}
+
+/** The trigger names the visible selection and the field, even when the picker is open. */
+function pluginsTrigger() {
+  const trigger = document.querySelector<HTMLButtonElement>('button[id$="-plugins"]');
+  if (!trigger) throw new Error("Missing plugins picker");
+  expect(trigger.getAttribute("aria-label")).toBe(`${trigger.textContent?.trim()} ${en.agent.createPlugins}`);
+  return trigger;
 }
 
 /** Opens the plugins picker and toggles the row of `plugin`. */
 async function pickPlugin(plugin: string) {
-  await click(buttonIn(topDialog(), en.agent.createPlugins));
-  const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-    b.textContent?.includes(plugin),
+  await click(pluginsTrigger());
+  const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+    b.closest('[role="listitem"]')?.textContent?.includes(plugin),
   );
   if (row === undefined) throw new Error(`no plugin ${plugin} on offer`);
   await click(row);
+  await closePicker();
 }
+
+/** Closes the open plugins picker (a popover over the dialog) from its trigger. */
+const closePicker = () => click(pluginsTrigger());
 
 const name = () => fieldIn(topDialog(), en.common.name);
 const id = () => fieldIn(topDialog(), en.agent.id);
@@ -180,16 +215,26 @@ describe("creating an Agent", () => {
     await unmountAll();
   });
 
-  it("waits for an id that keeps the naming rule, marking a broken one", async () => {
-    await openCreate();
-    expect(create().disabled).toBe(true);
-    await type(name(), "Writer");
-    expect(create().disabled).toBe(true);
-    await type(id(), "Bad Id");
-    expect(create().disabled).toBe(true);
-    expect(id().getAttribute("aria-invalid")).toBe("true");
-    await type(id(), "writer");
+  it("checks the id on Create: an empty form says what to type and sends nothing", async () => {
+    const { server } = await openCreate();
     expect(create().disabled).toBe(false);
+    await click(create());
+    expect(topDialog().textContent).toContain(en.agent.idRequired);
+    expect(id().getAttribute("aria-invalid")).toBe("true");
+    expect(server.writes()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
+  });
+
+  it("names a broken id on Create, and clears it once the id keeps the rule", async () => {
+    const { server } = await openCreate();
+    await type(name(), "Writer");
+    await type(id(), "Bad Id");
+    // Nothing is checked while typing.
+    expect(id().getAttribute("aria-invalid")).toBeNull();
+    await click(create());
+    expect(id().getAttribute("aria-invalid")).toBe("true");
+    expect(server.writes()).toEqual([]);
+    await type(id(), "writer");
     expect(id().getAttribute("aria-invalid")).toBeNull();
   });
 
@@ -236,11 +281,12 @@ describe("creating an Agent", () => {
   it("asks before creating an Agent whose picked plugin runs a stdio server, and creates on confirm", async () => {
     const { server, router } = await openCreate([MAIL]);
     await type(id(), "writer");
-    await click(buttonIn(topDialog(), en.agent.createPlugins));
-    const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-      b.textContent?.includes("mail"),
+    await click(pluginsTrigger());
+    const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+      b.closest('[role="listitem"]')?.textContent?.includes("mail"),
     );
     await click(row!);
+    await closePicker();
     await click(create());
     expect(dialogs()).toHaveLength(2);
     expect(topDialog().textContent).toContain("node mail-server.js");
@@ -326,19 +372,20 @@ describe("creating an Agent", () => {
 
   it("leaves out a default the user unticks, and ticking it back leaves nothing unsaved", async () => {
     const { server } = await openCreate(WITH_DEFAULTS);
-    await click(buttonIn(topDialog(), en.agent.createPlugins));
+    await click(pluginsTrigger());
     // The picker stays open while rows are toggled, as a checklist being filled in.
     const planRow = () =>
-      [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-        b.textContent?.includes("Plan mode"),
+      [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
+        b.closest('[role="listitem"]')?.textContent?.includes("Plan mode"),
       )!;
-    expect(planRow().getAttribute("aria-pressed")).toBe("true");
+    expect(planRow().getAttribute("aria-checked")).toBe("true");
     await click(planRow());
-    expect(topDialog().textContent).toContain(en.agent.createPluginsPicked(1));
+    expect(dialogs()[0]!.textContent).toContain(en.agent.createPluginsPicked(1));
     expect(hasUnsaved()).toBe(true);
     await click(planRow());
     expect(hasUnsaved()).toBe(false);
     await click(planRow());
+    await closePicker();
     await type(id(), "writer");
     await click(create());
     await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);

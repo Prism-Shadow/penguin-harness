@@ -1,24 +1,33 @@
 /**
- * Steering messages sent into the running Task that the agent has not taken in yet, as rows of
- * the queued tray on the composer's top edge (`QueuedTray`) — not as conversation: until it is delivered a steer is a
- * message waiting to go out, and once delivered it appears in the transcript as the person's own
- * bubble, where the agent received it. The tray's row leaves in the same update that adds that
- * bubble (pending-steering.ts in the stream), so the message is never shown twice or not at all.
+ * Messages sent into the running Task that have not gone out yet, as quiet rows on the composer's
+ * top edge — not as conversation: until it is delivered a steer is a message waiting to go out,
+ * and once delivered it appears in the transcript as the person's own bubble, where the agent
+ * received it. A row leaves in the same update that adds that bubble (pending-steering.ts in
+ * the stream), so the message is never shown twice or not at all.
  *
- * A row says 「排队中」 as plain text, the message cut to one line, the count of its images and
- * files (the server's mirror carries counts only), and its actions, always in view: Interrupt
- * sends it now, Recall takes it back into the composer, Copy copies its text. A `[use_skills]`
- * block reads as the slash commands that picked the Skills (`/name`), as it was typed.
+ * A steer's row says 「排队中」, the message cut to one line, the count of its images and files
+ * (the server's mirror carries counts only), and its actions, always in view: Interrupt sends it
+ * now, Recall takes it back into the composer, Copy copies its text. A `[use_skills]` block reads
+ * as the slash commands that picked the Skills (`/name`), as it was typed.
+ *
+ * `QueuedMessageLine` is the one row both queues draw: the steers here and the composer's queued
+ * follow-ups (chat-input.tsx).
  */
+import { Clock3Icon, Undo2Icon } from "lucide-react";
 import {
+  Button,
   CopyButton,
-  GlyphIcon,
-  ICONS,
-  InlineIconButton,
-  QueuedRow,
-  QueuedRowAction,
-  QueuedTray,
-} from "@prismshadow/penguin-ui";
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  MotionItem,
+  MotionList,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S, parseSkillsMessage } from "@prismshadow/penguin-web/internal";
 import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
 
@@ -32,22 +41,117 @@ export interface QueuedSteeringActions {
   disabled?: boolean;
 }
 
-/** What the row's text cannot show: its images and files, counted. */
-function attachmentCounts(p: PendingSteeringInfo): string {
+/** A message on one line: its runs of white space (blank lines included) as single spaces. */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** What a row's text cannot show: its images and files, counted. */
+function attachmentCounts(p: { images: number; files: number }): string {
   const parts: string[] = [];
   if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
   if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
   return parts.join(" · ");
 }
 
-/** The row's words: the Skills it picked as their slash commands, then what was written. */
-function rowText(text: string): { line: string; written: string } {
-  const skills = parseSkillsMessage(text);
-  if (!skills) return { line: text, written: text };
-  const commands = skills.skills.map((name) => `/${name}`).join(" ");
-  return { line: skills.rest ? `${commands} ${skills.rest}` : commands, written: skills.rest };
+/** One-line summary of a queued follow-up: its text, then image/file counts for what the text cannot show. */
+export function queuedSummary(p: { text: string; images: number; files: number }): string {
+  return [oneLine(p.text), attachmentCounts(p)].filter((part) => part !== "").join(" · ");
 }
 
+/** A steer's words: the Skills it picked as their slash commands, then what was written. */
+function steerText(text: string): { line: string; written: string } {
+  const skills = parseSkillsMessage(text);
+  if (!skills) return { line: oneLine(text), written: text };
+  const commands = skills.skills.map((name) => `/${name}`).join(" ");
+  return { line: oneLine(skills.rest ? `${commands} ${skills.rest}` : commands), written: skills.rest };
+}
+
+/**
+ * One queued message's row: an optional status ahead of its one line, what it carried after it,
+ * and its actions.
+ *
+ * - Interrupt, when the message can be sent now: text, because what it does is a sentence of its
+ *   own; its tooltip says it.
+ * - Recall (#287): icon-only, named by the short string and explained by the tooltip. It
+ *   withdraws the message server-side and puts it back into the input box. Absent when the
+ *   channel offers no recall (old server, or no handler supplied).
+ * - Copy, when there is written text to copy.
+ */
+export function QueuedMessageLine({
+  status,
+  text,
+  meta,
+  onRecall,
+  onInterrupt,
+  copyText,
+  disabled,
+}: {
+  /** A word ahead of the line (a steer's 「排队中」). */
+  status?: string;
+  text: string;
+  /** What the text cannot show (image and file counts). */
+  meta?: string;
+  onRecall?: () => void;
+  onInterrupt?: () => void;
+  /** What Copy puts on the clipboard (a queued steer's written text); no Copy without it. */
+  copyText?: string;
+  disabled: boolean;
+}) {
+  return (
+    <Item size="xs" variant="muted">
+      <ItemMedia variant="icon">
+        <Clock3Icon />
+      </ItemMedia>
+      <ItemContent>
+        <ItemDescription className="flex min-w-0 items-baseline gap-1.5">
+          {status !== undefined && <span className="shrink-0 font-medium">{status}</span>}
+          <span className="min-w-0 truncate">{text}</span>
+          {meta !== undefined && meta !== "" && <span className="shrink-0">{meta}</span>}
+        </ItemDescription>
+      </ItemContent>
+      {(onInterrupt || onRecall || copyText !== undefined) && (
+        <ItemActions>
+          {onInterrupt && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button variant="ghost" size="xs" disabled={disabled} onClick={onInterrupt} />
+                }
+              >
+                {S.chat.interruptQueued}
+              </TooltipTrigger>
+              <TooltipContent>{S.chat.interruptQueuedTitle}</TooltipContent>
+            </Tooltip>
+          )}
+          {onRecall && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={S.chat.recallQueued}
+                    disabled={disabled}
+                    onClick={onRecall}
+                  />
+                }
+              >
+                <Undo2Icon />
+              </TooltipTrigger>
+              <TooltipContent>{S.chat.recallQueuedTitle}</TooltipContent>
+            </Tooltip>
+          )}
+          {copyText !== undefined && (
+            <CopyButton value={copyText} size="icon-xs" aria-label={S.chat.copyMessage} />
+          )}
+        </ItemActions>
+      )}
+    </Item>
+  );
+}
+
+/** The steers waiting to go out, one row each; nothing when none waits. */
 export function QueuedSteering({
   items,
   onInterrupt,
@@ -56,43 +160,25 @@ export function QueuedSteering({
 }: { items: readonly PendingSteeringInfo[] } & QueuedSteeringActions) {
   if (items.length === 0) return null;
   return (
-    <QueuedTray label={S.chat.steerQueuedList}>
-      {items.map((p) => {
-        const { line, written } = rowText(p.text);
-        return (
-          <QueuedRow
-            key={p.id}
-            status={S.chat.steerQueued}
-            text={line}
-            meta={attachmentCounts(p)}
-            actions={
-              <>
-                {onInterrupt && (
-                  <QueuedRowAction
-                    data-tooltip={S.chat.interruptQueuedTitle}
-                    disabled={disabled}
-                    onClick={() => onInterrupt(p.id)}
-                  >
-                    {S.chat.interruptQueued}
-                  </QueuedRowAction>
-                )}
-                {onRecall && (
-                  <InlineIconButton
-                    label={S.chat.recallQueued}
-                    disabled={disabled}
-                    onClick={() => onRecall(p.id)}
-                  >
-                    <GlyphIcon d={ICONS.undo} size={13} />
-                  </InlineIconButton>
-                )}
-                {written.trim() !== "" && (
-                  <CopyButton text={written} label={S.chat.copyMessage} size="sm" />
-                )}
-              </>
-            }
-          />
-        );
-      })}
-    </QueuedTray>
+    <ul aria-label={S.chat.steerQueuedList} className="relative mb-2 flex flex-col gap-1">
+      <MotionList>
+        {items.map((p) => {
+          const { line, written } = steerText(p.text);
+          return (
+            <MotionItem key={p.id} render={<li />}>
+              <QueuedMessageLine
+                status={S.chat.steerQueued}
+                text={line}
+                meta={attachmentCounts(p)}
+                disabled={disabled}
+                {...(written.trim() !== "" ? { copyText: written } : {})}
+                {...(onInterrupt ? { onInterrupt: () => onInterrupt(p.id) } : {})}
+                {...(onRecall ? { onRecall: () => onRecall(p.id) } : {})}
+              />
+            </MotionItem>
+          );
+        })}
+      </MotionList>
+    </ul>
   );
 }

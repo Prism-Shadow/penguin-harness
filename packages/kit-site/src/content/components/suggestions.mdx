@@ -1,0 +1,66 @@
+---
+title: Suggestions
+description: A row of prompts the person can send with one press.
+descriptionZh: "一排提示词，按一下即可发送。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="suggestions-demo"
+  previewClassName="h-auto"
+/>
+
+Use it for starters in an empty conversation, or follow-ups under a reply. The row scrolls sideways when it doesn't fit, and can be scrolled from the keyboard.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Suggestions>
+  <Suggestion suggestion="Fix the flaky upload test" onClick={(text) => console.log(text)} />
+  <Suggestion suggestion="Bump Vite and fix the build" onClick={(text) => console.log(text)} />
+</Suggestions>
+```
+
+## Examples
+
+### Follow-ups That Wrap
+
+Add `flex-wrap` to wrap a short list instead of scrolling. Under a reply, use `variant="ghost"`.
+
+<ComponentPreview
+  name="suggestions-wrap"
+  previewClassName="h-auto"
+/>
+
+### With a Prompt Input
+
+Put the row above the composer.
+
+<ComponentPreview
+  name="suggestion-demo"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Suggestions
+
+A row that scrolls sideways. A removed suggestion fades out as the rest close up; give each `Suggestion` a stable `key`.
+
+### Suggestion
+
+A `Button`, `variant="outline"` and `size="sm"` by default.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `suggestion` | `string` | - | The text to send. Also the label unless you pass children. |
+| `onClick` | `(suggestion: string, event) => void` | - | Called with the suggestion's text. |

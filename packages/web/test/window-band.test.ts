@@ -78,7 +78,7 @@ function fakeHistory(reach: { canGoBack: boolean; canGoForward: boolean }) {
 }
 
 const root = () => document.documentElement;
-const band = () => document.querySelector<HTMLElement>('[data-slot="band"]');
+const band = () => document.querySelector<HTMLElement>('[data-slot="title-bar"]');
 const named = (name: string) => [...document.querySelectorAll(`[aria-label="${name}"]`)];
 const inBand = (name: string) =>
   band()?.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`) ?? null;

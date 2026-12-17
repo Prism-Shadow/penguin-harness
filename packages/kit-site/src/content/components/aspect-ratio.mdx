@@ -1,0 +1,51 @@
+---
+title: Aspect Ratio
+description: Keeps media at a fixed width-to-height ratio as it resizes.
+descriptionZh: "缩放时让媒体保持固定的宽高比。"
+base: base
+component: true
+---
+
+<ComponentPreview name="aspect-ratio-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { AspectRatio } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AspectRatio ratio={16 / 9}>
+  <img src="/photo.jpg" alt="Photo" className="size-full rounded-md object-cover" />
+</AspectRatio>
+```
+
+## Square
+
+Use `ratio={1 / 1}` for a square.
+
+<ComponentPreview name="aspect-ratio-square" />
+
+## Portrait
+
+Use `ratio={9 / 16}` for a portrait frame.
+
+<ComponentPreview
+  name="aspect-ratio-portrait"
+  previewClassName="h-96"
+/>
+
+## API Reference
+
+### AspectRatio
+
+| Prop        | Type     | Default | Required |
+| ----------- | -------- | ------- | -------- |
+| `ratio`     | `number` | -       | Yes      |
+| `className` | `string` | -       | No       |
+
+It also takes the props of a `div`.

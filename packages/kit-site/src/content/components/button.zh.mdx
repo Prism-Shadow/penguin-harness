@@ -1,0 +1,107 @@
+---
+title: Button
+description: Starts an action. A link can borrow its look.
+descriptionZh: "触发一个操作；链接也可以借用它的外观。"
+featured: true
+base: base
+component: true
+---
+
+{/* en: sha256:5f898275ec51 */}
+
+<ComponentPreview name="button-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Button } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Button variant="outline">Button</Button>
+```
+
+## 光标 \{#cursor\}
+
+和 Tailwind v4 一样，按钮保持默认的箭头光标。悬停时的填充色已经表明它是按钮，所以不要加 `cursor: pointer`。链接保留手形光标。
+
+## 尺寸 \{#size\}
+
+`size` 可选 `xs`、`sm`、`default` 或 `lg`；只有图标的按钮用对应的 `icon` 尺寸。
+
+<ComponentPreview name="button-size" />
+
+## `default` \{#default\}
+
+<ComponentPreview name="button-default" />
+
+## `outline` \{#outline\}
+
+<ComponentPreview name="button-outline" />
+
+## `secondary` \{#secondary\}
+
+<ComponentPreview name="button-secondary" />
+
+## `ghost` \{#ghost\}
+
+<ComponentPreview name="button-ghost" />
+
+## `destructive` \{#destructive\}
+
+<ComponentPreview name="button-destructive" />
+
+## `link` \{#link\}
+
+<ComponentPreview name="button-link" />
+
+## 图标 \{#icon\}
+
+<ComponentPreview name="button-icon" />
+
+## 带图标 \{#with-icon\}
+
+记得给图标加上 `data-icon="inline-start"` 或 `data-icon="inline-end"` 属性，间距才正确。
+
+<ComponentPreview name="button-with-icon" />
+
+## 圆角 \{#rounded\}
+
+加 `rounded-full`，做出圆形图标按钮或胶囊形的主操作。
+
+<ComponentPreview name="button-rounded" />
+
+## 加载指示器 \{#spinner\}
+
+在按钮里渲染一个 `<Spinner />` 组件，表示正在加载。记得给它加上 `data-icon="inline-start"` 或 `data-icon="inline-end"` 属性，间距才正确。
+
+<ComponentPreview name="button-spinner" />
+
+## 按钮组 \{#button-group\}
+
+要做按钮组，就用 `ButtonGroup` 组件。详见 [Button Group](/docs/components/button-group) 文档。
+
+<ComponentPreview name="button-group-demo" />
+
+## 用作链接 \{#as-link\}
+
+要让链接看起来像按钮，用 `buttonVariants`。
+
+**不要用 `<Button render={<a />} nativeButton={false} />` 做链接**。Base UI 的 `Button` 组件总会加上 `role="button"`，覆盖 `<a>` 元素本来的链接语义。改用 `buttonVariants` 配一个普通的 `<a>` 标签。
+
+<ComponentPreview name="button-render" />
+
+## API 参考 \{#api-reference\}
+
+### Button \{#button\}
+
+接受 Base UI Button 的全部属性，包括 `button` 元素自己的属性。
+
+| 属性 | 类型 | 默认值 |
+| --------- | ------------------------------------------------------------------------------------ | ----------- |
+| `variant` | `"default" \| "outline" \| "ghost" \| "destructive" \| "secondary" \| "link"` | `"default"` |
+| `size` | `"default" \| "xs" \| "sm" \| "lg" \| "icon" \| "icon-xs" \| "icon-sm" \| "icon-lg"` | `"default"` |

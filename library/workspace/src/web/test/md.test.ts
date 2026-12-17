@@ -1,5 +1,5 @@
 /**
- * Md (the shared UI package's Markdown) as the app wires it, via react-dom/server static markup
+ * ReplyMarkdown as the app wires it, via react-dom/server static markup
  * (node env, no DOM):
  * - outside a conversation every link — explicit [text](url), bare autolinked URL (chat dialect),
  *   relative or #anchor — opens in a new tab: target="_blank" + rel="noreferrer";
@@ -15,12 +15,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement, type MouseEvent } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { Md } from "@prismshadow/penguin-ui";
+import { ReplyMarkdown } from "@prismshadow/penguin-library-session/web/chat/reply-markdown";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-library-workspace/web/workspace-links";
 import { replyLinkBehavior, resolveReplyLink } from "@prismshadow/penguin-web/internal";
 
 const render = (text: string, streaming = false) =>
-  renderToStaticMarkup(createElement(Md, { text, streaming }));
+  renderToStaticMarkup(createElement(ReplyMarkdown, { text, streaming }));
 
 const WS = "/home/user/workspaces/tmp-1";
 
@@ -39,7 +39,7 @@ const renderWithOpener = (
       workspace: WS,
       onOpenFile,
       navigate: () => {},
-      children: createElement(Md, { text, streaming }),
+      children: createElement(ReplyMarkdown, { text, streaming }),
     }),
   );
 
@@ -62,7 +62,7 @@ const expectInPlace = (tag: string | undefined) => {
   expect(tag).not.toContain("rel=");
 };
 
-describe("Md links", () => {
+describe("ReplyMarkdown links", () => {
   it("explicit markdown links open in a new tab", () => {
     const html = render("See [the docs](https://example.com/docs) for details.");
     const tags = anchors(html);
@@ -105,7 +105,7 @@ describe("Md links", () => {
   });
 });
 
-describe("Md links inside a conversation", () => {
+describe("ReplyMarkdown links inside a conversation", () => {
   it("a reply's relative link to a Workspace file renders in place, and its click opens the file", () => {
     // The reported reply, verbatim.
     const html = renderInConversation(
@@ -115,7 +115,7 @@ describe("Md links inside a conversation", () => {
     expect(tags).toHaveLength(1);
     expect(hrefOf(tags[0])).toBe("pelican-bike.html");
     expectInPlace(tags[0]);
-    // Static markup drops handlers, so the click goes through the behaviour MdLink spreads onto
+    // Static markup drops handlers, so the click goes through the behaviour WorkspaceLinksProvider spreads onto
     // this anchor, fed the href the renderer actually produced.
     const openFile = vi.fn();
     const preventDefault = vi.fn();
@@ -178,7 +178,7 @@ describe("Md links inside a conversation", () => {
   });
 });
 
-describe("Md code blocks", () => {
+describe("ReplyMarkdown code blocks", () => {
   it("fenced code still renders through the CodeBlock pre override", () => {
     const html = render("```js\nconst a = 1;\n```");
     expect(html).toContain("code-block"); // CodeBlock chrome wrapper class

@@ -17,9 +17,24 @@
  * as it was, and the toolbar shows the mark below in its place, which brings it back. A press the
  * shield kept from the page (shield-presses.ts) brings it in again too, pointing at its button, as
  * do control changing hands and the next lease.
+ *
+ * Kit parts: an outline `Item` lifted on the popover surface, its icon in the bar's tone (the
+ * agent's bot, or the hand of a user in control), a small outline `Button` for the action and a
+ * ghost icon `Button` named by its `Tooltip` for the ×, like the toolbar's tools.
  */
 import { useSyncExternalStore } from "react";
-import { GlyphIcon, ICONS, ICON_SIZE, Notice } from "@prismshadow/penguin-ui";
+import { BotIcon, HandIcon, XIcon } from "lucide-react";
+import {
+  Button,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { toneInk } from "@prismshadow/penguin-web-plugin";
 import type { BrowserState } from "./browser-state";
 import { agentHoldsAlone, leaseOfTab } from "./browser-state";
@@ -75,21 +90,44 @@ export function DrivingBar({ state, tabId }: { state: BrowserState; tabId: numbe
         key={presses}
         data-testid="builtin-browser-driving-bar"
         data-control={userHolds ? "user" : "agent"}
-        data-presence="enter"
-        data-side="top"
-        className="pointer-events-auto w-full max-w-[28rem]"
+        className="browser-driving-bar-in pointer-events-auto w-full max-w-md"
       >
-        <Notice
-          tone={userHolds ? "attention" : "neutral"}
-          variant="floating"
-          glyph={userHolds ? ICONS.hand : ICONS.robot}
+        <Item
+          variant="outline"
+          size="sm"
           role="status"
-          singleLine
-          {...(action !== undefined ? { action } : {})}
-          dismiss={{ onClick: () => closeDrivingBar(tabId), ariaLabel: S.builtinBrowser.hideBar }}
+          // One line whatever it says: the words truncate, the buttons never wrap or shrink.
+          className="flex-nowrap bg-popover text-popover-foreground shadow-lg"
         >
-          {text}
-        </Notice>
+          <ItemMedia variant="icon" className={userHolds ? toneInk.attention : toneInk.busy}>
+            {userHolds ? <HandIcon /> : <BotIcon />}
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle className="w-full">{text}</ItemTitle>
+          </ItemContent>
+          <ItemActions className="shrink-0">
+            {action !== undefined && (
+              <Button variant="outline" size="xs" onClick={action.onClick}>
+                {action.label}
+              </Button>
+            )}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={S.builtinBrowser.hideBar}
+                    onClick={() => closeDrivingBar(tabId)}
+                  />
+                }
+              >
+                <XIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.builtinBrowser.hideBar}</TooltipContent>
+            </Tooltip>
+          </ItemActions>
+        </Item>
       </div>
     </div>
   );
@@ -111,7 +149,7 @@ export function DrivingBarMark({ state, tabId }: { state: BrowserState; tabId: n
       onClick={() => showDrivingBar(tabId)}
       data-testid="builtin-browser-bar-mark"
     >
-      <GlyphIcon d={userHolds ? ICONS.hand : ICONS.robot} size={ICON_SIZE.iconButton} />
+      {userHolds ? <HandIcon /> : <BotIcon />}
     </ToolButton>
   );
 }

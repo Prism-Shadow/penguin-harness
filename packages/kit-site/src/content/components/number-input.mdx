@@ -1,0 +1,85 @@
+---
+title: Number Input
+description: A number box with minus and plus buttons, keyboard stepping and an optional unit.
+descriptionZh: "带加减按钮、键盘步进和可选单位的数字输入框。"
+base: base
+component: true
+---
+
+<ComponentPreview name="number-input-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import {
+  NumberInput,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputInput,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<NumberInput defaultValue={50} min={1} max={100} aria-label="Max turns" />
+```
+
+Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
+
+To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
+
+```tsx
+<NumberInput defaultValue={50} min={1} max={100}>
+  <NumberInputGroup>
+    <NumberInputDecrement />
+    <NumberInputInput id="max-turns" />
+    <NumberInputIncrement />
+  </NumberInputGroup>
+</NumberInput>
+```
+
+## Composition
+
+```text
+NumberInput
+├── NumberInputScrubArea (optional label you can drag)
+└── NumberInputGroup
+    ├── NumberInputDecrement
+    ├── NumberInputInput
+    ├── NumberInputUnit (optional)
+    └── NumberInputIncrement
+```
+
+## Unit and Format
+
+For a currency or a percentage, pass `Intl.NumberFormatOptions` as `format`; the value is shown and typed in the browser's locale, or in `locale` if you pass one. For any other unit, such as "tokens", use `NumberInputUnit`; it isn't part of the value.
+
+<ComponentPreview name="number-input-unit" />
+
+## Invalid and Disabled
+
+Show the range in a `FieldDescription` and an error in a `FieldError`, with `aria-invalid` on the input. Pass `allowOutOfRange` to show an error instead of silently clamping typed values.
+
+<ComponentPreview name="number-input-states" />
+
+## API Reference
+
+### NumberInput
+
+Accepts the props of Base UI's `NumberField.Root`: `value`, `defaultValue`, `onValueChange`, `min`, `max`, `step`, `smallStep`, `largeStep`, `format`, `locale`, `allowOutOfRange`, `disabled`, `readOnly`, `required`, `name`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `aria-label`, `aria-labelledby`, `placeholder` | `string` | - | Passed to the input when there are no children. |
+
+### NumberInputGroup, NumberInputInput, NumberInputDecrement, NumberInputIncrement, NumberInputScrubArea
+
+Base UI's parts of the same names. The buttons are labelled "Decrease" and "Increase"; pass `aria-label` to change them.
+
+### NumberInputUnit
+
+A `<span>` inside the box, after the value.

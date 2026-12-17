@@ -1,0 +1,48 @@
+---
+title: Glide Highlight
+description: One hover fill that glides between the items of a list, a nav row or a grid.
+descriptionZh: "在列表、导航或网格的条目之间滑动的悬停底色。"
+base: base
+component: true
+---
+
+<ComponentPreview name="glide-highlight-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<GlideHighlight render={<ItemGroup />}>
+  <Item render={<a href="/projects/penguin-harness" />}>penguin-harness</Item>
+  <Item render={<a href="/projects/theme-pack" />}>theme-pack</Item>
+</GlideHighlight>
+```
+
+The fill follows the pointer and keyboard focus to any element that matches `itemSelector`, and jumps instead of gliding under reduced motion. Items keep their own focus rings; give them no hover fill of their own (an `Item`'s is turned off for you).
+
+## Examples
+
+### Navigation
+
+With `restSelector`, the fill rests on the current page and glides back to it.
+
+<ComponentPreview name="glide-highlight-nav" />
+
+## API Reference
+
+### GlideHighlight
+
+Accepts the props of a `<div>`.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `itemSelector` | `string` | `"[data-slot=item], a, button"` |
+| `restSelector` | `string` | - |
+| `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<div>` |

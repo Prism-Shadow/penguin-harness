@@ -1,0 +1,81 @@
+---
+title: Disabled and read-only
+titleZh: 禁用与只读
+description: Say why a control is off, and show what can’t change as text.
+descriptionZh: 说明控件为什么不可用，不能改的值显示为文字。
+covers: Disabled, hidden, read-only, copy
+coversZh: 禁用、隐藏、只读、复制
+group: general
+order: 7
+---
+
+{/* en: sha256:cf4b09c1f4d3 */}
+
+<Hero name="disabled-and-read-only" />
+
+<Anatomy>
+
+1. 禁用的控件
+2. 怎样才能用
+3. 只读的值，显示为文字
+4. 复制
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 用户永远用不了的就隐藏；改一处就能用的才禁用。
+- 在禁用的控件旁说明怎样才能用。
+- 不能改的值显示为文字，而不是变灰的字段。
+- 只读的值可以选中，并提供「复制」。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="disabled-reason">
+
+下面一行说明了怎样才能换模型。
+
+</Do>
+<Dont art="disabled-no-reason">
+
+控件是灰的，也没说原因，用户只能去问。
+
+</Dont>
+<Do art="readonly-text">
+
+ID 清晰可读。
+
+</Do>
+<Dont art="readonly-dimmed">
+
+变灰的字段很难看清。
+
+</Dont>
+<Do art="disabled-hidden">
+
+菜单只列出这个人能做的事。
+
+</Do>
+<Dont art="disabled-all-shown">
+
+三项这个人永远用不了的操作挤在菜单里。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [按钮 Button](/docs/components/button)
+- [字段 Field](/docs/components/field)
+- [复制按钮 Copy button](/docs/components/copy-button)
+- [截断 Truncate](/docs/components/truncate)
+- [表单](/patterns/forms)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-disabled-reason" label="带原因的禁用示例" />

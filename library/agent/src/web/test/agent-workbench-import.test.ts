@@ -5,7 +5,8 @@
  * chat-or-zip-import-dialog.tsx and workbench-import.ts). The zip path is
  * agent-workbench-archive.test.ts's, and closing with a source typed is import-dialogs-guard's.
  *
- * - Import workbench opens its dialog; Copy prompt and Open a new chat wait for a source.
+ * - Import workbench opens its dialog; Copy prompt waits for a source, and Open a new chat pressed
+ *   without one says so under the source and opens nothing.
  * - With a source typed, Copy prompt copies the prompt the preview shows, and Open a new chat
  *   opens a conversation with this Agent holding that same prompt, which names the source, the
  *   Project and the Agent.
@@ -76,15 +77,20 @@ describe("the workbench chat import on the Workbenches sub-page", () => {
     setActiveStrings(zh);
   });
 
-  it("opens Import workbench from its button, whose copy and chat wait for a source", async () => {
-    await openImport();
+  it("opens Import workbench from its button; copy waits for a source, and chat asks for one", async () => {
+    const router = await openImport();
     const titleId = topDialog().getAttribute("aria-labelledby")!;
     expect(document.getElementById(titleId)?.textContent).toBe(en.workbenches.importTitle);
     expect(buttonIn(topDialog(), en.workbenches.importCopyPrompt).disabled).toBe(true);
-    expect(buttonIn(topDialog(), en.workbenches.importOpenChat).disabled).toBe(true);
+    expect(buttonIn(topDialog(), en.workbenches.importOpenChat).disabled).toBe(false);
 
     await type(sourceField(), "   ");
-    expect(buttonIn(topDialog(), en.workbenches.importOpenChat).disabled).toBe(true);
+    const at = whereIs(router);
+    await click(buttonIn(topDialog(), en.workbenches.importOpenChat));
+    expect(topDialog().textContent).toContain(en.workbenches.importSourceRequired);
+    expect(sourceField().getAttribute("aria-invalid")).toBe("true");
+    expect(whereIs(router)).toBe(at);
+    expect(dialogs()).toHaveLength(1);
   });
 
   it("copies the prompt it shows, and opens a chat with this agent holding it", async () => {

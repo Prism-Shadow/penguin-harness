@@ -11,13 +11,20 @@
  */
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
+import { useId } from "react";
 import {
   Button,
-  ReportDialog,
-  toastError,
-  toastSuccess,
-  useClipboardWriter,
-} from "@prismshadow/penguin-ui";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Label,
+  Textarea,
+} from "@prismshadow/penguin-kit";
+import { toastError, toastSuccess, useClipboardWriter } from "@prismshadow/penguin-ui";
 import type { SkippedPaths } from "@prismshadow/penguin-server/api";
 import { S } from "./strings";
 
@@ -60,6 +67,7 @@ const close = (): void => leftoversStore.setState({ open: null });
 export function DeletionLeftoversHost() {
   const open = useStore(leftoversStore, (s) => s.open);
   const write = useClipboardWriter();
+  const pathsId = useId();
   if (open === null) return null;
   const t = S.leftovers;
   const paths = open.skipped.map((s) => s.path).join("\n");
@@ -69,28 +77,36 @@ export function DeletionLeftoversHost() {
     void write(paths).then((ok) => (ok ? toastSuccess(t.copied) : toastError(t.copyFailed)));
   };
   return (
-    <ReportDialog
-      open
-      onClose={close}
-      title={t.title[open.subject]}
-      description={
-        <>
-          <p>{permission ? t.permission(open.skippedTotal) : t.mixed(open.skippedTotal)}</p>
-          {unlisted > 0 && <p>{t.more(unlisted)}</p>}
-        </>
-      }
-      report={paths}
-      reportLabel={t.label}
-      actions={
-        <>
-          <Button size="sm" onClick={copy}>
+    <Dialog open onOpenChange={(next) => !next && close()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t.title[open.subject]}</DialogTitle>
+          <DialogDescription>
+            {permission ? t.permission(open.skippedTotal) : t.mixed(open.skippedTotal)}
+            {unlisted > 0 && <> {t.more(unlisted)}</>}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-2">
+          <Label htmlFor={pathsId}>{t.label}</Label>
+          {/* Read-only but selectable: a person can copy one path, or all of them at once. */}
+          <Textarea
+            id={pathsId}
+            readOnly
+            value={paths}
+            rows={Math.min(8, Math.max(3, open.skipped.length))}
+            wrap="off"
+            spellCheck={false}
+            className="resize-none font-mono text-xs"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={copy}>
             {t.copy}
           </Button>
-          <Button size="sm" variant="primary" onClick={close}>
-            {t.close}
-          </Button>
-        </>
-      }
-    />
+          <Button onClick={close}>{t.close}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

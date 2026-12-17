@@ -28,6 +28,7 @@ export function WorkspacePanel({ active }: { active: boolean }) {
           machineId: draftWorkspace.machineId,
         }}
         active={active}
+        inDock
         onAddReference={addComposerReference}
       />
     ) : (
@@ -41,6 +42,7 @@ export function WorkspacePanel({ active }: { active: boolean }) {
       workspacePath={selected.workspace}
       openRequest={fileOpenRequest}
       active={active}
+      inDock
       reloadSignal={settledTurnSignal}
       onAddReference={addComposerReference}
     />

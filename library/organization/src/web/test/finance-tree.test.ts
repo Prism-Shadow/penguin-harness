@@ -310,7 +310,7 @@ describe("spendStateMarks", () => {
 
   it("leads with the live state and adds what the budget did", () => {
     expect(spendStateMarks(calm, "running")).toEqual([{ tone: "busy", key: "running" }]);
-    expect(spendStateMarks(calm, "idle")).toEqual([{ tone: "success", key: "idle" }]);
+    expect(spendStateMarks(calm, "idle")).toEqual([{ tone: "muted", key: "idle" }]);
     expect(spendStateMarks({ warned: true, paused: false }, "running")).toEqual([
       { tone: "busy", key: "running" },
       { tone: "attention", key: "warned" },
@@ -319,11 +319,11 @@ describe("spendStateMarks", () => {
 
   it("says paused once, however the two sources spell it", () => {
     // A budget pause is the reason the live state reads `paused`: one mark, not two.
-    const paused = [{ tone: "danger", key: "paused" }];
+    const paused = [{ tone: "attention", key: "paused" }];
     expect(spendStateMarks({ warned: true, paused: true }, "paused")).toEqual(paused);
     expect(spendStateMarks({ warned: false, paused: true }, "idle")).toEqual([
-      { tone: "success", key: "idle" },
-      { tone: "danger", key: "paused" },
+      { tone: "muted", key: "idle" },
+      { tone: "attention", key: "paused" },
     ]);
     // The chart knows before the period's figures do, and the row still says why.
     expect(spendStateMarks(calm, "paused")).toEqual(paused);
@@ -336,7 +336,7 @@ describe("spendStateMarks", () => {
       { tone: "attention", key: "warned" },
     ]);
     expect(spendStateMarks({ warned: false, paused: true }, undefined)).toEqual([
-      { tone: "danger", key: "paused" },
+      { tone: "attention", key: "paused" },
     ]);
   });
 });

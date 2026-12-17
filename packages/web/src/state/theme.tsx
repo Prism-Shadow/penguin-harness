@@ -56,6 +56,7 @@ import { shownTheme, type ThemeEntry } from "./theme-entries";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
 import { useThemePackList } from "../lib/account-sync/theme-packs";
 import { syncThemeColor } from "../lib/theme-color";
+import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
 import type { FontCjk, FontLatin, TextSize } from "./theme-prefs";
 
@@ -234,8 +235,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const dark = mode === "system" ? sysDark : mode === "dark";
   const terminalDark = terminalMode === "app" ? dark : terminalMode === "dark";
 
+  // One cross-fade of the whole window (lib/theme-cross-fade.ts). The theme colour is read again
+  // inside it, since the class may land a frame after the effects below.
   useEffect(() => {
-    applyThemeAttributes(document.documentElement, { dark });
+    crossFadeTheme(document, dark, () => {
+      applyThemeAttributes(document.documentElement, { dark });
+      syncThemeColor(document);
+    });
   }, [dark]);
 
   // Every theme is named on the root; an imported pack only once its stylesheet is in.

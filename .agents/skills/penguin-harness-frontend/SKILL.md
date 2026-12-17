@@ -510,9 +510,15 @@ mode, machines, workflows:
   key-value and lines editors, `TagInput`, table/list editors, prompt editors. Never on blur, never
   debounced, and never on Enter in a form of more than one field — Enter may submit a form whose
   only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-ui`:
-  bind `draft`/`patch`, compute inline `errors` from the draft, and render
-  `<Button size="sm" variant="primary" disabled={!dirty || errors !== null || busy}>{S.common.save}</Button>`
+  bind `draft`/`patch`, compute `errors` from the draft, and render
+  `<Button size="sm" variant="primary" disabled={!dirty || busy}>{S.common.save}</Button>`
   plus Cancel (a dialog) or Reset (`S.common.reset` on a page; `disabled={!dirty}`, no confirm).
+  Save never waits for validity (the kit's Forms pattern, `packages/kit-site/src/content/patterns/forms.mdx`;
+  owner's ruling 2026-12-14): pressing it sets a `submitted` flag, shows each error under its
+  field (`FieldError` + `aria-invalid`) saying what to type, moves the caret to the first, and
+  sends nothing; after that the errors follow the draft as it changes. A create dialog's submit
+  is pressable from the start (an empty form is not "unchanged", it is incomplete). Mark the
+  optional fields with `<FieldLabel optional>`; a required field carries no mark (no red "*").
   After a successful save call `adopt(response)`; after a failed one do nothing — the draft stays
   dirty and the error sits under its field. Save writes at once: no "save changes?" confirm before
   an ordinary Save; a `ConfirmModal` precedes a save only when it overwrites or destroys something

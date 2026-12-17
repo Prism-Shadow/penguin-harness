@@ -1,0 +1,104 @@
+/**
+ * The list's pinned heads. The list's own head (its label, search, list options and the create
+ * button) sticks to the top of the sidebar's scroller, and each group's head sticks under it, so
+ * a long list never scrolls its search and its "which workspace is this" away.
+ *
+ * Sticking is CSS (`position: sticky`, the classes below). What CSS cannot say is whether a head
+ * is pinned right now, and the rule under a pinned head belongs to the lowest one only: a rule
+ * under each of two stacked heads would box the upper one in. `StickyHeads` watches the scroller
+ * and marks every pinned head `data-stuck` and the lowest of them `data-stuck-edge`, which draws
+ * the hairline over the rows passing beneath.
+ */
+import { useEffect, useRef } from "react";
+
+/** The rule under the lowest pinned head: the sidebar's width, shown only while it is the edge. */
+const EDGE =
+  "after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-px after:bg-sidebar-border after:opacity-0 after:transition-opacity data-stuck-edge:after:opacity-100";
+
+/**
+ * The list head's sticking: at the scroller's top, on the sidebar's fill, bled to the sidebar's
+ * edges (the scroller pads its sides by 2) so the rule under it runs the column's width. The head
+ * is one row plus the ring's room (`h-9 pt-1`), so a focused search field's ring is never clipped
+ * by the scroller's top edge, at rest or stuck.
+ */
+export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-4 ${EDGE}`;
+
+/**
+ * A group head's sticking: under the list head (one row plus the ring's room, `h-9`), bled past
+ * the group's and the scroller's side padding (2 + 2) for the same full-width rule.
+ */
+export const GROUP_HEAD_STICKY = `sticky top-9 z-sticky -mx-4 bg-sidebar px-4 ${EDGE}`;
+
+const HEADS = "[data-session-list-head], [data-session-group-head]";
+
+/** Where the head would sit if nothing pinned it: its parent's content edge. */
+function naturalTop(head: HTMLElement): number {
+  const parent = head.parentElement;
+  if (parent === null) return head.getBoundingClientRect().top;
+  const style = getComputedStyle(parent);
+  return (
+    parent.getBoundingClientRect().top +
+    (Number.parseFloat(style.borderTopWidth) || 0) +
+    (Number.parseFloat(style.paddingTop) || 0)
+  );
+}
+
+/** Marks the pinned heads of the list it is rendered in. Draws nothing. */
+export function StickyHeads() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const scroller = ref.current?.closest<HTMLElement>('[data-slot="sidebar-content"]');
+    const list = ref.current?.parentElement;
+    if (!scroller || !list) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const heads = scroller.querySelectorAll<HTMLElement>(HEADS);
+      if (scroller.scrollTop <= 0) {
+        for (const head of heads) {
+          if (head.hasAttribute("data-stuck")) head.removeAttribute("data-stuck");
+          if (head.hasAttribute("data-stuck-edge")) head.removeAttribute("data-stuck-edge");
+        }
+        return;
+      }
+      // Read phase: batch all geometry reads before any DOM attribute writes to prevent layout thrash.
+      const results: { head: HTMLElement; stuck: boolean; bottom: number }[] = [];
+      let edge: HTMLElement | null = null;
+      let edgeBottom = -Infinity;
+      for (const head of heads) {
+        const box = head.getBoundingClientRect();
+        const stuck = box.height > 0 && box.top - naturalTop(head) > 0.5;
+        results.push({ head, stuck, bottom: box.bottom });
+        if (stuck && box.bottom > edgeBottom) {
+          edge = head;
+          edgeBottom = box.bottom;
+        }
+      }
+      // Write phase: mutate attributes only when state changed.
+      for (const { head, stuck } of results) {
+        if (stuck !== head.hasAttribute("data-stuck")) {
+          head.toggleAttribute("data-stuck", stuck);
+        }
+        const isEdge = head === edge;
+        if (isEdge !== head.hasAttribute("data-stuck-edge")) {
+          head.toggleAttribute("data-stuck-edge", isEdge);
+        }
+      }
+    };
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(update);
+    };
+    schedule();
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    // Rows arriving, a group folding or the column resizing moves heads without a scroll.
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    resize?.observe(scroller);
+    resize?.observe(list);
+    return () => {
+      scroller.removeEventListener("scroll", schedule);
+      resize?.disconnect();
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
+  }, []);
+  return <span ref={ref} hidden />;
+}

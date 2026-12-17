@@ -2,9 +2,9 @@
  * The Plugins page's pieces, rendered: the header actions, a card's actions by kind and role, a
  * server module's confirm, and the detail dialog's sections by kind.
  *
- * - The header holds the search box, the list / cards switch, an admin's "Import plugin" button
- *   with its words, and one overflow menu that no longer lists import; no grouping or sort
- *   select. A member gets no Import button.
+ * - A member's header holds no action; an admin's holds Import plugin and then a More menu (the
+ *   search box and the list / cards switch are the toolbar's, under the header); no grouping or
+ *   sort select.
  * - A server module's card offers an admin Install, or Remove once listed, each with its words;
  *   a member gets the card read-only — its status, and no way to change the server.
  * - A library plugin's card offers any member quick start and "Install on Agent".
@@ -46,7 +46,6 @@
  * its cards. Static markup has no layout, so how the header row wraps on a phone is not here.
  */
 import { createElement, type FunctionComponent } from "react";
-import { ShowcaseLayoutToggle } from "@prismshadow/penguin-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
@@ -73,8 +72,10 @@ import {
   webLink,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
 import type { PluginStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
-import { PluginsHeaderActions } from "@prismshadow/penguin-library-plugin/web/plugins-page";
-import { MarketOverflowMenu } from "@prismshadow/penguin-library-plugin/web/market-overflow-menu";
+import {
+  IncompatibleNotice,
+  PluginsHeaderActions,
+} from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -113,50 +114,39 @@ const text = (html: string) =>
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
 
-const header = (
-  menu: Partial<Parameters<typeof MarketOverflowMenu>[0]> = {},
-  onImport?: () => void,
-) =>
-  inLocale(PluginsHeaderActions, {
-    query: "",
-    onQuery: () => undefined,
-    ...(onImport !== undefined ? { onImport } : {}),
-    toggle: createElement(ShowcaseLayoutToggle, {
-      value: "list",
-      onChange: () => undefined,
-      labels: {
-        group: en.plugins.layoutLabel,
-        cards: en.plugins.cardsLayout,
-        list: en.plugins.listLayout,
-      },
-    }),
-    menu: createElement(MarketOverflowMenu, {
-      machines: null,
-      incompatible: { hidden: 0, on: true, onToggle: () => undefined },
-      batch: null,
-      ...menu,
-    }),
-  });
+type HeaderProps = Parameters<typeof PluginsHeaderActions>[0];
+const headerProps = (overrides: Partial<HeaderProps> = {}): HeaderProps => ({
+  isAdmin: false,
+  machinePicker: null,
+  batch: null,
+  onOpenSettings: () => undefined,
+  onImport: () => undefined,
+  ...overrides,
+});
+const header = (isAdmin: boolean) => inLocale(PluginsHeaderActions, headerProps({ isAdmin }));
 
 describe("the plugins page header", () => {
-  it("holds the search box, the list / cards switch, an admin's Import plugin and one overflow menu", () => {
-    const html = header({ onOpenSources: () => undefined }, () => undefined);
-    expect(html).toContain(`aria-label="${en.plugins.searchPlaceholder}"`);
+  it("offers a member neither Import plugin nor the More menu", () => {
+    const html = header(false);
     expect(html).not.toContain(`aria-label="${en.plugins.groupByLabel}"`);
-    expect(html).not.toContain(`aria-label="${en.plugins.sortLabel}"`);
-    // The switch's two icons, Import with its words, and the menu's trigger.
-    expect([...html.matchAll(/<button/g)]).toHaveLength(4);
-    expect(html).toContain(`aria-label="${en.plugins.listLayout}"`);
-    expect(html).toContain(`aria-label="${en.plugins.cardsLayout}"`);
-    expect(html).toContain(`aria-label="${en.plugins.market.more}"`);
-    expect(buttonWords(html)).toContain(en.plugins.importPlugin);
+    expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
+    expect(html).not.toContain(`aria-label="${en.plugins.moreActions}"`);
   });
 
-  it("offers a member no Import, and no overflow menu with nothing in it", () => {
-    const html = header();
-    expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
-    expect(html).not.toContain(`aria-label="${en.plugins.market.more}"`);
+  it("offers an admin Import plugin, then the More menu (Settings is in it: plugins-page-tabs)", () => {
+    const html = header(true);
+    expect(buttonWords(html).filter(Boolean)).toEqual([en.plugins.importPlugin]);
+    expect(html.indexOf(`aria-label="${en.plugins.moreActions}"`)).toBeGreaterThan(
+      html.indexOf(en.plugins.importPlugin),
+    );
   });
+});
+
+it("counts incompatible plugins while keeping the catalog visible", () => {
+  expect(text(inLocale(IncompatibleNotice, { unsatisfied: 2 }))).toContain(
+    en.plugins.market.noticeUnsatisfied(2),
+  );
+  expect(inLocale(IncompatibleNotice, { unsatisfied: 0 })).toBe("");
 });
 
 const BWRAP: PluginIndexEntry = {
@@ -217,6 +207,17 @@ const card = (row: PluginRow, isAdmin: boolean, overrides: Partial<PluginCardPro
     ...overrides,
   });
 
+it("keeps a plugin's own mark in the kit status on both card layouts", () => {
+  for (const wordless of [true, false]) {
+    const html = inLocale(PluginStatusMark, { status: "awaiting", hint: "Waiting", wordless });
+    expect(html).toContain('data-slot="status-icon"');
+    expect(html).toContain("lucide-hand");
+    expect(html).toContain("pk-status-tone-warning");
+    expect(html.includes("sr-only")).toBe(wordless);
+    expect(text(html)).toContain(en.plugins.status.awaiting);
+  }
+});
+
 describe("a removable workbench plugin", () => {
   it("does not identify bundled or manually installed workbenches as built in", () => {
     for (const source of ["builtin", "installed"] as const) {
@@ -269,8 +270,9 @@ describe("a server module's card", () => {
       new RegExp(`<button[^>]*aria-label="${words.installServer} sandbox-bwrap"[^>]*>`).exec(
         html,
       )?.[0] ?? "";
-    expect(tag).toContain('disabled=""');
-    expect(tag).toContain(`data-tooltip="${words.adminOnly}"`);
+    // Held, yet it keeps the pointer: the reason is its hover sentence and its description.
+    expect(tag).toContain('aria-disabled="true"');
+    expect(tag).toContain(`aria-description="${words.adminOnly}"`);
   });
 
   it("shows a member its status and no way to change a module the build ships", () => {
@@ -358,7 +360,8 @@ describe("the market row's one action", () => {
     };
     const html = card(row, false, market);
     const tag = /<button[^>]*data-market-action="install"[^>]*>/.exec(html)?.[0] ?? "";
-    expect(tag).toContain('disabled=""');
+    // Held, yet focusable so its reason still shows on hover (the kit's aria-disabled).
+    expect(tag).toMatch(/ disabled=""|aria-disabled="true"/);
     expect(tag).toContain(en.plugins.installModel.adminOnly);
   });
 
@@ -382,7 +385,10 @@ describe("the market row's one action", () => {
     };
     const html = card(row, true, market);
     expect(text(html)).toContain(en.plugins.market.cannotRunHere);
-    expect(html).toContain(`data-tooltip="${en.plugins.runsPartly("needs a newer sandbox")}"`);
+    // The loader's text said in words (a problem of no known shape reads as a mismatch).
+    expect(html).toContain(
+      `aria-description="${en.plugins.reason.partly(en.plugins.reason.other)}"`,
+    );
   });
 
   it("keeps the same one action on the card view", () => {
@@ -485,13 +491,17 @@ describe("the detail dialog", () => {
     expect(html).toContain(en.plugins.readmeAfterInstall);
   });
 
-  it("shows a plugin that is both its About section, then its files", () => {
+  it("shows a plugin that is both its Overview, with About and the README, then its files", () => {
     const both: PluginRow = { ...libraryRow, module: moduleRow("active").module };
     const html = sections(both, { kind: "text", text: "# Usage" });
+    // The tabs, Overview first; then the overview's About and its README; then the files.
+    const overview = html.indexOf(en.plugins.detailOverview);
+    expect(overview).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf(en.plugins.detailFiles)).toBeGreaterThan(overview);
     const about = html.indexOf(en.plugins.detailDescription);
-    expect(about).toBeGreaterThanOrEqual(0);
+    expect(about).toBeGreaterThan(html.indexOf(en.plugins.detailFiles));
     expect(html.indexOf("Usage")).toBeGreaterThan(about);
-    expect(html.indexOf(en.plugins.detailFiles)).toBeGreaterThan(html.indexOf("Usage"));
+    expect(html.indexOf("FILE-BROWSER")).toBeGreaterThan(html.indexOf("Usage"));
   });
 });
 
@@ -500,8 +510,11 @@ describe("a plugin with no description", () => {
 
   it("shows the placeholder on its card, which still opens its dialog, and in the dialog", () => {
     const html = card(bare, false);
-    // The placeholder sits in the card's body, the button that opens the dialog.
-    expect(buttonWords(html).some((w) => w.includes(en.plugins.noDescription))).toBe(true);
+    // The placeholder sits in the card's body; the title is the button that opens the dialog.
+    expect(text(html)).toContain(en.plugins.noDescription);
+    expect(html).toMatch(
+      /<button[^>]*data-slot="entity-card-title"|<button[^>]*pk-entity-card-link/,
+    );
     const dialog = sections(bare, { kind: "none" });
     expect(dialog).toContain(en.plugins.noDescription);
     expect(dialog).toContain("FILE-BROWSER");
@@ -593,11 +606,11 @@ describe("a module-only plugin's display name", () => {
 });
 
 describe("the package's own details in the dialog", () => {
-  /** Every link in the markup: where it goes, its name, and whether it opens apart from this page. */
+  /** Every link in the markup: where it goes, its visible name, and whether it opens apart from this page. */
   const links = (html: string) =>
-    [...html.matchAll(/<a\s([^>]*)>/g)].map((m) => ({
+    [...html.matchAll(/<a\s([^>]*)>(.*?)<\/a>/gs)].map((m) => ({
       href: /href="([^"]*)"/.exec(m[1]!)?.[1],
-      name: /aria-label="([^"]*)"/.exec(m[1]!)?.[1],
+      name: m[2]!.replace(/<[^>]*>/g, "").trim(),
       apart: m[1]!.includes('target="_blank"') && m[1]!.includes('rel="noopener noreferrer"'),
     }));
   const details = (row: PluginRow) =>

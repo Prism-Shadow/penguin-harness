@@ -123,8 +123,9 @@ const shellTabs = (page) => page.locator('[data-testid="terminal-tab"]');
 
 /** A shell tab's × asks first (an easy mis-click); confirm through the dialog. */
 async function killTabConfirmed(page, tabLocator) {
-  await tabLocator.getByTestId("terminal-tab-close").click();
-  await page.getByRole("dialog").getByRole("button", { name: "关闭此终端" }).click();
+  // The kit's DockTab: the × is the tab's sibling inside its [data-slot="dock-tab"] wrapper.
+  await tabLocator.locator("xpath=..").locator('[data-slot="dock-tab-close"]').click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "关闭此终端" }).click();
 }
 
 async function runInTerminal(page, command) {

@@ -37,6 +37,12 @@ import {
   machineForTerminal,
   probeJson,
 } from "@prismshadow/penguin-web/internal";
+import {
+  applyTerminalTextSpacing,
+  loadTerminalWideFace,
+  screenSurface,
+  terminalFontFamily,
+} from "./terminal-appearance";
 import { TerminalKeyBar, type TerminalControl } from "./terminal-keybar";
 import {
   NO_MODIFIERS,
@@ -96,10 +102,10 @@ export type TerminalStatus = "connecting" | "ready" | "reconnecting" | "exited" 
 /**
  * The screen's own palette, one per appearance. Two things matter here.
  *
- * The surface colours are the app's, not a terminal's: `#121212`/`#ffffff` are Primer's canvas
- * (`themes/github/tokens.css` in @prismshadow/penguin-ui) and the inks are its ink, and the selection
- * matches its `::selection`. A panel docked inside the app that brought its
- * own charcoal along read as a foreign window sitting on top of it.
+ * The surface colours are the app's, not a terminal's: `#0a0a0a`/`#ffffff` are the kit's
+ * canvas (`--background` in packages/kit/src/styles/tokens.css, oklch 0.145 and 1) and the inks
+ * are its `--foreground`. A panel docked inside the app that brought its own charcoal along read
+ * as a foreign window sitting on top of it.
  *
  * The sixteen ANSI slots are NOT the app's palette and must not be: programs pick them by
  * meaning ("red = error"), so they have to stay recognisable, and legible against the
@@ -108,10 +114,10 @@ export type TerminalStatus = "connecting" | "ready" | "reconnecting" | "exited" 
  * VGA-bright and unreadable on white.
  */
 const DARK_THEME = {
-  background: "#121212",
-  foreground: "#f5f5f5",
-  cursor: "#f5f5f5",
-  cursorAccent: "#121212",
+  background: "#0a0a0a",
+  foreground: "#fafafa",
+  cursor: "#fafafa",
+  cursorAccent: "#0a0a0a",
   selectionBackground: "rgba(255, 255, 255, 0.18)",
   black: "#000000",
   red: "#cd3131",
@@ -133,8 +139,8 @@ const DARK_THEME = {
 
 const LIGHT_THEME = {
   background: "#ffffff",
-  foreground: "#111827",
-  cursor: "#111827",
+  foreground: "#0a0a0a",
+  cursor: "#0a0a0a",
   cursorAccent: "#ffffff",
   selectionBackground: "rgba(0, 0, 0, 0.12)",
   black: "#000000",
@@ -155,8 +161,22 @@ const LIGHT_THEME = {
   brightWhite: "#a5a5a5",
 };
 
-export function terminalTheme(dark: boolean): ITheme {
-  return dark ? DARK_THEME : LIGHT_THEME;
+/**
+ * The palette for an appearance, on the surface the screen sits in when there is one to read:
+ * the pane's own fill and ink (a theme pack's canvas is not the kit's stock one), so the screen
+ * is the pane and not a slab laid in it. The ANSI slots never follow the surface.
+ */
+export function terminalTheme(dark: boolean, host?: HTMLElement | null): ITheme {
+  const theme = dark ? DARK_THEME : LIGHT_THEME;
+  const surface = host ? screenSurface(host) : null;
+  if (surface === null) return theme;
+  return {
+    ...theme,
+    background: surface.background,
+    foreground: surface.foreground,
+    cursor: surface.foreground,
+    cursorAccent: surface.background,
+  };
 }
 
 /**
@@ -205,7 +225,8 @@ export function TerminalView({
   // remounted: the xterm instance, its scrollback and its WebSocket all outlive a switch
   // (the view pool exists to keep exactly those alive). The ref is what lets the
   // once-per-mount effect below read the current appearance without depending on it.
-  const { terminalDark } = useTheme();
+  const appearance = useTheme();
+  const { terminalDark } = appearance;
   const userId = useAuth().user?.userId ?? "";
   const darkRef = useRef(terminalDark);
   darkRef.current = terminalDark;
@@ -219,9 +240,18 @@ export function TerminalView({
   const modifiersRef = useRef(modifiers);
   modifiersRef.current = modifiers;
   const [focused, setFocused] = useState(false);
+  // The app's own mode and pack are in the deps too: they move the surface the screen reads.
+  // Read a frame later: the provider writes the mode and the pack onto the root in its own
+  // effect, which runs after this one.
   useEffect(() => {
-    if (termRef.current) termRef.current.options.theme = terminalTheme(terminalDark);
-  }, [terminalDark]);
+    const apply = (): void => {
+      if (termRef.current)
+        termRef.current.options.theme = terminalTheme(terminalDark, hostRef.current);
+    };
+    apply();
+    const frame = requestAnimationFrame(apply);
+    return () => cancelAnimationFrame(frame);
+  }, [terminalDark, appearance.dark, appearance.themeId]);
   // Kept in refs so the (intentionally once-per-mount) effect always calls the latest
   // callbacks without re-running when a parent re-renders with a new closure.
   const callbacks = useRef({ ensure, onStatus, onInfo, onTitle, onCloseRequest });
@@ -269,12 +299,11 @@ export function TerminalView({
       const term = new Terminal({
         allowProposedApi: true,
         cursorBlink: true,
-        fontFamily:
-          '"JetBrains Mono", "Fira Code", Menlo, Monaco, "DejaVu Sans Mono", Consolas, monospace',
+        fontFamily: terminalFontFamily(false),
         fontSize: 13,
         lineHeight: 1.2,
         scrollback: 5000,
-        theme: terminalTheme(darkRef.current),
+        theme: terminalTheme(darkRef.current, container),
         // OSC 8 hyperlinks — how a program that knows the terminal is capable writes a link.
         // The providers only REPORT links here; the click itself is resolved below by
         // position, because xterm's own activation cannot survive a redrawing program
@@ -284,6 +313,11 @@ export function TerminalView({
           hover: (_event, text, range) => links.hover(text, range),
           leave: () => links.leave(),
         },
+      });
+      // The wide face arrives after the first paint at the earliest; naming it then makes the
+      // renderer measure its glyphs again.
+      void loadTerminalWideFace().then((loaded) => {
+        if (loaded && !disposed) term.options.fontFamily = terminalFontFamily(true);
       });
       const fit = new FitAddon();
       term.loadAddon(fit);
@@ -302,6 +336,8 @@ export function TerminalView({
         }),
       );
       termRef.current = term;
+      // Before open: xterm's width cache measures inside the container.
+      applyTerminalTextSpacing(container);
       term.open(container);
       fit.fit();
 
@@ -665,6 +701,8 @@ export function TerminalView({
         resizeTimer = setTimeout(() => {
           resizeTimer = null;
           if (disposed) return;
+          // A pooled view comes back onto the page here: its surface can be read again.
+          term.options.theme = terminalTheme(darkRef.current, container);
           fit.fit();
           if (term.cols === sentCols && term.rows === sentRows) return;
           sentCols = term.cols;
@@ -716,7 +754,7 @@ export function TerminalView({
           xterm's own touch scrolling sets scrollTop itself and is unaffected. */}
       <div
         ref={hostRef}
-        className={`min-h-0 flex-1 overflow-hidden ${coarsePointer ? "touch-none" : ""}`}
+        className={`min-h-0 flex-1 overflow-hidden bg-background text-foreground ${coarsePointer ? "touch-none" : ""}`}
       />
       {coarsePointer && (
         <TerminalKeyBar

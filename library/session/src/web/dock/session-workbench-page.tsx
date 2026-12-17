@@ -1,14 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
+import { MessagesSquareIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
   Checkbox,
-  ConfirmModal,
-  EmptyState,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  MotionItem,
+  MotionList,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
   SearchInput,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+  cn,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   closeSessionResources,
@@ -19,7 +49,6 @@ import {
   machineLink,
   mixAgents,
   parseSessionWorkbenchPage,
-  sessionWorkbenchEntries,
   sessionWorkbenchPage,
   useMachineAgents,
   useMachines,
@@ -29,8 +58,12 @@ import {
 import type { SessionWorkbenchKind } from "@prismshadow/penguin-web/internal";
 
 import { useSessionWorkbenchPanels } from "./panel-registry";
+import { useFadePresence } from "./dock-motion";
 
 const PAGE_SIZE = 32;
+/** A part that comes into the page fades in on the kit's effects.default spring. */
+const ENTER =
+  "animate-in fade-in-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default)";
 const RESOURCE_REFRESH_MS = 5_000;
 type Row = { session: SessionInfo; machineId: string | null; host: string; count: number | null };
 const idOf = (row: Row) => JSON.stringify([row.machineId, row.session.sessionId]);
@@ -44,13 +77,8 @@ export function SessionWorkbenchPage() {
   const definition = useSessionWorkbenchPanels(address?.machineId === null).find(
     (p) => p.id === kind,
   );
-  if (!kind || !isSessionWorkbenchKind(kind) || !definition || !currentProject) {
-    return (
-      <p role="status" className="p-4">
-        {S.dock.toolUnavailable}
-      </p>
-    );
-  }
+  if (!kind || !isSessionWorkbenchKind(kind) || !definition || !currentProject)
+    return <ToolUnavailable />;
   if (address)
     return (
       <BoundSession
@@ -59,14 +87,14 @@ export function SessionWorkbenchPage() {
         title={definition.label()}
         address={address}
         project={currentProject.projectId}
+        pick={location.pathname}
       />
     );
-  if (location.search || !sessionWorkbenchEntries[kind])
-    return (
-      <p role="status" className="p-4">
-        {S.dock.toolUnavailable}
-      </p>
-    );
+  // An address that does not parse names no conversation: say so under the tool's own title,
+  // with the way to one that exists.
+  if (location.search) return <ToolUnavailable title={definition.label()} pick={location.pathname} />;
+  // With no conversation named, every tool lists the conversations it can open beside: a tool
+  // without a resource directory of its own (Trace, memory, schedules) picks from all of them.
   return (
     <SessionPicker
       key={JSON.stringify([kind, currentProject.projectId])}
@@ -77,21 +105,61 @@ export function SessionWorkbenchPage() {
   );
 }
 
+/**
+ * A tool page that cannot be shown: the tool's title where it is known, the reason as the kit's
+ * empty state, and the one way on — the tool's list of conversations, or the conversations.
+ */
+function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
+  return (
+    <section
+      aria-label={title ?? S.dock.toolUnavailableTitle}
+      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
+    >
+      {title !== undefined && (
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{title}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+      )}
+      <Empty role="status" className="flex-1 border border-dashed">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <MessagesSquareIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.dock.toolUnavailableTitle}</EmptyTitle>
+          <EmptyDescription>{S.dock.toolUnavailableHint}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button size="sm" nativeButton={false} render={<Link to={pick ?? "/chat"} />}>
+            {pick !== undefined ? S.dock.chooseSession : S.dock.openConversation}
+          </Button>
+        </EmptyContent>
+      </Empty>
+    </section>
+  );
+}
+
 function BoundSession({
   kind,
   title,
   address,
   project,
+  pick,
 }: {
   kind: SessionWorkbenchKind;
   title: string;
   address: { sessionId: string; machineId: string | null; projectId: string };
   project: string;
+  /** The tool's own list of conversations: where a conversation that cannot be opened leads. */
+  pick: string;
 }) {
   const workspace = usePageWorkspace();
   const open = useRef(workspace?.openBesideSession);
   open.current = workspace?.openBesideSession;
-  const [error, setError] = useState("");
+  // Whether the named conversation could not be opened (not found, another project, no dock).
+  // The server's words stay out of the page: every reason reads as the tool's empty state.
+  const [failed, setFailed] = useState(false);
   const { sessionId, machineId, projectId } = address;
   // A Session on a machine the machines account reads as out of reach is not asked for: the page
   // says where the machine stands, by its alias, and asks once the account reads it back.
@@ -116,16 +184,16 @@ function BoundSession({
   useEffect(() => {
     let active = true;
     if (projectId !== project || !open.current) {
-      setError(S.dock.toolUnavailable);
+      setFailed(true);
       return;
     }
     if (held) return;
-    setError("");
+    setFailed(false);
     void getSession(sessionId, machineId).then(
       ({ session }) => {
         if (!active) return;
         if (session.projectId !== projectId || session.sessionId !== sessionId) {
-          setError(S.dock.toolUnavailable);
+          setFailed(true);
           return;
         }
         // The tool's own address docks it beside its Session again; nobody asked for it just
@@ -137,17 +205,18 @@ function BoundSession({
           { returning: true },
         );
       },
-      (e) => {
-        if (active) setError(messageOf(e));
+      () => {
+        if (active) setFailed(true);
       },
     );
     return () => {
       active = false;
     };
   }, [project, projectId, sessionId, machineId, kind, title, held]);
+  if (awayHeadline === null && failed) return <ToolUnavailable title={title} pick={pick} />;
   return (
     <p className="p-4" role="status">
-      {awayHeadline ?? (error || S.common.loading)}
+      {awayHeadline ?? S.common.loading}
     </p>
   );
 }
@@ -375,6 +444,11 @@ function SessionPicker({
   const labels = resource ? resourceLabels[resource] : undefined;
   const searchLabel = labels?.search ?? S.dock.searchSessions;
   const chosen = rows.filter((row) => selected.includes(idOf(row)) && (row.count ?? 0) > 0);
+  const closeWanted = resource !== null && chosen.length > 0;
+  const closeRef = useRef<HTMLDivElement>(null);
+  const closeShown = useFadePresence(closeRef, closeWanted);
+  const [shownCount, setShownCount] = useState(chosen.length);
+  if (closeWanted && shownCount !== chosen.length) setShownCount(chosen.length);
   function open(row: Row) {
     workspace?.openBesideSession(
       row.session.sessionId,
@@ -433,15 +507,27 @@ function SessionPicker({
     <section
       ref={directory}
       aria-label={title}
-      className="@container mx-auto flex h-full w-full min-w-0 max-w-3xl flex-col gap-3 overflow-y-auto p-3 @sm:p-4"
+      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
     >
-      <h1 className="text-lg font-semibold">{title}</h1>
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{title}</PageHeaderTitle>
+        </PageHeaderContent>
+        {/* Comes with the first row picked and fades out after the last, still naming the
+            count it had. */}
+        {closeShown && (
+          <PageHeaderActions ref={closeRef} inert={!closeWanted || undefined}>
+            <Button variant="destructive" onClick={() => setConfirm(chosen)}>
+              {S.dock.closeSelected} ({shownCount})
+            </Button>
+          </PageHeaderActions>
+        )}
+      </PageHeader>
       <SearchInput
-        icon
         value={query}
         placeholder={searchLabel}
         aria-label={searchLabel}
-        onChange={(value) => {
+        onValueChange={(value) => {
           setQuery(value);
           if (value.trim() === needle) return;
           setLoading(true);
@@ -452,120 +538,160 @@ function SessionPicker({
           setClosed(null);
         }}
       />
-      {resource && chosen.length > 0 && (
-        <Button variant="danger" onClick={() => setConfirm(chosen)}>
-          {S.dock.closeSelected} ({chosen.length})
-        </Button>
-      )}
       {lists
         .filter((l) => !l.live)
         .map((l) => (
-          <p key={l.machine.machineId} role="status">
-            {l.machine.label} ({S.dock.unavailableMachine})
-          </p>
+          <Alert
+            key={l.machine.machineId}
+            variant="warning"
+            role="status"
+            className={ENTER}
+          >
+            <AlertTitle>
+              {l.machine.label} ({S.dock.unavailableMachine})
+            </AlertTitle>
+          </Alert>
         ))}
-      {closed !== null && <p role="status">{S.dock.closedResources(closed)}</p>}
-      {[...errors, ...result].map((msg, index) => (
-        <p role="alert" key={index}>
-          {msg}
-        </p>
-      ))}
-      {errors.length > 0 && (
-        <Button onClick={() => setRefresh((n) => n + 1)}>{S.common.retry}</Button>
+      {closed !== null && (
+        <Alert variant="success" role="status" className={ENTER}>
+          <AlertTitle>{S.dock.closedResources(closed)}</AlertTitle>
+        </Alert>
       )}
-      <ul className="divide-y divide-line">
-        {rows.map((row) => {
-          const { session, count } = row;
-          const name = session.title || session.sessionId;
-          return (
-            <li key={idOf(row)} className="flex min-w-0 items-center gap-2">
-              {resource && (
-                <Checkbox
-                  aria-label={S.dock.selectSession(name, row.host)}
-                  disabled={!count || busy}
-                  checked={selected.includes(idOf(row))}
-                  onChange={(checked) =>
-                    setSelected((previous) =>
-                      checked
-                        ? [...previous, idOf(row)]
-                        : previous.filter((id) => id !== idOf(row)),
-                    )
-                  }
-                />
-              )}
-              <button
-                type="button"
-                className="flex min-h-12 min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-md px-2 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus @sm:flex-row @sm:items-center @sm:gap-4"
-                onClick={() => open(row)}
+      {[...errors, ...result].map((msg, index) => (
+        <Alert variant="destructive" key={index} className={ENTER}>
+          <AlertDescription>{msg}</AlertDescription>
+          {index === 0 && errors.length > 0 && (
+            <AlertAction>
+              <Button variant="outline" size="sm" onClick={() => setRefresh((n) => n + 1)}>
+                {S.common.retry}
+              </Button>
+            </AlertAction>
+          )}
+        </Alert>
+      ))}
+      {/* Rows fade in as a page of them arrives and out as they go (a search, a close). */}
+      <ul className="relative flex flex-col gap-1">
+        <MotionList>
+          {rows.map((row) => {
+            const { session, count } = row;
+            const name = session.title || session.sessionId;
+            return (
+              <MotionItem
+                key={idOf(row)}
+                render={<li className="flex min-w-0 items-center gap-2 ps-2" />}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium wrap-anywhere">{name}</span>
-                  <span className="flex flex-wrap gap-x-2 text-xs text-fg-muted wrap-anywhere">
-                    {[
-                      row.host,
-                      session.agentId,
-                      session.archived ? S.dock.archivedSession : null,
-                      session.source === "subagent" ? S.dock.childSession : null,
-                      session.source === "subagent" && session.title ? session.sessionId : null,
-                    ]
-                      .filter((label): label is string => Boolean(label))
-                      .map((label, index) => (
-                        <span key={index}>{label}</span>
-                      ))}
-                  </span>
-                  {kind === "workspace" && session.workspace && (
-                    <span
-                      dir="auto"
-                      className="block font-mono text-xs text-fg-muted wrap-anywhere"
-                    >
-                      {session.workspace}
-                    </span>
-                  )}
-                </span>
                 {resource && (
-                  <Badge tone={count ? "info" : "neutral"} size="sm">
-                    {count === null ? S.dock.unavailableMachine : countLabel(count)}
-                  </Badge>
+                  <Checkbox
+                    aria-label={S.dock.selectSession(name, row.host)}
+                    disabled={!count || busy}
+                    checked={selected.includes(idOf(row))}
+                    onCheckedChange={(checked) =>
+                      setSelected((previous) =>
+                        checked
+                          ? [...previous, idOf(row)]
+                          : previous.filter((id) => id !== idOf(row)),
+                      )
+                    }
+                  />
                 )}
-              </button>
-            </li>
-          );
-        })}
+                <Item
+                  size="sm"
+                  className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
+                  // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                  render={<button type="button" onClick={() => open(row)} />}
+                >
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="wrap-anywhere">{name}</ItemTitle>
+                    <ItemDescription className="flex flex-wrap gap-x-2 wrap-anywhere">
+                      {[
+                        row.host,
+                        session.agentId,
+                        session.archived ? S.dock.archivedSession : null,
+                        session.source === "subagent" ? S.dock.childSession : null,
+                        session.source === "subagent" && session.title ? session.sessionId : null,
+                      ]
+                        .filter((label): label is string => Boolean(label))
+                        .map((label, index) => (
+                          <span key={index}>{label}</span>
+                        ))}
+                    </ItemDescription>
+                    {kind === "workspace" && session.workspace && (
+                      <ItemDescription dir="auto" className="font-mono wrap-anywhere">
+                        {session.workspace}
+                      </ItemDescription>
+                    )}
+                  </ItemContent>
+                  {resource && (
+                    <ItemActions>
+                      <Badge variant={count ? "info" : "secondary"}>
+                        {count === null ? S.dock.unavailableMachine : countLabel(count)}
+                      </Badge>
+                    </ItemActions>
+                  )}
+                </Item>
+              </MotionItem>
+            );
+          })}
+        </MotionList>
       </ul>
-      {loading && <p role="status">{S.common.loading}</p>}
+      {loading && (
+        <p
+          role="status"
+          className={cn("flex items-center gap-2 text-sm text-muted-foreground", ENTER)}
+        >
+          <Spinner aria-hidden />
+          {S.common.loading}
+        </p>
+      )}
       {!loading && !rows.length && !errors.length && (
-        <EmptyState
-          dashed
-          title={!needle && labels ? labels.empty : S.dock.emptySessions}
-          description={needle ? undefined : labels?.start}
-        />
+        <Empty className={cn("border border-dashed", ENTER)}>
+          <EmptyHeader>
+            <EmptyTitle>{!needle && labels ? labels.empty : S.dock.emptySessions}</EmptyTitle>
+            {!needle && labels?.start !== undefined && (
+              <EmptyDescription>{labels.start}</EmptyDescription>
+            )}
+          </EmptyHeader>
+        </Empty>
       )}
       {more && (
-        <Button disabled={loading} onClick={() => setPages((n) => n + 1)}>
+        <Button
+          variant="outline"
+          className="self-start"
+          disabled={loading}
+          onClick={() => setPages((n) => n + 1)}
+        >
           {S.dock.moreSessions}
         </Button>
       )}
-      <ConfirmModal
+      <AlertDialog
         open={confirm !== null}
-        title={S.dock.closeSelected}
-        confirmLabel={S.common.close}
-        cancelLabel={S.common.cancel}
-        tone="danger"
-        busy={busy}
-        onClose={() => {
-          if (!busy) setConfirm(null);
+        onOpenChange={(open) => {
+          if (!open && !busy) setConfirm(null);
         }}
-        onConfirm={() => void close()}
       >
-        <p>{kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}</p>
-        <ul>
-          {confirm?.map((r) => (
-            <li key={idOf(r)}>
-              {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
-            </li>
-          ))}
-        </ul>
-      </ConfirmModal>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{S.dock.closeSelected}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="text-sm">
+            {confirm?.map((r) => (
+              <li key={idOf(r)}>
+                {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void close()}>
+              {busy && <Spinner aria-hidden />}
+              {S.common.close}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

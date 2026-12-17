@@ -1,0 +1,71 @@
+---
+title: Copy Button
+description: A button that copies text to the clipboard and confirms it in place.
+descriptionZh: "把文本复制到剪贴板并在原处确认的按钮。"
+base: base
+component: true
+---
+
+<ComponentPreview name="copy-button-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { CopyButton } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<CopyButton value="pnpm add @prismshadow/penguin-kit" />
+```
+
+The icon turns into a check once the text is on the clipboard. If the browser refuses, nothing changes and `onCopyError` runs. Screen readers hear "Copied".
+
+By default it is an icon button named "Copy". Wrap it in a `Tooltip` that says "Copy", as the demo does.
+
+## With a Label
+
+Pass children for a labelled button. It is `size="sm"` unless you pass a size.
+
+<ComponentPreview name="copy-button-label" />
+
+## Computed Value
+
+Pass a function to `value` to build the text when the button is clicked.
+
+<ComponentPreview name="copy-button-computed" />
+
+## Your Own Copy Control
+
+For a control that isn't a button, use `useCopyToClipboard()`. It returns `{ copied, copy }`.
+
+```tsx
+import { DropdownMenuItem, useCopyToClipboard } from "@prismshadow/penguin-kit"
+
+function CopyPathItem({ path }: { path: string }) {
+  const { copied, copy } = useCopyToClipboard()
+  return (
+    <DropdownMenuItem closeOnClick={false} onClick={() => copy(path)}>
+      {copied ? "Copied" : "Copy path"}
+    </DropdownMenuItem>
+  )
+}
+```
+
+## API Reference
+
+### CopyButton
+
+Renders a [`Button`](/docs/components/button) and accepts all of its props.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string \| (() => string)` | - | The text to copy, or a function that returns it. |
+| `timeout` | `number` | `1500` | How long the check stays, in ms. |
+| `onCopy` | `(text: string) => void` | - | Called once the text is on the clipboard. |
+| `onCopyError` | `(text: string) => void` | - | Called when the browser refuses the copy. |
+| `variant` | `Button["variant"]` | `"ghost"` | The button variant. |
+| `size` | `Button["size"]` | `"icon-sm"`, or `"sm"` with children | The button size. |

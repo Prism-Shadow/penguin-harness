@@ -1,0 +1,108 @@
+---
+title: Table
+description: Rows and columns of data, with an optional caption and footer.
+descriptionZh: "按行列展示数据，可加标题和表尾。"
+base: base
+component: true
+---
+
+{/* en: sha256:732764a38a6e */}
+
+
+<ComponentPreview
+  name="table-demo"
+  previewClassName="h-[30rem]"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Table>
+  <TableCaption>Recent chats</TableCaption>
+  <TableHeader>
+    <TableRow>
+      <TableHead>Session</TableHead>
+      <TableHead>Model</TableHead>
+      <TableHead>Status</TableHead>
+      <TableHead className="text-right">Cost</TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableCell className="font-medium">Migrate settings forms to Field</TableCell>
+      <TableCell>Claude Opus 5.5</TableCell>
+      <TableCell>Running</TableCell>
+      <TableCell className="text-right">$3.71</TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Table`：
+
+```text
+Table
+├── TableCaption
+├── TableHeader
+│   └── TableRow
+│       ├── TableHead
+│       ├── TableHead
+│       ├── TableHead
+│       └── TableHead
+├── TableBody
+│   ├── TableRow
+│   │   ├── TableCell
+│   │   ├── TableCell
+│   │   ├── TableCell
+│   │   └── TableCell
+│   └── TableRow
+│       ├── TableCell
+│       ├── TableCell
+│       ├── TableCell
+│       └── TableCell
+└── TableFooter
+```
+
+行的分隔线画在单元格里，所以悬停或选中的底色不会把线打断。给 `TableRow` 加 `border-*` class 不会改变分隔线。要去掉某一行的分隔线，给这一行加 `*:shadow-none`。
+
+`TableHead` 里的 `Button`（比如排序按钮）沿用表头的字号和字重。
+
+## 表尾 \{#footer\}
+
+用 `<TableFooter />` 组件给表格加表尾。
+
+<ComponentPreview name="table-footer" />
+
+## 操作 \{#actions\}
+
+把每行的操作放进最后一列的 `DropdownMenu`。
+
+<ComponentPreview name="table-actions" />
+
+## 数据表格 \{#data-table\}
+
+可以用 `<Table />` 组件搭建更复杂的数据表格。配合 [@tanstack/react-table](https://tanstack.com/table/latest)，就能做出带排序、筛选和分页的表格。
+
+更多内容见 [Data Table](/docs/components/data-table) 文档。
+
+### 滚动区域名称 \{#scroll-labels\}
+
+表格溢出时，`Table` 会调用 `getScrollLabel(container)`。返回标题或列名，便于区分多张宽表格。当表格能完整显示时，区域名称和制表键停靠点会一起移除。

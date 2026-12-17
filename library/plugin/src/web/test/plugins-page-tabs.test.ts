@@ -20,11 +20,15 @@
  *   on the list, and stays on it once the account has answered.
  * - Given the cards chosen in one browser, the choice reaches the account, and another browser
  *   signed in to it opens the market on the cards.
+ * - Given an admin, the header's More menu opens the plugin settings and switches batch download.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem, UiPrefs } from "@prismshadow/penguin-server/api";
-import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import {
+  PluginsHeaderActions,
+  PluginsPage,
+} from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { setActiveStrings, en } from "@prismshadow/penguin-web/internal";
 import {
   agentServer,
@@ -36,6 +40,7 @@ import {
   click,
   dialogs,
   field,
+  mount,
   run,
   type,
   unmountAll,
@@ -96,7 +101,7 @@ const open = (at: string, market?: unknown) => {
 /** The plugins the market shows, as rows or cards, in order. */
 const cards = () =>
   [...document.querySelectorAll("[data-plugin]")]
-    .filter((el) => el.tagName === "ARTICLE" || el.getAttribute("role") === "listitem")
+    .filter((el) => el.matches('[data-slot="entity-card"], [data-slot="item"]'))
     .map((el) => el.getAttribute("data-plugin"));
 /** The plugin's row or card opener: its name. */
 const opener = (plugin: string) =>
@@ -108,7 +113,14 @@ const tab = (label: string) =>
     (el) => el.textContent === label,
   )!;
 /** The open detail layers, by the plugin each is named for. */
-const details = () => dialogs().map((d) => d.getAttribute("aria-label"));
+/** Each open dialog's name: its `aria-label`, else the text of what labels it. */
+const details = () =>
+  dialogs().map(
+    (d) =>
+      d.getAttribute("aria-label") ??
+      document.getElementById(d.getAttribute("aria-labelledby") ?? "")?.textContent ??
+      null,
+  );
 
 /** The header's list / cards switch: its button for a layout. */
 const layoutButton = (label: string) => button(label);
@@ -125,11 +137,11 @@ describe("the catalogue layout", () => {
     await click(layoutButton(en.plugins.cardsLayout));
     expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-pressed")).toBe("true");
     expect(cards()).toEqual(["charts"]);
-    const card = document.querySelector('article[data-plugin="charts"]')!;
+    const card = document.querySelector('[data-slot="entity-card"][data-plugin="charts"]')!;
     expect(card).not.toBeNull();
     // One action on the card, the same as the row's.
     expect(
-      [...card.querySelectorAll(".showcase-card-bar button")].map((b) => b.textContent?.trim()),
+      [...card.querySelectorAll("[data-market-action]")].map((b) => b.textContent?.trim()),
     ).toEqual([en.skills.install]);
     await click(opener("charts"));
     expect(details()).toEqual(["Charts"]);
@@ -139,7 +151,7 @@ describe("the catalogue layout", () => {
     await unmountAll();
     await open("/plugins");
     await waitFor(() => cards().length === 2, 40);
-    expect(document.querySelector('article[data-plugin="charts"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="entity-card"][data-plugin="charts"]')).not.toBeNull();
     await click(layoutButton(en.plugins.listLayout));
     await unmountAll();
     await open("/plugins");
@@ -159,7 +171,7 @@ describe("the catalogue layout", () => {
     });
     expect(layoutButton(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
-    expect(document.querySelector("article[data-plugin]")).toBeNull();
+    expect(document.querySelector('[data-slot="entity-card"][data-plugin]')).toBeNull();
   });
 
   it("follows the account: the cards chosen in one browser are the view another opens on", async () => {
@@ -188,7 +200,7 @@ describe("the catalogue layout", () => {
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
     await waitFor(() => cards().length === 2, 40);
     expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-pressed")).toBe("true");
-    expect(document.querySelector('article[data-plugin="charts"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="entity-card"][data-plugin="charts"]')).not.toBeNull();
   });
 });
 
@@ -234,5 +246,31 @@ describe("the market's tabs", () => {
     await click(button(en.plugins.showAllResults));
     expect(cards()).toEqual(["charts"]);
     expect(whereIs(router)).toBe("/plugins");
+  });
+});
+
+describe("the header's More menu", () => {
+  it("opens the plugin settings and switches batch download", async () => {
+    const onOpenSettings = vi.fn();
+    const onToggle = vi.fn();
+    await mount(
+      h(PluginsHeaderActions, {
+        isAdmin: true,
+        machinePicker: null,
+        batch: { on: false, onToggle },
+        onOpenSettings,
+        onImport: () => undefined,
+      }),
+    );
+    const item = (words: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+        (row) => row.textContent?.trim() === words,
+      )!;
+    await click(button(en.plugins.moreActions));
+    await click(item(en.plugins.installModel.batch.selectMode));
+    expect(onToggle).toHaveBeenCalledOnce();
+    await click(button(en.plugins.moreActions));
+    await click(item(en.plugins.openSettings));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 });

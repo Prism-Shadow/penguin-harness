@@ -11,7 +11,8 @@
  * - Not on the server yet: the index that listed it (`listedBy`) — the official market for the
  *   index this release ships with, the build's own index, or another index by its host.
  */
-import { GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import { ExternalLinkIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { OFFICIAL_INDEX_URL } from "./official-index";
 import type { PluginRow } from "./plugin-groups";
@@ -82,27 +83,37 @@ export function PluginSourceLine({ source }: { source: PluginSource }) {
       : source.homepage !== null
         ? { href: source.homepage, name: S.plugins.detailHomepage }
         : null;
+  const where = [source.where, ...(pkg !== null ? [pkg] : [])].join("\n");
   return (
-    <p className="flex min-w-0 items-center gap-2 text-xs text-fg-muted" data-plugin-source="">
-      <span
-        className="min-w-0 truncate"
-        data-tooltip={[source.where, ...(pkg !== null ? [pkg] : [])].join("\n")}
-      >
-        {source.where}
-      </span>
+    <p
+      className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
+      data-plugin-source=""
+    >
+      <Tooltip>
+        <TooltipTrigger render={<span className="min-w-0 truncate" aria-description={where} />}>
+          {source.where}
+        </TooltipTrigger>
+        <TooltipContent className="max-w-72 whitespace-pre-line">{where}</TooltipContent>
+      </Tooltip>
       {source.version !== null && <span className="shrink-0 font-mono">v{source.version}</span>}
       {link !== null && (
-        // A new tab that keeps no handle on this one; the desktop shell opens it outside.
-        <a
-          href={link.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-tooltip={link.name}
-          aria-label={link.name}
-          className="inline-flex shrink-0 rounded-sm hover:text-fg focus-visible:[outline:var(--ui-focus-ring)]"
-        >
-          <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.inlineGlyph} />
-        </a>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              // A new tab that keeps no handle on this one; the desktop shell opens it outside.
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                nativeButton={false}
+                aria-label={link.name}
+                render={<a href={link.href} target="_blank" rel="noopener noreferrer" />}
+              />
+            }
+          >
+            <ExternalLinkIcon />
+          </TooltipTrigger>
+          <TooltipContent>{link.name}</TooltipContent>
+        </Tooltip>
       )}
     </p>
   );

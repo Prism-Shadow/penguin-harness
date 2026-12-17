@@ -491,8 +491,9 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     // inks of a mark on a light tile (2026-12-08), less the ink, the tiles and the inks again
     // when an app icon's colours became its own rather than the theme's (2026-12-09), plus the
     // plate a site's icon stands on in the browser's start page (2026-12-11), plus the Agent
-    // cursor's ink, edge and two shadows (2026-12-11).
-    expect(TOKEN_NAMES.length).toBe(261);
+    // cursor's ink, edge and two shadows (2026-12-11), plus the Fluent 2 shadow ramp's ambient
+    // and key colours (2026-12-15).
+    expect(TOKEN_NAMES.length).toBe(263);
   });
 
   it("adds the structure group behind the tree and field hooks (round 2)", () => {
@@ -530,7 +531,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     expect(sheet).toMatch(/\bbody\s*\{[^}]*font-family:\s*var\(--ui-font-ui\);/);
   });
 
-  it("keeps Primer at today's rendering: Tailwind's stock unit and rungs, one face, no field", () => {
+  it("keeps Primer at today's rendering: Tailwind's stock unit and rungs, one face, a flat field", () => {
     const primer = THEMES.find((theme) => theme.id === PRIMER);
     if (primer === undefined || primer.status !== "filled") throw new Error("Primer is filled");
     const light = primer.analysis.modes.light;
@@ -540,7 +541,10 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     expect(light.get("--ui-text-small-size")).toBe("0.75rem");
     expect(light.get("--ui-text-small-lh")).toBe("calc(1 / 0.75)");
     expect(light.get("--ui-font-ui")).toBe("var(--ui-font-sans)");
-    expect(light.get("--ui-shell-field")).toBe("var(--ui-canvas)");
+    // The field is the window chrome since the Fluent 2 elevation round (2026-12-15): one flat
+    // grey under the canvas, with the sidebar clear over it.
+    expect(light.get("--ui-shell-field")).toBe("#f7f8f9");
+    expect(light.get("--ui-shell-nav-bg")).toBe("transparent");
     expect(light.get("--ui-shell-gap")).toBe("0px");
     expect(light.get("--ui-shell-radius")).toBe("0px");
     expect(light.get("--ui-enter-scale")).toBe("1");
@@ -989,8 +993,14 @@ describe("token reads", () => {
     expect(unscannedRoots(scan)).toEqual([]);
     // A name pattern or a chunk reader that stopped matching would pass the check below over nothing.
     for (const root of Object.keys(roots)) {
-      const reads = scan.files.filter((file) => file.root === root).flatMap(spelled);
-      expect(reads.length, `${root} spells no --ui-* name`).toBeGreaterThan(0);
+      const files = scan.files.filter((file) => file.root === root);
+      const reads = files.flatMap(spelled);
+      if (root === "sessionWeb") {
+        expect(files.length, `${root} scanned no files`).toBeGreaterThan(0);
+        expect(reads, `${root} has migrated off --ui-* tokens`).toEqual([]);
+      } else {
+        expect(reads.length, `${root} spells no --ui-* name`).toBeGreaterThan(0);
+      }
     }
   });
 

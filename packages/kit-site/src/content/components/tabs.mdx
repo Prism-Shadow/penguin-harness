@@ -1,0 +1,87 @@
+---
+title: Tabs
+description: Switch between views of the same thing, one panel at a time.
+descriptionZh: "在同一事物的几个视图之间切换，每次显示一个面板。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/tabs
+  api: https://base-ui.com/react/components/tabs#api-reference
+---
+
+<ComponentPreview
+  name="tabs-demo"
+  previewClassName="h-96"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tabs defaultValue="sessions" className="w-[400px]">
+  <TabsList>
+    <TabsTrigger value="sessions">Sessions</TabsTrigger>
+    <TabsTrigger value="usage">Usage</TabsTrigger>
+  </TabsList>
+  <TabsContent value="sessions">3 running, 1 waiting for approval.</TabsContent>
+  <TabsContent value="usage">$104.40 across 3 projects this month.</TabsContent>
+</Tabs>
+```
+
+## Composition
+
+Use the following composition to build `Tabs`:
+
+```text
+Tabs
+├── TabsList
+│   ├── TabsTrigger
+│   └── TabsTrigger
+├── TabsContent
+└── TabsContent
+```
+
+## Line
+
+Use the `variant="line"` prop on `TabsList` for a line style.
+
+<ComponentPreview name="tabs-line" />
+
+**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing. Style `[data-slot=tabs-indicator]` from the list instead:
+
+```tsx
+<Tabs defaultValue="sessions">
+  <TabsList
+    variant="line"
+    className="[&_[data-slot=tabs-indicator]]:bg-primary"
+  >
+    <TabsTrigger value="sessions">Sessions</TabsTrigger>
+    <TabsTrigger value="usage">Usage</TabsTrigger>
+  </TabsList>
+</Tabs>
+```
+
+## Vertical
+
+Use `orientation="vertical"` for vertical tabs.
+
+<ComponentPreview name="tabs-vertical" />
+
+## Disabled
+
+<ComponentPreview name="tabs-disabled" />
+
+## Icons
+
+<ComponentPreview name="tabs-icons" />
+
+## API Reference
+
+See the [Base UI Tabs](https://base-ui.com/react/components/tabs#api-reference) documentation.

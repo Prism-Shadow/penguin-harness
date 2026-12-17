@@ -4,21 +4,19 @@
  * carry the details: an update waiting and a build that cannot run a plugin are words on their
  * meta lines, and the detail says why.
  *
- * A plain line, not a tinted `Notice` box (06 「插件库页」: 「页头下方至多一行浅色提示」), but laid out
- * on the notice family's terms:
+ * A plain line, not a tinted box (06 「插件库页」: 「页头下方至多一行浅色提示」), in the kit's parts:
  *
- * - One rung. The actions are `TextAction`s, which take the size and the face of the sentence
- *   around them, and the line aligns its parts by baseline, so 「[升级]」 and 「[忽略]」 sit on the
- *   count's own baseline at its own size.
- * - One gap scale: the marker, then the statement, then the actions together — the two presses
- *   closer to each other (`gap-x-3`) than to the sentence (`gap-x-4`), and a wrapped line keeps
- *   the notices' `gap-y-2`.
- * - The left edge is the title's. The update dot hangs outside the text column, in the page's
- *   inset, centred on the first line the way `Notice` centres its mark (`h-[1lh]`), so the
- *   sentence starts on the x the page title starts on.
- * - The top spacing is the header stack's `mt-4`, like every other notice under the title.
+ * - One rung. The actions are kit link `Button`s that set no type size of their own, so 「升级」
+ *   and 「忽略」 sit on the sentence's baseline at its size (`data-text-action` marks them).
+ * - One gap scale: the mark, then the statement, then the actions together — the two presses
+ *   closer to each other (`gap-x-3`) than to the sentence (`gap-x-4`).
+ * - The update mark is the arrow-up glyph, in the line's muted ink, before the sentence.
+ *
+ * The Plugins page says these in its own notices (plugins-page.tsx); this line stays for a surface
+ * that wants the market's waiting work in one sentence.
  */
-import { TextAction, UPDATE_DOT_INLINE } from "@prismshadow/penguin-ui";
+import { Button } from "@prismshadow/penguin-kit";
+import { CircleArrowUpIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export interface MarketNoticeProps {
@@ -49,33 +47,39 @@ export function MarketNotice(props: MarketNoticeProps) {
     <p
       data-market-notice=""
       role="status"
-      className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-fg-muted"
+      className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-muted-foreground"
     >
-      <span className="relative min-w-0">
-        <span aria-hidden className="absolute top-0 right-full mr-2 flex h-[1lh] items-center">
-          <span className={`block shrink-0 ${UPDATE_DOT_INLINE}`} />
-        </span>
-        {text}
+      <span className="inline-flex min-w-0 items-baseline gap-2">
+        {offersUpgrade && (
+          <CircleArrowUpIcon aria-hidden className="size-3.5 shrink-0 self-center" />
+        )}
+        <span className="min-w-0">{text}</span>
       </span>
       {(upgrade || dismiss) && (
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
           {upgrade && (
-            <TextAction
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              data-text-action=""
               disabled={props.busy === true}
               aria-label={`${words.noticeUpgrade} · ${text}`}
               onClick={props.onUpgrade}
             >
               {words.noticeUpgrade}
-            </TextAction>
+            </Button>
           )}
           {dismiss && (
-            <TextAction
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              data-text-action=""
               disabled={props.busy === true}
               aria-label={`${S.todo.dismiss} · ${text}`}
               onClick={props.onDismiss}
             >
               {S.todo.dismiss}
-            </TextAction>
+            </Button>
           )}
         </span>
       )}

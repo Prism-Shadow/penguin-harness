@@ -1,4 +1,4 @@
-import { ICONS } from "@prismshadow/penguin-ui";
+import { GlobeIcon } from "lucide-react";
 import { S } from "./strings";
 import { isBrowserOffered, subscribeBrowser } from "./browser-store";
 import { BuiltinBrowserPanel } from "./browser-panel";
@@ -6,7 +6,7 @@ import { BuiltinBrowserPanel } from "./browser-panel";
 export const mainPanelDefinition = {
   id: "builtin-browser",
   label: () => S.builtinBrowser.panelTitle,
-  glyph: ICONS.globe,
+  icon: GlobeIcon,
   order: 70,
   lead: true,
   availableFromAppCenter: ({ isAdmin }: { isAdmin: boolean }) => isAdmin,

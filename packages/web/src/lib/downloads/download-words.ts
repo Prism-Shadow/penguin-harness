@@ -2,13 +2,15 @@
  * What the download panel says about each row: the words under the name, the amount, and the
  * state the row is drawn in. Read at render time, so the active language is the one spoken.
  */
-import type { DownloadPhase } from "@prismshadow/penguin-ui";
 import { apiErrorText } from "../api-error";
 import { formatBytes } from "../format";
 import { transferAmount } from "../history/transfer-amount";
 import { S } from "../strings";
 import { NETWORK_DROPPED, SAVE_FAILED, failureError } from "./download-manager";
 import type { DownloadItem } from "./download-store";
+
+/** Where a download stands, as the download window draws its row. */
+export type DownloadPhase = "running" | "waiting" | "done" | "failed" | "stopped";
 
 /** A duration in seconds, in its largest whole unit. */
 export function remainingWords(seconds: number): string {

@@ -66,6 +66,7 @@ const store = getStore({
   freshProject: params.freshProject === true,
   evolutionDemo: params.autoplay === "evolution",
   remote: params.remote === true,
+  company: params.company === true,
 });
 // The remote conversation's machine, moved from outside the app (the screenshot script, a browser
 // check): the store answers as the server would, and says the machines list changed.

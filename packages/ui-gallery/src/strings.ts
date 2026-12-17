@@ -103,6 +103,7 @@ export const zh = {
     resources: "资源",
     measure: "度量",
     system: "系统",
+    company: "公司",
   } satisfies Record<SurfaceGroupId, string>,
   surfaces: {
     chat: {
@@ -146,29 +147,64 @@ export const zh = {
     "chat-rsi": {
       title: "对话 · 自进化一轮",
       description:
-        "通用智能体用默认 RSI 工具包优化文档专家：读取 Reference 分数和失分最多的用例的 Trace，给 Agent State 做快照后修改，由并行的评测子智能体逐题评测，新版本分数更高，于是保留。",
-      how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从应用中心 › 自进化工作台 › 某个 Benchmark › 使用 › 优化 › 开始 发起一轮。",
+        "通用 Agent 用默认 RSI 工具包优化文档专家：读取 Reference 分数和失分最多的用例的 Trace，给 Agent State 做快照后修改，由并行的评测子 Agent 逐题评测，新版本分数更高，于是保留。",
+      how: "侧栏 › 通用 Agent › 「在文档问答 v1 上优化文档专家」。从应用中心 › 自进化工作台 › 某个 Benchmark › 使用 › 优化 › 开始 发起一轮。",
+    },
+    "company-overview": {
+      title: "公司 · 概览",
+      description: "组织的概览：今天的日程、待你处理的事、看板、预算和全员频道的最新消息。",
+      how: "公司模式 › 概览。",
+    },
+    "company-channel": {
+      title: "公司 · 频道",
+      description: "全员频道：员工和成员的消息、@ 提及、系统通知和输入框。",
+      how: "公司模式 › 侧栏 › 全员。",
+    },
+    "company-chart": {
+      title: "公司 · 组织架构",
+      description: "组织架构：CEO 和下属，各自的状态、职责和预算。",
+      how: "公司模式 › 组织架构。",
+    },
+    "company-calendar": {
+      title: "公司 · 日程",
+      description: "员工的定时事件：每周和每天的触发、上次结果和暂停的事件。",
+      how: "公司模式 › 日程。",
+    },
+    "company-tickets": {
+      title: "公司 · 工单",
+      description: "工单看板：五列，含运行中、受阻和待审核的工单。",
+      how: "公司模式 › 工单。",
+    },
+    "company-finance": {
+      title: "公司 · 财务",
+      description: "本月花费：每日曲线、按员工和工单的花费，以及暂停的预算。",
+      how: "公司模式 › 财务。",
+    },
+    "company-handbook": {
+      title: "公司 · 手册",
+      description: "组织手册：每次运行先读的文档。",
+      how: "公司模式 › 手册。",
     },
     "chat-new": {
       title: "新对话",
-      description: "草稿页：选择智能体、工作区、审批模式与模型，输入并发送第一条消息。",
+      description: "草稿页：选择 Agent、工作区、审批模式与模型，输入并发送第一条消息。",
       how: "侧栏 › 新对话。",
     },
     agents: {
-      title: "智能体",
-      description: "智能体列表：每个智能体的活动曲线、会话数、工具、Skill 与定时任务计数。",
-      how: "侧栏 › 智能体。",
+      title: "Agent",
+      description: "Agent 列表：每个 Agent 的活动曲线、会话数、工具、Skill 与定时任务计数。",
+      how: "侧栏 › Agent。",
     },
     "agent-settings": {
-      title: "智能体设置",
+      title: "Agent 设置",
       description:
-        "一个智能体的设置页：概览、提示词、记忆、运行时、工具、Skill、钩子、Vault 与定时任务标签页。",
-      how: "智能体 › 任意一个智能体。",
+        "一个 Agent 的设置页：概览、提示词、记忆、运行时、工具、Skill、钩子、Vault 与定时任务标签页。",
+      how: "Agent › 任意一个 Agent。",
     },
     schedules: {
       title: "定时任务",
-      description: "智能体设置的定时任务标签页：周期、下次触发、绑定的会话与模型。",
-      how: "智能体 › 智能体设置 › 定时任务标签页。",
+      description: "Agent 设置的定时任务标签页：周期、下次触发、绑定的会话与模型。",
+      how: "Agent › Agent 设置 › 定时任务标签页。",
     },
     apps: {
       title: "应用中心",
@@ -194,7 +230,7 @@ export const zh = {
     usage: {
       title: "成本中心",
       description:
-        "三十天的用量：Token、花费、请求数与成功率，按日期、智能体、模型或会话分组，附错误面板。",
+        "三十天的用量：Token、花费、请求数与成功率，按日期、Agent、模型或会话分组，附错误面板。",
       how: "侧栏 › 成本中心。",
     },
     tasks: {
@@ -440,7 +476,7 @@ export const zh = {
       dialog: "对话框",
       toast: "通知",
       trigger: "更多",
-      sidebarRows: ["新对话", "智能体", "模型库"] as readonly string[],
+      sidebarRows: ["新对话", "Agent", "模型库"] as readonly string[],
       revealRows: [
         { name: "read_file", detail: "package.json" },
         { name: "grep", detail: "useStreamReveal" },
@@ -476,7 +512,7 @@ export const zh = {
       "ui-glyph":
         "按主题换画法的图标：朴素为线性画法，白领为线性画法衬淡色块（双色调），极客为像素画",
       "ui-avatar":
-        "按主题换画法的智能体缺省头像：同一只细棕线勾勒的蛋形小企鹅，朴素为圆角方块，白领为圆形，卡通为饼干形，极客为像素画",
+        "按主题换画法的 Agent 缺省头像：同一只细棕线勾勒的蛋形小企鹅，朴素为圆角方块，白领为圆形，卡通为饼干形，极客为像素画",
       "ui-showcase": "封面陈列：封面卡片、精选轮播与产品页首屏",
       "ui-segmented": "分段控件：并排的几个选项里选一个",
       "ui-action": "导航列表打头的主操作：新建对话",
@@ -594,7 +630,7 @@ export const zh = {
       avatars: {
         title: "头像",
         description:
-          "用户头像的各个尺寸；智能体头像在每套主题下的画法与整套颜色；头像组；应用图标的形状。",
+          "用户头像的各个尺寸；Agent 头像在每套主题下的画法与整套颜色；头像组；应用图标的形状。",
       },
       site: {
         title: "公开站点",
@@ -966,7 +1002,7 @@ export const zh = {
       confirmLabel: "删除",
       openSaveConfirm: "保存修改…",
       saveConfirmTitle: "保存这些修改？",
-      saveConfirmBody: "智能体从下一个任务开始使用新的设置。",
+      saveConfirmBody: "Agent 从下一个任务开始使用新的设置。",
       openBusyConfirm: "更新插件…",
       busyConfirmTitle: "更新到 1.2.0",
       busyConfirmBody:
@@ -1310,10 +1346,10 @@ export const zh = {
         "按种类堆叠的每日 Token 柱，叠加缓存命中率曲线；没有缓存流量的那天曲线断开。悬停图例高亮一种。",
       requests: "请求与成功率",
       requestsHint:
-        "按智能体堆叠的每日请求数，与各自的成功率线。第二个智能体空闲的日子线会断开，夹在其间的那一天画成一个点。",
+        "按 Agent 堆叠的每日请求数，与各自的成功率线。第二个 Agent 空闲的日子线会断开，夹在其间的那一天画成一个点。",
       agents: ["docs-expert", "release-notes"] as readonly string[],
       activity: "活动折线",
-      activityHint: "智能体卡片上的十四天会话数曲线，只看相对起伏。",
+      activityHint: "Agent 卡片上的十四天会话数曲线，只看相对起伏。",
       sparkline: "评分折线",
       sparklineHint: "一个评估任务的历次得分，最新一次标出；只有一次得分时是单独一个点。",
       timeline: "轨迹时间线",
@@ -1376,10 +1412,10 @@ export const zh = {
     },
     avatars: {
       user: "用户头像",
-      agent: "智能体头像",
-      agentAside: "当前主题的画法：十二个智能体，颜色各一，配饰依次轮换",
-      wear: "智能体的配饰",
-      wearAside: "八选一，与颜色一样由智能体的 id 决定；配饰取色相环对面那一格的颜色",
+      agent: "Agent 头像",
+      agentAside: "当前主题的画法：十二个 Agent，颜色各一，配饰依次轮换",
+      wear: "Agent 的配饰",
+      wearAside: "八选一，与颜色一样由 Agent 的 id 决定；配饰取色相环对面那一格的颜色",
       accessories: {
         none: "无",
         scarf: "围巾",
@@ -1391,10 +1427,10 @@ export const zh = {
         glasses: "眼镜",
       } satisfies Record<AgentAccessory, string>,
       variants: "各主题的画法",
-      variantsAside: "同一只蛋形小企鹅，每套主题一种画法；颜色与配饰只随智能体",
+      variantsAside: "同一只蛋形小企鹅，每套主题一种画法；颜色与配饰只随 Agent",
       sizeCaption: (px: number) => `${px}px`,
-      picture: "智能体自己的图片",
-      pictureAside: "上传的图片保持智能体的圆角方块；读不出来时画缺省头像",
+      picture: "Agent 自己的图片",
+      pictureAside: "上传的图片保持 Agent 的圆角方块；读不出来时画缺省头像",
       pictureBroken: "图片读不出来",
       stack: "头像组",
       stackShown: (shown: number, total: number) => `共 ${total} 个，显示 ${shown} 个`,
@@ -2018,17 +2054,17 @@ export const zh = {
       page: "页面与页头",
       pageHint:
         "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾，页面搜索框排在操作之首。",
-      pageTitle: "智能体",
-      pageInfo: "每个智能体有自己的提示词、工具、技能与记忆。",
-      pageDescription: "当前项目里的 4 个智能体。",
+      pageTitle: "Agent",
+      pageInfo: "每个 Agent 有自己的提示词、工具、技能与记忆。",
+      pageDescription: "当前项目里的 4 个 Agent。",
       pageBody: "页面内容从这里开始。",
       back: "返回列表",
-      search: "搜索智能体",
+      search: "搜索 Agent",
       create: "新建",
       cards: "卡片",
       padded: "带内边距：标题行在内容上方",
       cardTitle: "本月花费",
-      cardInfo: "本月所有智能体的模型花费。",
+      cardInfo: "本月所有 Agent 的模型花费。",
       cardAction: "导出",
       cardValue: "$128.45",
       cardBody: "比上月少 12%。",
@@ -2075,7 +2111,7 @@ export const zh = {
       nav: "导航列表",
       navHint:
         "当前行用实色填充，并标为当前页；图标只是装饰，旁边的标签已经说明了它。对话框的侧栏在手机上横向滚动。",
-      navLabel: "智能体设置",
+      navLabel: "Agent 设置",
       navRail: "侧栏：先是主操作，然后是图标、标签与行尾计数；最后一行暂时无处可去",
       navPrimary: "新建对话",
       navDense: "紧凑：用在面板里",
@@ -2127,11 +2163,11 @@ export const zh = {
       launchLabel: "启动页",
       launchNames: {
         appCenter: "应用中心",
-        agents: "智能体面板",
+        agents: "Agent 面板",
         terminal: "命令行终端",
         files: "文件浏览",
         memory: "记忆",
-        trace: "轨迹观测",
+        trace: "Trace 观测",
         remote: "远程控制",
         schedules: "定时任务",
         browser: "浏览器",
@@ -2690,7 +2726,7 @@ export const zh = {
       steps: ["概览", "安装位置", "安装", "完成"],
       shortTitle: "目标模式",
       shortDescription: "让会话循环推进一个目标直到完成。",
-      longTitle: "智能体公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",
+      longTitle: "Agent 公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",
       origin: "实验室 GPU 机",
       longDescription:
         "把 Project 里的 Agent 组织成一家公司：先与用户一问一答地创建组织，再是每个工位会话与工单会话都遵循的员工协议，以及 CEO、人事与财务的操作手册。",
@@ -2701,7 +2737,7 @@ export const zh = {
       barTitle: "Bento 幻灯片",
       barDescription: "一句话生成可直接演示的幻灯片。",
       barInstall: "安装",
-      barQuickHint: "请先为当前智能体安装",
+      barQuickHint: "请先为当前 Agent 安装",
       tagSelected: "精选",
       tagCategory: "办公效率",
       tagBuiltin: "内置",

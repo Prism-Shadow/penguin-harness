@@ -14,7 +14,7 @@
  * toolbar and the composer — and its horizontal offset from the resting edge: 0 on the
  * edge, negative when pulled into the conversation.
  */
-import { rubberband } from "@prismshadow/penguin-ui";
+import { rubberband } from "./gesture";
 import {
   LAUNCHER_HIDDEN_KEY,
   subscribeAccountApplied,

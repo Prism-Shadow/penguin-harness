@@ -2,20 +2,29 @@
  * A table row's "…" menu: the operations a row needs less often than its pin and handle —
  * making it the table's chosen row (the sandbox's default preset) and deleting a row an
  * administrator added. Declared rows have no Delete, and the chosen row cannot be deleted
- * (its item stays, disabled, saying why). The panel is the UI package's portaled `Dropdown` with
- * the `Menu` family's rows, like every other menu in the app: opening focuses the first item,
- * the arrow keys move, Enter picks, Esc closes this menu only.
+ * (its item stays, disabled, saying why). The panel is the kit's portaled `DropdownMenu`, like
+ * every other menu in the app: opening focuses the first item, the arrow keys move, Enter picks,
+ * Esc closes this menu only.
  */
-import { useState } from "react";
-import { Dropdown, GlyphIcon, ICONS, ICON_SIZE, Menu, MenuItem } from "@prismshadow/penguin-ui";
+import { useState, type ComponentType } from "react";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { EllipsisIcon, StarIcon, Trash2Icon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
-import { ICON_BUTTON } from "./plugin-config-table-cells";
 
 /** One item of a row's menu; `blocked` says why it cannot be used now. */
 export interface RowAction {
   id: "choose" | "delete";
   label: string;
-  glyph: string;
+  icon: ComponentType;
   danger?: boolean;
   blocked?: string;
   run: () => void;
@@ -46,7 +55,7 @@ export function rowActions({
     actions.push({
       id: "choose",
       label: S.settings.pluginTableChoose,
-      glyph: ICONS.star,
+      icon: StarIcon,
       ...(chosen ? { blocked: S.settings.pluginTableChosen } : {}),
       run: onChoose,
     });
@@ -55,7 +64,7 @@ export function rowActions({
     actions.push({
       id: "delete",
       label: S.settings.pluginTableDelete,
-      glyph: ICONS.trash,
+      icon: Trash2Icon,
       danger: true,
       ...(chosen ? { blocked: S.settings.pluginTableDeleteChosen } : {}),
       run: onDelete,
@@ -76,43 +85,54 @@ export function RowMenu({
 }) {
   const [open, setOpen] = useState(false);
   if (actions.length === 0) return null;
+  const name = S.settings.pluginTableRowMenu(row);
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass="w-56"
-      portal={{ direction: "down", align: "right" }}
-      button={
-        <button
-          type="button"
-          aria-label={S.settings.pluginTableRowMenu(row)}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          // No tooltip while the menu is open: it would sit on top of the panel.
-          data-tooltip={open ? undefined : S.settings.pluginTableRowMenuHint}
-          disabled={disabled}
-          onClick={() => setOpen(!open)}
-          className={ICON_BUTTON}
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <Tooltip
+        // No tooltip while the menu is open: it would sit on top of the panel.
+        {...(open ? { open: false } : {})}
+      >
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={name}
+                  disabled={disabled}
+                  className="size-7 text-muted-foreground hover:text-foreground"
+                />
+              }
+            />
+          }
         >
-          <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.iconButton} filled />
-        </button>
-      }
-    >
-      <Menu label={S.settings.pluginTableRowMenu(row)} density="sm" className="py-1">
-        {actions.map((a) => (
-          <MenuItem
-            key={a.id}
-            glyph={a.glyph}
-            label={a.label}
-            {...(a.danger === true ? { danger: true } : {})}
-            {...(a.blocked !== undefined ? { disabled: true, description: a.blocked } : {})}
-            onSelect={() => {
-              setOpen(false);
-              a.run();
-            }}
-          />
-        ))}
-      </Menu>
-    </Dropdown>
+          <EllipsisIcon />
+        </TooltipTrigger>
+        <TooltipContent>{S.settings.pluginTableRowMenuHint}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent aria-label={name} align="end" className="w-56">
+        {actions.map((a) => {
+          const Icon = a.icon;
+          return (
+            <DropdownMenuItem
+              key={a.id}
+              {...(a.danger === true ? { variant: "destructive" as const } : {})}
+              disabled={a.blocked !== undefined}
+              className="items-start"
+              onClick={() => a.run()}
+            >
+              <Icon />
+              <span className="flex min-w-0 flex-col">
+                <span>{a.label}</span>
+                {a.blocked !== undefined && (
+                  <span className="text-xs text-muted-foreground">{a.blocked}</span>
+                )}
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

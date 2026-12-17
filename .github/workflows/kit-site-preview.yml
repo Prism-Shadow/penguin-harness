@@ -1,0 +1,132 @@
+# Penguin Kit docs site preview: build packages/kit-site and deploy it to Cloudflare Pages
+# (project "penguin-kit"), then post or refresh one comment with the preview links on the
+# upstream pull request whose head is this branch.
+# - Runs only in the fork that owns the Cloudflare project (github.repository check), so the
+#   workflow is inert upstream and in other forks.
+# - The production branch of the Pages project is ui-rewrite, served at
+#   https://penguin-kit.kfcv50.today; any other branch gets a branch alias on pages.dev.
+# Setup (repository settings of the fork):
+# - secret CLOUDFLARE_API_TOKEN: a Cloudflare API token with "Cloudflare Pages: Edit"
+# - variable CLOUDFLARE_ACCOUNT_ID: the Cloudflare account id
+# - secret PR_COMMENT_TOKEN: a GitHub token that may comment on the upstream pull request
+#   (classic PAT with public_repo). Without it the deploy still runs and the links go to the
+#   job summary.
+name: Kit Site Preview
+
+on:
+  push:
+    branches: [ui-rewrite, "kit/**"]
+    paths:
+      - "packages/kit/**"
+      - "packages/kit-site/**"
+      # The Gallery frames the real Web App (packages/kit-site/scripts/build-app.mjs).
+      - "packages/web/**"
+      - "packages/ui/**"
+      - "packages/ui-gallery/**"
+      - "library/**"
+      - "plugins/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/kit-site-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kit-site-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_REPO: Prism-Shadow/penguin-harness
+  PAGES_PROJECT: penguin-kit
+  PRODUCTION_BRANCH: ui-rewrite
+  PRODUCTION_URL: https://penguin-kit.kfcv50.today
+
+jobs:
+  deploy:
+    if: github.repository == 'mizorewww/penguin-harness'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # pnpm version comes from package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # The whole workspace: the Gallery's framed app compiles the Web App with the server's
+      # browser-safe exports and the plugins' web halves, which the build prepares first.
+      - name: Install the workspace
+        run: pnpm install --frozen-lockfile
+
+      # SITE_URL makes the agent files' links absolute (llms.txt, every .md, the skill) and fills
+      # {{origin}} in their prompts; without it an agent reads "Read /llms.txt" with no host. A
+      # branch other than production is served at its pages.dev alias: the branch name lowercased,
+      # every run of other characters a hyphen, cut to 28 characters.
+      - name: Build the site
+        run: |
+          if [ "$GITHUB_REF_NAME" = "$PRODUCTION_BRANCH" ]; then
+            SITE_URL="$PRODUCTION_URL"
+          else
+            alias=$(printf '%s' "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//' | cut -c1-28 | sed -E 's/-+$//')
+            SITE_URL="https://$alias.$PAGES_PROJECT.pages.dev"
+          fi
+          echo "SITE_URL=$SITE_URL"
+          SITE_URL="$SITE_URL" pnpm --filter @prismshadow/penguin-kit-site run build
+
+      # wrangler runs through npx: cloudflare/wrangler-action installs it with `pnpm add`, which
+      # a pnpm workspace root refuses.
+      - name: Deploy to Cloudflare Pages
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4 pages deploy packages/kit-site/dist --project-name="$PAGES_PROJECT" \
+            --branch="$GITHUB_REF_NAME" --commit-hash="$GITHUB_SHA" --commit-dirty=true | tee deploy.log
+          echo "deployment-url=$(grep -i "take a peek" deploy.log | grep -oE 'https://[^ ]+' | tail -1)" >> "$GITHUB_OUTPUT"
+          echo "pages-deployment-alias-url=$(grep -i "alias" deploy.log | grep -oE 'https://[^ ]+' | tail -1)" >> "$GITHUB_OUTPUT"
+
+      - name: Write the links
+        id: links
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.deployment-url }}
+          ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = "$PRODUCTION_BRANCH" ]; then main="$PRODUCTION_URL"; else main="${ALIAS_URL:-$DEPLOY_URL}"; fi
+          short="${GITHUB_SHA:0:7}"
+          {
+            echo "<!-- kit-site-preview -->"
+            echo "### Penguin Kit docs site preview"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Latest (\`$GITHUB_REF_NAME\`) | $main |"
+            echo "| This commit (\`$short\`) | $DEPLOY_URL |"
+            echo ""
+            echo "Pages worth a look: [components]($main/docs/components) · [blocks]($main/blocks) · [charts]($main/charts) · [gallery]($main/gallery) · [tokens]($main/tokens) · [llms.txt]($main/llms.txt). Add \`?lang=zh\` for Chinese and \`?mode=dark\` for dark mode."
+            echo ""
+            echo "<sub>Updated by the Kit Site Preview workflow on every push.</sub>"
+          } > comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the upstream pull request
+        env:
+          GH_TOKEN: ${{ secrets.PR_COMMENT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "PR_COMMENT_TOKEN is not set; links are in the job summary."; exit 0; fi
+          pr=$(gh pr list --repo "$UPSTREAM_REPO" --head "$GITHUB_REF_NAME" --state open --json number,headRepositoryOwner \
+            --jq "[.[] | select(.headRepositoryOwner.login == \"${GITHUB_REPOSITORY_OWNER}\")][0].number // empty")
+          if [ -z "$pr" ]; then echo "No open upstream pull request for $GITHUB_REF_NAME."; exit 0; fi
+          existing=$(gh api "repos/$UPSTREAM_REPO/issues/$pr/comments" --paginate \
+            --jq '[.[] | select(.body | startswith("<!-- kit-site-preview -->"))][0].id // empty')
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$UPSTREAM_REPO/issues/comments/$existing" -F body=@comment.md >/dev/null
+            echo "Updated the preview comment on #$pr."
+          else
+            gh pr comment "$pr" --repo "$UPSTREAM_REPO" --body-file comment.md
+          fi

@@ -1,0 +1,91 @@
+---
+title: Spinner
+description: Shows that something is loading, inline or in a button.
+descriptionZh: "表示正在加载，可放在行内或按钮里。"
+base: base
+component: true
+---
+
+{/* en: sha256:9c4b33490ac7 */}
+
+
+<ComponentPreview name="spinner-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Spinner } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Spinner />
+```
+
+## 自定义 \{#customization\}
+
+`Spinner` 没有图标 prop。要换图标，自己写一个，带上 `role="status"` 和 `aria-label`：
+
+<ComponentPreview name="spinner-custom" />
+
+```tsx showLineNumbers title="components/loader-spinner.tsx"
+import { LoaderIcon } from "lucide-react"
+
+import { cn } from "@prismshadow/penguin-kit"
+
+export function LoaderSpinner({ className, ...props }: React.ComponentProps<"svg">) {
+  return (
+    <LoaderIcon
+      role="status"
+      aria-label="Loading"
+      className={cn("size-4 animate-spin", className)}
+      {...props}
+    />
+  )
+}
+```
+
+## 尺寸 \{#size\}
+
+用 `size-*` 工具类改变加载图标的尺寸。
+
+<ComponentPreview name="spinner-size" />
+
+## 按钮 \{#button\}
+
+在按钮里加上加载图标，表示正在加载。放在标签前面时给 `<Spinner />` 加 `data-icon="inline-start"`，放在标签后面时加 `data-icon="inline-end"`。
+
+<ComponentPreview name="spinner-button" />
+
+## 徽标 \{#badge\}
+
+放在徽标里时，Spinner 缩小到徽标的图标尺寸；和按钮里一样，用 `data-icon` 标明它在哪一侧。
+
+<ComponentPreview name="spinner-badge" />
+
+## 输入组 \{#input-group\}
+
+<ComponentPreview name="spinner-input-group" />
+
+## 空状态 \{#empty\}
+
+<ComponentPreview name="spinner-empty" />
+
+## 加载圆点 \{#loading-dots\}
+
+在对话回复的第一个字到达之前用 `LoadingDots`，或者把它放在文字旁边作为低调的加载状态。和 `Spinner` 一样，它被读作「加载中」：传 `aria-label` 说明在加载什么；旁边的文字已经说明时，传 `aria-hidden`。用 `text-*` class 设置大小。
+
+<ComponentPreview name="spinner-dots" />
+
+## API 参考 \{#api-reference\}
+
+### Spinner
+
+接受 `<svg>` 的 props。不传 `aria-label` 时名称为「加载中」。
+
+### LoadingDots
+
+接受 `<span>` 的 props。不传 `aria-label` 时名称为「加载中」。

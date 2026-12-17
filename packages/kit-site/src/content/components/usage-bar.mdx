@@ -1,0 +1,90 @@
+---
+title: Usage Bar
+description: One stacked bar that shows how a total splits into its parts.
+descriptionZh: "用一根堆叠条展示总量由哪些部分组成。"
+base: base
+component: true
+---
+
+<ComponentPreview name="usage-bar-demo" />
+
+Use it to show what a total is made of, such as storage by kind or a context window by source. For how far one task has come, use [`Progress`](/docs/components/progress).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { UsageBar, UsageBarLegend, UsageBarTrack } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<UsageBar
+  label="Storage used"
+  max={64}
+  items={[
+    { key: "sessions", label: "Sessions", value: 18.4, display: "18.4 GB" },
+    { key: "models", label: "Models", value: 9.1, display: "9.1 GB" },
+  ]}
+>
+  <UsageBarTrack />
+  <UsageBarLegend />
+</UsageBar>
+```
+
+Leave out `max` and the parts fill the track. A tiny part still shows as a sliver; a part of zero is left out. Screen readers read the legend; without one, they read `label` and each part.
+
+## Composition
+
+```text
+UsageBar
+├── UsageBarTrack
+└── UsageBarLegend
+```
+
+With no children, `UsageBar` renders a track alone.
+
+## Examples
+
+### In a List
+
+Use `size="sm"` in a row. Give every row the same `max`, the largest total, so the bars compare.
+
+<ComponentPreview name="usage-bar-list" />
+
+### Colors
+
+Parts take the chart colors in turn. Pass `color` to pick one, such as `var(--muted-foreground)` for overhead. Don't use status colors for parts.
+
+<ComponentPreview name="usage-bar-colors" />
+
+## API Reference
+
+### UsageBar
+
+Accepts the props of a `<div>`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `items` | `UsageBarItem[]` | - | The parts, in the order they stack. |
+| `label` | `string` | - | The bar's accessible name. |
+| `max` | `number` | the parts' sum | What the whole track stands for. |
+| `size` | `"default" \| "sm"` | `"default"` | A 10px bar, or the 6px bar for list rows. |
+
+### UsageBarItem
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `key` | `string` | Stable across renders. |
+| `label` | `string` | The part's name. |
+| `value` | `number` | Its quantity; zero or less takes no room. |
+| `display` | `string` | The value as the reader sees it ("1.6 GB"); the number when left out. |
+| `color` | `string` | Any CSS color. Defaults to the five chart colors in turn; pass it for a sixth part. |
+
+### UsageBarTrack, UsageBarLegend
+
+The bar, and the list of parts under it. They accept the props of a `<div>` and a `<ul>`.
+
+`usageBarPlaces(items)` returns each part's `{ key, left, width }` in percent, for a chart of your own.

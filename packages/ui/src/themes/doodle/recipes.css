@@ -293,16 +293,14 @@
 :root[data-theme="doodle"]
   :is(.ui-shell, .ui-glass[role="dialog"])
   :is(a, button)[aria-current="page"]:not([data-session-id]),
-:root[data-theme="doodle"] .ui-shell div:has(> [data-session-id][aria-current="page"]) {
+:root[data-theme="doodle"] .ui-shell [data-active-session-row] {
   color: var(--ui-fg-emphasis);
   font-weight: 700;
 }
 :root[data-theme="doodle"]
   .ui-shell:not([data-wallpaper])
   :is(a, button)[aria-current="page"]:not([data-session-id], .ui-action),
-:root[data-theme="doodle"]
-  .ui-shell:not([data-wallpaper])
-  div:has(> [data-session-id][aria-current="page"]) {
+:root[data-theme="doodle"] .ui-shell:not([data-wallpaper]) [data-active-session-row] {
   background-color: var(--_nav-active);
 }
 
@@ -356,28 +354,28 @@
 }
 
 /* The card and its heading share one sheet of paper, with a dashed binding rule. */
-:root[data-theme="doodle"] .ui-frame:not(:has(> .ui-activity)) {
+:root[data-theme="doodle"] .ui-frame:not([data-activity-frame]) {
   border-width: 2px;
   border-color: var(--ui-line);
   border-radius: var(--ui-radius-lg);
   background-color: var(--ui-surface);
 }
-:root[data-theme="doodle"] .ui-frame:not(:has(> .ui-activity)) > [data-slot="head"] {
+:root[data-theme="doodle"] .ui-frame:not([data-activity-frame]) > [data-slot="head"] {
   background-color: inherit;
   border-bottom: 1.5px dashed var(--ui-line);
   font-weight: 700;
 }
-:root[data-theme="doodle"] .ui-frame .ui-frame:not(:has(> .ui-activity)) {
+:root[data-theme="doodle"] .ui-frame .ui-frame:not([data-activity-frame]) {
   background-color: var(--ui-canvas);
 }
 
 /* A single transcript note has its own edge. Multi-row sheets keep their own outline below. */
-:root[data-theme="doodle"] .ui-frame:has(> .ui-activity) {
+:root[data-theme="doodle"] .ui-frame[data-activity-frame] {
   border: 0;
   border-radius: var(--ui-radius-lg);
   background-color: var(--ui-surface);
 }
-:root[data-theme="doodle"] .ui-frame:has(> .ui-activity) > [data-slot="head"] {
+:root[data-theme="doodle"] .ui-frame[data-activity-frame] > [data-slot="head"] {
   background-color: inherit;
   border-block: 2px solid var(--_pen);
 }
@@ -390,7 +388,7 @@
 
 /* The stationary cover holds the sides and bottom. Its header draws the top even while
    the last row folds away. */
-:root[data-theme="doodle"] .ui-frame:has(> :is([data-group-header], [data-step-head])) {
+:root[data-theme="doodle"] .ui-frame[data-group-frame] {
   border: 2px solid var(--_pen);
   border-top: 0;
 }
@@ -402,7 +400,7 @@
   border-radius: calc(var(--ui-radius-lg) - 2px);
 }
 :root[data-theme="doodle"]
-  .ui-frame:has(> [data-slot="body"])
+  .ui-frame[data-has-body]
   > :is([data-group-header], [data-step-head])[data-slot="head"] {
   border-bottom: 1px dashed var(--ui-line);
   border-bottom-left-radius: 0;
@@ -417,7 +415,7 @@
   border-radius: 0 0 calc(var(--ui-radius-lg) - 2px) calc(var(--ui-radius-lg) - 2px);
   overflow: clip;
 }
-:root[data-theme="doodle"] .ui-frame:has(> .ui-activity) .ui-tree .ui-activity {
+:root[data-theme="doodle"] .ui-frame[data-activity-frame] .ui-tree .ui-activity {
   background-color: var(--ui-surface);
 }
 :root[data-theme="doodle"] .ui-activity:not([data-state="error"]) [data-slot="mark"] {

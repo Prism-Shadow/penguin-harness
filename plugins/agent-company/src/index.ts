@@ -12,7 +12,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
       {
         id: "agent-company.card",
         title: "Agent Company",
-        titleZh: "智能体公司",
+        titleZh: "Agent 公司",
         descriptionZh:
           "把 Project 里的 Agent 组织成一家公司：一问一答地创建组织，每个工位与工单会话都遵循的员工协议，CEO、人事与财务的操作手册，带对抗评审的科研循环，以及在真人之间传话的数字分身。",
         shortDescription:

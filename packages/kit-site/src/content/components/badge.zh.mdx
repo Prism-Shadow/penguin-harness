@@ -1,0 +1,72 @@
+---
+title: Badge
+description: A small label for a status, a count or a tag.
+descriptionZh: "标出状态、数量或标签的小标记。"
+base: base
+component: true
+---
+
+{/* en: sha256:2352b401494e */}
+
+<ComponentPreview name="badge-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Badge } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Badge variant="secondary">Badge</Badge>
+```
+
+## 变体 \{#variants\}
+
+按徽标需要多醒目来选 `variant`。
+
+<ComponentPreview name="badge-variants" />
+
+## 带图标 \{#with-icon\}
+
+徽标里可以放图标。用 `data-icon="inline-start"` 把图标放在左边，用 `data-icon="inline-end"` 放在右边。
+
+<ComponentPreview name="badge-icon" />
+
+## 带加载指示器 \{#with-spinner\}
+
+徽标里可以放加载指示器。记得给它加上 `data-icon="inline-start"` 或 `data-icon="inline-end"`。
+
+<ComponentPreview name="badge-spinner" />
+
+## 链接 \{#link\}
+
+要把徽标做成链接，把链接元素传给 `render`。
+
+<ComponentPreview name="badge-link" />
+
+## 状态 \{#status\}
+
+表示状态时用 `variant="success"`、`"warning"`、`"info"` 或 `"destructive"`，不要用调色板类名。它们在浅色和深色模式下都清晰可读。
+
+<ComponentPreview name="badge-colors" />
+
+## 计数、圆点和标签 \{#count-dot-and-label\}
+
+显示计数、圆点，或「Beta」这样的标签。计数最多显示到 `99+`；圆点用空徽标加 `size-2 rounded-full p-0` 做成。把计数写进按钮的 `aria-label`，并用 `aria-hidden` 隐藏徽标。
+
+<ComponentPreview name="badge-count" />
+
+## API 参考 \{#api-reference\}
+
+### Badge \{#badge\}
+
+`variant` 决定样式：`success`、`warning`、`info` 和 `destructive` 用于状态；要把徽标做成链接，传入 `render`。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | ----------------------------------------------------------------------------- | ----------- |
+| `variant` | `"default" \| "secondary" \| "destructive" \| "success" \| "warning" \| "info" \| "outline" \| "ghost" \| "link"` | `"default"` |
+| `className` | `string` | - |

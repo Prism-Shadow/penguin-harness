@@ -52,7 +52,9 @@ describe("ShortcutsSection", () => {
     for (const dict of [zh, en]) {
       setActiveStrings(dict);
       const html = render();
-      for (const cmd of SHORTCUT_COMMANDS) expect(html).toContain(dict.shortcuts.commands[cmd.id]);
+      // A marked command's last word shares an unbreakable span with its mark, so read the text.
+      const text = html.replace(/<[^>]*>/g, "").replace(/\u00A0/g, " ");
+      for (const cmd of SHORTCUT_COMMANDS) expect(text).toContain(dict.shortcuts.commands[cmd.id]);
       for (const group of ["general", "panels", "terminal", "editor"] as const) {
         expect(count(html, `>${dict.shortcuts.groups[group]}<`)).toBe(1);
       }
@@ -61,9 +63,11 @@ describe("ShortcutsSection", () => {
 
   it("draws the chord the platform writes", () => {
     const linux = render();
-    expect(linux).toContain("<kbd>Ctrl</kbd>");
-    expect(linux).toContain("<kbd>Alt</kbd>");
-    expect(linux).toContain("<kbd>P</kbd>");
+    // One kit Kbd per key (its own data-slot and classes on the tag).
+    const key = (name: string) => new RegExp(`<kbd[^>]*>${name}</kbd>`);
+    expect(linux).toMatch(key("Ctrl"));
+    expect(linux).toMatch(key("Alt"));
+    expect(linux).toMatch(key("P"));
     setPlatformForTests("mac");
     configureKeybindingsStoreForTests({});
     const mac = render();
@@ -75,7 +79,7 @@ describe("ShortcutsSection", () => {
 
   it("offers the per-row reset only on an overridden row, and Reset all only when something is", () => {
     const clean = render();
-    expect(count(clean, `data-tooltip="${S.shortcuts.resetRow}"`)).toBe(0);
+    expect(count(clean, `aria-label="${S.shortcuts.resetRow}: `)).toBe(0);
     const resetAll = new RegExp(`<button[^>]* disabled=""[^>]*>[^<]*${S.shortcuts.resetAll}`);
     expect(clean).toMatch(resetAll);
 
@@ -83,7 +87,7 @@ describe("ShortcutsSection", () => {
       storage: keybindings({ v: 1, linux: { "editor.save": null } }),
     });
     const one = render();
-    expect(count(one, `data-tooltip="${S.shortcuts.resetRow}"`)).toBe(1);
+    expect(count(one, `aria-label="${S.shortcuts.resetRow}: `)).toBe(1);
     expect(one).toContain(S.shortcuts.unbound);
     expect(one).not.toMatch(resetAll);
   });

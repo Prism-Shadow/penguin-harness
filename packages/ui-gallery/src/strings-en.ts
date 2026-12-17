@@ -61,6 +61,7 @@ export const en: GalleryStrings = {
     resources: "Resources",
     measure: "Measure",
     system: "System",
+    company: "Company",
   },
   surfaces: {
     chat: {
@@ -110,6 +111,41 @@ export const en: GalleryStrings = {
       description:
         "The General Agent improves the docs Agent with the Default RSI Toolkit: it reads the Reference score and the weakest case's Trace, snapshots the Agent State and edits it, evaluates every case through parallel evaluator subagents, and keeps the new version because it scores higher.",
       how: "Sidebar › General Agent › “Improve Docs Expert on Docs QA v1”. A round starts from App Center › Self-Evolution Workbench › a Benchmark › Use › Optimize › Start.",
+    },
+    "company-overview": {
+      title: "Company · overview",
+      description: "The organization at a glance: today's events, what waits on you, the board, the budget and the latest all-hands messages.",
+      how: "Company mode › Overview.",
+    },
+    "company-channel": {
+      title: "Company · channel",
+      description: "The all-hands channel: messages from employees and members, @mentions, system notices and the composer.",
+      how: "Company mode › Sidebar › all-hands.",
+    },
+    "company-chart": {
+      title: "Company · org chart",
+      description: "The org chart: the CEO and the employees under it, with each one's state, duties and budget.",
+      how: "Company mode › Org chart.",
+    },
+    "company-calendar": {
+      title: "Company · calendar",
+      description: "The employees' timed events: weekly and daily triggers, their last outcome and a paused one.",
+      how: "Company mode › Calendar.",
+    },
+    "company-tickets": {
+      title: "Company · tickets",
+      description: "The ticket board: five columns, with a running, a blocked and a review ticket.",
+      how: "Company mode › Tickets.",
+    },
+    "company-finance": {
+      title: "Company · finance",
+      description: "This month's spend: the daily curve, the spend by employee and by ticket, and a paused budget.",
+      how: "Company mode › Finance.",
+    },
+    "company-handbook": {
+      title: "Company · handbook",
+      description: "The organization's handbook: the documents every run reads first.",
+      how: "Company mode › Handbook.",
     },
     "chat-new": {
       title: "New chat",

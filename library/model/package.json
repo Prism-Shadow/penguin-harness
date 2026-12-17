@@ -168,6 +168,7 @@
     "hono": "4.13.24",
     "react": "^19.1.0",
     "react-router": "^8.5.3",
+    "simple-icons": "^16.40.0",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

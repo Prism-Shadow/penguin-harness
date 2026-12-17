@@ -1,4 +1,4 @@
-import { routePathOf, type WebAppPage } from "./page-table";
+import { pageTitle, routePathOf, type WebAppPage } from "./page-table";
 import { matchLivePage } from "./match-live-page";
 import { WebAppPagesProvider, useWebAppPages, useWebAppPagesPending } from "./contributions";
 /**
@@ -36,11 +36,22 @@ import {
   useLocation,
   useRouteError,
 } from "react-router";
-import { CrashNotice, setReportRoute } from "@prismshadow/penguin-ui";
+import { exceptionReport, openReport, setReportRoute } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { S, zh } from "../lib/strings";
 import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
 import { routePattern } from "../lib/route-pattern";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";
+import { useRouteTitle } from "../lib/use-document-title";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
 import { ProjectProvider } from "../state/project";
 import { MachinesProvider } from "../state/machines";
@@ -141,11 +152,22 @@ export function ShellRoutes({
           <Route
             key={page.id}
             path={routePathOf(page)}
-            element={page.path === "*" && pending ? null : <page.Component />}
+            element={page.path === "*" && pending ? null : <TitledPage page={page} />}
           />
         ))}
     </Routes>
   );
+}
+
+/**
+ * A shell page under its name: the tab reads "<page title> · PenguinHarness" from the page table
+ * (its contribution's `title` / `titleZh`) unless the page sets a title of its own
+ * (lib/use-document-title.ts).
+ */
+function TitledPage({ page }: { page: WebAppPage }) {
+  // The dictionary on screen says the language (LocaleScope swaps it and remounts the tree).
+  useRouteTitle(page.title === undefined ? null : pageTitle(page, S === zh ? "zh" : "en"));
+  return <page.Component />;
 }
 
 /** Bare routes keep their original no-shell provider boundary and read removal live. */
@@ -158,11 +180,32 @@ function BarePage({ id }: { id: string }) {
 
 /**
  * What the router shows in place of a route that crashed outside a page body's own boundary (the
- * shell, a guard): the crash notice over the whole window, with Reload and Report.
+ * shell, a guard): the kit's `Empty` over the whole window, saying so, with Reload and the
+ * problem report (the error, its stack and the route's pattern, redacted like every report).
  */
 function RouteCrash() {
   const error = useRouteError();
-  return <CrashNotice error={error} className="h-dvh" />;
+  return (
+    <Empty role="alert" className="h-dvh">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <TriangleAlertIcon />
+        </EmptyMedia>
+        <EmptyTitle>{S.nav.routeCrashed}</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent className="flex-row flex-wrap justify-center gap-2">
+        <Button onClick={() => window.location.reload()}>{S.report.reload}</Button>
+        <Button
+          variant="outline"
+          onClick={() =>
+            openReport(exceptionReport(error, { what: "the page crashed while rendering" }))
+          }
+        >
+          {S.report.action}
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
 }
 
 /**

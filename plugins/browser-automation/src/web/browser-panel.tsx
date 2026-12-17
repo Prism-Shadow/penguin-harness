@@ -23,7 +23,18 @@
  * (machine-relay.ts). The panel is this window's own browser for it, as for a local Session.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button, EmptyState, Waiting, useWindowShown } from "@prismshadow/penguin-ui";
+import { MonitorXIcon } from "lucide-react";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { useWindowShown } from "@prismshadow/penguin-ui";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { showWorkbenchGroup } from "./dock-scope";
 import { ManagedBrowserPages } from "./managed-browser-pages";
@@ -124,7 +135,16 @@ export function BuiltinBrowserPanel({
   }, [native, active, windowShown, sessionId, projectId]);
   // A group needs the server's desktop capability before reading native tabs; standalone servers
   // use the account's Chrome surface below. A window that hosts no pages lists a local group's.
-  if (scope !== undefined && desktop === undefined) return <Waiting />;
+  if (scope !== undefined && desktop === undefined)
+    return (
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyMedia>
+            <Spinner aria-label={S.common.loading} />
+          </EmptyMedia>
+        </EmptyHeader>
+      </Empty>
+    );
   if (scope && scope.machineId === null && !native && desktop)
     return (
       <ManagedBrowserPages
@@ -150,21 +170,22 @@ export function BuiltinBrowserPanel({
       .filter((line) => line !== undefined)
       .join(" ");
     return (
-      <div className="flex h-full min-h-0 items-center justify-center overflow-y-auto p-4">
-        <EmptyState
-          title={S.builtinBrowser.unavailableTitle}
-          {...(description !== "" ? { description } : {})}
-          {...(chromePaired
-            ? {
-                action: (
-                  <Button size="sm" onClick={() => void switchBrowserBackend("chrome")}>
-                    {S.builtinBrowser.useChrome}
-                  </Button>
-                ),
-              }
-            : {})}
-        />
-      </div>
+      <Empty className="h-full overflow-y-auto">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <MonitorXIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.builtinBrowser.unavailableTitle}</EmptyTitle>
+          {description !== "" && <EmptyDescription>{description}</EmptyDescription>}
+        </EmptyHeader>
+        {chromePaired && (
+          <EmptyContent>
+            <Button size="sm" onClick={() => void switchBrowserBackend("chrome")}>
+              {S.builtinBrowser.useChrome}
+            </Button>
+          </EmptyContent>
+        )}
+      </Empty>
     );
   }
   return <BrowserSurface state={state} active={active} {...(scope ? { group: scope } : {})} />;
@@ -283,7 +304,7 @@ function BrowserSurface({
       <div
         ref={slotRef}
         data-testid="builtin-browser-viewport"
-        className={`relative min-h-0 flex-1 overflow-hidden ${tab?.viewport !== undefined ? "bg-surface-muted" : ""}`}
+        className={`relative min-h-0 flex-1 overflow-hidden ${tab?.viewport !== undefined ? "bg-muted" : ""}`}
       >
         {firstTabAvailable && (
           <div className="flex h-full items-center justify-center">
@@ -294,20 +315,21 @@ function BrowserSurface({
         )}
         {startPageShown(state, tab) && <NewTabPage onOpen={navigate} />}
         {tab?.crashed !== undefined && (
-          <div
-            data-testid="builtin-browser-crashed"
-            className="flex h-full items-center justify-center overflow-y-auto p-4"
-          >
-            <EmptyState
-              title={S.builtinBrowser.crashedTitle}
-              description={
-                tab.crashed === "oom"
+          <Empty data-testid="builtin-browser-crashed" className="h-full overflow-y-auto">
+            <EmptyHeader>
+              <EmptyTitle>{S.builtinBrowser.crashedTitle}</EmptyTitle>
+              <EmptyDescription>
+                {tab.crashed === "oom"
                   ? S.builtinBrowser.crashedOutOfMemory
-                  : S.builtinBrowser.crashedBody
-              }
-              action={<Button onClick={reload}>{S.builtinBrowser.reload}</Button>}
-            />
-          </div>
+                  : S.builtinBrowser.crashedBody}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button size="sm" onClick={reload}>
+                {S.builtinBrowser.reload}
+              </Button>
+            </EmptyContent>
+          </Empty>
         )}
       </div>
 
