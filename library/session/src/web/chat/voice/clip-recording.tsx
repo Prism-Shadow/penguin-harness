@@ -2,7 +2,7 @@
  * Recording an audio clip for a model that hears audio (PRFC-0041), started from the composer's
  * "+" menu. It is the dictation's recording with a different end: the same capture (16 kHz mono
  * WAV, recording.ts), the same strip in place of the toolbar's left group (cancel, then the
- * elapsed time and the level meter) and the same finish square before Send — but the WAV is
+ * elapsed time and the level meter) and the same checkmark before Send — but the WAV is
  * staged as an audio tile named `recording-<hhmmss>.wav` instead of being transcribed.
  *
  * A recording stops on its own at ten minutes. Esc cancels through the shared Escape stack;
@@ -72,7 +72,7 @@ export function useClipRecording({ onClip }: { onClip: (file: File) => void }) {
   }, [cancel]);
   useEscLayer(phase !== "idle", cancel);
 
-  // The ten-minute cap: finish the recording as if the square were pressed.
+  // The ten-minute cap: finish the recording as if the checkmark were pressed.
   useEffect(() => {
     if (phase !== "recording") return;
     const timer = window.setTimeout(() => finish.current?.(), RECORDING_MAX_SECONDS * 1000);

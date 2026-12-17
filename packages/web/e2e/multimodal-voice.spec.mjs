@@ -182,7 +182,7 @@ test("Record audio stays beside Upload file and explains when the model cannot u
   const record = page.locator("button").filter({ hasText: /^Record audio/ });
   await expect(upload).toBeEnabled();
   await expect(record).toBeDisabled();
-  await expect(record).toContainText("doesn't take audio input");
+  await expect(record).toContainText("Audio input is off");
   await expect(upload.locator("+ button")).toHaveText(await record.innerText());
 });
 

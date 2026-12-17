@@ -3054,7 +3054,7 @@ export function ChatInput({
               Merging the pair keeps the running-state row within a 320px viewport. */}
             {/* The record button keeps this slot for the whole dictation, and Send holds still
                   beside it, disabled until the text is in the draft. */}
-            {/* A clip recording borrows the same slot for its finish square. */}
+            {/* A clip recording uses the same slot for its finish button. */}
             {clipRecording.trigger ?? dictation.trigger}
             <SendButton
               action={stopAction ? "stop" : "send"}

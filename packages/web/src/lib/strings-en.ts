@@ -4911,9 +4911,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     audioAsFileHint:
       "This model doesn't take audio input: audio is saved to the session scratchpad as a file for the Agent to open",
     recordAudio: "Record audio",
-    uploadFileAudioDesc: "Attach files, including WAV and MP3 clips",
-    recordAudioDesc: "Record a clip and listen before sending",
-    recordAudioUnsupported: "This model doesn't take audio input, so recording is off",
+    uploadFileAudioDesc: "Includes WAV and MP3",
+    recordAudioDesc: "Preview before sending",
+    recordAudioUnsupported: "Audio input is off",
     cancelRecording: "Cancel recording",
     recordDenied: "Allow microphone access in your browser or system settings to record.",
     playAudio: "Play",
