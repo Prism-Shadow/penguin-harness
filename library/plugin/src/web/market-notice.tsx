@@ -1,7 +1,7 @@
 /**
  * The update count names the same plugins as the App Center badge. Incompatible plugins
  * share the line, but only the updates can be reviewed or dismissed. Keep the actions
- * together and the text aligned with the page title when the line wraps.
+ * together and leave room for the dot inside the gutter on small screens.
  */
 import { TextAction, UPDATE_DOT_INLINE } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -34,7 +34,7 @@ export function MarketNotice(props: MarketNoticeProps) {
     <p
       data-market-notice=""
       role="status"
-      className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-fg-muted"
+      className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-2 pl-4 text-sm text-fg-muted sm:pl-0"
     >
       <span className="relative min-w-0">
         <span aria-hidden className="absolute top-0 right-full mr-2 flex h-[1lh] items-center">

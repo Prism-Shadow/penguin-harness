@@ -58,7 +58,7 @@ export function MarketUpdateReview({
           {[...affected].map(([name, targets]) => {
             const plugin = byName.get(name);
             return (
-              <li key={name} className="flex items-start gap-3 py-3">
+              <li key={name} className="flex items-start gap-3 px-1 py-3">
                 <SkillTile
                   name={plugin?.package ?? name}
                   fallback={ICONS.puzzle}
