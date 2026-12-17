@@ -139,7 +139,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const selection = body.split("### 1.1 ")[1]?.split("### 1.2 ")[0];
     const labeling = body.split("### 1.2 ")[1]?.split("### 1.3 ")[0];
     expect(selection).toContain('data-figure="dataset"');
-    expect(selection).toContain("candidates.jsonl");
+    expect(selection).not.toContain("candidates.jsonl");
     expect(selection).not.toContain("answers.jsonl");
     for (const value of ["answers.jsonl", "6,000", "905", "60.3%", "1,092", "72.8%"]) {
       expect(labeling).toContain(value);

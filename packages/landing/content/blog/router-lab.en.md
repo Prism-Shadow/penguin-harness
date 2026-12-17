@@ -26,7 +26,7 @@ The agent selected 1,500 questions from [six public datasets](https://github.com
 
 <figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Question counts and shares by dataset. Select a slice or dataset name to compare the two models’ pass rates on that dataset.</figcaption></figure>
 
-Before the agent processes the data further, we review the [questions it selected](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/candidates.jsonl) to check that the question types and difficulty match our needs.
+Before the agent processes the data further, we review the questions it selected to check that the question types and difficulty match our needs.
 
 ### 1.2 Difficulty labels
 
