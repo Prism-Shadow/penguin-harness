@@ -33,7 +33,6 @@ import {
   EntityCardAction,
   GlyphIcon,
   ICONS,
-  ICON_GAP,
   ICON_SIZE,
   IconButton,
   ListRow,
@@ -143,8 +142,8 @@ export function StatusWithMcp({
   const moduleMark = module?.mark ?? null;
   if (!status && !waiting && moduleMark === null) return null;
   return (
-    // The status word reads as a quiet fact beside the name, as it does on a facts line.
-    <span className={`inline-flex shrink-0 items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
+    // Let each mark wrap with the tags instead of forcing all statuses onto a single line.
+    <span className="contents text-xs text-fg-muted [&>*]:max-w-full">
       {status && <AgentStatusMark entry={entry} />}
       {module !== undefined && moduleMark !== null && (
         <ModuleStatusMark mark={moduleMark} onMachine={module.onMachine} words="row" />
@@ -354,6 +353,8 @@ export function AgentPluginRow({
   return (
     <ListRow
       as="li"
+      // Reserve room for the name and let the trail after its button wrap within the text column.
+      className="[&>div:first-child]:basis-56 [&_button+span]:max-w-full [&_button+span]:flex-wrap"
       leading={
         <SkillTile
           icon={row === undefined ? undefined : rowIcon(row)}
