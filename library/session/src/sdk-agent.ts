@@ -60,8 +60,6 @@ export interface SdkAgentOpenTarget {
   root: string;
   projectId: string;
   agentId: string;
-  /** Optional caller-supplied Agent directory; verified against the canonical path when given. */
-  agentDir?: string;
 }
 
 /** Acquires a fresh SDK `Agent` for an existing Agent owned by the host. */

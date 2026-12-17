@@ -4,12 +4,10 @@
  * Opens an existing Agent on disk without initializing a missing Agent or importing server/HMR/HTTP/DB.
  */
 import fs from "node:fs/promises";
-import path from "node:path";
 import { Component, Module, type Opaque } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import {
   Agent,
-  agentDir,
   assertValidId,
   ensureDataRootLayout,
   loadAgentState,
@@ -54,12 +52,6 @@ export async function openExistingSdkAgent(
 ): Promise<Agent> {
   assertValidId("project_id", target.projectId);
   assertValidId("agent_id", target.agentId);
-  const canonicalDir = path.resolve(agentDir(target.root, target.projectId, target.agentId));
-  if (target.agentDir !== undefined && path.resolve(target.agentDir) !== canonicalDir) {
-    throw new Error(
-      `Supplied agentDir '${target.agentDir}' does not match canonical Agent directory '${canonicalDir}'`,
-    );
-  }
   await ensureDataRootLayout(target.root);
 
   const configPath = systemConfigPath(target.root, target.projectId, target.agentId);
