@@ -1,5 +1,7 @@
 import { defineConfig } from "tsup";
 
+const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
+
 export default defineConfig({
   // The chat-markdown parser is inlined into the bundle rather than left a bare
   // "@prismshadow/penguin-ui/chat-markdown" import: the entry documents that the server side
@@ -50,7 +52,7 @@ export default defineConfig({
   ],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  dts: !jsOnly,
+  clean: jsOnly ? ["!**/*.d.ts"] : true,
   sourcemap: true,
 });

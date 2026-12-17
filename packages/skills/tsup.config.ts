@@ -6,7 +6,7 @@ export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
   target: "node24",
-  dts: true,
+  dts: process.env.PENGUIN_BUILD_JS_ONLY !== "1",
   clean: true,
   sourcemap: true,
 });

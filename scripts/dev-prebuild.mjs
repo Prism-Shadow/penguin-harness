@@ -52,6 +52,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -168,28 +169,65 @@ function refreshViteCache() {
   console.log("[dev-prebuild] skills/core output changed; cleared the web Vite dep cache.");
 }
 
+/** Content hash of `pnpm-lock.yaml` under `root`. */
+export function lockfileHash(root = ROOT) {
+  const lock = readText(path.join(root, "pnpm-lock.yaml"));
+  return createHash("sha256")
+    .update(lock ?? "")
+    .digest("hex");
+}
+
+/**
+ * Verify that `@prismshadow/penguin-ui` is linked to `packages/ui` rather than an injected
+ * copy under `node_modules/.pnpm` (see `pnpm-workspace.yaml` beside `injectWorkspacePackages`).
+ * An injected copy carries only `files` (`dist/`), omitting `src/`, which breaks consumers
+ * importing TypeScript source exports such as `@prismshadow/penguin-ui/chat-markdown`.
+ */
+export function verifyUiWorkspaceLink(root = ROOT) {
+  const expected = path.join(root, "packages", "ui");
+  const link = path.join(root, "packages", "web", "node_modules", "@prismshadow", "penguin-ui");
+  if (!existsSync(link)) return true;
+  let actual;
+  try {
+    actual = realpathSync(link);
+  } catch {
+    return false;
+  }
+  let expectedReal = expected;
+  try {
+    expectedReal = realpathSync(expected);
+  } catch {
+    // keep expected
+  }
+  if (actual !== expectedReal) {
+    console.error(
+      `[dev-prebuild] @prismshadow/penguin-ui resolved to ${actual} instead of ${expectedReal}; ` +
+        "align its peer dependency set (e.g. supports-color in packages/ui/package.json — see pnpm-workspace.yaml).",
+    );
+    return false;
+  }
+  return true;
+}
+
 /**
  * Ensure `pnpm install` is current: runs it when node_modules is missing or the
  * pnpm-lock.yaml hash differs from the last stamped install. Returns false on failure.
  */
 function ensureInstalled() {
-  const lock = readText(path.join(ROOT, "pnpm-lock.yaml"));
-  const hash = createHash("sha256")
-    .update(lock ?? "")
-    .digest("hex");
-  if (existsSync(path.join(ROOT, "node_modules")) && readText(INSTALL_STAMP) === hash) {
-    return true;
+  if (existsSync(path.join(ROOT, "node_modules")) && readText(INSTALL_STAMP) === lockfileHash()) {
+    return verifyUiWorkspaceLink();
   }
   console.log("[dev-prebuild] dependencies missing or lockfile changed; running pnpm install...");
   // shell on Windows: pnpm is a .cmd shim there, which Node refuses to spawn shell-less (CVE-2024-27980).
-  const res = spawnSync("pnpm", ["install"], {
-    cwd: ROOT,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
+  const res =
+    process.platform === "win32"
+      ? spawnSync("pnpm install", { cwd: ROOT, stdio: "inherit", shell: true })
+      : spawnSync("pnpm", ["install"], { cwd: ROOT, stdio: "inherit" });
   if (res.status !== 0) return false;
-  writeFileSync(INSTALL_STAMP, hash);
-  return true;
+  // Re-hash after install: when a manifest changed, `pnpm install` updates pnpm-lock.yaml on disk,
+  // so stamping the pre-install hash would make the next invocation re-run `pnpm install`.
+  writeFileSync(INSTALL_STAMP, lockfileHash());
+  return verifyUiWorkspaceLink();
 }
 
 /**
@@ -228,64 +266,69 @@ if (
 
   let exitCode = 1;
   try {
-    if (!ensureInstalled()) {
+    const stampStatus = readText(BUILD_STAMP);
+    let stampAge = Infinity;
+    try {
+      stampAge = Date.now() - statSync(BUILD_STAMP).mtimeMs;
+    } catch {
+      // no stamp yet — build
+    }
+    if (announced && stampStatus === "fail" && stampAge < SKIP_WINDOW_MS) {
+      console.error("[dev-prebuild] concurrent dev prestep failed; aborting.");
+      exitCode = 1;
+    } else if (!ensureInstalled()) {
+      writeFileSync(BUILD_STAMP, "fail");
       exitCode = 1;
     } else if (INSTALL_ONLY) {
       exitCode = 0;
+    } else if (stampStatus === "ok" && (announced || stampAge < SKIP_WINDOW_MS)) {
+      console.log("[dev-prebuild] deps were just built by a concurrent invocation; skipping.");
+      // The concurrent builder normally refreshed the cache too, but verify against the
+      // current output anyway — the check is two directory walks and a hash, and it keeps
+      // the invariant unconditional: after any successful prestep, the Vite dep cache
+      // matches the injected deps actually on disk.
+      refreshViteCache();
+      exitCode = 0;
     } else {
-      let stampAge = Infinity;
-      try {
-        stampAge = Date.now() - statSync(BUILD_STAMP).mtimeMs;
-      } catch {
-        // no stamp yet — build
-      }
-      if (stampAge < SKIP_WINDOW_MS) {
-        console.log("[dev-prebuild] deps were just built by a concurrent invocation; skipping.");
-        // The concurrent builder normally refreshed the cache too, but verify against the
-        // current output anyway — the check is two directory walks and a hash, and it keeps
-        // the invariant unconditional: after any successful prestep, the Vite dep cache
-        // matches the injected deps actually on disk.
+      console.log(
+        "[dev-prebuild] building the server and CLI workspace dependencies, the CLI, and the plugins' tables...",
+      );
+      // One build over `@prismshadow/penguin-server...` and `@prismshadow/penguin-cli...`, so
+      // every workspace dependency they import (core, amsp, skills, library/*, a2ui, hmr,
+      // theme-pack) builds in dependency order before its consumer: scripts/ci-build.mjs, which
+      // also builds each dependency cycle only after the cycles it imports, as pnpm's own order
+      // does not guarantee. theme-pack is TypeScript source the server reads through its injected
+      // copy; the build is what refreshes that copy, so a dev server sees an edit to the
+      // validator. Through each package's `build` script (ci-build runs pnpm's), not tsup
+      // directly: that is the script syncInjectedDepsAfterScripts names, so the CLI's injected
+      // copy of the server is refreshed with the output.
+      const ciBuild = path.join(ROOT, "scripts", "ci-build.mjs");
+      const res = spawnSync(process.execPath, [ciBuild, DEV_PREBUILD_SELECTORS.join(",")], {
+        cwd: ROOT,
+        stdio: "inherit",
+        // Declarations for the server, the domain libraries, hmr, skills and theme-pack take
+        // most of their build and nothing at runtime reads them; earlier declarations on disk
+        // are kept (`clean: ["!**/*.d.ts"]`). Core, amsp and a2ui keep their declarations even
+        // in a runtime build.
+        env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" },
+      });
+      // The preinstalled plugins' server modules (the agent browser's among them) load from the
+      // builtin prefix beside the server's entry, as an installed server's do: stage it from the
+      // builds just made (scripts/stage-dev-plugins.mjs).
+      const staged =
+        res.status === 0
+          ? spawnSync(process.execPath, [path.join(ROOT, "scripts", "stage-dev-plugins.mjs")], {
+              cwd: ROOT,
+              stdio: "inherit",
+            })
+          : res;
+      if (staged.status === 0) {
+        writeFileSync(BUILD_STAMP, "ok");
         refreshViteCache();
-        exitCode = 0;
       } else {
-        console.log(
-          "[dev-prebuild] building the server and CLI workspace dependencies, the CLI, and the plugins' tables...",
-        );
-        // One build over `@prismshadow/penguin-server...` and `@prismshadow/penguin-cli...`, so
-        // every workspace dependency they import (core, amsp, skills, library/*, a2ui, hmr,
-        // theme-pack) builds in dependency order before its consumer: scripts/ci-build.mjs, which
-        // also builds each dependency cycle only after the cycles it imports, as pnpm's own order
-        // does not guarantee. theme-pack is TypeScript source the server reads through its injected
-        // copy; the build is what refreshes that copy, so a dev server sees an edit to the
-        // validator. Through each package's `build` script (ci-build runs pnpm's), not tsup
-        // directly: that is the script syncInjectedDepsAfterScripts names, so the CLI's injected
-        // copy of the server is refreshed with the output.
-        const ciBuild = path.join(ROOT, "scripts", "ci-build.mjs");
-        const res = spawnSync(process.execPath, [ciBuild, DEV_PREBUILD_SELECTORS.join(",")], {
-          cwd: ROOT,
-          stdio: "inherit",
-          // The server's declarations take most of its build and nothing at runtime reads
-          // them; the other packages' configs ignore this. Core keeps its declarations even
-          // in a runtime build: the packages built after it here (hmr, the CLI, the library)
-          // bundle against them from its dist.
-          env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" },
-        });
-        // The preinstalled plugins' server modules (the agent browser's among them) load from the
-        // builtin prefix beside the server's entry, as an installed server's do: stage it from the
-        // builds just made (scripts/stage-dev-plugins.mjs).
-        const staged =
-          res.status === 0
-            ? spawnSync(process.execPath, [path.join(ROOT, "scripts", "stage-dev-plugins.mjs")], {
-                cwd: ROOT,
-                stdio: "inherit",
-              })
-            : res;
-        if (staged.status === 0) {
-          writeFileSync(BUILD_STAMP, String(Date.now()));
-          refreshViteCache();
-        }
-        exitCode = staged.status ?? 1;
+        writeFileSync(BUILD_STAMP, "fail");
       }
+      exitCode = staged.status ?? 1;
     }
   } finally {
     release();

@@ -21,13 +21,38 @@
  *   `packages/web` (including `@prismshadow/amsp` and `@prismshadow/penguin-library-*`) while
  *   excluding `@prismshadow/penguin-ui`, `@prismshadow/penguin-web`, and the native
  *   `@penguinharness/sandbox-*` backends.
+ * - Given workspace consumers of `@prismshadow/penguin-ui`, when resolving their installed
+ *   `node_modules/@prismshadow/penguin-ui` paths, then every consumer links directly to
+ *   `packages/ui` rather than an injected copy lacking `src/`, and `verifyUiWorkspaceLink`
+ *   refuses a root whose link points elsewhere.
+ * - Given the server, domain libraries (`library/*`, except `library/toolchain`), `packages/hmr`,
+ *   `packages/skills`, and `packages/theme-pack`, when `dev-prebuild.mjs` builds with
+ *   `PENGUIN_BUILD_JS_ONLY=1`, then every one of their `tsup.config.ts` files gates `dts` on
+ *   `PENGUIN_BUILD_JS_ONLY`.
+ * - Given `pnpm-lock.yaml` is rewritten during `pnpm install`, when `lockfileHash` is read after
+ *   the write, then it returns the post-install digest rather than a stale pre-install digest.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEV_PREBUILD_FILTERS } from "../../../scripts/dev-prebuild.mjs";
+import {
+  DEV_PREBUILD_FILTERS,
+  lockfileHash,
+  verifyUiWorkspaceLink,
+} from "../../../scripts/dev-prebuild.mjs";
 import { devServerArgs } from "../../../scripts/dev-server.mjs";
 
 const cliDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -126,6 +151,76 @@ describe("dev-prebuild workspace selection", () => {
           expect(selected.has(dep), `${rel} workspace dependency ${dep} must be built`).toBe(true);
         }
       }
+    }
+  });
+
+  it("keeps @prismshadow/penguin-ui linked to packages/ui across consumers and refuses an injected copy", () => {
+    const uiReal = realpathSync(path.join(repoRoot, "packages", "ui"));
+    for (const consumer of [
+      "packages/web",
+      "packages/landing",
+      "packages/docs",
+      "packages/ui-gallery",
+      "packages/server",
+      "library/messaging",
+    ]) {
+      const link = path.join(repoRoot, consumer, "node_modules", "@prismshadow", "penguin-ui");
+      expect(realpathSync(link), `${consumer} must link to packages/ui, not an injected copy`).toBe(
+        uiReal,
+      );
+    }
+    expect(verifyUiWorkspaceLink(repoRoot)).toBe(true);
+
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "penguin-ui-link-"));
+    try {
+      const fakeUi = path.join(tmp, "packages", "ui");
+      const injectedCopy = path.join(tmp, "node_modules", ".pnpm", "injected-ui");
+      const webScope = path.join(tmp, "packages", "web", "node_modules", "@prismshadow");
+      mkdirSync(fakeUi, { recursive: true });
+      mkdirSync(injectedCopy, { recursive: true });
+      mkdirSync(webScope, { recursive: true });
+      symlinkSync(injectedCopy, path.join(webScope, "penguin-ui"), "junction");
+      expect(verifyUiWorkspaceLink(tmp)).toBe(false);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("gates declaration builds on PENGUIN_BUILD_JS_ONLY across server, hmr, skills, theme-pack, and domain libraries", () => {
+    const jsOnlyConfigs = [
+      "packages/server/tsup.config.ts",
+      "packages/hmr/tsup.config.ts",
+      "packages/skills/tsup.config.ts",
+      "packages/theme-pack/tsup.config.ts",
+      ...readdirSync(path.join(repoRoot, "library"))
+        .filter(
+          (name) =>
+            name !== "toolchain" &&
+            existsSync(path.join(repoRoot, "library", name, "tsup.config.ts")),
+        )
+        .map((name) => `library/${name}/tsup.config.ts`),
+    ];
+    for (const rel of jsOnlyConfigs) {
+      const content = readFileSync(path.join(repoRoot, rel), "utf8");
+      expect(content, `${rel} must honor PENGUIN_BUILD_JS_ONLY`).toContain("PENGUIN_BUILD_JS_ONLY");
+      expect(content, `${rel} must not hardcode unconditional dts: true`).not.toMatch(
+        /\bdts:\s*true\b/,
+      );
+    }
+  });
+
+  it("recomputes lockfileHash from current pnpm-lock.yaml contents after an install rewrite", () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "penguin-lock-hash-"));
+    try {
+      const lockPath = path.join(tmp, "pnpm-lock.yaml");
+      writeFileSync(lockPath, "lockfileVersion: '9.0'\nimporters: {}\n");
+      const before = lockfileHash(tmp);
+      writeFileSync(lockPath, "lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
+      const after = lockfileHash(tmp);
+      expect(after).not.toBe(before);
+      expect(lockfileHash(tmp)).toBe(after);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

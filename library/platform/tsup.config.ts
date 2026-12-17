@@ -1,5 +1,7 @@
 import { defineConfig } from "tsup";
 
+const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
+
 // Every subpath exported by package.json is built here into dist/ with declarations.
 export default defineConfig({
   entry: [
@@ -11,7 +13,7 @@ export default defineConfig({
   ],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  dts: !jsOnly,
+  clean: jsOnly ? ["!**/*.d.ts"] : true,
   sourcemap: true,
 });
