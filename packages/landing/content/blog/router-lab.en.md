@@ -22,7 +22,7 @@ After fine-tuning, compare and analyze the results on the test set and provide a
 
 ### 1.1 Dataset selection
 
-The agent selected 1,500 questions from [six public datasets](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources) on Hugging Face — SuperGPQA, WebInstruct, Big-Math, MMLU-Pro, MATH-500 and AIME 2025. The questions cover mathematics, the natural sciences, the social sciences and the humanities.
+The agent selected 1,500 questions from six public datasets on Hugging Face — SuperGPQA, WebInstruct, Big-Math, MMLU-Pro, MATH-500 and AIME 2025. The questions cover mathematics, the natural sciences, the social sciences and the humanities.
 
 <figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Question counts and shares by dataset. Select a slice or dataset name to compare the two models’ pass rates on that dataset.</figcaption></figure>
 
@@ -80,7 +80,7 @@ We wanted Qwen3.5-0.8B to predict how often Flash would answer incorrectly given
 
 ### 2.2 Difficulty scores and routing
 
-For a new question, the router estimates the probability of each label (0.00, 0.33, 0.67 and 1.00). The [probability-weighted average](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/tools/score.py) of these labels gives a difficulty score between 0 and 1. A higher score means the router expects Flash to make more mistakes.
+For a new question, the router estimates the probability of each label (0.00, 0.33, 0.67 and 1.00). The probability-weighted average of these labels gives a difficulty score between 0 and 1. A higher score means the router expects Flash to make more mistakes.
 
 The routing threshold is the highest difficulty score a question can have and still go to Flash. The agent sets it on the validation set after fine-tuning and checkpoint selection.
 
@@ -93,7 +93,9 @@ A higher threshold sends more questions to Flash. That usually lowers costs and 
 
 ### 2.3 Fine-tuning settings
 
-We specified Qwen3.5-0.8B and LoRA in the prompt. The agent used the LlamaFactory plugin in PenguinHarness to generate the training configuration. In the published [s-lora16](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/configs/train/sweep/s-lora16.yaml) run, the base model’s weights stayed frozen and only the LoRA parameters changed.
+We specified Qwen3.5-0.8B and LoRA in the prompt. During fine-tuning, the base model’s weights stayed fixed and only the LoRA parameters changed.
+
+The agent used the LlamaFactory plugin in PenguinHarness to generate the training configuration. The table shows the main parameters of `s-lora16`, the configuration used in this experiment.
 
 | Parameter | Value |
 | :--- | :--- |
@@ -169,9 +171,9 @@ The router gave this question a score of about 0.1823. At a threshold of 0.15, h
 
 <figure class="post-figure" data-figure="round-table" data-widget="router-lab-example"><figcaption>Figure 5. Label probabilities and difficulty score for the seating question. Switch thresholds to see which model answers and how much it costs.</figcaption></figure>
 
-On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. For [threshold selection](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31), this experiment allowed the validation pass rate to drop by at most one percentage point. That required at least 170 correct answers (85.0%).
+On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. For threshold selection, this experiment allowed the validation pass rate to drop by at most one percentage point. That required at least 170 correct answers (85.0%).
 
-The agent considered each validation question’s difficulty score as a possible threshold. It also included values from 0 to 1 in steps of 0.05. After removing duplicates, the [evaluator](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/evaluate.py) calculated the number of correct answers and the cost at each of the 219 thresholds.
+The agent considered each validation question’s difficulty score as a possible threshold. It also included values from 0 to 1 in steps of 0.05. After removing duplicates, the evaluator calculated the number of correct answers and the cost at each of the 219 thresholds.
 
 <figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 6. Switch thresholds to move the blue point. The dashed line marks 170 correct answers.</figcaption></figure>
 
@@ -254,12 +256,12 @@ In section 3.4, hy4 answered 35 more test questions correctly than Flash. Compar
 
 On the 156 questions both models got right, hy4 cost CNY 3.48 and Flash cost CNY 0.03. On the 57 both missed, hy4 cost CNY 5.59 and Flash cost less than CNY 0.01. Switching to Flash would leave the score unchanged on 213 questions (71%).
 
-We reviewed the [responses](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl) to the 26 questions that only Flash got right. Two examples show how output length and answer format affected the score.
+We reviewed the responses to the 26 questions that only Flash got right. Two examples show how output length and answer format affected the score.
 
 - Truncated responses. On 12 questions, hy4 reached the limit of 16,384 output tokens. One question asked for the probability of winning a game of tic-tac-toe after opening in the center. Flash used 49 tokens to give the accepted answer, 0. The hy4 response ended before it gave a final answer.
 - Answer format. A history question asked whether the Fifteenth Amendment to the US Constitution was part of the women’s suffrage movement. The reference answer was `No`. Flash returned just `No`. The hy4 answer also began with `No`, followed by an explanation. Only Flash passed the short-answer check.
 
-If we knew the outcomes in advance, we could send Flash the 182 questions it got right. Of the remaining 118, hy4 would get 61 right. This [oracle baseline](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/main.md) gives 243 correct answers (81.0%) for CNY 8.47, a saving of 42.6%. At routing time, the model sees only the question.
+If we knew the outcomes in advance, we could send Flash the 182 questions it got right. Of the remaining 118, hy4 would get 61 right. This oracle baseline gives 243 correct answers (81.0%) for CNY 8.47, a saving of 42.6%. At routing time, the model sees only the question.
 
 ### 4.3 How the pass rate target affects routing
 

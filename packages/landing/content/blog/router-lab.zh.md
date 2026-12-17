@@ -22,7 +22,7 @@ excerpt: "我们用自然语言向 PenguinHarness 描述模型路由需求。Age
 
 ### 1.1 数据集选择
 
-Agent 从 SuperGPQA、WebInstruct、Big-Math、MMLU-Pro、MATH-500 和 AIME 2025 这[六个公开数据集](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/README.md#sources)中筛选了 1,500 道题，涵盖数学、自然科学、社会科学和人文等领域。
+Agent 从 SuperGPQA、WebInstruct、Big-Math、MMLU-Pro、MATH-500 和 AIME 2025 这六个公开数据集中筛选了 1,500 道题，涵盖数学、自然科学、社会科学和人文等领域。
 
 <figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>图 1　各题库的题量和占比。点击扇区或题库名称，查看两个模型在该题库的通过率。</figcaption></figure>
 
@@ -80,7 +80,7 @@ Agent 先按照题目来源、Flash 三次作答中答对的次数以及 hy4 是
 
 ### 2.2 难度打分与模型分流
 
-对于一道新题，路由模型会分别给出四个难度标签（0.00、0.33、0.67、1.00）的预测概率。将四个标签值按各自的概率做[加权平均](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/tools/score.py)，就得到一个介于 0 和 1 之间的难度分。分数越高，表示 Flash 越容易答错这道题。
+对于一道新题，路由模型会分别给出四个难度标签（0.00、0.33、0.67、1.00）的预测概率。将四个标签值按各自的概率做加权平均，就得到一个介于 0 和 1 之间的难度分。分数越高，表示 Flash 越容易答错这道题。
 
 交给 Flash 作答的题目有一个难度分上限，称为分流阈值。微调完成并选定模型检查点后，Agent 在验证集上确定具体的阈值。
 
@@ -93,7 +93,9 @@ Agent 先按照题目来源、Flash 三次作答中答对的次数以及 hy4 是
 
 ### 2.3 微调参数配置
 
-我们在 Prompt 中指定使用 LoRA 微调 Qwen3.5-0.8B。Agent 通过 PenguinHarness 的 LlamaFactory 插件生成训练配置。以实验仓库中的 [s-lora16](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/configs/train/sweep/s-lora16.yaml) 为例，微调时保留基座模型的原始权重，只更新 LoRA 参数。
+我们在 Prompt 中指定使用 LoRA 微调 Qwen3.5-0.8B。微调时，基座模型的权重保持不变，只更新 LoRA 参数。
+
+Agent 通过 PenguinHarness 的 LlamaFactory 插件生成训练配置。下表列出了本次实验所用配置 `s-lora16` 的主要参数。
 
 | 参数 | 取值 |
 | :--- | :--- |
@@ -171,9 +173,9 @@ Agent 在验证集上选择模型检查点和分流阈值。两者确定后，�
 
 <figure class="post-figure" data-figure="round-table" data-widget="router-lab-example"><figcaption>图 5　圆桌排座题的四个标签概率与难度分。切换阈值，查看同一道题由谁回答、花费多少。</figcaption></figure>
 
-全部使用 hy4 时，200 道验证题中有 172 道回答正确，通过率为 86.0%，答题费用为 8.27 元。本次实验在[选择分流阈值](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/tables.py#L31)时，允许验证集通过率最多下降 1 个百分点。因此，分流后至少要答对 170 道题（85.0%）。
+全部使用 hy4 时，200 道验证题中有 172 道回答正确，通过率为 86.0%，答题费用为 8.27 元。本次实验在选择分流阈值时，允许验证集通过率最多下降 1 个百分点。因此，分流后至少要答对 170 道题（85.0%）。
 
-Agent 先将每道验证题的难度分作为候选阈值，再从 0 到 1 每隔 0.05 补充一个候选值。去重后共有 219 个候选阈值。[评估程序](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/src/router_lab/evaluate.py)逐一计算了每个阈值下的答对题数和答题费用。
+Agent 先将每道验证题的难度分作为候选阈值，再从 0 到 1 每隔 0.05 补充一个候选值。去重后共有 219 个候选阈值。评估程序逐一计算了每个阈值下的答对题数和答题费用。
 
 <figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>最低费用的达标方案是阈值 0.192046，答对 170 题，花 6.43 元。</li></ol><figcaption>图 6　切换阈值，蓝点会标出对应的答题费和答对题数。虚线表示答对 170 道。</figcaption></figure>
 
@@ -214,7 +216,7 @@ Flash 在全部 300 道测试题上的通过率为 60.7%，在路由模型分配
 
 ### 3.5 不同微调配置的对比
 
-包括 `s-lora16` 在内，实验仓库共公布了 [14 组微调配置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md)的评估结果。其中 9 组使用 LoRA，5 组使用全参数微调。每组都先在验证集上选择检查点和分流阈值，再使用同一批 300 道测试题进行评估。
+在公开的 [14 组微调配置](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/sweep.md)中，9 组使用 LoRA（包括 `s-lora16`），5 组使用全参数微调。每组都先在验证集上选择检查点和分流阈值，再使用同一批 300 道测试题进行评估。
 
 <figure class="post-figure" data-figure="run-tradeoffs" data-widget="router-lab-run-tradeoffs"><figcaption>图 9　蓝线连接帕累托前沿上的 5 组配置。对每个灰点，都能找到一个花费更少、答对题数更多的蓝点。悬停查看费用和答对题数，点选查看配置。</figcaption></figure>
 
@@ -256,12 +258,12 @@ Agent 在 300 道测试题上评估了第三轮模型，随后完成部署。与
 
 对于两个模型都答对的 156 道题，hy4 花费 3.48 元，Flash 花费 0.03 元。对于两个模型都答错的 57 道题，hy4 花费 5.59 元，Flash 花费不到 0.01 元。这两组共 213 道题（71%），改用 Flash 作答不影响得分。
 
-我们查看了只有 Flash 答对的 26 道题的[作答记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/answers.jsonl)。其中两道题分别涉及输出长度和答案格式。
+我们查看了只有 Flash 答对的 26 道题的作答记录。其中两道题分别涉及输出长度和答案格式。
 
 - 输出被截断。 有 12 道题的 hy4 输出达到了 16,384 个 token 的上限。例如，一道井字棋题问先手占据中心后获胜的概率。Flash 用 49 个 token 给出了题库接受的答案 0，hy4 用完了输出额度，仍未给出最终答案。
 - 答案格式不符。 一道历史题问美国宪法第十五修正案是否属于妇女参政运动。标准答案是 `No`。Flash 只回答了 `No`，hy4 也以 `No` 开头，随后补充了解释。按这道题的短答案匹配规则，只有 Flash 得分。
 
-如果事先知道两个模型的作答结果，我们可以将 Flash 能答对的 182 道题全部交给它，剩余 118 道题交给 hy4。hy4 还能答对其中 61 道，合计答对 243 道（81.0%），花费 8.47 元，节省 42.6%。这就是实验中的[理想对照（Oracle）](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/main.md)。实际分流时，路由模型只能看到题目内容。
+如果事先知道两个模型的作答结果，我们可以将 Flash 能答对的 182 道题全部交给它，剩余 118 道题交给 hy4。hy4 还能答对其中 61 道，合计答对 243 道（81.0%），花费 8.47 元，节省 42.6%。这就是实验中的理想对照（Oracle）。实际分流时，路由模型只能看到题目内容。
 
 ### 4.3 不同通过率要求下的分流结果
 
