@@ -20,8 +20,11 @@ export interface WorkbenchInfo {
   /**
    * The page id this workbench's Sessions record as their source (`PageSource`):
    * `page-YYYY-MM-DD-<14-char Base58>`, assigned by the server via `ScopeIds` when the workbench
-   * boots as a live Page and exposed on the workbench's module `ctx` and `WorkbenchHost`. Absent
-   * on disabled or never-loaded descriptors (and on servers predating page ids).
+   * first boots as a live Page and exposed on the workbench's module `ctx` and `WorkbenchHost`.
+   * Absent on never-booted or failed-initial-boot descriptors (and on servers predating page ids).
+   * Once booted, retained in-process across queries, reloads, and disable/re-enable cycles (even
+   * while disabled); uninstall, observed folder removal, Agent release, or server restart drops
+   * the binding so a subsequent boot reserves a fresh id.
    */
   pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */

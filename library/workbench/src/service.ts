@@ -1136,21 +1136,16 @@ export class WorkbenchService implements Workbenches {
   }
 
   /**
-   * The workbench's page id in this server process, reserved when the workbench first boots as a
-   * live Page and kept across reloads until it is removed, externally deleted, or its Agent is
-   * released: the id `ctx.pageId` and `host.pageId` read, and the `source` (`PageSource`) every
-   * Session `host.createSession` opens records.
+   * Returns the workbench's existing in-process page id or reserves a fresh one via `ScopeIds`
+   * without publishing it yet: `loadNow` publishes into `this.pageIds` only after boot succeeds so
+   * `describe()` and idle descriptors never observe a tentative id before the live Page is ready.
    */
-  private pageIdOf(projectId: string, agentId: string, workbenchId: string): PageSource {
-    const k = key(projectId, agentId, workbenchId);
-    let existing = this.pageIds.get(k);
-    if (existing === undefined) {
-      const localDate = formatLocalCalendarDate(this.clock.now());
-      const suffix = this.scopeIds.allocateSuffix("page", localDate);
-      existing = formatServerPageId(localDate, suffix);
-      this.pageIds.set(k, existing);
-    }
-    return existing;
+  private reservePageId(k: string): PageSource {
+    const existing = this.pageIds.get(k);
+    if (existing !== undefined) return existing;
+    const localDate = formatLocalCalendarDate(this.clock.now());
+    const suffix = this.scopeIds.allocateSuffix("page", localDate);
+    return formatServerPageId(localDate, suffix);
   }
 
   /** Whether the workbench runs: neither its own off-marker nor the Agent's is there. */
@@ -1305,7 +1300,8 @@ export class WorkbenchService implements Workbenches {
     let subscriptions: WorkbenchSubscriptions | null = null;
     /** Its compiled pages, emitted aside until the load has succeeded. */
     let pages: UiBuild | null = null;
-    let mintedPageId = false;
+    /** Published into `this.pageIds` only once this boot succeeds. */
+    let bootedPageId: PageSource | null = null;
     // Read whether or not the load succeeds: what the files declare is not the serving instance's.
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
@@ -1348,8 +1344,7 @@ export class WorkbenchService implements Workbenches {
         ...fit.problems,
       ];
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      mintedPageId = !this.pageIds.has(k);
-      const pageId = this.pageIdOf(projectId, agentId, folder.id);
+      const pageId = this.reservePageId(k);
       const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
         channels: this.channels,
@@ -1389,6 +1384,7 @@ export class WorkbenchService implements Workbenches {
       booted = tree;
       // In place before this tree serves, and before anything the old one served is let go.
       pages?.commit();
+      bootedPageId = pageId;
       next = {
         folder,
         tree,
@@ -1431,15 +1427,25 @@ export class WorkbenchService implements Workbenches {
         );
       }
     } catch (err) {
+      bootedPageId = null;
       const error = messageOf(err);
       this.log.line(`[workbenches] ${k}@${folder.revision}: ${error}`);
       // A tree booted before the throw serves nobody: nothing holds it, so it is let go here
       // rather than left behind. The previous instance keeps answering — it was never
       // disposed, because that only happens once the new one is in place.
-      booted?.dispose();
-      subscriptions?.close();
-      if (mintedPageId && !previous?.tree) {
-        this.pageIds.delete(k);
+      try {
+        booted?.dispose();
+      } catch (disposeErr) {
+        this.log.line(
+          `[workbenches] ${k}@${folder.revision}: failed boot dispose: ${messageOf(disposeErr)}`,
+        );
+      }
+      try {
+        subscriptions?.close();
+      } catch (closeErr) {
+        this.log.line(
+          `[workbenches] ${k}@${folder.revision}: failed boot subscriptions close: ${messageOf(closeErr)}`,
+        );
       }
       try {
         pages?.discard();
@@ -1458,7 +1464,11 @@ export class WorkbenchService implements Workbenches {
       };
     }
     if (this.disposed) {
-      next.tree?.dispose();
+      try {
+        next.tree?.dispose();
+      } catch {
+        // Service is already disposing.
+      }
       return next;
     }
     writeLoadStatus(folder.dir, {
@@ -1468,6 +1478,7 @@ export class WorkbenchService implements Workbenches {
       tabs: next.tabs.map((tab) => tab.key),
       hints: hintsOf(next),
     });
+    if (bootedPageId !== null) this.pageIds.set(k, bootedPageId);
     this.loaded.set(k, next);
     this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
     return next;
