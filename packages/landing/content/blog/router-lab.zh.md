@@ -26,7 +26,7 @@ Agent 从 SuperGPQA、WebInstruct、Big-Math、MMLU-Pro、MATH-500 和 AIME 2025
 
 <figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>图 1　各题库的题量和占比。点击扇区或题库名称，查看两个模型在该题库的通过率。</figcaption></figure>
 
-标注前，**我们需要审核 Agent 筛选的题目**。对照图 1 检查各题库的占比，再从每个题库中抽查[题目和标准答案](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/candidates.jsonl)，确认题型和难度是否符合实际需求。
+在让 Agent 进一步处理数据之前，**我们需要审核它筛选的[题目](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/data/candidates.jsonl)**，确认题型和难度是否符合实际需求。
 
 ### 1.2 数据标注
 
