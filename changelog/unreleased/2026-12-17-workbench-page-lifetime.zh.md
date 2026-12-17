@@ -3,6 +3,7 @@
 - **Date:** 2026-12-17
 - **Type:** fix
 - **Scope:** `library/workbench`
+- **PR:** [#2292](https://github.com/Prism-Shadow/penguin-harness/pull/2292)
 
 [English](2026-12-17-workbench-page-lifetime.md)
 
