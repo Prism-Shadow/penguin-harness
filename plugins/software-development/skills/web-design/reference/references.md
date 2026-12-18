@@ -51,6 +51,11 @@ In [Figma properties](https://help.figma.com/hc/en-us/articles/360039832014-Desi
 - **[Vercel Geist typography](https://vercel.com/geist/typography)**. Compare Label 14 for menus, Label 13 for secondary lines, Label 12 for tertiary information in busy views and Copy 13 for compact reading. Button 12 is a special case inside an input. Inspect an actual row before deciding that every role needs the same size.
 - **[AI SDK chat example](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot)**. The example distinguishes submitted from streaming and exposes Stop during both. Test a delayed first token, cancellation, failure after partial output and a retry. The [chat recipe](chat-interface.md) also covers citations and keyboard input.
 
+## Chat and AI products
+
+- [ChatGPT deep research](https://help.openai.com/en/articles/10500283-deep-research-in-chatgpt) lets people adjust the plan, follow progress and check the report against its sources. Study where a person can steer a long task.
+- [Claude Artifacts](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them) keeps the work beside the conversation. Study how selecting a passage lets someone ask for a precise change without describing its location.
+
 ## Review methods and standards
 
 - [Anthropic frontend-design](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md) grounds visual choices in the subject and its real content. For an inspector that might mean a useful preview of a selected node, with no decorative hero.

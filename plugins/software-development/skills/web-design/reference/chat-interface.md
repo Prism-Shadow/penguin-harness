@@ -1,4 +1,28 @@
-# Reading a source while the answer is still arriving
+# Chat and docs-QA interfaces
+
+## Workbench assistants
+
+Study a [comparable AI product](references.md#chat-and-ai-products). Follow one task from
+the first request through a revision. Borrow the interaction that makes that revision easy.
+Use the host's theme, components and Session controls from the `penguin-plugin` Skill.
+
+- **Start with the request.** Put a visible composer on the first screen. Give an example
+  the Skill can handle, such as “Compare cancellation terms in these two proposals.”
+  Let people attach the proposals there and see which files will go to the Agent. Keep
+  settings and past requests within reach without making either a required first step.
+- **Give the result room.** For a question, answer in the thread and let people open the
+  passages behind the answer. For a deck, image or report, keep the work beside the
+  conversation. On narrow screens let people switch between them without losing the
+  selection or draft. Keep direct controls for precise edits and export.
+- **Make the next request specific.** Select a slide, show its title by the composer and
+  ask “Shorten this heading and keep the chart.” The Agent needs the current selection
+  and edits. Show the change on that slide and leave the rest of the deck intact.
+
+Try the first task from an empty Workbench. If it requires opening a chat drawer from a
+dashboard or filling a parameter form to unlock a Generate button, redesign the entry.
+A generic chatbot that cannot see the work also fails this check.
+
+## Reading a source while the answer is still arriving
 
 Someone asks a question about a contract. Halfway through the reply they open the source, start a follow-up and spot an error in the answer. Design for that moment. The app needs to keep the passage, the new draft and the way to stop generation available at once. Preserve the host's real transport, output format, permissions and shortcuts.
 

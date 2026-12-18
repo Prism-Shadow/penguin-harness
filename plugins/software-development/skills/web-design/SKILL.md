@@ -14,6 +14,12 @@ If the user only invoked the Skill, ask what to build and stop. Otherwise, take 
 
 Read the request, existing app, routes, components, data and vocabulary. For a redesign, capture the current workflow before editing. Find where a person loses time or context and preserve what works. Use the language of the request for the interface and English for code and comments.
 
+**When a Workbench uses a Skill to do the user's task, design it as an AI assistant.** Read the
+Skill to learn what people can ask for, what context it needs and what it returns. Sketch a
+real request and a follow-up that changes the result. Use the
+[Workbench patterns](reference/chat-interface.md#workbench-assistants) even if the brief
+never mentions chat. A Skill used only to build the page does not make the page an assistant.
+
 ## Open the right reference before designing
 
 **For a landing page**, open a comparable product's real site. What does a visitor need to believe before trying it? Follow the path from the claim to the evidence and on to a safe demo. For a release tool, a real build waiting on approval can tell that story in one screen. An inflated headline over three generic icon cards cannot.
@@ -52,7 +58,7 @@ Use semantic structure, labels and a visible keyboard path. Respect multiline en
 
 ## Review it as a user would
 
-[Render the result](reference/review.md) and inspect the first viewport at native size. Put it beside the closest useful example. Try it without the design rationale in front of you. Can a newcomer find the first action? Can a regular finish it repeatedly without hunting, losing their place or asking what happened?
+[Render the result](reference/review.md) and inspect the first viewport at native size. Put it beside the closest useful example. Try it without the design rationale in front of you. For a Workbench assistant, start a request on the first screen, inspect the result and refine it in place without re-entering context. Can a newcomer find the first action? Can a regular finish it repeatedly without hunting, losing their place or asking what happened?
 
 Turn specific feedback into a reproducible case and a Playwright assertion where practical. If the last action disappears, test its bounds with the long label that made the toolbar wrap. After each change rerun the assertions and compare fresh screenshots with the same task in the nearest sibling. Do a second pass after corrections. Resize the actual pane without changing the window, enlarge the text, use the keyboard, interrupt a request and try again. Test relevant states on a phone and desktop, in each supported mode. Fix the cause of any failure and repeat the same action with the same data. Verify persistence where expected. Stop when the workflow is usable and the visual hierarchy still makes sense under pressure.
 
