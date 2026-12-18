@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** process
 - **Scope:** `software-development`, `skills`
+- **PR:** [#2306](https://github.com/Prism-Shadow/penguin-harness/pull/2306)
 
 [中文版](2026-12-18-product-design-skills.zh.md)
 
