@@ -698,7 +698,8 @@ export function PluginCard(props: PluginCardProps) {
     const openChat = props.onOpenChat;
     return { hint: S.plugins.market.openChatWith(name), run: () => openChat(plugin, target) };
   };
-  const opener = openAction(openKey());
+  // An Agent can report its new plugin before the guide finishes preparing the app.
+  const opener = installing ? null : openAction(openKey());
 
   // An Agent step may outlast the server download. Only the server can report an amount.
   const progress = props.busy ? props.progress : null;

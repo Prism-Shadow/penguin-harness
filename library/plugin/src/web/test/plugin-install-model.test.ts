@@ -707,13 +707,32 @@ describe("progress on the market icon", () => {
     "keeps the %s and detail icons in sync and restores their artwork at the end",
     async (layout) => {
       const art = { coverShot: { url: "/slides.webp", thumbUrl: "/slides-small.webp" } };
-      const base = props({ layout, art, detailOpen: true });
+      const base = props({
+        layout,
+        art,
+        detailOpen: true,
+        row: installedRow,
+        status: "installed",
+        usage: { usedBy: ["helper"], behind: [] },
+        installed: new Map([
+          [
+            "helper",
+            {
+              skills: new Map([["computer-use", "2026.11.19.1"]]),
+              hooks: new Map(),
+              mcp: new Map(),
+            },
+          ],
+        ]),
+        onOpenChat: vi.fn(),
+      });
       const card = await show({ ...base, busy: true, progress: { received: 2, total: 5 } });
       const indicator = (scope: ParentNode) => scope.querySelector("[data-icon-progress]");
       for (const surface of [card.container, dialog()!]) {
         const action = buttonNamed(`${en.plugins.downloading(40)} · computer-use`, surface);
         expect(action?.textContent).toBe("40%");
         expect(action?.disabled).toBe(false);
+        expect(surface.querySelector('[data-plugin-action="open"]')).toBeNull();
         expect(surface.querySelector('[role="progressbar"]')).toBeNull();
         const progress = indicator(surface);
         expect(progress?.getAttribute("data-icon-progress")).toBe("0.4");
@@ -724,6 +743,7 @@ describe("progress on the market icon", () => {
       await card.rerender(h(LocaleProvider, null, h(PluginCard, base)));
       expect(indicator(card.container)).toBeNull();
       expect(indicator(dialog()!)).toBeNull();
+      expect(dialog()!.querySelector('[data-plugin-action="open"]')).not.toBeNull();
       if (layout === "cover") {
         expect(card.container.querySelector('[data-part="shot"]')?.getAttribute("src")).toBe(
           art.coverShot.thumbUrl,
@@ -747,23 +767,6 @@ describe("a plugin on the server", () => {
       currentAgentId: "helper",
       ...over,
     });
-
-  it("reopens a background Agent step without starting a second install", async () => {
-    let finish!: (ok: boolean) => void;
-    const onToggleInstall = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
-    const { container } = await show(threeAgents({ onToggleInstall }));
-    await click(installControl(en.skills.install)!);
-    await install();
-    expect(runSteps()).toEqual(["agent:default_agent:current"]);
-    await click(buttonWithText(words.background, dialog()!)!);
-    expect(container.querySelector('[data-icon-progress="indeterminate"]')).not.toBeNull();
-    await click(container.querySelector<HTMLElement>('[data-market-action="busy"]')!);
-    expect(runSteps()).toEqual(["agent:default_agent:current"]);
-    finish(true);
-    await waitFor(trailDone);
-    expect(onToggleInstall).toHaveBeenCalledOnce();
-    expect(container.querySelector("[data-icon-progress]")).toBeNull();
-  });
 
   it("starts on the General Agent alone, whichever Agent is current", async () => {
     const p = threeAgents();
@@ -800,6 +803,23 @@ describe("a plugin on the server", () => {
     await vi.waitFor(() => expect(trailDone()).toBe(true));
     expect(p.onToggleInstall).toHaveBeenCalledOnce();
     expect(p.onToggleInstall).toHaveBeenCalledWith("writer", LIBRARY, true, quiet);
+  });
+
+  it("reopens a background Agent step without starting a second install", async () => {
+    let finish!: (ok: boolean) => void;
+    const onToggleInstall = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const { container } = await show(threeAgents({ onToggleInstall }));
+    await click(installControl(en.skills.install)!);
+    await install();
+    expect(runSteps()).toEqual(["agent:default_agent:current"]);
+    await click(buttonWithText(words.background, dialog()!)!);
+    expect(container.querySelector('[data-icon-progress="indeterminate"]')).not.toBeNull();
+    await click(container.querySelector<HTMLElement>('[data-market-action="busy"]')!);
+    expect(runSteps()).toEqual(["agent:default_agent:current"]);
+    finish(true);
+    await waitFor(trailDone);
+    expect(onToggleInstall).toHaveBeenCalledOnce();
+    expect(container.querySelector("[data-icon-progress]")).toBeNull();
   });
 
   it("creates a blank Agent as a step of the run when that, the last choice, is chosen", async () => {

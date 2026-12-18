@@ -1136,6 +1136,7 @@ export const zh = {
       progressLabel: "下载进度",
       progressOver: "超出上限",
       progressIndeterminate: "不定进度",
+      iconProgress: "图标进度",
       staged: "分段进度条",
       stagedHint: "每个阶段一段；只有当前阶段在动",
       stagedLabel: "安装进度",
