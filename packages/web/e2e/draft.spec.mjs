@@ -18,9 +18,8 @@
  *   what actually forks the conversation onto the picked model / hands it to the picked Agent —
  *   carrying the text typed after the pick into the new conversation.
  */
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
@@ -63,7 +62,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // The only builtin Agent is default_agent, so the /agent handoff and sidebar group-header "+" targets use a custom-created Agent.
+  // Create a second conversational Agent for the handoff and the sidebar group header.
   const created = await page.request.post(`${BASE}/api/projects/${projectId}/agents`, {
     data: { agentId: "agent_helper", name: "Helper Agent" },
   });
@@ -74,7 +73,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.goto(`${BASE}/chat`);
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
-  const ta = page.getByPlaceholder(/输入消息/);
+  const ta = page.getByPlaceholder(/输入消息/).filter({ visible: true });
 
   // `/agent` is a SESSION command: a draft has no conversation to hand over, and its Agent is
   // chosen by the draft page's own selector — so the slash menu must not offer it here (the
@@ -194,7 +193,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
 
   // A session in a named Workspace groups under that directory's basename, and its group
   // header's "+" pre-fills the draft's Workspace selection with the group's path.
-  const namedWs = mkdtempSync(join(tmpdir(), "penguin-e2e-ws-"));
+  // The picker lists this folder's siblings, then its parent's. Keep both lists
+  // inside the test fixture regardless of how many other tests use the temp directory.
+  const namedWs = test.info().outputPath("projects", "draft-workspace");
+  mkdirSync(namedWs, { recursive: true });
   const namedRes = await page.request.post(
     `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
     { data: { workspace: namedWs } },
@@ -320,7 +322,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(second.session.approvalMode).toBe("allow-all");
 
   // Under allow-all, the mock's exec_command is auto-approved, so the round runs to completion (turn 2 text lands).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  const replies = page
+    .getByText("Command finished; the result looks as expected.")
+    .filter({ visible: true });
+  await expect(replies).toBeVisible();
 
   // —— Input draft for an existing session: cached by user x Session, restored on reload, cleared once sending succeeds ——
   await ta.fill("Draft inside the session");
@@ -340,8 +345,8 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // Trace the run is still appending to). Two signals, in order: the second round's closing
   // text lands (this Session has now answered two messages), then the action button stops being
   // Stop — which it is for as long as a Task runs with an empty composer.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(replies).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
 
   await ta.fill("/model");
   await ta.press("Enter");
@@ -393,8 +398,8 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // —— /agent stages the handoff; Enter is what performs it ——
   // The forked Session started its own run; wait it out the same way (a fresh stream, so its
   // first closing text is the only one).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(replies).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   await ta.fill("/agent");
   await ta.press("Enter");
   await page.getByPlaceholder(/搜索 Agent/).fill("default");

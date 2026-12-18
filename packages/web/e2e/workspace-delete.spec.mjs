@@ -22,15 +22,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { groupRows, workspaceHeader } from "./workspace-group.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const U = `wsdeleteuser${process.pid}`;
 const P = "password123";
-
-/** One group's block in the sidebar, located by its label. */
-const groupBlock = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label });
 
 test("a Workspace formed by its conversations is renamed, deleted, and comes back when one is unarchived", async ({
   page,
@@ -83,9 +80,9 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   await expect(sidebar.getByText("wsdel-beta", { exact: true })).toBeVisible();
 
   const openMenu = async (label) => {
-    const block = groupBlock(sidebar, label);
-    await block.hover();
-    await block.getByRole("button", { name: "工作区选项" }).click();
+    const header = workspaceHeader(sidebar, label);
+    await header.hover();
+    await header.getByRole("button", { name: "工作区选项" }).click();
   };
 
   // A group formed by its conversations offers both, and the rename survives a reload.
@@ -129,6 +126,6 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
   await expect(sidebar.getByText("wsdel-alpha", { exact: true })).toBeVisible();
-  await expect(groupBlock(sidebar, "wsdel-alpha").locator("li")).toHaveCount(1);
+  await expect(groupRows(sidebar, "wsdel-alpha")).toHaveCount(1);
   await expect(sidebar.getByText("Alpha 11")).toBeVisible();
 });

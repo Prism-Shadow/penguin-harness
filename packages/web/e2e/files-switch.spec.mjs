@@ -9,46 +9,17 @@
  * state does not survive the scope switch — the tab's body unmounted with it).
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { filesProject } from "./files-project.mjs";
 
 const BASE = process.env.BASE_URL;
-const MOCK = process.env.MOCK_URL;
-const U = "e2eswitch";
-const P = "password123";
 
 test("switching conversations closes the old session's HTML preview and shows the new session's list", async ({
   page,
 }) => {
   // --- seed via API: one project, two sessions; demo.html exists only in A ---
-  await provisionAndLogin(page.request, U, P);
-  const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const projectId = projects.projects[0].projectId;
-  const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
-    data: {
-      defaultModel: { provider: "custom", modelId: "claude-4-8" },
-      models: [
-        {
-          provider: "custom",
-          modelId: "claude-4-8",
-          apiKey: "sk-mock",
-          baseUrl: MOCK,
-          contextWindow: 200000,
-          pricing: { cacheRead: 1, cacheWrite: 5, output: 10 },
-        },
-      ],
-    },
-  });
-  expect(put.ok(), "put models").toBeTruthy();
-  const mkSession = async () =>
-    (
-      await (
-        await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
-          data: {},
-        })
-      ).json()
-    ).session.sessionId;
-  const sidA = await mkSession();
-  const sidB = await mkSession();
+  const createSession = await filesProject(page.request, "e2eswitch");
+  const sidA = await createSession();
+  const sidB = await createSession();
   const html = Buffer.from("<html><body><h1>Session A page</h1></body></html>").toString("base64");
   const up = await page.request.put(`${BASE}/api/sessions/${sidA}/files/content?path=demo.html`, {
     data: { dataBase64: html },
@@ -79,7 +50,8 @@ test("switching conversations closes the old session's HTML preview and shows th
   // demo.html. B's own workspace then opens on B's (empty) list.
   await expect(page.locator('[data-testid="dock"]')).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
-  await page.getByTestId("dock-toggle-right").click();
+  const second = page.locator(`[data-workspace-page="chat:${sidB}"]`);
+  await second.getByTestId("dock-toggle-right").click();
   await page.getByTestId("dock-pick-workspace").click();
   await expect(page.getByRole("button", { name: "返回列表" })).toHaveCount(0);
   await expect(page.getByText("空目录")).toBeVisible();
@@ -87,6 +59,6 @@ test("switching conversations closes the old session's HTML preview and shows th
   // --- switching back to A restores A's own workspace tab, fresh on A's file list ---
   await sidebar.getByText("Configure Tailwind theme").first().click();
   await expect(page).toHaveURL(new RegExp(sidA));
-  await expect(page.getByText("demo.html").first()).toBeVisible();
+  await expect(page.getByTestId("dock").locator('[data-tree-path="demo.html"]')).toBeVisible();
   await expect(page.locator("iframe")).toHaveCount(0);
 });

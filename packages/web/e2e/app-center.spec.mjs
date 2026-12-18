@@ -16,7 +16,7 @@
  * - The header's New folder makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
- * - A system app's tile opens its own page, where the nav keeps the App Center lit.
+ * - A system app's tile opens its own page and selects the app in the sidebar.
  */
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -91,7 +91,8 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
       .getByRole("listitem")
       .filter({ has: page.getByRole("button", { name: "Open workbench Support", exact: true }) });
     await expect(row.getByRole("switch")).toBeVisible();
-    await expect(row.getByRole("button", { name: /Hide|Unhide|More/ })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: /Hide|Unhide/ })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: "More Support" })).toBeVisible();
     const title = row.getByRole("button", { name: /^Support(?: |$)/ });
     await title.focus();
     await page.keyboard.press("Enter");
@@ -539,15 +540,22 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page, where the App Center stays lit", async ({ page }) => {
+test("a system app's tile opens its page and selects its own sidebar row", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   await page.goto(`${BASE}/apps`);
   const grid = page.getByRole("list", { name: "App Center" });
   await grid.getByRole("button", { name: "Cost Center, system app" }).click();
   await expect(page).toHaveURL(/\/usage(?:\?|$)/);
-  const appCenter = page.locator("aside").first().getByRole("link", { name: "App Center" });
-  await expect(appCenter).toHaveAttribute("aria-current", "page");
+  const sidebar = page.getByRole("complementary");
+  await expect(sidebar.locator('[data-app-row="system_agent/usage"]')).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(sidebar.getByRole("link", { name: "App Center" })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test("searching, sorting and folding sidebar directories keeps the open page and its draft", async ({

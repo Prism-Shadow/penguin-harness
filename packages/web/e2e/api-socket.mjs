@@ -26,6 +26,9 @@ function socketFrame(message) {
  *   call, after registration;
  * - `slowDown(fn)` — forward each call after the milliseconds returned by `fn(call)`.
  *   The function may also wait for a test-controlled release before returning the delay;
+ * - `holdAnswer(fn)` — wait for `fn(frame, call)` before delivering a server answer;
+ * - `silenceSocket(path)` — swallow all incoming frames on the socket carrying this stream.
+ *   Returns the last event ID delivered on this stream. A replacement socket starts unmuted;
  * - `nextCall(test)` — a promise for the next call frame `test(call)` accepts;
  * - `nextAnswer(test)` — a promise for the next answer frame whose call `test(call)` accepts;
  * - `answer(method, path, { status, body })` — answer every later call to exactly that method
@@ -41,6 +44,8 @@ export async function watchSocket(page, { forwardPath } = {}) {
   const answerWaiters = [];
   const fakes = [];
   let slowdown = null;
+  let hold = null;
+  const silent = new WeakSet();
   const streams = new Map();
   const callOf = new Map();
 
@@ -59,6 +64,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
           id: frame.id,
           method: frame.call.method,
           path: frame.call.path,
+          headers: frame.call.headers,
           body: frame.call.body,
         };
         if (frame.call.headers?.accept === "text/event-stream")
@@ -95,11 +101,13 @@ export async function watchSocket(page, { forwardPath } = {}) {
         if (delay > 0) setTimeout(() => server.send(forwarded), delay);
         else server.send(forwarded);
       });
-      server.onMessage((message) => {
+      server.onMessage(async (message) => {
+        if (silent.has(ws)) return;
         const frame = socketFrame(message);
         if (frame !== null && typeof frame.id === "number") {
-          answers.push(frame);
           const call = callOf.get(frame.id);
+          if (hold !== null && call !== undefined) await hold(frame, call);
+          answers.push(frame);
           if (call !== undefined) for (const hook of answerHooks) hook(frame, call);
           for (let i = answerWaiters.length - 1; i >= 0; i -= 1) {
             const waiter = answerWaiters[i];
@@ -120,6 +128,15 @@ export async function watchSocket(page, { forwardPath } = {}) {
     onAnswer: (fn) => answerHooks.push(fn),
     slowDown: (fn) => {
       slowdown = fn;
+    },
+    holdAnswer: (fn) => {
+      hold = fn;
+    },
+    silenceSocket(path) {
+      const stream = streams.get(path);
+      if (!stream) throw new Error("The page has not subscribed to " + path);
+      silent.add(stream.ws);
+      return answers.findLast((frame) => frame.id === stream.id && frame.eventId)?.eventId;
     },
     nextCall: (test) => new Promise((resolve) => callWaiters.push({ test, resolve })),
     nextAnswer: (test) => new Promise((resolve) => answerWaiters.push({ test, resolve })),

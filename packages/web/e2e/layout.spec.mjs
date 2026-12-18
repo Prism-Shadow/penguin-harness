@@ -5,10 +5,8 @@
  *   it used to blow out the card under English copy);
  * - the draft state doesn't show the context-usage ring (no session yet); it shows normally
  *   once inside a session;
- * - the start page's version line (version and build date) sits under the slogan at the name's
- *   left edge at every width, in both languages, and is one line wherever the counts sit beside
- *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
- *   after "Last updated");
+ * - the start page's version and build date stay centered below the examples on one line,
+ *   from phone to desktop in both languages;
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
@@ -18,7 +16,7 @@
  *   viewport stays wide): narrow rows collapse every group action to an icon-only control
  *   (icon + aria-label + title kept, text label hidden — an action is never hidden outright)
  *   and neither the header nor the page overlaps or overflows at any width;
- * - every chat-page dropdown menu, opened at phone widths (375/390), must keep its panel
+ * - every chat-page dropdown or picker dialog, opened at phone widths, must keep its panel
  *   inside the viewport and must not shove the page sideways (the model menu used to run
  *   ~34px off-screen left, the skills menu ~92px off-screen right — with its autofocused
  *   search box then horizontally scrolling the whole draft page — and the workspace menu
@@ -45,11 +43,20 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const U = "layoutuser";
 const P = "password123";
+
+// Composer dropdowns float over the document, outside the toolbar that anchors them.
+const dropdown = (page) => page.locator("body > .z-popover");
+
+async function settlePanel(panel) {
+  await expect(panel).toBeVisible();
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+}
 
 const docWidths = (page) =>
   page.evaluate(() => ({
@@ -57,37 +64,38 @@ const docWidths = (page) =>
     clientWidth: document.documentElement.clientWidth,
   }));
 
-/** Count of pairwise rectangle intersections among visible leaf text elements (2px tolerance; ancestor-descendant pairs excluded). */
-const textOverlapCount = (page) =>
-  page.evaluate(() => {
-    const isVisible = (el) => {
-      const s = getComputedStyle(el);
-      return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05;
-    };
-    const leaves = [];
-    for (const el of document.querySelectorAll("body *")) {
-      if (!isVisible(el)) continue;
-      const hasText = [...el.childNodes].some(
-        (n) => n.nodeType === 3 && n.textContent && n.textContent.trim(),
-      );
-      if (!hasText) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      leaves.push({ el, r });
-    }
+/** Intersections between visible text elements, with a 2px tolerance. */
+const textOverlaps = (page) =>
+  page.evaluate(async () => {
+    // A folded card retains its dimensions, and a scrolled message may sit behind the
+    // toolbar. Ask the browser to clip each rectangle to its scrollports and the viewport.
+    const leaves = [...document.querySelectorAll("body *")].filter(
+      (el) =>
+        [...el.childNodes].some(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+        ) && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    );
+    if (!leaves.length) throw new Error("No text to measure");
+    const visible = await new Promise((resolve) => {
+      const observer = new IntersectionObserver((entries) => {
+        observer.disconnect();
+        resolve(entries.filter((entry) => entry.isIntersecting));
+      });
+      for (const el of leaves) observer.observe(el);
+    });
     const TOL = 2;
-    let count = 0;
-    for (let i = 0; i < leaves.length; i += 1) {
-      for (let j = i + 1; j < leaves.length; j += 1) {
-        const a = leaves[i];
-        const b = leaves[j];
-        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-        const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-        const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-        if (w > TOL && h > TOL) count += 1;
+    const overlaps = [];
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        const { target: a, intersectionRect: r } = visible[i];
+        const { target: b, intersectionRect: s } = visible[j];
+        if (a.contains(b) || b.contains(a)) continue;
+        const w = Math.min(r.right, s.right) - Math.max(r.left, s.left);
+        const h = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top);
+        if (w > TOL && h > TOL) overlaps.push([a.textContent, b.textContent]);
       }
     }
-    return count;
+    return overlaps;
   });
 
 test("layout: en draft + context gauge + mobile models", async ({ page }) => {
@@ -134,17 +142,14 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await budgetTrigger.click();
   const budget = page.getByRole("textbox", { name: "Token budget" });
   await expect(budget).toBeVisible();
-  const popoverPosition = await budget.evaluate((el) => {
-    const panel = el.closest(".absolute");
-    const trigger = panel.parentElement.querySelector('button[aria-expanded="true"]');
-    const p = panel.getBoundingClientRect();
-    const t = trigger.getBoundingClientRect();
-    return { panelBottom: p.bottom, triggerTop: t.top };
-  });
+  const budgetPanel = dropdown(page).filter({ has: budget });
+  await settlePanel(budgetPanel);
+  const panelBox = await budgetPanel.boundingBox();
+  const triggerBox = await budgetTrigger.boundingBox();
   expect(
-    popoverPosition.panelBottom,
+    panelBox.y + panelBox.height,
     "goal budget popover stays above its trigger",
-  ).toBeLessThanOrEqual(popoverPosition.triggerTop);
+  ).toBeLessThanOrEqual(triggerBox.y);
 
   await budget.fill("500k");
   await budget.press("Enter");
@@ -197,17 +202,13 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   expect(d.scrollWidth, "goal-mode draft @390 no horizontal overflow").toBeLessThanOrEqual(
     d.clientWidth,
   );
-  const budgetPopoverBounds = await budget.evaluate((el) => {
-    const rect = el.closest(".absolute").getBoundingClientRect();
-    return { left: rect.left, right: rect.right, viewport: window.innerWidth };
-  });
+  await settlePanel(budgetPanel);
+  const mobileBox = await budgetPanel.boundingBox();
+  expect(mobileBox.x, "goal budget popover left edge on-screen").toBeGreaterThanOrEqual(0);
   expect(
-    budgetPopoverBounds.left,
-    "goal budget popover left edge on-screen",
-  ).toBeGreaterThanOrEqual(0);
-  expect(budgetPopoverBounds.right, "goal budget popover right edge on-screen").toBeLessThanOrEqual(
-    budgetPopoverBounds.viewport,
-  );
+    mobileBox.x + mobileBox.width,
+    "goal budget popover right edge on-screen",
+  ).toBeLessThanOrEqual(d.clientWidth);
 
   // Leave the composer in its normal mode for the remaining layout assertions.
   await budget.press("Escape");
@@ -227,17 +228,27 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // --- Models page @390: must not overflow, text must not overlap ---
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/models`);
-  await page.getByText("claude-4-8").first().waitFor();
+  // Folded groups and their collapsed cards stay mounted, with no space on the page.
+  // Open both through the same controls as the reader before measuring or editing.
+  const fold = page.getByRole("button", { name: /more group/ });
+  await expect(fold).toBeVisible();
+  expect(await textOverlaps(page), "folded models @390 no overlapping text").toEqual([]);
+  await fold.click();
+  await page.getByRole("button", { name: /^Custom 1 model$/ }).click();
+  const model = page.getByRole("button", { name: /^claude-4-8/ });
+  await model.scrollIntoViewIfNeeded();
+  await expect(model).toBeInViewport({ ratio: 1 });
   d = await docWidths(page);
   expect(d.scrollWidth, "models @390 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  expect(await textOverlapCount(page), "models @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "models @390 no overlapping text").toEqual([]);
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
   // "username" box on its own — it used to fill the account credentials into the API key and
   // the field above it. A password box additionally has to say "new-password": Chrome and
   // Safari ignore autocomplete="off" there. ---
-  await page.getByText("claude-4-8").first().click();
+  await model.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
   const dialogFields = await page.evaluate(() =>
     [...document.querySelectorAll("input")]
       .filter((i) => i.type !== "checkbox" && i.type !== "file")
@@ -272,7 +283,9 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   ).toBe("rgba(0, 0, 0, 0)");
 });
 
-test("layout: start page version line sits under the slogan at every width", async ({ page }) => {
+test("layout: start page version and release date stay centered below the examples at every width", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "layoutversion", P);
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -285,58 +298,53 @@ test("layout: start page version line sits under the slogan at every width", asy
   expect(put.ok(), "put models").toBeTruthy();
   // A release build's stamped date: the line at its longest. A newer release waiting no longer
   // adds to it — the update button beside the account is where that shows.
-  await page.route(`${BASE}/api/version`, async (route) => {
-    const res = await route.fetch();
-    await route.fulfill({
-      response: res,
-      json: { ...(await res.json()), buildDate: "2026-10-13" },
-    });
+  const version = await (await page.request.get("/api/version")).json();
+  const socket = await watchSocket(page);
+  socket.answer("GET", "/api/version", {
+    status: 200,
+    body: { ...version, buildDate: "2026-10-13" },
   });
-  await page.route(`${BASE}/api/version/update-check*`, (route) =>
-    route.fulfill({
-      json: {
-        currentVersion: "0.0.1",
-        buildDate: "2026-10-13",
-        latestVersion: "99.0.0",
-        updateAvailable: true,
-        releaseUrl: null,
-        publishedAt: null,
-        checkedAt: new Date().toISOString(),
-      },
-    }),
-  );
+  socket.answer("GET", "/api/version/update-check", {
+    status: 200,
+    body: {
+      currentVersion: version.version,
+      buildDate: "2026-10-13",
+      latestVersion: "99.0.0",
+      updateAvailable: true,
+      releaseUrl: null,
+      publishedAt: null,
+      checkedAt: new Date().toISOString(),
+    },
+  });
 
   for (const lang of ["zh", "en"]) {
     await setAccountPrefs(page.request, { lang });
     for (const width of [360, 640, 900, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${BASE}/chat/new`);
-      const line = page.locator("p").filter({ hasText: /^v\d+\.\d+\.\d+ ·/ });
-      await line.waitFor();
+      const line = page.locator('[data-slot="version"]');
+      await expect(line).toContainText(`v${version.version} ·`);
+      await expect(line).toContainText(lang === "zh" ? "10月13日" : "Oct 13");
+      await expect(page.locator('[data-slot="examples"]')).toBeVisible();
       const g = await line.evaluate((p) => {
-        const name = document.querySelector("h1").getBoundingClientRect();
-        const slogan = document.querySelector("h1").nextElementSibling.getBoundingClientRect();
+        const examples = document.querySelector('[data-slot="examples"]').getBoundingClientRect();
         const range = document.createRange();
         range.selectNodeContents(p);
-        // Line boxes, not rects: the raised badge sits a few px above its line's other text.
-        const centers = [];
-        for (const r of range.getClientRects()) {
-          const c = (r.top + r.bottom) / 2;
-          if (r.width > 0.5 && !centers.some((x) => Math.abs(x - c) < 8)) centers.push(c);
-        }
-        const scroller = p.closest(".overflow-y-auto");
+        const text = range.getBoundingClientRect();
+        const scroller = p.closest(".ui-start");
+        const rect = scroller.getBoundingClientRect();
         return {
-          under: range.getBoundingClientRect().top >= slogan.bottom - 1,
-          leftGap: Math.abs(range.getBoundingClientRect().left - name.left),
-          lines: centers.length,
+          under: text.top >= examples.bottom,
+          centerGap: Math.abs(text.left + text.width / 2 - rect.left - scroller.clientWidth / 2),
+          height: text.height,
+          lineHeight: parseFloat(getComputedStyle(p).lineHeight),
           overflow: scroller.scrollWidth - scroller.clientWidth,
         };
       });
-      expect(g.under, `${lang} @${width}: the version line is under the slogan`).toBe(true);
-      expect(g.leftGap, `${lang} @${width}: it starts at the name's left edge`).toBeLessThan(1);
+      expect(g.under, `${lang} @${width}: the release footer follows the examples`).toBe(true);
+      expect(g.centerGap, `${lang} @${width}: centered`).toBeLessThan(1);
       expect(g.overflow, `${lang} @${width}: no sideways scroll`).toBeLessThanOrEqual(0);
-      // Beside the counts the line reaches under them, so it always has room for one line.
-      if (width >= 1280) expect(g.lines, `${lang} @${width}: one line`).toBe(1);
+      expect(g.height, `${lang} @${width}: one line`).toBeLessThanOrEqual(g.lineHeight);
     }
   }
 });
@@ -598,7 +606,9 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
 
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {
   await provisionAndLogin(page.request, "layoutdropdowns", P);
-  await setAccountPrefs(page.request, { lang: "en" });
+  // Primer displays the decision icons checked below, including for a successful call.
+  // Hide the floating launcher while measuring the transcript, which scrolls behind it.
+  await setAccountPrefs(page.request, { lang: "en", themeId: "github", launcherHidden: true });
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
   // Keyed models unblock the draft page (no "missing key" modal); the long-id model pushes the
@@ -626,11 +636,11 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  const panel = page.locator("div.anim-pop.z-menu");
+  const menu = dropdown(page);
   /** Assert the one open menu panel and the page itself stay inside the viewport. */
-  const checkPanel = async (name) => {
+  const checkPanel = async (name, panel) => {
     await expect(panel, `${name}: menu open`).toHaveCount(1);
-    await page.waitForTimeout(200); // let the pop-in scale animation settle before measuring
+    await settlePanel(panel);
     const m = await panel.evaluate((el) => {
       const r = el.getBoundingClientRect();
       // A horizontally scrolled ancestor is the old failure mode: the menu's autofocused
@@ -666,12 +676,12 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     expect(hit, `${name}: panel not clipped by an ancestor`).toBe(true);
   };
   const open = async (label, name) => {
-    await page.locator(`button[aria-label="${label}"]`).click();
-    await checkPanel(name);
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await checkPanel(name, menu);
   };
   const close = async () => {
     await page.keyboard.press("Escape");
-    await expect(panel).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
   };
 
   // Draft page, both common phone widths. The two widths exercise different geometry for the
@@ -687,7 +697,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     // Model / thinking-level buttons stay disabled until models and the agent config load.
     await expect(page.locator('button[aria-label="Choose model"]')).toBeEnabled();
     await expect(page.locator('button[aria-label="Thinking level"]')).toBeEnabled();
-    await open("Approval mode", `approval @${vp.width}`);
+    await open(/^Permissions:/, `permissions @${vp.width}`);
     await close();
     await open("Skills", `skills @${vp.width}`);
     await close();
@@ -700,7 +710,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     const picker = page.getByRole("dialog", { name: "Choose model" });
     await expect(picker, `model @${vp.width}: dialog open`).toBeVisible();
     await page.getByRole("button", { name: /without a key/ }).click();
-    await page.waitForTimeout(200); // let the pop-in animation settle before measuring
+    await settlePanel(picker);
     const box = await picker.boundingBox();
     expect(box.x, `model @${vp.width}: dialog left edge`).toBeLessThanOrEqual(0.5);
     expect(box.width, `model @${vp.width}: dialog full width`).toBeGreaterThanOrEqual(vp.width - 1);
@@ -711,10 +721,13 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     );
     await page.keyboard.press("Escape");
     await expect(picker).toHaveCount(0);
-    await open("Choose agent", `agent @${vp.width}`);
-    await close();
-    await open("Workspace", `workspace @${vp.width}`);
-    await close();
+    for (const name of ["Choose agent", "Workspace"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      const dialog = page.getByRole("dialog", { name, exact: true });
+      await checkPanel(`${name} @${vp.width}`, dialog);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
   }
 
   // Session state (bottom-docked composer, menus open upward). The composer toolbar scrolls
@@ -726,7 +739,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
       data: { provider: "custom", modelId: "claude-4-8", approvalMode: "always-ask" },
     })
   ).json();
-  const sessionPickers = ["Approval mode", "Skills", "More input options", "Thinking level"];
+  const sessionPickers = [/^Permissions:/, "Skills", "More input options", "Thinking level"];
   for (const vp of [
     { width: 320, height: 640 },
     { width: 375, height: 667 },
@@ -748,7 +761,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await page.getByRole("button", { name: /^Allow$/ }).waitFor();
   // Skills are deliberately locked mid-run; the rest must still open.
   await expect(page.locator('button[aria-label="Skills"]')).toBeDisabled();
-  for (const label of ["Approval mode", "More input options", "Thinking level"]) {
+  for (const label of [/^Permissions:/, "More input options", "Thinking level"]) {
     await open(label, `${label} @running 375`);
     await close();
   }
@@ -784,7 +797,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await expect(page.getByRole("button", { name: /^Deny$/ })).toHaveText("Deny", {
     useInnerText: true,
   });
-  expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "running @390 no overlapping text").toEqual([]);
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
   // before deciding, so below sm the preview wraps in full (pre-wrap, no truncation, the block
@@ -865,7 +878,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-card header stays single-line @390",
   ).toBeLessThanOrEqual(40);
-  expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
+  await page.waitForFunction(
+    () => !document.querySelector('[data-fold]:not([data-fold="settled"])'),
+  );
+  expect(await textOverlaps(page), "finished @390 no overlapping text").toEqual([]);
 
   // A DENIED call must state its outcome once, not twice: the deny path itself reports
   // status "aborted", so the left status icon alone carries "Denied · manual"

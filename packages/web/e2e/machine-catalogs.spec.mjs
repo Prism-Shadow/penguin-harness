@@ -12,8 +12,8 @@
  *
  * The plugin market across a machine, whose server modules this server's real Project tables own:
  * - A module the Project lists for the machine alone is removable on the machine's card, though
- *   the machine reports it in its shared table; the removal goes to this server and leaves the
- *   machine's own table out of it.
+ *   the machine reports it in its shared table; the removal edits this server's list first,
+ *   then uninstalls the package from the machine's library.
  * - A module only the machine's own index offers installs through this server, which lists it for
  *   that machine in the Project's tables.
  */
@@ -74,6 +74,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   const gate = new Promise((resolve) => {
     release = resolve;
   });
+  const desk = agents + "/default_agent/workbenches?id=" + shortcut.workbenchId;
   let firstSlow = true;
   let denySlow = false;
   for (const { machineId } of machines) {
@@ -91,7 +92,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
       return ok({ shortcuts: [shortcut], layout: null });
     });
     frame.answer("GET", remote(agents), ok(agentList));
-    frame.answer("GET", remote(agents + "/default_agent/workbenches"), ok({ workbenches: [] }));
+    frame.answer("GET", remote(desk), ok({ workbenches: [] }));
   }
   const tile = (id) => page.locator('[data-app="' + id + 'default_agent/desk"] button').first();
   await page.goto("/apps");
@@ -108,12 +109,9 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   await expect(tile("slow:")).toBeEnabled();
   await tile("fast:").click();
   await expect(page).toHaveURL(/app=fast%3Adefault_agent%2Fdesk/);
-  await expect
-    .poll(() =>
-      frame.calls.some((c) => c.path === "/server/fast" + agents + "/default_agent/workbenches"),
-    )
-    .toBe(true);
+  await expect.poll(() => frame.calls.some((c) => c.path === "/server/fast" + desk)).toBe(true);
   await page.goBack();
+  await openRemoteFolder(page);
 
   // A machine out of reach keeps its tiles through a hard reload, and is not asked meanwhile.
   slow.connection = null;
@@ -122,6 +120,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   const slowCalls = () => frame.calls.filter((c) => c.path === "/server/slow" + apps).length;
   const previous = slowCalls();
   await page.reload();
+  await openRemoteFolder(page);
   await expect(tile("slow:")).toBeDisabled();
   await expect(tile("fast:")).toBeEnabled();
   expect(slowCalls()).toBe(previous);
@@ -148,6 +147,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   // A machine that refuses access loses its tiles at the next read.
   denySlow = true;
   await page.reload();
+  await openRemoteFolder(page);
   await expect(tile("")).toBeEnabled();
   await expect
     .poll(() => frame.calls.filter((c) => c.path === "/server/slow" + apps).length)
@@ -222,6 +222,16 @@ test("the market writes a machine's server modules into this server's Project ta
     }),
   );
   // The machine runs what the fleet sync handed it, as its own shared table.
+  const pkg = "@example/office-only";
+  const query = "?package=" + encodeURIComponent(pkg);
+  const library = remote("/api/admin/plugins");
+  const installed = { package: pkg, plugin: null, agents: [] };
+  frame.answer(
+    "GET",
+    library + "/holders" + query,
+    ok({ ...installed, onServer: true, shared: [], shipped: false }),
+  );
+  frame.answer("DELETE", library + query, ok(installed));
   frame.answer(
     "GET",
     remote(tables),
@@ -273,12 +283,16 @@ test("the market writes a machine's server modules into this server's Project ta
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
   await only.locator("[data-store-open]").click();
-  const remove = page.getByRole("button", { name: "Remove office-only" }).first();
-  await expect(remove).toBeEnabled();
-  await remove.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
-  await expect.poll(() => listedFor("@example/office-only")).toBe(null);
+  await page.getByRole("button", { name: "Uninstall from server office-only" }).click();
+  const uninstall = page.getByRole("dialog", { name: "Uninstall office-only", exact: true });
+  await uninstall.getByRole("button", { name: "Uninstall from server", exact: true }).click();
+  await uninstall.getByRole("button", { name: "Done", exact: true }).click();
+  await expect.poll(() => listedFor(pkg)).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);
+  expect(frame.calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual([
+    tables + "?specifier=" + encodeURIComponent(pkg) + "&machineId=" + office,
+    library + query,
+  ]);
   await page.keyboard.press("Escape");
 
   // Install: a package only the machine's index offers is listed for it, here.
@@ -290,7 +304,11 @@ test("the market writes a machine's server modules into this server's Project ta
   await guide.locator("[data-guide-install]").click();
   await expect.poll(() => listedFor("@example/office-tool")).toEqual([office]);
   expect(writes()).toEqual(["DELETE " + tables, "POST " + tables]);
-  expect(sent[1]?.body).toEqual({ specifier: "@example/office-tool@1.0.0", machineId: office });
+  expect(sent[1]?.body).toEqual({
+    specifier: "@example/office-tool@1.0.0",
+    machineId: office,
+    run: expect.stringMatching(/\S/),
+  });
 });
 
 test("two machines can open and close the same workbench independently in Apps", async ({

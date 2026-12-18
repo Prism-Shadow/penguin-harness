@@ -202,7 +202,9 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   await expect(ta).toHaveValue("第五问：回顾结论，补充");
   await ta.fill("");
 
-  // --- session 2: long tool output -> sticky header ---
+  // The settled output has its own height cap. A shorter viewport leaves enough transcript
+  // below the expanded tool for both headers to pin.
+  await page.setViewportSize({ width: 1440, height: 600 });
   await page.goto(`${BASE}/chat/${await newSession()}`);
   await ta.waitFor();
   await send("slow stream test", 1);
@@ -211,22 +213,24 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   const header = page.locator("[data-group-header]");
   await expect(header).toHaveCount(1);
   await header.click();
-  await page.locator("button[aria-expanded]").filter({ hasText: "执行命令" }).first().click();
+  const tool = page.locator("button[aria-expanded]").filter({ hasText: "执行命令" });
+  await tool.click();
   await expect(page.getByText("line 40")).toBeVisible();
+  const settle = () =>
+    page.waitForFunction(() => !document.querySelector('[data-fold]:not([data-fold="settled"])'));
+  await settle();
 
   // Scrolled into the middle of the tool output, the two sticky levels stack: the group
   // header flush at the scrollport top (-top-4 cancels the container's own py-4), and the
   // tool row pinned right below it (top-4 = the header's offset plus its height) — the bar
   // directly above the content is the section being read, never a skipped level.
-  const stuck = await page.evaluate(() => {
+  const stuck = await tool.evaluate((button) => {
+    const row = button.closest(".ui-activity");
     const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
     const head = document.querySelector("[data-group-header]");
     const card = head.parentElement;
-    container.scrollTop = card.offsetTop + 400;
     const ct = container.getBoundingClientRect().top;
-    const row = [...document.querySelectorAll("button[aria-expanded]")].find((b) =>
-      b.textContent.includes("exec_command"),
-    );
+    container.scrollTop += row.parentElement.getBoundingClientRect().top - ct + 60;
     return {
       delta: Math.abs(head.getBoundingClientRect().top - ct),
       rowDelta: row.getBoundingClientRect().top - ct,
@@ -240,6 +244,7 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
 
   // Collapsing from the stuck header lands the view back on the group, not on unrelated content.
   await header.click();
+  await settle();
   const landed = await page.evaluate(() => {
     const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
     const card = document.querySelector("[data-group-header]").parentElement;

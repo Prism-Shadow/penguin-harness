@@ -25,8 +25,8 @@
  *    every 200ms for ~8s (reload-midstream.spec reloads while its output streams)
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
- *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
- *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *  - "scroll bounce test <id>" -> a three-line paragraph every 50ms until the browser has
+ *    measured the gesture (scroll-follow-bounce.spec wheels up while each reply streams)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -44,10 +44,13 @@ const SUBAGENT_FAIL_PROMPT = "Fail the TODO count on purpose";
 
 const PORT = Number(process.env.MOCK_PORT || 8931);
 
+// Match a browser's end-of-gesture signal to its own streaming reply.
+const bounceReplies = new Map();
+
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
 let malformedTurns = 0;
 
-/** Count of requests seen in the "quota retry" conversation: the first 5 are rejected 403 (insufficient_user_quota), the 6th streams normally. */
+/** Count of requests seen in the "quota retry" conversation: the first 5 are rate limited (429), the 6th streams normally. */
 let quotaTurns = 0;
 
 function sse(res, event, data) {
@@ -104,6 +107,12 @@ const server = http.createServer((req, res) => {
     res.writeHead(404).end();
     return;
   }
+  if (req.url.startsWith("/scroll-bounce/")) {
+    const reply = bounceReplies.get(req.url);
+    if (reply) reply.done = true;
+    res.writeHead(reply ? 204 : 404).end();
+    return;
+  }
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", () => {
@@ -134,14 +143,7 @@ const server = http.createServer((req, res) => {
     // first request; the mock can only tell them apart by request count (see the malformedTurns counter).
     const wantsMalformed = flat.includes("bad stream test");
 
-    // "Auth dead" test case: KEY-BASED — requests carrying the bad key (`sk-auth-bad`,
-    // the Anthropic protocol sends it as the x-api-key header) are rejected with a 401 +
-    // OpenAI-compatible body code; any other key succeeds with a plain text answer. This
-    // exercises the recoverable flow end to end: GenerativeModel classifies the 401 as
-    // failed + code "auth" (never retried) and the composer goes dead; once the spec
-    // updates the model's key via PUT /models, the very same conversation continues
-    // (live unlock via credentials_updated + runtime invalidation re-reading the config).
-    // Gated on !isTitle so a stray title request doesn't hit this branch.
+    // A credential failure is terminal for this run only. Retry uses the updated Project key.
     if (flat.includes("auth dead test") && !isTitle) {
       if (req.headers["x-api-key"] === "sk-auth-bad") {
         res.writeHead(401, { "content-type": "application/json" });
@@ -181,10 +183,8 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // "Quota give-up" test case: EVERY request is rejected 403 with the quota code — the
-    // spec clicks the reconnect countdown's give-up button mid-wait, so the conversation
-    // must never recover on its own (the abort ends it instead).
-    if (flat.includes("quota giveup test") && !isTitle) {
+    // A definitive refusal (403) and a transient rate limit (429) must take different paths.
+    if (flat.includes("quota denied test") && !isTitle) {
       res.writeHead(403, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
@@ -193,20 +193,15 @@ const server = http.createServer((req, res) => {
       );
       return;
     }
-
-    // "Quota retry" test case: the first 5 requests of the conversation are rejected 403
-    // with the provider's quota-exhaustion code (as OpenAI-compatible gateways do).
-    // GenerativeModel classifies them retryable (timeout) and the engine reconnects with
-    // exponential backoff (250/500/1000/2000/4000ms) — the 4s wait before retry #5 is the
-    // window the spec uses to observe the live countdown and click "retry now"; the 6th
-    // attempt streams a normal final answer.
-    if (flat.includes("quota retry test") && !isTitle) {
-      quotaTurns += 1;
-      if (quotaTurns <= 5) {
-        res.writeHead(403, { "content-type": "application/json" });
+    if ((flat.includes("quota retry test") || flat.includes("quota giveup test")) && !isTitle) {
+      // Give-up never recovers. The other conversation succeeds after five skipped waits.
+      if (flat.includes("quota giveup test") || ++quotaTurns <= 5) {
+        // Let the engine receive each refusal. Otherwise the Anthropic SDK retries 429s
+        // inside one request before the conversation can show its own countdown.
+        res.writeHead(429, { "content-type": "application/json", "x-should-retry": "false" });
         res.end(
           JSON.stringify({
-            error: { code: "insufficient_user_quota", message: "no active subscription" },
+            error: { code: "rate_limit_exceeded", message: "too many requests" },
           }),
         );
         return;
@@ -735,11 +730,15 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // Scroll-bounce test case (scroll-follow-bounce.spec): a reply that grows by a visible step
-    // on every commit — one three-line paragraph every 50ms for ~4s — so the reader can wheel up
-    // from the bottom while the transcript is still following new text. Every request of that
-    // conversation answers this way, so the spec can stream one reply per gesture.
-    if (flat.includes("scroll bounce test")) {
+    // A throttled browser can take longer than a fixed reply to finish a wheel gesture.
+    // Stream until the browser signals that the observation window has closed. Keep a
+    // ceiling in case the test stops before sending the signal.
+    const bounce = /scroll bounce test ([\w-]+)/.exec(JSON.stringify(messages.at(-1)));
+    if (bounce) {
+      const key = "/scroll-bounce/" + bounce[1];
+      const reply = { done: false };
+      bounceReplies.set(key, reply);
+      res.once("close", () => bounceReplies.delete(key));
       sse(res, "content_block_start", {
         type: "content_block_start",
         index: 0,
@@ -751,13 +750,14 @@ const server = http.createServer((req, res) => {
         "arrives below, until they scroll back down or press the button that returns them.";
       let n = 0;
       const tick = () => {
+        if (res.destroyed) return;
         n += 1;
         sse(res, "content_block_delta", {
           type: "content_block_delta",
           index: 0,
           delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
         });
-        if (n < 80) {
+        if (n < 80 || (!reply.done && n < 400)) {
           setTimeout(tick, 50);
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });

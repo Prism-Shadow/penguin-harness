@@ -22,6 +22,7 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provisionAndLogin } from "./auth.mjs";
+import { groupRows } from "./workspace-group.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -30,10 +31,6 @@ const P = "password123";
 const PAGE = 10; // SIDEBAR_PAGE_SIZE
 const ALPHA = 8; // under one page: this group must open complete
 const BETA = 14; // over one page: this group must open at exactly one page
-
-/** Conversation rows inside one group's block, located by the group's label. */
-const groupRows = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label }).locator("li");
 
 test("each Workspace group opens on its own page, and revealing one leaves the others alone", async ({
   page,

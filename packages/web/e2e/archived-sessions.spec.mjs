@@ -108,9 +108,11 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(page).toHaveURL(new RegExp(scratch));
   await archiveRow("Scratch notes");
   await expect(page).toHaveURL(/\/chat\/new$/);
+  // Inactive pages stay mounted. The new page must show a composer and no archive stub.
+  await expect(page.getByRole("textbox", { name: /输入消息/ })).toBeVisible();
   await expect(
     page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
-  ).toHaveCount(0);
+  ).toBeHidden();
 
   // Settings › 已归档对话.
   // The account menu (the Project switcher beside it carries the same name, and no popup).
