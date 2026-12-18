@@ -16,6 +16,8 @@
  *   revive it.
  * - Given a persistent goal whose budget runs out, one wrap-up round runs and the goal ends as
  *   `budget_limited`.
+ * - Given a Session that asks before every tool call, a persistent goal's tool call waits for
+ *   the person like any other, and a denied one does not run.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -281,6 +283,28 @@ describe("persistent goals on a real Session", { timeout: 30_000 }, () => {
     expect(mock.requests).toHaveLength(4);
     expect(goalEvents()).toHaveLength(1);
     expect((await readGoal()).status).toBe("aborted");
+  });
+
+  it("a persistent goal's tool call waits for approval under always-ask, and a denied one does not run", async () => {
+    // The mode is read from the row at every decision.
+    sessions.updateApprovalMode(row.sessionId, "always-ask");
+    script.push(
+      { reply: launchEvaluation },
+      { reply: "Not allowed; stopping.", status: "blocked" },
+    );
+    await manager.startGoal(row.sessionId, {
+      messages: [userText("Improve validation accuracy.")],
+      objective: "Improve validation accuracy.",
+      budget: -1,
+      persistent: { timeLimit: null },
+    });
+    await waitFor(() => manager.pendingApprovals(row.sessionId).length === 1, 20_000);
+    expect(manager.listProcesses(row.sessionId)).toEqual([]);
+    const [pending] = manager.pendingApprovals(row.sessionId);
+    manager.decideApproval(row.sessionId, pending!.toolCall.payload.tool_call_id, "deny");
+    await idle();
+    expect(manager.listProcesses(row.sessionId)).toEqual([]);
+    expect(await readGoal()).toMatchObject({ status: "blocked", ended: true });
   });
 
   it("runs one wrap-up round when the budget is used up, then ends as budget_limited", async () => {
