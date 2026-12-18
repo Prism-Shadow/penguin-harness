@@ -362,9 +362,9 @@ export const ICONS = {
   play: "M7 4l13 8-13 8z",
   /** Two upright bars: paused. */
   pause: "M8 4v16M16 4v16",
-  /** A raised index finger tapping, with two short rays at its tip. */
-  handTap:
-    "M7 15V4.5a2 2 0 0 1 4 0V10a1.75 1.75 0 0 1 3.5 0v1.5a1.75 1.75 0 0 1 3.5 0V13a1.75 1.75 0 0 1 3.5 0v4a5 5 0 0 1-5 5h-6a5 5 0 0 1-3.54-1.46L2.5 16.08a2 2 0 0 1 2.83-2.83zM11 10v3M14.5 11.5V14M18 13v2M4 3.5 2.5 2M14 3.5 15.5 2",
+  /** A grabbing hand with four curled fingers and the thumb folded across the palm. */
+  handGrab:
+    "M6 12.5 5 8a2.15 2.15 0 0 1 4.2-.9V5.5a2.1 2.1 0 0 1 4.2 0V7a2.1 2.1 0 0 1 4.2.2l-.1 2a2.1 2.1 0 0 1 4.2.5l-.7 5A7 7 0 0 1 14 21h-3a6 6 0 0 1-4.24-1.76l-4.1-4.1a2.1 2.1 0 0 1 2.97-2.97zM6 12.5 8.5 15M9.2 7.1l.4 2.4M13.4 7v2M17.5 9.2l-.3 1.8",
   /** A magnifier: a lens and its handle. The search box's leading mark and the toggle that opens one. */
   search: "M21 21l-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z",
   /**

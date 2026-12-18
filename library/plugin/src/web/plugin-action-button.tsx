@@ -22,7 +22,7 @@ export function PluginActionButton({ action, ...props }: PluginActionButtonProps
       size="sm"
       className="size-8 shrink-0"
     >
-      <GlyphIcon d={install ? ICONS.download : ICONS.handTap} size={ICON_SIZE.storeAction} />
+      <GlyphIcon d={install ? ICONS.download : ICONS.handGrab} size={ICON_SIZE.storeAction} />
     </IconButton>
   );
 }

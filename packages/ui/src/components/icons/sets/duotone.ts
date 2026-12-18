@@ -199,8 +199,8 @@ export const DUOTONE: Readonly<Partial<Record<GlyphKey, string>>> = {
   paperPlane: "M22 2l-7 20-4-9-9-4z",
   airplane: ICONS.airplane,
   play: ICONS.play,
-  handTap:
-    "M7 15V4.5a2 2 0 0 1 4 0V10a1.75 1.75 0 0 1 3.5 0v1.5a1.75 1.75 0 0 1 3.5 0V13a1.75 1.75 0 0 1 3.5 0v4a5 5 0 0 1-5 5h-6a5 5 0 0 1-3.54-1.46L2.5 16.08a2 2 0 0 1 2.83-2.83z",
+  handGrab:
+    "M6 12.5 5 8a2.15 2.15 0 0 1 4.2-.9V5.5a2.1 2.1 0 0 1 4.2 0V7a2.1 2.1 0 0 1 4.2.2l-.1 2a2.1 2.1 0 0 1 4.2.5l-.7 5A7 7 0 0 1 14 21h-3a6 6 0 0 1-4.24-1.76l-4.1-4.1a2.1 2.1 0 0 1 2.97-2.97z",
   /** The lens, not the handle. */
   search: "M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z",
   /** The frame; the mountain line stays a line on it. */
@@ -435,7 +435,7 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   minus: "slate",
   cross: "slate",
   pause: "slate",
-  handTap: "slate",
+  handGrab: "slate",
   search: "slate",
   undo: "slate",
   sliders: "slate",

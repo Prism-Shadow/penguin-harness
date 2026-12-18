@@ -4,7 +4,7 @@
  * (library/plugin/src/web/plugin-card.tsx's `marketCard` branch, plugin-install-guide.tsx), on the
  * real Plugins page over the fake server.
  *
- * - Install shows a download arrow and Open a tapping finger, each with a name and a hint.
+ * - Install shows a download arrow and Open a grabbing hand, each with a name and a hint.
  *   Given a plugin no Agent has, its row offers Install alone. Install opens the guide on one page
  *   (what it adds, its version, and where it goes: the current Agent without a General Agent);
  *   its Install runs as one step line and ends on Open, which starts a chat with the Agent it
@@ -14,7 +14,7 @@
  * - Given an Agent another machine carries the plugin on, the row reads Open; the detail's
  *   Installed on section lists that Agent.
  * - Given a plugin with an installed workbench, its card and the workbench in its detail
- *   show the same tap icon for Open. Their hints identify what each opens.
+ *   show the same grabbing hand for Open. Their hints identify what each opens.
  * - Given the detail of an installed plugin, Uninstall on an Agent asks first, then removes it as
  *   a one-step run in the same dialog (its log folded), and the row offers Install again.
  * - Given a market package not on the server, whose guide opens while what the Agents hold is
@@ -85,7 +85,7 @@ function expectIcon(
   expect(button.getAttribute("data-tooltip")).toBe(hint);
   expect(button.textContent).toBe("");
   expect(button.getAttribute("data-variant")).toBe(action === "install" ? "primary" : "secondary");
-  const path = action === "install" ? ICONS.download : ICONS.handTap;
+  const path = action === "install" ? ICONS.download : ICONS.handGrab;
   expect(button.querySelector(`svg path[d="${path}"][fill="none"]`)).not.toBeNull();
 }
 /** The guide's location choice for an Agent. */
@@ -207,7 +207,7 @@ describe("the market row and its install guide", () => {
     );
   });
 
-  it("shows the tap icon on the card and for its installed workbench in the detail", async () => {
+  it("shows the grabbing hand on the card and for its installed workbench in the detail", async () => {
     const board = { name: "board", version: "1.0.0" };
     agentServer(undefined, {
       library: [{ ...CHARTS, workbenches: [board] }],
