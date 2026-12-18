@@ -1113,7 +1113,9 @@ export const zh = {
     trayIcon: "托盘图标",
     trayIconInfo:
       "桌面应用运行期间在系统托盘（Windows 通知区、macOS 菜单栏、Linux 托盘）常驻一个图标，点击即可回到窗口，右键可开新会话或退出。默认开启；关掉后图标立即消失，无需重启，此时关闭窗口不再收进托盘：macOS 应用留在 Dock，Windows 与 Linux 关窗即退出。",
-    currencyInfo: "价格显示币种；存储始终为美元。",
+    currencyFollowLanguage: "跟随语言",
+    currencyFollowLanguageShort: "跟随语言",
+    currencyInfo: "跟随语言时，中文界面显示人民币，英文界面显示美元。金额始终以美元存储。",
     sendShortcut: "发送消息",
     sendShortcutInfo: (modified: string) =>
       `选用 ${modified} 后，单按 Enter 即可换行。Shift+Enter 始终换行。`,

@@ -1008,7 +1008,10 @@ export const en: Strings = {
     trayIcon: "Tray icon",
     trayIconInfo:
       "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
-    currencyInfo: "Display currency for prices; storage is always USD.",
+    currencyFollowLanguage: "Follow language",
+    currencyFollowLanguageShort: "Auto",
+    currencyInfo:
+      "Follow language shows USD in English and CNY in Chinese. Amounts are stored in USD.",
     sendShortcut: "Send with",
     sendShortcutInfo: (modified: string) =>
       `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
