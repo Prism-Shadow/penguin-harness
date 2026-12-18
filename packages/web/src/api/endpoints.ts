@@ -1556,6 +1556,12 @@ export interface ChildSessionEntry {
   spawnedAt: string;
   turnKey: string;
   title: string | null;
+  /** The child's last Task is open in its own Trace (amsp taskRunState); absent from a server that predates it, read as not running. */
+  running?: boolean;
+  /** When the child's last Task began. */
+  taskBeganAt?: string;
+  /** When the child's last Task closed; absent while it is open. */
+  lastTaskEnd?: string;
 }
 
 export const getChildSessions = (sessionId: string, before?: string, machineId?: string | null) =>

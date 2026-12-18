@@ -68,6 +68,8 @@ export interface TraceLineIndexEntry {
   subagentNotes: Array<{ ordinal: number } & SubagentNote>;
   /** Ids of the run_subagent / input_subagent calls seen so far, so a later output can be matched to its tool. */
   subagentCalls: Set<string>;
+  /** The Session's own Task-boundary records (`task_begin`, `task_end`, `abort`), in file order: all `taskRunState` reads. */
+  taskRecords: Array<{ ordinal: number; record: AmspRecord }>;
 }
 
 export interface TraceLineIndexOptions {
@@ -207,6 +209,7 @@ export class TraceLineIndex {
         childContext: [],
         subagentNotes: [],
         subagentCalls: new Set(),
+        taskRecords: [],
       };
       await this.scan(path, entry, stat.size);
     } else if (stat.size > entry.size) {
@@ -224,6 +227,7 @@ export class TraceLineIndex {
           childContext: [],
           subagentNotes: [],
           subagentCalls: new Set(),
+          taskRecords: [],
         };
         await this.scan(path, entry, stat.size);
       }
@@ -258,6 +262,7 @@ export class TraceLineIndex {
       if (entry.pointers.at(-1)?.ordinal === entry.starts.length) entry.pointers.pop();
       if (entry.childContext.at(-1)?.ordinal === entry.starts.length) entry.childContext.pop();
       if (entry.subagentNotes.at(-1)?.ordinal === entry.starts.length) entry.subagentNotes.pop();
+      if (entry.taskRecords.at(-1)?.ordinal === entry.starts.length) entry.taskRecords.pop();
       entry.provisionalTail = false;
     }
     const spawnIds = new Set<string>();
@@ -301,6 +306,13 @@ export class TraceLineIndex {
         }
         if (rec.type === "event_msg" && payload?.type === "task_begin")
           entry.childContext.push({ ordinal, kind: "task", id: "" });
+        if (
+          rec.type === "event_msg" &&
+          (payload?.type === "task_begin" ||
+            payload?.type === "task_end" ||
+            payload?.type === "abort")
+        )
+          entry.taskRecords.push({ ordinal, record: rec as AmspRecord });
         if (
           rec.type === "model_msg" &&
           payload?.type === "tool_call" &&

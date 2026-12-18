@@ -453,7 +453,7 @@ export interface UsageRecorderLike {
 
 export interface SessionManagerDeps {
   traces?: Pick<Traces, "ownedSubagents"> &
-    Partial<Pick<Traces, "readMessagesPage" | "unsettledSubagents">>;
+    Partial<Pick<Traces, "readMessagesPage" | "unsettledSubagents" | "sealInterruptedTasks">>;
   access?: Pick<Access, "canAccess">;
   /** Read a child origin from its actual registered Trace when this process has not seen it. */
   recordedChild?: (row: SessionRow) => Promise<boolean>;
@@ -3091,6 +3091,15 @@ export class SessionManager {
     // A switch first loads the Session the ordinary way; only a Session the ordinary load
     // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
     const switchTo = loadOpts?.switchTo;
+    // A Task a process exit left open in this Session's Trace, or in a child's, is closed before
+    // the runtime resumes on it: the Trace then says the Task ended, so its running state, its
+    // transcript and a recovered report all read it as interrupted (TraceService
+    // .sealInterruptedTasks). Best-effort: a Trace that cannot be written still loads.
+    await this.deps.traces?.sealInterruptedTasks?.(row).catch((err: unknown) => {
+      this.log(
+        `[session] open Tasks of ${row.sessionId} not closed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
     let session: RuntimeSession;
     let refusal: HttpError | undefined;
     try {

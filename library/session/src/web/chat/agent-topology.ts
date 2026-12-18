@@ -8,7 +8,7 @@
  * the reducer uses — user_text / user_image; user_steering never starts one — so a plain
  * user message never wipes the panel), or, for a chip clicked on an older turn, the
  * HISTORICAL Task slice containing that chip's child (extractTopologyForChild). The default
- * view also keeps children the runtime reports running, even when an earlier Task spawned
+ * view also keeps children that are still running, even when an earlier Task spawned
  * them. It collects children from bound run_subagent tool cards and standalone SubagentItems, then
  * recurses into each child model's own items for deeper spawns. Nodes are deduped by session id
  * (an input_subagent repoll can reference the same child twice). Each child node carries its elapsed-time sources
@@ -20,6 +20,7 @@
  * Node boxes are fixed-size (labels truncate inside them), which keeps the layout free of any
  * text measurement; graphs are small (≲15 nodes) and the view scrolls horizontally on overflow.
  */
+import { sessionRunning } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
 import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
 
@@ -34,7 +35,7 @@ export interface TopologyNode {
   description: string | null;
   /** The spawning call's explicit `thinking_level` argument; null = inherited from the parent session (and for the root/standalone items). The panel composer's display fallback. */
   spawnThinkingLevel: string | null;
-  /** Still running — the spawning card's output hasn't completed (root: the Task's own running state; a standalone item has no card, so it reads as done). */
+  /** Still running: the child's own last Task is open (childRunning); the root: the Task's own running state. */
   running: boolean;
   /** 0 = the main session; +1 per spawn hop. */
   depth: number;
@@ -162,18 +163,18 @@ function sliceHasSubagent(items: readonly ChatItem[], start: number, end: number
  * subagent — a plain user message must not wipe the graph, so when the latest Task has no
  * spawns the walk pins the newest one that does (the latest Task takes over the moment it
  * spawns its own child; with no subagent-bearing Task at all, the latest Task's empty graph
- * stands). Root first, then children in DFS preorder (document order). `liveStates` is the
- * server's structural child liveness (task_state.subagents, session id → running) and the only
- * source of a child's running mark: a child the server does not list as running is not running.
- * The parent's harness notes ("running in background", "still running") are not consulted —
- * they outlive the runtime that wrote them, so after a restart they would claim a child runs
- * that nothing runs.
+ * stands). Root first, then children in DFS preorder (document order). A child's running mark
+ * is its own records' (childRunning): its last task_begin has no task_end or abort behind it.
+ * `listed` (the server's subagent listing, session id → running, derived by the same rule from
+ * the child's Trace) answers for a child whose records this page does not hold — a pointer the
+ * history page kept unexpanded. The parent's harness notes ("running in background", "still
+ * running") are never consulted: they outlive the run they describe.
  */
 export function extractTopology(
   model: StreamModel,
   rootSessionId: string,
   taskRunning: boolean,
-  liveStates?: ReadonlyMap<string, boolean>,
+  listed?: ReadonlyMap<string, boolean>,
 ): TopologyNode[] {
   const items = model.items;
   let start = latestTaskStart(items);
@@ -202,16 +203,14 @@ export function extractTopology(
     // A pinned older Task has ended by definition (the next user message closed it): its
     // root never reads as running.
     { running: end === items.length && taskRunning },
-    liveStates,
-    items.filter((item) => {
-      const sessionId =
-        item.kind === "tool_call"
-          ? item.subagentSessionId
-          : item.kind === "subagent"
-            ? item.sessionId
-            : undefined;
-      return sessionId !== undefined && liveStates?.get(sessionId) === true;
-    }),
+    listed,
+    items.filter((item) =>
+      item.kind === "tool_call"
+        ? item.subagent !== undefined &&
+          item.subagentSessionId !== undefined &&
+          childRunning(item.subagentSessionId, item.subagent, listed)
+        : item.kind === "subagent" && childRunning(item.sessionId, item.model, listed),
+    ),
   );
 }
 
@@ -229,7 +228,7 @@ export function extractTopologyForChild(
   rootSessionId: string,
   taskRunning: boolean,
   childSessionId: string,
-  liveStates?: ReadonlyMap<string, boolean>,
+  listed?: ReadonlyMap<string, boolean>,
 ): TopologyNode[] | null {
   const items = model.items;
   const at = items.findIndex(
@@ -259,9 +258,24 @@ export function extractTopologyForChild(
     items.slice(start, end),
     rootSessionId,
     { running: end === items.length && taskRunning },
-    liveStates,
+    listed,
     [],
   );
+}
+
+/**
+ * Whether a child runs, by its own records on this page (sessionRunning: its last task_begin
+ * has no task_end or abort behind it); a child whose records hold no Task record here — a
+ * pointer the history page did not expand, or one whose opening records it cut — falls back to
+ * the server's listing, which derives the same rule from the child's Trace.
+ */
+export function childRunning(
+  sessionId: string,
+  model: StreamModel | null | undefined,
+  listed: ReadonlyMap<string, boolean> | undefined,
+): boolean {
+  if (model && model.taskRecords.length > 0) return sessionRunning(model);
+  return listed?.get(sessionId) === true;
 }
 
 /** Shared walker behind both extractions: builds the node list from one Task slice of the main items. */
@@ -269,7 +283,7 @@ function extractFromSlice(
   slice: readonly ChatItem[],
   rootSessionId: string,
   root: { running: boolean },
-  liveStates: ReadonlyMap<string, boolean> | undefined,
+  listed: ReadonlyMap<string, boolean> | undefined,
   runningChildren: readonly ChatItem[],
 ): TopologyNode[] {
   const nodes: TopologyNode[] = [
@@ -313,10 +327,9 @@ function extractFromSlice(
       agentId: child.meta?.agentId ?? argsAgentId,
       description: argsDescription,
       spawnThinkingLevel: argsThinkingLevel,
-      // Running only while the server says this child is live (see extractTopology): a child
-      // the server does not list — its runtime gone with a restart, or simply finished — is
-      // not running, whatever the parent's notes about it last said.
-      running: liveStates?.get(sessionId) === true,
+      // Running while the child's own last Task is open (see extractTopology), whatever the
+      // parent's notes about it last said.
+      running: childRunning(sessionId, child, listed),
       depth: origin.length,
       origin,
       parentId,

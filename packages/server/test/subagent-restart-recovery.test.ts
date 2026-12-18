@@ -11,12 +11,19 @@
  *   child's answer.
  * - Given a parent and its foreground subagent both mid-run, when the server shuts down, then both
  *   Traces record the abort as a server shutdown, not a user's stop.
+ * - Given a background subagent, then the parent's subagent listing reads it running while its
+ *   own last Task is open and stopped once that Task closes, from its Trace alone.
+ * - Given a child whose Task a crash left open (no closing record at all), when the restarted
+ *   server first lists the parent's subagents, then it closes that Task with one abort naming
+ *   the shutdown, lists the child stopped, and writes nothing more on later reads or loads.
  * - Given a foreground subagent that finished and handed back its `subagent_id`, when the server
  *   restarts, then a follow-up on that id continues the same child Session, and no interruption
  *   is reported for a child the parent already knew had finished.
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { parseBackgroundTaskDoneMessage } from "@prismshadow/penguin-core";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { expect, it } from "vitest";
 import { apiClient, createTestApp, loginAdmin, restartTestApp } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -127,6 +134,21 @@ async function scenario(provider: MmspServer) {
       });
       expect(res.status, await res.clone().text()).toBeLessThan(300);
     },
+    /** The parent's subagent listing, as the panel and the CLI read it. */
+    async listed(sessionId: string) {
+      const res = await client.get("/api/sessions/" + sessionId + "/subagents");
+      expect(res.status, await res.clone().text()).toBe(200);
+      return (
+        (await res.json()) as {
+          items: Array<{
+            sessionId: string;
+            running?: boolean;
+            taskBeganAt?: string;
+            lastTaskEnd?: string;
+          }>;
+        }
+      ).items;
+    },
     status: (sessionId: string) => state.host.deps.manager.statusOf(sessionId),
     trace: (sessionId: string) =>
       state.host.deps.traceService.readMessages(project, agent, sessionId),
@@ -212,6 +234,71 @@ it("reports a background subagent interrupted by a restart to its parent, once",
       .toBe(true);
     await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
     expect(notices(await s.trace(parent))).toHaveLength(1);
+  } finally {
+    await s.cleanup();
+    await provider.close();
+  }
+}, 45000);
+
+/** A Session's Trace files under the App's data root. */
+async function traceFiles(root: string, sessionId: string): Promise<string[]> {
+  const entries = await fs.readdir(root, { recursive: true });
+  return entries
+    .filter((entry) => path.basename(entry).startsWith(sessionId + "_") && entry.endsWith(".jsonl"))
+    .map((entry) => path.join(root, entry));
+}
+
+it("lists a child running while its own Task is open, and closes a crash-left Task once", async () => {
+  const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
+  const provider = await startModel(pending);
+  const s = await scenario(provider);
+  try {
+    const parent = await s.newSession();
+    pending.set("LAUNCH_HELD_AND_ECHO", {
+      name: "run_subagent",
+      args: { prompt: "HOLD_THE_LISTED_CHILD", run_in_background: true },
+    });
+    await s.send(parent, "LAUNCH_HELD_AND_ECHO");
+    await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+    pending.set("LAUNCH_ECHO", {
+      name: "run_subagent",
+      args: { prompt: "ECHO_LISTED", run_in_background: true },
+    });
+    await s.send(parent, "LAUNCH_ECHO");
+    await expect
+      .poll(async () => (await s.listed(parent)).map((c) => c.running), { timeout: 10000 })
+      .toEqual([false, true]);
+    const [finished, held] = await s.listed(parent);
+    expect(finished!.lastTaskEnd).toBeDefined();
+    expect(held!.taskBeganAt).toBeDefined();
+    expect(held!.lastTaskEnd).toBeUndefined();
+
+    // A crash: the process exits with the held child mid-Task, and nothing closes it. (The
+    // graceful restart writes the close; removing it leaves the Trace a kill -9 leaves.)
+    await s.restart();
+    const [file] = await traceFiles(s.host.root, held!.sessionId);
+    const kept = (await fs.readFile(file!, "utf8"))
+      .split("\n")
+      .filter((line) => !/"type":"(abort|task_end)"/.test(line));
+    await fs.writeFile(file!, kept.join("\n"));
+    expect(abortCodes(await s.trace(held!.sessionId))).toEqual([]);
+
+    const afterCrash = await s.listed(parent);
+    expect(afterCrash.map((c) => [c.sessionId, c.running])).toEqual([
+      [finished!.sessionId, false],
+      [held!.sessionId, false],
+    ]);
+    expect(abortCodes(await s.trace(held!.sessionId))).toEqual(["server_shutdown"]);
+    // Written once: another listing, the parent's load and its recovered report add none.
+    await s.listed(parent);
+    await s.host.deps.manager.preload(parent);
+    const interrupted = async () =>
+      notices(await s.trace(parent)).filter((n) => n.done.status === "failed");
+    await expect.poll(async () => (await interrupted()).length, { timeout: 10000 }).toBe(1);
+    expect(abortCodes(await s.trace(held!.sessionId))).toEqual(["server_shutdown"]);
+    expect((await interrupted())[0]!.done.detail).toContain(
+      "the server restarted before it finished",
+    );
   } finally {
     await s.cleanup();
     await provider.close();

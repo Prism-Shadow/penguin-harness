@@ -58,7 +58,8 @@ export interface SessionHistoryDeps {
   traceService: Pick<
     Traces,
     "readMessages" | "readMessagesPage" | "readTraceImage" | "readScratchpadImage"
-  >;
+  > &
+    Partial<Pick<Traces, "sealInterruptedTasks">>;
   manager: HistorySessions;
   channels: HistoryChannels;
 }
@@ -390,6 +391,9 @@ export async function sessionMessages(
   imageBase: string,
   scratchpadUrls = false,
 ): Promise<Response> {
+  // Closes a Task a process exit left open before the first read after a restart (see
+  // TraceService.sealInterruptedTasks).
+  await deps.traceService.sealInterruptedTasks?.(row);
   const page = messagesPageQuery((name) => c.req.query(name));
   const form: LiveTailForm = c.req.query("live") === "run" ? "run" : "fragments";
   const envelope = captureHistoryEnvelope(deps, row.sessionId, page?.kind ?? "full", form);

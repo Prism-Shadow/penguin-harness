@@ -113,8 +113,18 @@ it("addresses and stops original child Sessions by true ID across authorized par
     async function roster() {
       const response = await client.get(url + "/subagents");
       expect(response.status).toBe(200);
-      return ((await response.json()) as { items: Array<{ sessionId: string; turnKey: string }> })
-        .items;
+      // Which children the parent owns: their run state (`running` and its times) moves with
+      // every round and is not part of the roster.
+      const { items } = (await response.json()) as {
+        items: Array<{
+          sessionId: string;
+          turnKey: string;
+          running?: boolean;
+          taskBeganAt?: string;
+          lastTaskEnd?: string;
+        }>;
+      };
+      return items.map(({ running: _r, taskBeganAt: _b, lastTaskEnd: _e, ...child }) => child);
     }
     async function trace(sid: string) {
       return host.deps.traceService.readMessages(project, agent, sid);

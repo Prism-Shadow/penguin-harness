@@ -17,7 +17,7 @@ export type {
   SessionContextParts,
   TracePosition,
 } from "@prismshadow/penguin-library-session/contract";
-import type { CompactionMode } from "@prismshadow/amsp";
+import type { CompactionMode, TaskRunState } from "@prismshadow/amsp";
 import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
@@ -1018,6 +1018,19 @@ export abstract class Traces {
     sessionId: string;
     createdAt: string;
   }): Promise<UnsettledSubagent[]>;
+  /** Whether a Session runs, by its own Trace (amsp `taskRunState`). */
+  abstract taskRunState(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<TaskRunState>;
+  /** Closes, once per process, the Task a process exit left open in a Session's Trace and its direct children's. */
+  abstract sealInterruptedTasks(session: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<void>;
   abstract subagentChildren(
     projectId: string,
     agentId: string,
