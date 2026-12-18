@@ -76,6 +76,25 @@ export interface InstallTransaction {
   rollback(): Promise<RestoreReport>;
 }
 
+/**
+ * Each download has private storage on the prefix's filesystem for atomic promotion.
+ * Snapshots skip .install, so another install's rollback cannot erase an in-flight download.
+ * An interrupted download has no journal and is swept on the next process start.
+ */
+const downloads = `.download-${processId}-`;
+export async function withInstallDownload<T>(
+  root: string,
+  work: (staging: string) => Promise<T>,
+): Promise<T> {
+  const prefix = pluginsPrefix(root);
+  const dir = path.join(prefix, INSTALL_DIR, downloads + randomUUID());
+  try {
+    return await work(dir);
+  } finally {
+    await drop(prefix, dir);
+  }
+}
+
 /** Starts a transaction for the install `run`: its journal, then the prefix's snapshot. */
 export async function beginInstallTransaction(
   root: string,
@@ -141,6 +160,7 @@ export async function recoverInterruptedInstalls(root: string): Promise<Recovere
   const runs = await fs.readdir(base).catch(() => [] as string[]);
   const out: RecoveredInstall[] = [];
   for (const run of runs) {
+    if (run.startsWith(downloads)) continue;
     const dir = path.join(base, run);
     const journal = await readJournal(dir);
     if (journal?.process === processId) continue;

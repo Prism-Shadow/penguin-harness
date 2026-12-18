@@ -19,6 +19,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  agentDir,
   hooksDir,
   listInstalledMcpServers,
   listInstalledWorkbenches,
@@ -31,6 +32,7 @@ import type { InstalledMcpServer } from "@prismshadow/penguin-core";
 import type { PluginUninstallResponse } from "./types.js";
 import type { PluginUninstallWorkbenches } from "./ports.js";
 import type { PluginLibrary } from "./library-module.js";
+import { withAgentPlugins } from "./plugin-writes.js";
 import { keptDataOn } from "./plugin-data.js";
 
 export interface PluginUninstallDeps {
@@ -89,7 +91,18 @@ export async function uninstallAgentPlugin(
   name: string,
   options: { deleteData?: boolean } = {},
 ): Promise<PluginUninstallResponse | null> {
-  const keepData = options.deleteData !== true;
+  return withAgentPlugins(agentDir(deps.root, projectId, agentId), () =>
+    removeParts(deps, projectId, agentId, name, options.deleteData !== true),
+  );
+}
+
+async function removeParts(
+  deps: PluginUninstallDeps,
+  projectId: string,
+  agentId: string,
+  name: string,
+  keepData: boolean,
+): Promise<PluginUninstallResponse | null> {
   const removed: PluginUninstallResponse["removed"] = {
     skills: [],
     hooks: [],

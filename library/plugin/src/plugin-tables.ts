@@ -3,6 +3,7 @@
  * table and each machine's own), shared by the administrator's installed-plugins routes and the
  * plugin-modules service (PRFC-0031).
  *
+ * Every table edit waits for earlier edits to this Project, including a pending rollback.
  * An edit that changes what THIS server runs for the Project is a re-assembly change: read and
  * written inside the re-assembly's queue, so two edits never interleave, and undone — the tables
  * as they were — when the new tree fails to boot. An edit that only concerns other machines is
@@ -20,9 +21,11 @@ import {
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { withPluginTables } from "./plugin-writes.js";
 import { PLUGINS_FILE } from "./loader.js";
 
 export interface PluginTablesDeps {
+  root: string;
   /** This server's own machine id: the `[plugins.<machineId>]` table that is its own. */
   machineId: string;
   projectConfig: Pick<ProjectConfigStore, "getPluginTables" | "setPluginTables">;
@@ -76,30 +79,32 @@ export function pluginTableEdits(deps: PluginTablesDeps): PluginTableEdits {
     }
   };
 
-  const edit = async (
+  const edit = (
     projectId: string,
     next: (tables: PluginTables) => PluginTables,
-  ): Promise<boolean> => {
-    const current = await tablesOf(projectId);
-    await refuseLockedDrop(current, next(current));
-    const same = (a: PluginTables, b: PluginTables) =>
-      JSON.stringify(effectivePluginTable(a, deps.machineId)) ===
-      JSON.stringify(effectivePluginTable(b, deps.machineId));
-    if (same(current, next(current))) {
-      await deps.projectConfig.setPluginTables(projectId, next(current));
-      return true;
-    }
-    let previous: PluginTables | null = null;
-    return deps.apply({
-      write: async () => {
-        previous = await deps.projectConfig.getPluginTables(projectId);
-        await deps.projectConfig.setPluginTables(projectId, next(previous));
-      },
-      undo: async () => {
-        if (previous !== null) await deps.projectConfig.setPluginTables(projectId, previous);
-      },
+  ): Promise<boolean> =>
+    withPluginTables(deps.root, [projectId], async () => {
+      const current = await tablesOf(projectId);
+      const updated = next(current);
+      await refuseLockedDrop(current, updated);
+      const same = (a: PluginTables, b: PluginTables) =>
+        JSON.stringify(effectivePluginTable(a, deps.machineId)) ===
+        JSON.stringify(effectivePluginTable(b, deps.machineId));
+      if (same(current, updated)) {
+        await deps.projectConfig.setPluginTables(projectId, updated);
+        return true;
+      }
+      let previous: PluginTables | null = null;
+      return deps.apply({
+        write: async () => {
+          previous = await deps.projectConfig.getPluginTables(projectId);
+          await deps.projectConfig.setPluginTables(projectId, next(previous));
+        },
+        undo: async () => {
+          if (previous !== null) await deps.projectConfig.setPluginTables(projectId, previous);
+        },
+      });
     });
-  };
 
   const list = (
     projectId: string,

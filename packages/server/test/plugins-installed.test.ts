@@ -2,6 +2,8 @@
  * The installed-plugins surface: what a PROJECT asks for, which of those the process is
  * actually running, and that writing the list is an admin operation which does not pretend to
  * load anything (plugins load once per process, in the runtime).
+ * Given an unavailable npm package, its streamed install fetches the verified channel asset
+ * and commits the local npm install before reporting success.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFile } from "node:child_process";
@@ -15,11 +17,9 @@ import { promisify } from "node:util";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { InstalledPluginsResponse, UsageErrorsPage } from "../src/api/types.js";
+import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import {
-  installPluginChannel,
-  PluginInstallError,
-} from "@prismshadow/penguin-library-plugin/install";
+import { npm, PluginInstallError } from "@prismshadow/penguin-library-plugin/install";
 import { openPushSlip } from "../src/hmr/push-plugins.js";
 import { contentTable, decorators, lower, writeClassPackage } from "./plugin-fixtures.js";
 import type { ClassPackage } from "./plugin-fixtures.js";
@@ -504,9 +504,8 @@ describe("installed plugins", () => {
 
   it("a stream install answers its events in order — npm, the result", async () => {
     // The beforeEach app has no channel to fall through to; this one does: a published index
-    // and its release asset, both served here. npm stands in and refuses the name the way the
-    // registry does, so the install takes the channel — whose URL npm itself installs (the
-    // asset this server serves), and whose lockfile record verifies after the fact.
+    // and its release asset, both served here. The registry refuses the name, so the installer
+    // verifies the channel download and hands a local archive to npm.
     await t.cleanup();
     const tarball = await packTarball("@acme/channels", "1.0.0");
     // The asset's URL needs the port, which exists only once the server listens; the index
@@ -541,22 +540,17 @@ describe("installed plugins", () => {
     await new Promise<void>((resolve) => serve.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(serve.address() as AddressInfo).port}`;
     try {
-      // The registry check before the install gets the same 404, so the install never starts.
-      const notFound = async (_root: string, source: string) =>
-        npmSays(
-          `npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/${source}`,
-          "unavailable",
-        );
+      // The registry check gets a 404. Only the verified local asset may reach npm.
       t = await createTestApp({
-        pluginPackages: {
-          check: notFound,
-          install: notFound,
-          installFiles: async () => npmSays("not used", "other"),
-          installTarball: async () => npmSays("not used", "other"),
-          // The channel's URL is npm's to install, as on a machine that has npm.
-          installChannel: (root, channel, opts) => installPluginChannel(root, channel, opts),
-          remove: async () => {},
-        },
+        pluginPackages: new NpmPluginPackages({
+          locate: () => ({ found: true }),
+          npm: async (prefix, args, cwd, window) => {
+            if (args.includes("view")) return npmSays("npm error code E404", "unavailable");
+            if (!args.at(-1)?.startsWith("./archives/")) throw new Error("expected a local asset");
+            return npm(prefix, args, cwd, window);
+          },
+          fetch: () => globalThis.fetch,
+        }),
         config: {},
       });
       // The test's own server is the index source: saved as the settings group says, so the

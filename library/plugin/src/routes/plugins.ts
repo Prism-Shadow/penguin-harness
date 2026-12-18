@@ -112,6 +112,7 @@ import { installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import type { PluginLibrary } from "../library-module.js";
+import { withAgentPlugins } from "../plugin-writes.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
 import { pluginDataOn } from "../plugin-data.js";
 import type {
@@ -305,13 +306,16 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const plugins = resolveLibraryPlugins(deps.library, refs);
     const names = plugins.map((p) => p.name);
     const root = deps.config.root;
-    // Before the install: one that wrote a workbench into Agent State ahead of the move would
-    // take its id, and the Agent's existing folder, data included, would stay in the old place.
-    await migrateWorkbenches(agentDir(root, projectId, agentId));
-    await refusingTakenNames(async () => {
-      await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
-      await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
-      for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+    const dir = agentDir(root, projectId, agentId);
+    await withAgentPlugins(dir, async () => {
+      // Before the install: one that wrote a workbench into Agent State ahead of the move would
+      // take its id, and the Agent's existing folder, data included, would stay in the old place.
+      await migrateWorkbenches(dir);
+      await refusingTakenNames(async () => {
+        await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
+        await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
+        for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+      });
     });
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime
@@ -435,7 +439,11 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     const name = requireValidId(c, "name");
     await deps.agentConfigService.requireExists(projectId, agentId);
-    if (!(await uninstallMcpServer(deps.config.root, projectId, agentId, name))) {
+    const root = deps.config.root;
+    const removed = await withAgentPlugins(agentDir(root, projectId, agentId), () =>
+      uninstallMcpServer(root, projectId, agentId, name),
+    );
+    if (!removed) {
       throw new HttpError(404, "unknown_mcp_server", `The agent has no MCP server ${name}.`);
     }
     // Like an install: a conversation that is running is rebuilt on its next idle access.

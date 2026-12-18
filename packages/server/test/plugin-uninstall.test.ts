@@ -1,6 +1,8 @@
 /**
  * Uninstalling a whole plugin from an Agent: DELETE /api/projects/:p/agents/:a/plugins/:name.
  *
+ * - Given two plugins that add different MCP servers, when installed concurrently on the same
+ *   Agent, both servers survive and removing one plugin leaves the other server in place.
  * - Given an Agent with plugin `kit` installed (two Skills, a hook package, two MCP servers and a
  *   workbench that has loaded once), beside another plugin's hook package named like one of
  *   kit's Skills and an MCP server the user added, when the owner uninstalls kit, then every part
@@ -164,6 +166,32 @@ describe("uninstalling a plugin from an Agent", { timeout: 30_000 }, () => {
     (
       (await (await owner.get(`${base}/mcp-servers`)).json()) as AgentMcpServersResponse
     ).servers.map((s) => s.name);
+
+  it("keeps both concurrent MCP installs on one Agent, then removes only the requested one", async () => {
+    const { base } = await agentWith([]);
+    const names = ["slack", "mail"];
+    for (const name of names) {
+      const pkg = `@acme/${name}`;
+      await writePrefixPackage(t.root, pkg, {
+        "package.json": JSON.stringify({ name: pkg, version: "1.0.0" }),
+        "ifaces.json": contentTable(pkg, {
+          mcpServers: [
+            {
+              name,
+              config: { transport: "http", url: `https://${name}.invalid/mcp` },
+            },
+          ],
+        }),
+      });
+    }
+    const installed = await Promise.all(
+      names.map((name) => owner.post(`${base}/plugins`, { names: [name] })),
+    );
+    expect(installed.map((r) => r.status)).toEqual([201, 201]);
+    expect((await serverNames(base)).sort()).toEqual(["mail", "slack"]);
+    expect((await owner.delete(`${base}/plugins/slack`)).status).toBe(200);
+    expect(await serverNames(base)).toEqual(["mail"]);
+  });
 
   it("removes every part the plugin put there and nothing else, and the workbench's history ends with the removal", async () => {
     // The user's own server comes first: an install appends after it.

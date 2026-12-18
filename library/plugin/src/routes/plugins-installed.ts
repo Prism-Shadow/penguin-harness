@@ -59,8 +59,8 @@
  *
  * CANCELLING (05 「安装从不卡住 › 中途取消」). An install names its run (`run`, minted by the page
  * or the CLI; the server mints one otherwise), and the stream says it in a `run` event: cancellable
- * at first, not once it passes its commit point. What it does to the prefix — the download, npm
- * and its scripts, the vetting — is a transaction (install-transaction.ts) under the prefix lock,
+ * at first, not once it passes its commit point. Checks and private downloads can overlap. Each
+ * prefix mutation, including npm and vetting, is a transaction under the prefix lock,
  * with the run's signal as the cancel of every child process and download it starts
  * (install-cancel.ts); cancelled or failed, the prefix is put back as it was. The listing and the
  * re-assembly come after the commit and are not cancellable. A dropped connection is no cancel.
@@ -104,6 +104,7 @@ import {
   resolvePluginPackage,
 } from "../loader.js";
 import type { ModuleActor, PluginPackages } from "../mechanisms.js";
+import { NpmPluginPackages } from "../packages.js";
 import { pluginTableEdits } from "../plugin-tables.js";
 import { isSystemAppModule } from "../system-app-modules.js";
 import {
@@ -114,6 +115,7 @@ import {
   readInstalledVersion,
   withPrefixLock,
   type InstalledPackage,
+  type InstallPublication,
 } from "../install.js";
 import { type IndexChannel } from "../registry.js";
 import { vetPluginDirectory } from "../vet.js";
@@ -122,7 +124,7 @@ import { parsePluginArchive } from "../plugin-archive.js";
 import { integrityOf, offlineArchiveFor, type OfflineArchive } from "../offline-archives.js";
 import { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ReassemblyChange } from "../ports.js";
-import { withInstallSignal } from "../install-cancel.js";
+import { isInstallCancelled, throwIfCancelled, withInstallSignal } from "../install-cancel.js";
 import {
   cancelRun,
   commitRun,
@@ -132,7 +134,7 @@ import {
   startRun,
   type InstallRun,
 } from "../install-runs.js";
-import { beginInstallTransaction } from "../install-transaction.js";
+import { beginInstallTransaction, withInstallDownload } from "../install-transaction.js";
 import type { RestoreReport } from "../prefix-snapshot.js";
 
 /** How a channel install reports its download as it runs: bytes received, the total when known. */
@@ -228,10 +230,12 @@ export async function installNamedOrChanneled(
         if (!other) throw err;
       }
     }
+    throwIfCancelled();
     io.onStage?.({ stage: "installing", source: source.kind === "name" ? "registry" : "link" });
     return await io.install(root, source.spec, registry);
   } catch (err) {
     if (!(err instanceof PluginInstallError) || source.kind !== "name") throw err;
+    throwIfCancelled();
     const archive =
       err.reason === "unavailable" || err.reason === "unreachable" || err.reason === "missing"
         ? (io.offline?.(source.name, source.version) ?? null)
@@ -259,6 +263,7 @@ export async function installNamedOrChanneled(
       channel: null,
       fault: null,
     };
+    throwIfCancelled();
     if (resolved.fault !== null) {
       throw failureLike(err, resolved.fault);
     }
@@ -660,30 +665,55 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
    */
   const installSpecifier = async (
     source: PluginSource,
+    run: InstallRun,
+    log: (line: string) => void,
+    committed: () => void,
     onProgress?: InstallProgress,
     onStage?: (stage: InstallStage) => void,
-  ): Promise<InstalledPackage> => {
-    const archives = deps.offline?.() ?? [];
-    const { withoutNpm, ...installed } = await viaNpm(
-      () =>
-        installNamedOrChanneled(deps.root, source, {
-          check: (root, spec) => deps.packages.check(root, spec),
-          install: (root, spec, registry) => deps.packages.install(root, spec, registry),
-          channelOf: deps.channelOf,
-          installChannel: (root, channel, opts) =>
-            deps.installChannel !== undefined
-              ? deps.installChannel(root, channel, opts)
-              : deps.packages.installChannel(root, channel, opts),
-          onProgress,
-          offline: (name, version) => offlineArchiveFor(archives, name, version),
-          installTarball: (root, file, name) => deps.packages.installTarball(root, file, name),
-          ...(onStage !== undefined ? { onStage } : {}),
-        }),
-      source,
+  ) =>
+    cancellable(run, log, () =>
+      withInstallDownload(deps.root, async (staging) => {
+        let kinds: { library: boolean; modules: boolean } | undefined;
+        const publish: InstallPublication["publish"] = (install) =>
+          transact(
+            run,
+            log,
+            async () => {
+              const activeBefore = await readActiveModulePackageNames();
+              throwIfCancelled();
+              const { withoutNpm, ...installed } = await install();
+              if (withoutNpm === true) scriptless.add(installed);
+              kinds = await vetInstalled(installed, activeBefore);
+              return installed;
+            },
+            committed,
+          );
+        const packages = NpmPluginPackages.forInstall(deps.packages, { staging, publish });
+        const override = deps.installChannel;
+        const archives = deps.offline?.() ?? [];
+        const installed = await viaNpm(
+          () =>
+            installNamedOrChanneled(deps.root, source, {
+              check: (root, spec) => deps.packages.check(root, spec),
+              install: (root, spec, registry) => packages.install(root, spec, registry),
+              channelOf: deps.channelOf,
+              installChannel: (root, channel, opts) =>
+                override
+                  ? publish(() => override(root, channel, opts))
+                  : packages.installChannel(root, channel, opts),
+              onProgress,
+              offline: (name, version) => offlineArchiveFor(archives, name, version),
+              installTarball: (root, file, name) =>
+                publish(() => deps.packages.installTarball(root, file, name)),
+              ...(onStage !== undefined ? { onStage } : {}),
+            }),
+          source,
+        );
+        if (kinds === undefined)
+          throw new Error("Installer returned without publishing the package.");
+        return { installed, kinds };
+      }),
     );
-    if (withoutNpm === true) scriptless.add(installed);
-    return installed;
-  };
 
   /** What a package in this server's prefix is, by its table (core plugin/kinds.ts): a library plugin (Skills, hooks, MCP servers or workbenches), server modules, or both. */
   const kindsOf = (name: string): { library: boolean; modules: boolean } => {
@@ -875,6 +905,29 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     return value;
   };
 
+  /** A run stopped during preparation or while queued has no transaction to restore. */
+  const cancellable = async <T>(
+    run: InstallRun,
+    log: (line: string) => void,
+    work: () => Promise<T>,
+  ): Promise<T> => {
+    try {
+      return await withInstallSignal(run.signal, async () => {
+        throwIfCancelled();
+        return work();
+      });
+    } catch (err) {
+      if (!isInstallCancelled(err)) throw err;
+      log("Cancelled: stopped the install and every process it had started.");
+      log("Nothing had reached the plugin library yet.");
+      throw new HttpError(
+        409,
+        "install_cancelled",
+        "The install was cancelled before the plugin library changed.",
+      );
+    }
+  };
+
   /**
    * The part of an install that changes the prefix, as a transaction (install-transaction.ts):
    * under the prefix lock, from a snapshot to the commit, with the run's signal as the cancel of
@@ -888,44 +941,49 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     work: () => Promise<T>,
     onCommit?: () => void,
   ): Promise<T> =>
-    withPrefixLock(pluginsPrefix(deps.root), async () => {
-      const tx = await beginInstallTransaction(deps.root, run.id);
-      try {
-        const value = await withInstallSignal(run.signal, work);
-        commitRun(run);
-        onCommit?.();
-        await tx.commit();
-        return value;
-      } catch (err) {
-        const cancelled = run.signal.aborted;
-        if (cancelled) log("Cancelled: stopped the install and every process it had started.");
-        let report: RestoreReport;
+    withPrefixLock(
+      pluginsPrefix(deps.root),
+      async () => {
+        const tx = await beginInstallTransaction(deps.root, run.id);
         try {
-          report = await tx.rollback();
-        } catch (rollbackErr) {
-          const why = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
-          log(`Putting the plugin library back failed: ${why}`);
-          console.warn(`[plugins] ${run.id}: putting the plugin prefix back failed: ${why}`);
+          throwIfCancelled();
+          const value = await work();
+          commitRun(run);
+          onCommit?.();
+          await tx.commit();
+          return value;
+        } catch (err) {
+          const cancelled = run.signal.aborted;
+          if (cancelled) log("Cancelled: stopped the install and every process it had started.");
+          let report: RestoreReport;
+          try {
+            report = await tx.rollback();
+          } catch (rollbackErr) {
+            const why = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
+            log(`Putting the plugin library back failed: ${why}`);
+            console.warn(`[plugins] ${run.id}: putting the plugin prefix back failed: ${why}`);
+            if (cancelled) {
+              throw new HttpError(
+                500,
+                "install_rollback_failed",
+                `The install was cancelled, but putting the plugin library back failed: ${why}`,
+              );
+            }
+            throw err;
+          }
+          for (const line of undoneLines(report, cancelled)) log(line);
           if (cancelled) {
             throw new HttpError(
-              500,
-              "install_rollback_failed",
-              `The install was cancelled, but putting the plugin library back failed: ${why}`,
+              409,
+              "install_cancelled",
+              "The install was cancelled; the plugin library is as it was before it.",
             );
           }
           throw err;
         }
-        for (const line of undoneLines(report, cancelled)) log(line);
-        if (cancelled) {
-          throw new HttpError(
-            409,
-            "install_cancelled",
-            "The install was cancelled; the plugin library is as it was before it.",
-          );
-        }
-        throw err;
-      }
-    });
+      },
+      run.signal,
+    );
 
   /**
    * The install itself, answer and all — the verb both transports of POST run. Everything
@@ -1020,15 +1078,13 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         );
       }
       report.onRun?.(true);
-      const { installed, kinds: linked } = await transact(
+      const { installed, kinds: linked } = await installSpecifier(
+        source,
         run,
         log,
-        async () => {
-          const activeBefore = await readActiveModulePackageNames();
-          const installed = await installSpecifier(source, report.onProgress, onStage);
-          return { installed, kinds: await vetInstalled(installed, activeBefore) };
-        },
         committed,
+        report.onProgress,
+        onStage,
       );
       landed(installed, linked);
       if (linked.modules) {
@@ -1051,15 +1107,13 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // loads it.
     let kinds: { library: boolean; modules: boolean } | null = null;
     if (shouldInstall) {
-      ({ installed, kinds } = await transact(
+      ({ installed, kinds } = await installSpecifier(
+        source,
         run,
         log,
-        async () => {
-          const activeBefore = await readActiveModulePackageNames();
-          const got = await installSpecifier(source, report.onProgress, onStage);
-          return { installed: got, kinds: await vetInstalled(got, activeBefore) };
-        },
         committed,
+        report.onProgress,
+        onStage,
       ));
     } else {
       commitRun(run);
@@ -1308,15 +1362,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         `Plugin ${archive.name} is active in [plugins] and cannot be replaced by a package without bootable server modules.`,
       );
     }
-    const { installed, kinds } = await transact(
-      run,
-      () => undefined,
-      async () => {
+    const log = () => undefined;
+    const { installed, kinds } = await cancellable(run, log, () =>
+      transact(run, log, async () => {
         const got = await viaNpm(() =>
           deps.packages.installFiles(deps.root, Object.fromEntries(archive.files)),
         );
         return { installed: got, kinds: await vetInstalled(got, activeBefore) };
-      },
+      }),
     );
     // Uploaded, so this server's alone (see the header): listed for this machine only.
     if (archive.modules && kinds.modules) {
