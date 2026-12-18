@@ -12,8 +12,19 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 /** The name the goal plugin's hook package answers under — and its directory under `hooks/`. */
 export const GOAL_HOOK_NAME = "goal";
 
-/** The four ways a goal ends: the two the model may claim, and the two the hook decides. */
-const GOAL_OUTCOMES = ["complete", "blocked", "budget_limited", "aborted"] as const;
+/**
+ * The ways a goal ends: the two the model may claim, and the ones the hook decides. A goal
+ * that is not persistent only ever ends in the first four; `time_limited` and `cancelled`
+ * belong to persistent goals (PRFC-0016).
+ */
+const GOAL_OUTCOMES = [
+  "complete",
+  "blocked",
+  "budget_limited",
+  "aborted",
+  "time_limited",
+  "cancelled",
+] as const;
 export type GoalOutcomeStatus = (typeof GOAL_OUTCOMES)[number];
 
 export function isGoalOutcome(status: string): status is GoalOutcomeStatus {
@@ -26,6 +37,8 @@ export interface GoalProgress {
   status: string;
   round: number;
   tokensUsed: number;
+  /** Set for a persistent goal (PRFC-0016): the hook then also records the work it waits for. */
+  persistent?: { awaiting: string[] };
 }
 
 /** The goal hook's record carried by a main-session `hook` event, or null for any other message. */
@@ -43,7 +56,17 @@ export function goalProgressOf(msg: AmspRecord): GoalProgress | null {
     status: String(o.status ?? ""),
     round: Number(o.round ?? 0),
     tokensUsed: Number(o.tokens_used ?? 0),
+    ...(o.persistent === true
+      ? { persistent: { awaiting: String(o.awaiting ?? "").split("\n").filter(Boolean) } }
+      : {}),
   };
+}
+
+/** The goal hook's record of a persistent goal coming to rest (a `stop` that is no ending); null for every other message. */
+export function goalRestOf(msg: AmspRecord): { round: number; tokensUsed: number; awaiting: string[] } | null {
+  const p = goalProgressOf(msg);
+  if (!p?.persistent || p.decision !== "stop" || p.status !== "resting") return null;
+  return { round: p.round, tokensUsed: p.tokensUsed, awaiting: p.persistent.awaiting };
 }
 
 /** How a goal ended plus its counters, from the goal hook's `stop` event; null for every other message. */

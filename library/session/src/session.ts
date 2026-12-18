@@ -11,6 +11,8 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
+  BackgroundWorkInfo,
+  BackgroundWorkRef,
   CompactAvailability,
   SessionTitleResult,
   StopReason,
@@ -572,6 +574,10 @@ export interface RuntimeSession {
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process (core `Session.killBackgroundCommand`); false when the id is unknown. Optional, like listBackgroundCommands. */
   killBackgroundCommand?(processId: string): boolean;
+  /** The background work still running and whether each piece reports its end (core `Session.listBackgroundWork`). Optional, like listBackgroundCommands. */
+  listBackgroundWork?(): BackgroundWorkInfo[];
+  /** Stops the named background work from reporting and drops its queued reports (core `Session.silenceBackgroundWork`). Optional, like listBackgroundCommands. */
+  silenceBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */
   detachToolCall?(toolCallId: string): ToolDetachResult;
   /** The tool calls the Session is executing right now (core `Session.listToolCalls`), for a task monitor. Optional: test fakes may omit it, reading as none. */

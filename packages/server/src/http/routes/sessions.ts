@@ -564,26 +564,62 @@ function parseSteerFiles(
   return attachments;
 }
 
+/** A persistent goal file's `awaiting` list, each entry checked (the file is agent-writable). */
+function awaitedWorkOf(
+  list: unknown[],
+): Array<{ kind: "command" | "subagent"; id: string; label: string }> {
+  return list.flatMap((w) => {
+    if (!w || typeof w !== "object") return [];
+    const o = w as Record<string, unknown>;
+    if (typeof o.id !== "string") return [];
+    const kind = o.kind === "subagent" ? ("subagent" as const) : ("command" as const);
+    return [{ kind, id: o.id, label: typeof o.label === "string" ? o.label : o.id }];
+  });
+}
+
 /**
  * Validate the optional `goal` field of a task request: absent = a regular task (null);
  * present = goal mode with a token budget (a positive integer, or -1/omitted = unlimited).
- * The input text is the objective — skills ride the text itself as a `[use_skills]` block,
- * exactly like a regular task's message.
+ * `persistent: true` starts a persistent goal (PRFC-0016), which may also carry `timeLimit`,
+ * in seconds (a positive integer; omitted = no deadline); `timeLimit` without `persistent`
+ * is refused. The input text is the objective — skills ride the text itself as a
+ * `[use_skills]` block, exactly like a regular task's message.
  */
-function parseGoalField(body: Record<string, unknown>): { budget: number } | null {
+function parseGoalField(
+  body: Record<string, unknown>,
+): { budget: number; persistent?: { timeLimit: number | null } } | null {
   const goal = body.goal;
   if (goal === undefined) return null;
   if (goal === null || typeof goal !== "object" || Array.isArray(goal)) {
     throw badRequest("goal must be an object.");
   }
-  const budget = (goal as Record<string, unknown>).budget;
+  const g = goal as Record<string, unknown>;
+  const budget = g.budget;
   if (
     budget !== undefined &&
     (typeof budget !== "number" || !Number.isInteger(budget) || (budget <= 0 && budget !== -1))
   ) {
     throw badRequest("goal.budget must be a positive integer, or -1 for unlimited.");
   }
-  return { budget: (budget as number | undefined) ?? -1 };
+  if (g.persistent !== undefined && typeof g.persistent !== "boolean") {
+    throw badRequest("goal.persistent must be a boolean.");
+  }
+  const timeLimit = g.timeLimit;
+  if (
+    timeLimit !== undefined &&
+    (typeof timeLimit !== "number" || !Number.isInteger(timeLimit) || timeLimit <= 0)
+  ) {
+    throw badRequest("goal.timeLimit must be a positive integer number of seconds.");
+  }
+  if (timeLimit !== undefined && g.persistent !== true) {
+    throw badRequest("goal.timeLimit requires goal.persistent.");
+  }
+  return {
+    budget: (budget as number | undefined) ?? -1,
+    ...(g.persistent === true
+      ? { persistent: { timeLimit: (timeLimit as number | undefined) ?? null } }
+      : {}),
+  };
 }
 
 /** Validate the optional `promptHooks` field of a task request: hook package names, each once; absent or empty = none. */
@@ -1374,6 +1410,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         messages,
         objective,
         budget: goal.budget,
+        ...(goal.persistent ? { persistent: goal.persistent } : {}),
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
@@ -1641,9 +1678,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   // The Session's most recent goal run, read from the goal plugin's file in its scratchpad
   // (for restoring the chat page's goal banner on load). The file is agent-writable (the
-  // model edits `status`), so its fields are checked rather than trusted. A goal lives only
-  // inside its run: a live status while the Session is not running was left behind by a
-  // crash or a kill, and reads as `aborted`.
+  // model edits `status`), so its fields are checked rather than trusted. A goal that is not
+  // persistent lives only inside its run: a live status while the Session is not running was
+  // left behind by a crash or a kill, and reads as `aborted`. A persistent goal (PRFC-0016)
+  // also lives between runs: at rest it reads `resting` while the work it waits for can still
+  // report, and `aborted` once it cannot — the ending its next re-entry writes.
   app.get("/:sessionId/goal", async (c) => {
     const row = resolveSession(c);
     const file = path.join(
@@ -1660,13 +1699,22 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     const status = typeof g.status === "string" ? g.status : "blocked";
     const running = deps.manager.statusOf(row.sessionId) === "running";
+    const persistent = g.persistent === true;
+    const awaiting = persistent && Array.isArray(g.awaiting) ? awaitedWorkOf(g.awaiting) : [];
+    const ended = g.ended === true;
     const view: GoalStateView["status"] = isGoalOutcome(status)
       ? status
       : status === "active" || status === "wrapping_up"
         ? running
           ? "active"
           : "aborted"
-        : "blocked";
+        : persistent && status === "resting" && !ended
+          ? running
+            ? "active"
+            : deps.manager.restCanEnd(row.sessionId, awaiting)
+              ? "resting"
+              : "aborted"
+          : "blocked";
     return c.json({
       goal: {
         objective: typeof g.objective === "string" ? g.objective : "",
@@ -1674,8 +1722,29 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         budget: typeof g.budget === "number" ? g.budget : -1,
         used: typeof g.tokens_used === "number" ? g.tokens_used : 0,
         rounds: typeof g.round === "number" ? g.round : 0,
+        ...(persistent
+          ? {
+              persistent: {
+                startedAt: typeof g.started_at === "string" ? g.started_at : "",
+                deadline: typeof g.deadline === "string" ? g.deadline : null,
+                awaiting: view === "resting" ? awaiting.map((w) => w.label) : [],
+              },
+            }
+          : {}),
       },
     } satisfies GoalResponse);
+  });
+
+  // Stops the Session's goal: a running one like the abort endpoint stops it, a persistent
+  // goal at rest by ending it as `cancelled` without a model request (PRFC-0016). 409
+  // `no_goal` when nothing is there to stop.
+  app.post("/:sessionId/goal/stop", async (c) => {
+    const row = resolveSession(c);
+    const { stopped } = await deps.manager.stopGoal(row.sessionId);
+    if (!stopped) {
+      throw new HttpError(409, "no_goal", "This Session has no goal in progress to stop.");
+    }
+    return c.body(null, 204);
   });
 
   app.post("/:sessionId/approvals/:toolCallId", async (c) => {

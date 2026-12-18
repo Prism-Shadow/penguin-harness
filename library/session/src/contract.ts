@@ -215,11 +215,26 @@ export interface SessionPatchRequest {
 /** Goal-mode run state, read from the Session's GOAL.json — the goal plugin's file (the chat page's banner restores from it; a live status on an idle Session reads as `aborted`). */
 export interface GoalStateView {
   objective: string;
-  status: "active" | "complete" | "blocked" | "budget_limited" | "aborted";
+  /**
+   * `resting`, `time_limited` and `cancelled` are a persistent goal's only (PRFC-0016). A
+   * persistent goal reads `resting` only while the work it waits for can still report; a rest
+   * that lost it reads `aborted`, which is how its next re-entry ends it.
+   */
+  status:
+    | "active"
+    | "resting"
+    | "complete"
+    | "blocked"
+    | "budget_limited"
+    | "time_limited"
+    | "cancelled"
+    | "aborted";
   /** Token budget; -1 = unlimited. */
   budget: number;
   used: number;
   rounds: number;
+  /** Present for a persistent goal: its start and deadline (ISO; null = none), and what a rest waits for (labels; empty when not resting). */
+  persistent?: { startedAt: string; deadline: string | null; awaiting: string[] };
 }
 
 export interface GoalResponse {
