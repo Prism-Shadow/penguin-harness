@@ -93,6 +93,7 @@ import type {
   AgentAssembly,
   AmspRecord,
   ProxyEnvPolicy,
+  SessionEventConfig,
   SpawnConfiner,
   SessionMetaPayload,
   SessionTitleResult,
@@ -105,6 +106,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { agentNoProxy, cliShimDir } from "./agent-env.js";
+import { createServerSessionEvents } from "./session-hook-grants.js";
 import {
   HttpError,
   isMissingCredential,
@@ -308,6 +310,14 @@ export interface SessionLoader {
   load(row: SessionRow, opts?: { switchTo?: ModelRefDto }): Promise<RuntimeSession>;
 }
 
+function isNormalHookClient(client: SessionRow["client"]): boolean {
+  return client === undefined || client === null || client === "web" || client === "cli";
+}
+
+function isNormalHookSource(source: SessionSource | null | undefined): boolean {
+  return source === undefined || source === null || source === "user" || source === "cli";
+}
+
 /**
  * Production loader: the core SDK's resumeSession / createSession. `sources` (when given)
  * lets the no-Trace self-heal rebuild re-record a known origin into the fresh session_meta;
@@ -330,12 +340,26 @@ export function createCoreSessionLoader(
     pathPrepend?: () => string[];
     confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
     assembly?: AgentAssembly;
+    sessionEvents?:
+      | SessionEventConfig
+      | ((
+          row: SessionRow,
+        ) => SessionEventConfig | undefined | Promise<SessionEventConfig | undefined>);
+    createAgent?: typeof createAgent;
   } = {},
 ): SessionLoader {
+  const makeAgent = opts.createAgent ?? createAgent;
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
       const { switchTo } = loadOpts;
-      const agent = await createAgent({
+      const known = sources?.get(row.sessionId);
+      const sessionEvents =
+        opts.sessionEvents && isNormalHookClient(row.client) && isNormalHookSource(known)
+          ? typeof opts.sessionEvents === "function"
+            ? await opts.sessionEvents(row)
+            : opts.sessionEvents
+          : undefined;
+      const agent = await makeAgent({
         root,
         projectId: row.projectId,
         agentId: row.agentId,
@@ -344,6 +368,7 @@ export function createCoreSessionLoader(
         ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend } : {}),
         ...(opts.confineSpawn ? { confineSpawn: opts.confineSpawn } : {}),
         ...(opts.assembly ? { assembly: opts.assembly } : {}),
+        ...(sessionEvents ? { sessionEvents } : {}),
       });
       const located = await findLatestTraceFile(
         tracesDir(root, row.projectId, row.agentId),
@@ -4596,6 +4621,10 @@ export class SessionsModule {
     const pluginConfig = this.pluginConfig;
     const orgCache = this.orgCache;
     const modelScopeAuth = this.modelScopeAuth;
+    const sessionEvents = createServerSessionEvents(
+      config.root,
+      process.env.PENGUIN_SESSION_HOOK_GRANTS,
+    );
 
     const assembly: AgentAssembly = {
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
@@ -4705,6 +4734,21 @@ export class SessionsModule {
         pathPrepend: env.pathPrepend,
         confineSpawn: env.confineSpawn,
         assembly,
+        ...(sessionEvents
+          ? {
+              sessionEvents: async (row) => {
+                if (orgCache.ownerOfSession(row.sessionId) !== null) return undefined;
+                if (sources.get(row.sessionId) === undefined) {
+                  await this.traceIndex.reconcileAgent(row.projectId, row.agentId);
+                  const trace = this.traceStore.getSession(row.sessionId);
+                  if (trace && (!trace.metaRead || !isNormalHookSource(trace.source))) {
+                    return undefined;
+                  }
+                }
+                return sessionEvents;
+              },
+            }
+          : {}),
       }),
       sources,
       recorder,
@@ -4744,6 +4788,7 @@ export class SessionsModule {
       pathPrepend: env.pathPrepend,
       confineSpawn: env.confineSpawn,
       assembly,
+      ...(sessionEvents ? { sessionEvents } : {}),
       sandboxDefaults: () => sandbox.currentSettings(),
       sandboxDimensions: () => [...new Set(sandbox.backends().flatMap((b) => b.dimensions))],
       sandboxUnavailable: () => sandbox.failures(),
