@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feat
 - **Scope:** `cli`, `library/session`, `docs`
+- **PR:** [#2317](https://github.com/Prism-Shadow/penguin-harness/pull/2317)
 
 [English](2026-12-18-cli-session-subagents.md)
 
