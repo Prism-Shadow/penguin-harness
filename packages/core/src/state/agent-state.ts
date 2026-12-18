@@ -1146,10 +1146,11 @@ export type PromptSkillMetadata = SkillMetadata & {
 /**
  * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per visible
  * Skill in the form `- \`name\` — description` (just the name when description is empty); an
- * external (project or user) Skill includes its absolute `SKILL.md` path so the model reads that
- * file instead of `agent_state/skills/`. Skills with `disable-model-invocation: true` are omitted
- * from the prompt while remaining explicitly selectable via `[use_skills]`. An empty list returns
- * an empty string. The full body is read by the model on demand.
+ * external (project or user) Skill appends `(read \`<path>\` directly)` with its absolute
+ * `SKILL.md` path so that path takes priority over the installed `agent_state/skills/` path in
+ * default or persisted prompts. Skills with `disable-model-invocation: true` are omitted from
+ * the prompt while remaining explicitly selectable via `[use_skills]`. An empty list returns an
+ * empty string. The full body is read by the model on demand.
  */
 export function skillMetadataSection(skills: readonly PromptSkillMetadata[]): string {
   return skills
@@ -1157,7 +1158,7 @@ export function skillMetadataSection(skills: readonly PromptSkillMetadata[]): st
     .map((s) => {
       const location =
         s.source !== undefined && s.source !== "installed" && s.skillFile
-          ? ` (\`${modelVisiblePath(s.skillFile)}\`)`
+          ? ` (read \`${modelVisiblePath(s.skillFile)}\` directly)`
           : "";
       return s.description
         ? `- \`${s.name}\`${location} — ${s.description}`
