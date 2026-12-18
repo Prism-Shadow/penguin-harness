@@ -177,7 +177,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
   await detailOf.getByRole("button", { name: "安装 data-analysis", exact: true }).click();
-  const guide = page.getByRole("dialog", { name: "安装 数据分析" });
+  const guide = page.getByRole("dialog", { name: "安装数据分析", exact: true });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
   await expect(defaultRow).toBeDisabled();
@@ -198,7 +198,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "卸载 数据分析" });
+  const uninstall = page.getByRole("dialog", { name: "卸载数据分析", exact: true });
   await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
@@ -223,6 +223,18 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // Escape closes the detail.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The API queues deletion with 202. Wait for it to finish, then refresh the market
+  // after the out-of-band change so Open has exactly one eligible Agent.
+  await expect
+    .poll(async () =>
+      (
+        await page.request.get(`${BASE}/api/projects/${projectId}/agents/data_analysis/skills`)
+      ).status(),
+    )
+    .toBe(404);
+  await page.reload();
+  await expect(facts.locator("[data-store-meta]")).toContainText("1 个 Agent 在用");
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example

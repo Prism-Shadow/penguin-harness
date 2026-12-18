@@ -197,7 +197,7 @@ test("an administrator activates the bundled Computer Use module from the market
   await uninstall.click();
   const confirm = page.getByRole("dialog", { name: "Uninstall computer-use", exact: true });
   await expect(confirm).toContainText(/this project/i);
-  await expect(confirm).toContainText(/built-in plugin/i);
+  await expect(confirm).toContainText(/built-in files and Agent copies stay in place/i);
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   expect((await status())?.active).toBe(true);
   await uninstall.click();

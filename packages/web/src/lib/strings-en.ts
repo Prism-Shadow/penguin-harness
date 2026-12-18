@@ -3347,8 +3347,7 @@ export const en: Strings = {
   /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
   plugins: {
     builtin: "built in",
-    builtinHint:
-      "Ships with this build and cannot be uninstalled from the server: enabling it downloads nothing, and it loads only once you enable it.",
+    builtinHint: "Uninstalling this built-in plugin keeps its bundled files.",
     installedRestart: "restart to load",
     stateFailed: "failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
@@ -3411,12 +3410,12 @@ export const en: Strings = {
     run: {
       stepsLabel: "Install progress",
       fetch: "Download the package",
-      modules: "Start its server module",
-      enable: "Enable its server module",
+      modules: "Start the plugin service",
+      enable: "Install the service for this Project",
       handoff: (machine: string) => `Hand it to ${machine}`,
       machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
-      agent: (name: string) => `Add to ${name}`,
-      newAgent: (name: string) => `Create the agent "${name}" with it`,
+      agent: (name: string) => `Install on ${name}`,
+      newAgent: (name: string) => `Create the agent "${name}" and install the plugin`,
       apps: "Prepare the app",
       retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
       showLog: "Show log",
@@ -3425,7 +3424,7 @@ export const en: Strings = {
       libraryTimeout: "The server has it, but the plugin library has not read it yet. Try again.",
       machineTimeout:
         "That machine has not reported the plugin in its library yet: it may still be downloading, or cannot reach its own plugin sources. Try again later.",
-      nothingForAgents: "It carries nothing for Agents, so the chosen Agents need nothing added.",
+      nothingForAgents: "This plugin does not need to be installed on an agent.",
       blocked: "Another install is running. Try again once it has finished.",
       log: {
         start: (name: string, version: string | null, agents: string) =>
@@ -3433,11 +3432,11 @@ export const en: Strings = {
         serverFailed: (why: string) => `The server install failed: ${why}`,
         waitLibrary: "Waiting for the plugin library to read it…",
         libraryRead: "The plugin library has it.",
-        agentStart: (name: string) => `Adding it to ${name}…`,
+        agentStart: (name: string) => `Installing on ${name}…`,
         agentCreating: (name: string) => `Creating the agent "${name}"…`,
         agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
-        agentDone: (name: string) => `Added to ${name}.`,
-        agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
+        agentDone: (name: string) => `Installed on ${name}.`,
+        agentFailed: (name: string, why: string) => `Could not install on ${name}: ${why}`,
         appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
         appFailed: (app: string, agent: string, why: string) =>
           `App ${app} (${agent}) did not load: ${why}`,
@@ -3473,7 +3472,7 @@ export const en: Strings = {
       agent: (name: string) => `Remove from ${name}`,
       library: "Remove from the plugin library",
       machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
-      server: "Remove from every Agent and from the server",
+      server: "Uninstall from this machine and its agents",
       alsoLibrary: "Also remove it from the plugin library",
       alsoLibraryHint:
         "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
@@ -3524,7 +3523,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another agent",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
+      projectServiceOff:
+        "This project’s service is off. You can still install the plugin on an agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
@@ -3557,7 +3557,7 @@ export const en: Strings = {
       cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
-      doneAgents: (agents: string) => `Added to ${agents}.`,
+      doneAgents: (agents: string) => `Installed on ${agents}.`,
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
@@ -3663,13 +3663,13 @@ export const en: Strings = {
       holdersLoading: "Looking for the Agents that have it…",
       moreAgents: (n: number) => `${n} more ${n === 1 ? "Agent" : "Agents"}`,
       sharedRefused: (projects: string) =>
-        `The plugin table of ${projects} lists it for every machine: remove it from the Project's config first, then uninstall it from the server.`,
+        `This plugin is shared across all machines in ${projects}. Remove the shared entry in the Project configuration before uninstalling.`,
       uninstalledToast: (name: string, agents: number) =>
         agents === 0
-          ? `Uninstalled ${name} from the server`
-          : `Uninstalled ${name} from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}`,
+          ? `Uninstalled ${name} from this machine`
+          : `Uninstalled ${name} from this machine and ${agents} ${agents === 1 ? "Agent" : "Agents"}`,
       uninstalledPartly: (name: string, parts: string) =>
-        `Uninstalled ${name} from the server; these parts could not be deleted: ${parts}`,
+        `Uninstalled ${name} from this machine. These parts could not be deleted: ${parts}`,
       machineKeepsCopies: (machine: string) =>
         `${machine} runs an older server: its Agents keep their copies.`,
       failedNote: (reason: string) => `Install failed: ${reason}`,
@@ -3877,9 +3877,9 @@ export const en: Strings = {
     shippedNoEntry: "Ships with this build; the registry has no entry for it yet.",
     /** In place of the description of a package that carries none. */
     noDescription: "No description",
-    /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
+    /** The built-in tag explains which files stay after uninstalling. */
     libraryBuiltinHint:
-      "Ships with this build and cannot be uninstalled from the server; install it on an agent to use it there.",
+      "Install this built-in plugin on an agent to use it there. Uninstalling keeps the bundled files.",
     pluginCount: (n: number): string => (n === 1 ? "1 plugin" : `${n} plugins`),
     searchPlaceholder: "Search plugins",
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */

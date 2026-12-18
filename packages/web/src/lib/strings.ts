@@ -3571,7 +3571,7 @@ export const zh = {
   /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on Agents as a whole. */
   plugins: {
     builtin: "内置",
-    builtinHint: "随本次构建自带，不能从服务端卸载：启用它不需要下载，但仍需你点启用才会加载。",
+    builtinHint: "这是内置插件。卸载时会保留内置文件。",
     installedRestart: "待重启",
     stateFailed: "加载失败",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
@@ -3633,12 +3633,12 @@ export const zh = {
     run: {
       stepsLabel: "安装进度",
       fetch: "下载插件包",
-      modules: "启动服务端模块",
-      enable: "启用服务端模块",
+      modules: "启动插件服务",
+      enable: "为当前项目安装服务",
       handoff: (machine: string) => cjk`交给 ${machine}`,
       machineLibrary: (machine: string) => cjk`等待 ${machine} 的插件库`,
-      agent: (name: string) => `添加到「${name}」`,
-      newAgent: (name: string) => `新建智能体「${name}」并添加`,
+      agent: (name: string) => `安装到「${name}」`,
+      newAgent: (name: string) => `新建智能体「${name}」并安装插件`,
       apps: "准备应用",
       retryHint: "重试会从失败的那一步接着做，已完成的步骤不再重做。",
       showLog: "显示日志",
@@ -3647,7 +3647,7 @@ export const zh = {
       libraryTimeout: "服务端已装好，但插件库还没有读到它。请重试。",
       machineTimeout:
         "那台机器还没有报告它的插件库里有这款插件：它可能仍在下载，或连不上自己的插件源。可以稍后重试。",
-      nothingForAgents: "它不含给智能体的内容，所选的智能体不需要添加。",
+      nothingForAgents: "这款插件无需安装到智能体。",
       blocked: "另一项安装正在进行，等它完成后再重试。",
       log: {
         start: (name: string, version: string | null, agents: string) =>
@@ -3655,11 +3655,11 @@ export const zh = {
         serverFailed: (why: string) => `服务端安装失败：${why}`,
         waitLibrary: "等待插件库读到它…",
         libraryRead: "插件库已读到它。",
-        agentStart: (name: string) => `正在添加到「${name}」…`,
+        agentStart: (name: string) => `正在安装到「${name}」…`,
         agentCreating: (name: string) => `正在新建智能体「${name}」…`,
         agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
-        agentDone: (name: string) => `已添加到「${name}」。`,
-        agentFailed: (name: string, why: string) => `添加到「${name}」失败：${why}`,
+        agentDone: (name: string) => `已安装到「${name}」。`,
+        agentFailed: (name: string, why: string) => `安装到「${name}」失败：${why}`,
         appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
         appFailed: (app: string, agent: string, why: string) =>
           cjk`应用 ${app}（${agent}）加载失败：${why}`,
@@ -3690,7 +3690,7 @@ export const zh = {
       agent: (name: string) => `从「${name}」移除`,
       library: "从插件库移除",
       machineList: (machine: string) => cjk`从 ${machine} 的插件列表移除`,
-      server: "从各智能体移除并从服务端删除",
+      server: "从这台机器及其智能体卸载",
       alsoLibrary: "同时从插件库移除",
       alsoLibraryHint: "没有其他智能体在用它。从插件库移除后，再装需要重新下载。",
       log: {
@@ -3743,7 +3743,7 @@ export const zh = {
       chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
       chooseLater: "以后再选",
       addAnother: "添加给其他智能体",
-      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给智能体。",
+      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件安装到智能体。",
       projectReady: "当前项目已启用这款插件的服务。",
       add: "添加",
       addToAgent: (name: string) => cjk`添加给 ${name}`,
@@ -3781,7 +3781,7 @@ export const zh = {
       background: "在后台继续",
       /** The sheet once everything it started is complete. */
       doneTitle: (name: string) => cjk`${name} 可以用了`,
-      doneAgents: (agents: string) => cjk`已添加给 ${agents}。`,
+      doneAgents: (agents: string) => cjk`已安装到 ${agents}。`,
       doneService: "它已经装到这台服务器，当前项目现在就能使用。",
       /** The sheet when the server install failed. */
       failedTitle: (name: string) => cjk`没能装上 ${name}`,
@@ -3874,13 +3874,13 @@ export const zh = {
       holdersLoading: "正在查找装有它的 Agent…",
       moreAgents: (n: number) => cjk`还有 ${n} 个 Agent`,
       sharedRefused: (projects: string) =>
-        cjk`${projects} 的插件表为所有机器列入了它：先在 Project 配置中移除，再从服务端卸载。`,
+        cjk`${projects} 在所有机器上共用这款插件。请先在项目配置中移除共用条目，再卸载。`,
       uninstalledToast: (name: string, agents: number) =>
         agents === 0
-          ? cjk`已从服务端卸载 ${name}`
-          : cjk`已从服务端卸载 ${name}，并从 ${agents} 个 Agent 卸载`,
+          ? cjk`已从这台机器卸载 ${name}`
+          : cjk`已从这台机器和 ${agents} 个 Agent 卸载 ${name}`,
       uninstalledPartly: (name: string, parts: string) =>
-        cjk`已从服务端卸载 ${name}；以下部件未能删除：${parts}`,
+        cjk`已从这台机器卸载 ${name}，但未能删除以下部件：${parts}`,
       /** A machine too old for the cascade: its Agents keep their copies. */
       machineKeepsCopies: (machine: string) =>
         cjk`${machine} 的服务端版本较旧，那里的 Agent 保留了各自的副本。`,
@@ -4073,8 +4073,8 @@ export const zh = {
     shippedNoEntry: "随本次构建自带；市场里还没有它的条目。",
     /** In place of the description of a package that carries none. */
     noDescription: "暂无描述",
-    /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
-    libraryBuiltinHint: "随本次构建自带，不能从服务端卸载；安装到 Agent 即可在那里使用。",
+    /** The built-in tag explains which files stay after uninstalling. */
+    libraryBuiltinHint: "这是内置插件。安装到 Agent 后即可使用，卸载时会保留内置文件。",
     /** Plugin count in the group header (small text to the right of the category name). */
     pluginCount: (n: number): string => cjk`${n} 个插件`,
     /** Search box of the create dialog's plugin picker. */
