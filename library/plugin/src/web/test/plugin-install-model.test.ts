@@ -245,8 +245,13 @@ describe("the guide of a plugin not on the server", () => {
       page.rerender(h(LocaleProvider, null, h(PluginCard, { ...p, ...next })));
     await report({ progress: { received: 20, total: null } });
     expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(false);
+    expect(progressBar()!.querySelector('[data-live="spinner"]')).toBeNull();
+    expect(dialog()!.querySelector('li[aria-current="step"]')!.textContent).toContain("20B");
     expect(dialog()!.textContent).not.toContain("%");
 
+    await report({ progress: { received: 29, total: 100 } });
+    expect(progressBar()!.getAttribute("aria-valuenow")).toBe("29");
+    expect(dialog()!.textContent).toContain("29%");
     await report({ progress: { received: 20, total: 50 } });
     expect(progressBar()!.getAttribute("aria-valuenow")).toBe("40");
     expect(progressBar()!.getAttribute("data-icon-progress")).toBe("0.4");
@@ -608,7 +613,7 @@ describe("cancelling an install", () => {
     expect(resume.disabled).toBe(false);
     await click(resume);
     expect(onInstallServer).toHaveBeenCalledOnce();
-    expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.fetch);
+    expect(progressBar()!.getAttribute("aria-valuetext")).toBe(`${en.plugins.run.fetch} 20B`);
     await click(cancelButton()!);
     await page.rerender(h(LocaleProvider, null, h(PluginCard, p)));
     await vi.waitFor(() =>

@@ -171,9 +171,16 @@ function clockFill(share: number) {
   return <path fill="white" d={sector} />;
 }
 
+/** The last whole percent reached, including exact boundaries such as 29 / 100. */
+export function progressPercent(share: number): number {
+  const whole = Math.floor(share * 100);
+  // Multiplying 0.29 by 100 can give 28.999999999999996. Check the boundary as a share.
+  return (whole + 1) / 100 <= share ? whole + 1 : whole;
+}
+
 /**
- * A clock face over the icon fills clockwise from twelve. Keep the full disc until
- * the caller retires the indicator. Only an unknown amount gets a spinning arc.
+ * A pie anchored at twelve. Only its leading edge moves, and only on a new byte count.
+ * A still ellipsis distinguishes an unknown amount from a measured zero.
  */
 export function IconProgress({
   size,
@@ -194,7 +201,7 @@ export function IconProgress({
 }) {
   const share =
     value !== undefined && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
-  const live = share === undefined;
+  const waiting = share === undefined;
   return (
     <span
       {...(label === null
@@ -204,7 +211,7 @@ export function IconProgress({
             "aria-label": label,
             "aria-valuemin": 0,
             "aria-valuemax": 100,
-            "aria-valuenow": live ? undefined : Math.floor(share * 100),
+            "aria-valuenow": waiting ? undefined : progressPercent(share),
             "aria-valuetext": valueText,
           })}
       data-icon-progress={share ?? "indeterminate"}
@@ -217,32 +224,28 @@ export function IconProgress({
         width="100%"
         height="100%"
         viewBox="0 0 40 40"
-        data-live={live ? "spinner" : undefined}
-        className={`pointer-events-none absolute inset-0 ${live ? "ui-live animate-spin" : ""}`}
+        className="pointer-events-none absolute inset-0"
       >
         <circle
           cx="20"
           cy="20"
-          r="13.25"
+          r="14.5"
           fill="black"
-          fillOpacity="0.68"
+          fillOpacity="0.72"
           stroke="white"
           strokeWidth="1.5"
         />
-        {live ? (
-          <circle
-            cx="20"
-            cy="20"
-            r="9.5"
-            fill="none"
-            stroke="white"
-            strokeWidth="2"
-            strokeLinecap="round"
-            pathLength="1"
-            strokeDasharray={`${ARC} 1`}
-          />
+        {waiting ? (
+          <g fill="white">
+            <circle cx="14" cy="20" r="1.6" />
+            <circle cx="20" cy="20" r="1.6" />
+            <circle cx="26" cy="20" r="1.6" />
+          </g>
         ) : (
-          clockFill(share)
+          <>
+            <path d="M20 6v2.5M34 20h-2M20 34v-2M6 20h2" stroke="white" strokeWidth="1.25" />
+            {clockFill(share)}
+          </>
         )}
       </svg>
     </span>

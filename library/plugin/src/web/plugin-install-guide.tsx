@@ -45,7 +45,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { S } from "@prismshadow/penguin-web/internal";
-import { installReading, type DownloadProgress } from "./install-progress";
+import { installAmount, installReading, type DownloadProgress } from "./install-progress";
 import {
   logText,
   NEW_AGENT,
@@ -290,7 +290,7 @@ export function InstallGuide(props: InstallGuideProps) {
     activeStep?.kind === "fetch"
       ? (installReading(props.stage, props.progress)?.value ?? undefined)
       : undefined;
-  const amount = value === undefined ? null : `${Math.floor(value * 100)}%`;
+  const amount = activeStep?.kind === "fetch" ? installAmount(props.progress) : null;
 
   const head = (
     <div className="flex items-start gap-4">

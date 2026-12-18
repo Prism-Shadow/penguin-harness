@@ -235,7 +235,7 @@ export function LoadingBoard({ part }: { part?: LibraryPart }) {
   );
 }
 
-/** Fill the progress disc over light, dark and saturated artwork beside an indeterminate arc. */
+/** Fill the progress disc over light, dark and saturated artwork beside a still waiting mark. */
 function IconProgressSamples() {
   const t = useGallery().S.library.loading;
   const [amount, setAmount] = useState(42);

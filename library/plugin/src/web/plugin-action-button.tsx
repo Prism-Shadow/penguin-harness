@@ -3,6 +3,7 @@ import {
   IconButton,
   ICONS,
   ICON_SIZE,
+  progressPercent,
   type IconButtonProps,
 } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -68,7 +69,7 @@ export function PluginProgressButton({
       {value === undefined ? (
         <GlyphIcon d={ICONS.hourglass} size={ICON_SIZE.storeAction} />
       ) : (
-        <span aria-hidden>{Math.floor(value * 100)}%</span>
+        <span aria-hidden>{progressPercent(value)}%</span>
       )}
     </IconButton>
   );

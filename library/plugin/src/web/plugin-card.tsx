@@ -868,8 +868,7 @@ export function PluginCard(props: PluginCardProps) {
             label={label}
             name={`${label} ${row.name}`}
             words={words}
-            busy={props.busy}
-            disabled={props.blocked}
+            disabled={props.busy || props.blocked}
             onClick={() => props.onModuleApply(true, update.to)}
           />,
         );
@@ -893,11 +892,10 @@ export function PluginCard(props: PluginCardProps) {
             name={`${S.plugins.uninstall} ${row.name}`}
             {...(blockedWhy !== undefined ? { hint: blockedWhy } : {})}
             words={words}
-            busy={props.busy}
             aria-describedby={
               projectModule?.shared === true ? `${sharedId}-tag ${sharedId}-hint` : undefined
             }
-            disabled={props.blocked || blockedWhy !== undefined}
+            disabled={props.busy || props.blocked || blockedWhy !== undefined}
             onClick={uninstall}
           />,
         );

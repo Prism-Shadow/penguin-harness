@@ -2,7 +2,7 @@
  * - A measured task fills a disc clockwise from twelve and announces its stage.
  * - Before completion the last fraction counts, even when rounding would show 100%.
  * - Out-of-range readings stop at an empty or full disc over the artwork.
- * - With no usable reading, a thin live arc replaces the sector and claims no value.
+ * - With no usable reading, a still ellipsis replaces the sector and claims no value.
  * - A surrounding control can provide the only accessible announcement.
  */
 import { createElement } from "react";
@@ -41,7 +41,9 @@ describe("IconProgress", () => {
     });
     expect(childElements(icon).map((part) => part.tag)).toEqual(["img", "svg"]);
     expect(elementsOf(icon).some((part) => part.attrs["data-live"])).toBe(false);
-    const sector = elementsOf(icon).find((part) => part.tag === "path")!.attrs;
+    const sector = elementsOf(icon).find(
+      (part) => part.tag === "path" && part.attrs.fill === "white",
+    )!.attrs;
     expect(sector.fill).toBe("white");
     expect(sector.d).toMatch(/^M20 20V9A11 11 0 [01] 1 /);
     const endpoint = sector.d!.slice(0, -1).split(" ").slice(-4);
@@ -62,6 +64,11 @@ describe("IconProgress", () => {
     expect(disc.attrs).toMatchObject({ cx: "20", cy: "20", r: "11" });
   });
 
+  it("announces exact percent boundaries without rounding incomplete work up", () => {
+    expect(progress(29 / 100).attrs["aria-valuenow"]).toBe("29");
+    expect(progress(1 - Number.EPSILON).attrs["aria-valuenow"]).toBe("99");
+  });
+
   it("keeps the last fraction visible and never announces completion early", () => {
     const icon = progress(0.999);
     expect(icon.attrs["aria-valuenow"]).toBe("99");
@@ -78,15 +85,15 @@ describe("IconProgress", () => {
   });
 
   it.each([undefined, NaN, Infinity])(
-    "shows only a thin live arc without claiming a value for %s",
+    "shows a still ellipsis without claiming a value for %s",
     (value) => {
       const icon = progress(value);
       expect(icon.attrs["aria-valuenow"]).toBeUndefined();
       expect(icon.attrs["aria-valuetext"]).toBe("Downloading");
       expect(icon.attrs["data-icon-progress"]).toBe("indeterminate");
-      expect(childElements(icon).some((part) => part.attrs["data-live"] === "spinner")).toBe(true);
-      const arc = elementsOf(icon).find((part) => part.attrs["stroke-dasharray"])!.attrs;
-      expect(Number(arc["stroke-width"])).toBeLessThan(Number(arc.r));
+      expect(elementsOf(icon).some((part) => part.attrs["data-live"])).toBe(false);
+      expect(elementsOf(icon).filter((part) => part.tag === "circle")).toHaveLength(4);
+      expect(elementsOf(icon).some((part) => part.tag === "path")).toBe(false);
     },
   );
 
