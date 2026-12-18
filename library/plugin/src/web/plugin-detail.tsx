@@ -407,7 +407,21 @@ export function PluginDetailSections({
         </ProductSection>
       )}
       {open !== null && (
-        <Lightbox open src={open.src} alt={open.alt} onClose={() => setOpen(null)} />
+        <Lightbox
+          open
+          src={open.src}
+          alt={open.alt}
+          onClose={() => setOpen(null)}
+          errorContent={
+            <div
+              role="status"
+              className="flex w-72 max-w-[80vw] flex-col items-center gap-3 rounded-lg border border-line bg-surface px-8 py-10 text-center text-sm text-fg-muted"
+            >
+              {icon}
+              {S.chat.imageUnavailable}
+            </div>
+          }
+        />
       )}
 
       <div className="mt-6">

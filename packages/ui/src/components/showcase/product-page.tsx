@@ -18,7 +18,13 @@
  * Structure and look only (showcase.css): every word, mark and control is the caller's. The
  * hero is a `ui-showcase` host (hooks.ts); the other parts name themselves in `data-part`.
  */
-import { useState, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import {
+  useState,
+  type HTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 
 export interface ProductHeroProps {
   /** An app groups the icon, name and summary, with its actions before any preview. */
@@ -150,7 +156,17 @@ function PreviewImage({
   eager?: boolean;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const [retry, setRetry] = useState<string>();
   const pending = fallback != null && !loaded;
+  const srcSet = retry ? undefined : shot.srcSet;
+  function handleError(event: SyntheticEvent<HTMLImageElement>) {
+    setLoaded(false);
+    if (retry || !shot.thumb || shot.thumb === shot.src) return;
+    // A high-density display may have picked the original first. Try only the other size.
+    const image = event.currentTarget;
+    const original = new URL(shot.src, image.baseURI).href;
+    setRetry((image.currentSrc || image.src) === original ? shot.thumb : shot.src);
+  }
   return (
     <>
       {pending && (
@@ -159,16 +175,17 @@ function PreviewImage({
         </span>
       )}
       <img
-        src={eager ? shot.src : (shot.thumb ?? shot.src)}
-        srcSet={shot.srcSet}
-        sizes={shot.srcSet ? (eager ? "(max-width: 48rem) 100vw, 24rem" : "auto, 50vw") : undefined}
+        key={retry}
+        src={retry ?? (eager ? shot.src : (shot.thumb ?? shot.src))}
+        srcSet={srcSet}
+        sizes={srcSet ? (eager ? "(max-width: 48rem) 100vw, 24rem" : "auto, 50vw") : undefined}
         alt={shot.alt}
         loading={eager ? "eager" : "lazy"}
         decoding="async"
         draggable={false}
         aria-hidden={pending || undefined}
         onLoad={fallback != null ? () => setLoaded(true) : undefined}
-        onError={fallback != null ? () => setLoaded(false) : undefined}
+        onError={fallback != null ? handleError : undefined}
       />
     </>
   );

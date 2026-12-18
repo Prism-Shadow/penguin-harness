@@ -9,4 +9,4 @@
 
 Grouped the plugin icon, name and summary above the main actions. Moved the selection label beside the name and kept the package name in the details column with its copy button.
 
-Only plugins with a designated screenshot show a cover. It takes up less space on wide screens and follows the actions on phones. The other screenshots and captions wrap into a grid. Each preview shows the plugin icon until the picture loads and opens the original at full size.
+Only plugins with a designated screenshot show a cover. It takes up less space on wide screens and follows the actions on phones. The other screenshots and captions wrap into a grid. Each preview shows the plugin icon until the picture loads. If a preview fails, it tries the other image size once. Opening an unavailable original shows the plugin icon and a message in the viewer.
