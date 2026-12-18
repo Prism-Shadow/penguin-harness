@@ -5035,8 +5035,9 @@ export const zh = {
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
-     * localized whole (its message only restates the cap in English). A legacy Trace without a
-     * code renders its English `reason` prose as-is.
+     * localized whole (its message only restates the cap in English). A code this build does not
+     * know (a newer writer's) reads as the bare marker, never the raw code. A legacy Trace
+     * without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "[已停止]：已达到单次任务最大轮数";
@@ -5047,7 +5048,11 @@ export const zh = {
             ? "重试等待中被中断"
             : item?.errorCode === "compaction_interrupted"
               ? "压缩过程中被中断"
-              : (item?.errorCode ?? item?.reason ?? "");
+              : item?.errorCode === "server_shutdown"
+                ? "服务器重启"
+                : item?.errorCode === undefined
+                  ? (item?.reason ?? "")
+                  : "";
       const text = cause ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}` : "";
       return `[已中断]${text ? `：${text}` : ""}`;
     },

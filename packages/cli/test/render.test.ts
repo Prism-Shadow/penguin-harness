@@ -108,6 +108,14 @@ describe("pure formatters", () => {
     expect(stripAnsi(text())).toBe("partial\n[abort]: aborted by user\n");
   });
 
+  it("renderHistory names a server shutdown's abort, and an unknown cause as a bare abort", () => {
+    const { stream, text } = collector();
+    const unknown = abortEvent();
+    (unknown.payload as { error_code?: string }).error_code = "a_cause_from_a_newer_server";
+    renderHistory([abortEvent("server_shutdown"), unknown], stream, t);
+    expect(stripAnsi(text())).toBe("[abort]: server restarted\n[abort]\n");
+  });
+
   it("renderHistory marks a tool result that is not completed, and names the turn cap", () => {
     const { stream, text } = collector();
     renderHistory(

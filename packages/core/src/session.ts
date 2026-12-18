@@ -47,6 +47,7 @@ import type { PreToolUseHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
 import type { UserPromptHook, UserPromptHookResult } from "./hooks/prompt-hook.js";
 import { pumpOpener } from "./internal/merge-queue.js";
+import { abortCodeOf } from "./internal/server-lifecycle.js";
 import type {
   ApproveFn,
   RunCutoff,
@@ -808,7 +809,7 @@ export class Session {
       this.abortedBootstrapRecords = [];
       // Carry the merged list, so repeated aborts keep accumulating exactly once each.
       this.carryOverInput = newMessages;
-      return { kind: "abort", errorCode: "user_abort" };
+      return { kind: "abort", errorCode: abortCodeOf(opts?.signal, "user_abort") };
     }
     // Self-captures title material (the title is derived from the first-turn
     // conversation text): while material isn't frozen yet, collect this call's user text and
@@ -903,7 +904,7 @@ export class Session {
           yield end;
           this.abortedBootstrapRecords.push(end);
         }
-        const aborted = abortEvent("user_abort");
+        const aborted = abortEvent(abortCodeOf(signal, "user_abort"));
         yield aborted;
         this.abortedBootstrapRecords.push(aborted);
         return false;
@@ -1403,8 +1404,8 @@ export class Session {
   }
 
   /** End child work before the parent Task finishes its own interrupt cleanup. */
-  disposeSubagents(): Promise<void> {
-    if (this.environment.disposeSubagents) return this.environment.disposeSubagents();
+  disposeSubagents(reason?: unknown): Promise<void> {
+    if (this.environment.disposeSubagents) return this.environment.disposeSubagents(reason);
     for (const child of this.listBackgroundSubagents())
       this.abortBackgroundSubagentRun(child.sessionId);
     return Promise.resolve();

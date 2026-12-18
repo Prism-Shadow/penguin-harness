@@ -3,8 +3,9 @@
  * completion report rebuilt after a restart carries.
  *
  * - Given a round that closed after an answer, it completed and carries that answer and its prompt.
- * - Given a round that closed with an abort (a stop, or the graceful shutdown of a restart), it is
- *   reported interrupted, says undelivered input was dropped and how to continue.
+ * - Given a round that closed with a user's abort, it is reported interrupted (stop or restart, the
+ *   Trace cannot tell), says undelivered input was dropped and how to continue.
+ * - Given a round a server shutdown aborted, the report says the server restarted.
  * - Given a round whose `task_begin` never closed (the process died), it is reported interrupted.
  * - Given a round whose last request failed for good, it failed with that cause.
  * - Only the latest round counts: an earlier round's answer and abort do not leak into it.
@@ -50,6 +51,19 @@ describe("a subagent's latest round, read from its Trace", () => {
     expect(outcome.lastText).toBe("Starting.");
     expect(outcome.detail).toContain("interrupted (user_abort)");
     expect(outcome.detail).toContain("not delivered");
+    expect(outcome.detail).toContain("input_subagent");
+  });
+
+  it("says the server restarted when a shutdown aborted the round", () => {
+    const outcome = lastRoundOutcome([
+      taskBegin(),
+      userText("Run the suite", "parent_agent"),
+      abortEvent("server_shutdown"),
+      taskEnd(),
+    ]);
+    expect(outcome.status).toBe("failed");
+    expect(outcome.detail).toContain("the server restarted before it finished");
+    expect(outcome.detail).not.toContain("it was stopped");
     expect(outcome.detail).toContain("input_subagent");
   });
 

@@ -3,11 +3,14 @@
  * needs to go on.
  *
  * - Given a background subagent still running when the server restarts, when the parent is next
- *   loaded, then it receives the completion report the restart cut off (interrupted, with how
- *   to continue), the report is in its Trace, and a later restart does not report it again.
+ *   loaded, then it receives the completion report the restart cut off (interrupted because the
+ *   server restarted, with how to continue), the child's Trace records the shutdown as the abort's
+ *   cause, the report is in its Trace, and a later restart does not report it again.
  * - Given a background subagent that finished while its report still waited to be delivered,
  *   when the server restarts and the parent is next loaded, then the report arrives with the
  *   child's answer.
+ * - Given a parent and its foreground subagent both mid-run, when the server shuts down, then both
+ *   Traces record the abort as a server shutdown, not a user's stop.
  * - Given a foreground subagent that finished and handed back its `subagent_id`, when the server
  *   restarts, then a follow-up on that id continues the same child Session, and no interruption
  *   is reported for a child the parent already knew had finished.
@@ -135,6 +138,15 @@ async function scenario(provider: MmspServer) {
   };
 }
 
+/** The causes of the abort events in a Session's own records. */
+function abortCodes(records: readonly AmspRecord[]): (string | undefined)[] {
+  return records
+    .filter((record) => record.type === "event_msg" && !record.origin?.length)
+    .map((record) => record.payload as { type: string; error_code?: string })
+    .filter((p) => p.type === "abort")
+    .map((p) => p.error_code);
+}
+
 /** The handle a run_subagent note handed the parent. */
 function handleIn(records: readonly AmspRecord[]): string {
   const handle = payloads(records)
@@ -171,8 +183,12 @@ it("reports a background subagent interrupted by a restart to its parent, once",
       })
       .toEqual([[handle, "failed"]]);
     const [report] = notices(await s.trace(parent));
-    expect(report!.done.detail).toContain("interrupted");
+    expect(report!.done.detail).toContain("the server restarted before it finished");
     expect(report!.done.detail).toContain("input_subagent");
+    const [child] = await s.host.deps.traceService.ownedSubagents(
+      s.host.deps.sessionsRepo.findById(parent)!,
+    );
+    expect(abortCodes(await s.trace(child!.sessionId))).toEqual(["server_shutdown"]);
     expect(report!.rest).toContain("HOLD_THE_CHILD");
     // The notice woke the idle parent, as a live completion would have.
     await expect
@@ -233,6 +249,34 @@ it("delivers after a restart the report of a background subagent that finished b
       })
       .toEqual([[handle, "completed"]]);
     expect(notices(await s.trace(parent))[0]!.rest).toContain("Child says ECHO_FINISHED_42");
+  } finally {
+    await s.cleanup();
+    await provider.close();
+  }
+}, 45000);
+
+it("records a shutdown as the abort cause of a parent and its foreground subagent cut off mid-run", async () => {
+  const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
+  const provider = await startModel(pending);
+  const s = await scenario(provider);
+  try {
+    const parent = await s.newSession();
+    pending.set("SPAWN_HELD_FOREGROUND", {
+      name: "run_subagent",
+      args: { prompt: "HOLD_IN_THE_WINDOW", yield_time_ms: 60000 },
+    });
+    await s.send(parent, "SPAWN_HELD_FOREGROUND");
+    await expect
+      .poll(() => s.host.deps.manager.subagentsOf(parent).filter((c) => c.running).length, {
+        timeout: 10000,
+      })
+      .toBe(1);
+    expect(s.status(parent)).toBe("running");
+    const [child] = s.host.deps.manager.subagentsOf(parent);
+
+    await s.restart();
+    expect(abortCodes(await s.trace(parent))).toEqual(["server_shutdown"]);
+    expect(abortCodes(await s.trace(child!.sessionId))).toEqual(["server_shutdown"]);
   } finally {
     await s.cleanup();
     await provider.close();

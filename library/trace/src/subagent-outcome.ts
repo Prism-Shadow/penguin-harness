@@ -23,10 +23,13 @@ export interface SubagentRoundOutcome {
   detail: string;
 }
 
-/** What a recovered report adds to an interruption: the parent cannot tell a stop from a restart, and input still queued for the child was never delivered. */
-const INTERRUPTED_HINT =
-  "it was stopped, or the server restarted, before it finished; input it had not yet taken up " +
-  "was not delivered. Its Session is kept: send it a prompt with input_subagent to continue";
+/** How a recovered report ends: input still queued for the child was never delivered, and the child can be continued. */
+const CONTINUE_HINT =
+  "input it had not yet taken up was not delivered. Its Session is kept: send it a prompt " +
+  "with input_subagent to continue";
+
+/** What a recovered report adds to an interruption whose cause the Trace does not name: a stop and a restart read alike there. */
+const INTERRUPTED_HINT = `it was stopped, or the server restarted, before it finished; ${CONTINUE_HINT}`;
 
 /** The outcome of the latest round in `records` (the child's main-layer records in file order). */
 export function lastRoundOutcome(records: readonly AmspRecord[]): SubagentRoundOutcome {
@@ -75,6 +78,14 @@ export function lastRoundOutcome(records: readonly AmspRecord[]): SubagentRoundO
       prompt,
       lastText,
       detail: `[subagent interrupted: no record of its run survives; ${INTERRUPTED_HINT}]`,
+    };
+  }
+  if (abortCode === "server_shutdown") {
+    return {
+      status: "failed",
+      prompt,
+      lastText,
+      detail: `[subagent interrupted: the server restarted before it finished; ${CONTINUE_HINT}]`,
     };
   }
   if (abortCode !== null) {

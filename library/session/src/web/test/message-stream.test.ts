@@ -11,6 +11,12 @@
  * - Given a link to a Workspace file, the click opens it in the Files panel.
  * - Given an absolute path outside the Workspace, the click goes nowhere.
  * - Given an https link, it keeps its new tab.
+ * An interrupted run's marker names its cause:
+ * - Given a run the server's shutdown stopped, it reads 「[已中断]：服务器重启」 / "[Aborted]: server
+ *   restarted", apart from a user's stop.
+ * - Given a cause this build does not know (a newer server's), it reads as the bare marker, never
+ *   the raw code.
+ *
  * It also draws a run-ending LLM failure as its error line. The line a run ended on — that line,
  * the marker of a run the user stopped, or a retry ladder that gave up — offers Retry while it is
  * the stream's last item and no Task runs.
@@ -69,6 +75,7 @@ import {
   S,
   setActiveStrings,
   zh,
+  en,
   LocaleProvider,
 } from "@prismshadow/penguin-web/internal";
 import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -407,6 +414,46 @@ describe("MessageStream error banner", () => {
       }),
     );
     await unmountAll();
+  });
+});
+
+describe("an interrupted run's marker", () => {
+  const ctx: StreamRenderContext = {
+    pendingApprovals: new Map(),
+    onApprove: async () => {},
+    origin: [],
+    taskRunning: true,
+  };
+  const marker = (errorCode: string) =>
+    renderToStaticMarkup(
+      createElement(RouterStream, {
+        items: [{ kind: "abort", id: 1, errorCode }],
+        version: 1,
+        ctx,
+        onAddExcerpt: () => {},
+      }),
+    );
+  afterEach(() => setActiveStrings(zh));
+
+  it.each([
+    [zh, "[已中断]：服务器重启", "[已中断]：用户中断"],
+    [en, "[Aborted]: server restarted", "[Aborted]: aborted by user"],
+  ])("names a server shutdown as a restart, apart from a user's stop", (dict, shutdown, stop) => {
+    setActiveStrings(dict);
+    expect(marker("server_shutdown")).toContain(shutdown);
+    expect(marker("user_abort")).toContain(stop);
+  });
+
+  it.each([
+    [zh, "[已中断]"],
+    [en, "[Aborted]"],
+  ])("reads a cause it does not know as a bare interruption, never the raw code", (dict, bare) => {
+    setActiveStrings(dict);
+    const html = marker("a_cause_from_a_newer_server");
+    expect(html).toContain(bare);
+    expect(html).not.toContain("a_cause_from_a_newer_server");
+    expect(html).not.toContain(`${bare}：`);
+    expect(html).not.toContain(`${bare}:`);
   });
 });
 
