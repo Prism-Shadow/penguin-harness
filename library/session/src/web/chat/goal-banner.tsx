@@ -11,8 +11,6 @@
  */
 import { useEffect, useState } from "react";
 import {
-  GlyphIcon,
-  ICONS,
   InlineIconButton,
   Pill,
   Spinner,
@@ -40,6 +38,17 @@ const STATUS_TONE: Record<GoalBannerState["status"], ToneName> = {
   cancelled: "neutral",
   aborted: "attention",
 };
+
+/** The longest awaited label the line shows whole: past it the label is cut, so the objective keeps its room. */
+const AWAITED_LABEL_MAX = 40;
+
+/** What a rest waits for, as the line names it: the first piece of work, then how many more. */
+function awaitedText(labels: readonly string[]): string {
+  const first = labels[0] ?? "";
+  const cut =
+    first.length > AWAITED_LABEL_MAX ? `${first.slice(0, AWAITED_LABEL_MAX - 1)}…` : first;
+  return labels.length > 1 ? `${cut} +${labels.length - 1}` : cut;
+}
 
 /** The wall clock, re-read every `everyMs` while `on`: a resting goal's elapsed time moves with nothing on the stream. */
 function useNow(on: boolean, everyMs = 15_000): number {
@@ -80,7 +89,7 @@ export function GoalStatusBanner({
       : null;
   const waiting =
     goal.status === "resting" && persistent && persistent.awaiting.length > 0
-      ? S.chat.goalWaitingFor(persistent.awaiting.join(", "))
+      ? S.chat.goalWaitingFor(awaitedText(persistent.awaiting))
       : null;
   const stop = async (id: string) => {
     setStopping(true);
@@ -100,9 +109,18 @@ export function GoalStatusBanner({
       label={S.chat.goalLabel}
       subject={goal.objective}
       truncate
-      meta={[waiting, S.chat.goalProgress(goal.rounds, tokens), elapsed]}
+      meta={[S.chat.goalProgress(goal.rounds, tokens)]}
       end={
         <>
+          {/* A persistent goal's own facts, in the note's detail ink. Below `sm` they give way:
+              at a phone's width the line keeps the state and the stop in view instead. */}
+          {[waiting, elapsed].map((fact, i) =>
+            fact ? (
+              <span key={i} data-slot="detail" className="hidden shrink-0 text-fg-subtle sm:inline">
+                {fact}
+              </span>
+            ) : null,
+          )}
           <Pill tone={STATUS_TONE[goal.status]}>{S.chat.goalStatus[goal.status]}</Pill>
           {persistent && live && sessionId !== null && (
             <InlineIconButton
@@ -114,7 +132,10 @@ export function GoalStatusBanner({
               {stopping ? (
                 <Spinner size="sm" label={S.chat.goalStop} />
               ) : (
-                <GlyphIcon d={ICONS.square} />
+                // The composer's stop, at the line's size: a filled rounded square.
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden className="block">
+                  <rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor" />
+                </svg>
               )}
             </InlineIconButton>
           )}
