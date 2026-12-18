@@ -1496,6 +1496,7 @@ export type ServerEvent =
       returnedSteering?: PendingSteeringInfo[];
       pendingFollowUps?: PendingFollowUpInfo[];
       subagents?: SubagentRuntimeInfo[];
+      quiescent?: boolean;
     }
   | { type: "session_title"; sessionId: string; title: string }
   | { type: "session_state"; sessionId: string; projectId: string; state: "idle" | "running" | "compacting"; lastActiveAt: string; hasTrace: boolean }
@@ -1552,6 +1553,7 @@ export type ServerEvent =
 
 - `approval_request` 覆盖 `always-ask` 模式下的每个调用，以及 `read-only` 模式下带 `rw` 或未知权限的调用。待处理的审批会在重连时重新发送。
 - `task_state` 还携带排队的后续消息数量（`queued`）、仍在等待投递的插话消息（`pendingSteering`）、运行结束时没能投递的插话消息（`returnedSteering`）、排队的后续消息本身（`pendingFollowUps`）以及活跃的子 Agent（`subagents`）。字段缺失表示没有。
+- `idle` 状态的 `task_state` 另带 `quiescent`：Session 不再欠任何后台回报时为 `true`；Agent 在后台启动的命令或子智能体还会回报时为 `false`。为 `false` 时，回报会开启 Session 的下一个 Task；若最后一份欠着的工作不经回报就落定，随后补发一条 `quiescent: true` 的 `idle` `task_state`。`penguin run` 与 `penguin session input` 在 `quiescent: true` 的空闲时退出。子 Agent 的 `task_state` 与早于该字段的服务器不带它，此时客户端以第一次空闲为结束。
 - `session_title` 发送到 Session 的通道，以及 Project 所有者和成员的用户通道。
 - `session_state` 用 `sessionId` 指明是哪个 Session、用 `projectId` 指明所属 Project，因此 Session 列表的每一行都能保持实时，而不只是客户端当前打开的那个会话；列表还能据此认出本 Project 中自己尚未持有的 Session，再按 id 单独拉取；Web App 的侧边栏只在该 Session 为活跃时才显示这一行。事件携带重绘这一行所需的字段，无需重新拉取：刚写入的 `lastActiveAt`，以及 `hasTrace`。状态为 `running` 或 `compacting` 时 `hasTrace` 必为 true，因为正在运行的 Session 必然已经启动过 Task。它发送到 Project 所有者和成员的用户通道。
 - 以下情况会触发 `session_background`：命令超过让出窗口转入后台，或以 `run_in_background` 启动；进程退出或停止；后台子 Agent 开始一轮、结束一轮或释放。事件携带 `SessionInfo.backgroundTasks` 的当前值（`processes` = 仍在运行的后台命令会话数，`subagents` = 已转入后台、正处于一轮中的子 Agent Session 数），归零时同样发送，列表无需重新拉取就能撤下标记。两个计数都为零时，列表行和单个 Session 的 GET 会省略这个字段。受众与 `session_state` 相同。

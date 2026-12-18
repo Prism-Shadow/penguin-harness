@@ -11,6 +11,16 @@
  * - Given a caller that disconnects while the run waits, the work goes on: its report still
  *   starts the Session's next Task.
  * - Given a first Task that was aborted with work still owed, the run ends at once.
+ * - Given an abort (`POST /sessions/:id/abort`) while the run waits, the run ends at once with
+ *   the answer it has — completed, the first Task's text — and the abort answers 202; the work
+ *   is not stopped, and its report later starts a Task outside the run.
+ *
+ * The Session's web event stream (`GET /api/sessions/:id/stream`, what `penguin run` reads),
+ * frame by frame as the CLI parses it:
+ * - Given a Task that ends while work is owed, its idle `task_state` carries `quiescent: false`;
+ *   when the work settles without a report, a fresh idle `task_state` carries `quiescent: true`.
+ * - Given the report instead, the report's Task runs and its idle carries `quiescent: true`.
+ * - Given a subscription opened while work is owed, its snapshot says `quiescent: false`.
  *
  * End to end, a real core Session and a loopback model:
  * - Given an agent that starts a command with `run_in_background` and ends its turn with a
@@ -133,13 +143,49 @@ async function exposeAgent(t: TestApp): Promise<string> {
   return ((await res.json()) as AgentApiKeyCreateResponse).secret;
 }
 
+/** The `task_state` server events of a Session's web event stream, read as the CLI reads the frames. */
+function taskStates(res: Response) {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  return {
+    async next(): Promise<{ state: string; quiescent?: boolean }> {
+      for (;;) {
+        const end = buffer.indexOf("\n\n");
+        if (end >= 0) {
+          const block = buffer.slice(0, end).split("\n");
+          buffer = buffer.slice(end + 2);
+          const event = block
+            .find((l) => l.startsWith("event:"))
+            ?.slice(6)
+            .trim();
+          const data = block
+            .filter((l) => l.startsWith("data:"))
+            .map((l) => l.slice(5).trimStart())
+            .join("\n");
+          if (event !== "server_event") continue;
+          const ev = JSON.parse(data) as { type: string; state: string; quiescent?: boolean };
+          if (ev.type === "task_state") return ev;
+          continue;
+        }
+        const { value, done } = await reader.read();
+        if (done) throw new Error("the stream ended");
+        buffer += decoder.decode(value, { stream: true });
+      }
+    },
+    close: () => reader.cancel(),
+  };
+}
+
 describe("Agent API: a run returns the final answer", () => {
   let t: TestApp;
   let key: string;
+  let admin: ReturnType<typeof apiClient>;
 
   beforeAll(async () => {
     t = await createTestApp();
     key = await exposeAgent(t);
+    admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
   });
   afterAll(async () => {
     await t.deps.manager.shutdown();
@@ -203,6 +249,86 @@ describe("Agent API: a run returns the final answer", () => {
 
     await waitFor(() => runtime.runs.length === 2);
     await idle(runtime.session.sessionId);
+  });
+
+  it("ends at once with the answer it has when aborted while it waits, leaving the work going", async () => {
+    const runtime = owingRuntime(uniqueSessionId());
+    const sessionId = runtime.session.sessionId;
+    const events = await runOn(runtime);
+    const first = await events.until("task_end");
+    await idle(sessionId);
+    const abort = await t.app.request(`${PREFIX}/sessions/${sessionId}/abort`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+    });
+    const frames = [...first, ...(await events.rest())];
+
+    expect(abort.status).toBe(202);
+    expect(frames.at(-1)).toEqual({ kind: "done" });
+    const collector = new RunCollector({ sessionId });
+    for (const r of recordsOf(frames)) collector.add(r);
+    expect(collector.result()).toMatchObject({
+      status: "completed",
+      text: "The build is running; I will report when it finishes.",
+    });
+    // Nothing waits any more: a second abort stops nothing.
+    const again = await t.app.request(`${PREFIX}/sessions/${sessionId}/abort`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}` },
+    });
+    expect(again.status).toBe(204);
+    // The work was not stopped: its report still starts a Task of the Session's.
+    runtime.report();
+    await waitFor(() => runtime.runs.length === 2);
+    await idle(sessionId);
+  });
+
+  it("marks each idle on the Session's event stream with whether reports are owed", async () => {
+    const runtime = owingRuntime(uniqueSessionId());
+    const sessionId = runtime.session.sessionId;
+    adoptSession(t.deps, runtime.session, { projectId: P, agentId: A, client: "api" });
+    const states = taskStates(await admin.get(`/api/sessions/${sessionId}/stream`));
+    try {
+      expect(await states.next()).toMatchObject({ state: "idle", quiescent: true });
+      await admin.post(`/api/sessions/${sessionId}/tasks`, {
+        input: [{ type: "text", text: "build it" }],
+      });
+      expect(await states.next()).toMatchObject({ state: "running" });
+      expect(await states.next()).toEqual(
+        expect.objectContaining({ state: "idle", quiescent: false }),
+      );
+
+      // A subscriber that arrives while the report is owed reads it from the snapshot.
+      const late = taskStates(await admin.get(`/api/sessions/${sessionId}/stream`));
+      expect(await late.next()).toMatchObject({ state: "idle", quiescent: false });
+      await late.close();
+
+      runtime.endSilently();
+      expect(await states.next()).toMatchObject({ state: "idle", quiescent: true });
+    } finally {
+      await states.close();
+    }
+  });
+
+  it("marks the idle after a report's Task quiescent once nothing more is owed", async () => {
+    const runtime = owingRuntime(uniqueSessionId());
+    const sessionId = runtime.session.sessionId;
+    adoptSession(t.deps, runtime.session, { projectId: P, agentId: A, client: "api" });
+    const states = taskStates(await admin.get(`/api/sessions/${sessionId}/stream`));
+    try {
+      await states.next();
+      await admin.post(`/api/sessions/${sessionId}/tasks`, {
+        input: [{ type: "text", text: "build it" }],
+      });
+      expect(await states.next()).toMatchObject({ state: "running" });
+      expect(await states.next()).toMatchObject({ state: "idle", quiescent: false });
+      runtime.report();
+      expect(await states.next()).toMatchObject({ state: "running" });
+      expect(await states.next()).toMatchObject({ state: "idle", quiescent: true });
+      expect(runtime.runs).toHaveLength(2);
+    } finally {
+      await states.close();
+    }
   });
 
   it("ends at once when its Task was aborted, owed work or not", async () => {

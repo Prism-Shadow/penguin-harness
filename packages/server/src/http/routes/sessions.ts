@@ -1205,6 +1205,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       {
         type: "task_state",
         state: deps.manager.statusOf(row.sessionId),
+        ...(deps.manager.statusOf(row.sessionId) === "idle"
+          ? { quiescent: deps.manager.isQuiescent(row.sessionId) }
+          : {}),
         queued: deps.manager.pendingFollowUpCount(row.sessionId),
         // Undelivered steering, queued follow-ups and live subagent children ride the
         // snapshot too, so the composer's queued hints and the panel's running marks

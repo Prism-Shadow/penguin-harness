@@ -23,7 +23,10 @@
  *    carries that Task too; the run ends at the first idle with nothing owed
  *    (`SessionManager.isQuiescent`), re-read on every quiescence ping and every heartbeat. A
  *    Task that did not complete — aborted, failed — ends the run at once, as before; so does a
- *    run with no background work, at the same moment as before.
+ *    run with no background work, at the same moment as before. An abort while the run waits
+ *    (`POST /sessions/:id/abort`, SessionManager.endQuiescenceWaits) ends it at once: its
+ *    answer is the last Task's, which completed, and the background work runs on — its report
+ *    starts a Task of the Session's that no run stream carries.
  *
  * Nothing in the stream says how the run went; its records do. A run the server could not finish
  * leaves its last `task_begin` unclosed before `[DONE]` (the manager records the failure).
@@ -116,6 +119,8 @@ class Inbox<T> {
 const PING = Symbol.for("penguin-harness.server.amsp.run-stream.ping");
 /** A quiescence ping (SessionManager.watchQuiescence): look again whether the run is over. */
 const QUIET = Symbol.for("penguin-harness.server.amsp.run-stream.quiet");
+/** The inbox's mark for an abort that ended the run's wait for owed reports (endQuiescenceWaits). */
+const WAIT_ENDED = Symbol.for("penguin-harness.server.amsp.run-stream.wait-ended");
 
 /** The run state a `task_state` server event reports; null for any other channel event. */
 function taskState(evt: ChannelEvent): string | null {
@@ -182,7 +187,7 @@ export async function runStream(
     sessionId = row.sessionId;
   }
   const slot = reserveStart(deps, projectId, agentId, sessionId, limit);
-  const inbox = new Inbox<ChannelEvent | typeof PING | typeof QUIET>();
+  const inbox = new Inbox<ChannelEvent | typeof PING | typeof QUIET | typeof WAIT_ENDED>();
   let unsubscribe = () => {};
   try {
     if (sessionId === undefined) {
@@ -214,7 +219,9 @@ export async function runStream(
   }
   const session = sessionId;
   const frameData = scratchpadImageUrlsInFrame(session, imageBase);
-  const stopWatching = deps.manager.watchQuiescence(session, () => inbox.push(QUIET));
+  const stopWatching = deps.manager.watchQuiescence(session, (event) =>
+    inbox.push(event === "end" ? WAIT_ENDED : QUIET),
+  );
 
   const response = streamSSE(c, async (stream) => {
     let ended = false;
@@ -239,6 +246,14 @@ export async function runStream(
       for (;;) {
         const item = await inbox.next();
         if (item === null) return;
+        if (item === WAIT_ENDED) {
+          // An abort while the run waits for owed reports: the run ends with the answer it
+          // has, its last Task's. A Task running now is no wait; the abort stops it instead.
+          if (!idle) continue;
+          ended = true;
+          await stream.writeSSE({ data: "[DONE]" });
+          return;
+        }
         if (item === PING || item === QUIET) {
           if (item === PING) await stream.writeSSE({ event: "ping", data: "{}" });
           if (!idle || !over()) continue;

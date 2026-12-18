@@ -9,11 +9,17 @@
  * queued, in the same synchronous step, and a re-read in between would see neither the work nor
  * its report.
  */
-export class QuiescenceWatchers {
-  private readonly bySession = new Map<string, Set<() => void>>();
+/**
+ * What a watcher hears: `ping` — look again; `end` — the wait was ended from outside (an abort
+ * while the run waits for owed reports): end now with the answer at hand.
+ */
+export type QuiescenceEvent = "ping" | "end";
 
-  /** Subscribes `listener` to one Session's pings; returns the unsubscribe. */
-  watch(sessionId: string, listener: () => void): () => void {
+export class QuiescenceWatchers {
+  private readonly bySession = new Map<string, Set<(event: QuiescenceEvent) => void>>();
+
+  /** Subscribes `listener` to one Session's pings and ends; returns the unsubscribe. */
+  watch(sessionId: string, listener: (event: QuiescenceEvent) => void): () => void {
     let set = this.bySession.get(sessionId);
     if (!set) {
       set = new Set();
@@ -33,7 +39,15 @@ export class QuiescenceWatchers {
     const set = this.bySession.get(sessionId);
     if (!set) return;
     queueMicrotask(() => {
-      for (const listener of [...set]) listener();
+      for (const listener of [...set]) listener("ping");
     });
+  }
+
+  /** Tells every watcher of the Session that its wait is over; false when nobody watches. */
+  end(sessionId: string): boolean {
+    const set = this.bySession.get(sessionId);
+    if (!set || set.size === 0) return false;
+    for (const listener of [...set]) listener("end");
+    return true;
   }
 }
