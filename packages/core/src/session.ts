@@ -22,6 +22,7 @@ import {
   mcpConnectEnd,
   sessionMeta,
   sessionUpdate,
+  isTaskBegin,
   taskBegin,
   taskEnd,
   userText,
@@ -47,6 +48,8 @@ import type { PreToolUseHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
 import type { UserPromptHook, UserPromptHookResult } from "./hooks/prompt-hook.js";
 import { pumpOpener } from "./internal/merge-queue.js";
+import { QuiescenceWait } from "./internal/quiescence-wait.js";
+import type { QuiescenceOutcome } from "./internal/quiescence-wait.js";
 import type {
   ApproveFn,
   RunCutoff,
@@ -450,6 +453,10 @@ export class Session {
   private pendingNotices: BackgroundTaskDoneEvent[] = [];
   /** Idle-arrival signal for the host (see `onBackgroundNotice`); null until a host subscribes. */
   private noticeListener: (() => void) | null = null;
+  /** The host's background-state listener (see `onBackgroundState`); the Session owns the Environment's slot and fans out. */
+  private backgroundStateListener: (() => void) | null = null;
+  /** The wait between Tasks of a `runUntilQuiescent` call; null whenever no such call is waiting. */
+  private quiescenceWait: QuiescenceWait | null = null;
   /** Live background-subagent message subscriber (see `onBackgroundMessage`); null until a host subscribes — messages are display copies and drop without one. */
   private bgMessageListener: ((msg: AmspRecord) => void) | null = null;
 
@@ -516,6 +523,12 @@ export class Session {
     // Completion events of run_in_background launches flow from the Environment into the
     // notice queue (events fired before this attach are buffered by the Environment).
     config.environment.setBackgroundTaskListener?.((event) => this.handleBackgroundDone(event));
+    // Background-state pings: the host's listener (onBackgroundState) and a waiting
+    // runUntilQuiescent both hear them, so the Session holds the Environment's single slot.
+    config.environment.setBackgroundStateListener?.(() => {
+      this.backgroundStateListener?.();
+      this.quiescenceWait?.poke();
+    });
     // Live-forwarded background-subagent messages flow straight to the host's subscriber —
     // display copies only (the child's own Trace is the durable record), so with no
     // subscriber they are simply dropped.
@@ -756,6 +769,62 @@ export class Session {
   }
 
   /**
+   * `run` for a caller that takes a single final answer: the call returns only once the
+   * Session is quiescent (see hasOutstandingBackgroundWork). After a Task that ran to
+   * completion, while background work that reports is outstanding, the call waits; the
+   * completion notices that arrive — and any message `steer` hands it while no Task runs —
+   * become the input of the next Task in this same call, as a host's idle-arrival Task would
+   * take them. Each such Task's input is yielded right behind its `task_begin`, since no host
+   * submitted it. A Task that was cut off ends the call there, as `run` does; an abort while
+   * waiting ends it with an abort cutoff (nothing ran, so nothing is recorded). With nothing
+   * outstanding it is exactly `run`.
+   *
+   * Only for a caller that owns the delivery of this Session's notices: a host listening with
+   * `onBackgroundNotice` starts its own Task for them and would race the wait. The subagent
+   * runner drives every child round through it, so a child's round reports a result, not a
+   * status line about work still running.
+   */
+  async *runUntilQuiescent(
+    newMessages: AmspRecord[],
+    opts?: SessionRunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
+    let input = newMessages;
+    let echo = false;
+    for (;;) {
+      const it = this.run(input, opts);
+      let cutoff: RunCutoff | null;
+      for (;;) {
+        const res = await it.next();
+        if (res.done) {
+          cutoff = res.value;
+          break;
+        }
+        yield res.value;
+        if (echo && isTaskBegin(res.value) && !res.value.origin?.length) {
+          echo = false;
+          yield* input;
+        }
+      }
+      if (cutoff !== null || opts?.signal?.aborted) return cutoff;
+      const wait = new QuiescenceWait({
+        takeNotices: () => this.takeBackgroundNotices(),
+        outstanding: () => this.hasOutstandingBackgroundWork(),
+      });
+      this.quiescenceWait = wait;
+      let outcome: QuiescenceOutcome;
+      try {
+        outcome = await wait.next(opts?.signal);
+      } finally {
+        this.quiescenceWait = null;
+      }
+      if (outcome === "quiet") return null;
+      if (outcome === "aborted") return { kind: "abort", errorCode: "user_abort" };
+      input = outcome.input;
+      echo = true;
+    }
+  }
+
+  /**
    * Writes one record of the Session's own — a Task record (`task_begin` / `task_end`) or a
    * completed switch's `session_update` — to the Trace through the Session's sink, then yields
    * it. The Session's sink never rotates, so the record lands in the current file and never
@@ -964,11 +1033,16 @@ export class Session {
    * sent behind that message as `penguin-file:` references (see the engine's
    * steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
-   * mode; anything still queued when the run exits (abort included) is discarded.
+   * mode; anything still queued when the run exits (abort included) is discarded. Between the
+   * Tasks of a `runUntilQuiescent` call the call itself takes the message: it becomes input of
+   * the call's next Task.
    */
   steer(input: AmspRecord[]): boolean {
     // No engine yet = no running Task to steer (the first run's bootstrap hasn't finished).
-    return this.engine?.steer(input) ?? false;
+    if (this.engine?.steer(input)) return true;
+    if (!this.quiescenceWait) return false;
+    this.quiescenceWait.offer(input);
+    return true;
   }
 
   /**
@@ -978,7 +1052,9 @@ export class Session {
    * reports "already delivered" instead of silently pretending the recall worked.
    */
   unsteer(input: AmspRecord[]): boolean {
-    return this.engine?.unsteer(input) ?? false;
+    return (
+      (this.engine?.unsteer(input) ?? false) || (this.quiescenceWait?.withdraw(input) ?? false)
+    );
   }
 
   /**
@@ -1492,13 +1568,14 @@ export class Session {
 
   /** Attaches the single listener for background-task state changes; the host re-reads `listBackgroundCommands` / `listBackgroundSubagents` on each ping (see EnvironmentInterface.setBackgroundStateListener). */
   onBackgroundState(listener: () => void): void {
-    this.environment.setBackgroundStateListener?.(listener);
+    this.backgroundStateListener = listener;
   }
 
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
   private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
     this.pendingNotices.push(event);
     if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
+    this.quiescenceWait?.poke();
   }
 
   /**
@@ -1526,6 +1603,20 @@ export class Session {
   /** Whether completion notices are still queued (hosts use it to keep a Session's runtime entry alive until they are delivered). */
   hasPendingBackgroundNotices(): boolean {
     return this.pendingNotices.length > 0;
+  }
+
+  /**
+   * Whether this Session is still owed background results: a completion notice not yet
+   * delivered, or a command or subagent round still running whose completion will be reported
+   * (see EnvironmentInterface.hasReportingBackgroundWork). False means quiescent once no Task
+   * runs: a caller that takes a single final answer has it. Work that never reports — a
+   * command promoted at its yield deadline (a dev server), a round the host started — does
+   * not count. Hosts re-read it on every background-state ping and at every Task's end.
+   */
+  hasOutstandingBackgroundWork(): boolean {
+    return (
+      this.pendingNotices.length > 0 || (this.environment.hasReportingBackgroundWork?.() ?? false)
+    );
   }
 
   /**

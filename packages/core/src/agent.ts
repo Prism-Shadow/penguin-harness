@@ -1413,7 +1413,10 @@ export class Agent {
           // records who actually spoke.
           // Manual iteration so the child run's return value — whether the round was cut
           // off — propagates to the handle's own return for the parent's round report.
-          const it = childSession.run(messages, {
+          // A round is one-shot to the parent, which takes its final answer: it lasts until
+          // the child is quiescent, its own background work reported and acted on in further
+          // Tasks of the round (see Session.runUntilQuiescent).
+          const it = childSession.runUntilQuiescent(messages, {
             ...(signal ? { signal } : {}),
             ...(childApprove ? { approve: childApprove } : {}),
           });
