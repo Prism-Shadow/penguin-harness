@@ -45,6 +45,11 @@ The package is the source and the Agent's copy is its installation: you edit the
 
 If the user's message only invokes this skill (e.g. "use penguin-plugin skill") without saying what the app is for, ask the user what they want it to do. Once the request is concrete, do **not** ask follow-up questions: build it end to end and list the assumptions you made in your final reply. Unless the user asks for something else, an app, tool or UI inside PenguinHarness is built as the next section says: a plugin package with a workbench, installed on the Agent the request names (the current Agent when it names none), its App Center tile on. A request for just a workbench on one Agent, or for no App Center tile, is honoured as asked. A request to undo, revert or remove the UI is the exception to building at once: work out which of the four in *Undoing, reverting, removing* is meant first.
 
+**A workbench that uses a Skill for the user's task must open as an AI assistant.**
+This applies to both packaged and single-Agent workbenches, including redesigns. Read the
+task's Skill and [design the interaction](#design-the-interaction-before-writing-the-ui)
+before scaffolding the page. An unrelated Skill in the same package has no bearing on the UI.
+
 ### Build an app: a plugin package with a workbench
 
 For an app inside PenguinHarness, the Plugin host already runs the Agent; do not ask the user to choose SDK/API architecture or enable Agent API keys. The target is the Agent the request names, else the current one (the Environment's Agent ID). If the request says **new Agent**, create it first with `agent-initialization`: list existing agent ids, choose an unused id (letters, digits and underscores), and write its role. Give a contract reviewer domain instructions, not app-building skills. Inherit the current runtime unless the user specified another. Keep the resolved target id for the whole task.
@@ -287,44 +292,54 @@ item and note the exact step where you get stuck or lose work. See how an establ
 that task handles the step, using its official guide if needed. Adapt the interaction to the
 workbench's content and Penguin's controls.
 
-For document editors or workbenches with AI chat, read
-[Document editors and AI conversations](reference/editors-and-chat.md) for the file menu,
-saving an embedded editor, choosing a Session model and showing each turn's progress.
+When a Skill does the work, study how a comparable AI service handles a follow-up, such as
+revising a passage in Claude Artifacts or narrowing a search in ChatGPT deep research.
+Use [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill).
+Keep the composer on the main screen alongside the result. A form with a Generate button
+gives people no way to ask for a revision. Hiding chat behind a dashboard makes them
+look for the first step.
 
-- In every AI assistant workbench, keep a conversation list visible on the left on desktop.
-  Put **New chat** above the list. Mark the current conversation and show which ones are
-  running, have unread replies or need attention after an error. On narrow screens the list
-  can open in a left drawer. Keep conversations independent. While one Session runs, users
-  must be able to start or switch to another conversation and send a request there.
-- For a queue of tickets or jobs, start with a compact, centered list of titles, statuses
-  and update times. Open one item's conversation in a dialog or detail panel. Keep follow-up messages
+For document editors and chat, the [same guide](reference/editors-and-chat.md) covers saving,
+model selection and turn progress.
+
+In every AI assistant workbench, keep a conversation list visible on the left on desktop.
+Put **New chat** above the list. Mark the current conversation and show which ones are
+running, have unread replies or need attention after an error. On narrow screens the list
+can open in a left drawer. While one Session runs, users must be able to start or switch
+to another conversation and send a request there.
+
+**Queues and history**
+
+- For triage queues, show a compact, centered list of titles, statuses and
+  update times. Open one item's conversation in a dialog or detail panel. Keep follow-up messages
   within that item's Session. Add search or pagination when a growing list needs it; long replies
   scroll inside the detail view instead of stretching the main page.
-- A new-question dialog asks for the question only. Derive its title from
-  `host.sessionTitle(sessionId)` once available, with a short question preview while waiting.
-  Do not ask people to type both a title and the same question. Keep drafts when they dismiss and
-  reopen the dialog. Persist the list and its Session IDs with `host.setState`.
+- Derive each title from `host.sessionTitle(sessionId)` once available, with a short question
+  preview while waiting. If a queue uses a new-question dialog, ask for the question only.
+  Keep drafts when people dismiss and reopen the dialog. Persist the list and its Session IDs
+  with `host.setState`.
 - Dialogs need an obvious close button, Escape, and dismissal by clicking the surrounding blank
   backdrop. Only dismiss when the pointer starts and ends outside the dialog; dragging selected
   text out of it must not close it. Trap focus while open and restore focus to the opener on close.
   Native `<dialog>.showModal()` provides the keyboard and focus foundation, but implement and test
   backdrop dismissal yourself.
-- Show submission and generation progress immediately, prevent duplicate submits, and keep a
-  retry path for failures. For a long task, show elapsed time and optionally a clearly approximate
-  remaining-time estimate; if the estimate runs out, say it is still processing instead of claiming
-  completion. Better still, show the answer as the Agent writes it and what it is doing
-  (*Follow the Agent live*), with a Stop button. Preserve the question on failure. Do not hide
-  useful actions behind an indefinite loading screen.
+
+**Progress and recovery**
+
+- Show progress immediately and prevent duplicate submissions. For Agent tasks, show live
+  activity and the answer as it arrives (*Follow the Agent live*). Offer Stop. For long
+  tasks, show elapsed time. Label any time estimate as approximate and keep showing progress
+  if it runs out. Keep the request on failure and offer Retry.
 - Keep the code small: separate UI, styles and handler logic, reuse the host's theme variables,
   and prefer native controls before adding dependencies. Use real empty, loading and error states;
   never leave blank alert boxes or display internal errors as a successful answer.
 
-Create **two independent items**, follow up in one, switch between them and reload the page.
-For dialogs, also test closing by backdrop and Escape. Confirm the items remain separate,
-saved answers return, drafts survive and a long answer leaves the list in reach. Also check
-a narrow viewport, dark mode, keyboard focus and the way back from
-full-app mode. Use a real browser when available; report any interaction you could not run. A
-successful TypeScript load alone is not UI/UX validation.
+For an assistant, [try a real request and revision](reference/editors-and-chat.md#try-it-in-the-app).
+For a list, open two independent items and follow up in one. If it uses a dialog, dismiss it
+with the backdrop and Escape in separate trials. Reopen each item and reload. Check that
+answers stay separate, drafts survive dismissal and a long reply leaves the list usable.
+Check a narrow viewport, dark mode, keyboard focus and the way back from full-app mode in a
+real browser when available. Report any interaction you could not run.
 
 ### TypeScript, checked by the server
 

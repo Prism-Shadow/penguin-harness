@@ -1,7 +1,7 @@
 ---
 name: web-design
 description: 'Design and build web UI that holds its own beside the best products in its category: landing pages and websites, web apps, dashboards and admin tools, Workbench pages, and redesigns of an existing interface ("make this look better"). Study fitting references, ask the user once before building (Workbench or standalone, a visual direction, a missing essential), then design the task flow and every state, and render, critique and fix the result before handing it over. Use it whenever the deliverable is a page or screen people use in a browser; not for backend, CLI or other non-visual code.'
-version: 2026.11.28.2
+version: 2026.12.18.1
 ---
 
 # Web Design
@@ -15,7 +15,7 @@ This page is the workflow and the bar. The reference files hold the material:
 | [reference/references.md](reference/references.md) | Step 2, for every new page, app or redesign: exemplars by category and what each one teaches, the source of the directions you offer |
 | [reference/craft.md](reference/craft.md) | Steps 4 to 6: rules for type, colour, space, shape, icons, imagery, motion, copy, states, interaction and accessibility, and the catalogue of AI-default tells |
 | [reference/penguin-house-style.md](reference/penguin-house-style.md) | The user asks for PenguinHarness's own look, or a page that sits beside its site or docs |
-| [reference/chat-interface.md](reference/chat-interface.md) | A conversational or docs-QA interface: streaming, thinking, citations, the composer |
+| [reference/chat-interface.md](reference/chat-interface.md) | Every Workbench that puts a Skill to work for the user, plus conversational and docs-QA interfaces |
 
 ## The bar
 
@@ -77,7 +77,7 @@ In English: the sentence is "Before I build, please settle the choices below; on
 
 On the answer:
 
-- **Workbench**: build it with the `penguin-plugin` Skill, following this Skill's workflow within the host's look (*Fit the medium*).
+- **Workbench**: build it with the `penguin-plugin` Skill within the host's look (*Fit the medium*). If a Skill will do the user's task, follow the [assistant workflow](reference/chat-interface.md#workbench-assistants).
 - **Standalone app**: scaffold a project in the Workspace as this Skill describes.
 - **An "always" answer**: first save it to user memory, then build. Write `<user memory dir>/workbench-or-app.md`:
 
@@ -102,6 +102,12 @@ On the answer:
 ### 1. Understand the job
 
 Name, in a sentence each: who uses this; the one task they come to do (for a landing page, the one thing a visitor must understand and the one action to take); and how often (once, daily, all day). Note the medium (*Fit the medium*) and whatever the user has already fixed: a brand, existing screens, a framework, copy, data. That tells you which questions of the round are still open.
+
+**When a Workbench uses a Skill to do the user's task, design it as an AI assistant.** Read the
+Skill to learn what people can ask for, what context it needs and what it returns. Sketch a
+real request and a follow-up that changes the result. Use the
+[Workbench patterns](reference/chat-interface.md#workbench-assistants) even if the brief
+never mentions chat. A Skill used only to build the page does not make the page an assistant.
 
 ### 2. Study before you build
 
@@ -189,6 +195,7 @@ Every line must hold, or the reply says which does not and why:
 - [ ] The direction is stated, each choice follows from it, and the signature element is there.
 - [ ] Nothing from the AI-default catalogue in [reference/craft.md](reference/craft.md) is left.
 - [ ] The primary task works end to end on realistic data, and every word of copy is real, specific and in the product's voice.
+- [ ] For a Workbench that uses a Skill, I could ask for the task on the first screen, inspect the result and refine it in place without re-entering the context.
 - [ ] Every state from step 4 is designed, and each was captured and looked at.
 - [ ] Type: at most two families, one size scale, tabular figures where numbers align or change, lines under about 75 characters, nothing under 12px.
 - [ ] Colour comes from tokens; text contrast is at least 4.5:1 (3:1 for large text, control edges and meaningful icons), and colour never carries a meaning alone.
