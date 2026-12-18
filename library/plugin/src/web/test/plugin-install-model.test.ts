@@ -645,6 +645,9 @@ describe("cancelling an install", () => {
 
     await click(cancelButton()!);
     expect(dialog()!.textContent).toContain(words.cancelling);
+    expect(dialog()!.querySelector('h3[role="status"]')?.textContent).toBe(
+      en.plugins.run.stepsLabel,
+    );
     expect(cancelButton()).toBeUndefined();
     expect(progressBar()).toBeNull();
     // Nothing is undone while the app's load is in flight.

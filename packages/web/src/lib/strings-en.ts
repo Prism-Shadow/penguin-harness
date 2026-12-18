@@ -3495,7 +3495,7 @@ export const en: Strings = {
     source: {
       link: (path: string) => `Linked from ${path}`,
       builtin: "Built in to this release",
-      server: "Installed on this server by an admin",
+      server: "Admin-installed",
       market: "Plugin market",
       official: "Official plugin market",
       buildIndex: "The catalogue this release carries",

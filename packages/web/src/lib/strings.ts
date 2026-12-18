@@ -3711,7 +3711,7 @@ export const zh = {
     source: {
       link: (path: string) => cjk`本机链接 ${path}`,
       builtin: "随本版本内置",
-      server: "管理员已装到这台服务器",
+      server: "由管理员安装",
       market: "插件市场",
       official: "官方插件市场",
       buildIndex: "随本版本附带的插件目录",

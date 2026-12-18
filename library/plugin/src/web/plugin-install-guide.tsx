@@ -305,7 +305,10 @@ export function InstallGuide(props: InstallGuideProps) {
       <>
         <section className="space-y-3 text-sm" data-guide-page="about">
           {props.description !== undefined && (
-            <p className="line-clamp-2 break-words text-fg" data-tooltip={props.description}>
+            <p
+              className="line-clamp-2 text-balance break-words text-fg"
+              data-tooltip={props.description}
+            >
               {props.description}
             </p>
           )}
@@ -426,7 +429,8 @@ export function InstallGuide(props: InstallGuideProps) {
     // The run can continue on a machine or an Agent after the server's part finishes.
     // Each segment follows its row, with a measured fraction only during the download.
     const current = plan.findIndex((step) => states.get(step.key) === "current");
-    const activeStep = run.phase === "cancelling" ? undefined : plan[current];
+    const cancelling = status === "cancelling";
+    const activeStep = cancelling ? undefined : plan[current];
     const value =
       activeStep?.kind === "fetch" ? installReading(props.stage, props.progress)?.value : null;
     const amount = value == null ? null : `${Math.floor(value * 100)}%`;
@@ -443,7 +447,9 @@ export function InstallGuide(props: InstallGuideProps) {
                 ? flow.failedTitle(props.title)
                 : cancelled
                   ? flow.cancelledTitle(props.title)
-                  : words.installingTitle(props.title)}
+                  : cancelling
+                    ? runWords.stepsLabel
+                    : words.installingTitle(props.title)}
           </h3>
           {activeStep !== undefined && (
             <StagedProgress
