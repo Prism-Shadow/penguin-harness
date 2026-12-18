@@ -553,21 +553,37 @@ describe("cancelling an install", () => {
     const p = props({
       onInstallServer,
       onCancelServer,
-      serverRun: { cancellable: true },
       serverLog,
     });
     const page = await show(p);
     await click(installControl(en.skills.install)!);
     await install();
+    await page.rerender(
+      h(
+        LocaleProvider,
+        null,
+        h(PluginCard, {
+          ...p,
+          busy: true,
+          serverRun: { cancellable: true },
+          stage: { stage: "installing", source: "channel" },
+          progress: { received: 20, total: null },
+        }),
+      ),
+    );
     expect(runSteps()).toEqual(["fetch:current", "modules:pending", "agent:helper:pending"]);
     expect(cancelButton()!.querySelector("svg")).not.toBeNull();
     // Continuing in the background leaves the run active. Reopening the guide still offers Cancel.
     await click(buttonWithText(words.background, dialog()!)!);
     expect(dialog()).toBeNull();
     expect(onCancelServer).not.toHaveBeenCalled();
-    await click(installControl(en.skills.install)!);
+    const resume = installControl(en.plugins.downloading(null))!;
+    expect(resume.disabled).toBe(false);
+    await click(resume);
+    expect(onInstallServer).toHaveBeenCalledOnce();
     expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.fetch);
     await click(cancelButton()!);
+    await page.rerender(h(LocaleProvider, null, h(PluginCard, p)));
     await vi.waitFor(() =>
       expect(dialog()!.textContent).toContain(words.cancelledTitle("computer-use")),
     );
