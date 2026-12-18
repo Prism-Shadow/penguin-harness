@@ -1114,6 +1114,9 @@ export const zh = {
     trayIconInfo:
       "桌面应用运行期间在系统托盘（Windows 通知区、macOS 菜单栏、Linux 托盘）常驻一个图标，点击即可回到窗口，右键可开新会话或退出。默认开启；关掉后图标立即消失，无需重启，此时关闭窗口不再收进托盘：macOS 应用留在 Dock，Windows 与 Linux 关窗即退出。",
     currencyInfo: "价格显示币种；存储始终为美元。",
+    sendShortcut: "发送消息",
+    sendShortcutInfo: (modified: string) =>
+      `选用 ${modified} 后，单按 Enter 即可换行。Shift+Enter 始终换行。`,
     changePasswordInfo: "更改当前账号的登录密码。",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "公司模式",
@@ -4965,7 +4968,8 @@ export const zh = {
     outlineNoText: "（图片或附件）",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
-    inputPlaceholder: "输入消息，Enter 发送，Shift+Enter 换行，可粘贴图片",
+    inputPlaceholder: (send: string, newline: string) =>
+      `输入消息，${send} 发送，${newline} 换行，可粘贴图片`,
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
     inputPlaceholderShort: "输入消息…",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
@@ -7173,7 +7177,8 @@ export const zh = {
       empty: "还没有消息",
       emptyHint:
         "只有 @ 才会打扰员工：@某位员工 送进它的工位会话，@all 送给频道里所有成员；不带 @ 的消息只是留言。",
-      placeholder: "输入消息，Enter 发送，Shift+Enter 换行，@ 提及成员",
+      inputLabel: "输入消息",
+      placeholder: (send: string, newline: string) => `${send} 发送，${newline} 换行，@ 提及成员`,
       send: "发送",
       you: "你",
       mentionAll: "所有人",

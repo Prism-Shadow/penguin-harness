@@ -18,6 +18,7 @@
  * The Web App renders it where it used to hand-draw a ring, and the gallery reviews it as the
  * Web App's screens render it — the package ships no demos of its own.
  */
+import type { ReactNode } from "react";
 import type { ToneName } from "../../../tokens";
 
 /** Pixel sizes, the icon-scale convention: a spinner never scales with the root font tier. */
@@ -153,5 +154,84 @@ export function InstallRing({ size, className = "" }: { size: number; className?
         strokeDasharray={`${circumference * ARC} ${circumference}`}
       />
     </svg>
+  );
+}
+
+/**
+ * An icon revealed clockwise from twelve o'clock. The shade covers only what remains.
+ * Its light edge reads on dark artwork, the shade itself on light artwork. Neither
+ * depends on the page's palette. With no reading, one short sector turns instead.
+ */
+export function IconProgress({
+  size,
+  value,
+  label,
+  valueText,
+  children,
+}: {
+  /** Edge in pixels, or auto to follow a responsive icon's own dimensions. */
+  size: number | "auto";
+  /** Share completed, from 0 to 1. Omit when only the stage is known. */
+  value?: number | undefined;
+  /** Pass null when the surrounding control already announces the progress. */
+  label: string | null;
+  /** The current stage or amount in the caller's words. */
+  valueText?: string | undefined;
+  children: ReactNode;
+}) {
+  const share =
+    value !== undefined && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
+  const live = share === undefined;
+  // A circle with a stroke as wide as its diameter paints a disc. Both strokes share a
+  // unit path so the moving edge and the shade always end at the same angle.
+  const arc = {
+    cx: 20,
+    cy: 20,
+    pathLength: 1,
+    strokeDasharray: 1,
+    strokeDashoffset: -(share ?? 1 - ARC),
+  };
+  const radius = 18.5;
+  const edge = size === "auto" ? 1.25 : Math.max(1.25, 40 / size);
+  return (
+    <span
+      {...(label === null
+        ? { "aria-hidden": true }
+        : {
+            role: "progressbar",
+            "aria-label": label,
+            "aria-valuemin": 0,
+            "aria-valuemax": 100,
+            "aria-valuenow": live ? undefined : Math.round(share * 100),
+            "aria-valuetext": valueText,
+          })}
+      data-icon-progress={share ?? "indeterminate"}
+      className="relative inline-flex shrink-0 items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      {children}
+      {share !== 1 && (
+        <svg
+          aria-hidden
+          width="100%"
+          height="100%"
+          viewBox="0 0 40 40"
+          fill="none"
+          data-live={live ? "spinner" : undefined}
+          className={`pointer-events-none absolute inset-0 ${live ? "ui-live animate-spin" : ""}`}
+        >
+          <g transform={live ? undefined : `rotate(-90 ${arc.cx} ${arc.cy})`}>
+            <circle
+              {...arc}
+              r={radius / 2}
+              strokeWidth={radius}
+              stroke="black"
+              strokeOpacity="0.54"
+            />
+            <circle {...arc} r={radius - edge * 1.5} strokeWidth={edge} stroke="white" />
+          </g>
+        </svg>
+      )}
+    </span>
   );
 }
