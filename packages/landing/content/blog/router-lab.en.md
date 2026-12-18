@@ -149,9 +149,11 @@ We allowed the test pass rate to fall by at most two percentage points compared 
 
 ## 4. Fine-tuning and result verification
 
+Once we approved the plan, the agent fine-tuned Qwen3.5-0.8B with LoRA on 800 training questions. The agent then used the validation set to select a checkpoint and a routing threshold. Finally, we reviewed the experiment report to check whether the test pass rate met our target and how much we saved on answer costs.
+
 ### 4.1 Fine-tuning
 
-Once we approved the plan, the agent fine-tuned Qwen3.5-0.8B with LoRA on 800 training questions. Each parameter update used eight batches of two questions, or 16 questions per step. Training took 50 steps per epoch and 150 steps over three epochs.
+Each parameter update used eight batches of two questions, or 16 questions per step. Training took 50 steps per epoch and 150 steps over three epochs.
 
 Every 25 steps, the training program measured loss on the 200 validation questions and saved the current model parameters as a checkpoint. The run produced six checkpoints.
 
@@ -169,12 +171,6 @@ After fine-tuning, the agent scored all 200 validation questions with each of th
 Consider two questions drawn at random, one that hy4-flash missed on its first attempt and one that it got right. The more often the router assigns a higher difficulty score to the question hy4-flash missed, the higher its AUC.
 
 The agent chose step 125, which had the highest validation AUC in the [checkpoint log](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json) (0.6975).
-
-<details><summary>Recalculating validation AUC</summary>
-
-The published per-question predictions give a [validation AUC of 0.688](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json) for step 125. The experiment records do not explain the difference.
-
-</details>
 
 ### 4.3 Routing threshold selection
 

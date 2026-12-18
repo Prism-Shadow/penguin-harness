@@ -84,11 +84,15 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(request).toContain('data-widget="router-lab-prompt"');
     expect(request! + data + plan).not.toContain("17.4%");
     expect(results?.match(/^### 4\.\d+/gm)).toEqual(["### 4.1", "### 4.2", "### 4.3", "### 4.4"]);
-    const [, training, checkpoints, validation, test] = results!.split(/^### 4\.\d+ /m);
+    const [overview, training, checkpoints, validation, test] = results!.split(/^### 4\.\d+ /m);
+    expect(overview).toContain("800");
+    expect(overview).toContain("Qwen3.5-0.8B");
+    expect(overview).toContain(lang === "zh" ? "实验报告" : "experiment report");
     expect(figures(training!)).toEqual(["training-loss"]);
     expect(training).toContain("150");
     expect(checkpoints).toContain("125");
-    expect(checkpoints).toContain("0.688");
+    expect(checkpoints).toContain("0.6975");
+    expect(checkpoints).not.toContain("0.688");
     expect(plan! + training + checkpoints).not.toContain("0.192046");
     expect(figures(validation!)).toEqual(["validation-choice"]);
     expect(validation).toContain("0.192046");

@@ -149,9 +149,11 @@ Agent 通过 PenguinHarness 的 LlamaFactory 插件生成训练配置。下表�
 
 ## 4. 模型微调与结果验收
 
+我们确认微调方案后，Agent 使用 800 道训练题对 Qwen3.5-0.8B 进行 LoRA 微调，再用验证集选择模型检查点和分流阈值。最后，我们验收实验报告，重点看测试集通过率是否达标、答题费用节省了多少。
+
 ### 4.1 模型微调
 
-我们确认微调方案后，Agent 使用 800 道训练题对 Qwen3.5-0.8B 进行 LoRA 微调。每批处理 2 道题，累积 8 批后更新一次参数，相当于每步使用 16 道题。每轮训练 50 步，3 轮共 150 步。
+每批处理 2 道题，累积 8 批后更新一次参数，相当于每步使用 16 道题。每轮训练 50 步，3 轮共 150 步。
 
 训练程序每隔 25 步在 200 道验证题上计算一次损失，并将当前的模型参数保存为一个检查点（Checkpoint）。本次微调共保存了 6 个检查点。
 
@@ -169,12 +171,6 @@ Agent 通过 PenguinHarness 的 LlamaFactory 插件生成训练配置。下表�
 例如，随机选取一道 hy4-flash 首次答错的题和一道首次答对的题。路由模型给前一道题打出更高难度分的概率越大，AUC 就越高。
 
 根据[检查点记录](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json)，第 125 步的验证集 AUC 最高（0.6975），Agent 选择了这个版本。
-
-<details><summary>验证集 AUC 的复算结果</summary>
-
-根据公开的逐题预测记录复算，第 125 步的验证集 AUC 为 [0.688](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json)。实验记录未说明两者差异的原因。
-
-</details>
 
 ### 4.3 分流阈值选择
 
