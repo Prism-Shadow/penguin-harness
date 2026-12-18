@@ -918,7 +918,7 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
   const uniConfigOf = (llm: unknown) =>
     (llm as { uniConfig?: { max_tokens?: number } }).uniConfig ?? {};
 
-  it("uses the entry's max_tokens in llmConfig, and inherits the seeded 128000 when unset", async () => {
+  it("uses the entry's max_tokens in llmConfig, and inherits the seeded 32000 when unset", async () => {
     // A pinned per-model cap wins over the Agent's ceiling.
     await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
       provider: "custom",
@@ -929,7 +929,7 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
       max_tokens: 8000,
     });
     const agent = await createAgent();
-    expect(agent.state.systemConfig.model?.max_tokens).toBe(128000);
+    expect(agent.state.systemConfig.model?.max_tokens).toBe(32000);
     const ws = path.join(tmpRoot, "ws-max-tokens");
     await fs.mkdir(ws, { recursive: true });
 
@@ -951,7 +951,7 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
     try {
       await bootstrapped(inherited);
       const llm = (inherited as unknown as { engine: { deps: { llm: unknown } } }).engine.deps.llm;
-      expect(uniConfigOf(llm).max_tokens).toBe(128000);
+      expect(uniConfigOf(llm).max_tokens).toBe(32000);
     } finally {
       inherited.dispose();
     }
@@ -963,18 +963,18 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
     // (here: a new key) keeps the fact rather than dropping it.
     await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
       provider: "custom",
-      model_id: "out-32k",
+      model_id: "out-16k",
       client_type: "openai",
       context_window: 1_000_000,
       api_key: "sk-local",
     });
     const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
-    const row = cfg.models.find((m) => m.model_id === "out-32k")!;
-    row.max_output_tokens = 32000;
+    const row = cfg.models.find((m) => m.model_id === "out-16k")!;
+    row.max_output_tokens = 16000;
     await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
     await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
       provider: "custom",
-      model_id: "out-32k",
+      model_id: "out-16k",
       api_key: "sk-rotated",
     });
     const agent = await createAgent();
@@ -982,7 +982,7 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
     await fs.mkdir(ws, { recursive: true });
     const session = await agent.createSession({
       workspaceDir: ws,
-      modelId: "out-32k",
+      modelId: "out-16k",
       provider: "custom",
     });
     try {
@@ -992,7 +992,7 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
       const nextCap = (
         llm as { effectiveMaxTokens(newMessages: AmspRecord[]): number | undefined }
       ).effectiveMaxTokens([]);
-      expect(nextCap).toBe(32000);
+      expect(nextCap).toBe(16000);
     } finally {
       session.dispose();
     }

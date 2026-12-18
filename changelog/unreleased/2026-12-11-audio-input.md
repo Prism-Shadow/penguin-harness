@@ -13,6 +13,7 @@ The composer can record audio and attach WAV and MP3 clips. Models with audio in
 
 - The model library detects chat audio support from the endpoint, protocol and model ID. Model cards and the picker label supported models **Audio**.
 - Gemini models on the Penguin Go endpoint use the input and output modalities of the corresponding Gemini API models.
+- New agents default to 32,000 output tokens per request. Upgrading the app preserves saved agent budgets.
 - New Gemini chat presets cap output at 64,000 tokens. When Penguin Go adds a preset on its standard endpoint, it keeps any lower limit the platform supplies.
 
 ## Composer

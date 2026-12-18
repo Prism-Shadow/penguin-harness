@@ -745,9 +745,7 @@ export class Agent {
       // system_config value; unset inherits the Agent value. This is a ceiling, not the
       // literal wire value: GenerativeModel clamps each request's effective cap to the model's
       // own output limit (`max_output_tokens`) and to what the entry's context window can
-      // still fit (see llm/context-limits.ts, issue #218), so the seeded per-Agent default
-      // (128000) needs no manual per-model override to work against e.g. a 32768-token
-      // window or a 64K output limit — the entry's facts are enough.
+      // still fit (see llm/context-limits.ts, issue #218).
       maxTokens: modelEntry.max_tokens ?? state.systemConfig.model?.max_tokens,
       requestTimeoutMs: state.systemConfig.model?.timeoutMs,
       // Max turns is an Agent runtime parameter (system_config), not a Session option.

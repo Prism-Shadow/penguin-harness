@@ -22,6 +22,7 @@ import {
   inlineData,
   userText,
   canonicalClientType,
+  defaultSystemConfig,
   effectiveConnection,
   providerConnectionShape,
   resolveEntryCredential,
@@ -344,7 +345,8 @@ describe("model-catalog", () => {
     try {
       const connection = storedConnection(entry);
       const wav = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
-      for (const maxTokens of [128_000, 8_000]) {
+      const defaultBudget = defaultSystemConfig().model!.max_tokens!;
+      for (const maxTokens of [defaultBudget, 128_000, 8_000]) {
         const model = new GenerativeModel({
           ...connection,
           modelId: entry.model_id,
@@ -363,7 +365,7 @@ describe("model-catalog", () => {
         }
       }
       const requests = fake.calls.map((call) => JSON.parse(call.body));
-      expect(requests.map((body) => body.config.max_tokens)).toEqual([64_000, 8_000]);
+      expect(requests.map((body) => body.config.max_tokens)).toEqual([32_000, 64_000, 8_000]);
       expect(requests[0].messages[0].content_items).toContainEqual(
         expect.objectContaining({ mime_type: "audio/wav", data: wav }),
       );
