@@ -157,6 +157,17 @@ export function InstallRing({ size, className = "" }: { size: number; className?
   );
 }
 
+/** A thick dashed stroke can stop short of the requested angle on a small SVG. */
+function clockFill(share: number) {
+  if (share === 0) return null;
+  if (share === 1) return <circle cx="20" cy="20" r="11" fill="white" />;
+  // Measure the endpoint clockwise from twelve. SVG's y-axis points down.
+  const angle = share * 2 * Math.PI;
+  const x = 20 + 11 * Math.sin(angle);
+  const y = 20 - 11 * Math.cos(angle);
+  return <path fill="white" d={`M20 20V9A11 11 0 ${share > 0.5 ? 1 : 0} 1 ${x} ${y}Z`} />;
+}
+
 /**
  * A clock face over the icon fills clockwise from twelve. Keep the full disc until
  * the caller retires the indicator. Only an unknown amount gets a spinning arc.
@@ -181,9 +192,6 @@ export function IconProgress({
   const share =
     value !== undefined && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
   const live = share === undefined;
-  // A stroke as wide as its diameter reaches the centre. On a unit path, the
-  // first dash paints the completed share and the gap covers the rest of the turn.
-  const radius = live ? 9.5 : 5.5;
   return (
     <span
       {...(label === null
@@ -206,22 +214,33 @@ export function IconProgress({
         width="100%"
         height="100%"
         viewBox="0 0 40 40"
-        stroke="white"
         data-live={live ? "spinner" : undefined}
         className={`pointer-events-none absolute inset-0 ${live ? "ui-live animate-spin" : ""}`}
       >
-        <circle cx="20" cy="20" r="13.25" fill="black" fillOpacity="0.68" strokeWidth="1.5" />
         <circle
           cx="20"
           cy="20"
-          r={radius}
-          fill="none"
-          strokeWidth={live ? 2 : radius * 2}
-          strokeLinecap={live ? "round" : "butt"}
-          pathLength="1"
-          strokeDasharray={`${share ?? ARC} 1`}
-          transform="rotate(-90 20 20)"
+          r="13.25"
+          fill="black"
+          fillOpacity="0.68"
+          stroke="white"
+          strokeWidth="1.5"
         />
+        {live ? (
+          <circle
+            cx="20"
+            cy="20"
+            r="9.5"
+            fill="none"
+            stroke="white"
+            strokeWidth="2"
+            strokeLinecap="round"
+            pathLength="1"
+            strokeDasharray={`${ARC} 1`}
+          />
+        ) : (
+          clockFill(share)
+        )}
       </svg>
     </span>
   );
