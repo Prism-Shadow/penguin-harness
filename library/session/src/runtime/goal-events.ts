@@ -57,13 +57,21 @@ export function goalProgressOf(msg: AmspRecord): GoalProgress | null {
     round: Number(o.round ?? 0),
     tokensUsed: Number(o.tokens_used ?? 0),
     ...(o.persistent === true
-      ? { persistent: { awaiting: String(o.awaiting ?? "").split("\n").filter(Boolean) } }
+      ? {
+          persistent: {
+            awaiting: String(o.awaiting ?? "")
+              .split("\n")
+              .filter(Boolean),
+          },
+        }
       : {}),
   };
 }
 
 /** The goal hook's record of a persistent goal coming to rest (a `stop` that is no ending); null for every other message. */
-export function goalRestOf(msg: AmspRecord): { round: number; tokensUsed: number; awaiting: string[] } | null {
+export function goalRestOf(
+  msg: AmspRecord,
+): { round: number; tokensUsed: number; awaiting: string[] } | null {
   const p = goalProgressOf(msg);
   if (!p?.persistent || p.decision !== "stop" || p.status !== "resting") return null;
   return { round: p.round, tokensUsed: p.tokensUsed, awaiting: p.persistent.awaiting };

@@ -346,13 +346,7 @@ export type GoalServerEvent =
   | {
       type: "goal_finished";
       sessionId: string;
-      outcome:
-        | "complete"
-        | "blocked"
-        | "budget_limited"
-        | "aborted"
-        | "time_limited"
-        | "cancelled";
+      outcome: "complete" | "blocked" | "budget_limited" | "aborted" | "time_limited" | "cancelled";
       rounds: number;
       used: number;
     };

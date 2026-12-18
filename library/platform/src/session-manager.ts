@@ -1804,7 +1804,8 @@ export class SessionManager {
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
-      const taskInput = hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
+      const taskInput =
+        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
       this.launchTask(
         entry,
         (await this.reenterGoal(entry, "user", taskInput)) ?? taskInput,
@@ -2099,13 +2100,17 @@ export class SessionManager {
     const session = entry.session;
     let answer: { context?: string } | null | undefined;
     try {
-      answer = await session.runUserPromptHook?.("goal", cause === "user" ? userWordsOf(input) : "", {
-        action: "wake",
-        cause,
-        background_work: JSON.stringify(session.listBackgroundWork?.() ?? []),
-        reports_pending: session.hasPendingBackgroundNotices?.() ?? false,
-        report_ids: reportIdsOf(input).join(","),
-      });
+      answer = await session.runUserPromptHook?.(
+        "goal",
+        cause === "user" ? userWordsOf(input) : "",
+        {
+          action: "wake",
+          cause,
+          background_work: JSON.stringify(session.listBackgroundWork?.() ?? []),
+          reports_pending: session.hasPendingBackgroundNotices?.() ?? false,
+          report_ids: reportIdsOf(input).join(","),
+        },
+      );
     } catch (err) {
       this.log(`[goal] re-entry failed: ${err instanceof Error ? err.message : String(err)}`);
       return input;
@@ -2262,7 +2267,12 @@ export class SessionManager {
     // events (a woken round, an answer to the user, the next rest or the ending).
     const goal = this.goals.cached(entry.sessionId);
     const gen = goal
-      ? this.goalTap(entry, run, { round: goal.round, used: goal.tokensUsed, budget: goal.budget }, true)
+      ? this.goalTap(
+          entry,
+          run,
+          { round: goal.round, used: goal.tokensUsed, budget: goal.budget },
+          true,
+        )
       : run;
     // This call's input user text is the whole title source: drive persists its first
     // words as the immediate fallback and hands it to the LLM as the generation material

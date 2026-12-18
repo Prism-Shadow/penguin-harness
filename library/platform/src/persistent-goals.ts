@@ -46,7 +46,8 @@ export async function readPersistentGoal(file: string): Promise<PersistentGoalFi
     return null;
   }
   if (g.persistent !== true) return null;
-  const num = (v: unknown, d: number): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
+  const num = (v: unknown, d: number): number =>
+    typeof v === "number" && Number.isFinite(v) ? v : d;
   const awaiting = Array.isArray(g.awaiting) ? g.awaiting : [];
   return {
     objective: typeof g.objective === "string" ? g.objective : "",
@@ -73,7 +74,12 @@ export async function readPersistentGoal(file: string): Promise<PersistentGoalFi
 }
 
 /** The Session's goal file: `<agent dir>/scratchpad/<session id>/GOAL.json`. */
-export function goalFileOf(root: string, projectId: string, agentId: string, sessionId: string): string {
+export function goalFileOf(
+  root: string,
+  projectId: string,
+  agentId: string,
+  sessionId: string,
+): string {
   return path.join(sessionScratchpadDir(root, projectId, agentId, sessionId), "GOAL.json");
 }
 
