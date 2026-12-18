@@ -773,6 +773,38 @@ describe("cancelling a batch download", () => {
     });
   });
 
+  it("excludes cancelled market rows from live progress and keeps them in the final summary", async () => {
+    const server = serverInstalls();
+    const items = localBatch.slice(0, 4).map((item) => ({
+      ...item,
+      reasons: [{ kind: "requester", label: B.reasonManual, manual: true } as const],
+    }));
+    await startMarketBatch(server, items);
+    const progress = () => modal().querySelector('[role="progressbar"]')!;
+    expect(modal().textContent).toContain(B.headerRunning(3, 4));
+    await click(rowCancel("delta")!);
+    expect(modal().textContent).toContain(B.headerRunning(3, 3));
+    await click(rowCancel("gamma")!);
+    await server.progress("alpha", 256);
+    await server.progress("beta", 768);
+    expect(progress().getAttribute("aria-valuenow")).toBe("53");
+
+    await click(rowCancel("beta")!);
+    expect(row("beta").textContent).toContain(B.statusCancelled);
+    expect(modal().textContent).toContain(B.headerRunning(1, 1));
+    expect(progress().getAttribute("aria-label")).toBe(B.progressLabel(1));
+    expect(progress().getAttribute("aria-valuenow")).toBe("53");
+    await click(modal().querySelector('[data-testid="batch-install-toggle-fold"]')!);
+    await server.progress("alpha", 896);
+    expect(modal().textContent).toContain(B.foldedRunning(1, 1));
+    expect(progress().getAttribute("aria-label")).toBe(B.progressLabel(1));
+    expect(progress().getAttribute("aria-valuenow")).toBe("81");
+
+    await server.finish("alpha");
+    expect(modal().textContent).toContain(B.withCancelled(B.foldedCompleted(1, 0, 0, 4), 3));
+    expect(progress().getAttribute("aria-valuenow")).toBe("100");
+  });
+
   it("cancels all eligible downloads even when a stream announces cancellation support late", async () => {
     const server = serverInstalls("gamma");
     const { onComplete } = await startMarketBatch(server);

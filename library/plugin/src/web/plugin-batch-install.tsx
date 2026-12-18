@@ -516,7 +516,15 @@ export function PluginBatchInstallModal({
     setDontAsk(false);
   }, [open, incomingKey]);
 
-  const rawPercent = batchOverallPercent(items, states);
+  // Drop a local market download from live totals only after cancellation is confirmed.
+  // Keep the original selection for the rows and the final summary.
+  const countsTowardsProgress = (item: BatchPluginItem) =>
+    phase !== "running" ||
+    !manualBatch ||
+    (item.machineId ?? DEFAULT_MACHINE_ID) !== lockedJob?.parallelMachineId ||
+    states[batchItemKey(item)]?.status !== "cancelled";
+  const progressItems = items.filter(countsTowardsProgress);
+  const rawPercent = batchOverallPercent(progressItems, states);
   const displayPercent =
     phase === "done" ? 100 : phase === "running" ? Math.max(furthestPct, rawPercent) : rawPercent;
 
@@ -549,7 +557,9 @@ export function PluginBatchInstallModal({
       });
   const failedItems = failedDownloads(items, states);
   const hasDownloadFailure = failedItems.some((f) => f.kind !== "load");
-  const currentOrdinal = items.filter((i) => states[batchItemKey(i)]?.status !== "pending").length;
+  const currentOrdinal = progressItems.filter(
+    (i) => states[batchItemKey(i)]?.status !== "pending",
+  ).length;
 
   const runQueue = async (targets: readonly BatchPluginItem[], isRetry: boolean) => {
     if (runningRef.current || targets.length === 0) return;
@@ -742,7 +752,7 @@ export function PluginBatchInstallModal({
     phase === "review"
       ? (title ?? B.headerReview(items.length))
       : phase === "running"
-        ? B.headerRunning(currentOrdinal, items.length)
+        ? B.headerRunning(currentOrdinal, progressItems.length)
         : phase === "done"
           ? withCancelled(B.headerCompleted(doneCount, queuedCount, loadingCount, items.length))
           : withCancelled(B.headerFailed(failedItems.length));
@@ -751,7 +761,7 @@ export function PluginBatchInstallModal({
     phase === "review"
       ? B.foldedReview(items.length)
       : phase === "running"
-        ? B.foldedRunning(currentOrdinal, items.length)
+        ? B.foldedRunning(currentOrdinal, progressItems.length)
         : phase === "done"
           ? withCancelled(B.foldedCompleted(doneCount, queuedCount, loadingCount, items.length))
           : withCancelled(B.foldedFailed(failedItems.length));
@@ -788,7 +798,7 @@ export function PluginBatchInstallModal({
           /* Folded: merged into ONE single 32px integrated progress bar (`rounded-sm`). */
           <div
             role={phase !== "review" ? "progressbar" : "status"}
-            aria-label={B.progressLabel(items.length)}
+            aria-label={B.progressLabel(progressItems.length)}
             aria-valuemin={phase !== "review" ? 0 : undefined}
             aria-valuemax={phase !== "review" ? 100 : undefined}
             aria-valuenow={phase !== "review" ? displayPercent : undefined}
@@ -863,7 +873,7 @@ export function PluginBatchInstallModal({
             {phase !== "review" ? (
               <div
                 role="progressbar"
-                aria-label={B.progressLabel(items.length)}
+                aria-label={B.progressLabel(progressItems.length)}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={displayPercent}
@@ -904,7 +914,7 @@ export function PluginBatchInstallModal({
                       ? B.machineCountBadge(group.items.length)
                       : groupFailed > 0
                         ? B.machineFailedBadge(groupFailed)
-                        : `${groupSettled}/${group.items.length}`;
+                        : `${groupSettled}/${group.items.filter(countsTowardsProgress).length}`;
 
                   return (
                     <div key={group.machineId} data-testid={`batch-machine-${group.machineId}`}>
