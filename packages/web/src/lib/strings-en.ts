@@ -3404,7 +3404,7 @@ export const en: Strings = {
       newAgentHint: (name: string) => `Named "${name}", created by the install`,
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
-      installingTitle: (name: string) => `Installing ${name}`,
+      stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
       agentFailed: "Failed",
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
     },

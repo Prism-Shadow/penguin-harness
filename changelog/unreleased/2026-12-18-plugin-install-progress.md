@@ -2,11 +2,11 @@
 
 - **Date:** 2026-12-18
 - **Type:** feature
-- **Scope:** `plugin`, `web`
+- **Scope:** `plugin`, `web`, `ui`
 - **PR:** [#2304](https://github.com/Prism-Shadow/penguin-harness/pull/2304)
 
 [中文版](2026-12-18-plugin-install-progress.zh.md)
 
-Replaced the spinning ring around the plugin icon with a progress bar in the install guide. Each segment follows one step. Downloads show a percentage when the server reports the total size. Other steps show activity until they finish.
+The install guide reveals the plugin icon clockwise as the package downloads. When the server reports the total size, the download step shows the percentage. Other steps and downloads of unknown size show activity on the icon. The guide highlights the current step and shows its position in the list.
 
-Moved **Cancel** to the left of the footer and added a stop icon. **Continue in background** stays on the right and closes the guide while installation continues. Reopening the guide during an install also shows the result when the server finishes.
+Moved **Cancel** to the left of the footer and added a stop icon. **Continue in background** stays on the right and closes the guide while installation continues. During cancellation it changes to **Close** and cleanup continues after the guide closes. Reopening the guide during an install also shows the result when the server finishes.

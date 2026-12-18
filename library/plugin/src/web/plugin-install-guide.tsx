@@ -16,11 +16,10 @@
  *    the server first asks an admin here.
  * 2. **Install** — one run, from the one press of Install to Open (2026-12-09, "make the install
  *    one line"): the server's part when the plugin is not there yet, the library reading it, the
- *    chosen Agent (or its creation), then the plugin's apps — a bar with one segment per step,
- *    the step line with each step's state, and the run's log folded underneath until asked
- *    (install-run.ts, use-install-run.ts). A
- *    failed step says why, and Retry picks the run up there. Done, the same page offers Open (the
- *    caller's: the plugin's app, else a chat) and Finish.
+ *    chosen Agent (or its creation), then the plugin's apps. The icon shows progress, a checklist
+ *    marks the current step, and the run's log stays folded underneath until asked (install-run.ts,
+ *    use-install-run.ts). A failed step says why, and Retry picks the run up there.
+ *    Once complete, the same page offers Open (the plugin's app or a chat) and Finish.
  *
  * Closing the dialog never stops an install: the caller keeps the guide mounted while it runs
  * (`onRunningChange`), so the run goes on to its end, and opening the guide again shows where it
@@ -38,10 +37,10 @@ import {
   GlyphIcon,
   ICON_SIZE,
   ICONS,
+  IconProgress,
   LogFold,
   Modal,
   Radio,
-  StagedProgress,
   StepLine,
 } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
@@ -266,12 +265,46 @@ export function InstallGuide(props: InstallGuideProps) {
   const cancelled = run.phase === "cancelled";
   // A watched install reports its result through the card. Only a local run can be retried here.
   const status = watching && !props.busy ? (props.failure == null ? "done" : "failed") : run.phase;
-  // The bar and the current step already signal activity. Keep the icon still until the result.
   const mark = status === "done" || status === "failed" ? status : null;
+  const cancelling = status === "cancelling";
+  // Watching a server install shows only its server steps. The guide's own run can continue
+  // on a machine or an Agent after the server finishes.
+  const plan = watching
+    ? planRun({
+        server: "install",
+        remote: props.remote === true,
+        modules: props.contents.modules,
+        agents: [],
+        workbench: null,
+      })
+    : run.steps;
+  const states = watching ? watchedStates(plan, props) : run.states;
+  const current =
+    run.phase === "running" || (watching && props.busy)
+      ? plan.findIndex((step) => states.get(step.key) === "current")
+      : -1;
+  const activeStep = plan[current];
+  // Only the download has a measured fraction. Later steps can outlive the last byte report.
+  const value =
+    activeStep?.kind === "fetch"
+      ? (installReading(props.stage, props.progress)?.value ?? undefined)
+      : undefined;
+  const amount = value === undefined ? null : `${Math.floor(value * 100)}%`;
 
   const head = (
     <div className="flex items-start gap-4">
-      <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
+      {activeStep !== undefined ? (
+        <IconProgress
+          size={props.iconSize}
+          value={value}
+          label={flow.progressLabel(props.title)}
+          valueText={[stepName(activeStep, names), amount].filter(Boolean).join(" ")}
+        >
+          {props.icon}
+        </IconProgress>
+      ) : (
+        <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
+      )}
       <div className="min-w-0 flex-1 space-y-1 self-center">
         <h2 className="break-words text-lg font-semibold leading-snug text-fg">{props.title}</h2>
         {(props.publisher !== undefined || props.machineLabel !== undefined) && (
@@ -415,25 +448,6 @@ export function InstallGuide(props: InstallGuideProps) {
       </>
     );
   } else {
-    // Watching an install this guide did not start: the server's part alone, as the page reports it.
-    const plan = watching
-      ? planRun({
-          server: "install",
-          remote: props.remote === true,
-          modules: props.contents.modules,
-          agents: [],
-          workbench: null,
-        })
-      : run.steps;
-    const states = watching ? watchedStates(plan, props) : run.states;
-    // The run can continue on a machine or an Agent after the server's part finishes.
-    // Each segment follows its row, with a measured fraction only during the download.
-    const current = plan.findIndex((step) => states.get(step.key) === "current");
-    const cancelling = status === "cancelling";
-    const activeStep = cancelling ? undefined : plan[current];
-    const value =
-      activeStep?.kind === "fetch" ? installReading(props.stage, props.progress)?.value : null;
-    const amount = value == null ? null : `${Math.floor(value * 100)}%`;
     const failedStep = run.failure?.step;
     const opener = props.onOpenPlugin;
     const added = run.added;
@@ -447,21 +461,16 @@ export function InstallGuide(props: InstallGuideProps) {
                 ? flow.failedTitle(props.title)
                 : cancelled
                   ? flow.cancelledTitle(props.title)
-                  : cancelling
-                    ? runWords.stepsLabel
-                    : words.installingTitle(props.title)}
+                  : runWords.stepsLabel}
+            {activeStep !== undefined && (
+              <span className="ml-1 whitespace-nowrap text-xs font-normal tabular-nums text-fg-muted">
+                {" "}
+                {words.stepOf(current + 1, plan.length)}
+              </span>
+            )}
           </h3>
-          {activeStep !== undefined && (
-            <StagedProgress
-              stages={plan}
-              current={current}
-              {...(value != null ? { value } : {})}
-              size="md"
-              label={flow.progressLabel(props.title)}
-              valueText={[stepName(activeStep, names), amount].filter(Boolean).join(" ")}
-            />
-          )}
           <StepLine
+            variant="checklist"
             label={runWords.stepsLabel}
             steps={plan.map((step) => {
               const state = states.get(step.key) ?? "pending";

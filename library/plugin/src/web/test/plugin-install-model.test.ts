@@ -5,9 +5,9 @@
  * it, the Agent, its apps — that ends on Open.
  *
  * - Given a server install under way, the card's install control says the step it is at, in its
- *   one-line words — looking up, downloading with its percent, installing, starting — over the
- *   install's staged bar. The guide follows the current step, shows a percentage only with a
- *   known download size and replaces the live bar with the outcome when the server finishes.
+ *   one-line words — looking up, downloading with its percent, installing, starting.
+ *   The guide tracks the current step, shows a percentage only with a known download size
+ *   and replaces progress with the outcome when the server finishes.
  * - Given a plugin not on the server whose offline archive carries Agent content, an admin's
  *   Install opens the guide with no bar and no explanation, its location the one Agent there is,
  *   and its Install hands the server install to the page; while it runs the guide shows its step
@@ -202,10 +202,15 @@ describe("the guide of a plugin not on the server", () => {
     }
   });
 
-  it("only reports a percentage while downloading a known total and follows the current step", async () => {
+  it("shows one progress indicator on the plugin and a measured percent only on the current download", async () => {
     const p = props({ busy: true, stage: { stage: "checking" } });
     const page = await show(p);
     await click(installControl(words.stepShort.checking)!);
+    const steps = () => dialog()!.querySelector('h3[role="status"]')?.textContent;
+    expect(steps()).toContain(guide.stepOf(1, 2));
+    expect(dialog()!.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
+    expect(progressBar()!.getAttribute("data-icon-progress")).toBe("indeterminate");
+    expect(dialog()!.querySelector("li[data-step] [data-live]")).toBeNull();
     expect(progressBar()!.getAttribute("aria-label")).toContain("computer-use");
     expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(false);
 
@@ -216,10 +221,16 @@ describe("the guide of a plugin not on the server", () => {
     expect(dialog()!.textContent).not.toContain("%");
 
     await report({ progress: { received: 20, total: 50 } });
-    expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(true);
+    expect(progressBar()!.getAttribute("aria-valuenow")).toBe("40");
+    expect(progressBar()!.getAttribute("data-icon-progress")).toBe("0.4");
     expect(progressBar()!.getAttribute("aria-valuetext")).toContain("40%");
-    expect(dialog()!.querySelector('li[data-step="fetch"]')!.textContent).toContain("40%");
+    expect(dialog()!.textContent?.match(/40%/g)).toHaveLength(1);
+    expect(dialog()!.querySelector('li[aria-current="step"]')!.textContent).toContain("40%");
     await report({ stage: { stage: "loading" } });
+    expect(steps()).toContain(guide.stepOf(2, 2));
+    expect(dialog()!.querySelector('li[aria-current="step"]')!.textContent).toBe(
+      en.plugins.run.modules,
+    );
     expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.modules);
     expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(false);
     expect(dialog()!.textContent).not.toContain("40%");
@@ -642,6 +653,7 @@ describe("cancelling an install", () => {
     await vi.waitFor(() => expect(appAsked).toBe(true));
     expect(runSteps()).toEqual(["fetch:done", "agent:helper:done", "apps:current"]);
     expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.apps);
+    expect(dialog()!.textContent).toContain(guide.stepOf(3, 3));
     expect(buttonWithText(words.background, dialog()!)).toBeDefined();
 
     await click(cancelButton()!);
