@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+/**
+ * Uninstall on a plugin with a bundled service only changes the Project's module list.
+ * A shared module blocks even that change.
+ */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -14,7 +18,7 @@ beforeEach(() => {
 });
 afterEach(unmountAll);
 for (const shared of [true, false]) {
-  it(`does not offer global Delete in an installed library/module detail (${shared ? "shared" : "own"})`, async () => {
+  it(`limits Uninstall to the bundled module in a mixed plugin (${shared ? "shared" : "own"})`, async () => {
     const props: PluginCardProps = {
       row: {
         key: "library:mixed",
@@ -54,6 +58,7 @@ for (const shared of [true, false]) {
       onToggleInstall: vi.fn(),
       onUpdateOutdated: vi.fn(),
       onModuleApply: vi.fn(),
+      onServerUninstall: vi.fn(),
       onMcpChanged: vi.fn(),
     };
     await mount(h(LocaleProvider, null, h(PluginCard, props)));
@@ -63,10 +68,16 @@ for (const shared of [true, false]) {
     const buttons = [...document.querySelectorAll("button")];
     expect(buttons.some((b) => b.textContent?.includes(en.plugins.deletePlugin))).toBe(false);
     const removes = buttons.filter(
-      // Shipped with the build: its server module is disabled for this Project, never uninstalled.
-      (b) => b.getAttribute("aria-label") === `${en.plugins.installModel.disableModule} mixed`,
+      (b) => b.getAttribute("aria-label") === `${en.plugins.uninstall} mixed`,
     );
-    expect(removes.length).toBeGreaterThan(0);
-    expect(removes.every((b) => b.disabled === shared)).toBe(true);
+    expect(removes).toHaveLength(1);
+    const remove = removes[0]!;
+    expect(remove.textContent?.trim()).toBe(en.plugins.uninstall);
+    expect(remove.disabled).toBe(shared);
+    await click(remove);
+    if (shared) expect(props.onModuleApply).not.toHaveBeenCalled();
+    else expect(props.onModuleApply).toHaveBeenCalledExactlyOnceWith(false);
+    expect(props.onServerUninstall).not.toHaveBeenCalled();
+    expect(props.onToggleInstall).not.toHaveBeenCalled();
   });
 }

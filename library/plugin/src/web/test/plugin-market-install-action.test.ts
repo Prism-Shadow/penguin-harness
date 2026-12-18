@@ -200,10 +200,10 @@ describe("the market row and its install guide", () => {
       action()!.getAttribute("data-tooltip")!,
     );
     expectIcon(
-      buttonIn(topDialog(), `${en.plugins.installModel.installAgent} charts`),
+      buttonIn(topDialog(), `${en.skills.install} charts`),
       "install",
-      `${en.plugins.installModel.installAgent} charts`,
-      en.plugins.installModel.installAgent,
+      `${en.skills.install} charts`,
+      en.skills.install,
     );
   });
 
@@ -282,7 +282,13 @@ describe("the market row and its install guide", () => {
       "closed",
     );
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    // The row under the detail is back to Install.
+    // The detail's empty Agent list offers a distinct, named shortcut to Install.
+    expectIcon(
+      buttonIn(topDialog(), en.plugins.installModel.installAgent),
+      "install",
+      en.plugins.installModel.installAgent,
+      en.skills.install,
+    );
     await waitFor(() => kind() === "install", 40);
   });
 });

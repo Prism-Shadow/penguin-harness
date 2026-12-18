@@ -8,7 +8,7 @@
  *   Agents use it, and its one action reads Open or Install; a plugin's detail opens over
  *   the market, in the address, its tile carrying the plugin's custom icon (its icon.svg, served
  *   by URL and drawn as a mask in the text colour, never inlined; not the book fallback);
- * - the install guide's location step ("Install on Agent"): an Agent that has it reads Installed,
+ * - the install guide's location step: an Agent that has it reads Installed,
  *   the helper is ticked and installed; the detail's 「已安装到」 then offers an owner-only,
  *   confirmed Uninstall; the step's first row, 「新建空白 Agent」, opens Create Agent over it
  *   prefilled with the plugin, and the Agent it creates joins the list installed;
@@ -174,11 +174,11 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await allTab.click();
   await expect(card("default-rsi-toolkit")).toBeVisible();
 
-  // The install guide, from the detail's Install on Agent: its location lists each Agent; the
+  // The install guide, from the detail's Install: its location lists each Agent; the
   // default one already carries the plugin, so the helper is the choice.
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
-  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
+  await detailOf.getByRole("button", { name: "安装 data-analysis", exact: true }).click();
   const guide = page.getByRole("dialog", { name: "安装 数据分析" });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
@@ -205,7 +205,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
   // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
-  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
+  await detailOf.getByRole("button", { name: "安装 data-analysis", exact: true }).click();
   await guide.locator("[data-guide-change]").click();
   await guide.getByRole("radio", { name: "新建空白 Agent", exact: true }).check();
   await guide.locator("[data-guide-install]").click();

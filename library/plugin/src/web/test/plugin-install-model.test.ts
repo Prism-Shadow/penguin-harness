@@ -37,8 +37,10 @@
  *   and cannot be chosen.
  * - Given an admin uninstalling the last Agent's copy with the library's removal ticked, the
  *   uninstall dialog stays on top to its end, and the lists are read again only once it closes.
- * - Given a module the build ships that another Project's shared table lists, the detail's
- *   Disable server module is held and described by the shared tag and its hint.
+ * - Uninstall on a downloaded package asks the page to confirm server removal. Members have no
+ *   such action. A shared built-in module holds Uninstall with the shared tag and its hint.
+ * - Install on a built-in service explains the Project change before starting. An existing Skill
+ *   can still be added to an Agent by a member without changing the service.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -278,7 +280,7 @@ describe("the guide of a plugin not on the server", () => {
       }
       const flow = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
       expect(flow.textContent).toContain(words.askBody);
-      expect(buttonWithText(words.installServer, flow)).toBeUndefined();
+      expect(flow.querySelector("[data-guide-install]")).toBeNull();
       await click(buttonWithText(words.askAdmin, flow)!);
       expect(onAskAdmin).toHaveBeenCalledOnce();
       expect(onInstallServer).not.toHaveBeenCalled();
@@ -805,7 +807,7 @@ describe("a plugin on the server", () => {
     });
     await show(p);
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    await click(buttonNamed(`${words.installAgent} computer-use`)!);
+    await click(buttonNamed(`${en.skills.install} computer-use`, dialog()!)!);
     await change();
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
     // One choice at a time, the current Agent's to start with.
@@ -886,7 +888,7 @@ describe("a plugin on the server", () => {
       }),
     );
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    await click(buttonNamed(`${words.installAgent} computer-use`)!);
+    await click(buttonNamed(`${en.skills.install} computer-use`, dialog()!)!);
     await change();
     const helper = choice("helper")!;
     expect(helper.disabled).toBe(true);
@@ -932,11 +934,15 @@ describe("the guide's Agents of one name", () => {
 
 describe("the detail of a plugin an admin put on the server", () => {
   it("offers an admin its removal from the server, which the page confirms", async () => {
-    const onServerUninstall = vi.fn();
-    await show(props({ row: installedRow, status: "installed", onServerUninstall }));
+    const p = props({ row: installedRow, status: "installed", onServerUninstall: vi.fn() });
+    await show(p);
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    await click(buttonNamed(`${words.uninstallServer} computer-use`)!);
-    expect(onServerUninstall).toHaveBeenCalledTimes(1);
+    const uninstall = buttonNamed(`${en.plugins.uninstall} computer-use`, dialog()!)!;
+    expect(uninstall.textContent?.trim()).toBe(en.plugins.uninstall);
+    await click(uninstall);
+    expect(p.onServerUninstall).toHaveBeenCalledOnce();
+    expect(p.onModuleApply).not.toHaveBeenCalled();
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
   });
 
   it("keeps its uninstall dialog on top to the end, the lists read again only once it closes", async () => {
@@ -999,7 +1005,7 @@ describe("the detail of a plugin an admin put on the server", () => {
       props({ row: installedRow, status: "installed", isAdmin: false, onServerUninstall: vi.fn() }),
     );
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    expect(buttonNamed(`${words.uninstallServer} computer-use`)).toBeUndefined();
+    expect(buttonNamed(`${en.plugins.uninstall} computer-use`, dialog()!)).toBeUndefined();
   });
 });
 
@@ -1014,6 +1020,8 @@ describe("a shipped Skill with a Project server module", () => {
     await show(props({ row: row("none"), onInstallServer: apply }));
     await click(installControl(en.skills.install)!);
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
+    expect(dialog()!.textContent).toContain(words.enableBody("computer-use"));
+    expect(apply).not.toHaveBeenCalled();
     await install();
     expect(apply).toHaveBeenCalledOnce();
   });
@@ -1029,19 +1037,25 @@ describe("a shipped Skill with a Project server module", () => {
     );
     // The row offers Open (an Agent has the Skill); the detail's Install opens the guide.
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
-    await click(buttonNamed(`${en.skills.install} computer-use`)!);
+    await click(buttonNamed(`${en.skills.install} computer-use`, dialog()!)!);
     await install();
     expect(apply).toHaveBeenCalledOnce();
   });
   it("keeps the member's Agent install and shows that the Project module is off", async () => {
-    await show(props({ row: row("none"), isAdmin: false }));
+    const p = props({ row: row("none"), isAdmin: false, onInstallServer: vi.fn() });
+    await show(p);
     await click(installControl(en.skills.install)!);
     expect(dialog()!.textContent).toContain(words.projectServiceOff);
-    expect(buttonWithText(words.enableNow, dialog()!)).toBeUndefined();
+    expect(dialog()!.textContent).not.toContain(words.enableBody("computer-use"));
     expect(dialog()!.querySelector("[data-guide-location]")).not.toBeNull();
     expect(dialog()!.querySelector<HTMLButtonElement>("[data-guide-install]")!.disabled).toBe(
       false,
     );
+    await install();
+    await waitFor(trailDone);
+    expect(p.onToggleInstall).toHaveBeenCalledExactlyOnceWith("helper", p.row.library, true, quiet);
+    expect(p.onInstallServer).not.toHaveBeenCalled();
+    expect(p.onModuleApply).not.toHaveBeenCalled();
   });
   it("shows a module-loading failure even when the package already carries a Skill", async () => {
     const failed = row("failed");
@@ -1053,29 +1067,54 @@ describe("a shipped Skill with a Project server module", () => {
   });
 });
 
-describe("a shipped module another Project shares", () => {
-  it("holds the detail's Disable server module, described by the shared tag and its hint", async () => {
-    const shared: PluginRow = {
-      key: "module:@penguinharness/sandbox-bwrap",
-      name: "sandbox-bwrap",
-      category: "sandbox",
-      module: {
-        specifier: "@penguinharness/sandbox-bwrap",
-        entry: undefined,
-        state: "active",
-        shipped: true,
-        shared: true,
-        removeBlocked: en.plugins.sharedHint,
-      },
+describe("a bundled server module", () => {
+  it("opens the guide from Install and explains the Project change before enabling it", async () => {
+    const row: PluginRow = {
+      ...marketRow,
+      module: { ...marketRow.module!, shipped: true, entry: undefined },
     };
-    await show(props({ row: shared, status: "installed", layout: "row", marketCard: false }));
-    await click(document.querySelector<HTMLElement>("[data-plugin] button")!);
-    const disable = buttonNamed(`${words.disableModule} sandbox-bwrap`)!;
-    expect(disable.disabled).toBe(true);
-    const ids = disable.getAttribute("aria-describedby")!.split(" ");
-    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
-      en.plugins.sharedTag,
-      en.plugins.sharedHint,
-    ]);
+    const p = props({ row, onInstallServer: vi.fn() });
+    await show(p);
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    const detailInstall = buttonNamed(`${en.skills.install} computer-use`, dialog()!)!;
+    expect(detailInstall.textContent).toBe("");
+    await click(detailInstall);
+    expect(dialog()!.querySelector("[data-guide-location]")).toBeNull();
+    expect(dialog()!.textContent).toContain(words.enableBody("computer-use"));
+    expect(p.onInstallServer).not.toHaveBeenCalled();
+    const confirm = buttonNamed(en.skills.install, dialog()!)!;
+    expect(confirm.textContent).toBe("");
+    expect(confirm.getAttribute("data-tooltip")).toContain(en.plugins.applyConfirmWarning(true));
+    await click(confirm);
+    expect(p.onInstallServer).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])(
+    "holds Uninstall with the shared tag and its hint (market: %s)",
+    async (marketCard) => {
+      const shared: PluginRow = {
+        key: "module:@penguinharness/sandbox-bwrap",
+        name: "sandbox-bwrap",
+        category: "sandbox",
+        module: {
+          specifier: "@penguinharness/sandbox-bwrap",
+          entry: undefined,
+          state: "active",
+          shipped: true,
+          shared: true,
+          removeBlocked: en.plugins.sharedHint,
+        },
+      };
+      await show(props({ row: shared, status: "installed", layout: "row", marketCard }));
+      await click(document.querySelector<HTMLElement>("[data-plugin] button")!);
+      const uninstall = buttonNamed(`${en.plugins.uninstall} sandbox-bwrap`, dialog()!)!;
+      expect(uninstall.disabled).toBe(true);
+      const ids = uninstall.getAttribute("aria-describedby")!.split(" ");
+      expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
+        en.plugins.sharedTag,
+        en.plugins.sharedHint,
+      ]);
+    },
+  );
 });

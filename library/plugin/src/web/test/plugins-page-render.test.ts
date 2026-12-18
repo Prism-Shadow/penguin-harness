@@ -7,15 +7,15 @@
  *   select. A member gets no Import button.
  * - A server module's card offers an admin Install as an icon. Removal lives in the detail.
  *   A member gets its status and no way to change the server.
- * - A library plugin's card offers any member quick start and an Install on Agent icon.
+ * - A library plugin's card offers any member quick start and the Install icon.
  * - An installed server module and an installed plugin with no reachable launch target have a
  *   named check instead of an action, in both views of the market.
  * - A card names its category, except inside that category's own section; a package an admin
  *   installed on the server says so where a shipped one says "built in".
  * - Export offers a library plugin's package and a server module's on this server, and nothing
  *   for a module whose package is not here.
- * - Installing a server module names it and says it goes on the whole server, and then, after
- *   that, that the runs in progress in every Project stop.
+ * - Installing a server module names it and says it goes on the whole server, then says
+ *   what happens to running agents.
  * - The detail dialog: a plugin of Skills shows its description and its files; a server module
  *   its description and README, and no files; one not on this server says the README comes
  *   with the install; a plugin that is both shows About, then Files.
@@ -238,62 +238,51 @@ describe("a removable workbench plugin", () => {
 });
 
 describe("a server module's card", () => {
-  const words = en.plugins.installModel;
-  it("offers an admin Install on server for a market package, and leaves uninstalling to the detail", () => {
-    const available = card(moduleRow("none", false), true);
-    expect(buttonText(available, `${words.installServer} sandbox-bwrap`)).toBe("");
-    const listed = card(moduleRow("active", false), true);
-    for (const html of [available, listed]) {
-      expect(buttonText(html, `${words.uninstallServer} sandbox-bwrap`)).toBeUndefined();
-    }
-    expect(buttonText(listed, `${words.installServer} sandbox-bwrap`)).toBeUndefined();
-  });
+  const install = `${en.skills.install} sandbox-bwrap`;
+  const uninstall = `${en.plugins.uninstall} sandbox-bwrap`;
+  const installTag = (html: string) =>
+    new RegExp(`<button[^>]*aria-label="${install}"[^>]*>`).exec(html)?.[0] ?? "";
 
-  it("offers an admin enabling a module the build ships, never uninstalling it, and leaves disabling to the detail", () => {
-    const available = card(moduleRow("none"), true);
-    expect(buttonText(available, `${words.enableModule} sandbox-bwrap`)).toBe(words.enableModule);
-    const listed = card(moduleRow("active"), true);
-    expect(buttonText(listed, `${words.disableModule} sandbox-bwrap`)).toBeUndefined();
-    for (const html of [available, listed]) {
-      expect(buttonText(html, `${words.uninstallServer} sandbox-bwrap`)).toBeUndefined();
-      expect(buttonText(html, `${words.installServer} sandbox-bwrap`)).toBeUndefined();
-    }
-  });
+  it.each([false, true])(
+    "offers admins Install for an available module and leaves Uninstall to the detail (bundled: %s)",
+    (shipped) => {
+      const available = card(moduleRow("none", shipped), true);
+      const listed = card(moduleRow("active", shipped), true);
+      expect(buttonText(available, install)).toBe("");
+      expect(installTag(available)).not.toContain('disabled=""');
+      expect(buttonText(listed, install)).toBeUndefined();
+      for (const html of [available, listed]) expect(buttonText(html, uninstall)).toBeUndefined();
+    },
+  );
 
-  it("holds a member's server control on a market package, saying only an admin changes the server", () => {
-    const row = moduleRow("none", false);
-    row.module!.entry = {
-      ...BWRAP,
-      offline: { version: BWRAP.version, library: false, modules: true },
-    };
-    const html = card(row, false);
-    const tag =
-      new RegExp(`<button[^>]*aria-label="${words.installServer} sandbox-bwrap"[^>]*>`).exec(
-        html,
-      )?.[0] ?? "";
-    expect(tag).toContain('disabled=""');
-    expect(tag).toContain(`data-tooltip="${words.adminOnly}"`);
-  });
-
-  it("shows a member its status and no way to change a module the build ships", () => {
-    for (const state of ["none", "active"] as const) {
-      const html = card(moduleRow(state), false);
-      expect(buttonText(html, `${words.enableModule} sandbox-bwrap`)).toBeUndefined();
-      expect(buttonText(html, `${words.disableModule} sandbox-bwrap`)).toBeUndefined();
-      expect(text(html)).toContain(
-        state === "active" ? en.plugins.status.installed : en.plugins.status.available,
+  it.each([false, true])(
+    "shows a member the module's status and holds server changes for admins (bundled: %s)",
+    (shipped) => {
+      const row = moduleRow("none", shipped);
+      row.module!.entry = {
+        ...BWRAP,
+        offline: { version: BWRAP.version, library: false, modules: true },
+      };
+      const available = card(row, false);
+      const listed = card(moduleRow("active", shipped), false);
+      expect(installTag(available)).toContain('disabled=""');
+      expect(installTag(available)).toContain(
+        `data-tooltip="${en.plugins.installModel.adminOnly}"`,
       );
-    }
-    // The card reads as every other: the short description and the version it ships at.
-    expect(text(card(moduleRow("none"), false))).toContain("Linux: confine file writes.");
-    expect(text(card(moduleRow("none"), false))).toContain("v0.2.3");
-  });
+      expect(buttonText(listed, install)).toBeUndefined();
+      for (const html of [available, listed]) expect(buttonText(html, uninstall)).toBeUndefined();
+      expect(text(available)).toContain(en.plugins.status.available);
+      expect(text(listed)).toContain(en.plugins.status.installed);
+      expect(text(available)).toContain("Linux: confine file writes.");
+      expect(text(available)).toContain("v0.2.3");
+    },
+  );
 });
 
 describe("a library plugin's card", () => {
   it("offers any member quick start and installing it on Agents", () => {
     const html = card(libraryRow, false, { categoryTitle: "Office Productivity" });
-    expect(buttonText(html, `${en.plugins.installModel.installAgent} data-analysis`)).toBe("");
+    expect(buttonText(html, `${en.skills.install} data-analysis`)).toBe("");
     expect(buttonText(html, `${en.skills.quickInvoke} data-analysis`)).toBe(en.skills.quickInvoke);
     expect(text(html)).toContain("v0.2.13");
   });
