@@ -6,8 +6,7 @@
  *   办公效率 / 软件开发 / AI 应用开发", falling back to English by default); a category tab narrows the grid and
  *   names itself in the address; a row's meta line shows the plugin's npm version and how many
  *   Agents use it, and its one action reads Open or Install; a plugin's detail opens over
- *   the market, in the address, its tile carrying the plugin's custom icon (its icon.svg, served
- *   by URL and drawn as a mask in the text colour, never inlined; not the book fallback);
+ *   the market, in the address, with its registered artwork and a usable library icon URL;
  * - the install guide's location step: an Agent that has it reads Installed,
  *   the helper is ticked and installed; the detail's 「已安装到」 then offers an owner-only,
  *   confirmed Uninstall; the step's first row, 「新建空白 Agent」, opens Create Agent over it
@@ -27,6 +26,7 @@
  *   that skill and clears the input box (without sending).
  */
 import { test, expect } from "@playwright/test";
+import { pluginArtOf } from "../../ui/src/components/icons/app-tile-icon/app-art-registry.ts";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -68,10 +68,6 @@ const SKILLS = [
   "web-design",
   "software-engineering",
 ];
-
-// The path prefix of the default book icon (used as a fallback): the group header has no icon,
-// and the card renders a custom icon.svg — neither spot should show this fallback path.
-const BOOK_PATH_PREFIX = "M2 3h6a4";
 
 test("skills: library list and cards -> manage-install Modal -> quick-invoke prefill -> dropdown filter and slash selection", async ({
   page,
@@ -145,20 +141,22 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const brief = plugins.find((item) => item.name === "data-analysis").quickStart.promptZh;
   expect(brief).toBeTruthy();
 
-  // The plugin's icon, on the tile beside its name in the detail: the DTO names the icon by URL,
-  // and a monochrome one is drawn as a mask in the text colour (an aria-hidden span over a hidden
-  // <img> of the same URL, which reports a failed load); builtin plugins each carry a custom
-  // icon, not the book fallback, and none is inlined as an <svg> of its own.
-  await card("default-rsi-toolkit").locator("[data-store-open]").click();
+  // The library serves a monochrome icon. The market uses its own artwork for a bundled plugin.
+  const toolkit = "default-rsi-toolkit";
+  const icon = plugins.find((item) => item.name === toolkit).icon;
+  expect(icon.url).toMatch(/^\/api\/plugins\/default-rsi-toolkit\/icon\?rev=.+/);
+  const response = await page.request.get(icon.url);
+  expect(response.ok()).toBeTruthy();
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
+  await card(toolkit).locator("[data-store-open]").click();
   const detail = page.getByRole("dialog");
-  const tile = detail.locator(".showcase-product-heading > span").first();
-  await expect(
-    tile.locator(
-      'span[aria-hidden] > img[hidden][src*="/api/plugins/default-rsi-toolkit/icon?rev="]',
-    ),
-  ).toHaveCount(1);
-  await expect(tile.locator("span[aria-hidden] > svg")).toHaveCount(0);
-  await expect(tile.locator(`svg path[d^="${BOOK_PATH_PREFIX}"]`)).toHaveCount(0);
+  const artwork = detail.locator(".showcase-product-heading [data-app-tile] svg[data-app-art]");
+  await expect(artwork).toBeVisible();
+  const expected = pluginArtOf(toolkit);
+  expect(expected).toBeDefined();
+  expect(
+    await artwork.locator("path").evaluateAll((paths) => paths.map((p) => p.getAttribute("d"))),
+  ).toEqual(expected.layers.map((layer) => layer.d));
   // The detail is in the address, and Escape closes it.
   await expect(page).toHaveURL(/\/plugins\?plugin=default-rsi-toolkit$/);
   await page.keyboard.press("Escape");
