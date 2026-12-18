@@ -4917,7 +4917,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     uploadRecording: "Upload recording",
     recordAudio: "Record audio",
     uploadFileAudioDesc: "Includes WAV and MP3",
-    recordAudioDesc: "Preview before sending",
+    recordAudioDesc: "Record and preview",
     recordAudioOff: "Audio input is off",
     cancelRecording: "Cancel recording",
     recordDenied: "Allow microphone access in your browser or system settings to record.",
