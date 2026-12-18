@@ -8,6 +8,7 @@ description: 浏览插件，为 Agent 安装 Skill 和钩子包，为 Project �
 - **想给 Agent 添加新能力？** 见[浏览插件](#浏览插件)和[在 Agent 上安装插件](#在-agent-上安装插件)。
 - **有更新可装？** 见[更新已安装的插件](#更新已安装的插件)。
 - **想让 Agent 用上指定的 Skill？** 见[在对话中使用 Skill](#在对话中使用-skill)。
+- **想把 Skill 放在代码仓库里？** 见[项目 Skill](#项目-skill)。
 - **要管理某个 Agent 的 Skill 和钩子？** 见[管理 Agent 的 Skill](#管理-agent-的-skill) 和[钩子包](#钩子包)。
 - **要添加沙箱后端或其他服务端插件？** 见[服务端插件](#服务端插件)。
 - **想自己写 Skill？** 见[编写 Skill](#编写-skill)。
@@ -90,24 +91,64 @@ Agent 上已有同名、但不是这个插件装的 MCP Server 时，安装会�
 
 ## 在对话中使用 Skill
 
-Agent 能看到每个已安装 Skill 的名称和描述，任务需要时才读取 Skill 的完整指令。要确保 Agent 使用某个指定 Skill：
+Agent 能看到每个已发现 Skill（Workspace 里的项目 Skill、SDK 显式指定的用户目录 Skill 与已安装 Skill）的名称和描述，标记了 `disable-model-invocation: true` 的手动触发 Skill 除外，任务需要时才读取完整指令。要确保 Agent 使用某个指定 Skill：
 
 1. 在消息输入框点击**技能**，然后选择一个或多个 Skill。也可以输入 `/` 加 Skill 名称来选择。
 2. 输入任务内容，发送消息。
 
 选中的 Skill 以标签形式显示在文本上方，发出的消息会显示「使用技能：*name*」。如果只发送 Skill 不带任何文字，消息会变成「使用 *name* 技能」。消息提到某个 Skill 却没有给出任务时，Agent 会先询问你需要什么，再开始执行。
 
-**技能**菜单只列出当前 Agent 上已安装的 Skill，Task 运行期间不可用。
+**技能**菜单与 `/` 选择器会一并列出当前 Agent 已安装的 Skill，以及当前 Workspace 发现的项目 Skill（包含 `disable-model-invocation: true` 的手动触发 Skill），Task 运行期间不可用。
 
 插件卡片上的**快捷调用**一步就能做到同样的事：打开一个新对话草稿，选好 Skill 并填入「使用 *name* 技能」，但不会发送。
 
+### 项目 Skill
+
+放在代码仓库里的 Skill，会在 Session 运行于持久化 Workspace 时自动发现，无需安装或复制到 `agent_state/skills/`。在 Git 仓库中（含 worktree 与 submodule），发现从当前 Workspace 目录出发，逐级向上扫描祖先目录直至最近的 Git 根目录；不在 Git 仓库中时，只扫描当前 Workspace 目录本身。临时 Workspace 会跳过项目发现。
+
+优先级从高到低排列，同名时高优先级生效，符号链接目录按规范路径去重：
+
+1. 当前 Workspace 目录内的 `.agents/skills`，然后是 `.claude/skills`。
+2. 逐级向上的每个父目录直至 Git 根目录，每级先 `.agents/skills` 再 `.claude/skills`。
+3. 用户级 `~/.agents/skills`，仅当调用 SDK 时通过 `createAgent({ userHomeDir })` 显式传入 `userHomeDir` 才会扫描。服务端从不读取进程默认主目录。
+4. Agent 上已安装的 Skill（`agent_state/skills/`）。
+
+发现的外部 Skill 留在原位，从不复制到 `agent_state/skills/`。它们在 `{{SKILL_METADATA}}` 中带有绝对 `SKILL.md` 路径，Agent 直接按该路径读取正文。在 `SKILL.md` 的 frontmatter 中写入 `disable-model-invocation: true` 会将该 Skill 排除在自动注入的 `{{SKILL_METADATA}}` 之外，但 Web 输入框的**技能**与 `/` 菜单及显式 `[use_skills]` 仍能选用它，Harness 会附上它的绝对 `SKILL.md` 路径，并提示模型以该路径为基准解析相对资源。
+
+在 HTTP API 中，`GET /api/projects/:projectId/agents/:agentId/skills?workspace=<绝对路径>` 会针对该已存在的绝对目录执行发现（同样不读取环境主目录），供输入框选择器使用；不带 `?workspace=` 查询参数时，接口只返回已安装 Skill，专用于 Agent 管理。
+
+例如，一个仓库同时包含根目录 Skill 与子包内的手动触发 Skill：
+
+```text
+my-repo/
+├── .git/
+├── .agents/skills/repo-conventions/SKILL.md
+├── .claude/skills/legacy-lint/SKILL.md
+└── apps/web/
+    └── .agents/skills/deploy-preview/SKILL.md
+```
+
+```md
+---
+name: deploy-preview
+description: Deploy the current branch to a staging preview URL.
+disable-model-invocation: true
+---
+
+# Deploy Preview
+
+Run `pnpm build` and publish the staging preview...
+```
+
+在 `/path/to/my-repo/apps/web` 打开 Session 时，`repo-conventions` 和 `legacy-lint` 会带着各自的绝对 `SKILL.md` 路径注入 `{{SKILL_METADATA}}`（若 `apps/web/.agents/skills/` 里也有同名 `repo-conventions`，就近目录优先）。`deploy-preview` 不会进入自动提示词元数据，但会出现在 Web 输入框中，通过 `/deploy-preview` 或 `[use_skills]` 调用时，Agent 会就地读取 `/path/to/my-repo/apps/web/.agents/skills/deploy-preview/SKILL.md`。
+
 ## 管理 Agent 的 Skill
 
-要查看某个 Agent 上安装的 Skill，打开**智能体**，选中这个 Agent，然后打开**插件**标签页的**技能**子页面。全部 Skill 都列在那里，点击一行即可只读查看它的文件。来自插件的 Skill 在名称后带拼图图标，指向它可以看到是哪个插件，点击在**插件**子页面中高亮该插件所在的行。
+要查看某个 Agent 上安装的 Skill，打开**智能体**，选中这个 Agent，然后打开**插件**标签页的**技能**子页面。全部已安装的 Skill 都列在那里（项目 Skill 留在各自的 Workspace 中，作为仓库文件管理），点击一行即可只读查看它的文件。来自插件的 Skill 在名称后带拼图图标，指向它可以看到是哪个插件，点击在**插件**子页面中高亮该插件所在的行。
 
 - 每行显示一个 Skill 的名称、简短描述和版本，附两个操作：**打包导出**把 Skill 下载为 zip 文件，**卸载**删除 Skill 目录。
-- **启用技能**控制系统提示词中是否列出已安装的 Skill。关闭后，Agent 不知道存在哪些 Skill，但你在对话中选中的 Skill 仍然生效。这个开关和**技能提示词**只有 Project owner 能改。
-- **技能提示词**是系统提示词里介绍 Skill 列表的一段文字。其中的 `{{SKILL_METADATA}}` 占位符会展开为每个已安装 Skill 一行。
+- **启用技能**控制系统提示词中是否列出已发现的 Skill。关闭后，Agent 不知道存在哪些 Skill，但你在对话中选中的 Skill 仍然生效。这个开关和**技能提示词**只有 Project owner 能改。
+- **技能提示词**是系统提示词里介绍 Skill 列表的一段文字。其中的 `{{SKILL_METADATA}}` 占位符会展开为每个允许模型自动调用的已发现 Skill 一行，外部 Skill 会附带其绝对 `SKILL.md` 路径。
 
 要更新插件带来的 Skill，在**插件**子页面上该插件的那一行点击**更新**，或者到**插件市场**页面更新。两处都能从插件库安装插件。
 
@@ -209,10 +250,10 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 
 ## 编写 Skill
 
-一个 Skill 就是一个目录，位于 Agent 的 `agent_state/skills/` 下，里面有 `SKILL.md` 文件，以及 `SKILL.md` 引用的其他文件。
+一个 Skill 就是一个包含 `SKILL.md` 文件及其引用文件的目录，既可以安装在 Agent 的 `agent_state/skills/` 下，也可以放在 Workspace 的 `.agents/skills/` 或 `.claude/skills/` 下作为[项目 Skill](#项目-skill)自动发现。
 
-1. 创建目录 `agent_state/skills/<name>/`。目录名就是 Skill 名称，必须匹配 `^[A-Za-z0-9_-]+$`。
-2. 在目录里创建 `SKILL.md`：先写一个包含 `name` 和 `description` 的 frontmatter 块，后面写正文指令。示例如下。
+1. 已安装 Skill 需创建目录 `agent_state/skills/<name>/`（目录名须匹配 `^[A-Za-z0-9_-]+$`）；项目 Skill 则在仓库中创建 `.agents/skills/<name>/` 或 `.claude/skills/<name>/`。
+2. 在目录里创建 `SKILL.md`：先写一个包含 `name` 和 `description` 的 frontmatter 块（仅手动触发时可加上 `disable-model-invocation: true`），后面写正文指令。示例如下。
 3. 添加 `SKILL.md` 引用的其他文件，比如它链接到的 `reference/` 目录。
 
 ```md
@@ -226,7 +267,7 @@ description: One-line English description injected into the system prompt.
 Concrete steps, boundaries and acceptance criteria...
 ```
 
-下次组装系统提示词时，Agent 就会加载这个 Skill。没有 `SKILL.md` 的目录不算 Skill。由于每次读取都直接访问文件，你也可以就地修改已安装的 Skill。
+下次组装系统提示词时，Agent 就会加载这个 Skill。没有 `SKILL.md` 的目录不算 Skill。由于每次读取都直接访问文件，你也可以就地修改任何 Skill。
 
 Skill 自身没有图标。已安装的 Skill 或钩子包显示来源插件的图标。没有插件图标时（比如你自己写的 Skill），Skill 显示书本图标，钩子包显示钩子图标。
 
@@ -441,6 +482,8 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 | `description` | 注入系统提示词的英文单行描述 |
 | `version` | 该 Skill 自己的日期版本 `YYYY.MM.DD.N` |
 
+任何 `SKILL.md` 都可以设置 `disable-model-invocation: true`，将该 Skill 排除在自动 `{{SKILL_METADATA}}` 提示词注入之外，同时保留在 Web 输入框与 `[use_skills]` 中的显式选择。
+
 已安装的副本自带描述。加载时，插件库会重新生成每个 Skill 的 frontmatter，加上卡片的 `shortDescription` 与 `shortDescriptionZh`（写作 `short_description` 与 `short_description_zh`），保留 Skill 自己的 `version`，并以 `plugin_version` 写上插件的 npm 版本，然后写入 `agent_state/skills/`，做法与已安装钩子包的 `hooks.json` 由 hooks 贡献生成时一致。更新检查读取安装副本 frontmatter 里的 `version`，Web App 则读取其中的简短描述，并从 `plugin_version` 读出副本装自插件的哪个版本。
 
 解析很宽容：只有第一个 `---` 块里的 `key: value` 标量行才算数。`version` 既不是 `YYYY.MM.DD.N`、也不是旧版安装副本使用的 `YYYY-MM-DD.N` 时，就按空值处理。空版本比任何插件库版本都旧，所以插件库里的副本算作可用的更新。管理员安装的插件中的 Skill 可以完全不带 `version`：它按无版本处理，其已安装副本永远不会被提示更新。
@@ -480,13 +523,13 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 
 Skill 分两步加载：先加载索引，正文按需读取。
 
-- 系统提示词里的 `{{SKILLS}}` 占位符展开为**技能提示词**，其中的 `{{SKILL_METADATA}}` 占位符列出每个已安装 Skill 的名称和描述。**启用技能**关闭、或模板中没有 `{{SKILLS}}` 占位符时，什么都不注入。
-- 提示词要求模型先完整读取对应的 `SKILL.md`，再遵循 Skill。这里没有专门的 Skill 工具：读正文就是一次 `read_file` 或 shell 调用；参见[工具与审批](/tools)。
-- 在对话中选中 Skill 后，消息会以 `[use_skills]` 块开头，列出这些 Skill 的名称。显示旧 Trace 时，仍然识别早期的 `<use_skills>` 写法。
+- 系统提示词里的 `{{SKILLS}}` 占位符展开为**技能提示词**，其中的 `{{SKILL_METADATA}}` 占位符列出每个允许模型自动调用的已发现 Skill（项目、SDK 显式指定的用户目录与已安装 Skill，排除 `disable-model-invocation: true`），外部 Skill 会在括号内附带绝对 `SKILL.md` 路径。**启用技能**关闭、或模板中没有 `{{SKILLS}}` 占位符时，什么都不注入。
+- 提示词要求模型先完整读取对应的 `SKILL.md`，再遵循 Skill；外部 Skill 直接按其绝对路径读取，不复制到 `agent_state/skills/`。这里没有专门的 Skill 工具：读正文就是一次 `read_file` 或 shell 调用；参见[工具与审批](/tools)。
+- 在对话中选中 Skill 后，消息会以 `[use_skills]` 块开头，列出这些 Skill 的名称。所选 Skill 中包含 `agent_state/skills/` 之外的外部 Skill 或 `disable-model-invocation: true` Skill 时，Harness 会追加解析说明，给出每个所选 Skill 的精确绝对 `SKILL.md` 路径，并提示模型以该路径为基准解析相对资源。显示旧 Trace 时，仍然识别早期的 `<use_skills>` 写法。
 
 ### 安装与存储
 
-已安装的 Skill 存放在 `agent_state/skills/<name>/` 下，钩子包存放在 `agent_state/hooks/<name>/` 下。文件就是唯一事实来源：每次读取都直接访问磁盘，没有缓存。
+已安装的 Skill 存放在 `agent_state/skills/<name>/` 下，钩子包存放在 `agent_state/hooks/<name>/` 下。发现的项目 Skill 与 SDK 用户目录 Skill 保留在原目录，从不复制到 `agent_state/skills/`。文件就是唯一事实来源：每次读取都直接访问磁盘，没有缓存。
 
 - 安装 Skill 时，会写入可安装版的 `SKILL.md`（含重新生成的 frontmatter）、插件的 `icon.svg`，以及 Skill 目录里的其他文件，子目录结构保持不变。自己编写或导入的 Skill 可以自带 `icon.svg`，这时复制的是 Skill 自带的图标。
 - 安装钩子包时，会写入 `hooks.json`、插件的 `icon.svg`，以及插件 `hooks/` 目录下的所有文件。
