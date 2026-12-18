@@ -18,7 +18,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
+import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS, IconButton } from "@prismshadow/penguin-ui";
 import {
   ApiError,
   apiErrorText,
@@ -123,6 +123,10 @@ export function batchItemKey(item: Pick<BatchPluginItem, "machineId" | "specifie
 function reasonFingerprint(r: PluginInstallReason): string {
   if (r.kind === "update") return `update:${r.from}->${r.to}`;
   return `${r.kind}:${r.label}:${r.href ?? ""}`;
+}
+
+function isManualSelection(reason: PluginInstallReason): boolean {
+  return reason.kind === "requester" && reason.manual === true;
 }
 
 /** Deduplicates items sharing `(machineId, specifier)` by merging their structured reasons. */
@@ -448,6 +452,7 @@ export function PluginBatchInstallModal({
   const [lockedJob, setLockedJob] = useState<LockedJob | null>(null);
   const lockedJobRef = useRef<LockedJob | null>(null);
   const items = lockedJob !== null ? lockedJob.items : incomingItems;
+  const manualBatch = items.every((item) => item.reasons?.some(isManualSelection));
 
   const machineGroups = useMemo(
     () => groupByMachine(items, machineLabel ?? words.thisServer),
@@ -937,6 +942,14 @@ export function PluginBatchInstallModal({
                           };
                           const itemTransfer =
                             st.status === "running" ? formatTransferAmount(st.progress) : null;
+                          const name = manualBatch ? item.title || item.specifier : item.specifier;
+                          const nameHint = {
+                            "data-tooltip": manualBatch ? item.specifier : item.title,
+                            "data-tooltip-extra":
+                              (manualBatch && name !== item.specifier) || undefined,
+                          };
+                          const nameClass = `min-w-0 truncate font-medium text-fg ${manualBatch ? "text-sm" : "font-mono text-xs"}`;
+                          const linkClass = `${nameClass} underline decoration-line underline-offset-2 hover:decoration-fg`;
 
                           const rightLabel =
                             st.status === "pending"
@@ -983,35 +996,30 @@ export function PluginBatchInstallModal({
                           return (
                             <li
                               key={key}
-                              className="px-2.5 py-1.5"
+                              className={manualBatch ? "px-2.5 py-1" : "px-2.5 py-1.5"}
                               data-testid={`batch-item-${item.specifier}`}
                               data-machine-id={item.machineId ?? DEFAULT_MACHINE_ID}
                               data-status={st.status}
                             >
-                              <div className="flex items-baseline justify-between gap-2">
+                              <div
+                                className={`flex justify-between gap-2 ${manualBatch ? "min-h-8 items-center" : "items-baseline"}`}
+                              >
                                 {item.onOpenPlugin !== undefined ? (
                                   <button
                                     type="button"
                                     onClick={item.onOpenPlugin}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
+                                    {...nameHint}
+                                    className={`${linkClass} cursor-pointer border-0 bg-transparent p-0 text-left`}
                                   >
-                                    {item.specifier}
+                                    {name}
                                   </button>
                                 ) : item.pluginHref !== undefined ? (
-                                  <a
-                                    href={item.pluginHref}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
-                                  >
-                                    {item.specifier}
+                                  <a href={item.pluginHref} {...nameHint} className={linkClass}>
+                                    {name}
                                   </a>
                                 ) : (
-                                  <span
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg"
-                                  >
-                                    {item.specifier}
+                                  <span {...nameHint} className={nameClass}>
+                                    {name}
                                   </span>
                                 )}
                                 {st.status === "done" ? (
@@ -1026,7 +1034,22 @@ export function PluginBatchInstallModal({
                                     <span className={`font-mono text-xs tabular-nums ${rightTone}`}>
                                       {rightLabel}
                                     </span>
-                                    {canCancel && (
+                                    {canCancel && manualBatch && (
+                                      <IconButton
+                                        variant="ghost"
+                                        className="size-8"
+                                        label={`${B.cancelItem} (${name})`}
+                                        title={B.cancelItem}
+                                        onClick={() => cancelItem(key)}
+                                        data-testid={`batch-item-cancel-${item.specifier}`}
+                                      >
+                                        <GlyphIcon
+                                          d={ICONS.stopCircle}
+                                          size={ICON_SIZE.iconButton}
+                                        />
+                                      </IconButton>
+                                    )}
+                                    {canCancel && !manualBatch && (
                                       <button
                                         type="button"
                                         onClick={() => cancelItem(key)}
@@ -1043,7 +1066,11 @@ export function PluginBatchInstallModal({
                               </div>
 
                               <ItemReasonsLine
-                                reasons={item.reasons}
+                                reasons={
+                                  manualBatch
+                                    ? item.reasons?.filter((reason) => !isManualSelection(reason))
+                                    : item.reasons
+                                }
                                 fallbackReason={item.reason}
                               />
 
@@ -1119,7 +1146,7 @@ export function PluginBatchInstallModal({
             {/* Flush footer */}
             {phase === "review" && (
               <div className="border-t border-line">
-                {impactNote && dontAskLabel && (
+                {impactNote && (dontAskLabel || manualBatch) && (
                   <p
                     className="border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted"
                     data-testid="batch-install-impact-note"
@@ -1134,7 +1161,7 @@ export function PluginBatchInstallModal({
                         <Checkbox checked={dontAsk} onChange={setDontAsk} />
                         <span className="truncate">{dontAskLabel}</span>
                       </label>
-                    ) : impactNote ? (
+                    ) : impactNote && !manualBatch ? (
                       <span
                         className="block truncate text-xs text-fg-muted"
                         data-tooltip={impactNote}
@@ -1174,8 +1201,11 @@ export function PluginBatchInstallModal({
               <div className="flex items-center justify-end border-t border-line px-2.5 py-1.5">
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="rounded-xs"
+                  variant={manualBatch ? "secondary" : "ghost"}
+                  className={manualBatch ? "" : "rounded-xs"}
+                  leading={
+                    manualBatch && <GlyphIcon d={ICONS.stopCircle} size={ICON_SIZE.inlineGlyph} />
+                  }
                   data-testid="batch-install-cancel-all"
                   onClick={cancelAll}
                 >

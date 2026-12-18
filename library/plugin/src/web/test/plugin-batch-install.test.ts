@@ -20,6 +20,8 @@
  * 8. Cancel all stops every cancellable stream, including one still awaiting its first run
  *    event, and skips pending rows. A committed install still finishes.
  * 9. Leaving the page skips the remaining queue and reports the actual results of active streams.
+ * 10. A manual market batch names each plugin, keeps its package in the tooltip, and shows the
+ *     update and impact information once. The named stop control targets just its own row.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -803,6 +805,49 @@ describe("cancelling a batch download", () => {
       failed: [],
       cancelled: ["delta", "epsilon"],
     });
+  });
+
+  it("keeps manual choices identifiable through confirmation, transfer and cancellation", async () => {
+    const server = serverInstalls();
+    const onOpenPlugin = vi.fn();
+    const request = "Chosen from the marketplace";
+    const impact = "Installing reloads the server plugins.";
+    const items = ITEMS.map((item) => ({
+      ...item,
+      onOpenPlugin,
+      reasons: [
+        { kind: "requester", label: request, manual: true } as const,
+        { kind: "update", from: "0.9.0", to: item.version! } as const,
+      ],
+    }));
+    await mount(
+      h(PluginBatchInstallModal, {
+        open: true,
+        parallelMachineId: "local",
+        items,
+        impactNote: impact,
+        runInstall: server.runInstall,
+        onClose: vi.fn(),
+      }),
+    );
+    const title = row("@acme/alpha").querySelector<HTMLButtonElement>("button")!;
+    expect(title.textContent).toBe("Alpha");
+    expect(title.dataset.tooltip).toBe("@acme/alpha");
+    expect(modal().textContent).not.toContain(request);
+    expect(modal().textContent).toContain(impact);
+    expect(row("@acme/alpha").textContent).toContain("0.9.0");
+    await click(title);
+    expect(onOpenPlugin).toHaveBeenCalledOnce();
+    expect(server.started()).toEqual([]);
+    await click(modal().querySelector('[data-testid="batch-install-confirm"]')!);
+    await server.progress("@acme/beta", 384);
+    const stop = rowCancel("@acme/alpha")!;
+    expect(stop.getAttribute("aria-label")).toContain("Alpha");
+    await click(stop);
+    expect(row("@acme/alpha").dataset.status).toBe("cancelled");
+    expect(row("@acme/beta").textContent).toContain("384");
+    await click(modal().querySelector('[data-testid="batch-install-cancel-all"]')!);
+    expect(row("@acme/beta").dataset.status).toBe("cancelled");
   });
 
   it("cancels the item under way and every queued one with Cancel all", async () => {
