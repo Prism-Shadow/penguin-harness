@@ -172,9 +172,7 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
   );
 });
 
-test("Record audio stays beside Upload file and explains when the model cannot use it", async ({
-  page,
-}) => {
+test("Recording and file hints explain the disabled audio setting", async ({ page }) => {
   await seed(page);
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
@@ -184,6 +182,13 @@ test("Record audio stays beside Upload file and explains when the model cannot u
   await expect(record).toBeDisabled();
   await expect(record).toContainText("Audio input is off");
   await expect(upload.locator("+ button")).toHaveText(await record.innerText());
+
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
+  await picker.setFiles({ name: "sample.wav", mimeType: "audio/wav", buffer: toneWav() });
+  const hint = page.getByText("Audio input is off in model settings.", { exact: false });
+  await expect(hint).toContainText("as a file");
+  await page.getByRole("button", { name: "Remove file sample.wav" }).click();
+  await expect(hint).not.toBeVisible();
 });
 
 test("Record audio previews a WAV, cancels cleanly and sends only the chosen clips", async ({

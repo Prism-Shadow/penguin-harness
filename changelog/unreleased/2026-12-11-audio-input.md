@@ -17,7 +17,7 @@ A model can now take audio from the chat input. Each model has an **Audio input*
 
 ## Composer
 
-- The + menu now shows **Record audio** directly below **Upload file**. While recording, the toolbar shows a cancel control and a level meter. Select the checkmark beside Send to finish or press Esc to cancel. A recording is a 16 kHz mono 16-bit WAV named `recording-<hhmmss>.wav` and stops by itself after 10 minutes. On a model whose audio input is off, the entry is disabled and reads "This model doesn't take audio input, so recording is off".
+- The + menu now shows **Record audio** directly below **Upload file**. While recording, the toolbar shows a cancel control and a level meter. Select the checkmark beside Send to finish or press Esc to cancel. A recording is a 16 kHz mono 16-bit WAV named `recording-<hhmmss>.wav` and stops by itself after 10 minutes. On a model whose audio input is off, the entry is disabled and reads "Audio input is off".
 - On a model whose audio input is on, WAV and MP3 files up to 20MB from Upload file, drag-and-drop or paste stage as audio tiles (play button, name, format, size and length, remove), after the images and before the files. Clips can ride a goal's first message, like images.
 - On a model whose audio input is off, audio files are file attachments, and a line above the tiles says so.
 - In sent messages, file tiles for wav, mp3, m4a, aac, ogg, oga, flac and webm files have a play button. `GET /api/sessions/:id/scratchpad/<name>` serves those types inline with audio MIME types.

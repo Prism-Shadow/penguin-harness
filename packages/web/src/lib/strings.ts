@@ -5151,13 +5151,12 @@ export const zh = {
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model whose audio input is off (PRFC-0041). */
-    audioAsFileHint:
-      "当前模型不接受音频输入：音频将作为文件保存到会话临时目录，由 Agent 按路径打开",
-    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when the model takes no audio. */
+    audioAsFileHint: "模型配置中未开启音频输入。音频将作为文件交给 Agent。",
+    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when audio input is off. */
     recordAudio: "录音",
     uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
     recordAudioDesc: "录制一段语音，发送前可以试听",
-    recordAudioUnsupported: "当前模型不接受音频输入，无法录音",
+    recordAudioOff: "模型配置中未开启音频输入",
     /** The cancel control of a running clip recording. */
     cancelRecording: "取消录音",
     /** Toast when the browser refuses the microphone for a clip recording. */

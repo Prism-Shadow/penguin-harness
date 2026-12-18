@@ -4913,11 +4913,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
-      "This model doesn't take audio input: audio is saved to the session scratchpad as a file for the Agent to open",
+      "Audio input is off in model settings. The Agent will receive the audio as a file.",
     recordAudio: "Record audio",
     uploadFileAudioDesc: "Includes WAV and MP3",
     recordAudioDesc: "Preview before sending",
-    recordAudioUnsupported: "Audio input is off",
+    recordAudioOff: "Audio input is off",
     cancelRecording: "Cancel recording",
     recordDenied: "Allow microphone access in your browser or system settings to record.",
     playAudio: "Play",

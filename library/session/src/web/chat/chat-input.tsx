@@ -2544,7 +2544,7 @@ export function ChatInput({
           {S.chat.imagesAsPathHint}
         </p>
       )}
-      {/* The same note for audio (PRFC-0041): on a model that hears no audio, an audio file is an
+      {/* The same note for audio (PRFC-0041): when audio input is off, an audio file is an
           ordinary attachment the Agent opens by path, and this line says so while one is staged. */}
       {!audio &&
         (audioClips.length > 0 || attachments.some((file) => isAudioFileName(file.name))) && (
@@ -2876,11 +2876,11 @@ export function ChatInput({
                     onSelect: () => attachmentInputRef.current?.click(),
                   },
                   {
-                    // Keep recording next to Upload file, including on models that cannot use it.
+                    // Keep recording next to Upload file, even when audio input is off.
                     key: "record",
                     icon: ICONS.microphone,
                     label: S.chat.recordAudio,
-                    desc: audio ? S.chat.recordAudioDesc : S.chat.recordAudioUnsupported,
+                    desc: audio ? S.chat.recordAudioDesc : S.chat.recordAudioOff,
                     active: clipRecording.active,
                     disabled: !audio || busy || clipRecording.active || dictation.active,
                     onSelect: () => void clipRecording.start(),
