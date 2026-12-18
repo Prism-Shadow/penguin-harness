@@ -17,8 +17,7 @@
  *   waits for the library to read it, adds it to the chosen Agent and loads its app, and ends on
  *   Open — no second Install. A step that fails in the middle says why, and Retry picks the run
  *   up there without running the server's part again. The run's log is folded until asked.
- * - Continuing in the background leaves the run active. Reopening the guide still offers Cancel.
- * - Cancelling an install (06, install guide): during the server's download the server is asked to
+ * - Cancelling an install (06 「安装导引」): during the server's download the server is asked to
  *   cancel and, once it has rolled back, the guide says the install was cancelled, the step it
  *   stopped at marked, the log ending 「Cancelled」; going back and installing again runs a fresh
  *   install to its end. During the app's build the app in flight finishes, then what the run did
@@ -551,6 +550,7 @@ describe("cancelling an install", () => {
     await install();
     expect(runSteps()).toEqual(["fetch:current", "modules:pending", "agent:helper:pending"]);
     expect(cancelButton()!.querySelector("svg")).not.toBeNull();
+    // Continuing in the background leaves the run active. Reopening the guide still offers Cancel.
     await click(buttonWithText(words.background, dialog()!)!);
     expect(dialog()).toBeNull();
     expect(onCancelServer).not.toHaveBeenCalled();
