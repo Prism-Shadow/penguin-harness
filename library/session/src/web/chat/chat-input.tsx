@@ -1,7 +1,7 @@
 /**
  * Chat input area: a unified input card —
- * a multi-line textarea occupies the card's top area (auto-grows; Enter sends, Shift+Enter
- * inserts a newline, image paste supported), with all controls collected onto a **single bottom
+ * a multi-line textarea occupies the card's top area (auto-grows, uses the account's send
+ * shortcut, supports image paste), with all controls collected onto a **single bottom
  * row** that never shares a line with the text body: attachments + approval mode (saved
  * immediately on change) + help text (to the right of approval mode) | context usage (ring
  * indicator) + Model + send (up arrow);
@@ -25,7 +25,7 @@
  * page's own selectors. Both are staged rather than immediate: running one consumes its token
  * and opens a picker (agents / models), and the pick becomes a highlighted chip above the text
  * body instead of switching on the spot. The user
- * keeps typing; **Enter/Send** performs the switch — an agent chip hands the conversation off to
+ * keeps typing; **Send** performs the switch — an agent chip hands the conversation off to
  * a new chat for that agent (the current Session is not sent to), a model chip opens a new
  * conversation on the picked model that continues this one, which itself stays as it is (the
  * toolbar's model picker is the in-place switch). A model fork additionally waits for this
@@ -141,20 +141,25 @@ import {
   S,
   agentDisplayName,
   buildSkillsMessage,
+  currentPlatform,
   fitTextarea,
   formatBytes,
   humanizeTokens,
   isImageFile,
   isLongPaste,
   isPhotoFile,
+  isSendShortcut,
   localizedShortText,
   longPasteFileName,
+  newlineShortcutLabel,
+  sendShortcutLabel,
   skillSlashItems,
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
   useKeepCornerClear,
   useLocale,
+  useSendShortcut,
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelCatalogSelect,
@@ -737,7 +742,7 @@ export function ChatInput({
    */
   onSend: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean>;
   /**
-   * Mid-run steering (session state only): while a Task is running, Enter/send queues the
+   * Mid-run steering (session state only): while a Task is running, Send queues the
    * trimmed text **and any attached images and files** for the running agent — delivered
    * between turns as a standalone `[user_steering]` user message followed by its images,
    * with the files riding the text as `[attached file: <path>]` lines (#140: a file-only
@@ -997,7 +1002,7 @@ export function ChatInput({
    * Draft restore: the staged `/model` switch target (resolved once models are ready; discarded
    * when that model is gone or is the one this session already runs). Cached for the same
    * reason as the handoff target — the composer text survives an unmount, so its chip must too,
-   * or Enter would post the message to the current session on the old model.
+   * or Send would post the message to the current session on the old model.
    */
   initialPendingModelRef?: ModelRefDto;
   /** Callback when the staged model switch changes (picked/removed; the clear after a successful send does not call back, same as onTextChange). */
@@ -1031,6 +1036,7 @@ export function ChatInput({
   cover?: ((drafted: boolean) => ReactNode) | null;
 }) {
   const { locale } = useLocale();
+  const sendShortcut = useSendShortcut();
   const avatarSrc = useAgentAvatarSrc();
   // Admin-settable, delivered on /api/me: the pre-flight checks below and the numbers in their
   // messages both come from here, so what the composer refuses is exactly what the server would.
@@ -1073,7 +1079,7 @@ export function ChatInput({
   // Staged model switch from /model (chip too), cached in the draft exactly like the handoff
   // target: the composer's text is cached and this component is keyed by session id, so a chip
   // kept only in component state would disappear on a session switch while the text it belongs
-  // to came back — and Enter would then post that text to the current session on the old model.
+  // to came back — and Send would then post that text to the current session on the old model.
   const [pendingModel, setPendingModel] = useState<ModelInfo | null>(null);
   // Selected skills (dropdown checklist, multi-select): initial value comes from draft restore (quick-invoke pre-selection), cleared on successful send.
   const [selectedSkills, setSelectedSkills] = useState<string[]>(initialSkills ?? []);
@@ -1247,7 +1253,7 @@ export function ChatInput({
     [onHandoffTargetChange, onPendingModelChange, tray],
   );
 
-  // Mid-run steering: while running, Enter/send queues the text **and the attached images
+  // Mid-run steering: while running, Send queues the text **and the attached images
   // and files** for the running agent (delivered between turns as a [user_steering] user
   // message followed by its images; files ride the text as [attached file: <path>] lines) —
   // so an image or a file with no caption is a complete steering message on its own (#140).
@@ -1684,11 +1690,11 @@ export function ChatInput({
 
   /**
    * /model pick: **stages** the model as a chip instead of switching on the spot — the user
-   * keeps typing and Enter/Send performs the fork (see sendNormal), so the message that opens
+   * keeps typing and Send performs the fork (see sendNormal), so the message that opens
    * the new session is the one they meant to write. Picking the CURRENT model **clears** the
    * staging: forking a session onto the model it already runs is nothing but a lost
    * conversation, so that pick can only mean "never mind, stay here" — leaving an earlier pick
-   * armed would fork onto it on the next Enter, the opposite of what was just asked for.
+   * armed would fork onto it on the next send, the opposite of what was just asked for.
    * Exclusive with a staged handoff target and with goal mode (the latest pick wins).
    */
   const pickSwitchModel = (m: ModelInfo) => {
@@ -1706,7 +1712,7 @@ export function ChatInput({
 
   /**
    * /agent pick: stages the target agent as the handoff chip — nothing is sent yet, and the
-   * draft text is left alone (Enter/Send hands it to the new chat; an empty body still opens
+   * draft text is left alone (Send hands it to the new chat; an empty body still opens
    * one, carrying just the [handoff_from] block). Exclusive with a staged model switch and with
    * goal mode, exactly like the model pick above; the target is cached in the draft so the chip
    * survives a reload.
@@ -2079,13 +2085,9 @@ export function ChatInput({
   const resizeFromKeyboard = useDraftHeight(textareaRef, text, resizableDraft);
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (resizeFromKeyboard(e)) return;
-    if (
-      (dictation.active || clipRecording.active) &&
-      e.key === "Enter" &&
-      !e.shiftKey &&
-      !e.nativeEvent.isComposing
-    ) {
-      e.preventDefault();
+    const sends = isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform());
+    if ((dictation.active || clipRecording.active) && e.key === "Enter") {
+      if (sends) e.preventDefault();
       return;
     }
     if (slashOpen) {
@@ -2148,7 +2150,7 @@ export function ChatInput({
       clearSwitchTarget();
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (sends) {
       e.preventDefault();
       void send();
     }
@@ -2553,7 +2555,7 @@ export function ChatInput({
 
       {/* A staged /model fork that has to wait for this Session to go idle (a run started from
           outside the composer, or a compaction): the Send button is disabled either way, and
-          this is the line that says why — the chip stays staged and goes out on the next Enter
+          this is the line that says why — the chip stays staged and goes out on the next send
           once the Session settles. */}
       {stagedRoute === "blocked" && (
         <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
@@ -2831,7 +2833,10 @@ export function ChatInput({
                     : S.chat.steerPlaceholder
                   : narrow
                     ? S.chat.inputPlaceholderShort
-                    : S.chat.inputPlaceholder,
+                    : S.chat.inputPlaceholder(
+                        sendShortcutLabel(sendShortcut),
+                        newlineShortcutLabel(sendShortcut),
+                      ),
         }}
         tools={
           // The three icon buttons — +, permission, skills — sit as one tight cluster: the row's
