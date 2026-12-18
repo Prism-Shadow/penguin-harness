@@ -294,7 +294,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               {!draft && pageMachineId !== null && (
                                 <MachineRestartNotice machineId={pageMachineId} />
                               )}
-                              {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                              {stream.goal && (
+                                <GoalStatusBanner
+                                  goal={stream.goal}
+                                  sessionId={selected?.sessionId ?? null}
+                                />
+                              )}
                               {input}
                             </div>
                           </WallpaperSurface>
