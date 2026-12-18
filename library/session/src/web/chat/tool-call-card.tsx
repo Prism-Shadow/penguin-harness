@@ -54,10 +54,17 @@ const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
 
 /**
  * The tools whose running call can be handed back as a background task: the two that own a
- * registry the work can move into (a process_id, a subagent_id). The file tools have nothing
- * to hand back, and an MCP tool has no such concept — asking would be refused.
+ * registry the work can move into (a process_id, a subagent_id), and the two that wait on work
+ * already there — moving a wait leaves the work running and its completion reports back on its
+ * own. The file tools have nothing to hand back, and an MCP tool has no such concept — asking
+ * would be refused.
  */
-const DETACHABLE_TOOLS = new Set(["exec_command", "run_subagent"]);
+const DETACHABLE_TOOLS = new Set([
+  "exec_command",
+  "run_subagent",
+  "input_command",
+  "input_subagent",
+]);
 
 /**
  * Tool names Traces carried before `read_file` absorbed image reading (2026-09-02): their

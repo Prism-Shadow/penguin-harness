@@ -179,9 +179,32 @@ export class ManagedSubagentSession {
     this.isRunning = true;
     this.exitInfo = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
+    this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
     this.notifyState();
     this.settled = this.pump(messages, this.runCtrl);
+  }
+
+  /** The text the current (or last) round was started with; empty before any round or for a round started without text. */
+  private roundText = "";
+
+  /**
+   * What the current (or last) round was asked to do: the text it was started with. A
+   * completion report armed by a call that did not start the round (a poll moved to the
+   * background) labels the report with it, so the notice names the work, not the poll.
+   */
+  get roundPrompt(): string {
+    return this.roundText;
+  }
+
+  /**
+   * Makes the round in flight report its completion even though the host started it (see
+   * startRun's suppressDoneReport): the model has just put its own stake in it — steered it,
+   * or was waiting on it when the user moved the wait to the background — and was told the
+   * result will arrive on its own. No-op when idle; an abort later still silences it.
+   */
+  claimRoundReport(): void {
+    if (this.isRunning) this.reportCurrentRun = true;
   }
 
   /** Resolves once the current round has finished writing, its release after a kill included. */
@@ -579,6 +602,16 @@ export class ManagedSubagentSession {
       this.pumpingApprovals = false;
     }
   }
+}
+
+/** The text of a round's input records (a text payload's `text`, joined); other payloads carry none. */
+function roundInputText(messages: readonly AmspRecord[]): string {
+  const parts: string[] = [];
+  for (const m of messages) {
+    const p = m.payload as { type?: string; text?: unknown };
+    if (p.type === "text" && typeof p.text === "string") parts.push(p.text);
+  }
+  return parts.join("\n");
 }
 
 /** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */

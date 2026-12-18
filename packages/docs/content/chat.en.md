@@ -142,7 +142,7 @@ When a tool call needs your approval, it shows allow and deny buttons in the con
 
 ### Send a tool call to the background
 
-When an `exec_command` or `run_subagent` call has been running for 10 seconds, its row offers **Send to background**. The call returns at once with a handle to the work, nothing is stopped, and the turn continues instead of waiting. The result arrives later as a background-task notice. The row then shows **[Background]**, and a moved command appears under [Processes](#processes).
+When an `exec_command` or `run_subagent` call, or an `input_command` / `input_subagent` call waiting on that work, has been running for 10 seconds, its row offers **Send to background**. The call returns at once with a handle to the work, nothing is stopped, and the turn continues instead of waiting. The result arrives later as a background-task notice. The row then shows **[Background]**, and a moved command appears under [Processes](#processes).
 
 ### Retry or give up
 
