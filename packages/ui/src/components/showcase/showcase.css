@@ -910,6 +910,7 @@
     margin: 0;
     font-size: var(--showcase-text-sm, 0.875rem);
     color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));
+    text-wrap: balance;
     overflow-wrap: anywhere;
   }
   .showcase-product-actions {
