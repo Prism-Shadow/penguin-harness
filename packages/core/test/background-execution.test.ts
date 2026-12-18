@@ -984,7 +984,9 @@ describe("run_subagent run_in_background", () => {
 
   it("a foreground run waits one minute by default before moving to the background", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    cleanups.push(() => vi.useRealTimers());
+    cleanups.push(() => {
+      vi.useRealTimers();
+    });
     const manager = new SubagentSessionManager();
     cleanups.push(() => manager.dispose());
     const runner = runnerOf(async function* ({ signal }) {
