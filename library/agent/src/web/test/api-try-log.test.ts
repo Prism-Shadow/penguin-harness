@@ -24,6 +24,7 @@
  *   did not reach its end.
  * - An approval the SDK finds through the Session's approvals resource offers Allow and Deny on
  *   its tool call's row; Allow posts the decision and the buttons go.
+ * - A nested approval shows the final paths and actual diff before the user answers.
  * - Stop once the run has named its Session posts the Session's abort; Stop before that aborts
  *   the request and says nothing went wrong.
  * - New conversation forgets the Session and the output and keeps the input.
@@ -309,7 +310,10 @@ describe("the panel", () => {
     const h = harness();
     await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
     expect(fetch.requests[0]).toMatchObject({ method: "POST", path: TRY_PATH });
-    expect(fetch.requests[0]!.body).toEqual({ input: S.agent.apiTryExample });
+    expect(fetch.requests[0]!.body).toEqual({
+      input: S.agent.apiTryExample,
+      client_capabilities: ["nested_approvals"],
+    });
     const shown = rowsShown(h.state);
     expect(shown[0]).toMatch(/^1 session_meta anthropic\/claude/);
     expect(shown.map((r) => r.split(" ")[1])).toEqual([
@@ -338,7 +342,11 @@ describe("the panel", () => {
     h.dispatch({ type: "input", text: "And now?" });
     fetch.answer(() => sse([ev({ type: "task_begin" }), ev({ type: "task_end" })]));
     await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
-    expect(fetch.requests.at(-1)!.body).toEqual({ input: "And now?", session_id: SESSION });
+    expect(fetch.requests.at(-1)!.body).toEqual({
+      input: "And now?",
+      session_id: SESSION,
+      client_capabilities: ["nested_approvals"],
+    });
   });
 
   it("prints one data line per record in the raw view, [DONE] last", async () => {
@@ -423,6 +431,35 @@ describe("the panel", () => {
     expect(answered).toEqual({ decision: "allow" });
     expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
+  });
+
+  it("shows the proposed changes before approving the file plan", async () => {
+    const h = harness();
+    h.dispatch({ type: "start" });
+    h.dispatch({ type: "record", record: call("outer", "{}") });
+    const desk = approvalDesk(h.dispatch);
+    const decision = desk.ask(
+      {
+        type: "tool_call",
+        role: "assistant",
+        name: "codemode_file_plan",
+        tool_call_id: "plan",
+        arguments: JSON.stringify({
+          changes: [
+            { path: "generated.txt", action: "create", diff: "@@ -0,0 +1,1 @@\n+file body" },
+          ],
+        }),
+      },
+      "outer",
+    );
+    const output = html(h.state);
+    expect(output).toContain("generated.txt");
+    expect(output).toContain("file body");
+    expect(output).toContain(S.chat.codemodeApplyChanges);
+    expect(desk.answer("outer", "allow")).toBe(false);
+    expect(desk.answer("plan", "deny")).toBe(true);
+    await expect(decision).resolves.toBe("deny");
+    expect(html(h.state)).not.toContain(S.chat.codemodeApplyChanges);
   });
 
   it("stops through the Session's abort once it has one, and by closing the request before", async () => {

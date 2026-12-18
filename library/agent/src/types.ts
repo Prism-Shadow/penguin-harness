@@ -123,6 +123,11 @@ export interface AgentHooksConfigDto {
   enabled: boolean;
 }
 
+/** CodeMode orchestration config (PRFC-0044 §4.1). */
+export interface AgentCodemodeConfigDto {
+  mode: "off" | "on";
+}
+
 /** Structured view of system_config.yaml (for the edit form). */
 export interface AgentConfigDto {
   name?: string;
@@ -148,6 +153,7 @@ export interface AgentConfigDto {
   skills: AgentSkillsConfigDto;
   schedules: AgentSchedulesConfigDto;
   hooks: AgentHooksConfigDto;
+  codemode?: AgentCodemodeConfigDto;
   toolsBuiltin: ToolDefinitionConfig[];
   mcpServers: MCPServerConfig[];
 }
@@ -194,6 +200,8 @@ export interface AgentConfigUpdateRequest {
     schedules?: { enabled?: boolean; prompt?: string };
     /** The Agent-level hook switch; it has no prompt half. */
     hooks?: { enabled?: boolean };
+    /** CodeMode orchestration switch (`mode: "off" | "on"`). */
+    codemode?: { mode?: "off" | "on" };
     toolsBuiltin?: ToolDefinitionConfig[];
     mcpServers?: MCPServerConfig[];
   };

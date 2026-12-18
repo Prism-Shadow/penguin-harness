@@ -15,6 +15,10 @@
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
+import {
+  CODEMODE_FILE_PLAN_NAME,
+  NESTED_APPROVALS_CAPABILITY,
+} from "@prismshadow/penguin-core/codemode";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
@@ -77,6 +81,7 @@ export class SessionStream {
     private readonly client: ServerClient,
     private readonly sessionId: string,
     private readonly t: Messages,
+    readonly reviewsFilePlans = false,
   ) {}
 
   close(): void {
@@ -114,7 +119,10 @@ export class SessionStream {
     for (;;) {
       if (this.closed) return null;
       if (this.iterator === null) {
-        this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream`, {
+        const capability = this.reviewsFilePlans
+          ? `?capabilities=${NESTED_APPROVALS_CAPABILITY}`
+          : "";
+        this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream${capability}`, {
           ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
           signal: this.abort.signal,
         });
@@ -275,6 +283,8 @@ export async function watchTask(
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined || opts.approvalPrompt === undefined) return;
+    // Another subscriber can request a plan even when this stream has no interactive preview.
+    if (tc.payload.name === CODEMODE_FILE_PLAN_NAME && !stream.reviewsFilePlans) return;
     const prompt = opts.approvalPrompt;
     const run = async (): Promise<void> => {
       let decision: ApprovalDecision = "deny";

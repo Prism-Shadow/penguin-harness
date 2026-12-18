@@ -23,6 +23,12 @@ import { EXEC_COMMAND_NAME, createExecCommandTool } from "./exec-command.js";
 import { INPUT_COMMAND_NAME, createInputCommandTool } from "./input-command.js";
 import { SUBAGENT_NAME, createSubagentTool } from "./run-subagent.js";
 import { INPUT_SUBAGENT_NAME, createInputSubagentTool } from "./input-subagent.js";
+import {
+  CODEMODE_TOOL_NAME,
+  createCodemodeTool,
+  createCodemodeToolDefinition,
+} from "./codemode.js";
+import { type CodemodeConfig, resolveCodemodeMode } from "../../state/default-config.js";
 
 /**
  * A factory that constructs a BuiltinTool instance from a tool config entry; optionally
@@ -44,4 +50,17 @@ export const BUILTIN_TOOL_FACTORIES: Record<string, BuiltinToolFactory> = {
   [INPUT_COMMAND_NAME]: createInputCommandTool,
   [SUBAGENT_NAME]: createSubagentTool,
   [INPUT_SUBAGENT_NAME]: createInputSubagentTool,
+  [CODEMODE_TOOL_NAME]: createCodemodeTool,
 };
+
+/** Add the entry point here. The Environment builds its catalog from installed tools. */
+export function resolveToolsWithCodemode(
+  tools: readonly ToolDefinitionConfig[],
+  options?: { codemode?: CodemodeConfig | null },
+): ToolDefinitionConfig[] {
+  const result = tools.filter((t) => t.name !== CODEMODE_TOOL_NAME);
+  if (resolveCodemodeMode(options?.codemode) === "on") {
+    result.push(createCodemodeToolDefinition(tools.find((t) => t.name === CODEMODE_TOOL_NAME)));
+  }
+  return result;
+}

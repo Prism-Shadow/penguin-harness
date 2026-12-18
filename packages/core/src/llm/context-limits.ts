@@ -141,13 +141,18 @@ export function resolveContextWindow(contextWindow: unknown): number | undefined
  * shrinks the output cap, a low one risks a provider 400).
  */
 export function approximateTokens(text: string): number {
+  return Math.ceil(estimateFractionalTokens(text));
+}
+
+/** Sum unrounded estimates for serialized fragments before rounding the whole document. */
+export function estimateFractionalTokens(text: string): number {
   let ascii = 0;
   let wide = 0;
   for (const ch of text) {
     if ((ch.codePointAt(0) ?? 0) < 0x80) ascii += 1;
     else wide += 1;
   }
-  return Math.ceil(ascii / 4) + wide;
+  return ascii / 4 + wide;
 }
 
 /**

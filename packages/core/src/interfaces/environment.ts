@@ -14,11 +14,12 @@
  * Docs: packages/docs/content/interfaces.{zh,en}.md (site path /docs/interfaces).
  */
 import type { AmspRecord, ToolCallPayload, ToolDefinition } from "@prismshadow/amsp/records";
-import type { ApproveFn, RunCutoff, ThinkingLevelName } from "./shared.js";
+import type { ApproveFn, JsonValue, RunCutoff, ThinkingLevelName } from "./shared.js";
 import type { LLMInterface } from "./llm.js";
 // Concrete classes, used only for EnvironmentServices type annotations (type-only import; no runtime dependency, no circular reference).
 import type { CommandSessionManager } from "../environment/tools/command/session-manager.js";
 import type { SubagentSessionManager } from "../environment/tools/subagent/session-manager.js";
+import type { CodemodeToolExecutorService } from "../environment/tools/codemode.js";
 
 // ---------------------------------------------------------------------------
 // Tool configuration
@@ -26,6 +27,9 @@ import type { SubagentSessionManager } from "../environment/tools/subagent/sessi
 
 /** Tool permission: read-only / read-write. */
 export type ToolPermission = "r" | "rw";
+
+/** Visibility of a tool across direct LLM tool calling vs. the CodeMode catalog (PRFC-0044 §4.8). */
+export type CodemodeToolVisibility = "all" | "direct-only" | "codemode-only";
 
 /**
  * Runtime configuration for a single tool.
@@ -58,6 +62,16 @@ export interface ToolDefinitionConfig {
    * `description` property.
    */
   call_description?: boolean;
+  /** JSON Schema describing the structured return value in CodeMode projection (local config only; never sent on AMSP wire). */
+  outputSchema?: Record<string, unknown>;
+  /** Controls whether the tool is exposed to direct LLM tool calls, CodeMode `tools.*`, or both (default `"all"`). */
+  codemodeVisibility?: CodemodeToolVisibility;
+  /** When true, excludes the tool from the CodeMode catalog and `tools.*` namespace. */
+  codemodeExcluded?: boolean;
+  /** When true, serializes approved invocations of this tool within a CodeMode execution. */
+  sequential?: boolean;
+  /** Extra usage guidance included in `describeTool(name)` and JSDoc comments in CodeMode `.d.ts`. */
+  guidance?: string;
 }
 
 /**
@@ -91,6 +105,8 @@ export interface MCPServerConfig {
 export interface ToolConfig {
   customTools: ToolDefinitionConfig[];
   mcpServers: MCPServerConfig[];
+  /** Names currently available through the Session's CodeMode tool bridge. */
+  codemodeToolNames?: readonly string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -254,6 +270,7 @@ export interface VisionDescriberService {
  */
 export interface EnvironmentServices {
   subagentRunner?: SubagentRunner;
+  codemodeExecutor?: CodemodeToolExecutorService;
   /** Injected when (and only when) the running context's model doesn't support images: read_file then describes an image through it instead of returning image content. Follows the model across an in-session switch (`Environment.reconfigure` re-injects or removes it as each context opens). */
   visionDescriber?: VisionDescriberService;
   /** Registry of long-running command sessions (shared by `exec_command` / `input_command`); constructed and injected internally by Environment. */
@@ -436,6 +453,27 @@ export interface ToolExecutionRequest {
   signal?: AbortSignal;
   /** The parent Agent's approval callback; forwarded to tools that need to derive a child Session (run_subagent), implementing approval inheritance. */
   approve?: ApproveFn;
+  /** Session's policy and hook consultation for a CodeMode child call. */
+  approveCodemodeTool?: ApproveFn;
+  /** Projection mode: `"direct"` (default) or `"codemode"` (single-execution structured projection). */
+  projection?: "direct" | "codemode";
+  /** Active CodeMode execution metadata when invoked from inside a CodeMode script. */
+  codemodeContext?: { readonly executionId: string; readonly depth: number };
+}
+
+/**
+ * Dual-projection outcome returned by `Environment.executeTool` when driven in CodeMode
+ * projection (PRFC-0044 §4.5).
+ */
+export interface ToolExecutionOutcome {
+  result?: {
+    status?: "completed" | "failed" | "aborted" | "fatal";
+    note?: string;
+    images?: string[];
+    structured?: JsonValue;
+    error?: { code: string; message: string };
+  };
+  structured?: JsonValue;
 }
 
 /**

@@ -58,6 +58,7 @@
  * Docs: /docs/amsp-records § "The streaming discipline".
  */
 import {
+  CODEMODE_FILE_PLAN_NAME,
   isEventMessage,
   isImageFileReference,
   isModelMessage,
@@ -284,6 +285,7 @@ export interface ToolCallItem extends WorkStep {
   /** Approval decision (annotated by the approval_decision event). */
   decision?: ApprovalDecision;
   decisionSource?: DecisionSource;
+  codemode?: { executionId: string; decision?: ApprovalDecision; status?: ToolStatus };
   /** run_subagent: the bound sub-session stream (nested model). */
   subagent?: StreamModel;
   subagentSessionId?: string;
@@ -2022,7 +2024,23 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       if (typeof spawned === "string") model.detachedChildren.add(spawned);
       return;
     }
+    case "codemode_begin":
+    case "codemode_end": {
+      const card = p.parent_tool_call_id ? model.toolCards.get(p.parent_tool_call_id) : undefined;
+      if (!card) return;
+      if (card.codemode?.executionId !== p.execution_id) {
+        card.codemode = { executionId: p.execution_id };
+      }
+      if (p.type === "codemode_end") card.codemode.status = p.status;
+      return;
+    }
     case "approval_decision": {
+      if (p.execution_id) {
+        if (p.tool_name !== CODEMODE_FILE_PLAN_NAME) return;
+        const card = p.parent_tool_call_id ? model.toolCards.get(p.parent_tool_call_id) : undefined;
+        if (card?.codemode?.executionId === p.execution_id) card.codemode.decision = p.decision;
+        return;
+      }
       const card = model.toolCards.get(p.tool_call_id);
       if (card) {
         card.decision = p.decision;

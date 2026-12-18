@@ -29,6 +29,7 @@ const KEYS = [
   "schedule",
   "auth",
   "chat",
+  "codemode",
   "exec",
   "plugin",
   "run",
@@ -146,5 +147,17 @@ describe("help lists the collected commands", () => {
       expect(out).toContain(`Usage: penguin ${command.key.split(".").join(" ")}`);
       expect(flat(out)).toContain(flat(command.summary.en));
     }
+  });
+
+  it("penguin codemode validates script sources and PENGUIN_CODEMODE_LEASE before admission", async () => {
+    process.env.PENGUIN_LANG = "en";
+    delete process.env.PENGUIN_CODEMODE_LEASE;
+
+    // Missing script source or conflicting sources exit 2 before lease check
+    expect((await run(["codemode"])).code).toBe(2);
+    expect((await run(["codemode", "-", "--file", "a.js"])).code).toBe(2);
+    expect(
+      (await run(["codemode", "-", "--input-json", "{}", "--input-file", "in.json"])).code,
+    ).toBe(2);
   });
 });

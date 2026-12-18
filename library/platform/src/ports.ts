@@ -6,7 +6,8 @@
  * port structurally (the kernel's iface match compares member sets, not declarations), so
  * the two fields must stay member-for-member identical to the server's declaration.
  */
-import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { CodemodeWorkerPool } from "@prismshadow/penguin-core/codemode";
+import { Interface, type Opaque, type Resources } from "@prismshadow/penguin-core/kernel";
 
 @Interface()
 export abstract class AuthState {
@@ -18,4 +19,11 @@ export abstract class AuthState {
    * header.
    */
   abstract apiToken: string | null;
+}
+
+@Interface()
+export abstract class CodemodePool {
+  abstract readonly pool: Opaque<"CodemodeWorkerPool", CodemodeWorkerPool>;
+  abstract dispose(): Promise<void>;
+  abstract commit(resources: Opaque<"Resources", Resources>): void;
 }
