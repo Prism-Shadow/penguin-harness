@@ -2032,25 +2032,13 @@ export function PluginsPage() {
         <ConfirmModal
           open
           title={
-            pendingApply.shipped
-              ? pendingApply.install
-                ? S.plugins.installModel.enableTitle(pendingApply.name)
-                : S.plugins.installModel.disableTitle(pendingApply.name)
-              : pendingApply.install
-                ? S.plugins.applyConfirmInstall(pendingApply.name)
-                : S.plugins.applyConfirmRemove(pendingApply.name)
+            pendingApply.install
+              ? S.plugins.applyConfirmInstall(pendingApply.name)
+              : S.plugins.applyConfirmRemove(pendingApply.name)
           }
           tone={pendingApply.install ? "primary" : "danger"}
           {...(pendingApply.install ? { glyph: ICONS.server } : {})}
-          confirmLabel={
-            pendingApply.shipped
-              ? pendingApply.install
-                ? S.plugins.installModel.enableModule
-                : S.plugins.installModel.disableModule
-              : pendingApply.install
-                ? S.plugins.installModel.installServer
-                : S.plugins.uninstall
-          }
+          confirmLabel={pendingApply.install ? S.skills.install : S.plugins.uninstall}
           cancelLabel={S.common.cancel}
           busy={pendingSpecifier !== null}
           onClose={() => setPendingApply(null)}
@@ -2097,7 +2085,7 @@ export function PluginsPage() {
             />
           }
           iconSize={44}
-          confirmLabel={S.plugins.installModel.uninstallServer}
+          confirmLabel={S.plugins.uninstall}
           confirmDisabled={
             pendingServerUninstall.holders === null ||
             pendingServerUninstall.holders.shipped ||

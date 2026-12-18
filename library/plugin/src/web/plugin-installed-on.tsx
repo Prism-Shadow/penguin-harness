@@ -51,7 +51,12 @@ export function InstalledOnSection({
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
           <span>{words.empty}</span>
           {onInstall !== undefined && (
-            <PluginActionButton action="install" label={S.skills.install} onClick={onInstall} />
+            <PluginActionButton
+              action="install"
+              label={S.plugins.installModel.installAgent}
+              title={S.skills.install}
+              onClick={onInstall}
+            />
           )}
         </p>
       ) : (

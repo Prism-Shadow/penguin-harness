@@ -35,13 +35,13 @@
  *   servers waits for vault values or a sign-in, marks say so, and the Project owner gets Set up,
  *   which writes those values into the Agent's vault. Choosing "New blank Agent" creates an
  *   Agent with the plugin (blank-agent.ts) and adds it to the list.
- * What changes the server itself lives in the detail, an admin's: uninstalling the plugin from the
- * server (from every Agent first, which the page's confirm names), enabling or disabling a server
- * module the build ships for this Project, and a package update.
+ * The detail offers admins a single Uninstall action. For a built-in module it changes only this
+ * Project's listing. For a downloaded package the confirmation names the affected Agents before
+ * removing the package from the server.
  *
  * The detail's hero leads with the Open button for a plugin whose
- * workbench is installed on an Agent of this server (the App Center's window) — "Install on
- * Agent" leads instead when there is nothing to open — and its footer bar holds Export: the
+ * workbench is installed on an Agent of this server (the App Center's window) — Install leads
+ * when there is nothing to open — and its footer bar holds Export: the
  * package as a zip another server imports, for any member whenever its package is on this
  * server.
  *
@@ -718,16 +718,14 @@ export function PluginCard(props: PluginCardProps) {
       return <PluginInstalledMark key="manage" hint={S.plugins.marketServerInstalled} />;
     }
     const words = S.plugins.installModel;
-    if (serverStep === "ask" || (serverStep === "enable" && !shippedHybrid)) {
-      const ask = serverStep === "ask";
-      const label = ask ? words.askAdmin : words.enableModule;
+    if (serverStep === "ask") {
       return (
         <EntityCardAction
           key="manage"
           variant={where === "hero" && opener === null ? "primary" : "secondary"}
-          glyph={ask ? ICONS.hand : ICONS.server}
-          label={label}
-          name={`${label} ${row.name}`}
+          glyph={ICONS.hand}
+          label={words.askAdmin}
+          name={`${words.askAdmin} ${row.name}`}
           words={where === "card" ? "wide" : "always"}
           disabled={props.blocked}
           onClick={guideButton.onClick}
@@ -735,18 +733,12 @@ export function PluginCard(props: PluginCardProps) {
       );
     }
     const held = !agentContent && serverStep === "held";
-    const label =
-      serverStep === "enable"
-        ? S.skills.install
-        : agentContent
-          ? words.installAgent
-          : words.installServer;
     return (
       <PluginActionButton
         key="manage"
         action="install"
-        label={`${label} ${row.name}`}
-        title={held ? words.adminOnly : label}
+        label={`${S.skills.install} ${row.name}`}
+        title={held ? words.adminOnly : S.skills.install}
         disabled={props.blocked || held}
         onClick={guideButton.onClick}
       />
@@ -863,11 +855,9 @@ export function PluginCard(props: PluginCardProps) {
     // In the hero it leads unless "Open" does.
     if (where === "card" || opener !== null) out.push(manage);
     const mod = row.module;
-    // What changes the server itself is the detail's, an admin's: the package update, a shipped
-    // module's enable and disable for this Project, and the uninstall from the server.
-    if (where === "hero" && mod !== undefined && props.isAdmin) {
-      const localInstall = props.showPackageUpdates ? mod.entry?.localInstall : undefined;
-      const update = localInstall ? packageUpdate(mod.entry) : null;
+    if (where === "hero" && props.isAdmin) {
+      const update =
+        props.showPackageUpdates && mod?.entry?.localInstall ? packageUpdate(mod.entry) : null;
       if (update !== null) {
         const label = S.plugins.updatePackageTo(update.to);
         out.push(
@@ -884,47 +874,34 @@ export function PluginCard(props: PluginCardProps) {
           />,
         );
       }
-      if (builtIn && mod.state !== "none") {
-        // A removal another Project still needs says why it cannot run, as its marked hint.
-        const blockedWhy = mod.removeBlocked;
-        const label = S.plugins.installModel.disableModule;
+      // Built-in code stays on the server. Only an external package needs a check for
+      // affected Agents and their data before uninstalling.
+      const projectModule = builtIn ? mod : undefined;
+      const uninstall =
+        projectModule && projectModule.state !== "none"
+          ? () => props.onModuleApply(false)
+          : onServer
+            ? props.onServerUninstall
+            : undefined;
+      if (uninstall !== undefined) {
+        const blockedWhy = projectModule?.removeBlocked;
         out.push(
           <EntityCardAction
-            key="module-remove"
-            glyph={ICONS.server}
-            label={label}
-            name={`${label} ${row.name}`}
+            key="uninstall"
+            glyph={ICONS.trash}
+            label={S.plugins.uninstall}
+            name={`${S.plugins.uninstall} ${row.name}`}
             {...(blockedWhy !== undefined ? { hint: blockedWhy } : {})}
             words={words}
             busy={props.busy}
-            aria-describedby={mod.shared === true ? `${sharedId}-tag ${sharedId}-hint` : undefined}
+            aria-describedby={
+              projectModule?.shared === true ? `${sharedId}-tag ${sharedId}-hint` : undefined
+            }
             disabled={props.blocked || blockedWhy !== undefined}
-            onClick={() => props.onModuleApply(false)}
+            onClick={uninstall}
           />,
         );
       }
-    }
-    // The package's removal from the server, a non-shipped one's: the page confirms it first,
-    // naming the Agents that lose it.
-    if (
-      where === "hero" &&
-      props.isAdmin &&
-      onServer &&
-      !builtIn &&
-      props.onServerUninstall !== undefined
-    ) {
-      const label = S.plugins.installModel.uninstallServer;
-      out.push(
-        <EntityCardAction
-          key="server-uninstall"
-          glyph={ICONS.trash}
-          label={label}
-          name={`${label} ${row.name}`}
-          words={words}
-          disabled={props.busy || props.blocked}
-          onClick={props.onServerUninstall}
-        />,
-      );
     }
     if (props.onRepair != null && row.module?.unsatisfied !== undefined) {
       out.push(
@@ -1097,8 +1074,11 @@ export function PluginCard(props: PluginCardProps) {
   const dialogs = (
     <>
       {row.module?.shared === true && (
-        <span id={`${sharedId}-hint`} className="sr-only">
-          {S.plugins.sharedHint}
+        <span className="sr-only">
+          {(props.marketCard || props.surface === "none") && (
+            <span id={`${sharedId}-tag`}>{S.plugins.sharedTag}</span>
+          )}
+          <span id={`${sharedId}-hint`}>{S.plugins.sharedHint}</span>
         </span>
       )}
 

@@ -297,6 +297,12 @@ export function InstallGuide(props: InstallGuideProps) {
     const held = props.server === "held" && !agentsAllowed;
     const askLocation = props.forAgents && agentsAllowed;
     const chosenTarget = props.targets.find((t) => t.key === chosen);
+    const moduleStatus =
+      props.server === "enable"
+        ? flow.enableBody(props.title)
+        : props.server === "unavailable" || props.agentPackageAvailable === true
+          ? props.moduleStatus
+          : undefined;
     const installProps = {
       "data-guide-install": "",
       ...(needsServer
@@ -373,10 +379,9 @@ export function InstallGuide(props: InstallGuideProps) {
             <p className="break-words text-fg-muted">{asked ? flow.asked : flow.askBody}</p>
           )}
           {held && <p className="text-fg-muted">{flow.adminOnly}</p>}
-          {props.moduleStatus !== undefined &&
-            (props.server === "unavailable" || props.agentPackageAvailable === true) && (
-              <p className="break-words text-fg-muted">{props.moduleStatus}</p>
-            )}
+          {moduleStatus !== undefined && (
+            <p className="break-words text-fg-muted">{moduleStatus}</p>
+          )}
           {askLocation && chosen !== null && props.disclosure?.([chosen])}
         </section>
         {footer(
@@ -394,10 +399,6 @@ export function InstallGuide(props: InstallGuideProps) {
                   {flow.askAdmin}
                 </Button>
               )
-            ) : props.server === "enable" ? (
-              <Button size="sm" variant="primary" {...installProps}>
-                {flow.enableNow}
-              </Button>
             ) : (
               <PluginActionButton action="install" label={S.skills.install} {...installProps} />
             )}
