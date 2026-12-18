@@ -40,6 +40,7 @@ import type {
 import type { ModelRef } from "./state/project-config.js";
 import { sameModelRef } from "./state/project-config.js";
 import { imagesToScratchpadPaths } from "./internal/session-support.js";
+import { subagentReuseHint } from "./internal/subagent-reuse-hint.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
 import type { HookSubagentSpawner, SessionHooks, StopHook } from "./hooks/stop-hook.js";
 import { runPreToolUseHooks } from "./hooks/tool-hook.js";
@@ -329,7 +330,12 @@ function backgroundDoneNotice(event: BackgroundTaskDoneEvent, delivery?: "steeri
     event.status === "completed" ? "finished" : event.status === "stopped" ? "stopped" : "failed";
   const detail = event.detail ? ` — ${event.detail}` : "";
   const head = `${what} ${verb}: \`${event.label}\` (${idField} ${event.id})${detail}`;
-  const body = event.output.trim() ? `${head}\n\n${event.output}` : head;
+  const report = event.output.trim() ? `${head}\n\n${event.output}` : head;
+  // A completed subagent round points at continuing that same session (see subagentReuseHint).
+  const body =
+    event.kind === "subagent" && event.status === "completed"
+      ? `${report}\n\n${subagentReuseHint(event.id)}`
+      : report;
   return userText(
     buildBackgroundTaskDoneMessage(
       {

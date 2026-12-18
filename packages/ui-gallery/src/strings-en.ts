@@ -1213,6 +1213,13 @@ export const en: GalleryStrings = {
       unset: "treated as instant",
       rate: (perSecond) => `about ${Math.round(perSecond)} characters a second`,
       reduced: "reduced motion is on, so the reply shows as it arrives",
+      narrow: "Tool rows in a narrow column",
+      narrowAside:
+        "The action or marker at the right end stays whole; the subtitle gives way first, then the name truncates",
+      sendToBackground: "Send to background",
+      backgroundMarker: "[Background]",
+      waitSubagent: "Wait for the subagent's reply",
+      buildCommand: "pnpm -r build && pnpm test",
     },
     charts: {
       usageBar: {

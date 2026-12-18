@@ -1,6 +1,7 @@
 /**
- * The collect-window signal shared by the two tools that can hand a running call back as a
- * background task (`exec_command`, `run_subagent`).
+ * The collect-window signal shared by the tools that can hand a running call back as a
+ * background task: the two that start work (`exec_command`, `run_subagent`) and the two that
+ * wait on it (`input_command`, `input_subagent`).
  */
 
 /**
