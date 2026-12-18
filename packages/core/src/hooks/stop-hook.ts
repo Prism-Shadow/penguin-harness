@@ -4,7 +4,8 @@
  * or a cutoff — user abort, LLM failure, the max_turns cap).
  *
  * A hook is told only where to look — the Session id and the Trace file being written —
- * and derives everything else (token usage, turn counts, how the Task ended, its own state
+ * plus the one fact a Trace cannot hold, the background work still alive on the Session, and
+ * derives everything else (token usage, turn counts, how the Task ended, its own state
  * files) from the Trace. It answers with a decision: `continue` keeps the run going — the
  * hook's `input` becomes the next Task's user message, inside the same `run` call — while
  * `stop` (or no answer at all) lets the run end. It may also ask for a background subagent
@@ -22,7 +23,7 @@
  */
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
-import type { ApproveFn } from "../interfaces/index.js";
+import type { ApproveFn, BackgroundWorkInfo } from "../interfaces/index.js";
 import { errorMessage, failedAnswer } from "./answer.js";
 import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
@@ -35,6 +36,13 @@ export interface StopHookInput {
    * segment (compaction rotates to a new file). Absent for a Session without a Trace.
    */
   tracePath?: string;
+  /**
+   * The Session's background work still running when the Task ended, and whether each piece
+   * reports its end — supplied by the host's registries, the authority on what is alive (a
+   * Trace shows what was started, not what was since lost). Absent when the Environment
+   * tracks no background work.
+   */
+  backgroundWork?: readonly BackgroundWorkInfo[];
   /** The run's abort signal. */
   signal?: AbortSignal;
 }

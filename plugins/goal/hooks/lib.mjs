@@ -58,10 +58,38 @@ export function readGoal(file) {
       // Set by the stop hook when it ends the goal, whatever the status: the model only ever
       // writes `status`, so a terminal status without it is a verdict this run has yet to act on.
       ...(parsed.ended === true ? { ended: true } : {}),
+      // A persistent goal's own fields (PRFC-0016; see persistent.mjs). Absent from every
+      // other goal file, which keeps exactly the shape above.
+      ...(parsed.persistent === true ? persistentFieldsOf(parsed) : {}),
     };
   } catch {
     return "broken";
   }
+}
+
+/** The persistent fields of a parsed goal file, normalized like readGoal normalizes the rest. */
+export function persistentFieldsOf(parsed) {
+  const str = (v) => (typeof v === "string" ? v : null);
+  const list = (v) => (Array.isArray(v) ? v : []);
+  return {
+    persistent: true,
+    started_at: str(parsed.started_at) ?? new Date().toISOString(),
+    deadline: str(parsed.deadline),
+    updates: list(parsed.updates)
+      .filter((u) => u && typeof u.text === "string")
+      .map((u) => ({ at: str(u.at) ?? "", text: u.text })),
+    awaiting: list(parsed.awaiting)
+      .filter((w) => w && typeof w.id === "string")
+      .map((w) => ({
+        kind: w.kind === "subagent" ? "subagent" : "command",
+        id: w.id,
+        label: typeof w.label === "string" ? w.label : w.id,
+      })),
+    consumed: list(parsed.consumed).filter((k) => typeof k === "string"),
+    ...(parsed.wrap_up === "time" || parsed.wrap_up === "budget"
+      ? { wrap_up: parsed.wrap_up }
+      : {}),
+  };
 }
 
 export function writeGoal(file, goal) {

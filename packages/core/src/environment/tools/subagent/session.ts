@@ -326,9 +326,13 @@ export class ManagedSubagentSession {
   // ended by an explicit per-run abort stays silent — the aborter reads the outcome directly.
   private settleWatcher: (() => void) | null = null;
 
-  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. */
-  onSettled(cb: () => void): void {
+  /** What the armed report names the work by (the dispatched prompt's first line); null while none is armed. */
+  private settleLabel: string | null = null;
+
+  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. `label` names the work for listings (see reportLabel). */
+  onSettled(cb: () => void, label?: string): void {
     this.settleWatcher = cb;
+    this.settleLabel = label ?? null;
     if (!this.isRunning && this.exitInfo !== null) queueMicrotask(() => this.fireSettleWatcher());
   }
 
@@ -344,6 +348,11 @@ export class ManagedSubagentSession {
    */
   get reportsRound(): boolean {
     return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
+  }
+
+  /** The label the armed report names the work by; null when none is armed. */
+  get reportedAs(): string | null {
+    return this.settleWatcher !== null ? this.settleLabel : null;
   }
 
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
