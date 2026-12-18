@@ -1140,6 +1140,7 @@ export const en: GalleryStrings = {
       progressLabel: "Download progress",
       progressOver: "Over the limit",
       progressIndeterminate: "Indeterminate",
+      iconProgress: "Icon progress",
       staged: "Staged progress bar",
       stagedHint: "One segment per stage; only the current stage moves",
       stagedLabel: "Install progress",

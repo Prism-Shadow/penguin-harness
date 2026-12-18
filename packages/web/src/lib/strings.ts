@@ -3626,7 +3626,7 @@ export const zh = {
       newAgentHint: (name: string) => `名为「${name}」，随安装一起创建`,
       alreadyInstalled: "已安装",
       noAgents: "当前项目还没有可用的智能体。",
-      installingTitle: (name: string) => `正在安装 ${name}`,
+      stepOf: (step: number, total: number) => `第 ${step}/${total} 步`,
       agentFailed: "失败",
       remoteQueued: "已交给那台机器，它会自行下载并安装。",
     },
@@ -3711,7 +3711,7 @@ export const zh = {
     source: {
       link: (path: string) => cjk`本机链接 ${path}`,
       builtin: "随本版本内置",
-      server: "管理员已装到这台服务器",
+      server: "由管理员安装",
       market: "插件市场",
       official: "官方插件市场",
       buildIndex: "随本版本附带的插件目录",

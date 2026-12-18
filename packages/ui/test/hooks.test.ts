@@ -137,6 +137,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   "ui-live": [
     "Spinner",
     "InstallRing",
+    "IconProgress",
     "Dot",
     "MachineStepper",
     "ProgressBar",
