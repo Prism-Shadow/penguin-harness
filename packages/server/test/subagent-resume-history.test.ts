@@ -26,6 +26,8 @@ function payloads(records: readonly AmspRecord[]) {
     );
 }
 const project = "default_project";
+/** An input_subagent wait longer than any child round here takes, even on a loaded machine. */
+const ROUND_WINDOW_MS = 30000;
 const agent = "default_agent";
 /** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
 const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
@@ -129,6 +131,25 @@ it("addresses and stops original child Sessions by true ID across authorized par
     async function trace(sid: string) {
       return host.deps.traceService.readMessages(project, agent, sid);
     }
+    /**
+     * Waits until the parent owes no subagent report and runs no Task. After a restart, the
+     * parent's load recovers the reports a stopped runtime still owed it, and delivering them
+     * starts a parent turn (a post meanwhile is refused with task_in_progress, as designed):
+     * the report is owed until its notice is in the parent's Trace, and the turn is over once
+     * the parent is idle again.
+     */
+    async function parentSettled() {
+      const row = host.deps.sessionsRepo.findById(parent)!;
+      await expect
+        .poll(
+          async () => ({
+            owed: (await host.deps.traceService.unsettledSubagents(row)).length,
+            status: host.deps.manager.statusOf(parent),
+          }),
+          { timeout: 15000 },
+        )
+        .toEqual({ owed: 0, status: "idle" });
+    }
     for (const key of ["SPAWN_ONE", "SPAWN_TWO"])
       await task(key, "run_subagent", { prompt: "Check the notes", run_in_background: true });
     const initial = await roster();
@@ -147,7 +168,10 @@ it("addresses and stops original child Sessions by true ID across authorized par
       await task("PARENT_" + step, "input_subagent", {
         subagent_id: step === "FULL_ID" ? ids[index] : handles[index],
         prompt: marker,
-        yield_time_ms: 1000,
+        // The window outlasts the child's whole round, so the round always ends inside the
+        // call: a round that outlived it would report back later and start a parent turn
+        // that races the next post.
+        yield_time_ms: ROUND_WINDOW_MS,
       });
       const actual = await trace(ids[index]!);
       expect(payloads(actual).some((r) => r.role === "user" && r.text?.includes(marker))).toBe(
@@ -170,7 +194,7 @@ it("addresses and stops original child Sessions by true ID across authorized par
         {
           subagent_id: address,
           prompt: marker,
-          yield_time_ms: 1000,
+          yield_time_ms: ROUND_WINDOW_MS,
         },
         "/api/sessions/" + otherId,
       );
@@ -223,6 +247,9 @@ it("addresses and stops original child Sessions by true ID across authorized par
     await deliver("RECONNECT", 1);
     host = await restartTestApp(host);
     client = apiClient(host.app, (await loginAdmin(host.app)).cookie);
+    // The parent loads, and whatever report the restart left owed is delivered and answered.
+    await host.deps.manager.preload(parent);
+    await parentSettled();
     const direct = "/api/sessions/" + ids[0];
     expect(
       (
@@ -256,7 +283,7 @@ it("addresses and stops original child Sessions by true ID across authorized par
     await task("PARENT_PREFIXED", "input_subagent", {
       subagent_id: "subagent-" + handles[0],
       prompt: "DELIVERY_PREFIXED_HANDLE",
-      yield_time_ms: 1000,
+      yield_time_ms: ROUND_WINDOW_MS,
     });
     expect(
       payloads(await trace(ids[0]!)).some(
