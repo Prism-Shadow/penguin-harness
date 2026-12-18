@@ -10,6 +10,10 @@ Route the Save command and Ctrl+S / Cmd+S through one save operation. Keyboard e
 
 ## Chat inside a workbench
 
+Give each conversation its own Session, drafts, attachments and busy state. Route progress, errors and results by the conversation and turn that started the request. When a background reply arrives, update its list entry without moving focus or replacing the open conversation.
+
+On reload, check every pending job by its saved ID without resending the message. When switching conversations, close the live reader without cancelling the turn.
+
 Keep the Session ID with the document or conversation. Reopen the same Session for follow-ups and history. Use the Project's available chat models and the shared `ModelSelect` from `@prismshadow/penguin-ui`, paired with the host's picker when available. Show the current model, starting with the Session's effective default. Carry the pair `{ provider, modelId }` through the selection. Model IDs can repeat across providers. Read choices through the signed-in host and keep credentials on the server.
 
 Apply a choice to this Session. On a running Session, keep the draft and tell the user when switching is available. For an existing Session the page SDK can call `transport.post("/sessions/" + encodeURIComponent(sessionId) + "/switch-model", { provider, modelId })`. A `202` starts the switch. Wait for the Session to become idle and check its actual provider and model before sending the next turn. On refusal or interruption, show the reason and keep the previous selection. A choice in one document leaves another document's Session and the Project default intact.
@@ -20,5 +24,6 @@ Put a single activity row directly below the user message that started the turn.
 
 - Try the task you used for comparison with a saved item, then repeat it at phone width. For a presentation app inspired by PowerPoint, preview the slides in a template, create a deck, change a slide and its speaker notes, save and reopen to check both changes. For a reading app, find a book on the shelf, read to a particular paragraph, then reopen it to check the resume position.
 - Edit inside the embedded editor, press the platform save shortcut and immediately reopen the file. Check the exact last edit. Interrupt a save and retry. Import a supported file and open each exported format in its intended reader.
+- Send different requests in two conversations before either finishes. Switch between them and reload while both are running. Verify that both resume without duplicate requests. Let the second finish first and check that each result appears only in its own conversation. Repeat with one request failing while you edit a draft in the other.
 - With two documents and two configured chat models, send a first message, switch models in one document and send a follow-up. Verify the provider and model on the actual request. Reopen both documents and check the first conversation's history and the second document's model.
 - Switch the app between English and Chinese with a menu or chat pane open. Check labels, errors and save status in both languages. At phone width, open the file menu, use the picker and expand a tool step with a long path. Check that each action remains reachable by touch and keyboard and the active theme keeps text and focus visible.
