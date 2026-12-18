@@ -186,13 +186,18 @@ function fileLines(goal, goalFile) {
 
 const REST_LINES = [
   "",
+  "Long-running work: start anything that takes more than a minute or so (an evaluation, a",
+  "build, a training run, a test suite) with `run_in_background: true`, not as a foreground",
+  "call with a long wait. A foreground call that waits holds the conversation: the user cannot",
+  "get an answer until it returns.",
+  "",
   "Resting: when all that is left is to wait for background work you started with",
   "`run_in_background: true` (a command or a subagent), set `status` to `resting` and end",
   "your turn. The goal then makes no model request until that work reports, the user writes,",
-  "or the deadline arrives. A rest is granted only while some background work that reports",
-  "its end is still running: a process that merely outlived its foreground window does not",
-  "report, and neither does work you are polling. Do not rest on a service you started on",
-  "purpose and are not waiting for.",
+  "or the deadline arrives, and the result arrives as a message on its own. A rest is granted",
+  "only while some background work that reports its end is still running: a process that",
+  "merely outlived its foreground window does not report, and neither does work you are",
+  "polling. Do not rest on a service you started on purpose and are not waiting for.",
 ];
 
 const AUDIT_LINES = [

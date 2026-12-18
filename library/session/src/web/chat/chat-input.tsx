@@ -2448,28 +2448,40 @@ export function ChatInput({
           >
             {S.chat.goalTimeLimitLabel}
           </label>
-          <input
-            id="goal-time-limit-input"
-            value={goalTimeDraft}
-            onChange={(e) => setGoalTimeDraft(e.target.value)}
-            onFocus={(e) => e.currentTarget.select()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                e.stopPropagation();
-                saveGoalBudget();
-              }
-            }}
-            placeholder={S.chat.goalTimeLimitPlaceholder}
-            aria-invalid={goalTimeDraftInvalid}
-            aria-describedby="goal-time-limit-hint"
-            {...noAutofill}
-            className={`mt-1.5 w-full rounded-md border bg-white px-2 py-1 font-mono text-xs leading-5 placeholder:text-gray-400 focus:outline-none focus:ring-2 dark:bg-gray-950 dark:placeholder:text-gray-500 ${
-              goalTimeDraftInvalid
-                ? "border-red-400 text-red-600 focus:border-red-500 focus:ring-red-400/20 dark:border-red-500 dark:text-red-400"
-                : "border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-gray-400/20 dark:border-gray-700 dark:text-gray-100 dark:focus:border-gray-500"
-            }`}
-          />
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <input
+              id="goal-time-limit-input"
+              value={goalTimeDraft}
+              onChange={(e) => setGoalTimeDraft(e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  saveGoalBudget();
+                }
+              }}
+              placeholder={S.chat.goalTimeLimitPlaceholder}
+              aria-invalid={goalTimeDraftInvalid}
+              aria-describedby="goal-time-limit-hint"
+              {...noAutofill}
+              className={`min-w-0 flex-1 rounded-md border bg-white px-2 py-1 font-mono text-xs leading-5 placeholder:text-gray-400 focus:outline-none focus:ring-2 dark:bg-gray-950 dark:placeholder:text-gray-500 ${
+                goalTimeDraftInvalid
+                  ? "border-red-400 text-red-600 focus:border-red-500 focus:ring-red-400/20 dark:border-red-500 dark:text-red-400"
+                  : "border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-gray-400/20 dark:border-gray-700 dark:text-gray-100 dark:focus:border-gray-500"
+              }`}
+            />
+            <button
+              type="button"
+              aria-label={S.chat.goalBudgetSave}
+              data-tooltip={S.chat.goalBudgetSave}
+              disabled={goalDraftInvalid}
+              onClick={saveGoalBudget}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-900 text-white transition-colors duration-150 hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
+            >
+              <CheckIcon size={14} />
+            </button>
+          </div>
           <p
             id="goal-time-limit-hint"
             className={`mt-1.5 text-xs leading-4 ${

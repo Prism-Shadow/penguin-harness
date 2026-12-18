@@ -54,7 +54,7 @@ test("a persistent goal rests on its evaluation, survives a reload, and stops at
   await page.getByRole("button", { name: "预算不限" }).click();
   await page.getByRole("switch", { name: "持续" }).click();
   await page.locator("#goal-time-limit-input").fill("1h");
-  await page.getByRole("button", { name: "保存目标设置" }).click();
+  await page.locator("#goal-time-limit-input").press("Enter");
   await expect(page.getByRole("button", { name: "预算不限，持续 1h" })).toBeVisible();
   await ta.fill(OBJECTIVE);
   await page.getByRole("button", { name: "发送" }).click();
