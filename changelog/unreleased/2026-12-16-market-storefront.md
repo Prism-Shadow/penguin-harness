@@ -7,11 +7,12 @@
 
 [中文版](2026-12-16-market-storefront.zh.md)
 
-Moved the version below each plugin cover and placed the same Install or Open button used in the list beside it. Cards now show a placeholder until the installation state arrives and the same progress indicator as list rows during installation.
+Moved the version below each plugin cover and placed the same Install or Open button used in the list beside it. Both views show a placeholder until the installation state arrives.
 
 ## Details
 
-- Replaced Install and Open text with a download arrow and an up-right arrow across the market, plugin details and the install guide. Hovering or focusing a button reveals its action. The arrows fade slightly when pressed and respond instantly with reduced motion enabled.
+- Install uses a download arrow on a solid button. Open uses a filled play triangle on an outlined button. The same symbols appear in the market, plugin details and install guide. Hover or focus reveals the action and changes the fill in the direction of the icon. Pressing adds an inner border. Reduced motion makes these changes instant.
+- Installed plugins with nothing to open show a check with a status hint. While installation runs, a button shows the download percentage when known or an hourglass otherwise. It reopens the guide for that plugin.
 - Enlarged plugin icons and names in the list. Added dividers aligned with the names and switched to one column sooner to leave room for descriptions.
 - Matched the search field to the Agents page and filled the tiles in the selected view icon.
 - Added arrows where more categories lie beyond the visible tabs. The strip also supports swiping and the left and right arrow keys.

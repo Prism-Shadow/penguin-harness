@@ -351,7 +351,7 @@ export function PluginsPage() {
     lines: readonly RunLogLine[];
   } | null>(null);
   /**
-   * The run of the server install under way: its id, for a cancel to name, and
+   * The run of the server install under way (05 「中途取消」): its id, for a cancel to name, and
    * whether the server still lets it stop — null until the server says, and for good on a server
    * older than cancelling.
    */
@@ -727,7 +727,7 @@ export function PluginsPage() {
   };
 
   /**
-   * Asks the server to cancel the install of `specifier` under way; what it
+   * Asks the server to cancel the install of `specifier` under way (05 「中途取消」); what it
    * answered, for the run to go on from.
    */
   const cancelServerInstall = async (specifier: string): Promise<ServerCancel> => {

@@ -7,8 +7,9 @@
  * - Given a plugin whose state is still loading, its card neither claims it is installed nor
  *   offers an action. When the state arrives the card offers Install.
  * - Given a server install under way, the card's install control says the step it is at, in its
- *   one-line words — looking up, downloading with its percent, installing, starting — over the
- *   install's staged bar; the flow says the step as a sentence under the same bar.
+ *   one-line words — looking up, downloading with its percent, installing, starting.
+ *   The guide tracks the current step, shows a percentage only with a known download size
+ *   and replaces progress with the outcome when the server finishes.
  * - Given a plugin not on the server whose offline archive carries Agent content, an admin's
  *   Install opens the guide with no bar and no explanation, its location the one Agent there is,
  *   and its Install hands the server install to the page; while it runs the guide shows its step
@@ -128,7 +129,7 @@ const installControl = (label: string) => {
   const card = document.querySelector("article[data-plugin='computer-use']")!;
   return label === en.skills.install
     ? buttonNamed(en.plugins.market.installNamed("computer-use"), card)
-    : buttonWithText(label, card);
+    : buttonNamed(`${label} · computer-use`, card);
 };
 /** The dialog on top: the guide over the detail it may be opened from. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null;
@@ -143,23 +144,23 @@ describe("the install control under way", () => {
     expect(installControl(en.skills.install)?.disabled).toBe(false);
   });
 
-  it("says each step the server install reaches", async () => {
-    const steps: Array<[Partial<PluginCardProps>, string]> = [
-      [{ stage: { stage: "checking" } }, words.stepShort.checking],
-      [{ progress: { received: 40, total: 100 } }, en.plugins.downloading(40)],
-      [{ stage: { stage: "installing", source: "offline" } }, words.stepShort.fromOffline],
-      [{ stage: { stage: "loading" } }, words.stepShort.loading],
+  it("names each active step and shows only a known download percentage in the button", async () => {
+    const steps: Array<[Partial<PluginCardProps>, string, string]> = [
+      [{ stage: { stage: "checking" } }, words.stepShort.checking, ""],
+      [{ progress: { received: 40, total: null } }, en.plugins.downloading(null), ""],
+      [{ progress: { received: 0, total: 100 } }, en.plugins.downloading(0), "0%"],
+      [{ progress: { received: 40, total: 100 } }, en.plugins.downloading(40), "40%"],
+      [{ stage: { stage: "installing", source: "offline" } }, words.stepShort.fromOffline, ""],
+      [{ stage: { stage: "loading" } }, words.stepShort.loading, ""],
     ];
-    for (const [step, label] of steps) {
+    for (const [step, label, amount] of steps) {
       const page = await show(props({ busy: true, ...step }));
-      const action = installControl(label);
-      expect(action?.getAttribute("aria-label")).toBe(`${label} · computer-use`);
-      expect(action?.getAttribute("aria-busy")).toBe("true");
-      // The bar is a sibling of the action so assistive technology can read it separately.
-      expect(
-        action!.closest("article")!.querySelector('[role="progressbar"]'),
-        label,
-      ).not.toBeNull();
+      const action = installControl(label)!;
+      expect(action.disabled).toBe(false);
+      expect(action.getAttribute("aria-busy")).toBe("true");
+      expect(action.getAttribute("data-tooltip")).toContain(label);
+      expect(action.textContent).toBe(amount);
+      if (!amount) expect(action.querySelector("svg")).not.toBeNull();
       await page.unmount();
     }
   });

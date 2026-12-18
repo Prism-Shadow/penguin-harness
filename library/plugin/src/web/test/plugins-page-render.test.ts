@@ -5,9 +5,11 @@
  * - The header holds the search box, the list / cards switch, an admin's "Import plugin" button
  *   with its words, and one overflow menu that no longer lists import; no grouping or sort
  *   select. A member gets no Import button.
- * - A server module's card offers an admin Install, or Remove once listed, each with its words;
- *   a member gets the card read-only — its status, and no way to change the server.
- * - A library plugin's card offers any member quick start and "Install on Agent".
+ * - A server module's card offers an admin Install as an icon. Removal lives in the detail.
+ *   A member gets its status and no way to change the server.
+ * - A library plugin's card offers any member quick start and an Install on Agent icon.
+ * - An installed server module and an installed plugin with no reachable launch target have a
+ *   named check instead of an action, in both views of the market.
  * - A card names its category, except inside that category's own section; a package an admin
  *   installed on the server says so where a shipped one says "built in".
  * - Export offers a library plugin's package and a server module's on this server, and nothing
@@ -239,7 +241,7 @@ describe("a server module's card", () => {
   const words = en.plugins.installModel;
   it("offers an admin Install on server for a market package, and leaves uninstalling to the detail", () => {
     const available = card(moduleRow("none", false), true);
-    expect(buttonText(available, `${words.installServer} sandbox-bwrap`)).toBe(words.installServer);
+    expect(buttonText(available, `${words.installServer} sandbox-bwrap`)).toBe("");
     const listed = card(moduleRow("active", false), true);
     for (const html of [available, listed]) {
       expect(buttonText(html, `${words.uninstallServer} sandbox-bwrap`)).toBeUndefined();
@@ -291,9 +293,7 @@ describe("a server module's card", () => {
 describe("a library plugin's card", () => {
   it("offers any member quick start and installing it on Agents", () => {
     const html = card(libraryRow, false, { categoryTitle: "Office Productivity" });
-    expect(buttonText(html, `${en.plugins.installModel.installAgent} data-analysis`)).toBe(
-      en.plugins.installModel.installAgent,
-    );
+    expect(buttonText(html, `${en.plugins.installModel.installAgent} data-analysis`)).toBe("");
     expect(buttonText(html, `${en.skills.quickInvoke} data-analysis`)).toBe(en.skills.quickInvoke);
     expect(text(html)).toContain("v0.2.13");
   });
@@ -344,12 +344,30 @@ describe("the market row's one action", () => {
     expect(text(html)).toContain(en.plugins.usedByAgents(1));
   });
 
-  it("reads Installed for a running server module, and offers Install for one not running", () => {
-    const running = card(moduleRow("active"), true, market);
-    expect(actions(running)).toEqual([]);
-    expect(text(running)).toContain(en.plugins.market.installed);
-    expect(actions(card(moduleRow("none"), true, market))).toEqual(["install: Install"]);
-  });
+  it.each(["row", "cover"] as const)(
+    "shows a named, wordless status in a %s when there is nothing to open",
+    (layout) => {
+      const running = card(moduleRow("active"), true, { ...market, layout });
+      const offline = card(libraryRow, false, {
+        ...market,
+        layout,
+        targets: [{ ...alice, machine: { machineId: "gpu", label: "GPU", live: false } }],
+        installed: installedOnAlice,
+        usage: { usedBy: ["alice"], behind: [], lastSeen: ["alice"] },
+        status: "installed",
+      });
+      for (const html of [running, offline]) {
+        expect(actions(html)).toEqual([]);
+        expect(text(html)).not.toContain(en.plugins.market.installed);
+        expect(html).toContain(`role="img" aria-label="${en.plugins.market.installed}"`);
+      }
+      expect(running).toContain(`data-tooltip="${en.plugins.marketServerInstalled}"`);
+      expect(offline).toContain(en.plugins.statusHint.lastSeenOn(1).trim());
+      expect(actions(card(moduleRow("none"), true, { ...market, layout }))).toEqual([
+        "install: Install",
+      ]);
+    },
+  );
 
   it("holds a member's Install on a server package, saying only an admin changes the server", () => {
     const row = moduleRow("none", false);

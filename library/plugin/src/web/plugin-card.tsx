@@ -19,8 +19,7 @@
  *   rounded icon tile beside the same words, the facts in words —
  *   `v<npm version> · <status> · used by N agents`.
  *
- * The card body opens the detail; the actions sit beside it, light icon buttons whose words show
- * once the card is wide enough (never on a cover card, their words in the hint). There is one
+ * The card body opens the detail. Install and Open keep their words in the tooltip. There is one
  * install control, which opens the install flow (plugin-install-flow.tsx): the server first when
  * the plugin is not there yet (an admin installs it, a member asks an admin), then the Agents —
  * every Agent of the Project with Install / Installed (Uninstall on hover, for the Project owner,
@@ -40,7 +39,7 @@
  * server (from every Agent first, which the page's confirm names), enabling or disabling a server
  * module the build ships for this Project, and a package update.
  *
- * The detail's hero leads with the Open arrow for a plugin whose
+ * The detail's hero leads with the Open triangle for a plugin whose
  * workbench is installed on an Agent of this server (the App Center's window) — "Install on
  * Agent" leads instead when there is nothing to open — and its footer bar holds Export: the
  * package as a zip another server imports, for any member whenever its package is on this
@@ -81,7 +80,6 @@ import {
   STORE_ROW_ICON_PX,
   StoreRow,
   StoreRowAction,
-  StoreRowState,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
@@ -100,7 +98,11 @@ import {
 import { packageUpdate } from "./plugin-package-update";
 import { marketIcons, rowPackage } from "./plugin-market";
 import { marketAction } from "./market-action";
-import { PluginActionButton } from "./plugin-action-button";
+import {
+  PluginActionButton,
+  PluginInstalledMark,
+  PluginProgressButton,
+} from "./plugin-action-button";
 import {
   defaultLocation,
   openingTarget,
@@ -116,8 +118,6 @@ import { KeptPluginData } from "./plugin-kept-data";
 import type { UninstallOutcome } from "./agent-plugin-writes";
 import { InstalledOnSection } from "./plugin-installed-on";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { InstallProgress } from "./install-bar";
-import { installPlan, installStepWords } from "./install-progress";
 import { InstallFailureNote, type InstallFailure, type ServerStep } from "./plugin-install-flow";
 import { PluginCover } from "./plugin-cover";
 import { PluginDetailModal, moduleOnThisServer } from "./plugin-detail";
@@ -154,8 +154,6 @@ function installTargetLabel(name: string, id: string | null, machine: string | n
   return machine === null ? label : `${label} ${S.chat.machineTag(machine)}`;
 }
 
-/** The install control's icon: the arrow landing in its tray. */
-const INSTALL_ICON = ICONS.download;
 /** The plugin's icon in the install flow's head, in px. */
 const FLOW_ICON_PX = 44;
 /** The install guide's icon: the app-store size, the page's largest mark. */
@@ -525,6 +523,7 @@ export function PluginCard(props: PluginCardProps) {
   const description = rowShortDescription(row, locale);
   // What the dialogs below call the plugin: what its card does.
   const title = rowTitle(row, locale);
+  const installing = props.busy || guideRunning;
   const behind = usage?.behind ?? [];
   const currentId = props.currentAgentId;
   const onAgent =
@@ -560,29 +559,6 @@ export function PluginCard(props: PluginCardProps) {
     return !builtIn && (agentContent || !contentsKnown) ? "ask" : "held";
   }
   const serverStep = installServerStep();
-  /** The stages a server install of this plugin has for this reader: the bar's segments. */
-  const plan = installPlan({
-    server: serverStep === "install" || serverStep === "enable" ? serverStep : "none",
-    remote: props.remoteInstall === true,
-    modules: row.module?.entry?.offline?.modules ?? null,
-    agents:
-      agentContent &&
-      (serverStep === "done" ||
-        serverStep === "install" ||
-        serverStep === "enable" ||
-        shippedHybrid),
-  });
-  /** The same bar at the size of a card's one-line control, while the install runs. */
-  const compactProgress = props.busy ? (
-    <InstallProgress
-      plan={plan}
-      phase="running"
-      stage={props.stage}
-      progress={props.progress}
-      size="xs"
-      label={S.plugins.installModel.progressLabel(title)}
-    />
-  ) : undefined;
   /**
    * Adds the plugin to a target for the guide's run, noting it in this browser's install record
    * (install-history.ts): null once it took it, else why not — said in the run's step line, so
@@ -722,16 +698,52 @@ export function PluginCard(props: PluginCardProps) {
   };
   const opener = openAction(openKey());
 
-  function manageAction() {
-    if (serverStep === "ask") return { install: false, label: S.plugins.installModel.askAdmin };
-    if (serverStep === "enable")
-      return shippedHybrid
-        ? { install: true, label: S.skills.install }
-        : { install: false, label: S.plugins.installModel.enableModule };
-    if (agentContent) return { install: true, label: S.plugins.installModel.installAgent };
-    return serverStep === "done"
-      ? { install: false, label: S.plugins.marketServerInstalled }
-      : { install: true, label: S.plugins.installModel.installServer };
+  const guideButton = {
+    name: title,
+    stage: props.stage,
+    progress: props.progress,
+    onClick: () => setInstallOpen(true),
+  };
+
+  function manageAction(where: "hero" | "card") {
+    if (installing) return <PluginProgressButton key="manage" {...guideButton} />;
+    if (!agentContent && serverStep === "done") {
+      return <PluginInstalledMark key="manage" hint={S.plugins.marketServerInstalled} />;
+    }
+    const words = S.plugins.installModel;
+    if (serverStep === "ask" || (serverStep === "enable" && !shippedHybrid)) {
+      const ask = serverStep === "ask";
+      const label = ask ? words.askAdmin : words.enableModule;
+      return (
+        <EntityCardAction
+          key="manage"
+          variant={where === "hero" && opener === null ? "primary" : "secondary"}
+          glyph={ask ? ICONS.hand : ICONS.server}
+          label={label}
+          name={`${label} ${row.name}`}
+          words={where === "card" ? "wide" : "always"}
+          disabled={props.blocked}
+          onClick={guideButton.onClick}
+        />
+      );
+    }
+    const held = !agentContent && serverStep === "held";
+    const label =
+      serverStep === "enable"
+        ? S.skills.install
+        : agentContent
+          ? words.installAgent
+          : words.installServer;
+    return (
+      <PluginActionButton
+        key="manage"
+        action="install"
+        label={`${label} ${row.name}`}
+        title={held ? words.adminOnly : label}
+        disabled={props.blocked || held}
+        onClick={guideButton.onClick}
+      />
+    );
   }
 
   const confirmUpdate = async () => {
@@ -796,45 +808,13 @@ export function PluginCard(props: PluginCardProps) {
       }
       return out;
     }
-    // The one install control: the flow, on the server's step while the plugin is not there. A
-    // member's, for a plugin of server modules alone, is held, saying why.
-    const { install, label: installWords } = manageAction();
-    const held = !agentContent && serverStep === "held";
-    const manageProps = {
-      ...(where === "hero" && opener === null ? { variant: "primary" as const } : {}),
-      disabled: props.blocked || held,
-      onClick: () => setInstallOpen(true),
-    };
-    const manageName = `${installWords} ${row.name}`;
-    const manage =
-      where === "hero" && install && !props.busy ? (
-        <PluginActionButton
-          key="manage"
-          action="install"
-          label={manageName}
-          title={held ? S.plugins.installModel.adminOnly : installWords}
-          {...manageProps}
-        />
-      ) : (
-        <EntityCardAction
-          key="manage"
-          {...manageProps}
-          glyph={INSTALL_ICON}
-          label={props.busy ? installStepWords(props.progress, props.stage, true) : installWords}
-          name={manageName}
-          // Under way, the step is said in words at every width: a spinner alone says nothing.
-          words={props.busy ? "always" : words}
-          busy={props.busy}
-          {...(held ? { hint: S.plugins.installModel.adminOnly } : {})}
-        />
-      );
+    const manage = manageAction(where);
     if (where === "hero") {
       if (opener !== null && plugin !== undefined) {
         out.push(
           <PluginActionButton
             key="open"
             action="open"
-            variant="primary"
             label={`${S.plugins.openApp} ${plugin.name}`}
             title={opener.hint}
             onClick={opener.run}
@@ -1353,7 +1333,7 @@ export function PluginCard(props: PluginCardProps) {
     const memberHeld = !props.isAdmin && !agentContent && serverStep === "held";
     const state = marketAction({
       pending: props.pending === true,
-      busy: props.busy,
+      busy: installing,
       agentContent,
       usedBy: usage?.usedBy.length ?? 0,
       moduleRunning:
@@ -1362,7 +1342,6 @@ export function PluginCard(props: PluginCardProps) {
       memberHeld: memberHeld || serverStep === "unavailable",
     });
     const batch = props.batchMode === true && props.onToggleBatchSelect !== undefined;
-    const openGuide = () => setInstallOpen(true);
     const marketButton = () => {
       if (batch) {
         const label = props.batchSelected
@@ -1380,32 +1359,20 @@ export function PluginCard(props: PluginCardProps) {
       }
       switch (state.kind) {
         case "pending":
-          return <Skeleton className="size-7 shrink-0 rounded-control" />;
+          return <Skeleton className="size-8 shrink-0 rounded-control" />;
         case "installed":
-          return <StoreRowState>{S.plugins.market.installed}</StoreRowState>;
-        case "busy": {
-          const step = installStepWords(props.progress, props.stage, true);
-          return (
-            <StoreRowAction
-              data-market-action={state.kind}
-              aria-label={`${step} · ${title}`}
-              aria-busy
-              onClick={openGuide}
-            >
-              {step}
-            </StoreRowAction>
-          );
-        }
+          return <PluginInstalledMark hint={S.plugins.marketServerInstalled} />;
+        case "busy":
+          return <PluginProgressButton data-market-action={state.kind} {...guideButton} />;
         case "open":
+          if (opener === null) return <PluginInstalledMark hint={hint} />;
           return (
             <PluginActionButton
               action={state.kind}
               data-market-action={state.kind}
-              size="md"
               label={S.plugins.market.openNamed(title)}
-              title={opener?.hint ?? S.plugins.openApp}
-              disabled={opener === null}
-              onClick={opener?.run}
+              title={opener.hint}
+              onClick={opener.run}
             />
           );
         case "install":
@@ -1413,19 +1380,17 @@ export function PluginCard(props: PluginCardProps) {
             <PluginActionButton
               action={state.kind}
               data-market-action={state.kind}
-              size="md"
               label={S.plugins.market.installNamed(title)}
               title={state.held ? S.plugins.installModel.adminOnly : S.skills.install}
               disabled={state.held || props.blocked}
-              onClick={openGuide}
+              onClick={guideButton.onClick}
             />
           );
       }
     };
     const actionNode = (
-      <div key="main" className="flex flex-col items-stretch gap-1">
+      <div key="main" className="flex items-center">
         {marketButton()}
-        {state.kind === "busy" && !batch && compactProgress}
       </div>
     );
     /** The quiet line under the description: version, who uses it, where it comes from. */

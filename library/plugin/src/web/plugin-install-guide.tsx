@@ -299,7 +299,6 @@ export function InstallGuide(props: InstallGuideProps) {
     const chosenTarget = props.targets.find((t) => t.key === chosen);
     const installProps = {
       "data-guide-install": "",
-      variant: "primary" as const,
       ...(needsServer
         ? { title: S.plugins.applyConfirmWarning(true), "data-tooltip-extra": true }
         : {}),
@@ -396,7 +395,7 @@ export function InstallGuide(props: InstallGuideProps) {
                 </Button>
               )
             ) : props.server === "enable" ? (
-              <Button size="sm" {...installProps}>
+              <Button size="sm" variant="primary" {...installProps}>
                 {flow.enableNow}
               </Button>
             ) : (
@@ -577,7 +576,6 @@ export function InstallGuide(props: InstallGuideProps) {
                   </Button>
                   <PluginActionButton
                     action="open"
-                    variant="primary"
                     label={S.plugins.openApp}
                     onClick={() => opener(added)}
                   />
