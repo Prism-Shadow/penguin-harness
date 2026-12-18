@@ -61,6 +61,12 @@ export interface ApprovalReason {
 export interface ApprovalContext {
   /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
   reason?: ApprovalReason;
+  /**
+   * Optional `PermissionRequest` hook callback consulted by an interactive host right before
+   * surfacing a genuine manual approval prompt (never on auto modes or unattended Sessions, and
+   * never allowed to auto-approve over a command-policy `ask`).
+   */
+  permissionRequest?: () => Promise<"allow" | "deny" | undefined>;
 }
 
 /**
