@@ -202,7 +202,7 @@ export function IconProgress({
             "aria-label": label,
             "aria-valuemin": 0,
             "aria-valuemax": 100,
-            "aria-valuenow": live ? undefined : Math.round(share * 100),
+            "aria-valuenow": live ? undefined : Math.floor(share * 100),
             "aria-valuetext": valueText,
           })}
       data-icon-progress={share ?? "indeterminate"}
