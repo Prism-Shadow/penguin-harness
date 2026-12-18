@@ -362,6 +362,9 @@ export const ICONS = {
   play: "M7 4l13 8-13 8z",
   /** Two upright bars: paused. */
   pause: "M8 4v16M16 4v16",
+  /** A mouse pointer with three click rays around its upper-left tip. */
+  pointerClick:
+    "M7.5 6.5 21.5 13l-5.5 1 4 5.5-3.5 2.5-4-5.5-3.5 4zM4.5 4.25l-2-1.5M4 9l-2.5 1M10 3.75l1.5-2",
   /** A magnifier: a lens and its handle. The search box's leading mark and the toggle that opens one. */
   search: "M21 21l-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z",
   /**
