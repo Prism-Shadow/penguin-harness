@@ -266,8 +266,8 @@ export function InstallGuide(props: InstallGuideProps) {
   const cancelled = run.phase === "cancelled";
   // A watched install reports its result through the card. Only a local run can be retried here.
   const status = watching && !props.busy ? (props.failure == null ? "done" : "failed") : run.phase;
-  const mark =
-    status === "done" || status === "failed" ? status : running || props.busy ? "running" : null;
+  // The bar and the current step already signal activity. Keep the icon still until the result.
+  const mark = status === "done" || status === "failed" ? status : null;
 
   const head = (
     <div className="flex items-start gap-4">
