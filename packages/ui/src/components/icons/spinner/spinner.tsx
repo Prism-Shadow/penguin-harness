@@ -243,7 +243,12 @@ export function IconProgress({
           </g>
         ) : (
           <>
-            <path d="M20 6v2.5M34 20h-2M20 34v-2M6 20h2" stroke="white" strokeWidth="1.25" />
+            <g stroke="white" strokeWidth="1.5">
+              <line x1="20" y1="6" x2="20" y2="8.5" />
+              <line x1="34" y1="20" x2="32" y2="20" />
+              <line x1="20" y1="34" x2="20" y2="32" />
+              <line x1="6" y1="20" x2="8" y2="20" />
+            </g>
             {clockFill(share)}
           </>
         )}
