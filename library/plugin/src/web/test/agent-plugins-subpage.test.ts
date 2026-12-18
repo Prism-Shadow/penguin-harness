@@ -310,6 +310,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const { server } = await openAgentPlugins({ hooks: [] });
     expect(pluginRow("Charts").textContent).toContain(en.agentPlugins.status.incomplete);
     await click(button(`${en.skills.updateAction} Charts`));
+    expect(topDialog().textContent).toContain(en.plugins.updateCopiesWarning);
     expect(server.writes()).toEqual([]);
     await click(buttonIn(topDialog(), en.skills.updateAction));
     await waitFor(() => server.writes().length === 1);
@@ -343,7 +344,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     );
     expect(body).toContain(en.agentPlugins.useLibraryConfirmVersion("Charts", CHARTS.version));
     expect(body).toContain(en.agentPlugins.useLibraryConfirmWarning("Charts"));
-    expect(body).not.toContain(en.plugins.updateConfirmWarning("Charts"));
+    expect(body).not.toContain(en.plugins.updateCopiesWarning);
     expect(body).not.toContain("→");
     expect(server.writes()).toEqual([]);
     await click(buttonIn(topDialog(), en.agentPlugins.useLibraryVersion));

@@ -13,6 +13,18 @@ import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { S } from "@prismshadow/penguin-web/internal";
 import { changedParts, type AgentInstalls } from "./plugin-status";
 
+/** The same overwrite warning precedes a single Agent and a market update across Agents. */
+export function PluginUpdateNotice({ title }: { title: string }) {
+  return (
+    <div className="space-y-1 [overflow-wrap:anywhere]">
+      <h2 className="text-base leading-6 font-semibold text-fg">
+        {S.plugins.updateConfirmTitle(title)}
+      </h2>
+      <p className="text-sm text-fg-muted">{S.plugins.updateCopiesWarning}</p>
+    </div>
+  );
+}
+
 export function PluginUpdateParts({
   plugin,
   agents,
@@ -24,33 +36,36 @@ export function PluginUpdateParts({
   agents: ReadonlyArray<{ key: string; name: string; installs: AgentInstalls | undefined }>;
 }) {
   return (
-    <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+    <ul className="max-h-72 divide-y divide-line overflow-y-auto border-y border-line [overflow-wrap:anywhere]">
       {agents.map((agent) => (
-        <li key={agent.key} className="px-3 py-1.5 text-xs">
-          <span className="block truncate">{agent.name}</span>
-          {changedParts(plugin, agent.installs).map((part) => (
-            <span
-              key={`${part.kind}:${part.name}`}
-              className="mt-0.5 flex items-center justify-between gap-3 text-gray-500 dark:text-gray-400"
-            >
-              {part.kind === "hooks" ? (
-                <span className="min-w-0 truncate">{S.plugins.detailHooks}</span>
-              ) : part.kind === "mcp" ? (
-                <span className="min-w-0 truncate">
-                  <span className="font-mono">{part.name}</span> ({S.plugins.updatePartMcp})
+        <li key={agent.key} className="space-y-1.5 py-2.5">
+          <h3 className="text-sm font-semibold text-fg">{agent.name}</h3>
+          <ul className="@container space-y-1.5 text-xs text-fg-muted">
+            {changedParts(plugin, agent.installs).map((part) => (
+              <li
+                key={`${part.kind}:${part.name}`}
+                className="flex flex-col gap-x-3 @sm:flex-row @sm:flex-wrap @sm:items-baseline"
+              >
+                <span>
+                  {part.kind === "hooks" ? (
+                    S.plugins.detailHooks
+                  ) : (
+                    <>
+                      {S.plugins.partKind[part.kind]}{" "}
+                      <span className="font-mono text-fg">{part.name}</span>
+                    </>
+                  )}
                 </span>
-              ) : (
-                <span className="min-w-0 truncate font-mono">{part.name}</span>
-              )}
-              {part.kind === "mcp" ? (
-                <span className="shrink-0">{S.plugins.updatePartReplaced}</span>
-              ) : !partVersions ? null : (
-                <span className="shrink-0 font-mono">
-                  {part.installed || "?"} → {part.library}
-                </span>
-              )}
-            </span>
-          ))}
+                {part.kind === "mcp" ? (
+                  <span className="@sm:ml-auto">{S.plugins.updatePartReplaced}</span>
+                ) : partVersions ? (
+                  <span className="font-mono @sm:ml-auto">
+                    {part.installed || "?"} → <span className="text-fg">{part.library}</span>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </li>
       ))}
     </ul>

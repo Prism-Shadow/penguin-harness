@@ -4216,10 +4216,12 @@ export const zh = {
     uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
     /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
-    updateOutdated: (n: number): string => cjk`有新版本：更新 ${n} 个 Agent 的安装`,
+    updateOutdated: (n: number): string => cjk`更新 ${n} 个 Agent 的副本`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
       cjk`更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
+    updateCopiesWarning:
+      "插件库版本会覆盖以下 Agent 的副本，本地改动会丢失。如需保留，请先导出备份。",
     updatedToast: (plugin: string, n: number): string =>
       cjk`已将 ${plugin} 更新到最新版（${n} 个 Agent）`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
@@ -4248,8 +4250,7 @@ export const zh = {
     setUpKeySetHint: "密钥保险柜中已有这个值，MCP 服务器会收到它",
     setUpHelpLink: "去哪里获取",
     /** An update's parts: an MCP server entry is rewritten whole (it carries no version). */
-    updatePartMcp: "MCP 服务器",
-    updatePartReplaced: "替换",
+    updatePartReplaced: "将被替换",
     /** The import dialog: what a plugin's MCP server is, said once under every tab. */
     importMcpNote:
       "插件可能带有 MCP 服务器：stdio 服务器是 Agent 会话开始时在本服务器上运行的命令，远程服务器是本服务器会去连接的地址。",

@@ -28,6 +28,9 @@
  * - A prepared plugin installs on one Agent, the current one to start with; another is chosen
  *   from the location's list, and only that copy is added. An Agent that has it reads Installed
  *   and cannot be chosen.
+ * - Given different outdated parts on two Agents, the preview lists each change and updates
+ *   only those Agents on confirmation. Escape and the scrim dismiss the preview until the
+ *   update starts, then the dialog stays open until the update finishes.
  * - Given an admin uninstalling the last Agent's copy with the library's removal ticked, the
  *   uninstall dialog stays on top to its end, and the lists are read again only once it closes.
  * - Given a module the build ships that another Project's shared table lists, the detail's
@@ -43,7 +46,15 @@ import {
 } from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { LocaleProvider, setActiveStrings, en } from "@prismshadow/penguin-web/internal";
-import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  click,
+  mount,
+  pressEscape,
+  pressScrim,
+  run,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const words = en.plugins.installModel;
@@ -690,6 +701,110 @@ describe("a plugin on the server", () => {
       currentAgentId: "helper",
       ...over,
     });
+
+  it("shows what the update will replace on each Agent and waits for confirmation", async () => {
+    // Only the helper has both a Skill and a workbench with the same name.
+    const server = {
+      name: "desktop",
+      transport: "stdio" as const,
+      target: "node desktop.js",
+      signIn: false,
+    };
+    const library: PluginItem = {
+      ...LIBRARY,
+      title: "Computer use",
+      workbenches: [{ name: "computer-use", version: "2026.11.20.1" }],
+      hooks: ["stop"],
+      hookVersion: "2026.11.21.1",
+      mcpServers: [{ ...server, setup: [], oauth: false }],
+    };
+    const helper = {
+      skills: new Map([["computer-use", "2026.10.01.1"]]),
+      workbenches: new Map([["computer-use", { plugin: library.name, version: "2026.10.02.1" }]]),
+      hooks: new Map([[library.name, library.hookVersion!]]),
+      mcp: new Map([[server.name, { ...server, plugin: library.name, missingKeys: [] }]]),
+    };
+    const writer = {
+      skills: new Map(),
+      workbenches: new Map(),
+      hooks: new Map([[library.name, "2026.10.03.1"]]),
+      mcp: new Map(),
+    };
+    const p = threeAgents({
+      row: { ...installedRow, library },
+      status: "update",
+      usage: { usedBy: ["helper", "writer", "default_agent"], behind: ["helper", "writer"] },
+      installed: new Map([
+        ["helper", helper],
+        ["writer", writer],
+      ]),
+    });
+    await show(p);
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(buttonNamed(`${en.plugins.updateOutdated(2)} computer-use`)!);
+
+    const confirm = dialog()!;
+    expect(confirm.querySelector("h2")?.textContent).toBe(
+      en.plugins.updateConfirmTitle("Computer use"),
+    );
+    expect(confirm.textContent).toContain(en.plugins.updateCopiesWarning);
+    expect(confirm.textContent).toContain(en.plugins.installStdioBody(server.name, server.target));
+    const agents = [...confirm.querySelectorAll("h3")];
+    expect(agents.map((heading) => heading.textContent)).toEqual(["helper", "writer"]);
+    const rows = (heading: Element) =>
+      [...heading.closest("li")!.querySelectorAll("li")].map((row) =>
+        [...row.children].map((cell) => cell.textContent),
+      );
+    expect(rows(agents[0]!)).toEqual([
+      [`${en.plugins.partKind.skill} computer-use`, "2026.10.01.1 → 2026.11.19.1"],
+      [`${en.plugins.partKind.workbench} computer-use`, "2026.10.02.1 → 2026.11.20.1"],
+      [`${en.plugins.partKind.mcp} desktop`, en.plugins.updatePartReplaced],
+    ]);
+    expect(rows(agents[1]!)).toEqual([[en.plugins.detailHooks, "2026.10.03.1 → 2026.11.21.1"]]);
+    expect(p.onUpdateOutdated).not.toHaveBeenCalled();
+    await click(buttonWithText(en.skills.updateAction, confirm)!);
+    expect(p.onUpdateOutdated).toHaveBeenCalledExactlyOnceWith(library.name, ["helper", "writer"]);
+  });
+
+  it("allows Escape and the scrim to dismiss the preview only before the update starts", async () => {
+    const update = Promise.withResolvers<void>();
+    const helper = {
+      skills: new Map([["computer-use", "2026.10.01.1"]]),
+      workbenches: new Map(),
+      hooks: new Map(),
+      mcp: new Map(),
+    };
+    const p = threeAgents({
+      status: "update",
+      usage: { usedBy: ["helper"], behind: ["helper"] },
+      installed: new Map([["helper", helper]]),
+      onUpdateOutdated: vi.fn(() => update.promise),
+    });
+    await show(p);
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    const detail = dialog()!;
+    const openPreview = () => click(buttonNamed(`${en.plugins.updateOutdated(1)} computer-use`)!);
+    await openPreview();
+    await pressEscape();
+    expect(dialog()).toBe(detail);
+    await openPreview();
+    await pressScrim();
+    expect(dialog()).toBe(detail);
+    expect(p.onUpdateOutdated).not.toHaveBeenCalled();
+
+    await openPreview();
+    const preview = dialog()!;
+    const action = buttonWithText(en.skills.updateAction, preview)!;
+    await click(action);
+    expect(action.disabled).toBe(true);
+    await pressEscape();
+    expect(dialog()).toBe(preview);
+    await pressScrim();
+    expect(dialog()).toBe(preview);
+    await run(() => update.resolve());
+    expect(dialog()).toBe(detail);
+    expect(p.onUpdateOutdated).toHaveBeenCalledExactlyOnceWith(LIBRARY.name, ["helper"]);
+  });
 
   it("starts on the General Agent alone, whichever Agent is current", async () => {
     const p = threeAgents();

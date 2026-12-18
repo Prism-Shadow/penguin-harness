@@ -4021,10 +4021,13 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank agent",
-    updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
+    updateOutdated: (n: number): string =>
+      n === 1 ? "Update 1 agent copy" : `Update ${n} agent copies`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
       `Updating ${name} reinstalls the library copy over each agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
+    updateCopiesWarning:
+      "The library version will overwrite each agent copy listed below. Local edits will be lost. Export a backup first to keep them.",
     updatedToast: (plugin: string, n: number): string =>
       `Updated ${plugin} to the latest version (${n} agent(s))`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
@@ -4046,8 +4049,7 @@ export const en: Strings = {
     setUpKeySet: "set",
     setUpKeySetHint: "Already in the vault: the MCP server receives this value",
     setUpHelpLink: "Where to get it",
-    updatePartMcp: "MCP server",
-    updatePartReplaced: "replaced",
+    updatePartReplaced: "Will be replaced",
     importMcpNote:
       "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an agent session starts, and a remote one is an address this server connects to.",
   },

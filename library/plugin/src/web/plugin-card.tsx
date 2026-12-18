@@ -144,7 +144,7 @@ import {
   type LibraryUsage,
   type PluginStatus,
 } from "./plugin-status";
-import { PluginUpdateParts } from "./plugin-update-parts";
+import { PluginUpdateNotice, PluginUpdateParts } from "./plugin-update-parts";
 import { createBlankAgent, type BlankAgentSource } from "./blank-agent";
 
 /** The same target names the selected action and its confirmation. */
@@ -1234,19 +1234,18 @@ export function PluginCard(props: PluginCardProps) {
           open
           title={S.plugins.updateConfirmTitle(title)}
           tone="primary"
-          // Wide enough for a Skill's name beside its `old → new` versions, read whole.
+          glyph={ICONS.rotateCw}
           widthClass="sm:max-w-lg"
           confirmLabel={S.skills.updateAction}
           cancelLabel={S.common.cancel}
           busy={updating}
-          onClose={() => setPendingUpdate(null)}
+          onClose={() => {
+            if (!updating) setPendingUpdate(null);
+          }}
           onConfirm={() => void confirmUpdate()}
         >
           <div className="space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.plugins.updateConfirmWarning(title)}
-            </p>
-            {/* Per Agent, the parts the reinstall rewrites, old → new, so it is clear exactly what gets overwritten. */}
+            <PluginUpdateNotice title={title} />
             <PluginUpdateParts
               plugin={plugin}
               agents={pendingUpdate.map((key) => ({

@@ -47,7 +47,7 @@ export {
   rowVersion,
 } from "./plugin-marks";
 
-export { PluginUpdateParts } from "./plugin-update-parts";
+export { PluginUpdateNotice, PluginUpdateParts } from "./plugin-update-parts";
 export {
   KeptPluginData,
   ServerKeptPluginData,
