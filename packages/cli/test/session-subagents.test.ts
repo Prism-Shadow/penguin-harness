@@ -66,7 +66,7 @@ function child(tail: string, over: Partial<FakeSubagentChild> = {}): FakeSubagen
     title: `child ${tail}`,
     running: false,
     taskBeganAt: "2026-12-18T09:00:01.000Z",
-    taskEndedAt: "2026-12-18T09:05:00.000Z",
+    lastTaskEnd: "2026-12-18T09:05:00.000Z",
     ...over,
   };
 }
@@ -74,7 +74,7 @@ function child(tail: string, over: Partial<FakeSubagentChild> = {}): FakeSubagen
 const RUNNING = child("aaaa0001", {
   title: "crawl the docs",
   running: true,
-  taskEndedAt: undefined,
+  lastTaskEnd: undefined,
 });
 const FINISHED = child("aaaa0002", { title: "summarize the logs" });
 
@@ -146,7 +146,7 @@ describe("penguin session subagents", () => {
         title: "summarize the logs",
         running: false,
         taskBeganAt: FINISHED.taskBeganAt,
-        taskEndedAt: FINISHED.taskEndedAt,
+        lastTaskEnd: FINISHED.lastTaskEnd,
       },
       {
         sessionId: RUNNING.sessionId,

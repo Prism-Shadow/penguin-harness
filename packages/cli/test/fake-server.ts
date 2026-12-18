@@ -75,7 +75,7 @@ export interface FakeSubagentChild {
   title: string | null;
   running: boolean;
   taskBeganAt?: string;
-  taskEndedAt?: string;
+  lastTaskEnd?: string;
 }
 
 /**

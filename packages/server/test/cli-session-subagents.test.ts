@@ -48,7 +48,7 @@ interface Row {
   subagentId: string;
   running: boolean;
   taskBeganAt?: string;
-  taskEndedAt?: string;
+  lastTaskEnd?: string;
 }
 
 /**
@@ -224,9 +224,9 @@ it.skipIf(cli.entry === null)(
         [echoed, false],
         [held, true],
       ]);
-      expect(rows[0]!.taskEndedAt).toBeDefined();
+      expect(rows[0]!.lastTaskEnd).toBeDefined();
       expect(rows[1]!.taskBeganAt).toBeDefined();
-      expect(rows[1]!.taskEndedAt).toBeUndefined();
+      expect(rows[1]!.lastTaskEnd).toBeUndefined();
     } finally {
       await s.cleanup();
       await provider.close();

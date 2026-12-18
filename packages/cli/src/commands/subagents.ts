@@ -35,15 +35,15 @@ import { resolveSessionTarget } from "../server-session.js";
 
 const enc = encodeURIComponent;
 
-/** One child as GET /api/sessions/:id/subagents serves it. */
+/** One child as GET /api/sessions/:id/subagents serves it: its row and its Trace's run state (amsp TaskRunState). */
 interface ChildSessionItem {
   sessionId: string;
   agentId: string | null;
   spawnedAt: string;
   title: string | null;
-  running?: boolean;
+  running: boolean;
   taskBeganAt?: string;
-  taskEndedAt?: string;
+  lastTaskEnd?: string;
 }
 
 /** One child as this command prints it under `--json`. */
@@ -53,10 +53,10 @@ export interface SubagentRow {
   agentId: string | null;
   title: string | null;
   running: boolean;
-  /** When the child's latest Task began. */
+  /** When the child's latest Task began (its `task_begin`). */
   taskBeganAt?: string;
-  /** When that Task ended; absent while it runs. */
-  taskEndedAt?: string;
+  /** When that Task was closed (its `task_end`, else its `abort`); absent while it runs. */
+  lastTaskEnd?: string;
 }
 
 /** Every direct child of `sessionId`, newest first: the listing's pages, followed to the end. */
@@ -75,11 +75,9 @@ async function listSubagents(client: ServerClient, sessionId: string): Promise<S
         subagentId: shortSessionId(item.sessionId),
         agentId: item.agentId,
         title: item.title,
-        running: item.running === true,
+        running: item.running,
         ...(item.taskBeganAt !== undefined ? { taskBeganAt: item.taskBeganAt } : {}),
-        ...(item.taskEndedAt !== undefined && item.running !== true
-          ? { taskEndedAt: item.taskEndedAt }
-          : {}),
+        ...(item.lastTaskEnd !== undefined ? { lastTaskEnd: item.lastTaskEnd } : {}),
       });
     }
     before = page.nextCursor;
@@ -140,7 +138,7 @@ export function registerSubagentsCommand(session: Command, t: Messages): void {
             cutToWidth(row.title ?? "", 40),
             row.running ? t.subagents.stateRunning() : t.subagents.stateIdle(),
             when(row.taskBeganAt),
-            when(row.taskEndedAt),
+            when(row.lastTaskEnd),
           ]),
         ),
       );

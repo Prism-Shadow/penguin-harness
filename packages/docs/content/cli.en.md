@@ -268,7 +268,7 @@ penguin session subagents [session_id] [options]
 
 The session id works as for `session rename`: an explicit one always wins, and when you omit it inside a Session, the command lists the calling Session's subagents (`PENGUIN_SESSION_ID`). Only when `PENGUIN_SESSION_ID` is unset does it fall back to the agent's most recent Session, named on a dim `[latest]` line on stderr.
 
-Columns: `SUBAGENT_ID` (the 8-hex tail of the subagent's Session id, which `input_subagent` takes as its `subagent_id`), agent, title, running/idle, and when its latest Task started and ended. Under `--json` the command prints an array of `{sessionId, subagentId, agentId, title, running, taskBeganAt?, taskEndedAt?}`, where `sessionId` is the full id and a running subagent has no `taskEndedAt`. A Session with no subagents prints one line and exits 0.
+Columns: `SUBAGENT_ID` (the 8-hex tail of the subagent's Session id, which `input_subagent` takes as its `subagent_id`), agent, title, running/idle, and when its latest Task started and ended. Under `--json` the command prints an array of `{sessionId, subagentId, agentId, title, running, taskBeganAt?, lastTaskEnd?}`, where `sessionId` is the full id and a running subagent has no `lastTaskEnd`. A Session with no subagents prints one line and exits 0.
 
 ```bash
 penguin session subagents                    # inside a session: its own subagents
