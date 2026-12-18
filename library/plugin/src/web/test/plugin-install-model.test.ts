@@ -703,6 +703,17 @@ describe("cancelling an install", () => {
 });
 
 describe("progress on the market icon", () => {
+  const facts = () => dialog()!.querySelector(".showcase-product-facts")!.textContent;
+
+  it("removes Available and its separator from the detail until the download settles", async () => {
+    const base = props({ detailOpen: true });
+    const card = await show({ ...base, busy: true, progress: { received: 27, total: 100 } });
+    expect(dialog()!.querySelector('[data-plugin-action="progress"]')?.textContent).toBe("27%");
+    expect(facts()).toBe(`v${ENTRY.version}`);
+    await card.rerender(h(LocaleProvider, null, h(PluginCard, base)));
+    expect(facts()).toContain(en.plugins.status.available);
+  });
+
   it.each(["row", "cover"] as const)(
     "keeps the %s and detail icons in sync and restores their artwork at the end",
     async (layout) => {
@@ -740,7 +751,12 @@ describe("progress on the market icon", () => {
         expect(progress?.querySelector("[data-app-art]")).not.toBeNull();
       }
       expect(card.container.querySelector('[data-part="shot"]')).toBeNull();
+      expect(facts()).toBe(`v${LIBRARY.version}·${en.plugins.usedByAgents(1)}`);
       await card.rerender(h(LocaleProvider, null, h(PluginCard, base)));
+      expect(facts()).toContain(en.plugins.status.installed);
+      expect(
+        buttonNamed(`${en.plugins.exportPlugin} ${LIBRARY.name}`, dialog()!)?.textContent,
+      ).toBe(en.plugins.exportPlugin);
       expect(indicator(card.container)).toBeNull();
       expect(indicator(dialog()!)).toBeNull();
       expect(dialog()!.querySelector('[data-plugin-action="open"]')).not.toBeNull();

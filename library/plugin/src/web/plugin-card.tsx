@@ -804,7 +804,7 @@ export function PluginCard(props: PluginCardProps) {
         out.push(
           <EntityCardAction
             key="export"
-            glyph={ICONS.download}
+            glyph={ICONS.archive}
             label={S.plugins.exportPlugin}
             name={`${S.plugins.exportPlugin} ${row.name}`}
             hint={S.plugins.exportPluginHint}
@@ -1107,7 +1107,7 @@ export function PluginCard(props: PluginCardProps) {
           machineId={row.origin?.machineId}
           row={row}
           head={{
-            status: <PluginStatusMark status={status} hint={hint} />,
+            status: installing ? null : <PluginStatusMark status={status} hint={hint} />,
             wrapTile,
             categoryTitle,
             usedBy: usage === null ? null : usage.usedBy.length,
