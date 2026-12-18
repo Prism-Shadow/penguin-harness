@@ -19,17 +19,15 @@ The sections below present the experiment at two levels:
 
 ## 1. Submitting the request
 
-We used DeepSeek-V4.1-Flash-1017 as the agent’s base model and started by sending the following prompt.
+We used DeepSeek-V4.1-Flash-1017 as the agent’s base model. Here is what we asked it to do.
 
 <figure class="post-figure" data-widget="router-lab-prompt" aria-label="Fine-tuning request">
-Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the validation pass rate no more than one percentage point below that of hy4 alone.
+Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the test pass rate no more than two percentage points below that of hy4 alone.
 Find suitable open datasets on Hugging Face, prepare the data, design the fine-tuning plan and fine-tune the model.
 After fine-tuning, compare and analyze the results on the test set and provide a detailed experiment report.
 </figure>
 
 ## 2. Dataset construction and review
-
-Once the request is submitted, the agent builds the dataset autonomously. Below we first describe the agent’s data preparation workflow and then explain the manual review at the end of this section.
 
 ### 2.1 Dataset selection
 
@@ -76,8 +74,6 @@ Of the remaining 1,200 questions, 200 were missed by hy4-flash on all three atte
 </div>
 
 ## 3. Fine-tuning plan design and confirmation
-
-After the dataset is approved, the agent designs the fine-tuning plan autonomously. Below we first describe the agent’s plan design and then explain the manual confirmation at the end of this section.
 
 ### 3.1 Fine-tuning objective
 
@@ -135,7 +131,7 @@ The agent used the LlamaFactory plugin in PenguinHarness to generate the trainin
 
 </div>
 
-Our prompt required the test pass rate to drop by at most two percentage points. On the validation set, the agent selects the model checkpoint by validation AUC, and selects the routing threshold by limiting the validation pass rate drop to at most one percentage point and choosing the lowest-cost option. With the checkpoint and threshold fixed, the agent evaluates the final pass rate and answer cost on the test set.
+We allowed the test pass rate to fall by at most two percentage points compared with hy4 alone. The agent first selected the checkpoint with the highest validation AUC. It then applied the stricter rule in the evaluation configuration, choosing the least expensive threshold that kept the validation pass rate within one percentage point of hy4 alone.
 
 <div class="callout callout-info">
 <div class="callout-title">Confirm the fine-tuning plan</div>
@@ -168,7 +164,13 @@ After fine-tuning, the agent scored all 200 validation questions with each of th
 
 Consider two questions drawn at random, one that hy4-flash missed on its first attempt and one that it got right. The more often the router assigns a higher difficulty score to the question hy4-flash missed, the higher its AUC.
 
-The agent chose step 125, which had the highest validation AUC in the [checkpoint log](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json) (0.6975). Recalculating from the published per-question predictions gives a [validation AUC of 0.688](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json).
+The agent chose step 125, which had the highest validation AUC in the [checkpoint log](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/predictions/s-lora16/selection.json) (0.6975).
+
+<details><summary>Recalculating validation AUC</summary>
+
+The published per-question predictions give a [validation AUC of 0.688](https://github.com/Prism-Shadow/penguin-harness-llm-dev/blob/router-lab-manual-v1.3.2/router-lab/results/metrics/s-lora16.val.json) for step 125. The experiment records do not explain the difference.
+
+</details>
 
 ### 4.3 Routing threshold selection
 
@@ -182,9 +184,9 @@ The router gave this question a score of about 0.1823. At a threshold of 0.15, h
 
 <figure class="post-figure" data-figure="round-table" data-widget="router-lab-example"><figcaption>Figure 5. Label probabilities and difficulty score for the seating question. Switch thresholds to see which model answers and how much it costs.</figcaption></figure>
 
-On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. For threshold selection, this experiment allowed the validation pass rate to drop by at most one percentage point. That required at least 170 correct answers (85.0%).
+On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. A drop of one percentage point allowed two fewer correct answers, so the router needed at least 170 (85.0%).
 
-The agent generated 219 candidate thresholds from the validation difficulty scores, and the evaluator calculated the number of correct answers and the cost at each threshold.
+The agent evaluated 219 candidate thresholds drawn from the validation scores and a grid from 0 to 1 in increments of 0.05.
 
 <figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 6. Each point represents a candidate threshold. Higher points have more correct answers, and points farther left cost less. The dashed line marks 170 correct answers.</figcaption></figure>
 
@@ -192,23 +194,17 @@ Six thresholds tied for the highest validation pass rate in Figure 6, at 86.5% (
 
 The seating question in Figure 5 scored 0.182309. Raising the threshold from 0.182261 to 0.184456 moved that question and three others from hy4 to hy4-flash. Both models got all four right, so the pass rate stayed the same while the total cost fell from CNY 6.69 to CNY 6.57.
 
-The experiment required at least 170 correct answers. The agent chose the leftmost point on or above the dashed line, at 0.192046. hy4-flash answered 58 questions and hy4 answered 142. Together they got 170 right for CNY 6.43. Raising the threshold to 0.20 brought the cost down to CNY 6.08, but the models got only 166 right.
+The agent chose the leftmost point on or above the dashed line, at 0.192046. hy4-flash answered 58 questions and hy4 answered 142. Together they got 170 right for CNY 6.43. Raising the threshold to 0.20 brought the cost down to CNY 6.08, but the models got only 166 right.
 
 ### 4.4 Test results
 
-The agent fixed the checkpoint at step 125 and the routing threshold at 0.192046. It then compared three approaches on the same 300 test questions — hy4-flash alone, hy4 alone and routing by difficulty.
+With the checkpoint fixed at step 125 and the threshold at 0.192046, the agent compared three strategies on 300 test questions.
 
-| Policy | Correct | Pass rate | CNY | Saved |
-| :--- | ---: | ---: | ---: | ---: |
-| hy4-flash | 182 | 60.7% | 0.04 | 99.7% |
-| hy4 | 217 | 72.3% | 14.76 | — |
-| **Router** | **212** | **70.7%** | **12.20** | **17.4%** |
-
-The table covers only the cost of calls to the answering models. Savings are relative to using hy4 for every question. Labeling, fine-tuning and running the router are separate costs.
+The test set included 50 questions that hy4-flash missed on all three attempts and hy4 also missed. The validation set excluded such questions, so we measured the change in pass rate against hy4 alone on the same test questions.
 
 <figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>Figure 7. Pass rate and answer cost for three policies on the same 300 test questions.</figcaption></figure>
 
-The router sent 88 questions to hy4-flash and 212 to hy4.
+Figure 7 covers only calls to the answering models. Data labeling, fine-tuning and running the router are separate costs.
 
 | Model | Assigned | Correct | Pass rate |
 | :--- | ---: | ---: | ---: |
@@ -224,7 +220,7 @@ WebInstruct accounted for about 60% of the CNY 2.56 saved. Switching 26 WebInstr
 
 <div class="callout callout-info">
 <div class="callout-title">Check the results against the goal</div>
-<p>Our prompt allowed a drop of at most two percentage points. Routing gave five fewer correct answers than hy4 alone, a drop of about 1.7 percentage points on the test set. This met our requirement and reduced answer costs from CNY 14.76 to CNY 12.20, a saving of 17.4%.</p>
+<p>On 300 test questions, our two-percentage-point limit allowed up to six fewer correct answers than hy4 alone. Routing gave five fewer correct answers, a drop of about 1.7 percentage points. It met our target and cut answer costs by 17.4%.</p>
 </div>
 
 ## 5. Case studies
@@ -266,7 +262,9 @@ Below we show how to run an AutoResearch model fine-tuning experiment with Pengu
 
 ### Step 1. Set up the agent
 
-In the [PenguinHarness desktop app](https://penguin.ooo/download), enter your API key in the model library and select the agent’s model. We used DeepSeek V4.1 Flash.
+In the [PenguinHarness desktop app](https://penguin.ooo/download), enter your API key in the model library and select the agent’s model. We used DeepSeek-V4.1-Flash-1017.
+
+To collect new responses, give the agent API access to hy4-flash and hy4. Calls to both models incur charges.
 
 Under Agents, create an agent manually and select a Linux machine with an NVIDIA GPU. For a remote GPU, add the server over SSH in the machine manager first.
 
@@ -281,8 +279,8 @@ Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harne
 
 Start a new chat with the agent, select an empty folder as the workspace and send the following prompt.
 
-<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Run the experiment on the published dataset">
-Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the validation pass rate no more than one percentage point below that of hy4 alone.
+<figure class="post-figure" data-widget="router-lab-prompt" aria-label="Fine-tuning request">
+Use LoRA to fine-tune Qwen3.5-0.8B as a router that decides from the question alone whether hy4-flash or hy4 should answer. Reduce inference costs as much as possible while keeping the test pass rate no more than two percentage points below that of hy4 alone.
 Find suitable open datasets on Hugging Face, prepare the data, design the fine-tuning plan and fine-tune the model.
 After fine-tuning, compare and analyze the results on the test set and provide a detailed experiment report.
 </figure>

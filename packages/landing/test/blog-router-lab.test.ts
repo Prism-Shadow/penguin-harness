@@ -73,6 +73,11 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const [, , , config, evaluation] = plan!.split(/^### 3\.\d+ /m);
     expect(config).toContain("s-lora16");
     expect(evaluation).toContain("AUC");
+    expect(evaluation).toContain(
+      lang === "zh"
+        ? "验证集通过率降幅不超过 1 个百分点"
+        : "validation pass rate within one percentage point",
+    );
     expect(evaluation).toContain('class="callout-title"');
     expect(figures(evaluation!)).toEqual(["training-config"]);
     expect(intro).toContain("17.4%");
@@ -233,8 +238,8 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(prompt.split("\n\n")).toHaveLength(3);
     expect(prompt).toContain(
       lang === "zh"
-        ? "验证集通过率最多下降 1 个百分点"
-        : "validation pass rate no more than one percentage point",
+        ? "测试集通过率最多下降 2 个百分点"
+        : "test pass rate no more than two percentage points",
     );
     expect(prompt).toContain(lang === "zh" ? "详细的实验报告" : "detailed experiment report");
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
