@@ -3,7 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `core`, `library/session`, `docs`
-- **PR:** [#PR_NUMBER](https://github.com/Prism-Shadow/penguin-harness/pull/PR_NUMBER)
+- **PR:** [#2310](https://github.com/Prism-Shadow/penguin-harness/pull/2310)
 
 [English](2026-12-18-background-subagent-wait.md)
 
