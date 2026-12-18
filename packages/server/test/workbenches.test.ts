@@ -1725,6 +1725,18 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       expect(secondId).not.toBe(firstId);
       expect(countReservations(t)).toBe(2);
 
+      // 4b. Observed missing folder via explicit 404 while disabled also drops the stale binding.
+      expect((await owner.put(`${base}/demo/enabled`, { enabled: false })).status).toBe(200);
+      await fs.rm(dir, { recursive: true, force: true });
+      expect((await owner.put(`${base}/demo/enabled`, { enabled: true })).status).toBe(404);
+      await writeDemo(dir);
+      const [afterEnable404] = await listOf(owner);
+      const after404Id = afterEnable404!.pageId!;
+      expect(after404Id).not.toBe(firstId);
+      expect(after404Id).not.toBe(secondId);
+      expect(parsePageId(after404Id)?.serverId).toBe(expectedServerId);
+      expect(countReservations(t)).toBe(3);
+
       // 5. Explicit uninstall (DELETE) + recreate mints a fresh ID and keeps prior reservations intact.
       expect((await owner.delete(`${base}/demo`)).status).toBe(204);
       await writeDemo(dir);
@@ -1732,17 +1744,18 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       const thirdId = afterDelete!.pageId!;
       expect(thirdId).not.toBe(firstId);
       expect(thirdId).not.toBe(secondId);
+      expect(thirdId).not.toBe(after404Id);
       expect(parsePageId(thirdId)?.serverId).toBe(expectedServerId);
-      expect(countReservations(t)).toBe(3);
+      expect(countReservations(t)).toBe(4);
 
       // 6. Restarting with an enabled workbench mints a fresh ID on its new live load and retains all old reservations.
       t = await restartTestApp(t);
       owner = apiClient(t.app, login.cookie);
       const [afterLiveRestart] = await listOf(owner);
       const fourthId = afterLiveRestart!.pageId!;
-      expect(new Set([firstId, secondId, thirdId, fourthId]).size).toBe(4);
+      expect(new Set([firstId, secondId, after404Id, thirdId, fourthId]).size).toBe(5);
       expect(parsePageId(fourthId)?.serverId).toBe(expectedServerId);
-      expect(countReservations(t)).toBe(4);
+      expect(countReservations(t)).toBe(5);
     } finally {
       await t.cleanup();
     }
