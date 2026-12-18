@@ -2706,21 +2706,24 @@ export const en: Strings = {
       `Detected ${protocol}; base URL normalized to ${url}`,
     /** The ONE failure toast: every mode collapses to it, naming only what the user can act on. */
     detectFailedBody: "Could not detect the protocol. Please check the API key and the base URL.",
-    /** The vision probe learned nothing: not a protocol problem, so it must not send the reader to the key or the URL. */
-    detectVisionFailed: "Could not tell whether this model accepts images; vision left as it was",
     /** Save-time detection came back empty: the save proceeds on the compatible client. */
     detectFellBack: "Protocol not detected; saved as OpenAI Chat Completions",
     addProtocolHintDetect:
       "Choose a protocol from the base URL field's suffix. Detect checks OpenAI Responses, Anthropic Messages, OpenAI Chat Completions, and Google GenAI. Select MMSP manually. Saving without a protocol runs detection first.",
     vision: "Vision support",
-    /** Detect action beside the vision switch. */
-    detectVision: "Detect",
-    detectingVision: "Testing…",
-    detectVisionHint:
-      "Send one tiny test image to see whether this model accepts images (uses your API key)",
-    detectVisionNeedsId: "Fill in the model id first, then detect.",
-    detectVisionOk: "This model accepts images; vision turned on",
-    detectVisionNo: "This model does not accept images; vision left off",
+    audioInput: "Audio input",
+    detectInput: "Detect",
+    detectVision: "Detect vision support",
+    detectAudio: "Detect audio input",
+    detectInputHint:
+      "Each check sends a synthetic image or audio sample. Your provider may charge for the request.",
+    detectInputNeedsId: "Enter a model ID before checking input support.",
+    detectVisionOk: "This model accepts images. Vision is on.",
+    detectVisionNo: "This model does not accept images. Vision is off.",
+    detectVisionFailed: "Could not check image support. The vision setting is unchanged.",
+    detectAudioOk: "This model accepts audio. Audio input is on.",
+    detectAudioNo: "This connection does not accept audio. Audio input is off.",
+    detectAudioFailed: "Could not check audio support. The audio input setting is unchanged.",
     visionOffProxyHint: "Images are read via the vision proxy model",
     thinkingLevels: "Thinking levels",
     thinkingLevelsInfo:

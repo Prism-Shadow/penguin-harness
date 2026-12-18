@@ -913,6 +913,42 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
   });
 });
 
+describe("Agent.createSession custom audio input", () => {
+  it("keeps a declaration across key rotation and limits it to the configured endpoint", async () => {
+    const ref = { provider: "custom", model_id: "voice-example" };
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      ...ref,
+      client_type: "openai-chat",
+      base_url: "https://one.invalid",
+      api_key: "sk-local",
+    });
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.models.find((m) => m.model_id === ref.model_id)!.audio_input = true;
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, { ...ref, api_key: "sk-replaced" });
+    const agent = await createAgent();
+    const workspaceDir = path.join(tmpRoot, "ws-audio");
+    await fs.mkdir(workspaceDir, { recursive: true });
+    for (const baseUrl of ["https://one.invalid", "https://two.invalid"]) {
+      const session = await agent.createSession({
+        modelId: ref.model_id,
+        provider: ref.provider,
+        workspaceDir,
+        baseUrl,
+        apiKey: "sk-test",
+      });
+      try {
+        await bootstrapped(session);
+        expect((session as unknown as { modelHasAudio: boolean }).modelHasAudio).toBe(
+          baseUrl === "https://one.invalid",
+        );
+      } finally {
+        session.dispose();
+      }
+    }
+  });
+});
+
 describe("Agent.createSession max output tokens (per-model cap wins over the Agent config)", () => {
   // Reads a constructed GenerativeModel's request config (private; runtime-accessible for assertion).
   const uniConfigOf = (llm: unknown) =>

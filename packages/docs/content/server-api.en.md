@@ -493,6 +493,7 @@ Manage a Project's model table and probe model endpoints. Reading the table and 
 | POST | `/api/projects/:projectId/models/detect` | Detects the protocol a custom base URL speaks |
 | POST | `/api/projects/:projectId/models/list` | Lists the model ids an endpoint serves, for the add-group import |
 | POST | `/api/projects/:projectId/models/detect-vision` | Probes whether a model accepts images |
+| POST | `/api/projects/:projectId/models/detect-audio` | Checks whether a model accepts audio |
 
 Every route that names a model takes the complete `(provider, modelId)` pair. Nothing is inferred: a request that carries only half the pair is a 400, never a lookup. Where the model reference itself is optional (Session creation, schedules), omitting both halves selects the Project's default model.
 
@@ -504,6 +505,8 @@ A row's `pricing` is always the list price. A promotion, a fraction above 0 and 
 - `POST /models/detect` probes `openai-responses`, `ant-messages`, `openai-chat`, then `google-genai`. It tries the normalized base URL first, then the same URL with `/v1` added or removed. Google detection requires a successful model-list response from `GET /v1beta/models?pageSize=1`. Select the protocol manually for MMSP or a Vertex service account. The request is `{baseUrl, apiKey?, …}` and the response is `{detected?, baseUrl?, probes}`.
 - `POST /models/list` returns the ids the endpoint serves on a detected protocol: `{baseUrl, clientType, apiKey?}` → `{ok, models?, unsupported?, message?}`.
 - `POST /models/detect-vision` sends one 1x1 image with this model's credential, which is a real, billed completion: `{provider, modelId, apiKey?, baseUrl?, clientType?}` → `{outcome: supported|unsupported|failed, message?}`.
+- `POST /models/detect-audio` uses the same request and outcome fields as the vision check. The project owner can send a synthetic WAV sample for a potentially billable completion. The probe does not save settings.
+- A new custom row on `PUT /models` can set `audioInput` to a boolean. The returned `audio` field reports support for the current connection and is read-only.
 
 ### Provider key minting
 

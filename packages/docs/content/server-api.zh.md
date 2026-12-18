@@ -493,6 +493,7 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | POST | `/api/projects/:projectId/models/detect` | 检测自定义 base URL 使用的协议 |
 | POST | `/api/projects/:projectId/models/list` | 列出端点提供的模型 id，供添加分组时导入 |
 | POST | `/api/projects/:projectId/models/detect-vision` | 探测模型是否接受图片 |
+| POST | `/api/projects/:projectId/models/detect-audio` | 检测模型是否接受音频 |
 
 凡是指定模型的路由都要求完整的 `(provider, modelId)` 组合，不做任何推断：只带一半的请求一律返回 400，绝不会退化为一次查找。在模型引用本身可选的场景（创建 Session、定时任务）里，两个都不填则使用 Project 的默认模型。
 
@@ -504,6 +505,8 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 - `POST /models/detect` 依次探测 `openai-responses`、`ant-messages`、`openai-chat` 和 `google-genai`。先尝试归一化后的 base URL，再尝试为同一 URL 加上或去掉 `/v1`。Google 探测需要通过 `GET /v1beta/models?pageSize=1` 成功读取模型列表。使用 MMSP 或 Vertex 服务账号时，请手动选择协议。请求是 `{baseUrl, apiKey?, …}`，响应是 `{detected?, baseUrl?, probes}`。
 - `POST /models/list` 返回端点在检测到的协议下提供的模型 id：`{baseUrl, clientType, apiKey?}` → `{ok, models?, unsupported?, message?}`。
 - `POST /models/detect-vision` 用这个模型的凭证发送一张 1x1 图片，这是一次真实计费的补全请求：`{provider, modelId, apiKey?, baseUrl?, clientType?}` → `{outcome: supported|unsupported|failed, message?}`。
+- `POST /models/detect-audio` 沿用视觉检测的请求参数和结果字段。项目所有者可发送一段合成 WAV 进行检测，可能产生费用。检测不写入配置。
+- 用 `PUT /models` 新增自定义模型时，可通过布尔字段 `audioInput` 声明音频能力。响应中的只读字段 `audio` 表示当前连接是否支持音频输入。
 
 ### 签发供应商 API key
 

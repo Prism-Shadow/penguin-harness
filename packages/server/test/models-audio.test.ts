@@ -1,7 +1,7 @@
 /**
  * Given models with no stored audio capability, the models API recognizes chat audio
  * on registered routes and excludes transcription tools and unknown endpoints.
- * Given a connection change, a saved or submitted flag cannot override the new route.
+ * Given an explicit declaration on creation, it survives ordinary saves but not route changes.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ModelsResponse, ProjectCreateResponse } from "../src/api/types.js";
@@ -50,6 +50,29 @@ describe("automatic chat audio input", () => {
     expect(hasAudio("penguin-go", "deepseek-asr")).toBe(false);
     const raw = await t.deps.projectConfigService.readRaw(projectId);
     expect((raw.models as object[]).some((row) => "audio" in row)).toBe(false);
+  });
+
+  it("accepts a custom audio declaration on creation only and drops it on a route change", async () => {
+    const path = `/api/projects/${projectId}/models`;
+    const model = { provider: "custom", modelId: "voice-example", clientType: "openai-chat" };
+    const save = async (patch: Record<string, unknown>, url = "https://one.invalid") => {
+      const result = await owner.put(path, {
+        models: [{ ...model, ...patch }],
+        providers: { custom: { baseUrl: url } },
+      });
+      expect(result.status).toBe(200);
+      return ((await result.json()) as ModelsResponse).models[0]!;
+    };
+    const invalid = await owner.put(path, { models: [{ ...model, audioInput: "true" }] });
+    expect(invalid.status).toBe(400);
+    expect(await save({ audioInput: true, vision: false })).toMatchObject({
+      audio: true,
+      vision: false,
+    });
+    expect(await save({ displayName: "Test model" })).toMatchObject({ audio: true });
+    expect(await save({ audioInput: false })).toMatchObject({ audio: true });
+    expect(await save({}, "https://two.invalid")).not.toHaveProperty("audio");
+    expect(await save({ audioInput: true })).not.toHaveProperty("audio");
   });
 
   it("follows the effective connection and ignores attempted overrides", async () => {

@@ -52,6 +52,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -89,6 +91,7 @@ import {
   effectiveConnection,
   groupKeyReaches,
   imageUrlMessage,
+  inlineData,
   listProjectDirs,
   metaMaxTokens,
   migrateProjectConfigTable,
@@ -168,11 +171,10 @@ import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
+import { AUDIO_PROBE_PROMPT, AUDIO_PROBE_WAV, classifyAudioProbe } from "./audio-detect.js";
 import {
   VISION_PROBE_IMAGE,
-  VISION_PROBE_MAX_TOKENS,
   VISION_PROBE_PROMPT,
-  VISION_PROBE_TIMEOUT_MS,
   classifyVisionProbe,
   classifyVisionProbeError,
 } from "./vision-detect.js";
@@ -1434,40 +1436,22 @@ export class ProjectConfigService implements ProjectConfigStore {
     };
   }
 
-  /**
-   * Model connectivity test: the model reference `(provider, modelId)` is submitted
-   * as a pair in the request body; sends one minimal request using that model's
-   * config (optionally overridden with an unsaved apiKey / baseUrl) — no tools, no
-   * system prompt, thinking at the lowest level, a tiny output cap, 20s timeout —
-   * just to see whether the endpoint answers. The model id sent to MMSP is
-   * `modelId` itself (the upstream id verbatim; without a client_type, MMSP routes it
-   * by the vendor family the id begins with).
-   *
-   * A reasoning-heavy model can spend the whole tiny output cap on thinking
-   * (finish_reason=length with no text — MMSP raises EmptyResponseError,
-   * collapsed to a malformed outcome): the endpoint demonstrably streamed model
-   * output, which is everything a connectivity test proves, so that case counts as
-   * ok too (see probeVerdict).
-   *
-   * Never throws: the LLM layer collapses auth/parameter/network errors into an
-   * `LLMOutcome`, which is translated here into ok / message. Consumes very few
-   * Tokens (single-digit output; speed mode spends up to its 64-token cap to have a
-   * window worth timing), and writes no Trace and records no usage.
-   */
-  /**
-   * Vision capability probe: sends one 1x1 PNG plus a one-word prompt and reports whether
-   * the model took it (see services/vision-detect.ts for the verdict rules and why this
-   * one costs real money, unlike the protocol probes).
-   *
-   * Credential resolution is the connectivity test's, verbatim — the draft row (the request's
-   * key, else the row's own unless "clear" is checked), then the group's `[providers.<id>]`
-   * connection, then what MMSP's client does with no key (its vendor's variable for its own
-   * default endpoint only; never for a gateway's). Nothing secret is returned; the failure
-   * message is the provider's own text, truncated.
-   */
-  async detectVision(
+  detectVision(
     projectId: string,
     req: ModelVisionDetectRequest,
+  ): Promise<ModelVisionDetectResponse> {
+    return this.detectInput(projectId, req, "vision");
+  }
+
+  detectAudio(projectId: string, req: ModelAudioDetectRequest): Promise<ModelAudioDetectResponse> {
+    return this.detectInput(projectId, req, "audio");
+  }
+
+  /** One billed completion on the draft connection. Neither probe writes the model settings. */
+  private async detectInput(
+    projectId: string,
+    req: ModelVisionDetectRequest,
+    input: "vision" | "audio",
   ): Promise<ModelVisionDetectResponse> {
     const raw = await this.readRaw(projectId);
     try {
@@ -1490,31 +1474,47 @@ export class ProjectConfigService implements ProjectConfigStore {
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
         ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
-        maxTokens: VISION_PROBE_MAX_TOKENS,
-        requestTimeoutMs: VISION_PROBE_TIMEOUT_MS,
+        audioInput: input === "audio",
+        maxTokens: 8,
+        requestTimeoutMs: 20_000,
       });
-      // Both parts must carry role "user" — a mixed-role batch is rejected before it is
-      // sent (see generative-model's UniMessage merge).
       const gen = llm.streamGenerate({
-        newMessages: [userText(VISION_PROBE_PROMPT), imageUrlMessage(VISION_PROBE_IMAGE)],
+        newMessages:
+          input === "audio"
+            ? [userText(AUDIO_PROBE_PROMPT), inlineData("user", AUDIO_PROBE_WAV, "audio/wav")]
+            : [userText(VISION_PROBE_PROMPT), imageUrlMessage(VISION_PROBE_IMAGE)],
       });
       let sawContent = false;
+      let answer = "";
       for (;;) {
         const step = await gen.next();
         if (step.done) {
-          const outcome = classifyVisionProbe(step.value, sawContent);
+          const outcome =
+            input === "audio"
+              ? classifyAudioProbe(step.value, answer)
+              : classifyVisionProbe(step.value, sawContent);
           if (outcome !== "failed") return { outcome };
+          if (step.value.status === "completed") {
+            return { outcome, message: "The model did not identify the probe sound." };
+          }
           return { outcome, message: outcomeDetail(step.value) };
         }
-        if (isProbeContent(step.value)) sawContent = true;
+        if (input === "vision") {
+          if (isProbeContent(step.value)) sawContent = true;
+        } else {
+          // Partial text is backfilled into complete records. Count it only once.
+          const p = step.value.payload;
+          if ("type" in p && p.type === "text") answer += p.text;
+        }
       }
     } catch (err) {
-      const outcome = classifyVisionProbeError(err);
+      const message = err instanceof Error ? err.message : String(err);
+      const outcome =
+        input === "audio"
+          ? classifyAudioProbe({ status: "fatal", errorMessage: message }, "")
+          : classifyVisionProbeError(err);
       if (outcome !== "failed") return { outcome };
-      return {
-        outcome,
-        message: (err instanceof Error ? err.message : String(err)).slice(0, 300),
-      };
+      return { outcome, message: message.slice(0, MAX_FAILURE_DETAIL) };
     }
   }
 
@@ -1568,6 +1568,26 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
   }
 
+  /**
+   * Model connectivity test: the model reference `(provider, modelId)` is submitted
+   * as a pair in the request body; sends one minimal request using that model's
+   * config (optionally overridden with an unsaved apiKey / baseUrl) — no tools, no
+   * system prompt, thinking at the lowest level, a tiny output cap, 20s timeout —
+   * just to see whether the endpoint answers. The model id sent to MMSP is
+   * `modelId` itself (the upstream id verbatim; without a client_type, MMSP routes it
+   * by the vendor family the id begins with).
+   *
+   * A reasoning-heavy model can spend the whole tiny output cap on thinking
+   * (finish_reason=length with no text — MMSP raises EmptyResponseError,
+   * collapsed to a malformed outcome): the endpoint demonstrably streamed model
+   * output, which is everything a connectivity test proves, so that case counts as
+   * ok too (see probeVerdict).
+   *
+   * Never throws: the LLM layer collapses auth/parameter/network errors into an
+   * `LLMOutcome`, which is translated here into ok / message. Consumes very few
+   * Tokens (single-digit output; speed mode spends up to its 64-token cap to have a
+   * window worth timing), and writes no Trace and records no usage.
+   */
   async testModel(
     projectId: string,
     req: ModelTestRequest,
@@ -1879,7 +1899,10 @@ export class ProjectConfigService implements ProjectConfigStore {
           mmspLevels === undefined || mmspLevels.withheld === true
             ? []
             : offeredThinkingLevels(mmspLevels.derived, thinkingLevels);
-        const audio = supportsChatAudio(modelId, eff.clientType, eff.baseUrl);
+        const audio =
+          typeof m.audio_input === "boolean"
+            ? m.audio_input
+            : supportsChatAudio(modelId, eff.clientType, eff.baseUrl);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -2180,7 +2203,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       // credential; known fields are replaced wholesale per the request (omitted
       // means removed).
       const prevRef = entry.renamedFrom ?? { provider: entry.provider, modelId: entry.modelId };
-      const prev = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId)) ?? {};
+      const stored = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId));
+      const prev = stored ?? {};
       // An omitted promotion survives only on the row it was taken off, at the price it was
       // taken off: a renamed row is another row, and a changed price is not that price.
       const samePrice =
@@ -2251,6 +2275,28 @@ export class ProjectConfigService implements ProjectConfigStore {
       }
       if (entry.baseUrl === null) delete next.base_url;
       else if (entry.baseUrl !== undefined) next.base_url = entry.baseUrl;
+      // Only a new model can declare support. Never copy the derived API badge back to disk.
+      // A declaration for one route cannot authorize sending recordings to another.
+      if (!stored && !catNew && entry.audioInput !== undefined) {
+        next.audio_input = entry.audioInput;
+      } else if (typeof prev.audio_input === "boolean") {
+        const { provider, modelId } = entry;
+        const before = effectiveConnection(
+          ownConnection(prev, provider, modelId),
+          providerShapeOf(raw, provider),
+        );
+        const after = effectiveConnection(
+          ownConnection(next, provider, modelId),
+          providerConnectionShape(nextProviders[provider]),
+        );
+        if (
+          renamedFrom ||
+          before.clientType !== after.clientType ||
+          before.baseUrl !== after.baseUrl
+        ) {
+          delete next.audio_input;
+        }
+      }
       nextModels.push(next);
     }
 

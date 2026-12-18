@@ -731,11 +731,11 @@ export class Agent {
     const supportsChatAudio = this.assembly?.supportsChatAudio ?? registeredChatAudio;
     return {
       modelEntry,
-      modelHasAudio: supportsChatAudio(
-        modelEntry.model_id,
-        connection.clientType,
-        connection.baseUrl,
-      ),
+      modelHasAudio:
+        typeof modelEntry.audio_input === "boolean" &&
+        connection.baseUrl === entryCredential(modelEntry, this.projectConfig, {}).baseUrl
+          ? modelEntry.audio_input
+          : supportsChatAudio(modelEntry.model_id, connection.clientType, connection.baseUrl),
       systemPrompt,
       vault,
       toolConfig,

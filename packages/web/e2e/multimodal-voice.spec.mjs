@@ -194,6 +194,7 @@ test("The model library displays chat audio support without an editable switch",
   await dialog.getByRole("button", { name: "Details" }).click();
   await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
+  await expect(dialog.getByRole("switch", { name: "Vision support" })).toHaveCount(0);
 });
 
 test("Recording and file hints explain when the model cannot take audio", async ({ page }) => {

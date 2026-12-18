@@ -281,6 +281,8 @@ export interface ModelUpdateEntry {
   clientType?: string;
   /** Whether image input (vision/multimodal) is supported; omitted = supported (not persisted). */
   vision?: boolean;
+  /** Explicit audio capability on creation. Omit to use the registry for the actual route. */
+  audioInput?: boolean;
   /** Per-model max output tokens, a positive integer (wins over the Agent config); omitted = inherit the Agent value (the annotation is cleared). */
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
@@ -469,6 +471,9 @@ export interface ModelVisionDetectResponse {
   outcome: ModelVisionOutcome;
   message?: string;
 }
+
+export type ModelAudioDetectRequest = ModelVisionDetectRequest;
+export type ModelAudioDetectResponse = ModelVisionDetectResponse;
 
 export interface ModelProtocolDetectRequest {
   /** Base URL to probe (as typed in the form); each probe appends its protocol path. */

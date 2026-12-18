@@ -105,6 +105,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -468,6 +470,10 @@ export abstract class ProjectConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
+  abstract detectAudio(
+    projectId: string,
+    req: ModelAudioDetectRequest,
+  ): Promise<ModelAudioDetectResponse>;
   /** The connection test; `testRequestFor` names a tool model's own request (ModelTestRequestSource). */
   abstract testModel(
     projectId: string,
