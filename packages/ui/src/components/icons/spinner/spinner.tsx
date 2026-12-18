@@ -157,15 +157,18 @@ export function InstallRing({ size, className = "" }: { size: number; className?
   );
 }
 
-/** A thick dashed stroke can stop short of the requested angle on a small SVG. */
+/** The measured portion of a clockwise disc. A dashed stroke can stop short on small SVGs. */
 function clockFill(share: number) {
   if (share === 0) return null;
-  if (share === 1) return <circle cx="20" cy="20" r="11" fill="white" />;
+  const center = 20;
+  const radius = 11;
+  if (share === 1) return <circle cx={center} cy={center} r={radius} fill="white" />;
   // Measure the endpoint clockwise from twelve. SVG's y-axis points down.
   const angle = share * 2 * Math.PI;
-  const x = 20 + 11 * Math.sin(angle);
-  const y = 20 - 11 * Math.cos(angle);
-  return <path fill="white" d={`M20 20V9A11 11 0 ${share > 0.5 ? 1 : 0} 1 ${x} ${y}Z`} />;
+  const x = center + radius * Math.sin(angle);
+  const y = center - radius * Math.cos(angle);
+  const sector = `M${center} ${center}V${center - radius}A${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${x} ${y}Z`;
+  return <path fill="white" d={sector} />;
 }
 
 /**

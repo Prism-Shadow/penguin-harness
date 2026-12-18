@@ -3509,7 +3509,7 @@ export const en: Strings = {
       enableBody: (name: string) =>
         `${name} is built into this machine. Installing it turns on its service for this Project without a download.`,
       disableBody: (name: string) =>
-        `Uninstalling ${name} turns off its service for this Project on this machine. The built-in plugin stays available to other Projects.`,
+        `This turns off ${name} for this Project only. The built-in files and Agent copies stay in place. Other Projects can still use it.`,
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
@@ -3655,8 +3655,7 @@ export const en: Strings = {
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
-      uninstallCopiesKeep:
-        "Their copies are deleted, local edits included, and so is the workbenches' history.",
+      uninstallCopiesKeep: "This deletes their plugin copies, local edits and workbench history.",
       /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
       uninstallKeptData: (agents: number, size: string) =>
         `The workbenches' data stays in each Agent's folder, under app/data/: ${size}, on ${agents} ${agents === 1 ? "Agent" : "Agents"}. Installing the plugin again finds it.`,

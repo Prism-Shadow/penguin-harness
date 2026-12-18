@@ -3726,7 +3726,7 @@ export const zh = {
       enableBody: (name: string) =>
         cjk`${name} 是这台机器的内置插件。安装后，当前项目即可使用它的服务，无需下载。`,
       disableBody: (name: string) =>
-        cjk`卸载后，当前项目将不再使用这台机器上 ${name} 的服务。内置插件会保留，其他项目仍可使用。`,
+        cjk`仅在当前项目中关闭 ${name} 的服务。内置文件和 Agent 上的内容会保留，其他项目不受影响。`,
       /** A member's server control: held, saying why. */
       adminOnly: "只有管理员能改动服务端",
       installAgent: "安装到 Agent",
@@ -3867,7 +3867,7 @@ export const zh = {
           : cjk`将从这台机器的所有项目中卸载 ${name}。目前有 ${agents} 个 Agent 安装了这款插件。`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的数据与历史。",
-      uninstallCopiesKeep: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的历史。",
+      uninstallCopiesKeep: "将删除这些 Agent 的插件副本、本地改动和工作台历史。",
       /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
       uninstallKeptData: (agents: number, size: string) =>
         cjk`工作台的数据保留在各 Agent 目录的 app/data/ 下：${agents} 个 Agent，共 ${size}。重新安装该插件即可找回。`,
@@ -3949,7 +3949,7 @@ export const zh = {
     applyConfirmRemoveBody: (name: string) =>
       cjk`将从这台机器上的当前项目中卸载 ${name}。如果其他项目仍在使用，插件包会保留。`,
     applyConfirmWarning: (install: boolean) =>
-      cjk`${install ? "安装" : "卸载"}会重新加载服务器插件。正在运行的 Agent 不受影响。`,
+      cjk`${install ? "安装" : "卸载"}会重载服务端插件。正在运行的 Agent 不受影响。`,
     pageTitle: "插件",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "机器",
