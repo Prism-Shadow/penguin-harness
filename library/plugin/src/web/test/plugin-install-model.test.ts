@@ -119,13 +119,17 @@ const props = (over: Partial<PluginCardProps> = {}): PluginCardProps => ({
 });
 
 const show = (p: PluginCardProps) => mount(h(LocaleProvider, null, h(PluginCard, p)));
-const buttonNamed = (name: string) =>
-  [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name);
+const buttonNamed = (name: string, scope: ParentNode = document) =>
+  [...scope.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name);
 const buttonWithText = (text: string, scope: ParentNode = document) =>
   [...scope.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 /** The install action in the market, separate from any action on its detail. */
-const installControl = (label: string) =>
-  buttonWithText(label, document.querySelector("article[data-plugin='computer-use']")!);
+const installControl = (label: string) => {
+  const card = document.querySelector("article[data-plugin='computer-use']")!;
+  return label === en.skills.install
+    ? buttonNamed(en.plugins.market.installNamed("computer-use"), card)
+    : buttonWithText(label, card);
+};
 /** The dialog on top: the guide over the detail it may be opened from. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null;
 
@@ -395,7 +399,7 @@ describe("the install as one run", () => {
         }),
       ),
     );
-    await click(buttonWithText(en.plugins.openApp, dialog()!)!);
+    await click(buttonNamed(en.plugins.openApp, dialog()!)!);
     expect(p.onOpenApp).toHaveBeenCalledOnce();
   });
 

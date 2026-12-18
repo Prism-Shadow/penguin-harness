@@ -10,6 +10,7 @@
  */
 import { AgentAvatar, Button, ProductSection } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
+import { PluginActionButton } from "./plugin-action-button";
 import { McpServerMarks } from "./plugin-mcp";
 
 /** One Agent that carries the plugin. */
@@ -50,9 +51,7 @@ export function InstalledOnSection({
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
           <span>{words.empty}</span>
           {onInstall !== undefined && (
-            <Button size="sm" variant="link" onClick={onInstall}>
-              {S.skills.install}
-            </Button>
+            <PluginActionButton action="install" label={S.skills.install} onClick={onInstall} />
           )}
         </p>
       ) : (

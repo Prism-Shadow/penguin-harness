@@ -53,6 +53,7 @@ import {
   type RunLogLine,
   type RunStep,
 } from "./install-run";
+import { PluginActionButton } from "./plugin-action-button";
 import { InstallIcon, type InstallFailure, type ServerStep } from "./plugin-install-flow";
 import {
   useInstallRun,
@@ -296,6 +297,19 @@ export function InstallGuide(props: InstallGuideProps) {
     const held = props.server === "held" && !agentsAllowed;
     const askLocation = props.forAgents && agentsAllowed;
     const chosenTarget = props.targets.find((t) => t.key === chosen);
+    const installProps = {
+      "data-guide-install": "",
+      variant: "primary" as const,
+      ...(needsServer
+        ? { title: S.plugins.applyConfirmWarning(true), "data-tooltip-extra": true }
+        : {}),
+      disabled: props.forAgents
+        ? !agentsAllowed ||
+          // The server's part alone may be the install: every Agent may have it already.
+          (needsServer ? props.blocked || locating : chosen === null)
+        : !needsServer || props.blocked,
+      onClick: start,
+    };
     body = (
       <>
         <section className="space-y-3 text-sm" data-guide-page="about">
@@ -381,26 +395,12 @@ export function InstallGuide(props: InstallGuideProps) {
                   {flow.askAdmin}
                 </Button>
               )
-            ) : (
-              <Button
-                size="sm"
-                variant="primary"
-                data-guide-install=""
-                // Reloading the server's plugins is the one effect worth a word, and only on hover.
-                {...(needsServer
-                  ? { title: S.plugins.applyConfirmWarning(true), "data-tooltip-extra": true }
-                  : {})}
-                disabled={
-                  props.forAgents
-                    ? !agentsAllowed ||
-                      // The server's part alone may be the install: every Agent may have it already.
-                      (needsServer ? props.blocked || locating : chosen === null)
-                    : !needsServer || props.blocked
-                }
-                onClick={start}
-              >
-                {props.server === "enable" ? flow.enableNow : S.skills.install}
+            ) : props.server === "enable" ? (
+              <Button size="sm" {...installProps}>
+                {flow.enableNow}
               </Button>
+            ) : (
+              <PluginActionButton action="install" label={S.skills.install} {...installProps} />
             )}
           </>,
         )}
@@ -575,10 +575,12 @@ export function InstallGuide(props: InstallGuideProps) {
                   <Button size="sm" variant="ghost" onClick={props.onClose}>
                     {flow.finish}
                   </Button>
-                  <Button size="sm" variant="primary" onClick={() => opener(added)}>
-                    <GlyphIcon d={ICONS.appWindow} />
-                    {S.plugins.openApp}
-                  </Button>
+                  <PluginActionButton
+                    action="open"
+                    variant="primary"
+                    label={S.plugins.openApp}
+                    onClick={() => opener(added)}
+                  />
                 </>
               ) : (
                 <Button size="sm" variant="primary" onClick={props.onClose}>

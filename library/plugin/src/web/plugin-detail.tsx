@@ -102,6 +102,7 @@ import {
   rowVersion,
 } from "./plugin-marks";
 import { marketIcons, rowPackage } from "./plugin-market";
+import { PluginActionButton } from "./plugin-action-button";
 
 /** One collapsible group of installable files. */
 interface FileGroup {
@@ -528,16 +529,12 @@ function includedParts(
       ...(openIt !== undefined
         ? {
             action: (
-              <Button
-                size="sm"
-                variant="secondary"
+              <PluginActionButton
+                action="open"
+                label={S.plugins.market.openNamed(workbench.name)}
                 title={S.plugins.openAppHint}
-                data-tooltip-extra
                 onClick={openIt}
-              >
-                <GlyphIcon d={ICONS.appWindow} />
-                {S.plugins.openApp}
-              </Button>
+              />
             ),
           }
         : {}),

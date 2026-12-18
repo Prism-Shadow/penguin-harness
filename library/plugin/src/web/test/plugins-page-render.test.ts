@@ -311,10 +311,10 @@ describe("the market row's one action", () => {
     agent: { agentId: "alice", name: "Alice" },
     machine: null,
   } as unknown as PluginCardProps["targets"][number];
-  /** The action buttons a row offers, as `kind: words`. */
+  /** Each action and the verb leading its English accessible name. */
   const actions = (html: string) =>
-    [...html.matchAll(/<button[^>]*data-market-action="([^"]+)"[^>]*>([^<]*)</g)].map(
-      (m) => `${m[1]}: ${m[2]}`,
+    [...html.matchAll(/<button[^>]*data-market-action="([^"]+)"[^>]*>/g)].map(
+      ([button, kind]) => `${kind}: ${/aria-label="([^" ]+)/.exec(button)?.[1]}`,
     );
   const installedOnAlice = new Map([
     [
@@ -326,7 +326,7 @@ describe("the market row's one action", () => {
   it("offers Install, and nothing else, for a plugin no Agent has", () => {
     const html = card(libraryRow, false, { ...market, targets: [alice] });
     expect(actions(html)).toEqual(["install: Install"]);
-    expect(html).toContain(`aria-label="${en.plugins.market.installNamed("data-analysis")}"`);
+    expect(buttonText(html, en.plugins.market.installNamed("data-analysis"))).toBe("");
     expect(buttonText(html, `${en.skills.quickInvoke} data-analysis`)).toBeUndefined();
   });
 
@@ -338,6 +338,7 @@ describe("the market row's one action", () => {
       usage: { usedBy: ["alice"], behind: [], lastSeen: [] },
     });
     expect(actions(html)).toEqual([`open: ${en.plugins.openApp}`]);
+    expect(buttonText(html, en.plugins.market.openNamed("data-analysis"))).toBe("");
     // No workbench: Open starts a chat with the Agent, and says so.
     expect(html).toContain(en.plugins.market.openChatWith("Alice"));
     expect(text(html)).toContain(en.plugins.usedByAgents(1));
@@ -387,7 +388,8 @@ describe("the market row's one action", () => {
 
   it("keeps the same one action on the card view", () => {
     const html = card(libraryRow, false, { ...market, layout: "cover", targets: [alice] });
-    expect(buttonWords(html).filter((w) => w === "Install")).toHaveLength(1);
+    expect(actions(html)).toEqual(["install: Install"]);
+    expect(buttonText(html, en.plugins.market.installNamed("data-analysis"))).toBe("");
     expect(buttonWords(html)).not.toContain(en.skills.quickInvoke);
   });
 });

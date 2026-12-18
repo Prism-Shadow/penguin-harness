@@ -40,7 +40,7 @@
  * server (from every Agent first, which the page's confirm names), enabling or disabling a server
  * module the build ships for this Project, and a package update.
  *
- * The detail's hero repeats the actions with their words, led by "Open" for a plugin whose
+ * The detail's hero leads with the Open arrow for a plugin whose
  * workbench is installed on an Agent of this server (the App Center's window) — "Install on
  * Agent" leads instead when there is nothing to open — and its footer bar holds Export: the
  * package as a zip another server imports, for any member whenever its package is on this
@@ -100,6 +100,7 @@ import {
 import { packageUpdate } from "./plugin-package-update";
 import { marketIcons, rowPackage } from "./plugin-market";
 import { marketAction } from "./market-action";
+import { PluginActionButton } from "./plugin-action-button";
 import {
   defaultLocation,
   openingTarget,
@@ -721,15 +722,16 @@ export function PluginCard(props: PluginCardProps) {
   };
   const opener = openAction(openKey());
 
-  function manageLabel(): string {
-    if (serverStep === "ask") return S.plugins.installModel.askAdmin;
-    if (serverStep === "enable") {
-      return shippedHybrid ? S.skills.install : S.plugins.installModel.enableModule;
-    }
-    if (agentContent) return S.plugins.installModel.installAgent;
+  function manageAction() {
+    if (serverStep === "ask") return { install: false, label: S.plugins.installModel.askAdmin };
+    if (serverStep === "enable")
+      return shippedHybrid
+        ? { install: true, label: S.skills.install }
+        : { install: false, label: S.plugins.installModel.enableModule };
+    if (agentContent) return { install: true, label: S.plugins.installModel.installAgent };
     return serverStep === "done"
-      ? S.plugins.marketServerInstalled
-      : S.plugins.installModel.installServer;
+      ? { install: false, label: S.plugins.marketServerInstalled }
+      : { install: true, label: S.plugins.installModel.installServer };
   }
 
   const confirmUpdate = async () => {
@@ -771,10 +773,8 @@ export function PluginCard(props: PluginCardProps) {
   }
 
   /**
-   * The card's actions: on the card their words show once it is wide (the glyph alone before
-   * that). The detail splits them: its hero holds the main ones with their words, "Open" or
-   * "Install on Agent" primary and first, then an admin's changes to the server; its footer bar
-   * the export of the package.
+   * On an entity card the words show once the card is wide. The detail leads with the Open or
+   * Install icon, keeps the admin's server actions labelled and puts Export in the footer.
    */
   const actions = (where: "card" | "hero" | "footer"): ReactNode[] => {
     const out: ReactNode[] = [];
@@ -798,34 +798,45 @@ export function PluginCard(props: PluginCardProps) {
     }
     // The one install control: the flow, on the server's step while the plugin is not there. A
     // member's, for a plugin of server modules alone, is held, saying why.
-    const installWords = manageLabel();
+    const { install, label: installWords } = manageAction();
     const held = !agentContent && serverStep === "held";
-    const manage = (
-      <EntityCardAction
-        key="manage"
-        {...(where === "hero" && opener === null ? { variant: "primary" as const } : {})}
-        glyph={INSTALL_ICON}
-        label={props.busy ? installStepWords(props.progress, props.stage, true) : installWords}
-        name={`${installWords} ${row.name}`}
-        // Under way, the step is said in words at every width: a spinner alone says nothing.
-        words={props.busy ? "always" : words}
-        busy={props.busy}
-        disabled={props.blocked || held}
-        {...(held ? { hint: S.plugins.installModel.adminOnly } : {})}
-        onClick={() => setInstallOpen(true)}
-      />
-    );
+    const manageProps = {
+      ...(where === "hero" && opener === null ? { variant: "primary" as const } : {}),
+      disabled: props.blocked || held,
+      onClick: () => setInstallOpen(true),
+    };
+    const manageName = `${installWords} ${row.name}`;
+    const manage =
+      where === "hero" && install && !props.busy ? (
+        <PluginActionButton
+          key="manage"
+          action="install"
+          label={manageName}
+          title={held ? S.plugins.installModel.adminOnly : installWords}
+          {...manageProps}
+        />
+      ) : (
+        <EntityCardAction
+          key="manage"
+          {...manageProps}
+          glyph={INSTALL_ICON}
+          label={props.busy ? installStepWords(props.progress, props.stage, true) : installWords}
+          name={manageName}
+          // Under way, the step is said in words at every width: a spinner alone says nothing.
+          words={props.busy ? "always" : words}
+          busy={props.busy}
+          {...(held ? { hint: S.plugins.installModel.adminOnly } : {})}
+        />
+      );
     if (where === "hero") {
       if (opener !== null && plugin !== undefined) {
         out.push(
-          <EntityCardAction
+          <PluginActionButton
             key="open"
+            action="open"
             variant="primary"
-            glyph={ICONS.appWindow}
-            label={S.plugins.openApp}
-            name={`${S.plugins.openApp} ${plugin.name}`}
-            hint={opener.hint}
-            words={words}
+            label={`${S.plugins.openApp} ${plugin.name}`}
+            title={opener.hint}
             onClick={opener.run}
           />,
         );
@@ -1350,82 +1361,70 @@ export function PluginCard(props: PluginCardProps) {
         (row.module.state === "active" || row.module.state === "pending"),
       memberHeld: memberHeld || serverStep === "unavailable",
     });
-    const openGuide = () => {
-      if (props.batchMode && props.onToggleBatchSelect) props.onToggleBatchSelect();
-      else setInstallOpen(true);
-    };
     const batch = props.batchMode === true && props.onToggleBatchSelect !== undefined;
-    /** The action as words, whether it acts, and what it does. */
-    const main: {
-      kind: string;
-      label: string;
-      disabled: boolean;
-      hint?: string;
-      onClick: () => void;
-    } = batch
-      ? {
-          kind: "batch",
-          label: props.batchSelected
-            ? `✓ ${S.plugins.installModel.batch.selectedCount(1)}`
-            : S.plugins.installModel.batch.selectMode,
-          disabled: false,
-          onClick: openGuide,
+    const openGuide = () => setInstallOpen(true);
+    const marketButton = () => {
+      if (batch) {
+        const label = props.batchSelected
+          ? `✓ ${S.plugins.installModel.batch.selectedCount(1)}`
+          : S.plugins.installModel.batch.selectMode;
+        return (
+          <StoreRowAction
+            data-market-action="batch"
+            aria-label={`${label} · ${title}`}
+            onClick={props.onToggleBatchSelect}
+          >
+            {label}
+          </StoreRowAction>
+        );
+      }
+      switch (state.kind) {
+        case "pending":
+          return <Skeleton className="size-7 shrink-0 rounded-control" />;
+        case "installed":
+          return <StoreRowState>{S.plugins.market.installed}</StoreRowState>;
+        case "busy": {
+          const step = installStepWords(props.progress, props.stage, true);
+          return (
+            <StoreRowAction
+              data-market-action={state.kind}
+              aria-label={`${step} · ${title}`}
+              aria-busy
+              onClick={openGuide}
+            >
+              {step}
+            </StoreRowAction>
+          );
         }
-      : state.kind === "busy"
-        ? {
-            kind: "busy",
-            label: installStepWords(props.progress, props.stage, true),
-            disabled: false,
-            onClick: () => setInstallOpen(true),
-          }
-        : state.kind === "open"
-          ? {
-              kind: "open",
-              label: S.plugins.openApp,
-              disabled: opener === null,
-              ...(opener !== null ? { hint: opener.hint } : {}),
-              onClick: () => opener?.run(),
-            }
-          : state.kind === "install"
-            ? {
-                kind: "install",
-                label: S.skills.install,
-                disabled: state.held || (props.blocked && !props.busy),
-                ...(state.held ? { hint: S.plugins.installModel.adminOnly } : {}),
-                onClick: openGuide,
-              }
-            : {
-                kind: state.kind,
-                label: S.plugins.market.installed,
-                disabled: true,
-                onClick: () => undefined,
-              };
-    const named =
-      main.kind === "open"
-        ? S.plugins.market.openNamed(title)
-        : main.kind === "install"
-          ? S.plugins.market.installNamed(title)
-          : `${main.label} · ${title}`;
+        case "open":
+          return (
+            <PluginActionButton
+              action={state.kind}
+              data-market-action={state.kind}
+              size="md"
+              label={S.plugins.market.openNamed(title)}
+              title={opener?.hint ?? S.plugins.openApp}
+              disabled={opener === null}
+              onClick={opener?.run}
+            />
+          );
+        case "install":
+          return (
+            <PluginActionButton
+              action={state.kind}
+              data-market-action={state.kind}
+              size="md"
+              label={S.plugins.market.installNamed(title)}
+              title={state.held ? S.plugins.installModel.adminOnly : S.skills.install}
+              disabled={state.held || props.blocked}
+              onClick={openGuide}
+            />
+          );
+      }
+    };
     const actionNode = (
       <div key="main" className="flex flex-col items-stretch gap-1">
-        {state.kind === "pending" && !batch ? (
-          <Skeleton className="h-6 w-16 shrink-0 rounded-control" />
-        ) : state.kind === "installed" && !batch ? (
-          <StoreRowState>{S.plugins.market.installed}</StoreRowState>
-        ) : (
-          <StoreRowAction
-            data-market-action={main.kind}
-            aria-label={named}
-            disabled={main.disabled}
-            {...(main.kind === "busy" ? { "aria-busy": true } : {})}
-            {...(main.hint !== undefined
-              ? { title: main.hint, "data-tooltip-extra": true as const }
-              : {})}
-            onClick={main.onClick}
-          >
-            {main.label}
-          </StoreRowAction>
-        )}
+        {marketButton()}
         {state.kind === "busy" && !batch && compactProgress}
       </div>
     );

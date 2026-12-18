@@ -4,7 +4,8 @@
  * (library/plugin/src/web/plugin-card.tsx's `marketCard` branch, plugin-install-guide.tsx), on the
  * real Plugins page over the fake server.
  *
- * - Given a plugin no Agent has, its row offers Install alone. Install opens the guide on one page
+ * - Install and Open each show just an icon with a name and a hint, from the row to the guide.
+ *   Given a plugin no Agent has, its row offers Install alone. Install opens the guide on one page
  *   (what it adds, its version, and where it goes: the current Agent without a General Agent);
  *   its Install runs as one step line and ends on Open, which starts a chat with the Agent it
  *   went to. The row now reads Open.
@@ -71,6 +72,12 @@ const CHARTS_DOWNLOADED = {
 const action = (name = "charts") =>
   document.querySelector<HTMLButtonElement>(`[data-plugin="${name}"] [data-market-action]`);
 const kind = (name = "charts") => action(name)?.getAttribute("data-market-action");
+function expectIcon(button: HTMLButtonElement, name: string, hint = name) {
+  expect(button.getAttribute("aria-label")).toBe(name);
+  expect(button.getAttribute("data-tooltip")).toBe(hint);
+  expect(button.textContent).toBe("");
+  expect(button.querySelector("svg")).not.toBeNull();
+}
 /** The guide's location choice for an Agent. */
 const spot = (agent: string) =>
   topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${agent}"]`)!;
@@ -114,7 +121,7 @@ describe("the market row and its install guide", () => {
     agentServer(undefined, { library: [CHARTS] });
     const router = await openMarket();
     await waitFor(() => kind() === "install" && !action()!.disabled, 40);
-    expect(action()!.textContent).toBe(en.skills.install);
+    expectIcon(action()!, en.plugins.market.installNamed("Charts"), en.skills.install);
 
     await click(action()!);
     expect(page()).toBe("about");
@@ -122,12 +129,15 @@ describe("the market row and its install guide", () => {
     expect(topDialog().textContent).toContain("1.0.0");
     // No General Agent here: the current Agent is where it goes.
     expect(topDialog().querySelector("[data-guide-location]")!.textContent).toContain("Helper");
+    expectIcon(buttonIn(topDialog(), en.skills.install), en.skills.install);
 
     await install();
     await waitFor(runDone, 40);
     expect(topDialog().textContent).toContain(en.plugins.installModel.doneAgents("Helper"));
 
-    await click(buttonIn(topDialog(), en.plugins.openApp));
+    const open = buttonIn(topDialog(), en.plugins.openApp);
+    expectIcon(open, en.plugins.openApp);
+    await click(open);
     expect(whereIs(router)).toMatch(/^\/chat\//);
     expect(chatAgent(router)).toBe(AGENT_ID);
   });
@@ -148,6 +158,11 @@ describe("the market row and its install guide", () => {
     await click(buttonIn(topDialog(), en.common.cancel));
 
     // The current Agent is Helper, yet Open goes to the Agent that installed it.
+    expectIcon(
+      action("charts")!,
+      en.plugins.market.openNamed("Charts"),
+      en.plugins.market.openChatWith("Writer"),
+    );
     await click(action("charts")!);
     expect(chatAgent(router)).toBe(WRITER.agentId);
   });
@@ -167,6 +182,16 @@ describe("the market row and its install guide", () => {
     await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
     const section = topDialog().querySelector("[data-installed-on]")!;
     expect(section.textContent).toContain(en.chat.machineTag("gpu-box"));
+    expectIcon(
+      buttonIn(topDialog(), en.plugins.market.openNamed("charts")),
+      en.plugins.market.openNamed("charts"),
+      action()!.getAttribute("data-tooltip")!,
+    );
+    expectIcon(
+      buttonIn(topDialog(), `${en.plugins.installModel.installAgent} charts`),
+      `${en.plugins.installModel.installAgent} charts`,
+      en.plugins.installModel.installAgent,
+    );
   });
 
   it("waits for the Agents to be read, then one Install downloads the package and puts it on the Agent", async () => {

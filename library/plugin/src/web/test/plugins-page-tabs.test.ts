@@ -133,7 +133,8 @@ describe("the catalogue layout", () => {
     const buttons = card.querySelectorAll("button");
     expect(buttons).toHaveLength(2);
     expect(buttons[1]!.getAttribute("aria-label")).toBe("Install Charts");
-    expect(buttons[1]!.textContent).toBe(en.skills.install);
+    expect(buttons[1]!.getAttribute("data-tooltip")).toBe(en.skills.install);
+    expect(buttons[1]!.textContent).toBe("");
     await click(opener("charts"));
     expect(details()).toEqual(["Charts"]);
     expect(whereIs(router)).toBe("/plugins?tab=data&plugin=charts");
