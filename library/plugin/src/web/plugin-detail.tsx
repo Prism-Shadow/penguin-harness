@@ -772,12 +772,10 @@ export function PluginDetailModal({
       widthClass="sm:max-w-5xl sm:h-[min(54rem,calc(100dvh-4rem))]"
       {...(footer !== null ? { footer } : {})}
     >
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* At the layer's corner, over the scroller, on its own fill so it reads over a cover;
-            first in the layer, so opening it hands focus here rather than to an action. */}
-        <CloseButton onClose={onClose} className="absolute right-2 top-2 z-raised bg-surface" />
-        {/* On a phone the title needs the full width below the close button. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-12 sm:px-8 sm:pt-8">
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* Keep initial focus on Close and scrolling content clear of it. */}
+        <CloseButton onClose={onClose} className="mt-2 mr-2 mb-1 shrink-0 self-end" />
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-1 sm:px-8 sm:pt-0">
           <PluginDetailSections
             row={row}
             head={head}
