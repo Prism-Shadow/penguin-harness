@@ -19,7 +19,15 @@
  *   commit point (the server re-assembling) says 「正在完成…」 and has no cancel; a running row on
  *   a server that never said it can cancel has none either.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { createPortal } from "react-dom";
 import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
 import {
@@ -246,6 +254,8 @@ export interface PluginBatchInstallModalProps {
   onImportFile?: (() => void) | undefined;
   onComplete?: (result: BatchCompleteSummary) => void;
   onClose: (opts?: { dontAskAgain: boolean }) => void;
+  /** A running item in the market can bring its queue back into view. */
+  expandRef?: Ref<() => void>;
 }
 
 type ModalPhase = "review" | "running" | "done" | "failed";
@@ -423,6 +433,7 @@ export function PluginBatchInstallModal({
   onImportFile,
   onComplete,
   onClose,
+  expandRef,
 }: PluginBatchInstallModalProps) {
   const words = S.plugins.installModel;
   const B = words.batch;
@@ -441,6 +452,7 @@ export function PluginBatchInstallModal({
 
   const [phase, setPhase] = useState<ModalPhase>("review");
   const [expanded, setExpanded] = useState(true);
+  useImperativeHandle(expandRef, () => () => setExpanded(true), []);
   const [states, setStates] = useState<Record<string, BatchItemState>>(() =>
     initialStates(incomingItems),
   );

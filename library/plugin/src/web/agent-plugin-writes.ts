@@ -66,10 +66,15 @@ export async function installOnAgent(
   names: string[],
 ): Promise<AgentPluginInstall> {
   const { projectId, agentId, machineId } = target;
+  const key = installsKey(projectId, machineId, agentId);
+  const before = agentInstalls.get(key).value;
   const done = await installWithModules(target, names);
-  agentInstalls.accept(installsKey(projectId, machineId, agentId), done.lists);
-  // After the answer is taken: a read started before it would be outdated by it.
+  // The reply lists every plugin. A concurrent write to this Agent may have answered first
+  // with a newer list, so ask the Agent again instead of losing the other install.
+  const changed = agentInstalls.get(key).value !== before;
+  if (!changed) agentInstalls.accept(key, done.lists);
   if (done.listedOnMachine) rereadAfterListing(target);
+  else if (changed) rereadInstalls(projectId, machineId, agentId);
   return done;
 }
 

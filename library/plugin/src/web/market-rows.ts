@@ -207,20 +207,12 @@ export function moduleTarget(row: PluginRow, viewMachine: string | undefined): s
 
 /**
  * Whether a row's controls wait: a machine's Agent installs need the machine connected, and the
- * server modules are written one at a time. A machine's module row does not wait for its
+ * module writes need a known target. A machine's module row does not wait for its
  * machine — the write is this server's, and the machine takes the list when it connects.
  */
-export function rowBlocked(
-  row: PluginRow,
-  viewMachine: string | undefined,
-  pendingSpecifier: string | null,
-): boolean {
+export function rowBlocked(row: PluginRow, viewMachine: string | undefined): boolean {
   if (row.library !== undefined && row.origin?.live === false) return true;
-  return (
-    row.module !== undefined &&
-    (moduleTarget(row, viewMachine) === undefined ||
-      (pendingSpecifier !== null && pendingSpecifier !== row.module.specifier))
-  );
+  return row.module !== undefined && moduleTarget(row, viewMachine) === undefined;
 }
 
 /** The card's package-update offer reads this server's own install: a machine's row has none. */

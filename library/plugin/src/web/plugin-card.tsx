@@ -240,6 +240,14 @@ export interface PluginCardProps {
   layout?: "row" | "cover";
   /** `none` draws no card, only its dialogs: a detail opened by a link to a hidden card. */
   surface?: "card" | "none";
+  /** The market keeps each guide mounted independently of its row and layout. */
+  onOpenGuide?: () => void;
+  guide?: {
+    open: boolean;
+    running: boolean;
+    onClose: () => void;
+    onRunningChange: (running: boolean) => void;
+  };
   /** The market offers a versioned install and a quick-start draft on the selected Agent. */
   marketCard?: boolean;
   currentAgentId?: string;
@@ -301,7 +309,7 @@ export interface PluginCardProps {
   progress?: { received: number; total: number | null } | null;
   /** The step the server install under way has reached, as its stream says (api/endpoints.ts). */
   stage?: InstallStage | null;
-  /** Another row's is: one at a time, so this one is held rather than queued. */
+  /** The target is unavailable or another operation owns this package on it. */
   blocked: boolean;
   /** The last server install of this row failed: why, and where it stopped. */
   failure?: InstallFailure | null;
@@ -387,9 +395,16 @@ export function PluginCard(props: PluginCardProps) {
   };
   // The install guide (plugin-install-guide.tsx). It stays mounted while it installs, closed
   // or not, so the Agents chosen still get the plugin once the server has it.
-  const [installOpen, setInstallOpen] = useState(false);
-  const [guideRunning, setGuideRunning] = useState(false);
-  const closeInstall = () => setInstallOpen(false);
+  const [ownInstallOpen, setOwnInstallOpen] = useState(false);
+  const [ownGuideRunning, setOwnGuideRunning] = useState(false);
+  const installOpen = props.guide?.open ?? ownInstallOpen;
+  const guideRunning = props.guide?.running ?? ownGuideRunning;
+  const setGuideRunning = props.guide?.onRunningChange ?? setOwnGuideRunning;
+  const setInstallOpen = (open: boolean) => {
+    if (open && props.onOpenGuide) props.onOpenGuide();
+    else setOwnInstallOpen(open);
+  };
+  const closeInstall = props.guide?.onClose ?? (() => setOwnInstallOpen(false));
   // Agents pending an update confirmation (null = none): an update is an overwriting reinstall,
   // so it is confirmed against the list of parts it rewrites before it runs.
   const [pendingUpdate, setPendingUpdate] = useState<string[] | null>(null);

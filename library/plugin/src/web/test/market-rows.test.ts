@@ -25,8 +25,7 @@
  *   a connected Agent with the whole plugin, else its default Agent, else its first; none when
  *   no Agent of it is connected.
  * - A module write is listed for the machine the row came from, else the machine in view.
- * - A machine out of reach holds its Agent installs, not its module writes; another module write
- *   running holds every other module's.
+ * - A machine out of reach holds its Agent installs. A module write needs a known target.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -324,15 +323,11 @@ describe("where a row's actions go", () => {
       shipped: false,
     };
     const away = { machineId: GPU, label: "gpu-box", live: false };
-    expect(rowBlocked(gpuRow(false), SELF, null)).toBe(true);
-    expect(
-      rowBlocked({ key: "m", name: "x", category: "other", module, origin: away }, SELF, null),
-    ).toBe(false);
-    expect(rowBlocked({ key: "m", name: "x", category: "other", module }, SELF, "@acme/y")).toBe(
-      true,
+    expect(rowBlocked(gpuRow(false), SELF)).toBe(true);
+    expect(rowBlocked({ key: "m", name: "x", category: "other", module, origin: away }, SELF)).toBe(
+      false,
     );
-    expect(rowBlocked({ key: "m", name: "x", category: "other", module }, undefined, null)).toBe(
-      true,
-    );
+    expect(rowBlocked({ key: "m", name: "x", category: "other", module }, SELF)).toBe(false);
+    expect(rowBlocked({ key: "m", name: "x", category: "other", module }, undefined)).toBe(true);
   });
 });
