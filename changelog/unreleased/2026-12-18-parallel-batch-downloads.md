@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `library/plugin`, `web`
+- **PR:** [#2308](https://github.com/Prism-Shadow/penguin-harness/pull/2308)
 
 [中文版](2026-12-18-parallel-batch-downloads.zh.md)
 
