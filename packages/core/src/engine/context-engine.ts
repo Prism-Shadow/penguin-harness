@@ -40,6 +40,7 @@
  *   rejected-images.ts   an input's images replaced by a note
  *   steering.ts          a steering input as request input
  *   tool-calls.ts        the outputs the engine writes itself; outputs paired with calls
+ *   session-events.ts    PRFC-0017 tool/model/compaction/batch event helpers and projection assembly
  *   host-calls.ts        a host callback that may throw or never answer
  *   trace-writes.ts      best-effort Trace writes
  *   payloads.ts          reading a record's payload
@@ -72,8 +73,10 @@ import type {
   StopReason,
   TokenCounts,
   TokenUsagePayload,
+  ToolCallOutputPayload,
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
+import type { SessionEventName, SessionEventResult } from "../hooks/session-events.js";
 import type {
   ApproveFn,
   LLMInterface,
@@ -85,6 +88,7 @@ import type {
   UserPromptFn,
 } from "../interfaces/index.js";
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
+import { projectHookOutput } from "../internal/hook-projection.js";
 import { MergeQueue } from "../internal/merge-queue.js";
 import { reconnectDelayMs, startWait } from "./backoff.js";
 import type { Wait } from "./backoff.js";
@@ -109,6 +113,23 @@ import { askHost } from "./host-calls.js";
 import { isText, isToolOutput, messageOf, textOf } from "./payloads.js";
 import { asRetriedAttempt, errorPairOf, isTransient, refusalAnswer } from "./refusal.js";
 import { hasInputImages, replaceInputImages } from "./rejected-images.js";
+import {
+  buildHookProjection,
+  compactionTriggerKind,
+  extractFeedbackText,
+  extractRunningProcessId,
+  findToolDefinition,
+  hookToolNames,
+  isShellExecTool,
+  isShellInputTool,
+  isTerminalInputCommandFatal,
+  isUnknownProcessError,
+  normalizeUpdatedInput,
+  parseToolInput,
+  validateUpdatedInput,
+  withUpdatedToolInput,
+} from "./session-events.js";
+import type { BashLogicalCall, ToolBatchEntry } from "./session-events.js";
 import { carriesSteering, steeringMessages } from "./steering.js";
 import { deniedOutput, outputsInCallOrder, toolErrorOutput } from "./tool-calls.js";
 import { openFileBestEffort, writeBestEffort } from "./trace-writes.js";
@@ -194,6 +215,12 @@ interface Reply extends Attempt {
    */
   receivedContent: boolean;
   next: Next;
+  /** Set when a session-event hook returned `continue: false` during this request or its tools. */
+  halted?: boolean;
+  /** Set when `PreModelRequest` blocked this request before contacting the LLM. */
+  blockedByHook?: boolean;
+  /** Settled tool batch entries in call order, populated only when `sessionEvents` is configured. */
+  batch?: ToolBatchEntry[];
 }
 
 /** Where a request's tool calls are decided and run: its merged stream, the outputs in completion order, and the Human boundary. */
@@ -202,6 +229,20 @@ interface CallContext {
   outputs: AmspRecord[];
   approve: ApproveFn;
   signal?: AbortSignal | undefined;
+  /** Set when a tool-phase session-event hook returns `continue: false`. */
+  halted: boolean;
+  /** Settled batch entries keyed by `tool_call_id` (allocated only with `sessionEvents` on turns). */
+  batch?: Map<string, ToolBatchEntry>;
+}
+
+/** Per-call hook context carried into `execute` when `sessionEvents` is configured. */
+interface ToolExecutionMeta {
+  logicalId: string;
+  toolName: string;
+  nativeToolName: string;
+  effectiveInput: Record<string, unknown>;
+  preContext?: string;
+  preSource?: string;
 }
 
 /** A Task's options, defaults filled, and what the Task counts across its turns. */
@@ -295,6 +336,9 @@ type Closed =
   /** No next context could be opened. */
   | { status: "fatal"; errorMessage: string };
 
+/** Outcome of `runCompaction`: either `closeContext`'s result, or stopped upfront by `PreCompact`. */
+type CompactionResult = Closed | { status: "blocked" };
+
 /** A compaction to run. */
 interface CompactionPlan {
   reason: CompactionReason;
@@ -327,6 +371,9 @@ interface Asked {
 /** Refusal hand-offs one Task may take; a further refusal ends the run like any fatal request. */
 const MAX_REFUSAL_HANDOFFS = 3;
 
+/** Upper bound on tracked running shell processes for logical `Bash` id correlation. */
+const MAX_TRACKED_BASH_PROCESSES = 256;
+
 const DENY_ALL: ApproveFn = async () => "deny";
 const NOTHING_TO_WRITE: Promise<void> = Promise.resolve();
 
@@ -343,7 +390,7 @@ const llmFailure = (outcome: LLMOutcome): RunCutoff => ({
 });
 
 /** The cut-off of a run that ended on a compaction that kept its context without a stop. */
-const compactionFailure = (closed: Closed): RunCutoff => ({
+const compactionFailure = (closed: CompactionResult): RunCutoff => ({
   kind: "compaction_failure",
   ...(closed.status === "fatal" ? { errorMessage: closed.errorMessage } : {}),
 });
@@ -421,6 +468,8 @@ export class ContextEngine {
   private steeringQueue: AmspRecord[][] = [];
   /** The reconnect wait in progress, which `skipReconnectWait` ends early. */
   private reconnectWait: Wait | null = null;
+  /** Live background shell processes keyed by `process_id` -> logical `Bash` call identity (Session-lifetime). */
+  private readonly bashLogicalCalls = new Map<string, BashLogicalCall>();
 
   // -- Fixed for the Session -------------------------------------------------
 
@@ -604,6 +653,14 @@ export class ContextEngine {
           this.carryOver = buildCarryOver(turn.attemptInput, reply);
           return yield* this.abortRun("user_abort");
         }
+        // A session-event hook asked to halt (`continue: false`): hold what the model is owed
+        // (preserving tool_use/tool_result pairing on a committed turn) and end the Task cleanly.
+        if (reply.halted) {
+          this.carryOver = reply.blockedByHook
+            ? turn.input
+            : buildCarryOver(turn.attemptInput, reply);
+          return null;
+        }
 
         switch (reply.next.step) {
           case "commit": {
@@ -625,7 +682,9 @@ export class ContextEngine {
           // credential. No abort event — that marks a user interruption — the `request_end`
           // already written is the terminal record.
           case "stop":
-            this.carryOver = buildCarryOver(turn.attemptInput, reply);
+            this.carryOver = reply.blockedByHook
+              ? turn.input
+              : buildCarryOver(turn.attemptInput, reply);
             return llmFailure(reply.outcome);
 
           // The provider refused the request as sent, on a context it had accepted requests
@@ -809,6 +868,31 @@ export class ContextEngine {
     const midTask = reply.toolOutputs.length > 0;
     let compacted = false;
 
+    // Batch-level feedback once all tool calls of the turn have settled, strictly in call order.
+    let batchFeedback: AmspRecord | null = null;
+    if (this.deps.sessionEvents && reply.batch && reply.batch.length > 0 && !task.signal?.aborted) {
+      const batchRes = await this.fireEvent(
+        "PostToolBatch",
+        { tools: reply.batch, count: reply.batch.length },
+        task.signal,
+      );
+      if (task.signal?.aborted) {
+        this.carryOver = reply.toolOutputs;
+        return yield* this.abortRun("user_abort");
+      }
+      const feedbackText = extractFeedbackText(batchRes);
+      if (feedbackText !== null) {
+        batchFeedback = userText(feedbackText, "harness");
+        yield* this.emit(batchFeedback);
+      }
+      if (batchRes?.continue === false) {
+        const pending = batchFeedback ? [...reply.toolOutputs, batchFeedback] : reply.toolOutputs;
+        this.carryOver = [...this.takeCarryOver(), ...pending];
+        return null;
+      }
+    }
+    const turnOutputs = batchFeedback ? [...reply.toolOutputs, batchFeedback] : reply.toolOutputs;
+
     // The checkpoint: every committed request reported the context's usage, and all of the
     // turn's tool outputs are in and paired with their calls. The settings are consulted
     // here, so here they are re-read: the thresholds and the mode are the ones on disk now.
@@ -823,7 +907,7 @@ export class ContextEngine {
     if (due?.mode === "summarize") {
       const closed = yield* this.runCompaction({
         ...due,
-        folded: reply.toolOutputs,
+        folded: turnOutputs,
         signal: task.signal,
         approve: task.approve,
       });
@@ -833,12 +917,15 @@ export class ContextEngine {
       // one resends like after any interruption. Only the user's stop is an abort; a failed
       // compaction's terminal record is its `compaction_end`. At the Task's end a stop hands
       // control straight back, and a failure is advisory — the next trigger compacts again.
-      if (!compacted && midTask) {
-        return closed.status === "aborted"
-          ? yield* this.abortRun("compaction_interrupted")
-          : compactionFailure(closed);
+      // When `PreCompact` blocked compaction before it began, keep the context and continue.
+      if (closed.status !== "blocked") {
+        if (!compacted && midTask) {
+          return closed.status === "aborted"
+            ? yield* this.abortRun("compaction_interrupted")
+            : compactionFailure(closed);
+        }
+        if (closed.status === "aborted") return null;
       }
-      if (closed.status === "aborted") return null;
     }
 
     // The Task is over when the turn called no tool and nothing was injected meanwhile: the
@@ -861,7 +948,7 @@ export class ContextEngine {
     // Tool results go first and contiguous: what a kept context is owed, then this turn's.
     return compacted
       ? [...this.takePendingInput(), ...injected]
-      : [...this.takeCarryOver(), ...reply.toolOutputs, ...injected];
+      : [...this.takeCarryOver(), ...turnOutputs, ...injected];
   }
 
   /** Whether the Task ends with a turn: it called no tool (`midTask` false) and no injected input waits. */
@@ -976,6 +1063,10 @@ export class ContextEngine {
       outputs: [],
       approve: plan.approve,
       signal: plan.signal,
+      halted: false,
+      ...(this.deps.sessionEvents && !plan.inCompaction
+        ? { batch: new Map<string, ToolBatchEntry>() }
+        : {}),
     };
     const reply: Reply = {
       outcome: { status: "completed" },
@@ -996,9 +1087,15 @@ export class ContextEngine {
       yield record;
     }
     await streamed;
+    if (calls.halted) reply.halted = true;
     // Tools finish in any order; the model is answered in the order it asked.
     const ids = reply.toolCalls.map((call) => call.payload.tool_call_id);
     reply.toolOutputs = outputsInCallOrder(ids, calls.outputs).filter((out) => out !== undefined);
+    if (calls.batch && calls.batch.size > 0) {
+      reply.batch = [...new Set(ids)]
+        .map((id) => calls.batch!.get(id))
+        .filter((entry): entry is ToolBatchEntry => entry !== undefined);
+    }
     return reply;
   }
 
@@ -1018,18 +1115,55 @@ export class ContextEngine {
       this.llm.withholdsThinking === true
         ? undefined
         : (this.thinkingLevel ?? this.llm.defaultThinkingLevel);
+    let effectiveInput = input;
+    if (this.deps.sessionEvents) {
+      const pre = await this.fireEvent(
+        "PreModelRequest",
+        {
+          attempt: plan.priorAttempts + 1,
+          in_compaction: plan.inCompaction,
+          message_count: input.length,
+          ...(level !== undefined ? { thinking_level: level } : {}),
+        },
+        plan.signal,
+      );
+      if (plan.signal?.aborted) {
+        reply.outcome = { status: "aborted" };
+        reply.next = { step: "stop" };
+        return;
+      }
+      if (pre?.continue === false || pre?.decision === "deny") {
+        const blocked: LLMOutcome = {
+          status: "fatal",
+          errorCode: "denied",
+          errorMessage: pre.reason ?? "Model request denied by PreModelRequest hook.",
+        };
+        const verdict = plan.judge(blocked, false);
+        reply.outcome = verdict.outcome;
+        reply.next = verdict.next;
+        reply.blockedByHook = true;
+        if (pre.continue === false) reply.halted = true;
+        return;
+      }
+      if (typeof pre?.additionalContext === "string" && pre.additionalContext.trim() !== "") {
+        const note = userText(pre.additionalContext, "harness");
+        await this.publish(calls.out, note);
+        effectiveInput = [...input, note];
+      }
+    }
     await this.publish(calls.out, requestBegin(level));
 
     let raw: LLMOutcome;
     // Whether this attempt reported its usage: a completed request does, and so does one cut
     // off at its output cap.
     let reportedUsage = false;
+    let requestUsage: TokenCounts | undefined;
     // Which partial kinds of a compaction's request carried content.
     const partials = { text: false, thinking: false };
     let stream: AsyncGenerator<AmspRecord, LLMOutcome> | undefined;
     try {
       stream = this.llm.streamGenerate({
-        newMessages: input,
+        newMessages: effectiveInput,
         ...(plan.signal ? { signal: plan.signal } : {}),
         ...(level !== undefined ? { thinkingLevel: level } : {}),
       });
@@ -1044,7 +1178,10 @@ export class ContextEngine {
         // Usage is stamped with the Session series before the record goes anywhere. Every
         // attempt's usage rides the stream: a failed attempt burns real tokens (issue #170).
         const usage = this.stampTokenUsage(record);
-        reportedUsage ||= usage;
+        if (usage) {
+          reportedUsage = true;
+          requestUsage = (record.payload as TokenUsagePayload).request;
+        }
         // (2) Of a compaction's request only part rides the stream; all of it is written.
         if (!plan.inCompaction || usage || ridesCompactionStream(record, partials)) {
           calls.out.push(record);
@@ -1092,6 +1229,25 @@ export class ContextEngine {
         ...(retryInMs !== undefined ? { retryInMs } : {}),
       }),
     );
+
+    if (this.deps.sessionEvents && !plan.signal?.aborted) {
+      const post = await this.fireEvent(
+        "PostModelRequest",
+        {
+          attempt: plan.priorAttempts + 1,
+          in_compaction: plan.inCompaction,
+          status: outcome.status,
+          next_step: next.step,
+          received_content: reply.receivedContent,
+          tool_call_count: reply.toolCalls.length,
+          ...(outcome.errorCode !== undefined ? { error_code: outcome.errorCode } : {}),
+          ...(outcome.errorMessage !== undefined ? { error_message: outcome.errorMessage } : {}),
+          ...(requestUsage !== undefined ? { token_usage: requestUsage } : {}),
+        },
+        plan.signal,
+      );
+      if (post?.continue === false) reply.halted = true;
+    }
   }
 
   /**
@@ -1112,15 +1268,221 @@ export class ContextEngine {
     // (3) A compaction's calls wait for the reply to commit (see `answerCompactionCalls`).
     // After a stop nothing new is dispatched; the stream is still consumed to its end.
     if (plan.inCompaction || plan.signal?.aborted) return;
-    // The pre-tool-use hooks come before the approval, each answer on the record in stream
-    // order. A hook that throws has no opinion.
-    const { preToolUse } = plan;
-    const hooked = preToolUse
-      ? await askHost("preToolUse consult", "ignoring", () => preToolUse(call), plan.signal)
+    await this.processToolCall(call, calls, plan.preToolUse);
+  }
+
+  /**
+   * Runs one complete tool call through `PreToolUse` (PRFC-0017 and legacy), argument-rewrite
+   * validation, `[command_policy]` + approval (`PermissionRequest` on manual routes), and
+   * concurrent execution. Without `sessionEvents`, takes the unchanged no-hook path directly.
+   */
+  private async processToolCall(
+    call: AmspRecord<ToolCallPayload>,
+    calls: CallContext,
+    legacyPreToolUse?: PreToolUseFn,
+  ): Promise<void> {
+    if (!this.deps.sessionEvents) {
+      const hooked = legacyPreToolUse
+        ? await askHost(
+            "preToolUse consult",
+            "ignoring",
+            () => legacyPreToolUse(call),
+            calls.signal,
+          )
+        : null;
+      for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
+      if (calls.signal?.aborted) return;
+      await this.decideAndRun(call, calls, hooked);
+      return;
+    }
+
+    const id = call.payload.tool_call_id;
+    const nativeName = call.payload.name;
+    const names = hookToolNames(nativeName);
+    const rawInput = parseToolInput(call.payload.arguments);
+    const inputPid =
+      isShellInputTool(nativeName) && typeof rawInput["process_id"] === "string"
+        ? rawInput["process_id"]
+        : undefined;
+    const logicalId =
+      (inputPid !== undefined ? this.bashLogicalCalls.get(inputPid)?.toolUseId : undefined) ?? id;
+
+    if (calls.halted) {
+      await this.denyToolCall(
+        id,
+        logicalId,
+        names,
+        rawInput,
+        "deny",
+        { events: [], decision: "deny", name: "PreToolUse", reason: "halted by hook" },
+        calls,
+      );
+      return;
+    }
+
+    // Long shell calls share one logical Bash lifecycle: PreToolUse fires once on exec_command;
+    // input_command polls/stdin writes skip PreToolUse while still passing command policy + approval.
+    let preRes: SessionEventResult | null = null;
+    if (!isShellInputTool(nativeName)) {
+      preRes = await this.fireEvent(
+        "PreToolUse",
+        {
+          tool_name: names.toolName,
+          native_tool_name: names.nativeToolName,
+          tool_input: rawInput,
+          tool_use_id: logicalId,
+        },
+        calls.signal,
+      );
+      if (calls.signal?.aborted) return;
+    }
+
+    if (preRes?.continue === false) calls.halted = true;
+    if (preRes?.decision === "deny" || preRes?.continue === false) {
+      await this.denyToolCall(
+        id,
+        logicalId,
+        names,
+        rawInput,
+        "deny",
+        {
+          events: [],
+          decision: "deny",
+          name: "PreToolUse",
+          ...(preRes.reason !== undefined ? { reason: preRes.reason } : {}),
+        },
+        calls,
+      );
+      return;
+    }
+
+    // Rewritten input is validated and cloned onto a separate execution call; the original
+    // provider `tool_call` record (and Trace) remain immutable.
+    let execCall = call;
+    let effectiveInput = rawInput;
+    const updatedInput = preRes?.updatedInput;
+    const hasUpdatedInput = updatedInput !== undefined;
+    if (hasUpdatedInput) {
+      const schema = await this.toolSchemaFor(nativeName);
+      if (calls.signal?.aborted) return;
+      effectiveInput = normalizeUpdatedInput(nativeName, rawInput, updatedInput);
+      const validationError = validateUpdatedInput(nativeName, effectiveInput, schema);
+      if (validationError !== null) {
+        const invalid = toolErrorOutput(
+          id,
+          `PreToolUse updatedInput failed validation: ${validationError}`,
+        ) as AmspRecord<ToolCallOutputPayload>;
+        await this.publish(calls.out, invalid);
+        calls.outputs.push(invalid);
+        this.recordBatch(calls, {
+          tool_use_id: logicalId,
+          tool_call_id: id,
+          tool_name: names.toolName,
+          native_tool_name: names.nativeToolName,
+          tool_input: rawInput,
+          tool_response: invalid.payload.output,
+          status: "fatal",
+        });
+        return;
+      }
+
+      execCall = withUpdatedToolInput(call, effectiveInput);
+    }
+
+    const hooked = legacyPreToolUse
+      ? await askHost(
+          "preToolUse consult",
+          "ignoring",
+          () => legacyPreToolUse(execCall),
+          calls.signal,
+        )
       : null;
     for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
-    if (plan.signal?.aborted) return;
-    await this.decideAndRun(call, calls, hooked);
+    if (calls.signal?.aborted) return;
+
+    if (hooked?.decision === "deny") {
+      await this.denyToolCall(id, logicalId, names, effectiveInput, "deny", hooked, calls);
+      return;
+    }
+
+    // Never allow PreToolUse `allow` to skip `calls.approve`: `[command_policy]` lives on the
+    // approval wrapper and always outranks hook allows (deny -> forbidden, ask -> policy prompt
+    // without permissionRequest). Rewritten inputs always re-authorize through approval.
+    const preAllowed = preRes?.decision === "allow" && !hasUpdatedInput;
+    const permissionRequest = async (): Promise<"allow" | "deny" | undefined> => {
+      if (preAllowed) return "allow";
+      const perm = await this.fireEvent(
+        "PermissionRequest",
+        {
+          tool_name: names.toolName,
+          native_tool_name: names.nativeToolName,
+          tool_input: effectiveInput,
+          tool_use_id: logicalId,
+        },
+        calls.signal,
+      );
+      if (perm?.continue === false) {
+        calls.halted = true;
+        return "deny";
+      }
+      if (perm?.decision === "allow" || perm?.decision === "deny") return perm.decision;
+      return undefined;
+    };
+
+    const decision: ApprovalDecision =
+      hooked?.decision === "allow" && !hasUpdatedInput && preRes?.decision !== "ask"
+        ? "allow"
+        : ((await askHost(
+            "approve callback",
+            "denying",
+            () =>
+              calls.approve(execCall, {
+                permissionRequest,
+                ...(preRes?.decision === "ask" ? { forceAsk: true } : {}),
+              }),
+            calls.signal,
+          )) ?? "deny");
+    if (calls.signal?.aborted) return;
+    if (decision !== "allow") {
+      await this.denyToolCall(id, logicalId, names, effectiveInput, decision, hooked, calls);
+      return;
+    }
+    await this.publish(calls.out, approvalDecision("allow", id));
+    const meta: ToolExecutionMeta = {
+      logicalId,
+      toolName: names.toolName,
+      nativeToolName: names.nativeToolName,
+      effectiveInput,
+      ...(preRes?.additionalContext !== undefined ? { preContext: preRes.additionalContext } : {}),
+      ...(preRes?.source !== undefined ? { preSource: preRes.source } : {}),
+    };
+    calls.out.addProducer();
+    void this.execute(execCall, calls, meta).finally(() => calls.out.removeProducer());
+  }
+
+  /** Publishes a denial's `approval_decision` and `aborted` tool output, recording batch metadata. */
+  private async denyToolCall(
+    toolCallId: string,
+    logicalId: string,
+    names: { toolName: string; nativeToolName: string },
+    toolInput: Record<string, unknown>,
+    decision: ApprovalDecision,
+    hooked: PreToolUseOutcome | null,
+    calls: CallContext,
+  ): Promise<void> {
+    await this.publish(calls.out, approvalDecision(decision, toolCallId));
+    const denied = deniedOutput(toolCallId, decision, hooked);
+    await this.publish(calls.out, denied);
+    calls.outputs.push(denied);
+    this.recordBatch(calls, {
+      tool_use_id: logicalId,
+      tool_call_id: toolCallId,
+      tool_name: names.toolName,
+      native_tool_name: names.nativeToolName,
+      tool_input: toolInput,
+      tool_response: (denied.payload as ToolCallOutputPayload).output,
+      status: "aborted",
+    });
   }
 
   /**
@@ -1165,7 +1527,11 @@ export class ContextEngine {
    * injectable, so a contract-breaking exception is collapsed into a failed output here rather
    * than rejecting a promise nobody awaits. Never rejects.
    */
-  private async execute(call: AmspRecord<ToolCallPayload>, calls: CallContext): Promise<void> {
+  private async execute(
+    call: AmspRecord<ToolCallPayload>,
+    calls: CallContext,
+    meta?: ToolExecutionMeta,
+  ): Promise<void> {
     let answered = false;
     try {
       const outputs = this.deps.environment.executeTool({
@@ -1175,23 +1541,31 @@ export class ContextEngine {
         approve: calls.approve,
       });
       for await (const out of outputs) {
-        calls.out.push(out);
         // A nested Session's record (it carries an origin) is forwarded for display only: its
         // content belongs to the child's own Trace, and feeding it back would pair a child's
         // output with a parent's call. The parent Trace gets one pointer per direct child, at
         // the child's `session_meta`, so a reopened Session can expand it; grandchildren are
         // the child Trace's to point at.
         if (out.origin && out.origin.length > 0) {
+          calls.out.push(out);
           if (isSessionMeta(out) && out.origin.length === 1) {
             await this.write(subagentEvent(out.origin[0]!));
           }
           continue;
         }
-        await this.write(out);
         if (isCompleteModelMessage(out) && out.payload.type === "tool_call_output") {
-          calls.outputs.push(out);
           answered = true;
+          if (!meta) {
+            calls.out.push(out);
+            await this.write(out);
+            calls.outputs.push(out);
+          } else {
+            await this.settleToolOutput(out as AmspRecord<ToolCallOutputPayload>, calls, meta);
+          }
+          continue;
         }
+        calls.out.push(out);
+        await this.write(out);
       }
     } catch (err) {
       if (answered) {
@@ -1199,10 +1573,211 @@ export class ContextEngine {
         process.stderr.write(`[penguin] environment threw after tool output: ${messageOf(err)}\n`);
         return;
       }
-      const failed = toolErrorOutput(call.payload.tool_call_id, messageOf(err));
-      await this.publish(calls.out, failed);
-      calls.outputs.push(failed);
+      const failed = toolErrorOutput(
+        call.payload.tool_call_id,
+        messageOf(err),
+      ) as AmspRecord<ToolCallOutputPayload>;
+      if (!meta) {
+        await this.publish(calls.out, failed);
+        calls.outputs.push(failed);
+      } else {
+        await this.settleToolOutput(failed, calls, meta);
+      }
     }
+  }
+
+  /**
+   * Settles one complete `tool_call_output` when `sessionEvents` is configured: tracks logical
+   * `Bash` sessions across `exec_command`/`input_command`, fires `PostToolUse` (once at final
+   * exit) and `ToolResultTransform`, attaches top-level `hook_projection` BEFORE publish while
+   * keeping raw `payload` immutable, and pushes `projectHookOutput(record)` into `calls.outputs`.
+   */
+  private async settleToolOutput(
+    rawRecord: AmspRecord<ToolCallOutputPayload>,
+    calls: CallContext,
+    meta: ToolExecutionMeta,
+  ): Promise<void> {
+    const rawOutput = rawRecord.payload.output;
+    const status = rawRecord.payload.status;
+    const rawToolCallId = rawRecord.payload.tool_call_id;
+
+    let postTarget: {
+      toolUseId: string;
+      toolName: string;
+      nativeToolName: string;
+      toolInput: Record<string, unknown>;
+    } | null = null;
+    let resolvedLogicalId = meta.logicalId;
+
+    if (isShellExecTool(meta.nativeToolName)) {
+      const runningPid = status === "completed" ? this.runningProcessId(rawOutput) : null;
+      if (runningPid !== null) {
+        this.trackBashProcess(runningPid, {
+          toolUseId: rawToolCallId,
+          toolInput: meta.effectiveInput,
+          nativeToolName: meta.nativeToolName,
+        });
+      } else if (!(status === "aborted" && calls.signal?.aborted)) {
+        postTarget = {
+          toolUseId: rawToolCallId,
+          toolName: meta.toolName,
+          nativeToolName: meta.nativeToolName,
+          toolInput: meta.effectiveInput,
+        };
+      }
+    } else if (isShellInputTool(meta.nativeToolName)) {
+      const inputPid =
+        typeof meta.effectiveInput["process_id"] === "string"
+          ? meta.effectiveInput["process_id"]
+          : undefined;
+      const runningPid = status === "completed" ? this.runningProcessId(rawOutput) : null;
+      if (runningPid !== null) {
+        const existing = this.bashLogicalCalls.get(runningPid);
+        if (existing) {
+          resolvedLogicalId = existing.toolUseId;
+        } else {
+          this.trackBashProcess(runningPid, {
+            toolUseId: rawToolCallId,
+            toolInput: meta.effectiveInput,
+            nativeToolName: meta.nativeToolName,
+          });
+        }
+      } else if (status === "aborted") {
+        // Poll interruption leaves the background shell process running.
+      } else if (status === "fatal" && isUnknownProcessError(rawOutput)) {
+        if (inputPid !== undefined) this.bashLogicalCalls.delete(inputPid);
+      } else if (status === "fatal" && !isTerminalInputCommandFatal(rawOutput)) {
+        // Non-terminal input_command validation / mixed Ctrl-C errors leave the process running.
+      } else {
+        const tracked = inputPid !== undefined ? this.bashLogicalCalls.get(inputPid) : undefined;
+        if (inputPid !== undefined) this.bashLogicalCalls.delete(inputPid);
+        resolvedLogicalId = tracked?.toolUseId ?? rawToolCallId;
+        postTarget = {
+          toolUseId: resolvedLogicalId,
+          toolName: meta.toolName,
+          nativeToolName: tracked?.nativeToolName ?? meta.nativeToolName,
+          toolInput: tracked?.toolInput ?? meta.effectiveInput,
+        };
+      }
+    } else if (!(status === "aborted" && calls.signal?.aborted)) {
+      postTarget = {
+        toolUseId: meta.logicalId,
+        toolName: meta.toolName,
+        nativeToolName: meta.nativeToolName,
+        toolInput: meta.effectiveInput,
+      };
+    }
+
+    let postRes: SessionEventResult | null = null;
+    if (postTarget && !calls.signal?.aborted) {
+      postRes = await this.fireEvent(
+        "PostToolUse",
+        {
+          tool_name: postTarget.toolName,
+          native_tool_name: postTarget.nativeToolName,
+          tool_input: postTarget.toolInput,
+          tool_response: rawOutput,
+          tool_use_id: postTarget.toolUseId,
+        },
+        calls.signal,
+      );
+      if (postRes?.continue === false) calls.halted = true;
+    }
+
+    let transformRes: SessionEventResult | null = null;
+    if (!calls.signal?.aborted) {
+      transformRes = await this.fireEvent(
+        "ToolResultTransform",
+        {
+          tool_name: meta.toolName,
+          native_tool_name: meta.nativeToolName,
+          tool_input: meta.effectiveInput,
+          tool_use_id: resolvedLogicalId,
+          tool_call_id: rawToolCallId,
+          tool_response: rawOutput,
+          output: rawOutput,
+          status,
+        },
+        calls.signal,
+      );
+      if (transformRes?.continue === false) calls.halted = true;
+    }
+
+    const projection = buildHookProjection(rawOutput, {
+      ...(meta.preContext !== undefined ? { preContext: meta.preContext } : {}),
+      ...(meta.preSource !== undefined ? { preSource: meta.preSource } : {}),
+      postResult: postRes,
+      transformResult: transformRes,
+    });
+    const record: AmspRecord<ToolCallOutputPayload> = projection
+      ? { ...rawRecord, hook_projection: projection }
+      : rawRecord;
+    await this.publish(calls.out, record);
+    calls.outputs.push(projectHookOutput(record));
+
+    this.recordBatch(calls, {
+      tool_use_id: resolvedLogicalId,
+      tool_call_id: rawToolCallId,
+      tool_name: meta.toolName,
+      native_tool_name: meta.nativeToolName,
+      tool_input: meta.effectiveInput,
+      tool_response: rawOutput,
+      status,
+      ...(projection !== null ? { projected_output: projection.output } : {}),
+    });
+  }
+
+  /** Invokes the configured `sessionEvents` runner under `askHost`, passing the real signal. */
+  private fireEvent(
+    name: SessionEventName,
+    data: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<SessionEventResult | null> {
+    const runner = this.deps.sessionEvents;
+    if (!runner) return Promise.resolve(null);
+    const tracePath = this.deps.trace?.currentPath?.();
+    const eventData =
+      tracePath !== undefined && data["transcript_path"] === undefined
+        ? { ...data, transcript_path: tracePath }
+        : data;
+    return askHost(`${name} hook`, "ignoring", () => runner(name, eventData, signal), signal);
+  }
+
+  /** Resolves a tool's parameter schema from the context's tool list, falling back to Environment. */
+  private async toolSchemaFor(toolName: string): Promise<Record<string, unknown> | undefined> {
+    const fromMeta = findToolDefinition(this.contextRecords, toolName);
+    if (fromMeta !== undefined) return fromMeta.parameters;
+    try {
+      const defs = await this.deps.environment.listTools();
+      return defs.find((def) => def.name === toolName)?.parameters;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Confirms a running `process_id` note against Environment's live command table when available. */
+  private runningProcessId(output: string): string | null {
+    const id = extractRunningProcessId(output);
+    if (id === null) return null;
+    if (!this.deps.environment.listBackgroundCommands) return id;
+    return this.deps.environment.listBackgroundCommands().some((cmd) => cmd.processId === id)
+      ? id
+      : null;
+  }
+
+  /** Tracks a live background shell process with a bounded LRU-like map cap. */
+  private trackBashProcess(processId: string, entry: BashLogicalCall): void {
+    this.bashLogicalCalls.delete(processId);
+    this.bashLogicalCalls.set(processId, entry);
+    if (this.bashLogicalCalls.size > MAX_TRACKED_BASH_PROCESSES) {
+      const oldest = this.bashLogicalCalls.keys().next().value;
+      if (oldest !== undefined) this.bashLogicalCalls.delete(oldest);
+    }
+  }
+
+  /** Records one settled tool entry into the turn's batch map when `PostToolBatch` tracking is active. */
+  private recordBatch(calls: CallContext, entry: ToolBatchEntry): void {
+    calls.batch?.set(entry.tool_call_id, entry);
   }
 
   /**
@@ -1245,15 +1820,20 @@ export class ContextEngine {
     await this.refreshCompaction();
     if (!this.compaction || !this.deps.openNextContext || this.sessionTurns === 0) return;
     const mode = opts?.mode ?? this.compaction.mode;
+    const carried = this.takeCarryOver();
     const closed = yield* this.runCompaction({
       reason: "manual",
       mode,
-      folded: this.takeCarryOver(),
+      folded: carried,
       ...(mode === "discard" ? { closing: { as: "discard" } } : {}),
       signal: opts?.signal,
       approve: opts?.approve,
       note: opts?.handoff,
     });
+    if (closed.status === "blocked") {
+      this.carryOver = carried;
+      return undefined;
+    }
     return closed.status;
   }
 
@@ -1335,8 +1915,29 @@ export class ContextEngine {
    * beforehand for a discard and for a refused request's hand-off, asked of the model otherwise
    * — and the close, which writes its `compaction_end`.
    */
-  private async *runCompaction(plan: CompactionPlan): AsyncGenerator<AmspRecord, Closed> {
+  private async *runCompaction(plan: CompactionPlan): AsyncGenerator<AmspRecord, CompactionResult> {
     const { reason, mode, folded } = plan;
+    const trigger = compactionTriggerKind(reason);
+    if (this.deps.sessionEvents) {
+      const pre = await this.fireEvent(
+        "PreCompact",
+        {
+          trigger,
+          reason,
+          mode,
+          context: this.lastRequestTotal,
+          turns: this.sessionTurns,
+        },
+        plan.signal,
+      );
+      if (plan.signal?.aborted) {
+        this.carryOver = folded;
+        return { status: "aborted" };
+      }
+      if (pre?.continue === false || pre?.decision === "deny") {
+        return { status: "blocked" };
+      }
+    }
     yield* this.emit(
       compactionBegin({ reason, mode, context: this.lastRequestTotal, turns: this.sessionTurns }),
     );
@@ -1344,7 +1945,15 @@ export class ContextEngine {
       ? { closing: plan.closing, attempts: 0, owed: folded }
       : yield* this.askForSummary(plan);
     const span: Span = { reason, mode, ...(attempts > 0 ? { attempt: attempts } : {}) };
-    return yield* this.closeContext(span, closing, folded, owed);
+    const closed = yield* this.closeContext(span, closing, folded, owed);
+    if (this.deps.sessionEvents && closed.status === "completed") {
+      await this.fireEvent(
+        "PostCompact",
+        { trigger, reason, mode, status: "completed" },
+        plan.signal,
+      );
+    }
+    return closed;
   }
 
   /**
@@ -1397,6 +2006,12 @@ export class ContextEngine {
         judge: (raw) => this.judgeCompactionRequest(raw, sent, transport),
       });
       requests += 1;
+      if (reply.halted) {
+        return handOff({
+          ...errorPairOf(reply.outcome),
+          errorCode: reply.outcome.errorCode ?? "denied",
+        });
+      }
 
       switch (reply.next.step) {
         // Only a stop ends a compaction's request this way: a failure hands off instead.
@@ -1502,14 +2117,20 @@ export class ContextEngine {
       if (!asked.has(call.payload.tool_call_id)) asked.set(call.payload.tool_call_id, call);
     }
     const ids = [...asked.keys()];
-    const calls: CallContext = { out: new MergeQueue(), outputs: [], approve, signal };
+    const calls: CallContext = {
+      out: new MergeQueue(),
+      outputs: [],
+      approve,
+      signal,
+      halted: false,
+    };
     calls.out.addProducer();
     const answering = (async () => {
       for (const [id, call] of asked) {
         if (signal?.aborted) break;
         const refusal = gateRefusal(call, gate);
         if (refusal === null) {
-          await this.decideAndRun(call, calls);
+          await this.processToolCall(call, calls);
           continue;
         }
         const refused = toolErrorOutput(id, refusal);
