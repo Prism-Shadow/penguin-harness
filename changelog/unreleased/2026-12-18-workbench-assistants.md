@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** process
 - **Scope:** `plugins/agent-development`, `plugins/software-development`
+- **PR:** [#2313](https://github.com/Prism-Shadow/penguin-harness/pull/2313)
 
 [中文版](2026-12-18-workbench-assistants.zh.md)
 
