@@ -3506,16 +3506,10 @@ export const en: Strings = {
       empty: "No Agent has it yet.",
     },
     installModel: {
-      enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>
-        `The server module of ${name} will be enabled for this Project. It ships with the build: nothing is downloaded.`,
-      disableTitle: (name: string) => `Disable the server module of ${name}`,
+        `${name} is built into this machine. Installing it turns on its service for this Project without a download.`,
       disableBody: (name: string) =>
-        `The server module of ${name} will be disabled for this Project; while another Project enables it, it keeps running.`,
-      installServer: "Install on server",
-      uninstallServer: "Uninstall from server",
-      enableModule: "Enable server module",
-      disableModule: "Disable server module",
+        `Uninstalling ${name} turns off its service for this Project on this machine. The built-in plugin stays available to other Projects.`,
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
@@ -3523,7 +3517,6 @@ export const en: Strings = {
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
       thisServer: "This server",
-      enableNow: "Enable",
       installDetails: "How this affects the server",
       chooseAgent: "Choose an agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
@@ -3655,11 +3648,10 @@ export const en: Strings = {
         clearSelection: "Clear",
         downloadSelected: (count: number) => `Download selected (${count})`,
       },
-      uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? `${name} will be uninstalled from the server. No Agent has it.`
-          : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+          ? `This will uninstall ${name} from all Projects on this machine. No agents have it installed.`
+          : `This will uninstall ${name} from all Projects on this machine. ${agents} ${agents === 1 ? "agent has" : "agents have"} it installed.`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
@@ -3725,7 +3717,7 @@ export const en: Strings = {
     replacesLabel: "replaces",
     restartPending:
       "A listed plugin is not running and this server could not apply it without a restart: restart the server to load it.",
-    uninstall: "Remove",
+    uninstall: "Uninstall",
     install: "Install",
     installing: "Installing…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -3743,13 +3735,13 @@ export const en: Strings = {
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
-    applyConfirmRemove: (name: string) => `Remove ${name}`,
+    applyConfirmRemove: (name: string) => `Uninstall ${name}`,
     applyConfirmInstallBody: (name: string) =>
-      `Installs ${name} on the whole server, shared by every Project.`,
+      `Installing ${name} makes it available to all Projects on this machine.`,
     applyConfirmRemoveBody: (name: string) =>
-      `Removes ${name} from the server; it stays while another Project still uses it.`,
+      `Uninstalling ${name} removes it from this Project on this machine. The package stays installed if another Project uses it.`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "Installing" : "Removing"} reloads the server's plugins; running agents are not affected.`,
+      `${install ? "Installing" : "Uninstalling"} reloads the server’s plugins. Running agents are not affected.`,
     pageTitle: "Plugins",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",

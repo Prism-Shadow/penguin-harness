@@ -3723,16 +3723,10 @@ export const zh = {
       empty: "还没有智能体装有它。",
     },
     installModel: {
-      enableTitle: (name: string) => cjk`启用 ${name} 的服务端模块`,
       enableBody: (name: string) =>
-        cjk`将为本 Project 启用 ${name} 的服务端模块。它随构建自带，不需要下载。`,
-      disableTitle: (name: string) => cjk`停用 ${name} 的服务端模块`,
+        cjk`${name} 是这台机器的内置插件。安装后，当前项目即可使用它的服务，无需下载。`,
       disableBody: (name: string) =>
-        cjk`将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
-      installServer: "安装到服务端",
-      uninstallServer: "从服务端卸载",
-      enableModule: "启用服务端模块",
-      disableModule: "停用服务端模块",
+        cjk`卸载后，当前项目将不再使用这台机器上 ${name} 的服务。内置插件会保留，其他项目仍可使用。`,
       /** A member's server control: held, saying why. */
       adminOnly: "只有管理员能改动服务端",
       installAgent: "安装到 Agent",
@@ -3743,8 +3737,6 @@ export const zh = {
       ready: "服务端已准备好",
       /** Where the plugin installs, under its name, when no machine is selected. */
       thisServer: "这台服务器",
-      /** The primary button of a plugin the server already carries. */
-      enableNow: "启用",
       installDetails: "对服务端的影响",
       chooseAgent: "选择智能体",
       chooseAgentHelp: "选择要使用这款插件的智能体。你可以依次添加给多个智能体。",
@@ -3869,11 +3861,10 @@ export const zh = {
         downloadSelected: (count: number) => cjk`下载所选 (${count})`,
       },
       /** The server-uninstall confirm. */
-      uninstallTitle: (name: string) => cjk`从服务端卸载 ${name}`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? cjk`将从服务端卸载 ${name}。没有 Agent 装有它。`
-          : cjk`将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
+          ? cjk`将从这台机器的所有项目中卸载 ${name}。目前没有 Agent 安装这款插件。`
+          : cjk`将从这台机器的所有项目中卸载 ${name}。目前有 ${agents} 个 Agent 安装了这款插件。`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的数据与历史。",
       uninstallCopiesKeep: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的历史。",
@@ -3934,7 +3925,7 @@ export const zh = {
       ].join("\n\n"),
     replacesLabel: "替换",
     restartPending: "有已列出但未运行的插件，且本服务器无法免重启应用：重启服务器后加载。",
-    uninstall: "移除",
+    uninstall: "卸载",
     install: "安装",
     installing: "安装中…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -3952,13 +3943,13 @@ export const zh = {
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
     applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
-    applyConfirmRemove: (name: string) => cjk`移除 ${name}`,
+    applyConfirmRemove: (name: string) => cjk`卸载 ${name}`,
     applyConfirmInstallBody: (name: string) =>
-      cjk`将把 ${name} 安装到整个服务端，所有 Project 共用。`,
+      cjk`安装后，这台机器上的所有项目都可以使用 ${name}。`,
     applyConfirmRemoveBody: (name: string) =>
-      cjk`将从服务端移除 ${name}；仍有其他 Project 使用它时会保留。`,
+      cjk`将从这台机器上的当前项目中卸载 ${name}。如果其他项目仍在使用，插件包会保留。`,
     applyConfirmWarning: (install: boolean) =>
-      cjk`${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
+      cjk`${install ? "安装" : "卸载"}会重新加载服务器插件。正在运行的 Agent 不受影响。`,
     pageTitle: "插件",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "机器",
