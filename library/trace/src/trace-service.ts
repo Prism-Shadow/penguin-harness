@@ -42,7 +42,10 @@ import type {
   TraceIndexStore,
   Traces,
   OwnedSubagent,
+  UnsettledSubagent,
 } from "./trace.js";
+import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
+import { lastRoundOutcome } from "./subagent-outcome.js";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -637,6 +640,60 @@ export class TraceService implements Traces {
     }
     for (const [alias, child] of resolved) if (child) child.alias = alias;
     return ordered;
+  }
+
+  /**
+   * The direct children this Session still believes running: the parent's latest harness word
+   * on the child's handle (a run_subagent / input_subagent note, or a `[background_task_done]`
+   * notice — see subagent-notes.ts) says "running". Each comes with the handle the model holds
+   * and how the child's latest round ended by its own Trace (see subagent-outcome.ts). The host
+   * filters out children that really are running and reports the rest: their completion report
+   * lived only in the memory of a runtime that is gone.
+   */
+  async unsettledSubagents(parent: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<UnsettledSubagent[]> {
+    const owned = await this.ownedSubagents(parent);
+    if (owned.length === 0) return [];
+    const notes: SubagentNote[] = [];
+    for (const file of await this.locateAll(parent.projectId, parent.agentId, parent.sessionId)) {
+      notes.push(...(await this.lineIndex.ensure(file.path)).subagentNotes);
+    }
+    const out: UnsettledSubagent[] = [];
+    for (const child of owned) {
+      let last: SubagentNote | undefined;
+      for (const note of notes) if (noteNamesChild(note.handle, child)) last = note;
+      if (last?.state !== "running") continue;
+      const records = child.agentId
+        ? await this.lastRoundRecords(parent.projectId, child.agentId, child.sessionId)
+        : [];
+      out.push({
+        sessionId: child.sessionId,
+        agentId: child.agentId,
+        handle: last.handle,
+        ...lastRoundOutcome(records),
+      });
+    }
+    return out;
+  }
+
+  /** A Session's records from the file holding its latest main-layer `task_begin` to the end (all files when none has one). */
+  private async lastRoundRecords(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<AmspRecord[]> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    let records: AmspRecord[] = [];
+    for (let i = files.length - 1; i >= 0; i--) {
+      const shard = await this.readShard(files[i]!.path);
+      records = [...shard, ...records];
+      if (shard.some((r) => !r.origin?.length && isTaskBegin(r))) break;
+    }
+    return records;
   }
 
   /**

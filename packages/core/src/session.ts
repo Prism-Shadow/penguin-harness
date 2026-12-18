@@ -67,6 +67,7 @@ import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
+import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
 import type {
@@ -1498,6 +1499,26 @@ export class Session {
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
   private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
     this.pendingNotices.push(event);
+    if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
+  }
+
+  /**
+   * Queues completion reports a host rebuilt from Traces: reports a background subagent owed
+   * this Session but that lived only in the memory of a runtime that is gone (a server
+   * restart, a replaced runtime). They join the same queue as live reports — a running Task
+   * delivers them at its next boundary, an idle Session signals the host — and are written to
+   * the Trace at delivery like any notice, so the parent's next load no longer finds them owed.
+   * Label and output are capped here, as the live producer caps them.
+   */
+  recoverBackgroundNotices(events: readonly BackgroundTaskDoneEvent[]): void {
+    if (events.length === 0) return;
+    for (const event of events) {
+      this.pendingNotices.push({
+        ...event,
+        label: reportLabel(event.label),
+        output: tailForReport(event.output),
+      });
+    }
     if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
   }
 

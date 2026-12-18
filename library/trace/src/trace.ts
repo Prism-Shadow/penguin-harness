@@ -27,6 +27,7 @@ import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
+import type { SubagentRoundOutcome } from "./subagent-outcome.js";
 import type {
   AbortPayload,
   ApprovalDecisionPayload,
@@ -993,6 +994,14 @@ export interface OwnedSubagent {
   title: string | null;
 }
 
+/** A direct child its parent still believes running (see TraceService.unsettledSubagents). */
+export interface UnsettledSubagent extends SubagentRoundOutcome {
+  sessionId: string;
+  agentId: string | null;
+  /** The handle the parent's latest note names: what the model holds as `subagent_id`. */
+  handle: string;
+}
+
 /** Traces: the mechanism TraceService implements. */
 @Interface()
 export abstract class Traces {
@@ -1003,6 +1012,12 @@ export abstract class Traces {
     sessionId: string;
     createdAt: string;
   }): Promise<OwnedSubagent[]>;
+  abstract unsettledSubagents(parent: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<UnsettledSubagent[]>;
   abstract subagentChildren(
     projectId: string,
     agentId: string,

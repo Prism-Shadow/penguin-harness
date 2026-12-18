@@ -1,0 +1,286 @@
+/**
+ * A subagent is recoverable from Traces alone: a server restart loses nothing the parent
+ * needs to go on.
+ *
+ * - Given a background subagent still running when the server restarts, when the parent is next
+ *   loaded, then it receives the completion report the restart cut off (interrupted, with how
+ *   to continue), the report is in its Trace, and a later restart does not report it again.
+ * - Given a background subagent that finished while its report still waited to be delivered,
+ *   when the server restarts and the parent is next loaded, then the report arrives with the
+ *   child's answer.
+ * - Given a foreground subagent that finished and handed back its `subagent_id`, when the server
+ *   restarts, then a follow-up on that id continues the same child Session, and no interruption
+ *   is reported for a child the parent already knew had finished.
+ */
+import type { AmspRecord } from "@prismshadow/penguin-core";
+import { parseBackgroundTaskDoneMessage } from "@prismshadow/penguin-core";
+import { expect, it } from "vitest";
+import { apiClient, createTestApp, loginAdmin, restartTestApp } from "./helpers.js";
+import type { TestApp } from "./helpers.js";
+import { startMmspServer, textReply } from "./fixtures/mmsp-server.js";
+import type { MmspServer } from "./fixtures/mmsp-server.js";
+
+const project = "default_project";
+const agent = "default_agent";
+/** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
+const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+const usage = {
+  prompt_tokens: text(4),
+  cached_tokens: text(0),
+  response_tokens: text(4),
+  thoughts_tokens: text(0),
+};
+
+type Payload = { type: string; role?: string; text?: string; output?: string };
+
+function payloads(records: readonly AmspRecord[]): Payload[] {
+  return records
+    .filter((record) => record.type === "model_msg" && !record.origin?.length)
+    .map((record) => record.payload as Payload);
+}
+
+/** The subagent completion notices in a parent's own records. */
+function notices(records: readonly AmspRecord[]) {
+  return payloads(records)
+    .filter((p) => p.type === "text" && p.role === "user" && typeof p.text === "string")
+    .map((p) => parseBackgroundTaskDoneMessage(p.text!))
+    .filter((n) => n !== null && n.done.kind === "subagent")
+    .map((n) => n!);
+}
+
+/**
+ * The model: a parent user text named in `pending` answers with that tool call; a child asked
+ * `HOLD_…` never answers; a child asked `ECHO_…` echoes; a parent whose history holds
+ * `STALL_AFTER_LAUNCH` never answers its next request (its run stays in flight); a completion
+ * notice is acknowledged; everything else answers "Done".
+ */
+async function startModel(pending: Map<string, { name: string; args: Record<string, unknown> }>) {
+  return startMmspServer((request) => {
+    const last = request.messages.at(-1);
+    const texts = (last?.content_items.map((item) => item.text ?? "").join(" ") ?? "").trim();
+    if (texts.includes("background_task_done")) return textReply("Noted the report", usage);
+    for (const [key, tool] of pending) {
+      if (texts !== key || !request.config.tools) continue;
+      pending.delete(key);
+      return {
+        events: [
+          {
+            role: "assistant",
+            event_type: "delta",
+            content_items: [
+              {
+                type: "tool_call.done",
+                name: tool.name,
+                tool_call_id: key,
+                arguments: JSON.stringify(tool.args),
+              },
+            ],
+            usage_metadata: null,
+            finish_reason: null,
+          },
+          {
+            role: "assistant",
+            event_type: "stop",
+            content_items: [],
+            usage_metadata: usage,
+            finish_reason: "tool_call",
+          },
+        ],
+      };
+    }
+    if (texts.startsWith("HOLD_")) return { hang: true };
+    if (texts.startsWith("ECHO_")) return textReply("Child says " + texts, usage);
+    if (JSON.stringify(request.messages).includes("STALL_AFTER_LAUNCH")) return { hang: true };
+    return textReply("Done", usage);
+  });
+}
+
+/** One App on a durable database, with the model configured and helpers that survive restarts. */
+async function scenario(provider: MmspServer) {
+  const state = { host: (await createTestApp({ durableDatabase: true })) as TestApp };
+  let client = apiClient(state.host.app, (await loginAdmin(state.host.app)).cookie);
+  const model = { provider: "custom", modelId: "test-model", contextWindow: 100000 };
+  const config = await client.put("/api/projects/" + project + "/models", {
+    providers: { custom: { clientType: "mmsp", baseUrl: provider.baseUrl, apiKey: "fixture" } },
+    models: [model],
+    defaultModel: model,
+  });
+  expect(config.status, await config.clone().text()).toBe(200);
+  return {
+    get host() {
+      return state.host;
+    },
+    async newSession(): Promise<string> {
+      const created = await client.post(
+        "/api/projects/" + project + "/agents/" + agent + "/sessions",
+        { approvalMode: "allow-all" },
+      );
+      expect(created.status, await created.clone().text()).toBe(201);
+      return ((await created.json()) as { session: { sessionId: string } }).session.sessionId;
+    },
+    async send(sessionId: string, input: string) {
+      const res = await client.post("/api/sessions/" + sessionId + "/tasks", {
+        input: [{ type: "text", text: input }],
+      });
+      expect(res.status, await res.clone().text()).toBeLessThan(300);
+    },
+    status: (sessionId: string) => state.host.deps.manager.statusOf(sessionId),
+    trace: (sessionId: string) =>
+      state.host.deps.traceService.readMessages(project, agent, sessionId),
+    async restart() {
+      state.host = await restartTestApp(state.host);
+      client = apiClient(state.host.app, (await loginAdmin(state.host.app)).cookie);
+    },
+    cleanup: () => state.host.cleanup(),
+  };
+}
+
+/** The handle a run_subagent note handed the parent. */
+function handleIn(records: readonly AmspRecord[]): string {
+  const handle = payloads(records)
+    .filter((p) => p.type === "tool_call_output")
+    .map((p) => /with subagent_id ([\w-]+);/.exec(p.output ?? "")?.[1])
+    .find((h): h is string => !!h);
+  expect(handle).toBeDefined();
+  return handle!;
+}
+
+it("reports a background subagent interrupted by a restart to its parent, once", async () => {
+  const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
+  const provider = await startModel(pending);
+  const s = await scenario(provider);
+  try {
+    const parent = await s.newSession();
+    pending.set("LAUNCH_HELD", {
+      name: "run_subagent",
+      args: { prompt: "HOLD_THE_CHILD", run_in_background: true },
+    });
+    await s.send(parent, "LAUNCH_HELD");
+    await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+    await expect
+      .poll(() => s.host.deps.manager.subagentsOf(parent).filter((c) => c.running).length)
+      .toBe(1);
+    const handle = handleIn(await s.trace(parent));
+    expect(notices(await s.trace(parent))).toEqual([]);
+
+    await s.restart();
+    await s.host.deps.manager.preload(parent);
+    await expect
+      .poll(async () => notices(await s.trace(parent)).map((n) => [n.done.id, n.done.status]), {
+        timeout: 10000,
+      })
+      .toEqual([[handle, "failed"]]);
+    const [report] = notices(await s.trace(parent));
+    expect(report!.done.detail).toContain("interrupted");
+    expect(report!.done.detail).toContain("input_subagent");
+    expect(report!.rest).toContain("HOLD_THE_CHILD");
+    // The notice woke the idle parent, as a live completion would have.
+    await expect
+      .poll(async () =>
+        payloads(await s.trace(parent)).some(
+          (p) => p.role === "assistant" && p.text === "Noted the report",
+        ),
+      )
+      .toBe(true);
+    await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+
+    // Delivered means written: the next load finds nothing owed.
+    await s.restart();
+    await s.send(parent, "PING_AFTER_SECOND_RESTART");
+    await expect
+      .poll(async () =>
+        payloads(await s.trace(parent)).some(
+          (p) => p.role === "user" && p.text === "PING_AFTER_SECOND_RESTART",
+        ),
+      )
+      .toBe(true);
+    await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+    expect(notices(await s.trace(parent))).toHaveLength(1);
+  } finally {
+    await s.cleanup();
+    await provider.close();
+  }
+}, 45000);
+
+it("delivers after a restart the report of a background subagent that finished before it", async () => {
+  const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
+  const provider = await startModel(pending);
+  const s = await scenario(provider);
+  try {
+    const parent = await s.newSession();
+    pending.set("STALL_AFTER_LAUNCH", {
+      name: "run_subagent",
+      args: { prompt: "ECHO_FINISHED_42", run_in_background: true },
+    });
+    await s.send(parent, "STALL_AFTER_LAUNCH");
+    // The child answers and settles while the parent's next request hangs: its report waits
+    // in the parent's queue for a boundary that never comes before the restart.
+    await expect
+      .poll(async () => JSON.stringify(await s.trace(parent)), { timeout: 10000 })
+      .toContain("Child says ECHO_FINISHED_42");
+    await expect
+      .poll(() => s.host.deps.manager.subagentsOf(parent).filter((c) => c.running).length)
+      .toBe(0);
+    expect(s.status(parent)).toBe("running");
+    const handle = handleIn(await s.trace(parent));
+    expect(notices(await s.trace(parent))).toEqual([]);
+
+    await s.restart();
+    await s.host.deps.manager.preload(parent);
+    await expect
+      .poll(async () => notices(await s.trace(parent)).map((n) => [n.done.id, n.done.status]), {
+        timeout: 10000,
+      })
+      .toEqual([[handle, "completed"]]);
+    expect(notices(await s.trace(parent))[0]!.rest).toContain("Child says ECHO_FINISHED_42");
+  } finally {
+    await s.cleanup();
+    await provider.close();
+  }
+}, 45000);
+
+it("continues the same foreground subagent by its subagent_id after a restart", async () => {
+  const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
+  const provider = await startModel(pending);
+  const s = await scenario(provider);
+  try {
+    const parent = await s.newSession();
+    pending.set("SPAWN_FOREGROUND", { name: "run_subagent", args: { prompt: "ECHO_FIRST_ROUND" } });
+    await s.send(parent, "SPAWN_FOREGROUND");
+    await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+    const before = await s.host.deps.traceService.ownedSubagents(
+      s.host.deps.sessionsRepo.findById(parent)!,
+    );
+    expect(before).toHaveLength(1);
+    const child = before[0]!.sessionId;
+    const outputs = payloads(await s.trace(parent)).filter((p) => p.type === "tool_call_output");
+    const idle = /\[subagent idle with subagent_id ([\w-]+);/.exec(outputs.at(-1)?.output ?? "");
+    expect(idle?.[1]).toBe(child.slice(-8));
+
+    await s.restart();
+    pending.set("FOLLOW_UP_FOREGROUND", {
+      name: "input_subagent",
+      args: { subagent_id: idle![1], prompt: "ECHO_SECOND_ROUND", yield_time_ms: 5000 },
+    });
+    await s.send(parent, "FOLLOW_UP_FOREGROUND");
+    await expect
+      .poll(
+        async () =>
+          payloads(await s.trace(child))
+            .filter((p) => p.role === "assistant" && p.text?.startsWith("Child says"))
+            .map((p) => p.text),
+        { timeout: 10000 },
+      )
+      .toEqual(["Child says ECHO_FIRST_ROUND", "Child says ECHO_SECOND_ROUND"]);
+    await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+    const after = await s.host.deps.traceService.ownedSubagents(
+      s.host.deps.sessionsRepo.findById(parent)!,
+    );
+    expect(after.map((c) => c.sessionId)).toEqual([child]);
+    // The parent knew the first round had finished: nothing was recovered for it.
+    expect(notices(await s.trace(parent)).filter((n) => n.done.status !== "completed")).toEqual([]);
+  } finally {
+    await s.cleanup();
+    await provider.close();
+  }
+}, 45000);
