@@ -6,7 +6,8 @@
  *
  * - Given a server install under way, the card's install control says the step it is at, in its
  *   one-line words — looking up, downloading with its percent, installing, starting — over the
- *   install's staged bar; the flow says the step as a sentence under the same bar.
+ *   install's staged bar. The guide follows the current step, shows a percentage only with a
+ *   known download size and replaces the live bar with the outcome when the server finishes.
  * - Given a plugin not on the server whose offline archive carries Agent content, an admin's
  *   Install opens the guide with no bar and no explanation, its location the one Agent there is,
  *   and its Install hands the server install to the page; while it runs the guide shows its step
@@ -16,7 +17,8 @@
  *   waits for the library to read it, adds it to the chosen Agent and loads its app, and ends on
  *   Open — no second Install. A step that fails in the middle says why, and Retry picks the run
  *   up there without running the server's part again. The run's log is folded until asked.
- * - Cancelling an install (06 「安装导引」): during the server's download the server is asked to
+ * - Continuing in the background leaves the run active. Reopening the guide still offers Cancel.
+ * - Cancelling an install (06, install guide): during the server's download the server is asked to
  *   cancel and, once it has rolled back, the guide says the install was cancelled, the step it
  *   stopped at marked, the log ending 「Cancelled」; going back and installing again runs a fresh
  *   install to its end. During the app's build the app in flight finishes, then what the run did
@@ -33,7 +35,7 @@
  * - Given a module the build ships that another Project's shared table lists, the detail's
  *   Disable server module is held and described by the shared tag and its hint.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSummary, PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import {
@@ -165,6 +167,7 @@ const choice = (name: string) =>
   dialog()!.querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`);
 const quiet = expect.objectContaining({ quiet: true });
 const guide = en.plugins.guide;
+const progressBar = () => dialog()!.querySelector('[role="progressbar"]');
 
 describe("the guide of a plugin not on the server", () => {
   it("shows the plugin and its one Agent on one page, and one Install runs the server's part", async () => {
@@ -200,20 +203,51 @@ describe("the guide of a plugin not on the server", () => {
     }
   });
 
+  it("only reports a percentage while downloading a known total and follows the current step", async () => {
+    const p = props({ busy: true, stage: { stage: "checking" } });
+    const page = await show(p);
+    await click(installControl(words.stepShort.checking)!);
+    expect(progressBar()!.getAttribute("aria-label")).toContain("computer-use");
+    expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(false);
+
+    const report = (next: Partial<PluginCardProps>) =>
+      page.rerender(h(LocaleProvider, null, h(PluginCard, { ...p, ...next })));
+    await report({ progress: { received: 20, total: null } });
+    expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(false);
+    expect(dialog()!.textContent).not.toContain("%");
+
+    await report({ progress: { received: 20, total: 50 } });
+    expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(true);
+    expect(progressBar()!.getAttribute("aria-valuetext")).toContain("40%");
+    expect(dialog()!.querySelector('li[data-step="fetch"]')!.textContent).toContain("40%");
+    await report({ stage: { stage: "loading" } });
+    expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.modules);
+    expect(progressBar()!.hasAttribute("aria-valuenow")).toBe(false);
+    expect(dialog()!.textContent).not.toContain("40%");
+    await report({ busy: false });
+    expect(progressBar()).toBeNull();
+    expect(dialog()!.textContent).toContain(words.doneTitle("computer-use"));
+  });
+
   it("shows the server's step while it runs, and a failure at its step with the next steps", async () => {
     const running = await show(props({ busy: true, stage: { stage: "checking" } }));
     await click(installControl(words.stepShort.checking)!);
     expect(page()).toBe("installing");
     expect(runSteps()).toEqual(["fetch:current", "modules:pending"]);
     expect(buttonWithText(words.background, dialog()!)).toBeDefined();
-    await running.unmount();
-
     const reason = "@penguinharness/computer-use is not published on registry.example.com yet.";
     const failure = {
       failure: { text: reason, report: null },
       stage: { stage: "installing" as const, source: "channel" as const },
       progress: { received: 60, total: 100 },
     };
+    await running.rerender(h(LocaleProvider, null, h(PluginCard, props({ failure }))));
+    expect(progressBar()).toBeNull();
+    expect(dialog()!.textContent).toContain(words.failedTitle("computer-use"));
+    expect(dialog()!.textContent).toContain(reason);
+    expect(buttonWithText(en.common.retry, dialog()!)).toBeUndefined();
+    await running.unmount();
+
     const onInstallServer = vi.fn(async () => ({ ok: false as const, failure }));
     const p = props({ onInstallServer, onOpenSources: vi.fn(), onImportFile: vi.fn() });
     await show(p);
@@ -223,6 +257,7 @@ describe("the guide of a plugin not on the server", () => {
     // The download is where it stopped: its step says why, the Agent's has not started.
     await waitFor(() => runSteps()[0] === "fetch:failed");
     expect(runSteps()).toEqual(["fetch:failed", "modules:pending", "agent:helper:pending"]);
+    expect(progressBar()).toBeNull();
     expect(dialog()!.querySelector('li[data-step="fetch"]')!.textContent).toContain(reason);
     expect(dialog()!.textContent).toContain(words.failedTitle("computer-use"));
     await click(buttonWithText(en.common.retry, dialog()!)!);
@@ -515,12 +550,19 @@ describe("cancelling an install", () => {
     await click(installControl(en.skills.install)!);
     await install();
     expect(runSteps()).toEqual(["fetch:current", "modules:pending", "agent:helper:pending"]);
+    expect(cancelButton()!.querySelector("svg")).not.toBeNull();
+    await click(buttonWithText(words.background, dialog()!)!);
+    expect(dialog()).toBeNull();
+    expect(onCancelServer).not.toHaveBeenCalled();
+    await click(installControl(en.skills.install)!);
+    expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.fetch);
     await click(cancelButton()!);
     await vi.waitFor(() =>
       expect(dialog()!.textContent).toContain(words.cancelledTitle("computer-use")),
     );
     expect(onCancelServer).toHaveBeenCalledOnce();
     expect(runSteps()).toEqual(["fetch:stopped", "modules:pending", "agent:helper:pending"]);
+    expect(progressBar()).toBeNull();
     expect(p.onToggleInstall).not.toHaveBeenCalled();
     const log = await logText();
     expect(log).toContain(en.plugins.run.log.serverRolledBack);
@@ -599,12 +641,15 @@ describe("cancelling an install", () => {
     await page.rerender(h(LocaleProvider, null, h(PluginCard, after)));
     await vi.waitFor(() => expect(appAsked).toBe(true));
     expect(runSteps()).toEqual(["fetch:done", "agent:helper:done", "apps:current"]);
+    expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.apps);
 
     await click(cancelButton()!);
     expect(dialog()!.textContent).toContain(words.cancelling);
+    expect(cancelButton()).toBeUndefined();
+    expect(progressBar()).toBeNull();
     // Nothing is undone while the app's load is in flight.
     expect(onToggleInstall).toHaveBeenCalledTimes(1);
-    releaseApp();
+    await act(async () => releaseApp());
     await vi.waitFor(() =>
       expect(dialog()!.textContent).toContain(words.cancelledTitle("computer-use")),
     );

@@ -1,12 +1,12 @@
 /**
- * The install guide (06 「插件库页」): the market's Install opens it on one page, set out the way a
+ * The install guide (06, plugin library): the market's Install opens it on one page, set out the way a
  * phone's app store sets out an app — then the same dialog runs the install to its end:
  *
  * 1. **The plugin** — its icon, name and publisher, one compact source line (plugin-source.tsx),
  *    its short description, one muted line of what it adds once that is known, and where it goes:
- *    「安装到」 one Agent, the General Agent to start with (install-history.ts), changed by
+ *    one Agent, the General Agent to start with (install-history.ts), changed by
  *    opening the list of Agents — one choice, an Agent that has it already shown and fixed, and
- *    「新建空白 Agent」 last, which the install creates (blank-agent.ts). The location follows the
+ *    "New blank Agent" last, which the install creates (blank-agent.ts). The location follows the
  *    default until a choice is made: opened while this server's Agents are still being read, it
  *    says it is loading and Install waits, so the install never runs the server's part alone and
  *    leaves the plugin on no Agent, to be installed a second time (2026-12-16). A plugin that runs a
@@ -16,8 +16,9 @@
  *    the server first asks an admin here.
  * 2. **Install** — one run, from the one press of Install to Open (2026-12-09, "make the install
  *    one line"): the server's part when the plugin is not there yet, the library reading it, the
- *    chosen Agent (or its creation), then the plugin's apps — a step line with each step's state,
- *    and the run's log folded underneath until asked (install-run.ts, use-install-run.ts). A
+ *    chosen Agent (or its creation), then the plugin's apps — a bar with one segment per step,
+ *    the step line with each step's state, and the run's log folded underneath until asked
+ *    (install-run.ts, use-install-run.ts). A
  *    failed step says why, and Retry picks the run up there. Done, the same page offers Open (the
  *    caller's: the plugin's app, else a chat) and Finish.
  *
@@ -25,7 +26,7 @@
  * (`onRunningChange`), so the run goes on to its end, and opening the guide again shows where it
  * stands. Cancel does (2026-12-15): until a commit step — the server re-assembling, enabling a
  * shipped module, handing the plugin to a machine — the footer's Cancel stops the run and undoes
- * what it did (use-install-run.ts); past one, it is the plain words 「正在完成…」.
+ * what it did (use-install-run.ts). Past one, it is the plain words "Finishing…".
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -40,11 +41,12 @@ import {
   LogFold,
   Modal,
   Radio,
+  StagedProgress,
   StepLine,
 } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { S } from "@prismshadow/penguin-web/internal";
-import { installAmount, type DownloadProgress } from "./install-progress";
+import { installReading, type DownloadProgress } from "./install-progress";
 import {
   logText,
   NEW_AGENT,
@@ -139,7 +141,7 @@ export interface InstallGuideProps {
   /** The Agent chosen to start with; null when none can take the plugin. */
   initialLocation: string | null;
   /**
-   * The location's last choice, 「新建空白 Agent」: the new Agent's name, and how the run creates it
+   * The location's last choice, "New blank Agent": the new Agent's name, and how the run creates it
    * (its target key once it is in the list). Absent, the location has no such choice.
    */
   newAgent?: { name: string; create: () => Promise<string> } | null;
@@ -262,7 +264,10 @@ export function InstallGuide(props: InstallGuideProps) {
   const done = run.phase === "done";
   const failed = run.phase === "failed";
   const cancelled = run.phase === "cancelled";
-  const mark = done ? "done" : running || props.busy ? "running" : failed ? "failed" : null;
+  // A watched install reports its result through the card. Only a local run can be retried here.
+  const status = watching && !props.busy ? (props.failure == null ? "done" : "failed") : run.phase;
+  const mark =
+    status === "done" || status === "failed" ? status : running || props.busy ? "running" : null;
 
   const head = (
     <div className="flex items-start gap-4">
@@ -368,7 +373,7 @@ export function InstallGuide(props: InstallGuideProps) {
         </section>
         {footer(
           <>
-            <Button size="sm" variant="ghost" onClick={props.onClose}>
+            <Button size="sm" variant="secondary" onClick={props.onClose}>
               {S.common.cancel}
             </Button>
             {props.server === "ask" && !agentsAllowed ? (
@@ -418,32 +423,47 @@ export function InstallGuide(props: InstallGuideProps) {
         })
       : run.steps;
     const states = watching ? watchedStates(plan, props) : run.states;
-    const amount = installAmount(props.progress);
+    // The run can continue on a machine or an Agent after the server's part finishes.
+    // Each segment follows its row, with a measured fraction only during the download.
+    const current = plan.findIndex((step) => states.get(step.key) === "current");
+    const activeStep = run.phase === "cancelling" ? undefined : plan[current];
+    const value =
+      activeStep?.kind === "fetch" ? installReading(props.stage, props.progress)?.value : null;
+    const amount = value == null ? null : `${Math.floor(value * 100)}%`;
     const failedStep = run.failure?.step;
     const opener = props.onOpenPlugin;
     const added = run.added;
     body = (
       <>
         <section className="space-y-3 text-sm" data-guide-page="installing">
-          <h3 className="font-semibold text-fg" role="status">
-            {done
+          <h3 className="break-words font-semibold text-fg" role="status">
+            {status === "done"
               ? flow.doneTitle(props.title)
-              : failed
+              : status === "failed"
                 ? flow.failedTitle(props.title)
                 : cancelled
                   ? flow.cancelledTitle(props.title)
                   : words.installingTitle(props.title)}
           </h3>
+          {activeStep !== undefined && (
+            <StagedProgress
+              stages={plan}
+              current={current}
+              {...(value != null ? { value } : {})}
+              size="md"
+              label={flow.progressLabel(props.title)}
+              valueText={[stepName(activeStep, names), amount].filter(Boolean).join(" ")}
+            />
+          )}
           <StepLine
             label={runWords.stepsLabel}
             steps={plan.map((step) => {
               const state = states.get(step.key) ?? "pending";
-              const showAmount = step.kind === "fetch" && state === "current" && amount !== null;
               return {
                 key: step.key,
                 name: stepName(step, names),
                 state,
-                ...(showAmount ? { aside: amount } : {}),
+                aside: state === "current" ? amount : null,
                 ...(state === "failed" && step.key === failedStep && run.failure !== null
                   ? {
                       detail: (
@@ -514,17 +534,24 @@ export function InstallGuide(props: InstallGuideProps) {
         {footer(
           <>
             {running && run.cancelView === "available" && (
-              <Button size="sm" variant="ghost" data-guide-cancel="" onClick={run.cancel}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="mr-auto"
+                leading={<GlyphIcon d={ICONS.stopCircle} size={ICON_SIZE.inlineGlyph} />}
+                data-guide-cancel=""
+                onClick={run.cancel}
+              >
                 {S.common.cancel}
               </Button>
             )}
             {running && (run.cancelView === "cancelling" || run.cancelView === "finishing") && (
-              <span className="px-1 text-sm text-fg-muted" role="status" data-guide-cancel="">
+              <span className="mr-auto text-sm text-fg-muted" role="status" data-guide-cancel="">
                 {run.cancelView === "cancelling" ? flow.cancelling : flow.finishing}
               </span>
             )}
             {(running || (watching && props.busy)) && (
-              <Button size="sm" variant="secondary" onClick={props.onClose}>
+              <Button size="sm" variant="primary" onClick={props.onClose}>
                 {flow.background}
               </Button>
             )}
@@ -632,7 +659,7 @@ function targetLabel(t: GuideTarget, all: readonly GuideTarget[]): string {
 
 /**
  * The location's choices, one at a time: every Agent — one that has the plugin shown as
- * installed, one out of reach with why, neither a choice — then 「新建空白 Agent」 last.
+ * installed, one out of reach with why, neither a choice — then "New blank Agent" last.
  */
 function GuideLocationList({
   targets,
