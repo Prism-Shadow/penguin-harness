@@ -29,6 +29,8 @@ After fine-tuning, compare and analyze the results on the test set and provide a
 
 ## 2. Dataset construction and review
 
+Once the request is submitted, the agent builds the dataset autonomously. Below we first describe the agent’s data preparation workflow and then explain the manual review at the end of this section.
+
 ### 2.1 Dataset selection
 
 The agent selected 1,500 questions from six public datasets on Hugging Face — SuperGPQA, WebInstruct, Big-Math, MMLU-Pro, MATH-500 and AIME 2025. The questions cover mathematics, the natural sciences, the social sciences and the humanities.
@@ -74,6 +76,8 @@ Of the remaining 1,200 questions, 200 were missed by hy4-flash on all three atte
 </div>
 
 ## 3. Fine-tuning plan design and confirmation
+
+After the dataset is approved, the agent designs the fine-tuning plan autonomously. Below we first describe the agent’s plan design and then explain the manual confirmation at the end of this section.
 
 ### 3.1 Fine-tuning objective
 
