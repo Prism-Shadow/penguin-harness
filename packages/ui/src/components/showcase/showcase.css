@@ -960,6 +960,9 @@
   border-bottom: var(--showcase-line-w, 1px) solid
     var(--showcase-line-muted, color-mix(in srgb, currentColor 8%, transparent));
 }
+.showcase-part:has(> .showcase-part-action):not(:has(.showcase-part-desc)) {
+  align-items: center;
+}
 .showcase-part:last-child {
   border-bottom: 0;
 }
