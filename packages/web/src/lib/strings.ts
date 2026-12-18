@@ -3723,8 +3723,7 @@ export const zh = {
       empty: "还没有智能体装有它。",
     },
     installModel: {
-      enableBody: (name: string) =>
-        cjk`${name} 是这台机器的内置插件。安装后，当前项目即可使用它的服务，无需下载。`,
+      enableBody: (name: string) => cjk`${name} 是内置插件。安装后，当前项目即可使用它的服务。`,
       disableBody: (name: string) =>
         cjk`仅在当前项目中关闭 ${name} 的服务。内置文件和 Agent 上的内容会保留，其他项目不受影响。`,
       /** A member's server control: held, saying why. */

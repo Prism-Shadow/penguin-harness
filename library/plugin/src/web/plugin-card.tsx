@@ -1565,7 +1565,7 @@ export function ModuleApplyBody({
   const words = S.plugins.installModel;
   return (
     <div className="space-y-2 text-sm">
-      <p>
+      <p className="text-balance break-words">
         {mode === "install"
           ? S.plugins.applyConfirmInstallBody(name)
           : mode === "remove"
@@ -1574,7 +1574,7 @@ export function ModuleApplyBody({
               ? words.enableBody(name)
               : words.disableBody(name)}
       </p>
-      <p className="text-xs text-fg-muted">
+      <p className="text-balance text-xs text-fg-muted">
         {S.plugins.applyConfirmWarning(mode === "install" || mode === "enable")}
       </p>
     </div>

@@ -3507,7 +3507,7 @@ export const en: Strings = {
     },
     installModel: {
       enableBody: (name: string) =>
-        `${name} is built into this machine. Installing it turns on its service for this Project without a download.`,
+        `${name} is built in. Installing it turns on its service for this Project.`,
       disableBody: (name: string) =>
         `This turns off ${name} for this Project only. The built-in files and Agent copies stay in place. Other Projects can still use it.`,
       adminOnly: "Only an admin can change the server",

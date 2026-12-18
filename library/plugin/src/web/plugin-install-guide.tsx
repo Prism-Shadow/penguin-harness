@@ -380,7 +380,7 @@ export function InstallGuide(props: InstallGuideProps) {
           )}
           {held && <p className="text-fg-muted">{flow.adminOnly}</p>}
           {moduleStatus !== undefined && (
-            <p className="break-words text-fg-muted">{moduleStatus}</p>
+            <p className="text-balance break-words text-fg-muted">{moduleStatus}</p>
           )}
           {askLocation && chosen !== null && props.disclosure?.([chosen])}
         </section>
