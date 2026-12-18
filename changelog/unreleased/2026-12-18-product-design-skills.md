@@ -7,6 +7,6 @@
 
 [中文版](2026-12-18-product-design-skills.zh.md)
 
-The `web-design` Skill now follows a task from the first screen through an action and its result. A deployment inspector shows how to fit more useful information beside a conversation while keeping text readable. The Skill also covers interrupted requests, keyboard input and returning to the same record after resizing a pane.
+The `web-design` Skill now starts with a real reference for the task. A comparison of a product homepage and its live dashboard shows how to use Playwright to measure what changes with the available space. A deployment inspector shows how to keep more records visible beside a conversation while preserving readable text.
 
-The repository's frontend Skill uses App Center and chat to show how shared components, themes and text preferences affect a real layout. Its browser review compares the same task on neighbouring pages.
+The repository's frontend Skill uses App Center and chat to explain how shared components, themes and text preferences affect a layout. Both skills use a routing dashboard to show how to surface pending decisions, preserve a draft across refreshes and verify the result in a narrow pane.

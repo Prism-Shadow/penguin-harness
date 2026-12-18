@@ -1,10 +1,53 @@
 # UI review in a real browser
 
+## Try the task before coding
+
+In Playwright, open the product the user already works in. On a board, find a task with a
+long title and several PRs. Which PR still needs review? If you lack access, try the same
+task in a comparable working product and say which one you inspected. For a landing page,
+visit the official marketing site and follow the headline's promise to the demo or download.
+
+Use public pages or authorised views. Keep sensitive data out of captures, recordings
+and traces. Store reference PNGs privately outside the PR. Separate
+figures the user supplied from browser measurements. Note the pane size and state.
+
+With the deciding label in view and the data settled, pass unique Playwright locators for
+the label and its row to this helper. Supply a private PNG path only when capture is allowed.
+
+```js
+async function inspectTask(label, row, path) {
+  const measure = (locator) =>
+    locator.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return {
+        x, y, width, height,
+        font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, lineHeight: s.lineHeight,
+        margin: s.margin, padding: s.padding, gap: s.gap, radius: s.borderRadius,
+        borders: [s.borderTop, s.borderRight, s.borderBottom, s.borderLeft],
+        color: s.color, background: s.backgroundColor, shadow: s.boxShadow,
+      };
+    });
+  await row.waitFor();
+  await label.waitFor();
+  await label.evaluate(async (el) => { await el.ownerDocument.fonts.ready; });
+  const result = { label: await measure(label), row: await measure(row) };
+  if (path) await label.page().screenshot({ path, scale: "device" });
+  return result;
+}
+```
+
+Compare adjacent bounds to see how much space the margins and gap actually left. For a
+translucent row, sample the rendered backdrop beside the text in the PNG. Compare the
+screenshots of the same task side by side. If repeated padding pushes the last PR out of
+view in Penguin, try the reference's shared gutter with Penguin's spacing tokens. Count
+the complete links still visible before changing the type size.
+
+## Reproduce the work on the pushed branch
+
 **Push the PR first. Review every UI change on the pushed branch before reporting it.**
 Use the [component conventions](component-rules.md) and the development skill's
 [design guidance](../../penguin-harness-dev/reference/ai-slop.md) as the basis for review.
-
-## Reproduce the work
 
 Use Playwright Chromium on the designated test host. For the app, run a temporary spec
 through `env SRV_PORT=<free> MOCK_PORT=<free> bash packages/web/e2e/run.sh <spec>`
@@ -18,8 +61,12 @@ Give the account enough real content to make choices difficult. Run the same tas
 each changed control. Compare header search with Agents or Models, a row and its menu with
 the Session list, a tile with App Center. Use matching data, theme, locale and pane dimensions.
 
-Capture the changed pages at **1440 and 1024 CSS pixels wide**, plus **390** for responsive
-layouts. Cross each width with **deviceScaleFactor 1 and 2, light and dark, zh and en**.
+Capture native PNGs at **1440 and 1024 CSS pixels wide**, adding **390** for responsive
+layouts. For boards capture **390, 768, 1024 and 1440**. Also measure the actual host
+after the shell takes its share. The [routing dashboard](product-layout.md#deciding-what-needs-you-in-a-routing-dashboard)
+has **380–390 × 850–900 CSS pixels** available inside its frame. At each width, cross **deviceScaleFactor 1
+and 2** with **light and dark, zh and en**.
+
 In the app use `setAccountPrefs` from [account-prefs.mjs](../../../../packages/web/e2e/account-prefs.mjs)
 after login and before navigation. Include `github` (Primer) and at least the other pack
 most likely to break. Frost (`modern`) exposes translucency and pill radii, Console (`geek`)
@@ -43,20 +90,9 @@ with [less space inside a group](https://www.refactoringui.com/) than between gr
 redundant border, badge or [gradient](component-rules.md#gradients-only-where-they-have-a-job)
 competing with the content. Inspect tight joins and corners at 3–4×.
 
-Measure each changed control and its counterpart in the spec. Match the icon size, position
-and wording as well as the computed styles. Explain any deliberate difference in the PR.
-
-```js
-const box = (locator) =>
-  locator.evaluate((el) => {
-    const s = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    return {
-      x: r.left, w: r.width, h: r.height, radius: s.borderRadius, pad: s.padding,
-      gap: s.gap, font: s.fontSize, line: s.lineHeight, weight: s.fontWeight,
-    };
-  });
-```
+Use the helper in the spec to measure each changed control and its Penguin counterpart.
+Match the icon size, position and wording as well as the computed styles. Explain any
+deliberate difference in the PR.
 
 Measure inside the frame. Subtract padding and fixed controls from the pane's `clientHeight`.
 Compare the resulting visible area with the complete rows or values the task needs. A second
@@ -87,12 +123,33 @@ the action with the visible scroll area. If only the label fits, move secondary 
 or let the controls scroll fully into view. Preserve the clickable area.
 
 Capture empty, loading and failed states. An empty view should suggest a useful next step.
-Keep local data immediately available while remote results arrive. Reload twice and refetch.
-A slow remote once made installed plugins flicker between states. The last known value should
-stay put until the data changes, preserving a [clear system status](https://www.nngroup.com/articles/ten-usability-heuristics/). Reserve space for a slow result and skip skeletons for
-instant reads. Follow [the failure policy](component-rules.md#failures-offer-the-report),
+Try the long task again with a missing reviewer and a broken PR link. Can you still find
+and open the other PRs?
+
+Reload twice and refetch. A slow remote once made installed plugins flicker between states.
+Show local data immediately and keep the last known value in place until it changes,
+preserving a [clear system status](https://www.nngroup.com/articles/ten-usability-heuristics/).
+Reserve space for a slow result and skip skeletons for instant reads.
+Follow [the failure policy](component-rules.md#failures-offer-the-report),
 retry and check the draft survives. Listen to `page.on("console")` throughout and resolve
 errors and warnings.
+
+Try a background refresh halfway through editing. Pass a text input or textarea locator
+in a test account and a callback that triggers the refresh and waits for a visible change
+elsewhere in the results. The next keystroke should still replace the selected word.
+
+```js
+import { expect } from "@playwright/test";
+
+async function checkDraft(field, refresh) {
+  await field.fill("review diff");
+  await field.evaluate((el) => el.setSelectionRange(7, 11));
+  await refresh();
+  await expect(field).toBeFocused();
+  await field.page().keyboard.type("changes");
+  await expect(field).toHaveValue("review changes");
+}
+```
 
 Inspect [motion](component-rules.md#motion-what-opens-folds-what-resizes-moves) at 0.1× in
 every pack, including frames during a nested fold or resize. Confirm the resting layout
@@ -107,9 +164,12 @@ in judging severity by the effect on the task. Broken or unreadable work blocks 
 Resolve unclear grouping and unintended differences from sibling controls before review.
 Minor polish may follow up.
 
-Fix findings on the branch, push and repeat the same captures. Keep the temporary spec and
-PNGs out of git. Put durable paths to before and after shots in the PR and explain any
-remaining issue there before reporting.
+When someone says “the last PR disappears”, reproduce it at their pane width. If the
+toolbar wraps, measure the visible pane and the last link's bounds, then assert the
+whole link stays in view. Fix it on the branch, push and repeat the same measurements,
+screenshots and assertions. Keep the temporary spec and PNGs out of git. Put durable paths
+to shareable Penguin before and after shots in the PR and explain any remaining issue
+there before reporting.
 
 ## Further reading
 

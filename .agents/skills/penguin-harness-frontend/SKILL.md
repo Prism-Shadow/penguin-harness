@@ -9,17 +9,34 @@ description: >-
 
 # Frontend conventions
 
-Start where the person was a moment ago. Someone opening a tool beside a conversation
-may still need to read the last reply. Someone comparing two runs needs the distinguishing
-values in view together. Open the nearest existing page, put real content in it and follow
-one such task through to the point where the person can tell it worked. Let that experience
-decide what deserves the space.
+## Before designing, open a real reference in Playwright
 
-Build that path first. Use a name long enough to collide with the actions, a genuine result
-and a believable interruption. Try the path again after a failed request. The draft, the
-selected item and the place the person was reading are often the most valuable things on
-the screen. See [finding an app and replying in context](reference/product-layout.md) for
-two worked examples from Penguin.
+Choose a reference by what the person came to do. For a landing page, open a live site
+for the same kind of product. See what a visitor can learn and try before scrolling.
+For a product screen, start with the user's working version or a real tool that does the
+same job. A tool's homepage tells you little about answering a request in its queue.
+
+[Capture and measure the reference](reference/ui-review.md#try-the-task-before-coding) at the target size. Inspect the space
+inside the pane, the controls and the type in CSS pixels. Follow one task with real data
+and capture what changes. Which decision does the layout make easier? In
+[App Center](reference/product-layout.md#finding-an-app-beside-a-conversation), count
+how many apps stay visible below the recent row when chat takes half the window.
+If the reference is inaccessible, say so and use another live example of the same task.
+Keep supplied constraints and estimates separate from browser measurements.
+
+On a landing page, show the actual product doing something a visitor cares about.
+If an inflated claim, glowing blue-purple gradient or row of generic icon cards
+could introduce any product, replace it with a concrete demonstration. Compare the
+[Plausible homepage](https://plausible.io/) with its [live dashboard](https://plausible.io/plausible.io).
+In Playwright at 1440px on 2026-12-18, the demo link measured 58px high and the dashboard
+filter 32px. At 390px the homepage actions stacked and the dashboard metrics flowed into
+two columns. Borrow the decision about where to give space back, then use the active
+Penguin theme for the sizes.
+
+Build that path first. Try a long name, then interrupt a request. The draft, the selected
+item and the place the person was reading may be the most valuable things on the screen.
+See [replying during a stream](reference/product-layout.md#replying-while-the-answer-is-still-arriving)
+and [a user's routing dashboard](reference/product-layout.md#deciding-what-needs-you-in-a-routing-dashboard).
 
 ## Control sizes
 

@@ -1,8 +1,26 @@
 # Product patterns to inspect
 
-Choose one product that does the same job and another that solves the hardest constraint. For each, note **where it works, what it does, what you will change, and how to check it**. Revisit the linked surface when accessible. If it needs an account, use the official example or source below. For a new direction, keep a capture for a side-by-side comparison if the browser is available. When `penguin tools list` offers `fetch` you can also read a public pattern page. For offline work use the observations below and inspect the local product. Keep this study short. Distinguish observations from proposals. Never copy a whole screen, brand, asset or wording.
+Start with the kind of page you are building. For a **landing page**, visit a comparable product's official site and follow its primary call to action. For an **app, dashboard or Workbench**, open the user's existing version or a working product where you can perform the same task. A screenshot on the vendor's homepage leaves out what happens when you filter the list or open a record.
 
-The observations below were checked on 2026-12-18. Source links pin the relevant implementation where possible. A product can change and a component can be overridden. The [deployment inspector](layout.md) shows how to adapt a pattern to new constraints.
+Use [Playwright](review.md#measure-a-reference) to open the real page and take a screenshot at the size you need. Record the URL, viewport, pane width and state. For a group such as a run and its status, read font size, line height, padding, corner radius, borders, colours and shadows from computed styles. Measure the gap inside the group and the distance to the next run from the rendered boxes. Repeat the action in your version at the same size and put the captures side by side.
+
+If access requires an account, try a public demo. Offline, inspect the local product. When `penguin tools list` offers `fetch`, you can also read public documentation. Keep source defaults separate from browser measurements and say what you could verify. Adapt the decision and use your own content, assets and visual identity.
+
+The observations below were checked on 2026-12-18. Source links pin the relevant implementation where possible.
+
+## One product, two different jobs
+
+Open the [Plausible homepage](https://plausible.io/) and [live analytics dashboard](https://plausible.io/plausible.io) together. In our Playwright Chromium captures at 1440 × 900, the homepage introduced the product with a 48px heading on a 48px line and showed the dashboard just below the actions. The white demo link measured 58px high with 18/24px text, 16px vertical padding and a transparent 1px border. At 390px wide the actions stacked, the heading changed to 30/40px and the demo link became 50px high.
+
+Inside the live dashboard, Filter stayed 32px high at both widths. It used 14/20px text, 10px horizontal padding, a 6px icon gap, a transparent background, zero border width and no shadow. Both this control and the homepage demo link had 6px corners. The metric labels used 12/16px text. The metrics went from one row to two columns on the phone. Opening Filter revealed dimensions such as source and screen size without keeping a filter form above the chart.
+
+A visitor needs a reason to try the product. An analyst needs room to see the results of narrowing a query. Carry the same visual language across that boundary, then change how much space the action occupies. Recheck the decision on the page you are building. These are observations of one product in light mode at default zoom.
+
+## Choosing GitHub Actions and using it
+
+The [landing page](https://github.com/features/actions) shows tests passing on several operating systems while publication waits for approval. Its getting-started link leads to [the docs](https://docs.github.com/en/actions). If approval is your selling point, show a release paused at that step and let visitors try the review in a demo. On a phone, can they still see why the release is waiting and who can approve it?
+
+Now open [Playwright's workflow runs](https://github.com/microsoft/playwright/actions). The same commit title can appear on several rows. On commit `41a99d7`, [one workflow passed](https://github.com/microsoft/playwright/actions/runs/50234759058) and [another failed](https://github.com/microsoft/playwright/actions/runs/50234759030). The list pairs each outcome with a workflow name and run number. In a [narrow inspector](layout.md), give that combination priority over the repeated title. If every field is a pill on a glowing glass card, the failure has to compete for attention. Try plain aligned rows and reserve emphasis for the failure. Can you open the right run on the first try and confirm its identity in the log?
 
 ## Panels, workflows and selection
 
@@ -23,11 +41,14 @@ In [Figma properties](https://help.figma.com/hc/en-us/articles/360039832014-Desi
 - **[Stripe Elements](https://docs.stripe.com/elements/appearance-api)**. Compare spaced fields with condensed related inputs. Automatic labels move from above to floating. Stripe recommends at least 16px for mobile input. Try autofill, long values and an invalid field on a phone. The API's theme examples describe payment elements only.
 - **[Primer forms](https://primer.style/product/ui-patterns/forms/)** and **[GOV.UK error summary](https://design-system.service.gov.uk/components/error-summary/)**. Preserve reading order. Submit with an error below the fold. A linked summary or first invalid field must receive focus, the label and recovery instructions remain available, and correction should preserve other values.
 
-## A landing page, a tool and a conversation
+## What survives a narrow landing page?
 
 - **[Vercel home](https://vercel.com/)**. In the public HTML and CSS snapshot rendered in Chromium, the first feature section's `h2` changed from 32/40 at 390px to 48/56 at 768px and 56/56 at 1024px. Its `@sm:text-heading-48` and `@lg:text-heading-56` rules used container widths of 401 and 961px. The main headline used 48/56 then 64/64. Carry over the decision to enlarge only when the composition has space. Keep these marketing sizes out of inspectors.
+- **[Linear home](https://linear.app/)**. The trip summary example gives a team a specific problem to solve. Riders need to understand why their fare changed. For a fares product, show the disputed charge and its explanation together. That pair can do more than a sweeping headline and three generic icon cards. Keep both legible on a phone.
+
+## Type and actions inside a tool
+
 - **[Vercel Geist typography](https://vercel.com/geist/typography)**. Compare Label 14 for menus, Label 13 for secondary lines, Label 12 for tertiary information in busy views and Copy 13 for compact reading. Button 12 is a special case inside an input. Inspect an actual row before deciding that every role needs the same size.
-- **[Linear home](https://linear.app/)**. Find the specific task each feature demonstrates. Replace a wall of interchangeable cards with an actual example of the user's workflow. On narrow screens check that proof, copy and a functioning action stay connected.
 - **[AI SDK chat example](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot)**. The example distinguishes submitted from streaming and exposes Stop during both. Test a delayed first token, cancellation, failure after partial output and a retry. The [chat recipe](chat-interface.md) also covers citations and keyboard input.
 
 ## Review methods and standards

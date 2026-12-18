@@ -1,4 +1,4 @@
-# Two decisions in a split view
+# Product decisions in tight spaces
 
 ## Finding an app beside a conversation
 
@@ -101,3 +101,36 @@ with the selected shortcut. The hint, [key handling](../../../../library/session
 and [shortcut matcher](../../../../packages/web/src/lib/shortcuts/match.ts) should agree.
 Interrupt the send and check that the person can recover the words they wrote. A screenshot
 can show a perfectly aligned Send button while every one of these interactions is broken.
+
+## Deciding what needs you in a routing dashboard
+
+A user checking their routing dashboard beside a chat wants to know whether anyone
+is waiting for an answer. A large count at the top would still leave them hunting for
+the question. Put **Needs you** first, followed by the main work, then counts. Secondary
+details and instructions come last. The usual state should fit in one column without
+scrolling.
+
+The user specified a pane 380–390px wide and 850–900px tall, 32px controls, 40px rows,
+fixed 60px cards for ordinary content, targets at least 32 × 32px and type at 11, 12, 14 and 18px. These constraints
+belong to this dashboard alone. Use shared tokens for the repeated roles. Keep Penguin's type scale and touch defaults elsewhere.
+Measure the result with long answers and at higher zoom. Let text wrap and the pane
+scroll so the last action stays reachable.
+
+Save space by pairing a small status dot with the state word, reserving colour for status.
+Drop repeated pills, left-edge stripes, chevrons and nested cards.
+
+Open a question, choose an answer and start adding a note. Refresh the data
+mid-sentence. Update changed values in place so the same DOM nodes keep focus, choices
+and the draft. Reserve a skeleton for a slow first load. In dark mode, check the first
+frame for a white flash. Follow the host's [pre-paint theme](../../../../packages/ui/src/boot.ts)
+or, inside a Workbench, let the [frame inherit it](../../../../packages/web/src/lib/workbench-theme.ts).
+
+Offer one-click copying for a review prompt, a claim-link prompt or the assembled answers. Show
+[copy feedback](../../../../packages/ui/src/components/actions/copy-button/copy-button.tsx)
+only after the clipboard write succeeds. The user decides where to paste the text and
+when to send it. The dashboard never sends automatically. Assert that copying leaves the answer unsent and never opens a claim link.
+
+A quota can reset hours after the last reading. Label “Resets at” and “Collected at”
+separately in English and Chinese, both in Beijing time. Keep the internal collection
+schedule out of the UI. Distinguish a missing reading from an invalid one and preserve
+a genuine zero.
