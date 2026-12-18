@@ -114,12 +114,21 @@ export function GoalStatusBanner({
         <>
           {/* A persistent goal's own facts, in the note's detail ink. Below `sm` they give way:
               at a phone's width the line keeps the state and the stop in view instead. */}
-          {[waiting, elapsed].map((fact, i) =>
-            fact ? (
-              <span key={i} data-slot="detail" className="hidden shrink-0 text-fg-subtle sm:inline">
-                {fact}
-              </span>
-            ) : null,
+          {waiting !== null && (
+            // Shares the room with the objective: both truncate, the full text in the tooltip.
+            <span
+              data-slot="detail"
+              data-tooltip={waiting}
+              data-tooltip-content="text"
+              className="hidden min-w-0 max-w-[40%] truncate text-fg-subtle sm:block"
+            >
+              {waiting}
+            </span>
+          )}
+          {elapsed !== null && (
+            <span data-slot="detail" className="hidden shrink-0 text-fg-subtle sm:block">
+              {elapsed}
+            </span>
           )}
           <Pill tone={STATUS_TONE[goal.status]}>{S.chat.goalStatus[goal.status]}</Pill>
           {persistent && live && sessionId !== null && (
