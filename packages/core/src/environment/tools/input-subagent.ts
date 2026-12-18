@@ -113,9 +113,10 @@ export function createInputSubagentTool(
             return {
               status: "completed",
               note:
-                `[message delivered to subagent ${subagentId}; it runs under the Session that ` +
-                `drives it, which sends no completion notice here — poll it with input_subagent ` +
-                `later if its result is needed]`,
+                `[subagent ${result.running ? "still running" : "idle"} with subagent_id ` +
+                `${subagentId}; message delivered. It runs under the Session that drives it, which ` +
+                `sends no completion notice here — poll it with input_subagent later if its ` +
+                `result is needed]`,
             };
           }
           if (result.running && detachSignal?.aborted) {
@@ -310,7 +311,8 @@ export function createInputSubagentTool(
       }
       // This round of work has ended: report the end state; the session is kept (can be resumed), not removed from the registry.
       const result = resultForSubagentExit(session.exit);
-      const idleHint = `[subagent idle with subagent_id ${subagentId}]`;
+      // Byte-stable prefix: the web chip and Trace readers parse `[subagent idle with subagent_id X;`.
+      const idleHint = `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;
       const note = result.note !== undefined ? `${result.note} ${idleHint}` : idleHint;
       return {
         ...result,
