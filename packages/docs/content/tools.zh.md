@@ -243,7 +243,7 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 
 ### 子 Agent
 
-`run_subagent` 把一个能用单条 Prompt 完整描述的子任务交给子 Agent。它的两阶段流程与命令一致：前台窗口期（默认 300000ms）过后，子 Agent 转入后台并获得一个 `subagent_id`，之后由 `input_subagent` 操控。轮询等待期间，子 Agent 待审批的请求也会一并呈现。
+`run_subagent` 把一个能用单条 Prompt 完整描述的子任务交给子 Agent。它的两阶段流程与命令一致：前台窗口期（默认 60000ms，即 1 分钟）过后，子 Agent 转入后台并获得一个 `subagent_id`。此后它与 `run_in_background` 启动的任务一样自行运行：完成时以一条自动用户消息送达，审批请求直接交给用户。模型无需轮询；用 `input_subagent` 空轮询只能看到中间输出，发消息则可以插话。
 
 `input_subagent` 覆盖四种操作：
 
@@ -254,7 +254,7 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 
 **发消息从不等待子 Agent 的工作。** 带 `prompt` 的调用在消息送达后立即返回，并用一行说明发生了什么：已作为插话排队、已开始后续一轮，或已中断并改道。消息所在的这一轮结束时，会以一条自动用户消息送达完成通知；这一轮里子 Agent 的审批请求直接交给用户。只有 `prompt` 为空的轮询会等待，因此 `yield_time_ms` 只对轮询生效。等待较久的轮询可以像其他耗时调用一样[转入后台](/chat#把工具调用转入后台)。
 
-设置 `run_in_background: true` 后，启动调用立即返回 `subagent_id`；模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
+设置 `run_in_background: true` 后，启动调用跳过前台窗口，立即返回 `subagent_id`；与窗口结束后一样，模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
 
 子 Agent **没有对应的 kill 操作**。与主 Agent 的 Session 一样，子 Agent 的 Session 永不销毁。释放一个空闲 Session 只是腾出它的槽位；已释放的 `subagent_id` 再次收到消息时会**自动复活**，模型和面板共用同一条恢复路径。
 
@@ -277,7 +277,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
   model_id?: string;       // the child Session's model, paired with provider; omit both to inherit the parent Session's model
   provider?: string;       // the provider group model_id belongs to; required whenever model_id is given
   thinking_level?: string; // "low" | "medium" | "high" | "xhigh" | "max"; omit to inherit the parent Session's level
-  yield_time_ms?: number;  // foreground wait; default 300000
+  yield_time_ms?: number;  // foreground wait; default 60000
   run_in_background?: boolean; // true = return subagent_id immediately; completion arrives as a user message
   description: string;     // required while call_description is on
 }
@@ -301,7 +301,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 
 ### 后台完成回报
 
-用 `run_in_background: true` 启动的任务，以及用户在 Web App 中从调用卡片[转入后台](/chat#把工具调用转入后台)的运行中调用，完成时都会以一条**由 harness 注入的用户消息**报告。模型无需轮询。
+用 `run_in_background: true` 启动的任务、前台窗口结束时仍在运行的 `run_subagent`，以及用户在 Web App 中从调用卡片[转入后台](/chat#把工具调用转入后台)的运行中调用，完成时都会以一条**由 harness 注入的用户消息**报告。模型无需轮询。
 
 用户转入后台的调用，会在自己的结果里说明这一点。这条提示告诉模型不要再过问这项工作（不要轮询、不要输入），转去做别的工作或结束本轮。用户把它转入后台，正是为了让模型别再跟进；完成通知会自行送达。
 
@@ -316,7 +316,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
 - 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
-- 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_in_background` 启动的运行，以及 `input_subagent` 的消息开启或插话的轮次。
+- 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_subagent` 的那一轮（直接在后台启动，或窗口结束时转入后台），以及 `input_subagent` 的消息开启或插话的轮次。
 
 **停止不等于失败。** 有意终止的命令报告 `status: stopped`，标记块里会直白地写明：没人要求就不要重启它。有意为之的停止包括：
 
@@ -372,7 +372,7 @@ type ApproveFn = (
 
 因此，命中策略绝不会在文案上显得像人工取消。参见 [ApproveFn](/interfaces#approvefn)。每次决策都会以 `approval_decision` 事件写入 Trace，策略否决记录为 `forbidden`，因此 Trace 就是一份完整的审计记录。审批发生在 [Agent 运行循环](/agent-loop)的工具执行阶段。
 
-**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有后台启动时挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。父任务结束或停止时，只处理**主** Session 的待审批请求；带 `origin` 标记的子 Agent 审批会一直待定，卡片也一直留在屏幕上，直到用户作出决定。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
+**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有让它留在后台运行的那次调用挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。父任务结束或停止时，只处理**主** Session 的待审批请求；带 `origin` 标记的子 Agent 审批会一直待定，卡片也一直留在屏幕上，直到用户作出决定。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
 
 ## 自定义工具集
 

@@ -927,12 +927,77 @@ describe("run_subagent run_in_background", () => {
     );
     expect(res.note).toContain(DETACHED_TOOL_NOTE_PREFIX);
     // The standing sink attached at detach time carries that request to the user itself, so
-    // the note must not send the model off to poll for it (a run_in_background launch says
-    // nothing either; only the deadline promotion, which gets no standing sink, does).
+    // the note must not send the model off to poll for it (a run_in_background launch and a
+    // deadline promotion say nothing either).
     expect(res.note).not.toContain("poll to review");
     held = false;
     await waitFor(() => decisions.length === 1);
     expect(decisions[0]).toBe("allow");
+  });
+
+  it("a foreground run that outlives its window reports its completion as a notice, with no poll", async () => {
+    const manager = new SubagentSessionManager();
+    cleanups.push(() => manager.dispose());
+    const decisions: string[] = [];
+    let release!: () => void;
+    const parked = new Promise<void>((r) => (release = r));
+    const runner = runnerOf(async function* ({ approve }) {
+      // Still working when the window closes; its read-write tool asks only afterwards.
+      await parked;
+      const tc = withHop(toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }));
+      decisions.push(await approve!(tc as AmspRecord<ToolCallPayload>));
+      yield withHop(assistantText("found 12 TODOs"));
+    });
+    const events: BackgroundTaskDoneEvent[] = [];
+    const tool = createSubagentTool(SUB_DEF, {
+      subagentRunner: runner,
+      subagentSessions: manager,
+      backgroundDone: (e: BackgroundTaskDoneEvent) => events.push(e),
+    });
+    const res = await drive(
+      tool,
+      { prompt: "count the TODOs", yield_time_ms: 250 },
+      { ...CTX, approve: async () => "allow" },
+    );
+    // Promoted at the deadline, not moved by the user: the running note the web chip and the
+    // Trace readers parse, telling the model the result comes on its own.
+    expect(res.status).toBe("completed");
+    const id = extractSubagentId(res.note);
+    expect(res.note.startsWith(`[subagent running with subagent_id ${id};`)).toBe(true);
+    expect(res.note).toContain("[background_task_done]");
+    expect(res.note).not.toContain(DETACHED_TOOL_NOTE_PREFIX);
+
+    // Nobody polls. The child's approval still reaches the human through the launching call's
+    // callback, and its completion arrives once, labelled with the round's prompt.
+    release();
+    await waitFor(() => decisions.length === 1);
+    expect(decisions[0]).toBe("allow");
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({
+      kind: "subagent",
+      id,
+      status: "completed",
+      label: "count the TODOs",
+      output: "found 12 TODOs",
+    });
+  });
+
+  it("a foreground run waits one minute by default before moving to the background", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    cleanups.push(() => vi.useRealTimers());
+    const manager = new SubagentSessionManager();
+    cleanups.push(() => manager.dispose());
+    const runner = runnerOf(async function* ({ signal }) {
+      yield withHop(partialText("delta", "working"));
+      await new Promise<void>((r) => signal?.addEventListener("abort", () => r(), { once: true }));
+    });
+    const tool = createSubagentTool(SUB_DEF, { subagentRunner: runner, subagentSessions: manager });
+    let settled: { note: string } | undefined;
+    void drive(tool, { prompt: "long job" }).then((r) => (settled = r));
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(settled?.note).toContain("[subagent running with subagent_id");
   });
 
   it("input_subagent fails on an id this conversation never allocated (nothing to resume)", async () => {
@@ -1416,10 +1481,12 @@ describe("messaging a subagent through input_subagent never blocks on its work",
 
   it("a follow-up returns before the child finishes, and its round reports once as a notice", async () => {
     const { manager, events, release, run, input } = setup();
-    // Promoted when the launch window expired: the model polls this child, nothing reports.
+    // Promoted when the launch window expired: that round reports on its own, unpolled.
     const started = await drive(run, { prompt: "first", yield_time_ms: 100 });
     const id = extractSubagentId(started.note);
     await release("first");
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "subagent", id, label: "first", status: "completed" });
     await waitFor(() => !manager.hasRunning());
 
     const follow = await drive(input, { subagent_id: id, prompt: "second" });
@@ -1430,14 +1497,14 @@ describe("messaging a subagent through input_subagent never blocks on its work",
     expect(follow.note).toContain(`still running with subagent_id ${id}`);
     expect(follow.note).toContain("[background_task_done]");
     expect(manager.hasRunning()).toBe(true);
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
 
     await release("second");
-    await waitFor(() => events.length === 1);
-    expect(events[0]).toMatchObject({ kind: "subagent", id, label: "second", status: "completed" });
-    expect(events[0]!.output).toContain("answer to: second");
+    await waitFor(() => events.length === 2);
+    expect(events[1]).toMatchObject({ kind: "subagent", id, label: "second", status: "completed" });
+    expect(events[1]!.output).toContain("answer to: second");
     await new Promise((r) => setTimeout(r, 50));
-    expect(events).toHaveLength(1);
+    expect(events).toHaveLength(2);
   });
 
   it("steering a running child returns at once; the round's approvals reach the human and it reports once", async () => {
