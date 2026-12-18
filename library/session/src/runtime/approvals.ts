@@ -181,8 +181,8 @@ export function makeApprove(args: {
   };
   return async (toolCall, context) => {
     const mode = getMode();
-    // The Project's security policy wants a person: the mode's automatic yes does not apply.
-    if (context?.reason !== undefined) {
+    // Policy or PreToolUse `ask` wants a person: the mode's automatic yes does not apply.
+    if (context?.reason !== undefined || context?.forceAsk === true) {
       return mode === "deny-all" ? "deny" : manual(toolCall, context);
     }
     switch (mode) {

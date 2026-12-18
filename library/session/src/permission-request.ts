@@ -30,6 +30,6 @@ export function consultPermissionRequest(
 ): Promise<ApprovalDecision> {
   const hook = context?.permissionRequest;
   if (hook === undefined) return fallback();
-  const allowPermitted = context?.reason === undefined;
+  const allowPermitted = context?.reason === undefined && context?.forceAsk !== true;
   return runHook(hook, allowPermitted).then((decision) => decision ?? fallback());
 }

@@ -173,4 +173,35 @@ describe("runtime makeApprove PermissionRequest handoff", () => {
     expect(hookCalls).toBe(2);
     expect(published).toHaveLength(1);
   });
+
+  it("forces manual on forceAsk under allow-all, keeps deny-all, blocks hook allow", async () => {
+    let mode: ApprovalMode = "allow-all";
+    const { published, publishRequest, nextPublished } = createPublishTracker();
+    const registry = new ApprovalRegistry();
+    const approve = makeApprove({ getMode: () => mode, toolPermission, registry, publishRequest });
+    let hookCalls = 0;
+    const allowHook = async (): Promise<"allow"> => {
+      hookCalls += 1;
+      return "allow";
+    };
+
+    const waitAsk = nextPublished();
+    const pending = approve(writeCall("f1"), { forceAsk: true, permissionRequest: allowHook });
+    await waitAsk;
+    expect(hookCalls).toBe(1);
+    expect(published).toHaveLength(1);
+    expect(registry.decide("f1", "allow")).toBe(true);
+    expect(await pending).toBe("allow");
+
+    expect(
+      await approve(writeCall("f2"), { forceAsk: true, permissionRequest: async () => "deny" }),
+    ).toBe("deny");
+
+    mode = "deny-all";
+    expect(await approve(writeCall("f3"), { forceAsk: true, permissionRequest: allowHook })).toBe(
+      "deny",
+    );
+    expect(hookCalls).toBe(1);
+    expect(published).toHaveLength(1);
+  });
 });

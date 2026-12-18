@@ -72,8 +72,8 @@ export function makeApprove(args: {
     return consultPermissionRequest(context, ask);
   };
   return async (toolCall, context) => {
-    // The Project's security policy wants a person: the mode's automatic yes does not apply.
-    if (context?.reason !== undefined) {
+    // Policy or PreToolUse `ask` wants a person: the mode's automatic yes does not apply.
+    if (context?.reason !== undefined || context?.forceAsk === true) {
       return mode === "deny-all" ? "deny" : prompt(toolCall, context);
     }
     const name = toolCall.payload.name;
