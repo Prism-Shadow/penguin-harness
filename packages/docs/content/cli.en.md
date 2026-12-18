@@ -28,8 +28,8 @@ A few writes take a person's sign-in instead, such as those that change an agent
 
 - Model references: a model's identity is always the `(provider, model_id)` pair. `--model-id` takes the upstream model id and `--provider` the group it belongs to. The CLI never infers, guesses or defaults the provider. On `run` and `chat` the pair as a whole is optional: pass both to pick a model, or neither to use the Project's default model. Passing only one is an error.
 - Project and agent defaults: `--project-id` falls back to `PENGUIN_PROJECT_ID`, then `default_project`. `--agent-id` falls back to `PENGUIN_AGENT_ID`, then `default_agent`. Inside a server-driven session, those variables name the session's own Project and agent.
-- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `run --session`, `chat --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
-- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` takes the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
+- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `session subagents`, `run --session`, `chat --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
+- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` and `session subagents` take the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
 - JSON output: `--json` prints raw JSON instead of rendered or tabular output.
 - Target server: `--server <url>` targets a specific server. See [Server connection](#server-connection).
 - Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback. Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
@@ -140,13 +140,14 @@ What Ctrl-C does depends on the REPL's state:
 
 ## penguin session
 
-Works with the Project's Sessions from the terminal: `ls` lists them, `log` renders one's history, `input` sends one a message or polls its last answer, and `rename` sets its title.
+Works with the Project's Sessions from the terminal: `ls` lists them, `log` renders one's history, `input` sends one a message or polls its last answer, `rename` sets its title, and `subagents` lists its subagents and whether each is running.
 
 ```bash
 penguin session ls [options]
 penguin session log [session_id] [options]
 penguin session input [session_id] [options]
 penguin session rename [session_id] -t <title> [options]
+penguin session subagents [session_id] [options]
 ```
 
 ### penguin session ls
@@ -248,6 +249,31 @@ An explicit `session_id` always wins. When you omit it inside a Session, the com
 penguin session rename -t "Q3 release prep"              # inside a session: renames it
 penguin session rename 402a2e24 -t "Q3 release prep"     # by fragment, from outside
 penguin session rename 402a2e24 -t "Q3 release prep" --json
+```
+
+### penguin session subagents
+
+Lists a Session's subagents, newest first, and whether each is running. Subagent Sessions never appear in `session ls`; this is where you see them from the terminal, and how an agent checks from its shell whether its own subagents are still running. The listing is the one the Web App's Agent panel reads (`GET /api/sessions/<id>/subagents`), and a subagent is running when its own Trace ends in a Task that has begun and not yet ended. A Task left open by a server crash is closed when the server next loads it, so a subagent cut off that way reads as idle.
+
+```bash
+penguin session subagents [session_id] [options]
+```
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--running` | Lists only the running subagents. | — |
+| `--project-id <id>` | Scope of the fragment search. A full session id needs none. | `PENGUIN_PROJECT_ID`, else `default_project` |
+| `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
+| `--json` / `--server <url>` | See [Global conventions](#global-conventions) and the JSON shape below. | — |
+
+The session id works as for `session rename`: an explicit one always wins, and when you omit it inside a Session, the command lists the calling Session's subagents (`PENGUIN_SESSION_ID`). Only when `PENGUIN_SESSION_ID` is unset does it fall back to the agent's most recent Session, named on a dim `[latest]` line on stderr.
+
+Columns: `SUBAGENT_ID` (the 8-hex tail of the subagent's Session id, which `input_subagent` takes as its `subagent_id`), agent, title, running/idle, and when its latest Task started and ended. Under `--json` the command prints an array of `{sessionId, subagentId, agentId, title, running, taskBeganAt?, taskEndedAt?}`, where `sessionId` is the full id and a running subagent has no `taskEndedAt`. A Session with no subagents prints one line and exits 0.
+
+```bash
+penguin session subagents                    # inside a session: its own subagents
+penguin session subagents --running --json   # just the running ones, for a script
+penguin session subagents 402a2e24           # another session's, by fragment
 ```
 
 ## penguin agent

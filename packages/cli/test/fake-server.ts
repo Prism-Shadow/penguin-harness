@@ -66,6 +66,18 @@ export interface FakeSessionState {
   aborts: number;
 }
 
+/** One subagent child as the Agent panel's listing serves it (GET /api/sessions/:id/subagents). */
+export interface FakeSubagentChild {
+  sessionId: string;
+  agentId: string | null;
+  spawnedAt: string;
+  turnKey: string;
+  title: string | null;
+  running: boolean;
+  taskBeganAt?: string;
+  taskEndedAt?: string;
+}
+
 /**
  * One channel of a fake organization: the `channel.toml` fields plus the day files, which
  * the fake keeps as one flat list per channel. `everyone` is the all-hands channel's
@@ -218,6 +230,11 @@ export class FakeServer {
   /** When set, a request that carries no credential at all is a 401, as a server behind its token gate answers it. */
   refuseAnonymous = false;
   readonly sessions = new Map<string, FakeSessionState>();
+  /**
+   * Each parent Session's direct subagent children, oldest first, as its Trace orders them:
+   * what GET /api/sessions/:id/subagents serves, newest first, a page at a time.
+   */
+  readonly subagents = new Map<string, FakeSubagentChild[]>();
   agents: Array<Json> = [
     {
       agentId: "default_agent",
@@ -2363,6 +2380,21 @@ export class FakeServer {
         if (typeof body?.approvalMode === "string") session.approvalMode = body.approvalMode;
         if (typeof body?.title === "string") session.title = body.title;
         return this.json({ session: this.sessionInfo(session) });
+      }
+      // The Agent panel's listing (routes/sessions.ts): newest first, `limit` per page, and a
+      // `before` cursor that is the last item's position.
+      if (rest === "/subagents" && method === "GET") {
+        const limit = Number(url.searchParams.get("limit") ?? "25");
+        const before = url.searchParams.get("before");
+        const all = (this.subagents.get(sessionId) ?? [])
+          .map((child, i) => ({ child, i }))
+          .reverse();
+        const candidates = before === null ? all : all.filter(({ i }) => i < Number(before));
+        const page = candidates.slice(0, limit);
+        return this.json({
+          items: page.map(({ child }) => child),
+          nextCursor: candidates.length > page.length ? String(page.at(-1)!.i) : null,
+        });
       }
       if (rest === "/messages" && method === "GET") {
         this.beforeHistoryRead?.(session);
