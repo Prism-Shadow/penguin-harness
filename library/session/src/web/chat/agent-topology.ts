@@ -163,9 +163,11 @@ function sliceHasSubagent(items: readonly ChatItem[], start: number, end: number
  * spawns the walk pins the newest one that does (the latest Task takes over the moment it
  * spawns its own child; with no subagent-bearing Task at all, the latest Task's empty graph
  * stands). Root first, then children in DFS preorder (document order). `liveStates` is the
- * server's structural child liveness (task_state.subagents, session id → running): when it
- * knows a child, it overrides the text heuristics below — dead/unloaded runtimes and old
- * servers simply leave the map empty and the heuristics stand.
+ * server's structural child liveness (task_state.subagents, session id → running) and the only
+ * source of a child's running mark: a child the server does not list as running is not running.
+ * The parent's harness notes ("running in background", "still running") are not consulted —
+ * they outlive the runtime that wrote them, so after a restart they would claim a child runs
+ * that nothing runs.
  */
 export function extractTopology(
   model: StreamModel,
@@ -210,7 +212,6 @@ export function extractTopology(
             : undefined;
       return sessionId !== undefined && liveStates?.get(sessionId) === true;
     }),
-    items,
   );
 }
 
@@ -260,119 +261,7 @@ export function extractTopologyForChild(
     { running: end === items.length && taskRunning },
     liveStates,
     [],
-    items,
   );
-}
-
-/** Handle note on a run_subagent card: binds the card to the Session address core recorded. */
-const SUBAGENT_HANDLE_RE =
-  /\[(?:subagent (?:running(?: in background)?|idle)|moved to the background by the user) with subagent_id ([\w-]+)/g;
-
-/** Harness status notes on run_subagent, input_subagent, and historical kill_subagent tool outputs. */
-const SUBAGENT_NOTE_RE =
-  /\[(?:(?:subagent (?:running(?: in background)?|still running)|moved to the background by the user) with subagent_id ([\w-]+)|subagent idle with subagent_id ([\w-]+)|subagent ([\w-]+) (?:aborted and removed|was idle; session removed))/g;
-
-function lastSubagentHandle(output: string): string | null {
-  let handle: string | null = null;
-  for (const m of output.matchAll(SUBAGENT_HANDLE_RE)) {
-    handle = m[1]!.replace(/^subagent-/, "");
-  }
-  return handle;
-}
-
-function recordSubagentState(
-  states: Map<string, "running" | "done">,
-  rawId: string,
-  state: "running" | "done",
-): void {
-  const key = rawId.replace(/^subagent-/, "");
-  states.delete(key);
-  states.set(key, state);
-}
-
-/**
- * Terminal knowledge about background subagents across the loaded stream, from the notes the
- * harness itself writes: the `[background_task_done]` notice (kind subagent), an
- * input_subagent poll reporting the session idle, and legacy kill_subagent removal notes
- * (historical traces) all mean "no longer running"; a later `still running` poll (or a
- * follow-up round) flips it back. Scanned across the full item list rather than a single Task
- * slice so a completion or follow-up that lands after a subsequent user message still settles
- * or revives a child spawned in an earlier Task. Only the trailing harness note of each
- * subagent tool card is read so quoted markers inside assistant text are ignored.
- */
-function backgroundSubagentStates(items: readonly ChatItem[]): Map<string, "running" | "done"> {
-  const states = new Map<string, "running" | "done">();
-  for (const item of items) {
-    // Both notice deliveries settle a handle: the steered form is its own item kind, the
-    // idle-launched form arrives as ordinary user_text carrying the same block.
-    if (item.kind === "user_text" || item.kind === "background_notice") {
-      const done = parseBackgroundTaskDoneMessage(item.text);
-      if (done !== null && done.done.kind === "subagent") {
-        recordSubagentState(states, done.done.id, "done");
-      }
-      continue;
-    }
-    if (
-      item.kind !== "tool_call" ||
-      (item.name !== "run_subagent" &&
-        item.name !== "input_subagent" &&
-        item.name !== "kill_subagent") ||
-      item.output.length === 0
-    ) {
-      continue;
-    }
-    let lastNote: RegExpExecArray | null = null;
-    for (const m of item.output.matchAll(SUBAGENT_NOTE_RE)) lastNote = m;
-    if (lastNote !== null) {
-      if (lastNote[1] !== undefined) recordSubagentState(states, lastNote[1], "running");
-      else recordSubagentState(states, (lastNote[2] ?? lastNote[3])!, "done");
-    }
-  }
-  return states;
-}
-
-/** What one conversation scope says about its children: the harness notes and the spawned Session ids. */
-interface SubagentScope {
-  states: ReadonlyMap<string, "running" | "done">;
-  childIds: readonly string[];
-}
-
-function subagentScope(items: readonly ChatItem[]): SubagentScope {
-  const childIds: string[] = [];
-  for (const item of items) {
-    if (item.kind === "tool_call" && item.subagentSessionId !== undefined) {
-      childIds.push(item.subagentSessionId);
-    }
-  }
-  return { states: backgroundSubagentStates(items), childIds };
-}
-
-/**
- * Whether a spawned child is running, by the latest harness note that names it: its handle,
- * its full Session id, or a suffix of at least eight characters that no sibling shares (and
- * that is no shorter than its handle, so a collision-lengthened handle is not settled by a
- * sibling's eight-character one).
- */
-function isSubagentRunning(
-  output: string,
-  outputComplete: boolean,
-  sessionId: string,
-  scope: SubagentScope,
-): boolean {
-  if (!outputComplete) return true;
-  const handle = lastSubagentHandle(output);
-  let latest: "running" | "done" | undefined;
-  for (const [key, state] of scope.states) {
-    const suffixMatchesThis =
-      key.length >= 8 &&
-      sessionId.endsWith(key) &&
-      (handle === null || key.length >= handle.length) &&
-      !scope.childIds.some((other) => other !== sessionId && other.endsWith(key));
-    if ((handle !== null && key === handle) || key === sessionId || suffixMatchesThis) {
-      latest = state;
-    }
-  }
-  return latest === "running";
 }
 
 /** Shared walker behind both extractions: builds the node list from one Task slice of the main items. */
@@ -382,7 +271,6 @@ function extractFromSlice(
   root: { running: boolean },
   liveStates: ReadonlyMap<string, boolean> | undefined,
   runningChildren: readonly ChatItem[],
-  allItems: readonly ChatItem[],
 ): TopologyNode[] {
   const nodes: TopologyNode[] = [
     {
@@ -402,7 +290,6 @@ function extractFromSlice(
   const addChild = (
     sessionId: string,
     child: StreamModel,
-    running: boolean,
     parentId: string,
     parentOrigin: string[],
     argsAgentId: string | null,
@@ -426,10 +313,10 @@ function extractFromSlice(
       agentId: child.meta?.agentId ?? argsAgentId,
       description: argsDescription,
       spawnThinkingLevel: argsThinkingLevel,
-      // Server liveness wins over the text heuristics whenever it knows this child: an
-      // input_subagent revival or a panel-started round flips it running again the moment
-      // the child's state pings (issue #274's frozen checkmark and stopped timer).
-      running: liveStates?.get(sessionId) ?? running,
+      // Running only while the server says this child is live (see extractTopology): a child
+      // the server does not list — its runtime gone with a restart, or simply finished — is
+      // not running, whatever the parent's notes about it last said.
+      running: liveStates?.get(sessionId) === true,
       depth: origin.length,
       origin,
       parentId,
@@ -437,24 +324,15 @@ function extractFromSlice(
       ...(elapsedMs !== undefined ? { elapsedMs } : {}),
     });
     // Deeper spawns live in the child model's own items (a child conversation is never Task-sliced — all of it belongs to this spawn).
-    walk(child.items, sessionId, origin, subagentScope(child.items));
+    walk(child.items, sessionId, origin);
   };
 
-  const rootScope = subagentScope(allItems);
-  const walk = (
-    items: readonly ChatItem[],
-    parentId: string,
-    parentOrigin: string[],
-    scope: SubagentScope,
-  ): void => {
+  const walk = (items: readonly ChatItem[], parentId: string, parentOrigin: string[]): void => {
     for (const item of items) {
       if (item.kind === "tool_call" && item.subagent && item.subagentSessionId) {
-        // A background launch's card completes immediately, so its running state comes from
-        // the harness's own notes about the handle instead of the card's output stream.
         addChild(
           item.subagentSessionId,
           item.subagent,
-          isSubagentRunning(item.output, item.outputComplete, item.subagentSessionId, scope),
           parentId,
           parentOrigin,
           agentIdFromRunSubagentArgs(item.argumentsText),
@@ -463,16 +341,16 @@ function extractFromSlice(
         );
       } else if (item.kind === "subagent") {
         // A standalone child has no spawning card in this stream, so no argument is available.
-        addChild(item.sessionId, item.model, false, parentId, parentOrigin, null, null, null);
+        addChild(item.sessionId, item.model, parentId, parentOrigin, null, null, null);
       }
     }
   };
 
-  walk(slice, rootSessionId, [], rootScope);
+  walk(slice, rootSessionId, []);
   // A background child can outlive the Task that launched it. Keep its original card
   // and nested conversation reachable while another Task owns the default graph. The
   // historical extractor passes no extras, so an explicit chip selection stays scoped.
-  walk(runningChildren, rootSessionId, [], rootScope);
+  walk(runningChildren, rootSessionId, []);
   return nodes;
 }
 

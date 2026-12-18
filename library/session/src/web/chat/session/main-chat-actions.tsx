@@ -153,6 +153,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
     onShowFailure: setFailureShown,
     onOpenFile: openWorkspaceFile,
+    liveSubagents: new Map(stream.subagents.map((child) => [child.sessionId, child.running])),
     onOpenSubagent: (sessionId, origin) => {
       // Chip click: the agents tab focused on that child (the focus chain ends with the
       // child's own id), with the graph pinned to this chip's Task.

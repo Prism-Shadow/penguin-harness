@@ -29,12 +29,11 @@
  * - Given an explicit historical task selection, when another task has a running child,
  *   then the historical graph stays scoped to the requested task.
  * - Given a background subagent is spawned in one task and the user sends messages before it
- *   finishes, when its completion notice or an input_subagent follow-up lands in a later
- *   task, then both extractTopology and extractTopologyForChild reflect its latest state.
- * - Given a foreground run_subagent call is promoted at its soft deadline, detached by the
- *   user, or finishes idle and is later revived by input_subagent, then its node tracks
- *   running and settled transitions across subagent-prefixed, suffix, and full-session-id
- *   handles without being fooled by unrelated tool output quoting a handle.
+ *   finishes, then both extractTopology and extractTopologyForChild keep its node, running
+ *   while the server lists it running and settled after.
+ * - Given the parent's notes say children are running (a background launch, a still-running
+ *   follow-up, a detach) but the server lists none live (a restart), then no node reads
+ *   running: a child is running only when the server says so.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -194,11 +193,11 @@ describe("extractTopology", () => {
     expect(extractTopology(m, "root", false)[0]!.running).toBe(false);
   });
 
-  it("collects a bound spawn with agent_id from the call arguments; running follows the card's output state", () => {
+  it("collects a bound spawn with agent_id from the call arguments; running follows the server's live state", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
     spawnChild(m, "t1", "child1", '{"prompt": "count", "agent_id": "researcher"}');
-    let nodes = extractTopology(m, "root", true);
+    let nodes = extractTopology(m, "root", true, new Map([["child1", true]]));
     expect(nodes).toHaveLength(2);
     expect(nodes[1]).toMatchObject({
       sessionId: "child1",
@@ -210,7 +209,7 @@ describe("extractTopology", () => {
     });
 
     pushMessage(m, toolCallOutput({ output: "done", toolCallId: "t1", status: "completed" }));
-    nodes = extractTopology(m, "root", false);
+    nodes = extractTopology(m, "root", false, new Map([["child1", false]]));
     expect(nodes[1]!.running).toBe(false);
   });
 
@@ -236,22 +235,23 @@ describe("extractTopology", () => {
     expect(nodes.map((n) => n.sessionId)).toEqual(["root", "child2"]);
   });
 
-  it("server liveness overrides the text heuristics whenever it knows the child (issue #274)", () => {
+  it("marks a child running only while the server lists it running (issue #274)", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
     spawnChild(m, "t1", "child1");
-    // The card completed long ago — the heuristic reads done — but the runtime reports the
-    // child running again (an input_subagent revival or a panel-started round).
+    // The card completed long ago, but the runtime reports the child running again (an
+    // input_subagent revival or a panel-started round).
     pushMessage(m, toolCallOutput({ output: "done", toolCallId: "t1", status: "completed" }));
     const live = new Map([["child1", true]]);
     expect(extractTopology(m, "root", false, live)[1]!.running).toBe(true);
 
-    // The reverse: a card that still looks running settles the moment the server says idle.
+    // The reverse: the server says idle, and the node settles.
     const idle = new Map([["child1", false]]);
     expect(extractTopology(m, "root", true, idle)[1]!.running).toBe(false);
 
-    // A child the server does not know (dead runtime, old server) keeps the heuristic.
+    // A child the server does not list (its runtime gone with a restart) is not running.
     expect(extractTopology(m, "root", false, new Map())[1]!.running).toBe(false);
+    expect(extractTopology(m, "root", false)[1]!.running).toBe(false);
   });
 
   it("prefers the child's own session_meta capture (agent_state path) over the call-argument agent id", () => {
@@ -282,7 +282,16 @@ describe("extractTopology", () => {
     pushMessage(m, withOrigin(approvalDecision("allow", "s1"), "child1"));
     pushMessage(m, withOrigin(withOrigin(assistantText("gc reply"), "gc1"), "child1"));
 
-    const nodes = extractTopology(m, "root", true);
+    // The server lists nested children live too (BackgroundSubagentInfo covers them).
+    const nodes = extractTopology(
+      m,
+      "root",
+      true,
+      new Map([
+        ["child1", true],
+        ["gc1", true],
+      ]),
+    );
     expect(nodes.map((n) => n.sessionId)).toEqual(["root", "child1", "gc1"]);
     expect(nodes[2]).toMatchObject({
       depth: 2,
@@ -639,7 +648,13 @@ describe("extractTopologyForChild (historical Task slice)", () => {
   });
 
   it("anchoring on a latest-Task child returns the live latest slice (root keeps the running state)", () => {
-    const latest = extractTopologyForChild(twoTasks(), "root", true, "child2")!;
+    const latest = extractTopologyForChild(
+      twoTasks(),
+      "root",
+      true,
+      "child2",
+      new Map([["child2", true]]),
+    )!;
     expect(latest.map((n) => n.sessionId)).toEqual(["root", "child2"]);
     expect(latest[0]!.running).toBe(true);
     expect(latest[1]!.running).toBe(true);
@@ -696,7 +711,7 @@ describe("per-node elapsed time (wall clock of the spawn, never a sum of items)"
     );
     pushMessage(m, at(approvalDecision("allow", "t1"), iso(1_500)), 2_500);
     pushMessage(m, at(withOrigin(meta("child1"), "child1"), iso(2_000)), 3_000);
-    let node = extractTopology(m, "root", true)[1]!;
+    let node = extractTopology(m, "root", true, new Map([["child1", true]]))[1]!;
     expect(node.running).toBe(true);
     expect(node.startedMs).toBe(T0 + 2_000);
 
@@ -960,63 +975,73 @@ describe("background subagents in the topology", () => {
     pushMessage(m, toolCallOutput({ output: LAUNCH(id), toolCallId, status: "completed" }));
   }
 
-  it("stays running after its card completes, and settles on the completion notice without leaving the panel scope", () => {
+  it("reads running only while the server lists it, and stays in the panel scope after its completion notice", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
     spawnBackground(m, "t1", "session-child-12ab34cd", "subagent-12ab34cd");
-    let nodes = extractTopology(m, "root", false);
+    let nodes = extractTopology(m, "root", false, new Map([["session-child-12ab34cd", true]]));
     expect(nodes).toHaveLength(2);
     expect(nodes[1]).toMatchObject({ sessionId: "session-child-12ab34cd", running: true });
 
     // The harness notice starts a chat Task but not a panel scope: the child stays in the
-    // slice and reads settled.
+    // slice, and reads settled once the server no longer lists it running.
     pushMessage(m, userText(DONE("subagent-12ab34cd")));
-    nodes = extractTopology(m, "root", false);
+    nodes = extractTopology(m, "root", false, new Map([["session-child-12ab34cd", false]]));
     expect(nodes).toHaveLength(2);
     expect(nodes[1]!.running).toBe(false);
   });
 
-  it("idle polls and kill notes settle it; a follow-up round's still-running note flips it back", () => {
+  it("never reads a child running from the parent's notes: a restart leaves them claiming what nothing runs", () => {
     const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    spawnBackground(m, "t1", "session-child-99aa88bb", "subagent-99aa88bb");
-    pushMessage(m, toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "t2" }));
-    pushMessage(m, approvalDecision("allow", "t2"));
+    pushMessage(m, userText("run three children"));
+    // A background launch, a still-running follow-up and a detach: every note the harness
+    // writes while a child runs, and no completion notice after any of them.
+    spawnBackground(m, "c1", "session-child-1111aaaa", "1111aaaa");
+    spawnBackground(m, "c2", "session-child-2222bbbb", "2222bbbb");
+    pushMessage(m, toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "c3" }));
+    pushMessage(m, approvalDecision("allow", "c3"));
+    pushMessage(
+      m,
+      toolCallOutput({
+        output: "[subagent still running with subagent_id 2222bbbb; its completion will arrive]",
+        toolCallId: "c3",
+        status: "completed",
+      }),
+    );
+    pushMessage(
+      m,
+      toolCall({ name: "run_subagent", arguments: '{"prompt":"p3"}', toolCallId: "c4" }),
+    );
+    pushMessage(m, approvalDecision("allow", "c4"));
+    pushMessage(m, withOrigin(meta("session-child-3333cccc"), "session-child-3333cccc"));
     pushMessage(
       m,
       toolCallOutput({
         output:
-          "[subagent idle with subagent_id subagent-99aa88bb; send a follow-up prompt to continue]",
-        toolCallId: "t2",
+          "[moved to the background by the user with subagent_id 3333cccc; leave it running unattended]",
+        toolCallId: "c4",
         status: "completed",
       }),
     );
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(false);
-
-    pushMessage(m, toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "t3" }));
-    pushMessage(m, approvalDecision("allow", "t3"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: "[subagent still running with subagent_id subagent-99aa88bb]",
-        toolCallId: "t3",
-        status: "completed",
-      }),
-    );
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(true);
-
-    // Legacy kill_subagent removal note settles the handle too.
-    pushMessage(m, toolCall({ name: "kill_subagent", arguments: "{}", toolCallId: "t4" }));
-    pushMessage(m, approvalDecision("allow", "t4"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: "[subagent subagent-99aa88bb aborted and removed]",
-        toolCallId: "t4",
-        status: "completed",
-      }),
-    );
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(false);
+    // After a restart the server lists no live child of this Session.
+    const restarted = new Map<string, boolean>();
+    const nodes = extractTopology(m, "root", false, restarted);
+    expect(nodes.slice(1).map((n) => [n.sessionId, n.running])).toEqual([
+      ["session-child-1111aaaa", false],
+      ["session-child-2222bbbb", false],
+      ["session-child-3333cccc", false],
+    ]);
+    expect(
+      extractTopologyForChild(m, "root", false, "session-child-2222bbbb", restarted)![2]!.running,
+    ).toBe(false);
+    // The one the server does list running is the only one marked.
+    const live = new Map([["session-child-2222bbbb", true]]);
+    expect(
+      extractTopology(m, "root", false, live)
+        .slice(1)
+        .filter((n) => n.running)
+        .map((n) => n.sessionId),
+    ).toEqual(["session-child-2222bbbb"]);
   });
 
   it("taskStartCount and latestTaskStart ignore completion notices", () => {
@@ -1063,7 +1088,7 @@ describe("background subagents in the topology", () => {
     expect(modelTaskStartCount(m.items)).toBe(1);
   });
 
-  it("settles and revives across later user tasks for both default and historical extraction", () => {
+  it("a child still running keeps its node across later user tasks, in both extractions", () => {
     const m = createStreamModel();
     const childId = "session-child-7b23214d";
     pushMessage(m, userText("set up the remote server in background"));
@@ -1071,154 +1096,19 @@ describe("background subagents in the topology", () => {
 
     // The user sends a new message while the background child is still running.
     pushMessage(m, userText("what artifacts will this benchmark produce?"));
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(true);
-    expect(extractTopologyForChild(m, "root", false, childId)![1]!.running).toBe(true);
+    const live = new Map([[childId, true]]);
+    expect(extractTopology(m, "root", false, live).map((n) => [n.sessionId, n.running])).toEqual([
+      ["root", false],
+      [childId, true],
+    ]);
+    expect(extractTopologyForChild(m, "root", false, childId, live)![1]!.running).toBe(true);
 
-    // Round 1 finishes after the user message; both extractions must see the completion.
-    pushMessage(m, userText(DONE("subagent-7b23214d"), "harness"));
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(false);
-    expect(extractTopologyForChild(m, "root", false, childId)![1]!.running).toBe(false);
-
-    // A later task revives the same child via input_subagent and yields on timeout.
-    pushMessage(m, userText("reboot and run the smoke test"));
-    pushMessage(m, toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "t2" }));
-    pushMessage(m, approvalDecision("allow", "t2"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: "[subagent still running with subagent_id subagent-7b23214d]",
-        toolCallId: "t2",
-        status: "completed",
-      }),
-    );
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(true);
-    expect(extractTopologyForChild(m, "root", false, childId)![1]!.running).toBe(true);
-
-    // Another user message arrives before Round 2's completion notice.
-    pushMessage(m, userText("start the main adaptation once it finishes"));
-    pushMessage(m, userText(DONE("subagent-7b23214d"), "harness"));
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(false);
-    expect(extractTopologyForChild(m, "root", false, childId)![1]!.running).toBe(false);
-
-    // An unrelated shell command quoting the running marker from a log must not flip it back.
-    pushMessage(m, toolCall({ name: "exec_command", arguments: "{}", toolCallId: "t3" }));
-    pushMessage(m, approvalDecision("allow", "t3"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: "[subagent still running with subagent_id subagent-7b23214d]",
-        toolCallId: "t3",
-        status: "completed",
-      }),
-    );
-    expect(extractTopology(m, "root", false)[1]!.running).toBe(false);
-    expect(extractTopologyForChild(m, "root", false, childId)![1]!.running).toBe(false);
-  });
-
-  it("tracks soft-deadline, user-detached, and foreground-idle spawns revived with prefixed or full-id handles", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("run three children"));
-
-    // 1. Soft-deadline promotion (bare 8-char suffix).
-    const softId = "session-child-1111aaaa";
-    pushMessage(
-      m,
-      toolCall({ name: "run_subagent", arguments: '{"prompt":"p1"}', toolCallId: "c1" }),
-    );
-    pushMessage(m, approvalDecision("allow", "c1"));
-    pushMessage(m, withOrigin(meta(softId), softId));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: `[subagent running with subagent_id 1111aaaa; use input_subagent to poll for progress. Session ID: ${softId}]`,
-        toolCallId: "c1",
-        status: "completed",
-      }),
-    );
-
-    // 2. User-detached call.
-    const detachedId = "session-child-2222bbbb";
-    pushMessage(
-      m,
-      toolCall({ name: "run_subagent", arguments: '{"prompt":"p2"}', toolCallId: "c2" }),
-    );
-    pushMessage(m, approvalDecision("allow", "c2"));
-    pushMessage(m, withOrigin(meta(detachedId), detachedId));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: `[moved to the background by the user with subagent_id 2222bbbb; leave it running unattended. Session ID: ${detachedId}]`,
-        toolCallId: "c2",
-        status: "completed",
-      }),
-    );
-
-    // 3. Foreground call that finished inside its window (quoting another handle in its text), then revived via input_subagent.
-    const idleId = "session-child-3333cccc";
-    pushMessage(
-      m,
-      toolCall({ name: "run_subagent", arguments: '{"prompt":"p3"}', toolCallId: "c3" }),
-    );
-    pushMessage(m, approvalDecision("allow", "c3"));
-    pushMessage(m, withOrigin(meta(idleId), idleId));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output:
-          `Quoted marker: [subagent running in background with subagent_id 9999zzzz]\n` +
-          `[subagent idle with subagent_id 3333cccc; Session ID: ${idleId}]`,
-        toolCallId: "c3",
-        status: "completed",
-      }),
-    );
-
-    let nodes = extractTopology(m, "root", false);
-    expect(nodes.find((n) => n.sessionId === softId)?.running).toBe(true);
-    expect(nodes.find((n) => n.sessionId === detachedId)?.running).toBe(true);
-    expect(nodes.find((n) => n.sessionId === idleId)?.running).toBe(false);
-
-    // Settle softId via a legacy-prefixed handle, detachedId via full sessionId, and revive idleId via prefixed handle.
-    pushMessage(m, userText("follow up in next task"));
-    pushMessage(m, userText(DONE("subagent-1111aaaa"), "harness"));
-    pushMessage(m, userText(DONE(detachedId), "harness"));
-    pushMessage(m, toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "c4" }));
-    pushMessage(m, approvalDecision("allow", "c4"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: "[subagent still running with subagent_id subagent-3333cccc]",
-        toolCallId: "c4",
-        status: "completed",
-      }),
-    );
-
-    nodes = extractTopologyForChild(m, "root", false, idleId)!;
-    expect(nodes.find((n) => n.sessionId === softId)?.running).toBe(false);
-    expect(nodes.find((n) => n.sessionId === detachedId)?.running).toBe(false);
-    expect(nodes.find((n) => n.sessionId === idleId)?.running).toBe(true);
-
-    // Settle the revived idleId via full sessionId.
-    pushMessage(m, toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "c5" }));
-    pushMessage(m, approvalDecision("allow", "c5"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: `[subagent idle with subagent_id ${idleId}; send a follow-up prompt to continue]`,
-        toolCallId: "c5",
-        status: "completed",
-      }),
-    );
-    nodes = extractTopologyForChild(m, "root", false, idleId)!;
-    expect(nodes.find((n) => n.sessionId === idleId)?.running).toBe(false);
-
-    // Colliding 8-char suffixes: settling the bare-suffix handle does not settle the full-id sibling.
-    const collide1 = "session-one-4444dddd";
-    const collide2 = "session-two-4444dddd";
-    spawnBackground(m, "c6", collide1, "4444dddd");
-    spawnBackground(m, "c7", collide2, collide2);
-    pushMessage(m, userText(DONE("4444dddd"), "harness"));
-    nodes = extractTopologyForChild(m, "root", false, collide2)!;
-    expect(nodes.find((n) => n.sessionId === collide1)?.running).toBe(false);
-    expect(nodes.find((n) => n.sessionId === collide2)?.running).toBe(true);
+    // It finishes: both extractions keep the node, now settled.
+    live.set(childId, false);
+    expect(extractTopology(m, "root", false, live).map((n) => n.sessionId)).toEqual([
+      "root",
+      childId,
+    ]);
+    expect(extractTopologyForChild(m, "root", false, childId, live)![1]!.running).toBe(false);
   });
 });

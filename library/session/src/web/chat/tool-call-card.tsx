@@ -447,7 +447,12 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           <SessionSubagentChip
             sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
             model={item.subagent ?? null}
-            running={!item.outputComplete}
+            // Spinning only while the server lists the child running (see liveSubagents).
+            running={
+              ctx.liveSubagents?.get(
+                item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!,
+              ) === true
+            }
             agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
             ctx={ctx}
           />

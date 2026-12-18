@@ -102,7 +102,7 @@ export function SubagentsView({
   focusRequest: Selection | null;
   /** Displayed Task scope (the chat page's subagentTaskScope): null = latest; an anchor pins the historical Task containing that child. */
   taskScope: { anchorSessionId: string } | null;
-  /** Live subagent children from the server's task_state (structural liveness): overrides the topology's text heuristics; empty for dead runtimes. */
+  /** Live subagent children from the server's task_state: the only source of a child's running mark (empty when no runtime of the Session is loaded, e.g. after a restart). */
   subagents: SubagentRuntimeInfo[];
   connection?: number;
   /** Project model list (the child composer's locked-model badge and context-window lookup). */
@@ -138,8 +138,8 @@ export function SubagentsView({
     }
   }, [focusRequest]);
 
-  // Structural child liveness from the server (session id → running): the topology consults
-  // it before its text heuristics, so revived and panel-started rounds read correctly.
+  // Structural child liveness from the server (session id → running): the only source of the
+  // topology's running marks, so a child a restart cut off never reads as running.
   const liveStates = useMemo(
     () => new Map(subagents.map((s) => [s.sessionId, s.running])),
     [subagents],

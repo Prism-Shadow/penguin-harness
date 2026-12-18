@@ -133,6 +133,13 @@ export interface StreamRenderContext {
   onOpenFile?: (path: string) => void;
   /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
   onOpenSubagent?: (sessionId: string, origin: string[]) => void;
+  /**
+   * The server's live subagent children of the open Session (task_state.subagents, session id
+   * → running), nested ones included: the only source of a subagent chip's spinner. A child it
+   * does not list as running is not running — after a restart nothing is listed, whatever the
+   * transcript's notes said. Absent (an offline copy, a history view) = nothing runs.
+   */
+  liveSubagents?: ReadonlyMap<string, boolean>;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
   onOpenMemory?: () => void;
   /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */
