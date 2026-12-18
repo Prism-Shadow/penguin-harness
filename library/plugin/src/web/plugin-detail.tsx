@@ -775,7 +775,7 @@ export function PluginDetailModal({
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Keep initial focus on Close and scrolling content clear of it. */}
         <CloseButton onClose={onClose} className="mt-2 mr-2 mb-1 shrink-0 self-end" />
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-1 sm:px-8 sm:pt-0">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-1 sm:px-8">
           <PluginDetailSections
             row={row}
             head={head}
