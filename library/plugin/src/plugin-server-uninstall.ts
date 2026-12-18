@@ -41,6 +41,7 @@ import {
 import type { PluginLibrary } from "./library-module.js";
 import { discoverBuiltinPlugins, listProjectIds, type PluginBase } from "./loader.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "./plugin-uninstall.js";
+import { withPluginTables } from "./plugin-writes.js";
 import { pluginDataOn } from "./plugin-data.js";
 import type { PluginUninstallDeps } from "./plugin-uninstall.js";
 
@@ -235,7 +236,8 @@ export class PluginServerUninstall {
       }
     }
     // 3. Out of this server's own table of every Project, in one change.
-    await this.unlistHere(pkg);
+    const projectIds = await listProjectIds(this.deps.root);
+    await withPluginTables(this.deps.root, projectIds, () => this.unlistHere(pkg, projectIds));
     // 4. The package itself.
     try {
       await this.deps.removePackage(pkg);
@@ -259,9 +261,9 @@ export class PluginServerUninstall {
     return { package: pkg, plugin, agents };
   }
 
-  private async unlistHere(pkg: string): Promise<void> {
+  private async unlistHere(pkg: string, projectIds: string[]): Promise<void> {
     const own: string[] = [];
-    for (const projectId of await listProjectIds(this.deps.root)) {
+    for (const projectId of projectIds) {
       const tables = await this.deps.projectConfig.getPluginTables(projectId).catch(() => null);
       if (tables !== null && pkg in (tables.machines[this.deps.machineId] ?? {})) {
         own.push(projectId);

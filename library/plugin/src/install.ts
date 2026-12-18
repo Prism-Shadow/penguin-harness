@@ -34,7 +34,6 @@
  * no install scripts): direct-install.ts fetches, verifies and places it, and records it in the
  * prefix's package.json the way npm would. Which of the two runs is packages.ts's choice.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -44,11 +43,12 @@ import path, { relative } from "node:path";
 // which.sync): the default import IS the function, and the sync form is what the
 // candidates check uses — a path answer or null, never a thrown ENOENT.
 import which from "which";
-import { atomicWriteStream } from "@prismshadow/penguin-core";
+import { atomicWriteFile, atomicWriteStream } from "@prismshadow/penguin-core";
+import { withPrefixLock } from "./plugin-writes.js";
 import type { IndexChannel } from "./registry.js";
 import { AddressError, fetchStream } from "./registry-fetch.js";
 import { readTarballPackageJson } from "./tarball.js";
-import { isInstallCancelled, throwIfCancelled } from "./install-cancel.js";
+import { installSignal, isInstallCancelled, throwIfCancelled } from "./install-cancel.js";
 import { MIRRORED_CONNECT_MS } from "./mirror-fetch.js";
 import { runChild } from "./process-tree.js";
 
@@ -102,45 +102,7 @@ const PACKAGE_NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 /** Safe version characters for an index channel; rejects path separators and traversal. */
 const CHANNEL_VERSION = /^[A-Za-z0-9._+-]+$/;
 
-/**
- * Per-prefix async mutex coordinating archive publication, npm mutations, and archive pruning
- * so concurrent installs or removals never overwrite or prune a live archive. An install's
- * transaction (install-transaction.ts) holds it from its snapshot to its commit or rollback, so
- * no other change to the prefix lands in between and is undone with it; the lock is reentrant
- * within the async context that holds it, so the removal a refused install runs inside its own
- * transaction does not wait on itself. Map and context live on `globalThis`: every bundled copy
- * of this module, and every hot-swapped generation, shares one lock per prefix.
- */
-const LOCKS_KEY = Symbol.for("@prismshadow/penguin-library-plugin#prefix-locks");
-type LockHolder = {
-  [LOCKS_KEY]?: { locks: Map<string, Promise<void>>; held: AsyncLocalStorage<ReadonlySet<string>> };
-};
-const lockState = ((globalThis as LockHolder)[LOCKS_KEY] ??= {
-  locks: new Map<string, Promise<void>>(),
-  held: new AsyncLocalStorage<ReadonlySet<string>>(),
-});
-export async function withPrefixLock<T>(prefix: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(prefix);
-  const held = lockState.held.getStore();
-  if (held?.has(key) === true) return fn();
-  const prefixLocks = lockState.locks;
-  const prev = prefixLocks.get(key) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const tail = prev.then(() => gate);
-  prefixLocks.set(key, tail);
-  await prev;
-  try {
-    return await lockState.held.run(new Set([...(held ?? []), key]), fn);
-  } finally {
-    release();
-    if (prefixLocks.get(key) === tail) {
-      prefixLocks.delete(key);
-    }
-  }
-}
+export { withPrefixLock };
 
 export class PluginInstallError extends Error {
   /**
@@ -181,6 +143,12 @@ export interface InstalledPackage {
   withoutNpm?: true;
 }
 
+/** A route can let downloads overlap and transact only the prefix changes and vetting. */
+export interface InstallPublication {
+  readonly staging: string;
+  publish(install: () => Promise<InstalledPackage>): Promise<InstalledPackage>;
+}
+
 /** The prefix, created with a package.json of its own when it is not there yet. */
 export async function ensurePrefix(root: string): Promise<string> {
   const prefix = pluginsPrefix(root);
@@ -191,9 +159,17 @@ export async function ensurePrefix(root: string): Promise<string> {
   try {
     await fs.access(manifest);
   } catch {
-    await fs.writeFile(
-      manifest,
-      `${JSON.stringify({ name: "penguin-plugins", private: true, version: "0.0.0" }, null, 2)}\n`,
+    // Concurrent registry checks can be the prefix's first users.
+    await withPrefixLock(
+      prefix,
+      async () => {
+        if (existsSync(manifest)) return;
+        await atomicWriteFile(
+          manifest,
+          `${JSON.stringify({ name: "penguin-plugins", private: true, version: "0.0.0" }, null, 2)}\n`,
+        );
+      },
+      installSignal(),
     );
   }
   return prefix;
@@ -1019,6 +995,7 @@ export async function installPluginChannel(
   root: string,
   channel: IndexChannel,
   {
+    publication,
     npm: runNpm = npm,
     fetch: fetchImpl = globalThis.fetch,
     install: run = undefined,
@@ -1028,6 +1005,7 @@ export async function installPluginChannel(
     stallMs = ASSET_STALL_MS,
     maxBytes = undefined,
   }: {
+    publication?: InstallPublication;
     /** The npm the default install and uninstall run; the real one unless a caller stands in. */
     npm?: NpmRun;
     /** The fetch used to download the release asset; globalThis.fetch unless a caller stands in. */
@@ -1070,9 +1048,10 @@ export async function installPluginChannel(
     throwIfCancelled();
     if (run === undefined) {
       const file = assetFileName(expectedDigest!);
-      const staging = path.join(prefix, STAGING_DIR);
+      const staging = publication?.staging ?? path.join(prefix, STAGING_DIR);
       const dest = path.join(prefix, ARCHIVES_DIR, file);
       let outcome: InstalledPackage | null = null;
+      let publishing = false;
       try {
         const hash = createHash("sha512");
         await atomicWriteStream(
@@ -1115,7 +1094,7 @@ export async function installPluginChannel(
               await verifyStagedTarballManifest(tempPath, channel.name, channel.version);
             },
             promote: async (commit) => {
-              outcome = await withPrefixLock(prefix, async (): Promise<InstalledPackage | null> => {
+              const place = async (): Promise<InstalledPackage | null> => {
                 const prevManifest = await installedManifest(prefix, channel.name);
                 const prevLock =
                   (await readLockfile(prefix))?.[`node_modules/${channel.name}`] ?? null;
@@ -1180,12 +1159,27 @@ export async function installPluginChannel(
                   }
                 }
                 return null;
+              };
+              if (!publication) {
+                outcome = await withPrefixLock(prefix, place);
+                return;
+              }
+              publishing = true;
+              outcome = await publication.publish(async () => {
+                const installed = await place();
+                if (installed === null) {
+                  // A mirror can still answer. Roll back this attempt before trying it.
+                  publishing = false;
+                  throw lastError;
+                }
+                return installed;
               });
             },
           },
         );
       } catch (err) {
-        if (isInstallCancelled(err)) throw err;
+        // Do not try another mirror after a refusal by the transaction or vetting.
+        if (publishing || isInstallCancelled(err)) throw err;
         lastError = err;
         continue;
       }

@@ -37,8 +37,12 @@ import {
   pluginsPrefix,
   pruneArchives,
   STAGING_DIR,
+  withPrefixLock,
 } from "./install.js";
 import type { TarballFile } from "./tarball.js";
+
+// Direct placement and npm now take turns on the same prefix lock.
+export { withPrefixLock as serialized };
 
 /** How old a staging entry must be before the sweep takes it: past any install in flight. */
 export const STAGING_SWEEP_AGE_MS = 60 * 60 * 1000;
@@ -99,25 +103,6 @@ async function renameEventually(from: string, to: string, ops: PrefixOps): Promi
       wait = Math.min(wait * 2, 1000);
     }
   }
-}
-
-/** The turn each prefix's next write waits for. */
-const turns = new Map<string, Promise<unknown>>();
-
-/** Runs `write` once every earlier write to the same prefix has settled. */
-export function serialized<T>(prefix: string, write: () => Promise<T>): Promise<T> {
-  const key = path.resolve(prefix);
-  const previous = turns.get(key) ?? Promise.resolve();
-  const next = previous.then(write, write);
-  const settled = next.then(
-    () => undefined,
-    () => undefined,
-  );
-  turns.set(key, settled);
-  void settled.then(() => {
-    if (turns.get(key) === settled) turns.delete(key);
-  });
-  return next;
 }
 
 /** Removes staging entries older than STAGING_SWEEP_AGE_MS, never a kept one; nothing here fails a write. */
@@ -242,7 +227,7 @@ export async function placePackage(
   }: { beforeSwap?: (staged: string) => Promise<void>; ops?: PrefixOps } = {},
 ): Promise<void> {
   const prefix = pluginsPrefix(root);
-  await serialized(prefix, async () => {
+  await withPrefixLock(prefix, async () => {
     const work = path.join(prefix, STAGING_DIR, randomUUID());
     const staged = path.join(work, "package");
     const aside = path.join(work, "previous");
@@ -328,7 +313,7 @@ export async function removePackage(
 ): Promise<void> {
   const prefix = pluginsPrefix(root);
   if (!(await exists(path.join(prefix, "package.json")))) return;
-  await serialized(prefix, async () => {
+  await withPrefixLock(prefix, async () => {
     const manifest = await readManifest(prefix);
     await sweep(prefix);
     const target = installedPackageDir(prefix, name);

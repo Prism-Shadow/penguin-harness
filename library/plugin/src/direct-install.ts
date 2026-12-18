@@ -49,6 +49,7 @@ import {
   sameDigest,
   STAGING_DIR,
   type InstalledPackage,
+  type InstallPublication,
 } from "./install.js";
 import { indexMirrorRules } from "./mirror-settings.js";
 import { npmNeededBecause, platformRefusal, type PackageManifest } from "./npm-requirement.js";
@@ -87,6 +88,7 @@ const PACK_MTIME = new Date("1985-10-26T08:15:00.000Z");
 
 /** How an install made without npm reaches the network, and what it says when npm is needed. */
 export interface WithoutNpm {
+  publication?: InstallPublication;
   /** The fetch documents, tarballs and release assets come through. */
   fetch: typeof fetch;
   /** Where npm was looked for and not found: named when a package turns out to need it. */
@@ -124,7 +126,7 @@ function admit(label: string, manifest: PackageManifest, bindingGyp: boolean, io
 
 /**
  * Streams a tarball from the first address in `addresses` whose bytes verify against `digest`
- * directly into a staged file under `<prefix>/.staging/` via `fetchStream` + `atomicWriteStream`,
+ * directly into a private staged file via `fetchStream` + `atomicWriteStream`,
  * with constant O(1) memory and no hardcoded size cap (only honoring explicit `io.limits?.tarballMaxBytes`).
  */
 async function downloadVerifiedTarball(
@@ -134,8 +136,7 @@ async function downloadVerifiedTarball(
   what: string,
   io: WithoutNpm,
 ): Promise<string> {
-  const prefix = await ensurePrefix(root);
-  const staging = path.join(prefix, STAGING_DIR);
+  const staging = io.publication?.staging ?? path.join(await ensurePrefix(root), STAGING_DIR);
   const dest = path.join(staging, `download-${randomUUID()}.tgz`);
   const failures: string[] = [];
   for (const address of addresses) {
@@ -409,9 +410,7 @@ export async function installFromRegistry(
     if (err instanceof WalkError) throw refusal(`could not download ${label}: ${err.message}`);
     throw err;
   }
-  // Downloaded: a cancel that came meanwhile stops it before anything reaches the prefix.
-  throwIfCancelled();
-  try {
+  return publishDownload(io, tarballPath, async () => {
     await placePackage(
       root,
       name,
@@ -420,10 +419,8 @@ export async function installFromRegistry(
       },
       savedRange(source.version, version),
     );
-  } finally {
-    await fs.rm(tarballPath, { force: true }).catch(() => undefined);
-  }
-  return { name, version, withoutNpm: true };
+    return { name, version, withoutNpm: true };
+  });
 }
 
 /**
@@ -459,8 +456,7 @@ export async function installChannel(
     throw err;
   }
   const asset = packFileName(channel.name, channel.version);
-  throwIfCancelled();
-  try {
+  return publishDownload(io, tarballPath, async () => {
     await placePackage(
       root,
       channel.name,
@@ -476,10 +472,22 @@ export async function installChannel(
         },
       },
     );
+    return { name: channel.name, version: channel.version, withoutNpm: true };
+  });
+}
+
+/** A cancel during the download or while waiting to publish discards only these bytes. */
+async function publishDownload(
+  io: WithoutNpm,
+  tarballPath: string,
+  place: () => Promise<InstalledPackage>,
+): Promise<InstalledPackage> {
+  try {
+    throwIfCancelled();
+    return await (io.publication ? io.publication.publish(place) : place());
   } finally {
     await fs.rm(tarballPath, { force: true }).catch(() => undefined);
   }
-  return { name: channel.name, version: channel.version, withoutNpm: true };
 }
 
 /**

@@ -4,7 +4,7 @@
  *
  * - Given an install whose package is downloading on a machine without npm, when an admin cancels
  *   its run, the download is aborted, the stream ends with 409 `install_cancelled` after the log
- *   says it was cancelled and what was undone (the staged download), and nothing of the package
+ *   says it was cancelled before anything reached the library, and nothing of the package
  *   is in the plugin library; installing it again then lands.
  * - Given an upgrade of an installed package whose install script npm is running (a real npm, a
  *   real script it started), when the admin cancels its run, npm and the script are stopped, the
@@ -212,10 +212,9 @@ describe("cancelling a download", () => {
     const lines = events
       .filter((e) => e.event === "log")
       .map((e) => (JSON.parse(e.data) as { line: string }).line);
-    // The log says it was cancelled, then what putting the library back undid: the staged
-    // download the cancel cut short.
+    // The download was private, so there was no library write to undo.
     expect(lines.at(-2)).toBe("Cancelled: stopped the install and every process it had started.");
-    expect(lines.at(-1)).toMatch(/^Put back 1 other entry of the plugin library/);
+    expect(lines.at(-1)).toBe("Nothing had reached the plugin library yet.");
     expect(existsSync(path.join(prefix, "node_modules", "@acme", "notes"))).toBe(false);
     expect(existsSync(path.join(prefix, ".install"))).toBe(false);
     expect((await library(admin)).some((p) => p.package === "@acme/notes")).toBe(false);

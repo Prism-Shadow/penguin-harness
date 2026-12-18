@@ -9,6 +9,8 @@
  *   registry, verified, placed and listed in the library, and the prefix records `^<version>`;
  *   npm never runs.
  * - When the admin then removes it, its directory and its record go, without npm.
+ * - Given a slow channel download, when a second package finishes and the first is cancelled,
+ *   the second stays installed and no temporary files from the first remain.
  * - When the registry does not have the name, the published index's release channel answers:
  *   the asset is verified, placed and kept in `archives/`, which the prefix records; when neither
  *   has it, the refusal says the package is not published on the registry's host, not as npm's.
@@ -373,6 +375,48 @@ describe("the installed-plugins routes on a machine without npm", () => {
     expect(await prefixDeps(t.root)).not.toHaveProperty("@acme/notes");
     expect((await library()).find((p) => p.name === "notes")).toBeUndefined();
     expect(npm.runs).toEqual([]);
+  });
+
+  it("finishes a registry install while a channel is downloading and keeps it when the channel is cancelled", async () => {
+    const url = "/api/projects/default_project/plugins/installed";
+    let started!: () => void;
+    const downloading = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let aborted = false;
+    const original = routes.get(RELEASE)!;
+    routes.set(
+      RELEASE,
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(channelAsset.slice(0, 64));
+              started();
+            },
+            cancel() {
+              aborted = true;
+            },
+          }),
+        ),
+    );
+    const slow = admin.post(url, { specifier: "@acme/channels", run: "slow-channel" });
+    try {
+      await downloading;
+      expect((await install("@acme/notes")).status).toBe(200);
+      expect(aborted).toBe(false);
+    } finally {
+      routes.set(RELEASE, original);
+      await admin.delete(`${url}/runs/slow-channel`);
+    }
+    const cancelled = await slow;
+    expect(cancelled.status).toBe(409);
+    expect(await cancelled.json()).toMatchObject({ error: { code: "install_cancelled" } });
+    expect(aborted).toBe(true);
+    expect(await installedVersion(t.root, "@acme/notes")).toBe("1.0.0");
+    expect(await present(installedDir(t.root, "@acme/channels"))).toBe(false);
+    expect(await present(path.join(prefixOf(t.root), ".install"))).toBe(false);
+    await admin.delete(`${url}?specifier=%40acme%2Fnotes`);
   });
 
   it("falls through to the index's release channel for a name the registry does not have, and records the release URL", async () => {

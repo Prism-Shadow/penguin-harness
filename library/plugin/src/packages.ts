@@ -32,6 +32,7 @@ import {
   npm,
   removePluginPackage,
   type InstalledPackage,
+  type InstallPublication,
   type NpmRun,
   type NpmSearch,
 } from "./install.js";
@@ -54,15 +55,43 @@ const machine: PluginPackagesIo = {
   fetch: () => globalThis.fetch,
 };
 
+// A route and the installer it gets from the kernel may come from different bundles.
+const forPublication = Symbol.for("@prismshadow/penguin-library-plugin#for-publication");
+type SpecifierInstaller = Pick<PluginPackages, "install" | "installChannel">;
+
 @Component({ key: "@prismshadow/penguin-server#NpmPluginPackages" })
 export class NpmPluginPackages implements PluginPackages {
-  constructor(private readonly io: PluginPackagesIo = machine) {}
+  constructor(
+    private readonly io: PluginPackagesIo = machine,
+    private readonly publication?: InstallPublication,
+  ) {}
+
+  /** Other installers have no separate download step. Protect their entire call. */
+  static forInstall(packages: PluginPackages, publication: InstallPublication): SpecifierInstaller {
+    const installer = packages as NpmPluginPackages;
+    if (forPublication in installer) return installer[forPublication](publication);
+    return {
+      install: (root, spec, registry) =>
+        publication.publish(() => packages.install(root, spec, registry)),
+      installChannel: (root, channel, opts) =>
+        publication.publish(() => packages.installChannel(root, channel, opts)),
+    };
+  }
+
+  private [forPublication](publication: InstallPublication): SpecifierInstaller {
+    return new NpmPluginPackages(this.io, publication);
+  }
 
   /** The installer without npm, or null when npm is here and does the work. */
   private withoutNpm(extra: Partial<WithoutNpm> = {}): WithoutNpm | null {
     const search = this.io.locate();
     if (search.found) return null;
-    return { fetch: this.io.fetch(), npmNotes: search.notes, ...extra };
+    return {
+      fetch: this.io.fetch(),
+      npmNotes: search.notes,
+      publication: this.publication,
+      ...extra,
+    };
   }
 
   /**
@@ -80,9 +109,9 @@ export class NpmPluginPackages implements PluginPackages {
   /** By name or by link (install.ts installPluginSource; without npm, by name only). */
   install(root: string, source: string, registry?: string): Promise<InstalledPackage> {
     const direct = this.withoutNpm();
-    return direct === null
-      ? installPluginSource(root, source, this.io.npm, registry)
-      : installFromRegistry(root, source, direct);
+    if (direct !== null) return installFromRegistry(root, source, direct);
+    const install = () => installPluginSource(root, source, this.io.npm, registry);
+    return this.publication ? this.publication.publish(install) : install();
   }
 
   /** An uploaded package's files (install.ts installPluginFiles). */
@@ -115,6 +144,7 @@ export class NpmPluginPackages implements PluginPackages {
     const direct = this.withoutNpm({ onProgress: opts.onProgress });
     return direct === null
       ? installPluginChannel(root, channel, {
+          publication: this.publication,
           npm: this.io.npm,
           fetch: this.io.fetch(),
           onProgress: opts.onProgress,

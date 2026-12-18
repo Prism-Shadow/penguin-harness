@@ -85,6 +85,7 @@ import { moduleStep } from "./module-rule.js";
 import { isBuiltin } from "./builtin.js";
 import { isPreinstalled, preinstalledModules } from "./preinstall.js";
 import { isSystemAppModule } from "./system-app-modules.js";
+import { withPluginTables } from "./plugin-writes.js";
 import { pluginTableEdits, withOwnListing, type PluginTableEdits } from "./plugin-tables.js";
 
 /** What the process's plugin host holds, claimed per call: the host belongs to the process. */
@@ -130,6 +131,7 @@ export class PluginModulesService implements PluginModules {
     this.machineId = new MachinesRepo(this.db as unknown as DatabaseSync).ownId();
     const reassembly = this.reassembly;
     this.tables = pluginTableEdits({
+      root: this.config.root,
       machineId: this.machineId,
       projectConfig: this.projectConfig,
       apply: (change) => reassembly.reassemble(change),
@@ -230,11 +232,7 @@ export class PluginModulesService implements PluginModules {
       const next = (tables: PluginTables) => withOwnListing(tables, this.machineId, listing);
       // One write for all of them; inside a re-assembly only when one is not in the closure yet.
       if (steps.some((s) => s.step === "load")) await this.tables.edit(projectId, next);
-      else
-        await this.projectConfig.setPluginTables(
-          projectId,
-          next(await this.tables.tablesOf(projectId)),
-        );
+      else await this.writeHere(projectId, listing);
       const listed = await this.effective(projectId);
       for (const pkg of listing) {
         this.log.line(
@@ -341,7 +339,10 @@ export class PluginModulesService implements PluginModules {
     if (decision === "enable" && (await isPreinstalled(pkg, this.bases()))) {
       // A preinstalled module is every Project's (PRFC-0030): enabled again, it is listed in
       // every Project, as its one-time listing did — its seeded row names no Project at all.
-      const listed = await this.listEverywhere(pkg);
+      const projectIds = await listProjectIds(this.config.root);
+      const listed = await withPluginTables(this.config.root, projectIds, () =>
+        this.listEverywhere(pkg, projectIds),
+      );
       if (listed === null) throw new HttpError(409, "module_failed", BOOT_FAILED);
       this.ledger.decide(pkg, "enabled", admin.userId, at, "admin");
       this.log.line(
@@ -377,7 +378,10 @@ export class PluginModulesService implements PluginModules {
       this.announce(projectId);
       return this.requests();
     }
-    const { stillListedBy, unlisted } = await this.unlistEverywhere(pkg);
+    const projectIds = await listProjectIds(this.config.root);
+    const { stillListedBy, unlisted } = await withPluginTables(this.config.root, projectIds, () =>
+      this.unlistEverywhere(pkg, projectIds),
+    );
     this.ledger.decide(pkg, "declined", admin.userId, at, null);
     this.say(pkg, "declined", row.projectId, admin.userId, null);
     this.announce(row.projectId, ...unlisted);
@@ -443,7 +447,7 @@ export class PluginModulesService implements PluginModules {
       case "load": {
         const took =
           step === "list"
-            ? await this.writeHere(projectId, pkg)
+            ? await this.writeHere(projectId, [pkg])
             : await this.tables.edit(projectId, (tables) =>
                 withOwnListing(tables, this.machineId, [pkg]),
               );
@@ -530,21 +534,23 @@ export class PluginModulesService implements PluginModules {
   private async listHere(projectId: string, pkg: string): Promise<boolean> {
     if (pkg in (await this.effective(projectId))) return true;
     const closure = await readPluginClosure(this.config.root, this.machineId);
-    if (closure.includes(pkg)) return this.writeHere(projectId, pkg);
+    if (closure.includes(pkg)) return this.writeHere(projectId, [pkg]);
     const took = await this.tables.edit(projectId, (tables) =>
       withOwnListing(tables, this.machineId, [pkg]),
     );
     return took || pkg in (await this.effective(projectId));
   }
 
-  /** Writes `pkg` into this server's own table of the Project, with no re-assembly. */
-  private async writeHere(projectId: string, pkg: string): Promise<boolean> {
-    const tables = await this.tables.tablesOf(projectId);
-    await this.projectConfig.setPluginTables(
-      projectId,
-      withOwnListing(tables, this.machineId, [pkg]),
-    );
-    return true;
+  /** Modules already running only need a listing. Join the same queue as edits that can roll back. */
+  private writeHere(projectId: string, packages: readonly string[]): Promise<boolean> {
+    return withPluginTables(this.config.root, [projectId], async () => {
+      const tables = await this.tables.tablesOf(projectId);
+      await this.projectConfig.setPluginTables(
+        projectId,
+        withOwnListing(tables, this.machineId, packages),
+      );
+      return true;
+    });
   }
 
   /**
@@ -553,9 +559,8 @@ export class PluginModulesService implements PluginModules {
    * Project is recorded as handled for it (PRFC-0030). Answers the Projects it listed it in, or
    * null when the App did not take it (a listing waiting for a restart took).
    */
-  private async listEverywhere(pkg: string): Promise<string[] | null> {
+  private async listEverywhere(pkg: string, projectIds: string[]): Promise<string[] | null> {
     const root = this.config.root;
-    const projectIds = await listProjectIds(root);
     const missing: string[] = [];
     for (const projectId of projectIds) {
       const tables = await this.projectConfig.getPluginTables(projectId).catch(() => null);
@@ -597,7 +602,10 @@ export class PluginModulesService implements PluginModules {
    * shared table still lists it — those listings are the administrator's own, removed on the
    * Plugins page — and the ones whose own table it left.
    */
-  private async unlistEverywhere(pkg: string): Promise<{
+  private async unlistEverywhere(
+    pkg: string,
+    projectIds: string[],
+  ): Promise<{
     stillListedBy: Array<{ projectId: string; projectName: string }>;
     /** The Projects whose own table it left. */
     unlisted: string[];
@@ -605,7 +613,7 @@ export class PluginModulesService implements PluginModules {
     const root = this.config.root;
     const own: string[] = [];
     const shared: string[] = [];
-    for (const projectId of await listProjectIds(root)) {
+    for (const projectId of projectIds) {
       const tables = await this.projectConfig.getPluginTables(projectId).catch(() => null);
       if (tables === null) continue;
       if (pkg in (tables.machines[this.machineId] ?? {})) own.push(projectId);
