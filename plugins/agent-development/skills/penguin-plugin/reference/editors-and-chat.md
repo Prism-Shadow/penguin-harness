@@ -10,6 +10,8 @@ Route the Save command and Ctrl+S / Cmd+S through one save operation. Keyboard e
 
 ## Chat inside a workbench
 
+In AI assistant workbenches, keep **New chat** and the conversation list in a persistent left sidebar on desktop. Selecting a title opens that conversation beside the list. Mark the current row separately from its status so a selected conversation can still show that it is running. Label running turns, unread replies and errors in the list. Clear the unread marker when the user opens that reply. On a narrow screen, a visible button can open the same list in a left drawer.
+
 Give each conversation its own Session, drafts, attachments and busy state. Route progress, errors and results by the conversation and turn that started the request. When a background reply arrives, update its list entry without moving focus or replacing the open conversation.
 
 Switching conversations must preserve the running turn and its latest progress. Keep its live reader within the connection limit or poll in the background and reconnect when the user returns. On reload, check every pending job by its saved ID without resending the message.
@@ -24,6 +26,7 @@ Put a single activity row directly below the user message that started the turn.
 
 - Try the task you used for comparison with a saved item, then repeat it at phone width. For a presentation app inspired by PowerPoint, preview the slides in a template, create a deck, change a slide and its speaker notes, save and reopen to check both changes. For a reading app, find a book on the shelf, read to a particular paragraph, then reopen it to check the resume position.
 - Edit inside the embedded editor, press the platform save shortcut and immediately reopen the file. Check the exact last edit. Interrupt a save and retry. Import a supported file and open each exported format in its intended reader.
+- Start another chat from the sidebar while a turn runs. Check that the previous row changes from running to unread when its reply arrives and that opening it clears the marker. Repeat at phone width using the drawer. Check that a failed request remains visible in its own row.
 - Send different requests in two conversations before either finishes. Switch between them, check that each still shows its own progress and reload while both are running. Verify that both resume without duplicate requests. Let the second finish first and check that each result appears only in its own conversation. Repeat with one request failing while you edit a draft in the other.
 - With two documents and two configured chat models, send a first message, switch models in one document and send a follow-up. Verify the provider and model on the actual request. Reopen both documents and check the first conversation's history and the second document's model.
 - Switch the app between English and Chinese with a menu or chat pane open. Check labels, errors and save status in both languages. At phone width, open the file menu, use the picker and expand a tool step with a long path. Check that each action remains reachable by touch and keyboard and the active theme keeps text and focus visible.

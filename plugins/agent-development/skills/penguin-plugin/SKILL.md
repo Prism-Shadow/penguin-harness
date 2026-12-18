@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.18.1
+version: 2026.12.18.2
 ---
 
 # Penguin Plugins
@@ -290,12 +290,14 @@ workbench's content and Penguin's controls.
 For document editors or workbenches with AI chat, read
 [Document editors and AI conversations](reference/editors-and-chat.md) for the file menu,
 saving an embedded editor, choosing a Session model and showing each turn's progress.
-Keep conversations independent. While one Session runs, users must be able to start or
-switch to another conversation and send a request there.
-For a Q&A app or a job queue, give each item its own detail view.
 
-- For questions, requests and jobs, start with a compact, centered list of titles, statuses and
-  update times. Open one item's conversation in a dialog or detail panel. Keep follow-up messages
+- In every AI assistant workbench, keep a conversation list visible on the left on desktop.
+  Put **New chat** above the list. Mark the current conversation and show which ones are
+  running, have unread replies or need attention after an error. On narrow screens the list
+  can open in a left drawer. Keep conversations independent. While one Session runs, users
+  must be able to start or switch to another conversation and send a request there.
+- For a queue of tickets or jobs, start with a compact, centered list of titles, statuses
+  and update times. Open one item's conversation in a dialog or detail panel. Keep follow-up messages
   within that item's Session. Add search or pagination when a growing list needs it; long replies
   scroll inside the detail view instead of stretching the main page.
 - A new-question dialog asks for the question only. Derive its title from
@@ -317,10 +319,10 @@ For a Q&A app or a job queue, give each item its own detail view.
   and prefer native controls before adding dependencies. Use real empty, loading and error states;
   never leave blank alert boxes or display internal errors as a successful answer.
 
-Verify the interaction, not just compilation: create **two independent items**, follow up in one,
-close it by the backdrop and Escape, reopen each, and reload the page. Confirm the items remain
-separate, saved answers return, drafts survive dismissal, and a long answer does not push the list
-far down the page. Also check a narrow viewport, dark mode, keyboard focus and the way back from
+Create **two independent items**, follow up in one, switch between them and reload the page.
+For dialogs, also test closing by backdrop and Escape. Confirm the items remain separate,
+saved answers return, drafts survive and a long answer leaves the list in reach. Also check
+a narrow viewport, dark mode, keyboard focus and the way back from
 full-app mode. Use a real browser when available; report any interaction you could not run. A
 successful TypeScript load alone is not UI/UX validation.
 
