@@ -70,6 +70,8 @@ Take principles, never the product itself: no layout copied wholesale, no copy, 
 
 ### Chat and AI products
 
+- [ChatGPT deep research](https://help.openai.com/en/articles/10500283-deep-research-in-chatgpt) lets people adjust the plan, follow progress and check the report against its sources. Study where a person can steer a long task.
+- [Claude Artifacts](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them) keeps the work beside the conversation. Study how selecting a passage lets someone ask for a precise change without describing its location.
 - **ChatGPT** and **Claude**: one reading column, the composer pinned and always ready, text streaming in, a stop button, code blocks with copy.
 - **Perplexity**: sources before prose: numbered citations that open the source.
 

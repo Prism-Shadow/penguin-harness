@@ -1,5 +1,29 @@
 # Chat and docs-QA interfaces
 
+## Workbench assistants
+
+Study a [comparable AI product](references.md#chat-and-ai-products). Follow one task from
+the first request through a revision. Borrow the interaction that makes that revision easy.
+Use the host's theme, components and Session controls from the `penguin-plugin` Skill.
+
+- **Start with the request.** Put a visible composer on the first screen. Give an example
+  the Skill can handle, such as “Compare cancellation terms in these two proposals.”
+  Let people attach the proposals there and see which files will go to the Agent. Keep
+  settings and past requests within reach without making either a required first step.
+- **Give the result room.** For a question, answer in the thread and let people open the
+  passages behind the answer. For a deck, image or report, keep the work beside the
+  conversation. On narrow screens let people switch between them without losing the
+  selection or draft. Keep direct controls for precise edits and export.
+- **Make the next request specific.** Select a slide, show its title by the composer and
+  ask “Shorten this heading and keep the chart.” The Agent needs the current selection
+  and edits. Show the change on that slide and leave the rest of the deck intact.
+
+Try the first task from an empty Workbench. If it requires opening a chat drawer from a
+dashboard or filling a parameter form to unlock a Generate button, redesign the entry.
+A generic chatbot that cannot see the work also fails this check.
+
+## Standalone chat and docs-QA
+
 The patterns a conversational or docs-QA app needs, whatever its direction. The values are written in the [house style](penguin-house-style.md)'s tokens (`--gray-*`, `--brand-*`, and the paper theme's `--panel`, `--accent`, `--live`); under another direction, map them to its own: the user bubble is your raised neutral surface, the accent is your accent, `--live` is your success tone.
 
 - **Shell**: a centred column, `max-width: 48rem`, `padding: 0 16px`; a sticky nav on top with the app's name; the message list grows and the composer is pinned at the bottom. A docs-QA app whose index is worth showing may add a left **knowledge panel** (a `310px 1fr` grid under the nav; a panel-toned background, a 1px right border): a title, a one-paragraph description, an index-status block of label and mono-value rows (documents, chunks, last synced, a live mark beside the word "Live"), and a one-line pipeline (`corpus → retrieval → cited answer`); the chat pane keeps its own centred column. On a phone the panel hides behind an ⓘ button in the nav and drops down fixed beneath it.

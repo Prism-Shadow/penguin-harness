@@ -1,8 +1,33 @@
 # Document editors and AI conversations
 
+## Workbenches that use a Skill
+
+Open with a composer and an example of a task the Skill can perform. Let people add the
+files or selection the task needs there. Show the current context before they send.
+Keep short answers in the conversation. Give a document, image or report its own working
+area beside the thread. On a phone, preserve the draft and selection when switching views.
+
+Check that the target Agent has the Skill. Packaging a Skill with a workbench does not
+invoke it. In the handler, name the Skill in the request to `host.run`. For example,
+an image assistant can start the text with the block below. Append the user's brief
+and any reference image paths the Agent can read.
+
+```text
+[use_skills]
+skills: multimodal-tools
+[/use_skills]
+```
+
+Track the turn through [AMSP](../SKILL.md#follow-the-agent-live-amsp). Confirm the result with
+`host.sessionResult` and load the actual output before showing success. For a revision,
+send the current item and selection with the follow-up in the same Session. Preserve
+manual edits when refreshing the result.
+
 ## Opening and saving documents
 
-Open a document app on its recent files. Each entry shows the title once and opens that document in its editor. Put creation beside the list. When AI can create a document, expose its prompt on the start page, including when the list is empty.
+On a document assistant's start page, show the composer even when there are no recent files.
+Place recent files beside or below it. Other document apps can open on recent files with
+creation beside the list. Each entry shows the title once and opens that document in its editor.
 
 In the editor, give the title and save status room to read as text. Keep the action people need while working within reach, such as **Present** for a slide deck. Put occasional commands such as New, Import, Export and Version history in a **File** menu. Name both the action and the format. A deck might offer **Import Bento HTML (.html)**, **Download Bento HTML (.html)** and **Export to PowerPoint (.pptx)**. Show whether the AI pane is open on the control that toggles it.
 
@@ -18,6 +43,11 @@ Put a single activity row directly below the user message that started the turn.
 
 ## Try it in the app
 
+- Start with no history. Send a real request and check that the Agent used the intended Skill.
+  Inspect the result, then ask for a change without repeating the original brief. For example,
+  create a deck from notes, select a slide and ask “Shorten this title and keep the chart.”
+  Check the title, the chart and an untouched slide. Reopen the deck and continue the same
+  conversation. Open a different deck and verify that its history and selection are separate.
 - Try the task you used for comparison with a saved item, then repeat it at phone width. For a presentation app inspired by PowerPoint, preview the slides in a template, create a deck, change a slide and its speaker notes, save and reopen to check both changes. For a reading app, find a book on the shelf, read to a particular paragraph, then reopen it to check the resume position.
 - Edit inside the embedded editor, press the platform save shortcut and immediately reopen the file. Check the exact last edit. Interrupt a save and retry. Import a supported file and open each exported format in its intended reader.
 - With two documents and two configured chat models, send a first message, switch models in one document and send a follow-up. Verify the provider and model on the actual request. Reopen both documents and check the first conversation's history and the second document's model.
