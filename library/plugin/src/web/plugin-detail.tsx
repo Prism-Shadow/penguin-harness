@@ -82,7 +82,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
-import { PluginCover } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
 import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
@@ -344,6 +343,14 @@ export function PluginDetailSections({
   });
   const cover = screenshots.find((shot) => shot.src === art?.coverShot?.url);
   const shots = screenshots.filter((shot) => shot !== cover);
+  const icon = (
+    <SkillTile
+      {...marketIcons(row, art)}
+      name={packageName ?? row.name}
+      fallback={ICONS.puzzle}
+      size={64}
+    />
+  );
   const tags = [
     ...pluginTags(row, { categoryTitle: head.categoryTitle }),
     // The hook points the package answers at: bare point names (`stop`, `user_prompt`) — identifiers, not copy.
@@ -361,19 +368,10 @@ export function PluginDetailSections({
       <ProductHero
         level={2}
         layout="app"
-        cover={art?.coverShot ? <PluginCover row={row} art={art} rendition="full" eager /> : null}
         {...(cover && {
-          onOpenCover: () => setOpen(cover),
-          ...(cover.caption && { coverCaption: cover.caption }),
+          preview: { shot: cover, fallback: icon, onOpen: () => setOpen(cover) },
         })}
-        lead={
-          <SkillTile
-            {...marketIcons(row, art)}
-            name={packageName ?? row.name}
-            fallback={ICONS.puzzle}
-            size={64}
-          />
-        }
+        lead={icon}
         {...(selected ? { eyebrow: S.plugins.selected } : {})}
         title={title}
         tagline={rowShortDescription(row, locale)}
@@ -402,6 +400,7 @@ export function PluginDetailSections({
           <ProductGallery
             layout="grid"
             shots={shots}
+            fallback={icon}
             label={S.plugins.detailScreenshots}
             onOpen={(index) => setOpen(shots[index] ?? null)}
           />
@@ -411,7 +410,7 @@ export function PluginDetailSections({
         <Lightbox open src={open.src} alt={open.alt} onClose={() => setOpen(null)} />
       )}
 
-      <div className="mt-8">
+      <div className="mt-6">
         <ProductColumns aside={<PackageFacts row={row} head={head} />}>
           <ProductSection
             title={S.plugins.detailDescription}

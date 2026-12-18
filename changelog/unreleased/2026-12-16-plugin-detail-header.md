@@ -7,4 +7,6 @@
 
 [中文版](2026-12-16-plugin-detail-header.zh.md)
 
-Grouped the plugin icon, name and summary above the main actions. Only plugins with a selected screenshot show a separate preview. On narrow screens the preview follows the actions. It keeps its caption and opens at full size. The remaining screenshots and captions wrap into a grid. The package name stays in the details column with its copy button.
+Grouped the plugin icon, name and summary above the main actions. Moved the selection label beside the name and kept the package name in the details column with its copy button.
+
+Only plugins with a designated screenshot show a cover. It takes up less space on wide screens and follows the actions on phones. The other screenshots and captions wrap into a grid. Each preview shows the plugin icon until the picture loads and opens the original at full size.

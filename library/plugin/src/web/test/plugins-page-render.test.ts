@@ -479,13 +479,17 @@ describe("the detail dialog", () => {
         art: { screenshots: [other, shot], ...(selected ? { coverShot: shot } : {}) },
       });
     const regular = render(false);
-    expect(regular.split("</header>")[0]).not.toContain('data-part="cover"');
+    const regularHeader = regular.split("</header>")[0];
+    expect(regularHeader).not.toContain('data-part="cover"');
+    expect(regularHeader).not.toContain(shot.url);
     expect(regular).toContain(`src="${shot.thumbUrl}"`);
     expect(regular).toContain(`srcSet="${shot.thumbUrl} 640w, ${shot.url} 1600w"`);
     expect(regular).toContain('sizes="auto, 50vw"');
     const promoted = render(true);
     const [header, body] = promoted.split("</header>");
     expect(header).toContain(`src="${shot.url}"`);
+    expect(header).toContain('loading="eager"');
+    expect(header).toContain(`srcSet="${shot.thumbUrl} 640w, ${shot.url} 1600w"`);
     expect(text(header!)).toContain(shot.caption);
     expect(body).not.toContain(shot.thumbUrl);
     expect(body).not.toContain(shot.caption);
