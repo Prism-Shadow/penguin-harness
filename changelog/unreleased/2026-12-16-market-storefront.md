@@ -12,7 +12,8 @@ Moved the version below each plugin cover and placed the same Install or Open bu
 ## Details
 
 - Install uses a download arrow on a solid button. Open uses a filled play triangle on an outlined button. The same symbols appear in the market, plugin details and install guide. Hover or focus reveals the action and changes the fill in the direction of the icon. Pressing adds an inner border. Reduced motion makes these changes instant.
-- Installed plugins with nothing to open show a check with a status hint. While installation runs, a button shows the download percentage when known or an hourglass otherwise. It reopens the guide for that plugin.
+- Installed plugins with nothing to open show a check with a status hint.
+- The plugin icon fills clockwise during downloads in the list, on cards and in the detail view. A rotating sector marks steps without a known total. The action button shows a download percentage or an hourglass and reopens the same installation, including an Agent step running in the background.
 - Enlarged plugin icons and names in the list. Added dividers aligned with the names and switched to one column sooner to leave room for descriptions.
 - Matched the search field to the Agents page and filled the tiles in the selected view icon.
 - Added arrows where more categories lie beyond the visible tabs. The strip also supports swiping and the left and right arrow keys.

@@ -28,6 +28,10 @@
  *   「Finishing…」 and the install ends well; a server that never says it can cancel offers none.
  * - Members can request an Agent package or an unread release, from the card or its detail.
  *   A request never runs the server install or opens the Agent step.
+ * - During a download the market row, card and detail show the reported fraction on the plugin
+ *   icon. A screenshot cover returns once the install ends.
+ * - When an Agent is still accepting a plugin in the background, reopening the guide shows that
+ *   same step and never starts another install.
  * - A prepared plugin installs on one Agent, the current one to start with; another is chosen
  *   from the location's list, and only that copy is added. An Agent that has it reads Installed
  *   and cannot be chosen.
@@ -698,6 +702,37 @@ describe("cancelling an install", () => {
   });
 });
 
+describe("progress on the market icon", () => {
+  it.each(["row", "cover"] as const)(
+    "keeps the %s and detail icons in sync and restores their artwork at the end",
+    async (layout) => {
+      const art = { coverShot: { url: "/slides.webp", thumbUrl: "/slides-small.webp" } };
+      const base = props({ layout, art, detailOpen: true });
+      const card = await show({ ...base, busy: true, progress: { received: 2, total: 5 } });
+      const indicator = (scope: ParentNode) => scope.querySelector("[data-icon-progress]");
+      for (const surface of [card.container, dialog()!]) {
+        const action = buttonNamed(`${en.plugins.downloading(40)} · computer-use`, surface);
+        expect(action?.textContent).toBe("40%");
+        expect(action?.disabled).toBe(false);
+        expect(surface.querySelector('[role="progressbar"]')).toBeNull();
+        const progress = indicator(surface);
+        expect(progress?.getAttribute("data-icon-progress")).toBe("0.4");
+        expect(progress?.getAttribute("aria-hidden")).toBe("true");
+        expect(progress?.querySelector("[data-app-art]")).not.toBeNull();
+      }
+      expect(card.container.querySelector('[data-part="shot"]')).toBeNull();
+      await card.rerender(h(LocaleProvider, null, h(PluginCard, base)));
+      expect(indicator(card.container)).toBeNull();
+      expect(indicator(dialog()!)).toBeNull();
+      if (layout === "cover") {
+        expect(card.container.querySelector('[data-part="shot"]')?.getAttribute("src")).toBe(
+          art.coverShot.thumbUrl,
+        );
+      }
+    },
+  );
+});
+
 describe("a plugin on the server", () => {
   const threeAgents = (over: Partial<PluginCardProps> = {}) =>
     props({
@@ -712,6 +747,23 @@ describe("a plugin on the server", () => {
       currentAgentId: "helper",
       ...over,
     });
+
+  it("reopens a background Agent step without starting a second install", async () => {
+    let finish!: (ok: boolean) => void;
+    const onToggleInstall = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const { container } = await show(threeAgents({ onToggleInstall }));
+    await click(installControl(en.skills.install)!);
+    await install();
+    expect(runSteps()).toEqual(["agent:default_agent:current"]);
+    await click(buttonWithText(words.background, dialog()!)!);
+    expect(container.querySelector('[data-icon-progress="indeterminate"]')).not.toBeNull();
+    await click(container.querySelector<HTMLElement>('[data-market-action="busy"]')!);
+    expect(runSteps()).toEqual(["agent:default_agent:current"]);
+    finish(true);
+    await waitFor(trailDone);
+    expect(onToggleInstall).toHaveBeenCalledOnce();
+    expect(container.querySelector("[data-icon-progress]")).toBeNull();
+  });
 
   it("starts on the General Agent alone, whichever Agent is current", async () => {
     const p = threeAgents();

@@ -30,6 +30,7 @@ const TOKEN_FIELDS = [
   "terminalTheme",
   "activityDisplayMode",
   "steerMode",
+  "sendShortcut",
   "pluginsLayout",
 ] as const;
 

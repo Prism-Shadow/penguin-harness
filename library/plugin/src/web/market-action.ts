@@ -4,7 +4,7 @@
  *
  * - **pending**: this server has not said yet what its Agents (or, for a module, its tables) hold.
  *   The row shows a placeholder rather than Install, which the first answer might overturn.
- * - **busy**: a server install of this row is running; the action says its step and reopens the
+ * - **busy**: the server or Agent is installing this plugin; the action says its step and reopens the
  *   guide to watch it.
  * - **open**: at least one Agent carries the plugin. The card checks that a launch target is
  *   still reachable before showing Open, otherwise it shows the installed check.
@@ -22,7 +22,7 @@ export type MarketAction =
 export interface MarketActionInputs {
   /** The row's state is not known yet. */
   pending: boolean;
-  /** A server install of this row is running. */
+  /** The server or Agent is installing this plugin. */
   busy: boolean;
   /** The plugin has Skills, hooks, MCP servers or workbenches for Agents. */
   agentContent: boolean;

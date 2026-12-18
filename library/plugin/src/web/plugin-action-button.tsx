@@ -5,8 +5,7 @@ import {
   ICON_SIZE,
   type IconButtonProps,
 } from "@prismshadow/penguin-ui";
-import { S, type InstallStage } from "@prismshadow/penguin-web/internal";
-import { installReading, installStepWords, type DownloadProgress } from "./install-progress";
+import { S } from "@prismshadow/penguin-web/internal";
 
 type PluginActionButtonProps = Pick<IconButtonProps, "label" | "title" | "disabled" | "onClick"> & {
   action: "install" | "open";
@@ -49,18 +48,16 @@ export function PluginInstalledMark({ hint }: { hint: string }) {
 /** Keep the running guide reachable even before the server knows the size of the download. */
 export function PluginProgressButton({
   name,
-  stage,
-  progress,
+  step,
+  value,
   onClick,
   ...rest
 }: {
   name: string;
-  stage: InstallStage | null | undefined;
-  progress: DownloadProgress | null | undefined;
+  step: string;
+  value: number | undefined;
   onClick: () => void;
 }) {
-  const step = installStepWords(progress, stage, true);
-  const value = installReading(stage, progress)?.value;
   return (
     <IconButton
       {...rest}
@@ -72,7 +69,7 @@ export function PluginProgressButton({
       aria-busy
       onClick={onClick}
     >
-      {value == null ? (
+      {value === undefined ? (
         <GlyphIcon d={ICONS.hourglass} size={ICON_SIZE.storeAction} />
       ) : (
         <span aria-hidden>{Math.floor(value * 100)}%</span>
