@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `library/plugin`, `server`
+- **PR:** [#2309](https://github.com/Prism-Shadow/penguin-harness/pull/2309)
 
 [English](2026-12-18-concurrent-plugin-installs.md)
 
