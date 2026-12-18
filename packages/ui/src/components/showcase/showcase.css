@@ -1010,6 +1010,10 @@
   font-size: var(--showcase-text-xs, 0.75rem);
   line-height: 1.45;
 }
+.showcase-product-hero[data-layout="app"] .showcase-gallery-caption,
+.showcase-gallery[data-layout="grid"] .showcase-gallery-caption {
+  text-wrap: balance;
+}
 
 .showcase-section {
   margin-top: 2rem;
