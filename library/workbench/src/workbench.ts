@@ -7,24 +7,30 @@
  */
 
 /**
- * One workbench as the server holds it. One that does not run (its own switch or the Agent-wide
- * one is off) is listed from its folder alone, never loaded for the listing: `revision` and
- * `uiRev` are its source's as it stands on disk (so history still marks the current version),
- * `tabs` and `hints` are empty, `error` is null (nothing was tried) and `loadedAt` is null;
- * `appCenter` and `icon` are read from its package.json as for one that runs.
+ * Descriptor and runtime status of one workbench as the server holds it.
+ *
+ * A workbench that does not run (its own switch or the Agent-wide one is off) is read as a
+ * folder descriptor alone, never booted for the query: `revision` and `uiRev` are its source's
+ * as it stands on disk (so history still marks the current version), `tabs` and `hints` are
+ * empty, `error` is null (nothing was tried), `loadedAt` is null, and `appCenter` and `icon`
+ * are read from its `package.json` as for one that runs. Such a descriptor omits `pageId`
+ * unless the workbench already booted earlier in this server process.
  */
 export interface WorkbenchInfo {
   id: string;
   name: string;
   version: string | null;
   /**
-   * The page id this workbench's Sessions record as their source (`PageSource`):
-   * `page-YYYY-MM-DD-<14-char Base58>`, assigned by the server via `ScopeIds` when the workbench
-   * first boots as a live Page and exposed on the workbench's module `ctx` and `WorkbenchHost`.
-   * Absent on never-booted or failed-initial-boot descriptors (and on servers predating page ids).
+   * Server-allocated ID of this workbench's live Page; omitted until a boot succeeds.
+   *
+   * Distinct from the workbench installation `id`, recorded as the `source` (`PageSource`) of
+   * Sessions opened from this workbench, and exposed to running code on `WorkbenchHost.pageId`
+   * and module `ctx.pageId`. Formatted as `page-YYYY-MM-DD-<14-char Base58>` (local calendar
+   * date plus a server-scoped suffix durably reserved in `web.db` so IDs are never recycled).
+   * Absent on never-booted descriptors, failed initial boots, and servers predating page IDs.
    * Once booted, retained in-process across queries, reloads, and disable/re-enable cycles (even
    * while disabled); uninstall, observed folder removal, Agent release, or server restart drops
-   * the binding so a subsequent boot reserves a fresh id.
+   * the binding so the next boot reserves a fresh ID.
    */
   pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
