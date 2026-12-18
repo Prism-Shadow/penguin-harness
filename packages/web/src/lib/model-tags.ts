@@ -45,7 +45,7 @@ export interface ModelTagFacts {
   isDefault: boolean;
   /** Accepts image input (the effective annotation: unset counts as supported). */
   vision: boolean;
-  /** Hears audio input (the `audio` annotation: unset counts as not supported, PRFC-0041). */
+  /** Hears audio input (read-only connection capability, PRFC-0041). */
   audio?: boolean;
   /**
    * The bindings this model is chosen for (text generation, speech recognition, web search …),

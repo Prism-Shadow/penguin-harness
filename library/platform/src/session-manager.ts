@@ -187,6 +187,7 @@ import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
+import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 
 /**
@@ -4600,6 +4601,7 @@ export class SessionsModule {
     const modelScopeAuth = this.modelScopeAuth;
 
     const assembly: AgentAssembly = {
+      supportsChatAudio,
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
       // the client was built with stands); the rest use the group key, refreshed first, and a

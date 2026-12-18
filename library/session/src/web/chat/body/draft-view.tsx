@@ -974,7 +974,6 @@ export function DraftView({
   );
   const contextWindow = modelInfo?.contextWindow;
   const vision = modelInfo?.vision !== false;
-  // Off by default (PRFC-0041): only a model whose `audio` switch is on hears audio clips.
   const audio = modelInfo?.audio === true;
 
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),

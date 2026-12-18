@@ -71,7 +71,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 
 1. `ping`；
 2. 新 Session 的第一条消息上，该 Session 的 `session_meta`；
-3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`，模型开启音频输入时再接每段音频一条 `inline_data`（每段音频也在文本中以一行 `[attached file: …]` 注明）；
+3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`，模型支持音频输入时再接每段音频一条 `inline_data`（每段音频也在文本中以一行 `[attached file: …]` 注明）；
 4. 本次运行的记录；
 5. `task_end`，在最后一个 Task 的 stop 钩子记录之后；
 6. `data: [DONE]`。

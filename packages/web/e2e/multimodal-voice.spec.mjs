@@ -20,6 +20,7 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const CHAT = { provider: "custom", modelId: "claude-4-8" };
+const ARGON = { provider: "penguin-go", modelId: "gemini-4-argon" };
 const ASR = { provider: "deepseek", modelId: "deepseek-asr" };
 const TTS = { provider: "deepseek", modelId: "deepseek-tts" };
 
@@ -82,7 +83,7 @@ function toneWav() {
  * The admin's Project (only an admin turns a server plugin on) with the multimodal tools plugin
  * on, its table plus the mock chat model, and DeepSeek's speech models keyed.
  */
-async function seed(page, asrEndpoint, chatAudio = false) {
+async function seed(page, asrEndpoint, chatModel = CHAT) {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -109,11 +110,14 @@ async function seed(page, asrEndpoint, chatAudio = false) {
   // An earlier test of the run may have added it already: the table holds one row per pair.
   const chat = rows.findIndex((r) => r.provider === CHAT.provider && r.modelId === CHAT.modelId);
   const chatRow = { ...CHAT, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 };
-  if (chatAudio) chatRow.audio = true;
   if (chat === -1) rows.push(chatRow);
   else rows[chat] = chatRow;
+  if (chatModel === ARGON) {
+    const argon = rows.find((r) => r.provider === ARGON.provider && r.modelId === ARGON.modelId);
+    argon.apiKey = "sk-mock-argon";
+  }
   const put = await page.request.put(`${api}/models`, {
-    data: { defaultModel: CHAT, models: rows },
+    data: { defaultModel: chatModel, models: rows },
   });
   expect(put.ok(), await put.text()).toBeTruthy();
   const { bindings } = await (await page.request.get(`${api}/models/tool-bindings`)).json();
@@ -172,7 +176,25 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
   );
 });
 
-test("Recording and file hints explain the disabled audio setting", async ({ page }) => {
+test("The model library displays chat audio support without an editable switch", async ({
+  page,
+}) => {
+  await seed(page);
+  await page.goto(`${BASE}/models`);
+  await page.getByPlaceholder(/Search models/).fill("Gemini 4 Argon");
+  const card = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByText("Gemini 4 Argon", { exact: true }) })
+    .filter({ has: page.getByText("Audio", { exact: true }) })
+    .first();
+  await card.locator('[data-slot="name"]').click();
+  const dialog = page.getByRole("dialog").last();
+  await dialog.getByRole("button", { name: "Details" }).click();
+  await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
+});
+
+test("Recording and file hints explain when the model cannot take audio", async ({ page }) => {
   await seed(page);
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
@@ -180,12 +202,12 @@ test("Recording and file hints explain the disabled audio setting", async ({ pag
   const record = page.locator("button").filter({ hasText: /^Upload recording/ });
   await expect(upload).toBeEnabled();
   await expect(record).toBeDisabled();
-  await expect(record).toContainText("Audio input is off");
+  await expect(record).toContainText("Audio not supported");
   await expect(upload.locator("+ button")).toHaveText(await record.innerText());
 
   const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
   await picker.setFiles({ name: "sample.wav", mimeType: "audio/wav", buffer: toneWav() });
-  const hint = page.getByText("Audio input is off in model settings.", { exact: false });
+  const hint = page.getByText("This model does not support audio input.", { exact: false });
   await expect(hint).toContainText("as a file");
   await page.getByRole("button", { name: "Remove file sample.wav" }).click();
   await expect(hint).not.toBeVisible();
@@ -195,7 +217,7 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
   page,
 }) => {
   await microphoneSignal(page, 0.2);
-  const { api } = await seed(page, undefined, true);
+  const { api } = await seed(page, undefined, ARGON);
   await bind(page, api, "s2t", ASR);
   const speech = [];
   const tasks = [];
@@ -258,6 +280,7 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
   await expect
     .poll(() => sent.evaluateAll((clips) => clips.every((clip) => clip.duration > 0)))
     .toBe(true);
+  await expect(page.getByText("Received 2 WAV clips.", { exact: true })).toBeVisible();
   expect(speech).toHaveLength(0);
   expect(tasks).toHaveLength(1);
   const parts = tasks[0];

@@ -4,8 +4,7 @@
  *
  * Only WAV and MP3 are taken: the formats every audio endpoint MMSP sends to accepts (OpenRouter
  * names only `wav` and `mp3`; OpenAI also reads M4A, WebM and Ogg; Gemini reads both), so whether
- * a clip can go out depends on the model's audio switch alone, never on which endpoint the row
- * routes to. Anything else stays an ordinary file attachment.
+ * a clip can go out depends only on the model's audio capability. Anything else stays an ordinary file attachment.
  *
  * The record is an `inline_data` user message whose `data` is base64 when the clip arrives and,
  * once core's Session has written it to the scratchpad, a `penguin-file:<name>` reference to that

@@ -679,7 +679,7 @@ describe("Penguin Go key authorization routes", () => {
     expect(await limits()).toEqual([32_000]);
   });
 
-  it("seeds audio when Penguin Go adds Argon and preserves a disabled switch on sync", async () => {
+  it("recognizes Argon audio on authorization and sync only on the Penguin Go endpoint", async () => {
     const argon = { provider: "penguin-go", modelId: "gemini-4-argon" };
     const path = `/api/projects/${projectId}/models`;
     const argonRow = (data: ModelsResponse) =>
@@ -699,11 +699,8 @@ describe("Penguin Go key authorization routes", () => {
     expect((await authorize()).status).toBe("completed");
     expect(argonRow(await models())).toMatchObject({ audio: true });
 
-    expect((await owner.put(path, { models: [{ ...argon, audio: false }] })).status).toBe(200);
     expect((await sync()).added).toBe(0);
-    const saved = argonRow(await models());
-    expect(saved).toMatchObject(argon);
-    expect(saved).not.toHaveProperty("audio");
+    expect(argonRow(await models())).toMatchObject({ ...argon, audio: true });
 
     // A redirected group might not forward audio, even for the same model ID.
     const relay = "https://custom.invalid/api/v1";

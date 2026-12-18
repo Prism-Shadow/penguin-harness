@@ -61,7 +61,7 @@ import {
   unroutableVendorModel,
   vendorClientType,
 } from "../src/model-catalog/index.js";
-import { modelModalities } from "../src/model-modalities.js";
+import { modelModalities, supportsChatAudio } from "../src/model-modalities.js";
 
 /**
  * The band a billed rate lies in, USD per million tokens. Wide on purpose — no row's value is
@@ -192,7 +192,7 @@ describe("model-catalog", () => {
   it("matches Penguin Go Gemini input and output to the official registry without changing the protocol", () => {
     const entries = presetModelEntries().filter((m) => m.provider === "penguin-go");
     const official = listSupportedModels().filter((row) => row.client === "google-official");
-    expect(entries.find((m) => m.model_id === "gemini-4-argon")?.audio).toBe(true);
+    expect(supportsChatAudio("gemini-4-argon", "mmsp", PENGUIN_GO_BASE_URL)).toBe(true);
     for (const entry of entries) {
       const id = entry.model_id;
       const google = official.find((row) => row.model === id);
@@ -205,15 +205,15 @@ describe("model-catalog", () => {
       });
       const chat = google.output_modalities.includes("Text");
       const audio = chat && google.input_modalities.includes("Audio");
-      expect(entry.audio, id).toBe(audio ? true : undefined);
+      expect(supportsChatAudio(id, "mmsp", PENGUIN_GO_BASE_URL), id).toBe(audio);
       expect(entry.vision !== false, id).toBe(google.input_modalities.includes("Image"));
       expect(catalogEntryFor("penguin-go", id)?.tool === true, id).toBe(!chat);
     }
     expect(modelModalities("gemini-nano-banana-2.1", "mmsp", PENGUIN_GO_BASE_URL).input).toContain(
       "Video",
     );
-    expect(entries.find((m) => m.model_id === "deepseek-asr")!.audio).toBeUndefined();
-    expect(catalogEntryFor("openrouter", "google/gemini-4-argon")!.supportsAudio).toBeUndefined();
+    expect(supportsChatAudio("deepseek-asr", "mmsp", PENGUIN_GO_BASE_URL)).toBe(false);
+    expect(supportsChatAudio("gemini-4-argon", "mmsp", "https://custom.invalid")).toBe(false);
   });
 
   const GET_NUMBER = {
@@ -342,15 +342,16 @@ describe("model-catalog", () => {
         }),
     );
     try {
+      const connection = storedConnection(entry);
       const wav = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
       for (const maxTokens of [128_000, 8_000]) {
         const model = new GenerativeModel({
-          ...storedConnection(entry),
+          ...connection,
           modelId: entry.model_id,
           apiKey: "test-key",
           contextWindow: entry.context_window!,
           maxOutputTokens: entry.max_output_tokens!,
-          audioInput: entry.audio === true,
+          audioInput: supportsChatAudio(entry.model_id, connection.clientType, connection.baseUrl),
           maxTokens,
           tools: [],
         });
@@ -797,8 +798,7 @@ describe("model-catalog", () => {
       // live, or which hour it was, when the Project was created or re-synced.
       expect(entry.pricing, entry.model_id).toEqual(cat.pricing);
       expect(entry.vision).toBe(cat.supportsVision ? undefined : false);
-      // Audio input is the other way round: absent = none, so only a row that hears it says so.
-      expect(entry.audio, entry.model_id).toBe(cat.supportsAudio ? true : undefined);
+      expect(entry, entry.model_id).not.toHaveProperty("audio");
       // A value the group's table already carries is not repeated on the row: the row follows
       // the table, and a value stored on it is one the row really differs by.
       const group = table[entry.provider];

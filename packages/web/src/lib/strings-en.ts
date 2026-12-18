@@ -2731,9 +2731,6 @@ export const en: Strings = {
     thinkingLevelsOptInInfo:
       "Many Chat Completions endpoints reject a thinking parameter (reasoning_effort), so models like this one send none by default. Tick the levels the endpoint accepts: the pickers in chat and settings then list them, and requests carry the chosen level.",
     thinkingLevelsSaveFirst: "Save first to choose from this model's thinking levels",
-    audioInput: "Audio input",
-    audioInputHint:
-      "When enabled, this model can hear WAV and MP3 clips you attach or record. When disabled, the agent receives audio as a file.",
     fastMode: "Fast mode",
     fastModeInfo:
       "Faster output, billed at the provider's premium tier; the Cost center still counts it at the entry's standard prices",
@@ -4913,12 +4910,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
-      "Audio input is off in model settings. The Agent will receive the audio as a file.",
+      "This model does not support audio input. The Agent will receive the audio as a file.",
     uploadRecording: "Upload recording",
     recordAudio: "Record audio",
     uploadFileAudioDesc: "Includes WAV and MP3",
     recordAudioDesc: "Record and preview",
-    recordAudioOff: "Audio input is off",
+    recordAudioUnsupported: "Audio not supported",
     cancelRecording: "Cancel recording",
     recordDenied: "Allow microphone access in your browser or system settings to record.",
     playAudio: "Play",

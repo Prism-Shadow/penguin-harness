@@ -1,17 +1,14 @@
 /**
- * A model's audio input annotation (PRFC-0041) through PUT/GET.
- *
- * - Only `true` is persisted and read back; false or omission clears it (absent means no audio
- *   input, so existing configs keep the behaviour they had).
- * - A preset model takes it too: an older Project never had it seeded.
- * - A non-boolean value is a 400.
+ * Given models with no stored audio capability, the models API recognizes chat audio
+ * on registered routes and excludes transcription tools and unknown endpoints.
+ * Given a connection change, a saved or submitted flag cannot override the new route.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ModelsResponse, ProjectCreateResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
-describe("models audio input annotation", () => {
+describe("automatic chat audio input", () => {
   let t: TestApp;
   let owner: ReturnType<typeof apiClient>;
   let projectId: string;
@@ -36,39 +33,40 @@ describe("models audio input annotation", () => {
     projectId = created.project.projectId;
   });
 
-  it("audio=true persists and reads back; false or omitted = no audio input", async () => {
-    const put = await owner.put(`/api/projects/${projectId}/models`, {
-      models: [
-        { provider: "custom", modelId: "hearing-model", audio: true },
-        { provider: "custom", modelId: "deaf-model", audio: false },
-        { provider: "custom", modelId: "plain-model" },
-        { provider: "openai", modelId: "gpt-6.3-astra", audio: true },
-      ],
-    });
-    expect(put.status).toBe(200);
-    const body = (await put.json()) as ModelsResponse;
-    const byId = (id: string) => body.models.find((m) => m.modelId === id)!;
-    expect(byId("hearing-model").audio).toBe(true);
-    expect(byId("gpt-6.3-astra").audio).toBe(true);
-    expect("audio" in byId("deaf-model")).toBe(false);
-    expect("audio" in byId("plain-model")).toBe(false);
-
-    const get = (await (
-      await owner.get(`/api/projects/${projectId}/models`)
-    ).json()) as ModelsResponse;
-    expect(get.models.find((m) => m.modelId === "hearing-model")!.audio).toBe(true);
-
-    // Whole-table replace without the field clears it.
-    const put2 = await owner.put(`/api/projects/${projectId}/models`, {
-      models: [{ provider: "custom", modelId: "hearing-model" }],
-    });
-    expect("audio" in ((await put2.json()) as ModelsResponse).models[0]!).toBe(false);
+  it("reports audio for registered chat models without writing a project setting", async () => {
+    const path = `/api/projects/${projectId}/models`;
+    const { models } = (await (await owner.get(path)).json()) as ModelsResponse;
+    const hasAudio = (provider: string, modelId: string) => {
+      const row = models.find((m) => m.provider === provider && m.modelId === modelId);
+      expect(row, `${provider} ${modelId}`).toBeDefined();
+      return row!.audio === true;
+    };
+    expect(hasAudio("penguin-go", "gemini-4-argon")).toBe(true);
+    expect(hasAudio("opencode-go", "gemini-4-argon")).toBe(true);
+    expect(hasAudio("google", "gemini-4-argon")).toBe(true);
+    expect(hasAudio("openai", "gpt-6.3-astra")).toBe(true);
+    expect(hasAudio("openrouter", "openai/gpt-6.3-astra")).toBe(true);
+    expect(hasAudio("openrouter", "google/gemini-4-argon")).toBe(false);
+    expect(hasAudio("penguin-go", "deepseek-asr")).toBe(false);
+    const raw = await t.deps.projectConfigService.readRaw(projectId);
+    expect((raw.models as object[]).some((row) => "audio" in row)).toBe(false);
   });
 
-  it("rejects a non-boolean audio with 400", async () => {
-    const put = await owner.put(`/api/projects/${projectId}/models`, {
-      models: [{ provider: "custom", modelId: "hearing-model", audio: "yes" }],
-    });
-    expect(put.status).toBe(400);
+  it("follows the effective connection and ignores attempted overrides", async () => {
+    const path = `/api/projects/${projectId}/models`;
+    const argon = { provider: "google", modelId: "gemini-4-argon" };
+    const save = async (fields: Record<string, unknown>) => {
+      const put = await owner.put(path, { models: [{ ...argon, ...fields }] });
+      expect(put.status).toBe(200);
+      return ((await put.json()) as ModelsResponse).models[0]!;
+    };
+    expect(await save({ audio: false })).toMatchObject({ ...argon, audio: true });
+    expect(await save({ audio: true, baseUrl: "https://custom.invalid" })).not.toHaveProperty(
+      "audio",
+    );
+    const raw = await t.deps.projectConfigService.readRaw(projectId);
+    expect((raw.models as object[])[0]).not.toHaveProperty("audio");
+    expect(await save({ baseUrl: null, clientType: "openai-chat" })).not.toHaveProperty("audio");
+    expect(await save({})).toMatchObject({ ...argon, audio: true });
   });
 });

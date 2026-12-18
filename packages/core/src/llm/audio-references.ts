@@ -64,8 +64,8 @@ export function unavailableAudioNote(data: string): string {
 }
 
 /**
- * What stands in for a referenced clip when the context's model takes no audio (the row's
- * audio switch was turned off after the clip was recorded): MMSP would refuse the item.
+ * What stands in for a referenced clip when the context's model takes no audio,
+ * for example after a model switch. MMSP would refuse the item.
  */
 export const AUDIO_NOT_SENT_NOTE =
   "[attached audio not sent: this model does not take audio input]";

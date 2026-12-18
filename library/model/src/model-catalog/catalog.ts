@@ -307,11 +307,6 @@ export interface ModelCatalogEntry {
   offPeakDiscount?: OffPeakDiscount;
   /** Whether image input (vision modality) is supported. */
   supportsVision: boolean;
-  /**
-   * Whether this chat route takes audio input (PRFC-0041). A new Project writes
-   * `audio = true` for these rows. Absence means audio input is disabled.
-   */
-  supportsAudio?: true;
   /** MMSP client type: required when an id cannot be auto-routed or a shared protocol must be pinned. */
   clientType?: string;
   /**
@@ -1489,7 +1484,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.4, 10, 40, { audio: { cacheRead: 0.4, cacheWrite: 8 } }),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -2906,9 +2900,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // Gemini 3.7 Flash is no longer preset (2026-10-10): Google retires the id and reroutes it to
   // 3.8 Flash.
   // Hydrogen and the tool rows follow Penguin Go's production catalog (2026-11-21).
-  // Penguin Go mirrors Gemini API modalities (PRFC-0041). MMSP 0.6.1 took the relay's
-  // input flags from the pre-audio Harness catalog. Match the official rows in
-  // https://mmsp.penguin.ooo/models.json, including the distinction between chat and tools.
   {
     modelId: "gemini-4-hydrogen",
     displayName: "Gemini 4 Hydrogen",
@@ -2917,7 +2908,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 1.5, 7.5),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2932,7 +2922,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2944,7 +2933,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2956,7 +2944,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2979,7 +2966,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2991,7 +2977,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -3003,7 +2988,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -3200,7 +3184,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
-    supportsAudio: true,
     clientType: "google-official",
     baseUrl: OPENCODE_GO_GOOGLE_BASE_URL,
   },
@@ -3950,7 +3933,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 3, 15),
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     // ai.google.dev/gemini-api/docs/pricing#gemini-4-argon (2026-10-14): standard list
@@ -3964,7 +3946,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.2, 4, 20),
     discount: 0.5,
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     // Same list price and same launch discount as the gemini-3.6-flash row below: Google
@@ -3980,7 +3961,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     // Same list price and same launch discount as the 3.8 row: Google halves all three rates
@@ -3993,7 +3973,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     // Google's 3.5 tier list price ($1.50 / $9.00 / $0.15 cache hit), which carries no launch
@@ -4014,7 +3993,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     modelId: "gemini-3.1-flash-lite",
@@ -4024,7 +4002,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     // ≤200K input tier; >200K has official surcharge pricing (see file header comment).
@@ -4035,7 +4012,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     modelId: "gemini-3-flash-preview",
@@ -4045,7 +4021,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.05, 0.5, 3, { audio: { cacheRead: 0.1, cacheWrite: 1 } }),
     supportsVision: true,
-    supportsAudio: true,
   },
   // -- Anthropic (official USD pricing; cache write = 1.25 x input, the 5-minute write).
   // Re-read 2026-08-20 from platform.claude.com/docs/en/about-claude/pricing; the 5.5 / 5.1
@@ -4168,7 +4143,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: 128000,
     pricing: usd(0.4, 10, 40, { audio: { cacheRead: 0.4, cacheWrite: 8 } }),
     supportsVision: true,
-    supportsAudio: true,
   },
   {
     // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6.2-astra, read

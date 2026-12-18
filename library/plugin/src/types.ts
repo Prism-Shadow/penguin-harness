@@ -865,8 +865,8 @@ export type TaskInputPart =
   /**
    * An audio clip the model hears (PRFC-0041): a base64 `data:` URL of WAV or MP3, at most 20MB
    * (413 `audio_too_large`), counted toward the per-message attachment total. Core writes it to
-   * the Session scratchpad with an `[attached file: <path>]` line; a model whose `audio` switch
-   * is on also gets the clip itself.
+   * the Session scratchpad with an `[attached file: <path>]` line; a model that accepts audio
+   * also gets the clip itself.
    */
   | { type: "audio"; dataUrl: string }
   /**

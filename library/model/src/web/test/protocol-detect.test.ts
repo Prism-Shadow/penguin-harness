@@ -412,11 +412,6 @@ describe("rowToEntry (the persistence funnel)", () => {
     expect(entry).not.toHaveProperty("apiKey");
   });
 
-  it("sends audio input only when it is switched on (absent = no audio, PRFC-0041)", () => {
-    expect(rowToEntry(row({ audioInput: true })).audio).toBe(true);
-    expect(rowToEntry(row({}))).not.toHaveProperty("audio");
-  });
-
   it("leaves the stored promotion to the server: it is never sent", () => {
     expect(rowToEntry(row({ provider: "penguin-go", discount: 0.5 }))).not.toHaveProperty(
       "discount",

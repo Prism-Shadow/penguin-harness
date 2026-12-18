@@ -60,11 +60,11 @@ Press Enter to send, and Shift+Enter for a new line. In an empty composer, the u
 - Paste an image or audio clip into the composer. A model with audio input can hear WAV and MP3 clips.
 - Paste a very long text (more than 20,000 characters or 400 lines, such as a whole log) and it is attached as a text file named `pasted-<date>-<time>.txt` instead of filling the text box, so typing stays responsive; the model still reads all of it. In goal mode, which takes no file attachments, it is pasted as text.
 - In the + menu (**More input options**), select **Upload image** or **Upload file**.
-- In the + menu, select **Upload recording** just below **Upload file**. You can listen to the clip before sending it. While recording, the toolbar shows a cancel control and a level meter. Select the checkmark beside Send to finish or press Esc to cancel. The clip is a 16 kHz mono WAV named `recording-<hhmmss>.wav`, and recording stops by itself after 10 minutes. On a model whose audio input is off the entry is disabled and says so.
+- In the + menu, select **Upload recording** just below **Upload file**. You can listen to the clip before sending it. While recording, the toolbar shows a cancel control and a level meter. Select the checkmark beside Send to finish or press Esc to cancel. The clip is a 16 kHz mono WAV named `recording-<hhmmss>.wav`, and recording stops by itself after 10 minutes. On a model without audio input the entry is disabled and says so.
 
 An attachment can be any type. Selected images and files show as removable tiles at the top of the composer, in the order you picked them: the images first, each at its own shape, then audio clips with a play button, name, format, size and length, then the files with their name, type and size. A message with attachments and no text can be sent.
 
-A WAV or MP3 file up to 20MB becomes an audio clip only on a model whose [audio input](/models) is on; the model then hears it. Otherwise an audio file is an ordinary file attachment, and a line above the tiles says so.
+A WAV or MP3 file up to 20MB becomes an audio clip only on a model with [audio input](/models); the model then hears it. Otherwise an audio file is an ordinary file attachment, and a line above the tiles says so.
 
 Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** at the bottom of the + menu (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
 

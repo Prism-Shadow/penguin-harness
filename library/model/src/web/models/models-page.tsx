@@ -461,13 +461,8 @@ export interface RowState {
    * custom models are editable here.
    */
   vision: boolean;
-  /**
-   * Whether the model takes audio input (PRFC-0041): the row's `audio` annotation, absent meaning
-   * not supported (a new Project writes `true` where the catalog says a preset hears audio);
-   * editable on every model, preset ones included. Not `audio`: that name is the audio price set
-   * a row's modality prices carry.
-   */
-  audioInput: boolean;
+  /** Read-only capability returned for the saved connection. */
+  readonly audioInput: boolean;
   /** Environment variable name used as fallback when api_key is empty (given by the server based on catalog/protocol). */
   envKey?: string;
   /** Masked preview of the env-fallback value (only for a keyless row with no base URL anywhere; the plaintext never leaves the server). */
@@ -826,21 +821,22 @@ export function fastModeState(
 }
 
 /**
- * Layout of the dialog's capability row, which carries the vision-support, audio-input and
- * fast-mode switches in the two-up grid.
+ * Layout of the dialog's capability row, which carries the vision-support and fast-mode
+ * switches side by side in the two-up grid.
  *
- * Not every switch is there: vision is read-only catalog metadata on preset models (no switch
- * at all), and fast mode is withheld wherever the routed client rejects the parameter (see
- * fastModeState). So the row degrades — with no switch it must not be rendered at all (an empty
- * grid still draws the parent's `space-y` gap), and with an odd count the last switch (`wide`)
- * spans both columns rather than sitting in a half-width cell next to dead space.
+ * Neither switch is guaranteed to be there: vision is read-only catalog metadata on preset
+ * models (no switch at all), and fast mode is withheld wherever the routed client rejects the
+ * parameter (see fastModeState). So the pair is a coincidence, not an invariant, and the row
+ * degrades in both directions — with neither switch it must not be rendered at all (an empty
+ * grid still draws the parent's `space-y` gap), and with exactly one the lone switch spans
+ * both columns rather than sitting in a half-width cell next to dead space.
  */
-export function capabilityRow(present: { vision: boolean; audio: boolean; fastMode: boolean }): {
+export function capabilityRow(present: { vision: boolean; fastMode: boolean }): {
   show: boolean;
-  wide: "vision" | "audio" | "fastMode" | null;
+  cellClass: string | undefined;
 } {
-  const shown = (["vision", "audio", "fastMode"] as const).filter((name) => present[name]);
-  return { show: shown.length > 0, wide: shown.length % 2 === 1 ? shown.at(-1)! : null };
+  const both = present.vision && present.fastMode;
+  return { show: present.vision || present.fastMode, cellClass: both ? undefined : "col-span-2" };
 }
 
 /**
@@ -920,8 +916,6 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (clientType) entry.clientType = clientType;
   // Supported by default: submit false only when explicitly marked "unsupported" (preset vision models and checked custom models aren't persisted).
   if (!row.vision) entry.vision = false;
-  // Not supported by default: submitted only when switched on (the server never persists false).
-  if (row.audioInput) entry.audio = true;
   // Output cap ("" = inherit the Agent setting): submitted only when filled; omitting clears the stored annotation.
   const mt = Number(row.maxTokens.trim());
   if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
@@ -3217,40 +3211,6 @@ const trimmedRow = (row: RowState): RowState =>
     ]),
   ) as unknown as RowState;
 
-/** Inline capability control. Its label points to the switch and excludes the help button. */
-function CapabilitySwitch({
-  label,
-  info,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  info: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className={`inline-flex items-center ${ICON_GAP.row}`}>
-        <FieldLabel block={false} htmlFor={id}>
-          {label}
-        </FieldLabel>
-        <InfoPopover label={label}>{info}</InfoPopover>
-      </span>
-      <Switch
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-        aria-label={label}
-      />
-    </span>
-  );
-}
-
 function ModelDialog({
   projectId,
   row,
@@ -3360,6 +3320,8 @@ function ModelDialog({
    * remembered. A wrong field inside it opens it.
    */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The fast-mode switch, which its label names (the "?" beside the label stays outside it). */
+  const fastModeSwitchId = useId();
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
@@ -3415,16 +3377,13 @@ function ModelDialog({
   // the base URL updates the answer as it is typed.
   const { protocol: fastProtocol, show: showFastMode } = fastModeState(form, inherited);
 
-  // The audio switch shares a row with optional vision and fast mode switches. Row
+  // Vision support and fast mode share one row; either can be missing, so the row's own
   // presence and the cell width follow from which switches are actually there (capabilityRow).
   const showVision = !preset;
-  const { show: showCapabilityRow, wide: wideSwitch } = capabilityRow({
+  const { show: showCapabilityRow, cellClass: toggleCellClass } = capabilityRow({
     vision: showVision,
-    audio: true,
     fastMode: showFastMode,
   });
-  const cellClass = (name: "vision" | "audio" | "fastMode") =>
-    wideSwitch === name ? "col-span-2" : undefined;
 
   const set = (patch: Partial<RowState>) => draft.patch(patch);
 
@@ -4454,10 +4413,10 @@ function ModelDialog({
         )}
       </div>
     ),
-    // Capability switches — vision support, audio input and fast mode in the dialog's two-up
-    // grid. `items-start` keeps the cells top-aligned when only one of them grows a muted hint
-    // line. Vision and fast mode are optional, so an odd last switch takes the whole width
-    // (capabilityRow's `wide`).
+    // Capability switches — vision support and fast mode side by side on one row, reusing the
+    // dialog's two-up grid. `items-start` keeps both cells top-aligned when only one of them
+    // grows a muted hint line. Each switch is optional, so the row itself is conditional and a
+    // lone switch takes the whole width (toggleCellClass).
     capabilities: showCapabilityRow && (
       <div className="grid grid-cols-2 items-start gap-2">
         {/* Vision capability: for preset models it's flagged by the built-in catalog
@@ -4465,7 +4424,7 @@ function ModelDialog({
             switch sitting inline right next to the label. Only the OFF state shows one small
             muted line: images are then read via the configured vision proxy model. */}
         {showVision && (
-          <div className={cellClass("vision")}>
+          <div className={toggleCellClass}>
             {/* Detect sits inline after the switch, next to the setting it fills in. Always
                 clickable, single-flight, toast-only, like protocol detection; it just costs a
                 real (tiny) completion, so it never runs on its own. `flex-wrap` lets the
@@ -4506,36 +4465,34 @@ function ModelDialog({
           </div>
         )}
 
-        <div className={cellClass("audio")}>
-          <CapabilitySwitch
-            label={S.models.audioInput}
-            info={S.models.audioInputHint}
-            checked={form.audioInput}
-            disabled={!canEdit}
-            onChange={(audioInput) => set({ audioInput })}
-          />
-        </div>
-
         {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
             pricing). Offered only where MMSP's routed client actually puts the parameter on
             the wire (fastModeProtocol). What it buys and costs sits behind the "?" beside the
             label, not under the switch: a toggle's meaning is read once. Enabling is confirmed
             (premium billing), disabling is immediate. */}
         {showFastMode && (
-          <div className={cellClass("fastMode")}>
-            <CapabilitySwitch
-              label={S.models.fastMode}
-              info={S.models.fastModeInfo}
-              checked={form.fastMode}
-              disabled={!canEdit}
-              onChange={(fastMode) => {
-                // Only the ON direction is confirmed: it is the one that starts spending
-                // at premium rates. Turning it off costs nothing and must stay one click
-                // — it is the documented escape from a model that rejects the parameter.
-                if (fastMode) setConfirmingFastMode(true);
-                else set({ fastMode: false });
-              }}
-            />
+          <div className={toggleCellClass}>
+            <span className="inline-flex items-center gap-2">
+              <span className={`inline-flex items-center ${ICON_GAP.row}`}>
+                <FieldLabel block={false} htmlFor={fastModeSwitchId}>
+                  {S.models.fastMode}
+                </FieldLabel>
+                <InfoPopover label={S.models.fastMode}>{S.models.fastModeInfo}</InfoPopover>
+              </span>
+              <Switch
+                id={fastModeSwitchId}
+                checked={form.fastMode}
+                disabled={!canEdit}
+                onChange={(fastMode) => {
+                  // Only the ON direction is confirmed: it is the one that starts spending
+                  // at premium rates. Turning it off costs nothing and must stay one click
+                  // — it is the documented escape from a model that rejects the parameter.
+                  if (fastMode) setConfirmingFastMode(true);
+                  else set({ fastMode: false });
+                }}
+                aria-label={S.models.fastMode}
+              />
+            </span>
             {/* Reachable only for a stored annotation the rule would not have offered (a
                 hand-edited config, `--fast-mode`, or an id renamed after the fact): the
                 switch is kept visible precisely so it can be turned off, and says why it

@@ -911,8 +911,7 @@ export function ChatInput({
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
   /**
-   * Whether the current model hears audio (the models config's `audio` switch, PRFC-0041; off by
-   * default): WAV / MP3 files then stage as audio clips sent to the model, and the "+" menu can
+   * Whether the current model hears audio (as reported by the server, PRFC-0041): WAV / MP3 files then stage as audio clips sent to the model, and the "+" menu can
    * record one. Otherwise audio files are ordinary attachments and recording is refused.
    */
   audio?: boolean;
@@ -2544,7 +2543,7 @@ export function ChatInput({
           {S.chat.imagesAsPathHint}
         </p>
       )}
-      {/* The same note for audio (PRFC-0041): when audio input is off, an audio file is an
+      {/* The same note for audio (PRFC-0041): when the model does not accept audio, an audio file is an
           ordinary attachment the Agent opens by path, and this line says so while one is staged. */}
       {!audio &&
         (audioClips.length > 0 || attachments.some((file) => isAudioFileName(file.name))) && (
@@ -2876,11 +2875,11 @@ export function ChatInput({
                     onSelect: () => attachmentInputRef.current?.click(),
                   },
                   {
-                    // Keep recording next to Upload file, even when audio input is off.
+                    // Keep recording next to Upload file, even when the model does not accept audio.
                     key: "record",
                     icon: ICONS.microphone,
                     label: S.chat.uploadRecording,
-                    desc: audio ? S.chat.recordAudioDesc : S.chat.recordAudioOff,
+                    desc: audio ? S.chat.recordAudioDesc : S.chat.recordAudioUnsupported,
                     active: clipRecording.active,
                     disabled: !audio || busy || clipRecording.active || dictation.active,
                     onSelect: () => void clipRecording.start(),

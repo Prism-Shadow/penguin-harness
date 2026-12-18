@@ -271,12 +271,6 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       }
       entry.thinkingLevels = m.thinkingLevels as ThinkingLevelName[];
     }
-    if (m.audio !== undefined) {
-      if (typeof m.audio !== "boolean") {
-        throw badRequest(`models[${i}].audio must be a boolean.`);
-      }
-      entry.audio = m.audio;
-    }
     if (m.pricing !== undefined) {
       const p = m.pricing as Record<string, unknown>;
       if (p === null || typeof p !== "object" || Array.isArray(p)) {

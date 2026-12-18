@@ -71,7 +71,7 @@ No `session_meta` is sent again. A reader that needs the model later reads `GET 
 
 1. `ping`;
 2. on a new Session's first message, the Session's `session_meta`;
-3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image, then, on a model whose audio input is on, one `inline_data` per audio clip (each clip is also named by an `[attached file: …]` line in the text);
+3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image, then, on a model with audio input, one `inline_data` per audio clip (each clip is also named by an `[attached file: …]` line in the text);
 4. the run's records;
 5. `task_end`, after the last Task's stop-hook records;
 6. `data: [DONE]`.

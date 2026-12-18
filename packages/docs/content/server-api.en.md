@@ -1100,7 +1100,7 @@ type TaskInputPart =
   // Audio clip: data:audio/wav or data:audio/mpeg base64 (audio/x-wav, audio/wave,
   // audio/vnd.wave and audio/mp3 are accepted as aliases), ≤20MB (413 audio_too_large),
   // counted toward the per-message total. Saved to the Session scratchpad and named by an
-  // `[attached file: <path>]` line; a model whose audio input is on also hears it.
+  // `[attached file: <path>]` line; a model with audio input also hears it.
   | { type: "audio"; dataUrl: string }
   // File attachment: base64 data: URL, by default ≤100MB each (413 file_too_large beyond that),
   // at most 20 per request and 120MB of decoded bytes in total (413 too_many_files /

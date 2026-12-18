@@ -2905,11 +2905,6 @@ export const zh = {
       "许多 Chat Completions 接口不接受思考参数（reasoning_effort），因此这类模型默认不发送。勾选该接口支持的等级后，对话与设置里的选择器才会列出它们，请求也才会带上所选等级。",
     /** Shown instead of the chips on a new model, or while the draft's id, group, protocol or base URL differ from what is saved: the levels are derived for the saved connection. */
     thinkingLevelsSaveFirst: "保存后即可从该模型的思考等级中选择",
-    /** Switch label for the per-model audio input (PRFC-0041): whether the chat input sends WAV / MP3 to the model as audio. */
-    audioInput: "音频输入",
-    /** The help beside Audio input distinguishes clips from ordinary attachments. */
-    audioInputHint:
-      "开启后，模型可以直接听取你附加或录制的 WAV 和 MP3 音频。关闭后，音频作为文件交给 Agent。",
     /** Switch label for the per-model fast mode (the provider's premium faster serving tier); the switch is only rendered for models whose MMSP client can carry the parameter. */
     fastMode: "快速模式",
     /** Behind the "?" beside the fast-mode switch's label: what it buys, and that the recorded prices do not follow the premium rate. */
@@ -2927,7 +2922,7 @@ export const zh = {
     /** Badge on a model row whose fast mode is on: a standing premium-billing choice should be visible without opening the dialog. */
     fastModeBadge: "快速",
     visionBadge: "视觉",
-    /** Badge on a model row whose audio input is on (PRFC-0041). */
+    /** Badge on a model that supports audio input (PRFC-0041). */
     audioBadge: "音频",
     /** Light-yellow badge on zero-cost models (all three price buckets 0, e.g. the :free variants and openrouter/free). */
     freeBadge: "免费",
@@ -5150,14 +5145,14 @@ export const zh = {
     toolImageAlt: "工具输出的图片",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
-    /** Shown while an audio file is attached on a model whose audio input is off (PRFC-0041). */
-    audioAsFileHint: "模型配置中未开启音频输入。音频将作为文件交给 Agent。",
-    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when audio input is off. */
+    /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
+    audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
+    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when the model cannot hear audio. */
     uploadRecording: "上传录音",
     recordAudio: "录音",
     uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
     recordAudioDesc: "录制一段语音，发送前可以试听",
-    recordAudioOff: "模型配置中未开启音频输入",
+    recordAudioUnsupported: "当前模型不支持音频输入",
     /** The cancel control of a running clip recording. */
     cancelRecording: "取消录音",
     /** Toast when the browser refuses the microphone for a clip recording. */

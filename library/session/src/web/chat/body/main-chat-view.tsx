@@ -125,7 +125,6 @@ export function createMainChatView(
   const contextWindow = modelInfo?.contextWindow;
   // Assumed supported by default: only models explicitly marked vision=false show a blocking hint when adding images.
   const vision = modelInfo?.vision !== false;
-  // Off by default (PRFC-0041): only a model whose `audio` switch is on hears audio clips.
   const audio = modelInfo?.audio === true;
   const emptyChat =
     selected !== null && !stream.loading && !stream.error && stream.model.items.length === 0;

@@ -178,7 +178,7 @@ export interface SessionConfig {
    */
   modelHasVision: boolean;
   /**
-   * Whether the first context's model accepts audio input (from ModelEntry.audio). Prompts and
+   * Whether the first context's model accepts audio input on its effective route. Prompts and
    * steering messages always fold their audio clips into the scratchpad; while the running
    * context's model takes audio the audio records stay too, as references (PRFC-0041). Absent =
    * no audio input.

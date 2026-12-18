@@ -106,7 +106,7 @@ When the Task ends, the stop hook reads the Trace and the goal file, and acts on
 
 ### Images and audio in an objective
 
-Describe the objective in text. You can include images in round 1, along with WAV or MP3 clips if audio input is enabled for the model. Later rounds repeat only the objective text.
+Describe the objective in text. You can include images in round 1, along with WAV or MP3 clips if the model supports audio input. Later rounds repeat only the objective text.
 
 Goal mode does not accept ordinary file attachments.
 

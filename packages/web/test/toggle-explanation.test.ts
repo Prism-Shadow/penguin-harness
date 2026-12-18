@@ -54,7 +54,7 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   ],
   "library/model/src/web/models/models-page.tsx": [
     "Vision in the model dialog's two-up capability row; the off line names what it uses now",
-    "The shared audio and fast mode control uses FieldLabel and its inline help button",
+    "Fast mode in the same row: FieldLabel and its '?' beside the switch",
   ],
   "library/organization/src/web/company/calendar-page.tsx": [
     "the event form's Enabled switch: a name only, in the form's field style",

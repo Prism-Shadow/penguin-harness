@@ -126,13 +126,6 @@ export interface ModelEntry {
    */
   vision?: boolean;
   /**
-   * Whether audio input is supported; absent = not supported (most models hear no audio). For a
-   * model tagged `true`, audio clips from conversation input reach it as audio records (by
-   * reference to the copy in the session scratchpad, PRFC-0041); for any other the clip is only
-   * named by an `[attached file: …]` line. Only `true` is ever persisted.
-   */
-  audio?: boolean;
-  /**
    * Per-model max output tokens (the request's output cap, i.e. GenerativeModelConfig.maxTokens):
    * when set it wins over the Agent's `system_config.model.max_tokens`, so a user can pin a
    * model lower (or higher) than the Agent's ceiling. Unset = inherit the Agent value. Either
@@ -1151,8 +1144,6 @@ export async function addModel(
     client_type?: string | null;
     /** Whether image input is supported (vision/multimodal); keeps the existing value by default (treated as supported if never set). */
     vision?: boolean;
-    /** Whether audio input is supported; keeps the existing value by default. Only `true` is persisted (absent = not supported). */
-    audio?: boolean;
     /** Per-model max output tokens (wins over the Agent config); keeps the existing value by default (unset = inherit the Agent value). */
     max_tokens?: number;
     /** Per-model fast mode; keeps the existing value by default. Only `true` is persisted: an explicit `false` clears the annotation (absent = off). */
@@ -1195,10 +1186,6 @@ export async function addModel(
   const vision = entry.vision ?? existing?.vision;
   if (vision !== undefined) {
     modelEntry.vision = vision;
-  }
-  // Only `true` is persisted (absent = no audio input), like fast_mode below.
-  if ((entry.audio ?? existing?.audio) === true) {
-    modelEntry.audio = true;
   }
   const maxTokens = entry.max_tokens ?? existing?.max_tokens;
   if (maxTokens !== undefined) {
