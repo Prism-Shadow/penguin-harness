@@ -6,10 +6,9 @@
  *
  * - **The hero**: icon, name and summary, then actions, tags and installation status. Only
  *   an explicit screenshot cover gets a separate preview. The package name lives in the facts.
- * - **Screenshots**: the remaining previews and captions in a grid. Each preview and the
- *   cover open in the lightbox.
  * - Beside a column of the package's facts (version, category, author, licence, package name
  *   with a copy button, homepage and repository — only what the package carries), in order:
+ *   **Screenshots** (the remaining previews and captions in a grid, each opening in the lightbox),
  *   **About** (the full description, then the package's README.md where it ships one, in the
  *   Markdown reader with its outline and find in the section's title row; read from the package
  *   on this server, never from npm, so a package this server does not have says so instead);
@@ -395,17 +394,6 @@ export function PluginDetailSections({
         </Notice>
       )}
 
-      {shots.length > 0 && (
-        <ProductSection title={S.plugins.detailScreenshots}>
-          <ProductGallery
-            layout="grid"
-            shots={shots}
-            fallback={icon}
-            label={S.plugins.detailScreenshots}
-            onOpen={(index) => setOpen(shots[index] ?? null)}
-          />
-        </ProductSection>
-      )}
       {open !== null && (
         <Lightbox
           open
@@ -426,6 +414,18 @@ export function PluginDetailSections({
 
       <div className="mt-6">
         <ProductColumns aside={<PackageFacts row={row} head={head} />}>
+          {shots.length > 0 && (
+            <ProductSection title={S.plugins.detailScreenshots}>
+              <ProductGallery
+                layout="grid"
+                shots={shots}
+                fallback={icon}
+                label={S.plugins.detailScreenshots}
+                onOpen={(index) => setOpen(shots[index] ?? null)}
+              />
+            </ProductSection>
+          )}
+
           <ProductSection
             title={S.plugins.detailDescription}
             actions={
