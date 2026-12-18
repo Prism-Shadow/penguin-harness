@@ -73,6 +73,7 @@ export interface FakeSubagentChild {
   spawnedAt: string;
   turnKey: string;
   title: string | null;
+  subagentId?: string | null;
   running: boolean;
   taskBeganAt?: string;
   lastTaskEnd?: string;

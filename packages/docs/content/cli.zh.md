@@ -268,7 +268,7 @@ penguin session subagents [session_id] [options]
 
 session id 的取法与 `session rename` 相同：显式给出的总是优先；在 Session 内省略时，列出调用它的 Session（`PENGUIN_SESSION_ID`）的子会话。只有 `PENGUIN_SESSION_ID` 未设置时，才回退到该 Agent 最近一次会话，并在 stderr 上用一行暗色的 `[latest]` 标注。
 
-列：`SUBAGENT_ID`（子会话 Session id 末尾 8 位十六进制，`input_subagent` 可直接把它当作 `subagent_id`）、Agent、标题、运行中/空闲，以及最近一个 Task 的开始与结束时间。`--json` 下打印数组，每项为 `{sessionId, subagentId, agentId, title, running, taskBeganAt?, lastTaskEnd?}`，其中 `sessionId` 是完整 id，运行中的子会话没有 `lastTaskEnd`。没有子会话时打印一行说明，退出码为 0。
+列：`SUBAGENT_ID`（父会话拿到的 `subagent_id`，可直接交给 `input_subagent`；服务器未给出时取子会话 Session id 末尾 8 位十六进制）、Agent、标题、运行中/空闲，以及最近一个 Task 的开始与结束时间。`--json` 下打印数组，每项为 `{sessionId, subagentId, agentId, title, running, taskBeganAt?, lastTaskEnd?}`，其中 `sessionId` 是完整 id，运行中的子会话没有 `lastTaskEnd`。没有子会话时打印一行说明，退出码为 0。
 
 ```bash
 penguin session subagents                    # 会话内：列出自己的子会话

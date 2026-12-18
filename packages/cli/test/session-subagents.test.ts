@@ -9,6 +9,8 @@
  * - Given `--running`, then only the running children are listed; with none running it says so.
  * - Given `--json`, then each child carries its full session id, its subagent_id, `running` and
  *   the times of its latest Task; a running child has no end time.
+ * - Given the listing names a child's subagent_id, then that exact id is printed; without one,
+ *   the 8-hex tail of its Session id stands in.
  * - Given more children than one page holds, then every page is read and all are listed.
  * - Given a Session with no subagents, then it says so and exits 0.
  */
@@ -157,6 +159,17 @@ describe("penguin session subagents", () => {
         taskBeganAt: RUNNING.taskBeganAt,
       },
     ]);
+  });
+
+  it("prints the subagent_id the listing names, else the Session id's 8-hex tail", async () => {
+    const parent = server.addSession({ sessionId: "session-2026-12-18-08-00-00-feed0001" });
+    server.subagents.set(parent.sessionId, [
+      child("aaaa0003", { subagentId: "subagent-legacy01" }),
+      child("aaaa0004", { subagentId: null }),
+    ]);
+
+    expect(await cli(["session", "subagents", parent.sessionId])).toBe(0);
+    expect(rows().map((r) => r[0])).toEqual(["aaaa0004", "subagent-legacy01"]);
   });
 
   it("reads every page of a long listing", async () => {

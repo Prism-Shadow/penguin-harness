@@ -15,8 +15,9 @@
  * agent lists that agent's own subagents; only with neither does the agent's most recent
  * session stand in (announced as a dim `[latest]` line on stderr).
  *
- * The SUBAGENT_ID column is the child Session id's 8-hex tail, which `input_subagent` takes
- * as the child's `subagent_id`; `--json` carries the full `sessionId` too.
+ * The SUBAGENT_ID column is the `subagent_id` the parent was handed for the child, as the
+ * listing names it, else the child Session id's 8-hex tail (which `input_subagent` also
+ * accepts); `--json` carries the full `sessionId` too.
  * Docs: /docs/cli § "penguin session subagents".
  */
 import type { Command } from "commander";
@@ -41,6 +42,8 @@ interface ChildSessionItem {
   agentId: string | null;
   spawnedAt: string;
   title: string | null;
+  /** The handle the parent was given for this child; null when its Trace names none. */
+  subagentId?: string | null;
   running: boolean;
   taskBeganAt?: string;
   lastTaskEnd?: string;
@@ -72,7 +75,9 @@ async function listSubagents(client: ServerClient, sessionId: string): Promise<S
     for (const item of page.items) {
       rows.push({
         sessionId: item.sessionId,
-        subagentId: shortSessionId(item.sessionId),
+        // The exact handle the parent holds; a server that does not send it (or a child whose
+        // handle the Trace does not name) falls back to the 8-hex tail input_subagent accepts.
+        subagentId: item.subagentId ?? shortSessionId(item.sessionId),
         agentId: item.agentId,
         title: item.title,
         running: item.running,
