@@ -1,5 +1,5 @@
 import { S, zh } from "../lib/strings";
-import replay from "./router-lab-test.json";
+import limits from "./router-lab-limits.json";
 
 // Prices are CNY for the same 300 first attempts. Round only for display.
 const percent = (correct: number) => `${(correct / 3).toFixed(1)}%`;
@@ -10,9 +10,11 @@ const card =
 // router-lab/results/metrics/s-lora16.test.json, policies
 export function RouterLabTestCost() {
   const isZh = S === zh;
+  const correctX = isZh ? 96 : 122;
+  const correctWidth = 212 - correctX;
   const policies = [
     { name: "hy4", correct: 217, cost: 14.757425 },
-    { name: isZh ? "LoRA 分流" : "LoRA router", correct: 212, cost: 12.196948 },
+    { name: isZh ? "模型分流" : "Model routing", correct: 212, cost: 12.196948 },
     { name: "hy4-flash", correct: 182, cost: 0.042753 },
   ];
   return (
@@ -21,7 +23,7 @@ export function RouterLabTestCost() {
         <text className="fig-label" x="2" y="14">
           {isZh ? "答题策略" : "Policy"}
         </text>
-        <text className="fig-label" x="96" y="14">
+        <text className="fig-label" x={correctX} y="14">
           {isZh ? "答对题数 / 300" : "Correct / 300"}
         </text>
         <text className="fig-label" x="238" y="14">
@@ -42,7 +44,7 @@ export function RouterLabTestCost() {
             <text className={i === 1 ? "fig-title" : "fig-label"} x="4" y="29">
               {name}
             </text>
-            <text className="fig-num" x="96" y="20">
+            <text className="fig-num" x={correctX} y="20">
               {correct} ({percent(correct)})
             </text>
             <text className="fig-num" x="238" y="20">
@@ -50,9 +52,9 @@ export function RouterLabTestCost() {
             </text>
             <rect
               className="fill-gray-200 dark:fill-gray-700"
-              x="96"
+              x={correctX}
               y="29"
-              width="116"
+              width={correctWidth}
               height="8"
               rx="2"
             />
@@ -66,9 +68,9 @@ export function RouterLabTestCost() {
             />
             <rect
               className="fig-s1"
-              x="96"
+              x={correctX}
               y="29"
-              width={(116 * correct) / 300}
+              width={(correctWidth * correct) / 300}
               height="8"
               rx="2"
             />
@@ -173,84 +175,77 @@ export function RouterLabSourceSavings() {
   );
 }
 
-// The last two rows use the known outcomes in data/outcomes_test.jsonl.
-// Keep hy4 on all 87 disagreements, or just the 35 cheapest upgrades among
-// the 61 questions only hy4 got right (ranked by the difference in fees).
-export function RouterLabEqualPassCost() {
+export function RouterLabLimits() {
   const isZh = S === zh;
-  const baseline = replay[0]!;
-  const routed = replay.find((row) => row.threshold === 0.184456)!;
-  const groups = [
+  const { baseline, highestPass, lowestCost, samePass } = limits;
+  const rows = [
+    { title: isZh ? "通过率最高" : "Highest pass rate", ...highestPass },
+    { title: isZh ? "答题费用最低" : "Lowest cost", ...lowestCost },
     {
-      title: isZh ? "测试集评估结果" : "Test results",
-      color: "bg-brand-600 dark:bg-brand-400",
-      rows: [
-        { label: isZh ? "全部使用 hy4" : "hy4 only", ...baseline },
-        { label: isZh ? "分流阈值 0.184456" : "Threshold 0.184456", ...routed },
-      ],
-    },
-    {
-      title: isZh ? "根据逐题记录推算" : "Theoretical costs with known outcomes",
-      color: "bg-teal-600 dark:bg-teal-400",
-      rows: [
-        {
-          label: isZh ? "每道题得分不变" : "Same result per question",
-          hy4: 87,
-          cost: 5.71219871,
-        },
-        { label: isZh ? "仅要求总分不变" : "Same total score", hy4: 35, cost: 0.73202856 },
-      ],
+      title: isZh ? "通过率不变，答题费用最低" : "Lowest cost at hy4’s pass rate",
+      ...samePass,
     },
   ];
+  const money = (cost: number) => (isZh ? `${cost.toFixed(2)} 元` : `CNY ${cost.toFixed(2)}`);
   return (
     <div className={card}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold">
-        <span>{isZh ? "答对 217 道题的费用" : "Cost for 217 correct answers"}</span>
-        <span className="text-sm text-gray-600 dark:text-gray-400">
-          {isZh ? "通过率 72.3%" : "72.3% pass rate"}
+      <div className="font-semibold sm:text-base">
+        {isZh ? "三种分流目标下的理论最优结果" : "Theoretical limits for three routing objectives"}
+      </div>
+      <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-gray-600 sm:text-sm dark:text-gray-400">
+        <span>{isZh ? "全部使用 hy4（基准）" : "hy4 only (baseline)"}</span>
+        <span>
+          {percent(baseline.correct)} <span className="ml-3">{money(baseline.cost)}</span>
         </span>
       </div>
-      {groups.map(({ title, color, rows }) => (
-        <div
-          key={title}
-          className="mt-4 space-y-3 border-t border-gray-200 pt-3 dark:border-gray-800"
-        >
-          <div className="flex items-center gap-2 text-xs font-medium text-gray-600 dark:text-gray-400">
-            <span className={"size-2 shrink-0 rounded-sm " + color} />
-            {title}
-          </div>
-          {rows.map(({ label, hy4, cost }) => {
-            const savings = (100 * (1 - cost / baseline.cost)).toFixed(1) + "%";
-            return (
-              <div key={label}>
-                <div className="flex items-baseline justify-between gap-x-2">
-                  <span>{label}</span>
-                  <span className="shrink-0 font-semibold">
-                    {isZh ? cost.toFixed(2) + " 元" : "CNY " + cost.toFixed(2)}
-                  </span>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="my-1.5 h-2.5 rounded-sm bg-gray-100 dark:bg-gray-800"
-                >
-                  <div
-                    className={"h-full rounded-sm " + color}
-                    style={{ width: (100 * cost) / baseline.cost + "%" }}
-                  />
-                </div>
-                <div className="flex flex-wrap justify-between gap-x-2 text-xs text-gray-600 dark:text-gray-400">
-                  <span>
-                    hy4-flash {300 - hy4} · hy4 {hy4}
-                  </span>
-                  {cost < baseline.cost && (
-                    <span>{isZh ? "节省 " + savings : savings + " saved"}</span>
-                  )}
-                </div>
+      {rows.map(({ title, hy4, correct, cost }) => {
+        const flash = baseline.hy4 - hy4;
+        const saved = (100 * (1 - cost / baseline.cost)).toFixed(1) + "%";
+        return (
+          <div key={title} className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+            <div className="font-semibold">{title}</div>
+            <div
+              aria-hidden="true"
+              className="mt-3 flex h-2.5 overflow-hidden rounded-sm bg-gray-300 dark:bg-gray-600"
+            >
+              <div
+                className="bg-brand-500 dark:bg-brand-400"
+                style={{ width: `${(flash / baseline.hy4) * 100}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex justify-between text-xs font-medium sm:text-sm">
+              <span className="text-brand-700 dark:text-brand-300">
+                hy4-flash {flash}
+                {isZh && " 道"}
+              </span>
+              <span className="text-gray-600 dark:text-gray-400">
+                hy4 {hy4}
+                {isZh && " 道"}
+              </span>
+            </div>
+            <dl className="mt-3 grid grid-cols-3 gap-1 text-xs text-gray-600 dark:text-gray-400">
+              <div>
+                <dt>{isZh ? "通过率" : "Pass rate"}</dt>
+                <dd className="mt-0.5 text-base font-semibold text-gray-900 sm:text-lg dark:text-gray-100">
+                  {percent(correct)}
+                </dd>
               </div>
-            );
-          })}
-        </div>
-      ))}
+              <div className="text-center">
+                <dt>{isZh ? "答题费用" : "Answer cost"}</dt>
+                <dd className="mt-0.5 text-base font-semibold text-gray-900 sm:text-lg dark:text-gray-100">
+                  {money(cost)}
+                </dd>
+              </div>
+              <div className="text-right">
+                <dt>{isZh ? "节省率" : "Savings"}</dt>
+                <dd className="mt-0.5 text-base font-semibold text-teal-700 sm:text-lg dark:text-teal-400">
+                  {saved}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        );
+      })}
     </div>
   );
 }

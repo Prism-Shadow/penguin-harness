@@ -233,56 +233,26 @@ Agent 选用第 125 步的检查点，将分流阈值固定为 0.192046，在 30
 
 ### 5.1 两个模型的作答差异
 
-在 300 道测试题中，hy4-flash 答对了 182 道，hy4 答对了 217 道。逐题对比两个模型的作答结果，可以将这 300 道题分为四组。
+在 300 道测试题中，hy4 答对了 217 道，比 hy4-flash 多答对 35 道。逐题对比后，我们发现有 61 道题只有 hy4 答对，也有 26 道题只有 hy4-flash 答对。
 
-<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>图 9　按两个模型的回答是否正确，将 300 道测试题分为四组。选择任意一组，比较两个模型的答题费用。</figcaption></figure>
+<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>图 9　两个模型在 300 道测试题上的作答结果。选择任意一组，比较两个模型的答题费用。</figcaption></figure>
 
-有 156 道题两个模型都答对了，还有 57 道题两个模型都答错了。这 213 道题占测试集的 71%，改用 hy4-flash 不影响得分。单看两个模型都答错的 57 道题，hy4 花费了 5.59 元，hy4-flash 的费用还不到 0.01 元。
+有 156 道题两个模型都答对了，还有 57 道题两个模型都答错了。这 213 道题占测试集的 71%。在这些题上，两个模型得分相同，hy4 的答题费用合计为 9.08 元，hy4-flash 仅为 0.03 元。
 
-其余 87 道题中，61 道只有 hy4 答对，26 道只有 hy4-flash 答对。我们查看了这 26 道题的作答记录，其中两道题分别反映了输出长度和答案格式对得分的影响。
+我们查看了只有 hy4-flash 答对的 26 道题，发现输出长度和答案格式都会影响得分。
 
-- 输出被截断。有 12 道题的 hy4 输出达到了 16,384 个 token 的上限。例如，一道井字棋题问先手占据中心后获胜的概率。hy4-flash 用 49 个 token 给出了题库接受的答案 0，hy4 用完了输出额度，仍未给出最终答案。
-- 答案格式不符。一道历史题问美国宪法第十五修正案是否属于妇女参政运动。标准答案是 `No`。hy4-flash 只回答了 `No`，hy4 也以 `No` 开头，随后补充了解释。按这道题的短答案匹配规则，只有 hy4-flash 得分。
+- hy4 有 12 次达到 16,384 个 token 的输出上限。例如，WebInstruct 中有一道井字棋题，问先手占据中心后获胜的概率。hy4-flash 用 49 个 token 给出了题库接受的答案 0。hy4 的回答在给出最终答案前被截断。
+- 另一道历史题问美国宪法第十五修正案是否属于妇女参政运动。两个模型的回答都以 `No` 开头。hy4-flash 只回答了 `No`，hy4 还补充了解释。按这道题的短答案匹配规则，只有 hy4-flash 得分。
 
-如果事先知道两个模型的作答结果，就可以将只有 hy4 答对的 61 道题交给 hy4，其余 239 道题交给 hy4-flash。加上 hy4-flash 答对的 182 道题，合计答对 243 道，费用为 2.88 元。剩下的 57 道题两个模型都答错了，因此这批测试题的理论最高通过率为 81.0%。
+### 5.2 不同分流目标下的理论最优结果
 
-### 5.2 不同通过率要求下的分流结果
+假设事先知道两个模型在每道题上的得分和费用，每道题只选一个模型作答。根据这 300 道测试题的作答记录，我们可以推算三种目标下的最优分配方式。
 
-调整通过率要求后，Agent 可以直接在验证集上重新选择分流阈值，无需再次微调模型。图 10 对比了五种方案在同一批测试题上的表现。
+<figure class="post-figure" data-figure="routing-limits" data-widget="router-lab-limits"><figcaption>图 10　根据逐题作答记录推算的理论最优结果。节省率以全部使用 hy4 的答题费用为基准。</figcaption></figure>
 
-<figure class="post-figure" data-figure="threshold-comparison" data-widget="router-lab-threshold"><figcaption>图 10　选择一行，查看该阈值下两个模型分别回答了多少道题。表中的费用和节省率均按测试集计算。</figcaption></figure>
-
-**优先考虑通过率。** 验证集上最高的通过率为 86.5%（173/200）。达到这一通过率的 6 个阈值中，0.184456 对应的答题费用最低。
-
-按这个阈值分流，80 道测试题改由 hy4-flash 作答。其中 6 道由错变对，6 道由对变错，最终仍答对 217 道。与全部使用 hy4 相比，通过率同为 72.3%，费用从 14.76 元降至 12.57 元，节省了 14.8%。
-
-**允许验证集通过率下降 1 个百分点。** 第 4 章采用了这一标准。阈值提高到 0.192046 后，分给 hy4-flash 的测试题从 80 道增加到 88 道，费用降至 12.20 元，答对题数从 217 道降至 212 道。
-
-<figure class="post-figure" data-figure="routed-answers" data-widget="router-lab-outcomes"><figcaption>图 11　按难度分从低到高排列交给 hy4-flash 的 88 道题。每格表示相对全用 hy4，这道题的得分是否发生变化。</figcaption></figure>
-
-在这 88 道题中，改用 hy4-flash 后有 6 道由错变对，11 道由对变错，合计少答对 5 道题。
-
-按难度分从低到高排列这 88 道题，两个模型在前 81 道题上答对的题数相同。最接近阈值的 7 道题中，有 5 道只有 hy4 答对，另外 2 道换用 hy4-flash 不影响得分。
-
-将验证集通过率允许的降幅放宽到 3 个百分点后，Agent 选出的阈值为 0.212763。测试集仍答对 212 道题，费用进一步降至 10.91 元。不过在验证集上，0.212763 只答对了 166 道题（83.0%），未达到至少答对 170 道题（85.0%）的标准。由于分流阈值必须在测试前根据验证集确定，不能根据测试集结果反推，因此实验选用了 0.192046。
-
-**优先考虑费用。** 当阈值提高到 0.515833 时，全部 300 道测试题都由 hy4-flash 作答，费用仅为 0.0428 元，通过率降至 60.7%（182/300）。
-
-费用差异主要来自输出单价和输出长度。每百万个输出 token，hy4-flash 收费 1 元，hy4 收费 9 元。在这 300 道测试题上，hy4-flash 平均每题输出约 82 个 token，hy4 计入思考过程后平均输出约 5,387 个。
-
-**同样答对 217 道题，费用还能降到多少？**
-
-按阈值 0.184456 分流，答对 217 道题的费用为 12.57 元。利用两个模型在每道题上的得分和费用，我们可以推算两种理想情况下的最低费用。
-
-如果要求每道题的得分都与使用 hy4 时相同，可以把两个模型都答对或都答错的 213 道题交给 hy4-flash，其余 87 道题仍由 hy4 作答。这样，答题费用可以降至 5.71 元。
-
-如果只要求总分不变，可以从全部使用 hy4-flash 的情况算起。hy4-flash 能答对 182 道，距离 217 道还差 35 道。
-
-对于只有 hy4 答对的 61 道题，我们逐题计算改用 hy4 需要多花多少钱。把差价最小的 35 道题交给 hy4，另外 265 道测试题交给 hy4-flash，就能以最低的费用答对 217 道题，共花费 0.73 元。
-
-<figure class="post-figure" data-figure="equal-pass-cost" data-widget="router-lab-equal-pass-cost"><figcaption>图 12　四种方案都答对了 217 道题。前两项为测试集评估结果，后两项根据已知的逐题得分和费用推算。节省率以全部使用 hy4 为基准。</figcaption></figure>
-
-这次微调中，路由模型学习的是 hy4-flash 在每道题上的出错频率。下一步可以尝试让它预测哪些题换用 hy4 能由错变对，以及每道题会增加多少费用，再比较两种方案在相同通过率下的答题费用。
+- 通过率最高。将只有 hy4 答对的 61 道题交给 hy4，其余题目交给 hy4-flash。加上 hy4-flash 答对的 182 道题，最多能答对 243 道，通过率为 81.0%。
+- 答题费用最低。每道题使用 hy4-flash 的费用都更低。全部交给 hy4-flash 作答，费用约为 0.04 元，通过率为 60.7%。
+- 保持通过率不变，答题费用最低。全部使用 hy4-flash 比全部使用 hy4 少答对 35 道题。在只有 hy4 答对的 61 道题中，选出改用 hy4 后费用增加最少的 35 道，其余 265 道仍由 hy4-flash 作答。这样可以答对 217 道题，费用从 14.76 元降至 0.73 元。
 
 ## 6. 总结
 
@@ -306,7 +276,7 @@ Agent 选用第 125 步的检查点，将分流阈值固定为 0.192046，在 30
 
 <figure class="post-figure" data-figure="agent-plugin">
 <img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-zh.webp" width="896" height="716" style="aspect-ratio:896/716;width:min(100%,448px)" loading="lazy" alt="LlamaFactory 已安装到 my-gpu-server 上的 LlamaFactory Lab 智能体" />
-<figcaption>图 13　LlamaFactory 已添加到服务器 my-gpu-server 上的 LlamaFactory Lab。</figcaption>
+<figcaption>图 11　LlamaFactory 已添加到服务器 my-gpu-server 上的 LlamaFactory Lab。</figcaption>
 </figure>
 
 ### 第二步：发送微调需求
@@ -323,18 +293,18 @@ Agent 选用第 125 步的检查点，将分流阈值固定为 0.192046，在 30
 
 ### 第三步：查看实验报告
 
-查看实验报告时，可以先比较 Agent 每轮调整的参数和对应的验证结果。以图 14 为例，Agent 尝试了两个新的学习率，验证损失都高于初始方案，最终保留了原来的学习率 1e-4。
+查看实验报告时，可以先比较 Agent 每轮调整的参数和对应的验证结果。以图 12 为例，Agent 尝试了两个新的学习率，验证损失都高于初始方案，最终保留了原来的学习率 1e-4。
 
 <figure class="post-figure" data-figure="learning-rate-example">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-zh.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="工作台记录两次学习率调整的依据，初始学习率 1e-4 的验证损失最低" />
-<figcaption>图 14　「RSI 自进化」任务记录了每轮的学习率、最佳验证损失和下一轮的调整理由。</figcaption>
+<figcaption>图 12　「RSI 自进化」任务记录了每轮的学习率、最佳验证损失和下一轮的调整理由。</figcaption>
 </figure>
 
-最后，对照 Prompt 中提出的要求，检查测试集通过率的降幅和答题费用的节省比例。图 15 对比了本次重训和第 4 章的实验结果。重训后的路由模型将更多题目分配给了 hy4，测试集通过率更高，节省的答题费用也更少。
+最后，对照 Prompt 中提出的要求，检查测试集通过率的降幅和答题费用的节省比例。图 13 对比了本次重训和第 4 章的实验结果。重训后的路由模型将更多题目分配给了 hy4，测试集通过率更高，节省的答题费用也更少。
 
 <figure class="post-figure" data-figure="rerun-report">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-zh.webp" width="1440" height="799" style="aspect-ratio:1440/799" loading="lazy" alt="Agent 对比工作台重训任务 router-lora-1 和第 4 章中 s-lora16 的检查点、阈值、测试通过率和费用节省率" />
-<figcaption>图 15　Agent 将工作台重训任务 router-lora-1 与第 4 章的 s-lora16 结果并列对比。</figcaption>
+<figcaption>图 13　Agent 将工作台重训任务 router-lora-1 与第 4 章的 s-lora16 结果并列对比。</figcaption>
 </figure>
 
 如需按固定参数重训第 4 章的 `s-lora16`，可参考[中文实验手册](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-ZH-CN.pdf)。

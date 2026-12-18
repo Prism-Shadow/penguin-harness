@@ -47,3 +47,49 @@ const results = sweep.map(({ threshold }) => {
 });
 const target = new URL("../src/blog-widgets/router-lab-test.json", import.meta.url);
 writeFileSync(target, await format(JSON.stringify(results), { parser: "json", printWidth: 100 }));
+
+// Figures 9 and 10 use known outcomes, independently of the trained router.
+const sumCosts = (items, model) =>
+  Number(items.reduce((sum, row) => sum + row[model].cost_cny, 0).toFixed(8));
+const pairs = [true, false].flatMap((flash) =>
+  [true, false].map((hy4) => {
+    const group = questions.filter(
+      (row) => row.cheap.correct === flash && row.strong.correct === hy4,
+    );
+    return {
+      flash,
+      hy4,
+      count: group.length,
+      flashCost: sumCosts(group, "cheap"),
+      hy4Cost: sumCosts(group, "strong"),
+    };
+  }),
+);
+
+// Each switch in this list buys one more correct answer. Take the least
+// expensive switches first to match hy4's score at the lowest total cost.
+const extraCost = (row) => row.strong.cost_cny - row.cheap.cost_cny;
+if (questions.some((row) => extraCost(row) < 0)) {
+  throw new Error("Expected hy4-flash to be cheaper on every test question");
+}
+const gains = questions
+  .filter((row) => row.strong.correct && !row.cheap.correct)
+  .sort((a, b) => extraCost(a) - extraCost(b));
+const flashCorrect = questions.filter((row) => row.cheap.correct).length;
+const hy4Correct = questions.filter((row) => row.strong.correct).length;
+const flashCost = sumCosts(questions, "cheap");
+function allocate(hy4) {
+  const extra = gains.slice(0, hy4).reduce((sum, row) => sum + extraCost(row), 0);
+  return { hy4, correct: flashCorrect + hy4, cost: Number((flashCost + extra).toFixed(8)) };
+}
+const limits = {
+  pairs,
+  baseline: { hy4: questions.length, correct: hy4Correct, cost: sumCosts(questions, "strong") },
+  highestPass: allocate(gains.length),
+  lowestCost: allocate(0),
+  samePass: allocate(hy4Correct - flashCorrect),
+};
+writeFileSync(
+  new URL("../src/blog-widgets/router-lab-limits.json", import.meta.url),
+  await format(JSON.stringify(limits), { parser: "json", printWidth: 100 }),
+);

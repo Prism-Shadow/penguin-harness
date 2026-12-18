@@ -1,18 +1,14 @@
 import { Fragment, memo, useState } from "react";
 import { S, zh } from "../lib/strings";
 import sweep from "./router-lab-sweep.json";
-import replay from "./router-lab-test.json";
 
-// The validation sweep comes from results/metrics/s-lora16.val.json. The test
-// readout (scripts/router-lab-replay.mjs) never participates in selecting a row.
+// The validation sweep comes from results/metrics/s-lora16.val.json.
 type Point = (typeof sweep)[number];
 const highest = Math.max(...sweep.map((row) => row.correct));
-const cheapest = sweep.at(-1)!.correct;
 const baseline = sweep[0]!.correct;
 const defaultTarget = baseline - 2;
 const thresholdText = (value: number) =>
   String(value).length <= 4 ? value.toFixed(2) : String(value);
-const costText = (cost: number) => cost.toFixed(cost < 0.1 ? 4 : 2);
 
 // The lab breaks cost ties by accuracy, then by the lowest threshold.
 export function bestThresholdIndex(target: number) {
@@ -220,114 +216,5 @@ export function RouterLabValidation() {
         title={isZh ? "答对题数" : "Correct answers"}
       />
     </>
-  );
-}
-
-function Readout({ row, total }: { row: Point; total: number }) {
-  const isZh = S === zh;
-  const flash = total - row.hy4;
-  const cost = costText(row.cost);
-  return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-1">
-        <span className="text-xs text-gray-600 dark:text-gray-400">
-          {total === 200 ? (isZh ? "验证集" : "Validation") : isZh ? "测试集" : "Test"}
-        </span>
-        <span className="font-semibold">{isZh ? `${cost} 元` : `CNY ${cost}`}</span>
-      </div>
-      <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
-        <span className="text-xl font-semibold">{((100 * row.correct) / total).toFixed(1)}%</span>
-        <span className="text-xs">
-          ({row.correct}/{total})
-        </span>
-      </div>
-      <div className="my-2 flex h-2 overflow-hidden rounded-sm bg-gray-200 dark:bg-gray-700">
-        <div
-          className="bg-brand-500 dark:bg-brand-300"
-          style={{ width: `${(flash / total) * 100}%` }}
-        />
-      </div>
-      <div className="flex flex-wrap justify-between gap-x-1 text-xs">
-        <span className="text-brand-700 dark:text-brand-300">hy4-flash {flash}</span>
-        <span className="text-gray-600 dark:text-gray-400">hy4 {row.hy4}</span>
-      </div>
-    </div>
-  );
-}
-
-// One percentage point corresponds to two questions on the 200-question validation set.
-const presets = [
-  { count: highest, zh: "通过率最高", en: "Highest pass rate", shortZh: "最高分", shortEn: "Best" },
-  { count: baseline, zh: "通过率不降", en: "No drop" },
-  { count: defaultTarget, zh: "最多降 1 个百分点", en: "Allow 1 pt drop" },
-  { count: baseline - 6, zh: "最多降 3 个百分点", en: "Allow 3 pt drop" },
-  { count: cheapest, zh: "费用最低", en: "Lowest cost", shortZh: "最低费", shortEn: "Min cost" },
-].map((goal) => {
-  const index = bestThresholdIndex(goal.count);
-  const test = replay[index]!;
-  const savings = (100 * (1 - test.cost / replay[0]!.cost)).toFixed(1) + "%";
-  return { ...goal, validation: sweep[index]!, test, savings };
-});
-
-export function RouterLabThreshold() {
-  const isZh = S === zh;
-  const [selectedGoal, setSelectedGoal] = useState(presets[0]!);
-  const columns =
-    "grid w-full grid-cols-[1.25fr_1.25fr_0.9fr_1fr_0.85fr] items-center gap-x-1 px-1 text-right sm:grid-cols-[1.55fr_1fr_1.35fr_0.8fr_0.8fr] sm:px-3";
-  return (
-    <div className="mx-auto max-w-[600px] rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-900 tabular-nums sm:p-5 sm:text-sm dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100">
-      <div className={columns + " pb-2 text-gray-600 dark:text-gray-400"}>
-        <span className="text-left">{isZh ? "验证要求" : "Val. goal"}</span>
-        <span>{isZh ? "分流阈值" : "Threshold"}</span>
-        <span>
-          <span className="hidden sm:inline">{isZh ? "测试集答对" : "Test correct"}</span>
-          <span className="sm:hidden">{isZh ? "测试集" : "Test"}</span>
-        </span>
-        <span>{isZh ? "费用/元" : "CNY"}</span>
-        <span>{isZh ? "节省率" : "Saved"}</span>
-      </div>
-      {presets.map((goal) => {
-        const { count, test, savings } = goal;
-        const label = isZh ? goal.zh : goal.en;
-        const compact = (isZh ? goal.shortZh : goal.shortEn) ?? `≥${count / 2}%`;
-        return (
-          <button
-            type="button"
-            key={count}
-            aria-pressed={selectedGoal === goal}
-            onClick={() => setSelectedGoal(goal)}
-            aria-label={
-              isZh
-                ? `${label}，验证集答对 ${count} 题，阈值 ${test.threshold}，测试集答对 ${test.correct} 题，费用 ${costText(test.cost)} 元，节省 ${savings}`
-                : `${label}, ${count} correct on validation, threshold ${test.threshold}, ${test.correct} correct on test, CNY ${costText(test.cost)}, ${savings} saved`
-            }
-            className={
-              columns +
-              " cursor-pointer rounded-md py-2.5 hover:bg-gray-100 focus-visible:outline-brand-500 aria-pressed:bg-brand-600 aria-pressed:font-semibold aria-pressed:text-white dark:hover:bg-gray-800 dark:aria-pressed:bg-brand-300 dark:aria-pressed:text-gray-950"
-            }
-          >
-            <span className="text-left">
-              <span className="hidden sm:inline">{label}</span>
-              <span className="sm:hidden">{compact}</span>
-            </span>
-            <span>{test.threshold}</span>
-            <span>
-              {test.correct}
-              <span className="hidden sm:inline"> ({(test.correct / 3).toFixed(1)}%)</span>
-            </span>
-            <span>{costText(test.cost)}</span>
-            <span>{savings}</span>
-          </button>
-        );
-      })}
-      <div
-        className="mt-4 grid grid-cols-2 gap-4 border-t border-gray-200 pt-3 sm:gap-9 dark:border-gray-800"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        <Readout row={selectedGoal.validation} total={validationSize} />
-        <Readout row={selectedGoal.test} total={300} />
-      </div>
-    </div>
   );
 }

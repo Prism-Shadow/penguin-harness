@@ -29,16 +29,23 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
   );
   setActiveStrings(previous);
 
-  it("renders the four outcome groups and the initial costs for jointly correct answers", () => {
+  it("shows each group’s share and selects questions only hy4-flash got right", () => {
     const comparison = html.match(
       /<figure[^>]*data-figure="answer-pairs"[^>]*>.*?<\/figure>/s,
     )?.[0];
     expect(comparison?.match(/type="radio"/g)).toHaveLength(4);
-    for (const count of [156, 26, 61, 57]) {
-      expect(comparison).toContain(`>${count}</span>`);
+    for (const [count, share] of [
+      [156, "52%"],
+      [26, "8.7%"],
+      [61, "20.3%"],
+      [57, "19%"],
+    ] as const) {
+      expect(comparison).toContain(`>${count}<span`);
+      expect(comparison).toContain(`>${share}</span>`);
     }
-    expect(comparison).toContain("0.03");
-    expect(comparison).toContain("3.48");
+    expect(comparison).toContain(lang === "zh" ? "这 26 道题" : "these 26 questions");
+    expect(comparison).toContain(lang === "zh" ? "不到 0.01 元" : "&lt; CNY 0.01");
+    expect(comparison).toContain("2.83");
   });
 
   it("shows the routing diagram and numbers the figures in reading order", () => {
@@ -48,13 +55,13 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
     const sections = body.split(/^## /m);
-    expect(sections).toHaveLength(7);
-    const [intro, data, plan, results, cases, summary, appendix] = sections;
+    expect(sections).toHaveLength(8);
+    const [intro, request, data, plan, results, cases, summary, appendix] = sections;
     const figures = (section: string) =>
       [...section.matchAll(/data-figure="([^"]+)"/g)].map((match) => match[1]);
     const opening = intro!.split("\n---\n")[1]?.trimStart().split("\n")[0];
@@ -63,14 +70,16 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(data).toContain('class="callout-title"');
     for (const count of ["1,500", "6,000", "800", "200", "300"]) expect(data).toContain(count);
     expect(figures(plan!)).toEqual(["routing-flow", "training-config"]);
-    const [, , , config, evaluation] = plan!.split(/^### 2\.\d+ /m);
+    const [, , , config, evaluation] = plan!.split(/^### 3\.\d+ /m);
     expect(config).toContain("s-lora16");
     expect(evaluation).toContain("AUC");
     expect(evaluation).toContain('class="callout-title"');
     expect(figures(evaluation!)).toEqual(["training-config"]);
-    expect(intro! + data + plan).not.toContain("17.4%");
-    expect(results?.match(/^### 3\.\d+/gm)).toEqual(["### 3.1", "### 3.2", "### 3.3", "### 3.4"]);
-    const [, training, checkpoints, validation, test] = results!.split(/^### 3\.\d+ /m);
+    expect(intro).toContain("17.4%");
+    expect(request).toContain('data-widget="router-lab-prompt"');
+    expect(request! + data + plan).not.toContain("17.4%");
+    expect(results?.match(/^### 4\.\d+/gm)).toEqual(["### 4.1", "### 4.2", "### 4.3", "### 4.4"]);
+    const [, training, checkpoints, validation, test] = results!.split(/^### 4\.\d+ /m);
     expect(figures(training!)).toEqual(["training-loss"]);
     expect(training).toContain("150");
     expect(checkpoints).toContain("125");
@@ -83,17 +92,17 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(test).toContain("0.192046");
     expect(test).toContain("17.4%");
     expect(test).toContain('class="callout-title"');
-    expect(cases?.match(/^### 4\.\d+/gm)).toEqual(["### 4.1", "### 4.2"]);
-    const [, comparison, thresholds] = cases!.split(/^### 4\.\d+ /m);
+    expect(cases?.match(/^### 5\.\d+/gm)).toEqual(["### 5.1", "### 5.2"]);
+    const [, comparison, limits] = cases!.split(/^### 5\.\d+ /m);
     expect(figures(comparison!)).toEqual(["answer-pairs"]);
-    for (const value of ["5.59", "243", "81.0%", "2.88", "87", "239"])
+    for (const value of ["213", "9.08", "0.03", "26", "16,384", "49"]) {
       expect(comparison).toContain(value);
-    expect(figures(thresholds!)).toEqual([
-      "threshold-comparison",
-      "routed-answers",
-      "equal-pass-cost",
-    ]);
-    expect(thresholds).toContain("0.184456");
+    }
+    expect(figures(limits!)).toEqual(["routing-limits"]);
+    for (const value of ["61", "243", "81.0%", "35", "265", "217", "0.73"]) {
+      expect(limits).toContain(value);
+    }
+    expect(cases).not.toContain("0.192046");
     for (const value of ["0.182261", "0.184456", "173/200", "6.69", "6.57"]) {
       expect(validation).toContain(value);
     }
@@ -101,31 +110,30 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
     expect(appendix).toContain("Router-Lab-Manual-");
     expect(appendix).toContain("use-llamafactory-v0.4.0");
-    expect(appendix).toContain(lang === "zh" ? "图 14" : "Figure 14");
-    expect(appendix).toContain(lang === "zh" ? "图 15" : "Figure 15");
+    expect(appendix).toContain(lang === "zh" ? "图 12" : "Figure 12");
+    expect(appendix).toContain(lang === "zh" ? "图 13" : "Figure 13");
     expect(summary).toContain("AutoResearch");
     const repository =
       "https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab";
     expect(summary).toContain("](" + repository + ")");
     expect(appendix).not.toContain("](" + repository + ")");
-    expect(appendix?.match(/data-widget="router-lab-prompt"[^>]*>(.*?)<\/figure>/s)?.[1]).toContain(
-      repository,
-    );
+    expect(appendix).toContain('data-widget="router-lab-prompt"');
   });
 
-  it("compares test results and theoretical costs for 217 correct answers", () => {
-    const chart = html.match(/<figure[^>]*data-figure="equal-pass-cost"[^>]*>.*?<\/figure>/s)?.[0];
-    expect(chart).toContain("72.3%");
-    expect(chart).toContain(lang === "zh" ? "根据逐题记录推算" : "Theoretical costs");
-    for (const [assignment, cost, savings] of [
-      ["hy4-flash 0 · hy4 300", "14.76", ""],
-      ["hy4-flash 80 · hy4 220", "12.57", "14.8%"],
-      ["hy4-flash 213 · hy4 87", "5.71", "61.3%"],
-      ["hy4-flash 265 · hy4 35", "0.73", "95.0%"],
-    ] as const) {
-      expect(chart).toContain(assignment);
-      expect(chart).toContain(cost);
-      if (savings) expect(chart).toContain(savings);
+  it("shows all three theoretical allocations against the hy4 baseline", () => {
+    const chart = html.match(/<figure[^>]*data-figure="routing-limits"[^>]*>.*?<\/figure>/s)?.[0];
+    expect(chart).toContain(lang === "zh" ? "理论最优结果" : "Theoretical limits");
+    expect(chart).toContain("14.76");
+    expect(chart?.match(/<dl /g)).toHaveLength(3);
+    const rows = chart!.split("</dl>");
+    for (const [i, [flash, hy4, rate, cost, savings]] of [
+      [239, 61, "81.0%", "2.88", "80.5%"],
+      [300, 0, "60.7%", "0.04", "99.7%"],
+      [265, 35, "72.3%", "0.73", "95.0%"],
+    ].entries()) {
+      for (const value of [`hy4-flash ${flash}`, `hy4 ${hy4}`, rate, cost, savings]) {
+        expect(rows[i]).toContain(value);
+      }
     }
   });
 
@@ -180,8 +188,8 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
   });
 
   it("separates question selection from scoring and labeling", () => {
-    const selection = body.split("### 1.1 ")[1]?.split("### 1.2 ")[0];
-    const labeling = body.split("### 1.2 ")[1]?.split("### 1.3 ")[0];
+    const selection = body.split("### 2.1 ")[1]?.split("### 2.2 ")[0];
+    const labeling = body.split("### 2.2 ")[1]?.split("### 2.3 ")[0];
     expect(selection).toContain('data-figure="dataset"');
     expect(selection).not.toContain("candidates.jsonl");
     expect(selection).not.toContain("answers.jsonl");
@@ -190,33 +198,10 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("shows distinct validation and test results for each pass rate target", () => {
-    const widget = html.match(
-      /<figure[^>]*data-figure="threshold-comparison"[^>]*>.*?<\/figure>/s,
-    )?.[0];
-    expect(widget).not.toContain('type="range"');
-    expect(widget).not.toContain("<svg");
-    const rows = widget?.match(/<button [^>]*aria-pressed=[^>]*>.*?<\/button>/gs);
-    expect(rows?.map((row) => row.match(/0\.\d{6}/)?.[0])).toEqual([
-      "0.184456",
-      "0.186945",
-      "0.192046",
-      "0.212763",
-      "0.515833",
-    ]);
-    for (const [i, savings] of ["14.8%", "15.9%", "17.4%", "26.1%", "99.7%"].entries()) {
-      expect(rows?.[i]).toContain(savings);
-    }
-    expect(rows?.[0]).toContain('aria-pressed="true"');
-    expect(rows?.[4]).toContain("0.0428");
-    expect(widget).toContain("173/200");
-    expect(widget).toContain("217/300");
-    expect(widget).toContain("6.57");
-    expect(widget).toContain("12.57");
-  });
-
   it("shows test costs and savings by source", () => {
     const costs = html.match(/<figure[^>]*data-figure="test-cost"[^>]*>.*?<\/figure>/s)?.[0];
+    expect(costs).toContain(lang === "zh" ? "模型分流" : "Model routing");
+    expect(costs).not.toContain("LoRA");
     for (const amount of ["14.76", "12.20", "0.04"]) expect(costs).toContain(amount);
     const sources = html.match(/<figure[^>]*data-figure="source-savings"[^>]*>.*?<\/figure>/s)?.[0];
     expect(sources?.match(/<li>/g)).toHaveLength(6);
@@ -237,24 +222,25 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("keeps the sample research brief and the published-data exercise separately copyable", () => {
-    const prompts =
-      html.match(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>.*?<\/figure>/gs) ?? [];
+  it("keeps the opening and appendix prompts identical and separately copyable", () => {
+    const prompts = Array.from(
+      html.matchAll(/<figure[^>]*data-widget="router-lab-prompt"[^>]*>(.*?)<\/figure>/gs),
+      (match) => match[1],
+    );
     expect(prompts).toHaveLength(2);
-    for (const prompt of prompts) {
-      expect(prompt).toContain(lang === "zh" ? "2 个百分点" : "two percentage points");
-    }
-    expect(prompts[0]?.split("\n\n")).toHaveLength(3);
-    expect(prompts[0]).toContain(lang === "zh" ? "详细的实验报告" : "detailed experiment report");
-    expect(prompts[1]).toContain(lang === "zh" ? "等我确认" : "Wait for my confirmation");
+    expect(prompts[1]).toBe(prompts[0]);
+    const prompt = prompts[0]!;
+    expect(prompt.split("\n\n")).toHaveLength(3);
+    expect(prompt).toContain(
+      lang === "zh"
+        ? "验证集通过率最多下降 1 个百分点"
+        : "validation pass rate no more than one percentage point",
+    );
+    expect(prompt).toContain(lang === "zh" ? "详细的实验报告" : "detailed experiment report");
     for (const detail of ["<button", "Hugging Face", "LoRA", "Qwen3.5-0.8B", "hy4-flash"]) {
-      expect(prompts[0]).toContain(detail);
+      expect(prompt).toContain(detail);
     }
-    for (const detail of ["<button", "router-lab-manual-v1.3.2", "s-lora16", "LoRA", "300"]) {
-      expect(prompts[1]).toContain(detail);
-    }
-    expect(prompts[0]).not.toMatch(/分流阈值|threshold/i);
-    expect(prompts[1]).not.toContain("Hugging Face");
+    expect(prompt).not.toMatch(/分流阈值|threshold/i);
   });
 });
 
