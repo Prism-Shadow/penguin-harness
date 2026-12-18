@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `core`, `amsp`, `server`, `library/platform`, `library/session`, `library/agent`, `library/workbench`, `docs`
+- **PR:** [#2315](https://github.com/Prism-Shadow/penguin-harness/pull/2315)
 
 [English](2026-12-18-oneshot-waits-for-background.md)
 
