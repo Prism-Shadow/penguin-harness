@@ -83,10 +83,15 @@ test("a pending tool survives reload and writes only after approval", async ({ p
   await send(page, "files rewrite test printf smoke-approved > smoke-approved.txt");
   const allow = page.getByRole("button", { name: "允许", exact: true });
   await expect(allow).toBeVisible();
+  const pendingGroup = page.locator("[data-step-view]").filter({ has: allow });
+  const header = pendingGroup.locator("[data-group-header]");
+  await expect(pendingGroup).toHaveAttribute("data-step-view", "compact");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
 
   await page.reload();
   await expect(allow).toBeVisible();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
   await allow.click();
   await expect(page.getByText("The file was rewritten.", { exact: true })).toBeVisible();
