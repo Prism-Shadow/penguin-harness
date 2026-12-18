@@ -11,6 +11,11 @@ button[data-plugin-action="install"] {
   --_sweep: 0 2.5rem;
 }
 
+/* Leave room for the focus ring when the Agent chooser pushes Install below the fold. */
+button[data-plugin-action="install"][data-guide-install] {
+  scroll-margin-block: calc(2 * var(--ui-space-unit));
+}
+
 button[data-plugin-action]:enabled {
   opacity: 1;
 }
