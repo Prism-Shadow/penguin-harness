@@ -64,6 +64,7 @@ import {
   type MarkdownReaderState,
   type ProductPart,
   type ProductShot,
+  type ShowcaseTileWrapper,
   type TreeToggle,
 } from "@prismshadow/penguin-ui";
 import type {
@@ -275,6 +276,8 @@ export function rowHasFiles(row: PluginRow): boolean {
 export interface PluginDetailHead {
   /** The status mark, drawn by the caller (PluginStatusMark on the market, the Agent's own on its settings page). */
   status: ReactNode;
+  /** Market progress belongs to the heading icon only. */
+  wrapTile?: ShowcaseTileWrapper | undefined;
   categoryTitle: string;
   /** How many Agents use its Skills and hooks; null for a server module alone. */
   usedBy: number | null;
@@ -375,6 +378,7 @@ export function PluginDetailSections({
         {...(packageName !== undefined && title !== row.name ? { subtitleCode: packageName } : {})}
         tagline={rowShortDescription(row, locale)}
         tags={tags}
+        wrapTile={head.wrapTile}
         {...(actions !== undefined ? { actions } : {})}
         facts={
           <MetaLine>

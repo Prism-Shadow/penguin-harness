@@ -20,6 +20,9 @@
  */
 import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
 
+/** Decorates the artwork at its own size, for example with a download indicator. */
+export type ShowcaseTileWrapper = (tile: ReactNode) => ReactNode;
+
 export interface ProductHeroProps {
   /** The cover (`Cover`). */
   cover: ReactNode;
@@ -35,6 +38,8 @@ export interface ProductHeroProps {
   tags?: ReactNode[];
   /** The primary action first. */
   actions?: ReactNode;
+  /** Decorate the heading icon without changing artwork used for previews. */
+  wrapTile?: ShowcaseTileWrapper | undefined;
   /** One line of facts: version, author, licence. */
   facts?: ReactNode;
   /** The heading's level: 1 on a page of its own, 2 inside a dialog that is already titled. */
@@ -52,6 +57,7 @@ export function ProductHero({
   tagline,
   tags,
   actions,
+  wrapTile,
   facts,
   level = 1,
   titleId,
@@ -63,7 +69,7 @@ export function ProductHero({
         <div className="showcase-product-text">
           {eyebrow !== undefined && <p className="showcase-eyebrow">{eyebrow}</p>}
           <div className="showcase-product-heading">
-            {lead}
+            {wrapTile && lead != null ? wrapTile(lead) : lead}
             <div className="showcase-product-names">
               <Title id={titleId} className="showcase-product-title">
                 {title}

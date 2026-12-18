@@ -76,6 +76,7 @@ import {
   EntityCard,
   EntityCardAction,
   ICONS,
+  IconProgress,
   MetaLine,
   Skeleton,
   STORE_ROW_ICON_PX,
@@ -117,7 +118,7 @@ import type { UninstallOutcome } from "./agent-plugin-writes";
 import { InstalledOnSection } from "./plugin-installed-on";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { InstallProgress } from "./install-bar";
-import { installPlan, installStepWords } from "./install-progress";
+import { installPlan, installReading, installStepWords } from "./install-progress";
 import { InstallFailureNote, type InstallFailure, type ServerStep } from "./plugin-install-flow";
 import { PluginCover } from "./plugin-cover";
 import { PluginDetailModal, moduleOnThisServer } from "./plugin-detail";
@@ -525,6 +526,7 @@ export function PluginCard(props: PluginCardProps) {
   const description = rowShortDescription(row, locale);
   // What the dialogs below call the plugin: what its card does.
   const title = rowTitle(row, locale);
+  const installing = props.busy || guideRunning;
   const behind = usage?.behind ?? [];
   const currentId = props.currentAgentId;
   const onAgent =
@@ -1098,6 +1100,17 @@ export function PluginCard(props: PluginCardProps) {
             mcp: pluginMcpState(plugin, installed.get(t.key)),
             held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
           }));
+  // The action already announces the current step. An Agent may still be accepting the
+  // plugin after the server has finished, with no byte count left to display.
+  const reading = props.busy ? installReading(props.stage, props.progress) : null;
+  const wrapTile =
+    props.marketCard && installing
+      ? (tile: ReactNode) => (
+          <IconProgress size="auto" value={reading?.value ?? undefined} label={null}>
+            {tile}
+          </IconProgress>
+        )
+      : undefined;
   const dialogs = (
     <>
       {row.module?.shared === true && (
@@ -1112,6 +1125,7 @@ export function PluginCard(props: PluginCardProps) {
           row={row}
           head={{
             status: <PluginStatusMark status={status} hint={hint} />,
+            wrapTile,
             categoryTitle,
             usedBy: usage === null ? null : usage.usedBy.length,
           }}
@@ -1353,7 +1367,7 @@ export function PluginCard(props: PluginCardProps) {
     const memberHeld = !props.isAdmin && !agentContent && serverStep === "held";
     const state = marketAction({
       pending: props.pending === true,
-      busy: props.busy,
+      busy: installing,
       agentContent,
       usedBy: usage?.usedBy.length ?? 0,
       moduleRunning:
@@ -1448,7 +1462,7 @@ export function PluginCard(props: PluginCardProps) {
             title={title}
             description={description}
             {...(row.origin ? { origin: row.origin.label } : {})}
-            cover={<PluginCover row={row} art={props.art ?? null} />}
+            cover={<PluginCover row={row} art={props.art ?? null} wrapTile={wrapTile} />}
             onOpen={() => setDetailOpen(true)}
             meta={version ? `v${version}` : undefined}
             actions={[actionNode]}
@@ -1457,19 +1471,20 @@ export function PluginCard(props: PluginCardProps) {
         </>
       );
     }
+    const tile = (
+      <SkillTile
+        {...marketIcons(row, props.art)}
+        name={rowPackage(row) ?? row.name}
+        fallback={ICONS.puzzle}
+        size={STORE_ROW_ICON_PX}
+        glyph={24}
+      />
+    );
     return (
       <>
         <StoreRow
           data-plugin={row.name}
-          icon={
-            <SkillTile
-              {...marketIcons(row, props.art)}
-              name={rowPackage(row) ?? row.name}
-              fallback={ICONS.puzzle}
-              size={STORE_ROW_ICON_PX}
-              glyph={24}
-            />
-          }
+          icon={wrapTile ? wrapTile(tile) : tile}
           title={title}
           description={description}
           {...(metaWords.length > 0
