@@ -25,6 +25,10 @@ If the reference is inaccessible, say so and use another live example of the sam
 Keep supplied constraints and estimates separate from browser measurements.
 
 On a landing page, show the actual product doing something a visitor cares about.
+Cut reassurances like “No third-party scripts or tracking” and “This demo was generated
+entirely on your device” from page copy. Keep these details only when the user asks for
+them or they help visitors evaluate the product.
+
 If an inflated claim, glowing blue-purple gradient or row of generic icon cards
 could introduce any product, replace it with a concrete demonstration. Compare the
 [Plausible homepage](https://plausible.io/) with its [live dashboard](https://plausible.io/plausible.io).

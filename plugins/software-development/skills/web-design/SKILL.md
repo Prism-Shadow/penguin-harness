@@ -1,7 +1,7 @@
 ---
 name: web-design
 description: 'Design, build and improve web pages and browser apps, including existing UI, Workbenches, narrow panels, dashboards, forms, chat and marketing sites. Use when a user wants a working interface, a redesign or a fix for an awkward workflow. Ground the design in the task, learn from a comparable product and verify the result in the space people use. Excludes backend-only, CLI and non-visual work.'
-version: 2026.12.18.2
+version: 2026.12.18.3
 ---
 
 # Web design
@@ -42,7 +42,9 @@ Compare an ordinary row in a sibling view at the same zoom and theme. Try its te
 
 ## Build one complete path early
 
-Use the existing stack. In a new standalone document set the language, viewport and a meaningful title. Set up shared design tokens, build with semantic HTML and add motion last. For tools people use for long stretches, design both colour modes, follow the system and remember an explicit choice. Embedded views inherit these decisions. For an unspecified one-page standalone request, a self-contained HTML file is usually enough. For a full-stack request, build the frontend first on representative data, then connect the real backend. Prefer the simplest persistence that meets the need, such as local storage or SQLite. Keep assets local, including fonts, images and scripts. Do not add trackers or external runtime dependencies. Use real services only as the task requires.
+Use the existing stack. In a new standalone document set the language, viewport and a meaningful title. Set up shared design tokens, build with semantic HTML and add motion last. For tools people use for long stretches, design both colour modes, follow the system and remember an explicit choice. Embedded views inherit these decisions. For an unspecified one-page standalone request, a self-contained HTML file is usually enough. For a full-stack request, build the frontend first on representative data, then connect the real backend. Prefer the simplest persistence that meets the need, such as local storage or SQLite.
+
+Keep assets local, including fonts, images and scripts. Do not add trackers or external runtime dependencies. Use real services only as the task requires. Treat these as implementation constraints. Leave unsolicited assurances about third-party scripts, tracking or local demo generation out of the [page copy](reference/craft.md#copy), including badges, captions and footers. Delete the line entirely. Keep requested disclosures and verified details that affect a visitor's decision.
 
 Use real content or representative fixtures with realistic lengths, relationships and missing values. Open the most awkward record, change something and see the result back in context. If assigning it removes it from the “Unassigned” filter, show who owns it now, offer a route to that record and keep the queue ready for the next one. Carry filter, focus, selection and unsaved input through the transition. Give every apparent control its real effect. Distinguish a request that has not finished from a real zero or an empty result. When one request fails, keep the usable information and give the person a way to recover at the point of failure. Build the remaining states and visual details around this working path.
 

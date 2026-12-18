@@ -96,6 +96,8 @@ Start with the [task and space budget](layout.md). For an embedded view, apply t
 
 ## Copy
 
+Read the page as someone who never saw the build instructions. If a demo ends with “No tracking. Generated locally.”, remove that note and the space it occupied. A working preview can end at the preview. If the visitor genuinely needs to know what happens next, be specific at the point of action. For example, “Closing this tab discards your edits” belongs beside an unsaved draft when that is how the editor works.
+
 - Say what the product does, for whom and with what. A headline states the benefit in the reader's words; supporting copy is one or two short lines.
 - A button is a verb and its object ("Create invoice", "Export CSV"), never "Submit" or "Click here"; one primary action per section.
 - An error says what happened and what to do, in plain words, beside where it happened ("Card declined. Try another card, or ask your bank."), never a code or a stack trace.
