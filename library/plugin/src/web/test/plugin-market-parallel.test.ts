@@ -9,6 +9,8 @@
  * - Given an install on the Agent, when a second one finishes first, both survive the replies.
  * - Given a single install in the background, a batch excludes it and its own busy row
  *   reopens the batch progress rather than starting a second install of the same package.
+ * - Given an open queue, the selection bar disappears when empty and returns for available,
+ *   selected or failed items.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -61,6 +63,7 @@ const marketServer = () =>
   });
 const action = (name: string) =>
   document.querySelector<HTMLButtonElement>(`[data-plugin="${name}"] [data-market-action]`);
+const control = (name: string) => document.querySelector<HTMLElement>(`[data-testid="${name}"]`)!;
 const kind = (name: string) => action(name)?.getAttribute("data-market-action");
 const runDone = () => {
   const steps = [...topDialog().querySelectorAll("li[data-step]")];
@@ -204,8 +207,6 @@ describe("independent installs in the market", () => {
     await start("charts");
     await background();
     await click(document.querySelector("[data-market-more]")!);
-    const control = (name: string) =>
-      document.querySelector<HTMLElement>(`[data-testid="${name}"]`)!;
     await click(control("batch-download-toggle"));
     expect(kind("charts")).toBe("busy");
     expect(kind("notes")).toBe("batch");
@@ -215,9 +216,11 @@ describe("independent installs in the market", () => {
     expect(dock.textContent).toContain("notes");
     expect(dock.textContent).not.toContain("charts");
     expect(action("notes")!.disabled).toBe(true);
+    expect(control("batch-download-bar")).toBeNull();
     const batch = server.holdNext(null, /\/plugins\/installed$/);
     await click(control("batch-install-confirm"));
     await waitFor(() => kind("notes") === "busy", 40);
+    expect(control("batch-download-bar")).toBeNull();
     await click(control("batch-install-toggle-fold"));
     expect(dock.dataset.expanded).toBe("false");
     await click(action("notes")!);
@@ -233,5 +236,33 @@ describe("independent installs in the market", () => {
         (r) => r.method === "POST" && r.path.endsWith("/plugins/installed"),
       ),
     ).toHaveLength(2);
+  });
+
+  it("keeps the selection bar for other items and restores it after a batch failure", async () => {
+    const packages: Record<string, PluginItem> = {};
+    agentServer(undefined, {
+      registry: [published("charts"), published("notes")],
+      serverInstalls: packages,
+    });
+    await openMarket();
+    await click(document.querySelector("[data-market-more]")!);
+    await click(control("batch-download-toggle"));
+    await click(action("charts")!);
+    await click(control("batch-download-open"));
+    const dock = control("batch-plugin-install-modal");
+    expect(control("batch-select-all")).not.toBeNull();
+    await click(action("notes")!);
+    await type(field(en.plugins.searchPlaceholder), "charts");
+    const selected = en.plugins.installModel.batch.selectedCount(1);
+    expect(control("batch-download-bar").textContent).toContain(selected);
+    await click(button(en.plugins.installModel.batch.clearSelection));
+    expect(control("batch-download-bar")).toBeNull();
+
+    await click(control("batch-install-confirm"));
+    await waitFor(() => dock.dataset.phase === "failed", 40);
+    expect(control("batch-select-all")).not.toBeNull();
+    packages["@acme/charts"] = downloaded("charts");
+    await click(control("batch-install-retry"));
+    await waitFor(() => dock.dataset.phase === "done", 40);
   });
 });

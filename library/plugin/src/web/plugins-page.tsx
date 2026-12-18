@@ -1755,6 +1755,8 @@ export function PluginsPage() {
                 .map((r) => [installKey(moduleTarget(r, viewMachine), r.module!.specifier), r]),
             );
             const pickedRows = batchSelected.flatMap((key) => candidates.get(key) ?? []);
+            if (batchModal?.visit === visit && !downloadable.length && !pickedRows.length)
+              return null;
             return (
               <div
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle/70 px-3 py-2 text-xs"
