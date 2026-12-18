@@ -783,6 +783,9 @@ export class Session {
    * `onBackgroundNotice` starts its own Task for them and would race the wait. The subagent
    * runner drives every child round through it, so a child's round reports a result, not a
    * status line about work still running.
+   *
+   * @internal Not SDK surface: core's own subagent runner is the only caller, and the method is
+   * stripped from the published declarations.
    */
   async *runUntilQuiescent(
     newMessages: AmspRecord[],
@@ -1033,9 +1036,9 @@ export class Session {
    * sent behind that message as `penguin-file:` references (see the engine's
    * steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
-   * mode; anything still queued when the run exits (abort included) is discarded. Between the
-   * Tasks of a `runUntilQuiescent` call the call itself takes the message: it becomes input of
-   * the call's next Task.
+   * mode; anything still queued when the run exits (abort included) is discarded. A subagent
+   * round waiting for its own background work between two Tasks also takes the message, as
+   * the input of the round's next Task.
    */
   steer(input: AmspRecord[]): boolean {
     // No engine yet = no running Task to steer (the first run's bootstrap hasn't finished).
@@ -1612,6 +1615,10 @@ export class Session {
    * runs: a caller that takes a single final answer has it. Work that never reports — a
    * command promoted at its yield deadline (a dev server), a round the host started — does
    * not count. Hosts re-read it on every background-state ping and at every Task's end.
+   *
+   * @internal Not SDK surface: the platform's session manager reads it through its own runtime
+   * port (`RuntimeSession.hasOutstandingBackgroundWork`), and the method is stripped from the
+   * published declarations.
    */
   hasOutstandingBackgroundWork(): boolean {
     return (
