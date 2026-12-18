@@ -28,11 +28,12 @@ import {
   DEFAULT_COMPACTION_MAX_ROUNDS,
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
+  discoverSkills,
   ensureDataRootLayout,
   ensureWorktreeMemoryMerged,
+  formatExplicitSkillsResolution,
   formatModelRef,
   getModel,
-  listInstalledSkills,
   listScheduleNames,
   loadAgentState,
   loadAgentVault,
@@ -47,11 +48,13 @@ import {
   relocatedSystemPrompt,
   relocatedWorkspace,
   sameModelRef,
+  selectDiscoveredSkills,
   sessionScratchpadDir,
   systemConfigPath,
   tracesDir,
   type AgentState,
   type CompactionConfig,
+  type DiscoveredSkill,
   type InstalledHook,
   type ModelRef,
   type ModelEntry,
@@ -186,6 +189,13 @@ export interface CreateAgentOptions {
    * hot push that changes the set reaches the next Session without a restart.
    */
   assembly?: AgentAssembly;
+  /**
+   * Explicit local OS user home directory whose `~/.agents/skills` should be included in Skill
+   * discovery (below project skills and above agent-installed skills). Deliberately never
+   * defaults to `os.homedir()` — only pass when explicitly bound to a local user, never a server
+   * process's default home. Inherited by subagent Agents like `proxyEnv`.
+   */
+  userHomeDir?: string;
 }
 
 /**
@@ -520,6 +530,7 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
+    opts.userHomeDir,
   );
 }
 
@@ -538,6 +549,8 @@ export class Agent {
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
+    /** See {@link CreateAgentOptions.userHomeDir}; bound local home for `~/.agents/skills` discovery. */
+    private readonly userHomeDir?: string,
   ) {}
 
   /**
@@ -572,6 +585,18 @@ export class Agent {
       projectConfig.default_chat?.thinking_level ??
       entryDefaultThinkingLevel(projectConfig, modelEntry)
     );
+  }
+
+  /** Discovers Skills for a Workspace using this Agent's identity and bound user home. */
+  private discoverSessionSkills(workspaceDir: string): Promise<DiscoveredSkill[]> {
+    const { root, projectId, agentId } = this.state;
+    return discoverSkills({
+      root,
+      projectId,
+      agentId,
+      workspaceDir,
+      ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+    });
   }
 
   /**
@@ -622,7 +647,7 @@ export class Agent {
         : await listInstalledHooks(root, projectId, agentId);
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
-      const installedSkills = await listInstalledSkills(root, projectId, agentId);
+      const skills = await this.discoverSessionSkills(spec.workspaceDir);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
       // the server-side scheduler's concern).
       const scheduleNames = await listScheduleNames(root, projectId, agentId);
@@ -645,7 +670,7 @@ export class Agent {
             modelId: modelEntry.model_id,
           }),
           Object.keys(vault),
-          installedSkills,
+          skills,
           memory,
           scheduleNames,
         ),
@@ -1182,6 +1207,12 @@ export class Agent {
       // set, on. Tool permissions need no seam of their own: Session.toolPermission
       // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
+      // Explicit `[use_skills]` selection uses the exact same discovery (project, bound user
+      // home, and installed — including `disable-model-invocation: true`) as prompt assembly.
+      resolveExplicitSkills: async (names) => {
+        const discovered = await this.discoverSessionSkills(spec.workspaceDir);
+        return formatExplicitSkillsResolution(selectDiscoveredSkills(discovered, names));
+      },
       ...extras,
     });
   }
@@ -1300,6 +1331,9 @@ export class Agent {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
+                ...(parentAgent.userHomeDir !== undefined
+                  ? { userHomeDir: parentAgent.userHomeDir }
+                  : {}),
               })
             : parentAgent;
         // The child Session follows the PARENT Session, never the Project default: with the
@@ -1351,6 +1385,9 @@ export class Agent {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
+                ...(parentAgent.userHomeDir !== undefined
+                  ? { userHomeDir: parentAgent.userHomeDir }
+                  : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
         return subagentHandleFor(childSession, true);
