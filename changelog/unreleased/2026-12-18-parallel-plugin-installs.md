@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `library/plugin`, `web`
+- **PR:** [#2307](https://github.com/Prism-Shadow/penguin-harness/pull/2307)
 
 [中文版](2026-12-18-parallel-plugin-installs.zh.md)
 
