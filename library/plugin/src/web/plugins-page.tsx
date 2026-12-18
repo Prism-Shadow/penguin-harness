@@ -2130,6 +2130,7 @@ export function PluginsPage() {
       {batchModal !== null && (
         <PluginBatchInstallModal
           open
+          parallelMachineId={selfId}
           jobId={batchModal.jobId}
           impactNote={S.plugins.applyConfirmWarning(true)}
           items={batchModal.items}

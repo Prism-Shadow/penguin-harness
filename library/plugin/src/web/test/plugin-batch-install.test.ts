@@ -13,6 +13,13 @@
  *    queued one; a queued or running row's own cancel cancels that item alone, the rest going
  *    on. A cancelled item reads Cancelled and is counted apart; an item past its server's commit
  *    point reads Finishing… and has no cancel.
+ * 6. A local market batch starts a bounded set of distinct downloads. When any finishes, the
+ *    next selected plugin starts. Remote targets keep their own sequential queues.
+ * 7. Cancelling a running download frees one slot. A failure on another row can be retried
+ *    without restarting successes or losing the cancelled row from the summary.
+ * 8. Cancel all stops every cancellable stream, including one still awaiting its first run
+ *    event, and skips pending rows. A committed install still finishes.
+ * 9. Leaving the page skips the remaining queue and reports the actual results of active streams.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -642,14 +649,28 @@ describe("cancelling a batch download", () => {
    * An install the server can cancel until `commit()`: aborting its signal rolls it back (409
    * install_cancelled); `finish()` lands it.
    */
-  function serverInstalls() {
-    const finishers = new Map<string, () => void>();
-    const committers = new Map<string, () => void>();
+  function serverInstalls(lateRun?: string) {
+    const runs = new Map<
+      string,
+      {
+        finish: () => void;
+        fail: () => void;
+        announce: () => void;
+        commit: () => void;
+        progress: (received: number) => void;
+      }
+    >();
     const runInstall = vi.fn((item: BatchPluginItem, cb: Callbacks) => {
-      cb.onRun?.({ cancellable: true });
-      committers.set(item.specifier, () => cb.onRun?.({ cancellable: false }));
+      const announce = () => cb.onRun?.({ cancellable: true });
+      if (lateRun !== item.specifier) announce();
       return new Promise<Record<string, never>>((resolve, reject) => {
-        finishers.set(item.specifier, () => resolve({}));
+        runs.set(item.specifier, {
+          finish: () => resolve({}),
+          fail: () => reject(new Error("Connection lost")),
+          announce,
+          commit: () => cb.onRun?.({ cancellable: false }),
+          progress: (received) => cb.onProgress(received, 1024),
+        });
         cb.signal?.addEventListener("abort", () =>
           reject(new ApiError(409, "install_cancelled", "The install was cancelled.")),
         );
@@ -657,10 +678,132 @@ describe("cancelling a batch download", () => {
     });
     return {
       runInstall,
-      finish: (specifier: string) => act(() => finishers.get(specifier)!()),
-      commit: (specifier: string) => act(() => committers.get(specifier)!()),
+      started: () => runInstall.mock.calls.map(([item]) => item.specifier),
+      finish: (specifier: string) => act(async () => runs.get(specifier)!.finish()),
+      fail: (specifier: string) => act(async () => runs.get(specifier)!.fail()),
+      announce: (specifier: string) => act(async () => runs.get(specifier)!.announce()),
+      commit: (specifier: string) => act(async () => runs.get(specifier)!.commit()),
+      progress: (specifier: string, received: number) =>
+        act(async () => runs.get(specifier)!.progress(received)),
     };
   }
+
+  const localBatch = ["alpha", "beta", "gamma", "delta", "epsilon"].map((specifier) => ({
+    specifier,
+    title: specifier,
+    machineId: "here",
+  }));
+
+  async function startMarketBatch(server: ReturnType<typeof serverInstalls>, items = localBatch) {
+    const onComplete = vi.fn();
+    const onRunningChange = vi.fn();
+    const { unmount } = await mount(
+      h(PluginBatchInstallModal, {
+        open: true,
+        parallelMachineId: "here",
+        items,
+        runInstall: server.runInstall,
+        onComplete,
+        onRunningChange,
+        onClose: vi.fn(),
+      }),
+    );
+    expect(server.started()).toEqual([]);
+    await click(modal().querySelector('[data-testid="batch-install-confirm"]')!);
+    return { onComplete, onRunningChange, unmount };
+  }
+
+  it("fills free local slots in selection order and keeps remote submissions sequential", async () => {
+    const server = serverInstalls();
+    const { onComplete, onRunningChange } = await startMarketBatch(server, [
+      localBatch[0]!,
+      ...localBatch,
+      { specifier: "one", title: "One", machineId: "remote" },
+      { specifier: "two", title: "Two", machineId: "remote" },
+    ]);
+    expect(server.started()).toEqual(["alpha", "beta", "gamma", "one"]);
+    expect(row("delta").dataset.status).toBe("pending");
+    await server.progress("beta", 512);
+    await server.progress("alpha", 256);
+    expect(row("alpha").textContent).toContain("256");
+    expect(row("beta").textContent).toContain("512");
+    await server.finish("beta");
+    expect(server.started()).toEqual(["alpha", "beta", "gamma", "one", "delta"]);
+    await server.finish("one");
+    expect(row("two").dataset.status).toBe("running");
+    expect(row("epsilon").dataset.status).toBe("pending");
+    for (const name of ["gamma", "epsilon", "delta", "two"]) {
+      await server.finish(name);
+    }
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onRunningChange.mock.calls).toEqual([[true]]);
+    await server.finish("alpha");
+    expect(onRunningChange.mock.calls).toEqual([[true], [false]]);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({
+      installed: ["alpha", "beta", "gamma", "delta", "epsilon", "one", "two"],
+      failed: [],
+    });
+  });
+
+  it("cancels one local stream and retries only its failed neighbour", async () => {
+    const server = serverInstalls();
+    const { onComplete } = await startMarketBatch(server, localBatch.slice(0, 4));
+    await click(rowCancel("beta")!);
+    expect(row("beta").dataset.status).toBe("cancelled");
+    expect(row("delta").dataset.status).toBe("running");
+    await server.fail("alpha");
+    await server.finish("delta");
+    await server.finish("gamma");
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({
+      installed: ["gamma", "delta"],
+      failed: [
+        { specifier: "alpha", machineId: "here", kind: "download", error: "Connection lost" },
+      ],
+      cancelled: ["beta"],
+    });
+    await click(modal().querySelector('[data-testid="batch-install-retry"]')!);
+    expect(server.started()).toEqual(["alpha", "beta", "gamma", "delta", "alpha"]);
+    await server.finish("alpha");
+    expect(onComplete).toHaveBeenLastCalledWith({
+      installed: ["alpha", "gamma", "delta"],
+      failed: [],
+      cancelled: ["beta"],
+    });
+  });
+
+  it("cancels all eligible downloads even when a stream announces cancellation support late", async () => {
+    const server = serverInstalls("gamma");
+    const { onComplete } = await startMarketBatch(server);
+    await server.commit("alpha");
+    await click(modal().querySelector('[data-testid="batch-install-cancel-all"]')!);
+    expect(row("beta").dataset.status).toBe("cancelled");
+    expect(row("gamma").dataset.status).toBe("running");
+    expect(row("alpha").dataset.status).toBe("running");
+    await server.announce("gamma");
+    expect(row("gamma").dataset.status).toBe("cancelled");
+    expect(onComplete).not.toHaveBeenCalled();
+    await server.finish("alpha");
+    expect(server.started()).toEqual(["alpha", "beta", "gamma"]);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({
+      installed: ["alpha"],
+      failed: [],
+      cancelled: ["beta", "gamma", "delta", "epsilon"],
+    });
+  });
+
+  it("skips pending rows on unmount and reports the outcomes of the active streams", async () => {
+    const server = serverInstalls();
+    const { onComplete, unmount } = await startMarketBatch(server);
+    await unmount();
+    await server.progress("alpha", 512);
+    for (const name of ["gamma", "alpha", "beta"]) await server.finish(name);
+    expect(server.started()).toEqual(["alpha", "beta", "gamma"]);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({
+      installed: ["alpha", "beta", "gamma"],
+      failed: [],
+      cancelled: ["delta", "epsilon"],
+    });
+  });
 
   it("cancels the item under way and every queued one with Cancel all", async () => {
     const server = serverInstalls();
