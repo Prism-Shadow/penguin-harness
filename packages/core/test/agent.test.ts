@@ -20,6 +20,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { AmspRecord } from "@prismshadow/amsp/records";
+import { taskRunState } from "@prismshadow/amsp/records";
 import type {
   CompactionSettings,
   ModelRef,
@@ -75,13 +76,17 @@ import type {
 // and pulling a single message from handle.run yields the child session_meta before any LLM
 // request is issued — no network is ever touched. The wrapper is otherwise transparent, so
 // every other test in this file behaves as with the real class.
-const capturedEnvServices = vi.hoisted(() => ({ list: [] as unknown[] }));
+const capturedEnvServices = vi.hoisted(() => ({
+  list: [] as unknown[],
+  instances: [] as { listTools: () => Promise<unknown> }[],
+}));
 vi.mock("../src/environment/index.js", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../src/environment/index.js")>();
   class CapturingEnvironment extends mod.Environment {
     constructor(config: EnvironmentConfig) {
       super(config);
       capturedEnvServices.list.push(config.services);
+      capturedEnvServices.instances.push(this);
     }
   }
   return { ...mod, Environment: CapturingEnvironment };
@@ -722,6 +727,50 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       // The tri-state null reached the child: no level at all, not helper_agent's "medium".
       expect("thinkingLevel" in child.llm).toBe(false);
     } finally {
+      parent.dispose();
+    }
+  });
+
+  it("a child whose Task throws closes it before the error reaches the parent, and its Trace reads it stopped", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-child-throws");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    const handle = await runner.spawn({});
+    // The child's own Environment (the one its spawn constructed) fails while its first context opens.
+    vi.spyOn(capturedEnvServices.instances.at(-1)!, "listTools").mockRejectedValue(
+      new Error("the toolset is gone"),
+    );
+    try {
+      const forwarded: AmspRecord[] = [];
+      const run = handle.run({ messages: [userText("go")] });
+      await expect(
+        (async () => {
+          for (;;) {
+            const res = await run.next();
+            if (res.done) return;
+            forwarded.push(res.value);
+          }
+        })(),
+      ).rejects.toThrow("the toolset is gone");
+
+      // The parent saw the child's close, origin-stamped, before the throw.
+      const childTypes = forwarded
+        .filter((m) => m.origin?.[0] === handle.sessionId)
+        .map((m) => (m.payload as { type?: string }).type);
+      expect(childTypes.slice(-2)).toEqual(["abort", "task_end"]);
+      const located = await findLatestTraceFile(
+        tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+        handle.sessionId,
+      );
+      const childTrace = await readTrace(located!.path);
+      expect(
+        childTrace.filter((m) => (m.payload as { type?: string }).type === "task_end"),
+      ).toHaveLength(1);
+      expect(taskRunState(childTrace).running).toBe(false);
+    } finally {
+      handle.dispose();
       parent.dispose();
     }
   });

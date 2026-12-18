@@ -370,6 +370,19 @@ function appendTitleText(
   return base ? `${base}\n${p.text}` : p.text;
 }
 
+function recordLabel(record: AmspRecord): string {
+  return (record.payload as { type: string }).type;
+}
+
+/** An abort the Session itself recorded (not a child's, which carries an origin). */
+function isOwnAbort(record: AmspRecord): boolean {
+  return (
+    !record.origin?.length &&
+    record.type === "event_msg" &&
+    (record.payload as { type?: string }).type === "abort"
+  );
+}
+
 export class Session {
   readonly sessionId: string;
   readonly workspaceDir: string;
@@ -615,9 +628,11 @@ export class Session {
    * included, so a host that echoes the input publishes it after this record — and `task_end`
    * after the Task's stop-hook `hook` records. The pair is written through the Session's own
    * Trace sink, never the engine's, so it never opens the next file a completed compaction left
-   * pending. An aborted Task (a user stop, an abort mid-bootstrap) still ends with `task_end`;
-   * a Task that throws does not: the error propagates and the unclosed `task_begin` records
-   * that the Task never reached its end.
+   * pending. An aborted Task (a user stop, an abort mid-bootstrap) still ends with `task_end`,
+   * and so does every other Task that began: one that throws writes an `abort` carrying the
+   * error's message (unless it already recorded one) and `task_end` before the error
+   * propagates, and one whose caller stops reading mid-Task writes them to the Trace alone. Only
+   * a process exit leaves a `task_begin` open.
    *
    * A single `run` automatically drives the whole ReAct loop: consuming the LLM stream,
    * approving and executing tools one at a time, feeding results back for the next turn,
@@ -710,49 +725,84 @@ export class Session {
       // the summary is only in the old file until the next context's first message opens the
       // new one (see TaskBeginPayload).
       if (await this.ensureMetaWritten()) yield this.meta;
-      yield* this.sessionRecord(taskBegin());
-      if (continued) {
-        // The continued Task's input is the first thing it writes: a context a compaction left
-        // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
-        if (this.engine) yield* this.engine.openPendingContext();
-        yield input[0]!;
-      }
-      // Manual iteration (not for-await) so the engine's return value — how the Task ended —
-      // is read: a cutoff means the model never finished, which no `continue` may override.
-      const it = this.runTask(input, taskOpts);
-      taskOpts = opts;
+      // Every Task that begins is closed in the Trace, whatever happens: the Trace is the only
+      // record of whether a Session runs (amsp taskRunState), so a pair left open would read as
+      // running until the next restart. `closed` is set as the close is written — the normal
+      // path's task_end or the failure close below — so it is written exactly once.
+      let closed = false;
+      let sawAbort = false;
       let cutoff: RunCutoff | null = null;
-      for (;;) {
-        const res = await it.next();
-        if (res.done) {
-          cutoff = res.value;
-          break;
-        }
-        yield res.value;
-      }
       let next: string | null = null;
-      if (this.stopHooks.length > 0) {
-        const tracePath = this.trace?.currentPath?.();
-        const spawn = this.spawnSubagent;
-        const outcome = await runStopHooks(
-          this.stopHooks,
-          {
-            sessionId: this.sessionId,
-            ...(tracePath !== undefined ? { tracePath } : {}),
-            ...(opts?.signal ? { signal: opts.signal } : {}),
-          },
-          spawn ? (request) => spawn(request, approve) : undefined,
-        );
-        for (const ev of outcome.events) {
-          await this.writeTrace(ev, "hook event");
-          yield ev;
+      let it: AsyncGenerator<AmspRecord, RunCutoff | null> | null = null;
+      try {
+        yield* this.sessionRecord(taskBegin());
+        if (continued) {
+          // The continued Task's input is the first thing it writes: a context a compaction left
+          // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
+          if (this.engine) yield* this.engine.openPendingContext();
+          yield input[0]!;
         }
-        next = outcome.next;
+        // Manual iteration (not for-await) so the engine's return value — how the Task ended —
+        // is read: a cutoff means the model never finished, which no `continue` may override.
+        it = this.runTask(input, taskOpts);
+        taskOpts = opts;
+        for (;;) {
+          const res = await it.next();
+          if (res.done) {
+            cutoff = res.value;
+            break;
+          }
+          if (isOwnAbort(res.value)) sawAbort = true;
+          yield res.value;
+        }
+        if (this.stopHooks.length > 0) {
+          const tracePath = this.trace?.currentPath?.();
+          const spawn = this.spawnSubagent;
+          const outcome = await runStopHooks(
+            this.stopHooks,
+            {
+              sessionId: this.sessionId,
+              ...(tracePath !== undefined ? { tracePath } : {}),
+              ...(opts?.signal ? { signal: opts.signal } : {}),
+            },
+            spawn ? (request) => spawn(request, approve) : undefined,
+          );
+          for (const ev of outcome.events) {
+            await this.writeTrace(ev, "hook event");
+            yield ev;
+          }
+          next = outcome.next;
+        }
+        // Reached when the Task returned, however it ended; a throw or an abandoned run closes
+        // the pair below instead.
+        closed = true;
+        yield* this.sessionRecord(taskEnd());
+      } catch (err) {
+        // A throw from the Task or its hooks: the failure goes on the record (an abort naming
+        // the cause, unless the Task already recorded one), then the Task's end — streamed
+        // before the throw reaches the caller, so a live reader sees the Task end too.
+        // Both records reach the Trace before either is yielded, so a reader that stops at the
+        // abort cannot leave the pair open.
+        if (!closed) {
+          closed = true;
+          const close = this.taskFailureClose(err, opts?.signal, sawAbort);
+          for (const record of close) await this.writeTrace(record, recordLabel(record));
+          for (const record of close) yield record;
+        }
+        throw err;
+      } finally {
+        // The caller stopped reading mid-Task (the generator was returned): the Task's own
+        // generator is returned too, so the engine leaves its run, and since nothing reads a
+        // yield any more, the close goes to the Trace alone. A request already in flight may
+        // still land its last records behind the close; the pair stays closed.
+        if (!closed) {
+          closed = true;
+          await it?.return(null).catch(() => {});
+          for (const record of this.taskFailureClose(null, opts?.signal, sawAbort)) {
+            await this.writeTrace(record, recordLabel(record));
+          }
+        }
       }
-      // Reached only when the Task returned, however it ended: a throw from the Task or its
-      // hooks propagates past this point and leaves the pair open, which is the record that
-      // the Task never reached its end.
-      yield* this.sessionRecord(taskEnd());
       // A user's interruption outranks every hook: after a cutoff, or with the signal
       // already aborted between Tasks, a `continue` is recorded but never run — an aborted
       // engine would only hold the injected input as carry-over and leak it into the
@@ -761,6 +811,35 @@ export class Session {
       input = [userText(next, "harness")];
       continued = true;
     }
+  }
+
+  /**
+   * The records that close a Task that did not return: an abort with the cause, then the
+   * Task's end. The abort names the run's abort code when its signal was aborted; otherwise it
+   * carries no code and the thrown error's message (readers show an abort with no code as a
+   * plain interruption with that message). Skipped when the Task already recorded its abort.
+   */
+  private taskFailureClose(
+    err: unknown,
+    signal: AbortSignal | undefined,
+    sawAbort: boolean,
+  ): AmspRecord[] {
+    const out: AmspRecord[] = [];
+    if (!sawAbort) {
+      if (signal?.aborted) out.push(abortEvent(abortCodeOf(signal, "user_abort")));
+      else {
+        const message =
+          err === null
+            ? "the run stopped before the Task ended"
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        const record = abortEvent();
+        out.push({ ...record, payload: { type: "abort", error_message: message } });
+      }
+    }
+    out.push(taskEnd());
+    return out;
   }
 
   /**

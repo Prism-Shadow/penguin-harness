@@ -474,9 +474,10 @@ export interface TokenUsagePayload {
  *
  * The payload is the type alone: how the Task ended is read from the records inside the pair
  * (`abort`, a terminal `request_end` / `compaction_end`) and who started it from its input
- * (`sender`, origin blocks). A Task that ends by throwing (a host
- * failure that left none of those records) writes no `task_end`: an unclosed `task_begin` is
- * "did not reach its end" — a process exit reads the same. The stated exception to the
+ * (`sender`, origin blocks). A Task that ends by throwing (a host failure that left none of
+ * those records) still closes: an `abort` carrying the error's message, then `task_end`. Only
+ * a process exit leaves a `task_begin` unclosed, and the server that next loads the Session
+ * closes it (`abort` with `server_shutdown`, then `task_end`). The stated exception to the
  * closed-vocabulary rule above (owner decision 2026-10-22): before this pair no record said where
  * a Task starts or whether it finished, and every reader derived it from user Prompts. Traces
  * written before the pair carry none, and readers keep that derivation for them.

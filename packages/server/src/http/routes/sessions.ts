@@ -1448,11 +1448,20 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // Each child's running state is its own Trace's (amsp taskRunState: its last task_begin
     // has no task_end or abort behind it), the rule the Web App and the CLI read too.
     const items = await Promise.all(
-      page.map(async ({ sessionId, agentId, spawnedAt, title, turnKey }) => {
+      page.map(async ({ sessionId, agentId, spawnedAt, title, turnKey, alias }) => {
         const state = agentId
           ? await deps.traceService.taskRunState(row.projectId, agentId, sessionId)
           : { running: false };
-        return { sessionId, agentId, spawnedAt, title, turnKey, ...state };
+        // `subagentId`: the exact `subagent_id` the parent's model was handed, when it was.
+        return {
+          sessionId,
+          agentId,
+          spawnedAt,
+          title,
+          turnKey,
+          ...(alias ? { subagentId: alias } : {}),
+          ...state,
+        };
       }),
     );
     return c.json({

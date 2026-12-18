@@ -12,7 +12,8 @@
  * - Given a parent and its foreground subagent both mid-run, when the server shuts down, then both
  *   Traces record the abort as a server shutdown, not a user's stop.
  * - Given a background subagent, then the parent's subagent listing reads it running while its
- *   own last Task is open and stopped once that Task closes, from its Trace alone.
+ *   own last Task is open and stopped once that Task closes, from its Trace alone, and lists it
+ *   under the exact `subagent_id` the parent's model was handed.
  * - Given a child whose Task a crash left open (no closing record at all), when the restarted
  *   server first lists the parent's subagents, then it closes that Task with one abort naming
  *   the shutdown, lists the child stopped, and writes nothing more on later reads or loads.
@@ -142,6 +143,7 @@ async function scenario(provider: MmspServer) {
         (await res.json()) as {
           items: Array<{
             sessionId: string;
+            subagentId?: string;
             running?: boolean;
             taskBeganAt?: string;
             lastTaskEnd?: string;
@@ -269,6 +271,13 @@ it("lists a child running while its own Task is open, and closes a crash-left Ta
       .poll(async () => (await s.listed(parent)).map((c) => c.running), { timeout: 10000 })
       .toEqual([false, true]);
     const [finished, held] = await s.listed(parent);
+    // Each child is listed under the exact subagent_id its launch handed the parent's model.
+    const handed = payloads(await s.trace(parent))
+      .filter((p) => p.type === "tool_call_output")
+      .map((p) => /with subagent_id ([\w-]+);/.exec(p.output ?? "")?.[1])
+      .filter((h): h is string => !!h);
+    expect([finished!.subagentId, held!.subagentId].sort()).toEqual([...handed].sort());
+    expect(handed).toHaveLength(2);
     expect(finished!.lastTaskEnd).toBeDefined();
     expect(held!.taskBeganAt).toBeDefined();
     expect(held!.lastTaskEnd).toBeUndefined();
