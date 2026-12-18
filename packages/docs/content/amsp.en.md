@@ -219,7 +219,7 @@ Inside the stream, a failure is a record's `error_code` and `error_message`: on 
 | --- | --- |
 | `user_abort` | The run was aborted: by `POST …/abort`, the run stream's caller disconnecting, or someone in the Web App |
 | `backoff_interrupted`, `compaction_interrupted` | An abort arrived while the engine waited to retry, or during a compaction |
-| `server_shutdown` | The server shut down (a restart, an update, a stop) while the run was in progress; a reader that does not know a code shows a plain interruption |
+| `server_shutdown` | The server shut down (a restart, an update, a stop) while the run was in progress; a reader that does not know a code shows a plain interruption with its `error_message`, never the code |
 | `max_turns` | The Task reached its turn limit; `error_message` names the limit |
 | `timeout` | The model's connection went silent |
 | `network` | A dropped connection, a provider error with no more specific code, or a failure that fits nowhere else |

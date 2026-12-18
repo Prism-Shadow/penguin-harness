@@ -101,7 +101,10 @@ export const renderEn: RenderText = {
               : abort?.errorCode === undefined
                 ? (abort?.reason ?? "")
                 : "";
-    const text = cause ? `${cause}${abort?.errorMessage ? `: ${abort.errorMessage}` : ""}` : "";
+    // A code this build does not know drops out; its free-text detail still shows.
+    const text = cause
+      ? `${cause}${abort?.errorMessage ? `: ${abort.errorMessage}` : ""}`
+      : (abort?.errorMessage ?? "");
     return `[abort]${text ? `: ${text}` : ""}`;
   },
 
@@ -203,7 +206,10 @@ export const renderZh: RenderText = {
               : abort?.errorCode === undefined
                 ? (abort?.reason ?? "")
                 : "";
-    const text = cause ? `${cause}${abort?.errorMessage ? `：${abort.errorMessage}` : ""}` : "";
+    // A code this build does not know drops out; its free-text detail still shows.
+    const text = cause
+      ? `${cause}${abort?.errorMessage ? `：${abort.errorMessage}` : ""}`
+      : (abort?.errorMessage ?? "");
     return `[已中断]${text ? `：${text}` : ""}`;
   },
 

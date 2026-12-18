@@ -14,8 +14,8 @@
  * An interrupted run's marker names its cause:
  * - Given a run the server's shutdown stopped, it reads 「[已中断]：服务器重启」 / "[Aborted]: server
  *   restarted", apart from a user's stop.
- * - Given a cause this build does not know (a newer server's), it reads as the bare marker, never
- *   the raw code.
+ * - Given a cause this build does not know (a newer server's), the raw code never shows: the marker
+ *   keeps its free-text detail, and is bare without one.
  *
  * It also draws a run-ending LLM failure as its error line. The line a run ended on — that line,
  * the marker of a run the user stopped, or a retry ladder that gave up — offers Retry while it is
@@ -424,10 +424,10 @@ describe("an interrupted run's marker", () => {
     origin: [],
     taskRunning: true,
   };
-  const marker = (errorCode: string) =>
+  const marker = (errorCode: string, errorMessage?: string) =>
     renderToStaticMarkup(
       createElement(RouterStream, {
-        items: [{ kind: "abort", id: 1, errorCode }],
+        items: [{ kind: "abort", id: 1, errorCode, ...(errorMessage ? { errorMessage } : {}) }],
         version: 1,
         ctx,
         onAddExcerpt: () => {},
@@ -447,13 +447,16 @@ describe("an interrupted run's marker", () => {
   it.each([
     [zh, "[已中断]"],
     [en, "[Aborted]"],
-  ])("reads a cause it does not know as a bare interruption, never the raw code", (dict, bare) => {
+  ])("never shows a cause it does not know, keeping only its free-text detail", (dict, bare) => {
     setActiveStrings(dict);
     const html = marker("a_cause_from_a_newer_server");
     expect(html).toContain(bare);
     expect(html).not.toContain("a_cause_from_a_newer_server");
     expect(html).not.toContain(`${bare}：`);
     expect(html).not.toContain(`${bare}:`);
+    const detailed = marker("a_cause_from_a_newer_server", "the plan ran out of credit");
+    expect(detailed).toContain("the plan ran out of credit");
+    expect(detailed).not.toContain("a_cause_from_a_newer_server");
   });
 });
 

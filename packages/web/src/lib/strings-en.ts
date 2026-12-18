@@ -4827,7 +4827,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
      * localized whole (its message only restates the cap in English). A code this build does not
-     * know (a newer writer's) reads as the bare marker, never the raw code. A legacy Trace
+     * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
+     * there is none. A legacy Trace
      * without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
@@ -4844,7 +4845,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
-      const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
+      // A code this build does not know drops out; its free-text detail still shows.
+      const text = cause
+        ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
+        : (item?.errorMessage ?? "");
       return `[Aborted]${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
