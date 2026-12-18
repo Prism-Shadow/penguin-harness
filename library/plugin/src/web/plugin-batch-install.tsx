@@ -1158,7 +1158,7 @@ export function PluginBatchInstallModal({
               <div className="border-t border-line">
                 {impactNote && (dontAskLabel || manualBatch) && (
                   <p
-                    className="border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted"
+                    className={`border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted ${manualBatch ? "text-balance" : ""}`}
                     data-testid="batch-install-impact-note"
                   >
                     {impactNote}
