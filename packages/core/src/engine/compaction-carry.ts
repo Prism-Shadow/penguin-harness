@@ -23,6 +23,7 @@ import {
   transcribeToolCallOutput,
   transcribeUserInput,
 } from "@prismshadow/amsp/markers";
+import { projectHookOutput } from "../internal/hook-projection.js";
 
 /** User messages quoted after the context's first one, and the characters each is cut to. */
 const LAST_USER_MESSAGES = 3;
@@ -207,7 +208,7 @@ function callPairLines(
   const id = c.tool_call_id ?? "";
   const lines = [transcribeToolCall(c.name ?? "", id, headOf(c.arguments ?? "", QUOTE_CHARS))];
   if (output !== undefined) {
-    const o = output.payload as Partial<ToolCallOutputPayload>;
+    const o = projectHookOutput(output).payload as Partial<ToolCallOutputPayload>;
     lines.push(
       transcribeToolCallOutput(id, o.status ?? "completed", headOf(o.output ?? "", QUOTE_CHARS)),
     );
