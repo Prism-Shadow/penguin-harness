@@ -158,9 +158,8 @@ export function InstallRing({ size, className = "" }: { size: number; className?
 }
 
 /**
- * An icon revealed clockwise from twelve o'clock. The shade covers only what remains.
- * Its light edge reads on dark artwork, the shade itself on light artwork. Neither
- * depends on the page's palette. With no reading, one short sector turns instead.
+ * A clock face over the icon fills clockwise from twelve. Keep the full disc until
+ * the caller retires the indicator. Only an unknown amount gets a spinning arc.
  */
 export function IconProgress({
   size,
@@ -182,17 +181,9 @@ export function IconProgress({
   const share =
     value !== undefined && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
   const live = share === undefined;
-  // A circle with a stroke as wide as its diameter paints a disc. Both strokes share a
-  // unit path so the moving edge and the shade always end at the same angle.
-  const arc = {
-    cx: 20,
-    cy: 20,
-    pathLength: 1,
-    strokeDasharray: 1,
-    strokeDashoffset: -(share ?? 1 - ARC),
-  };
-  const radius = 18.5;
-  const edge = size === "auto" ? 1.25 : Math.max(1.25, 40 / size);
+  // A stroke as wide as its diameter reaches the centre. On a unit path, the
+  // first dash paints the completed share and the gap covers the rest of the turn.
+  const radius = live ? 9.5 : 5.5;
   return (
     <span
       {...(label === null
@@ -210,28 +201,28 @@ export function IconProgress({
       style={{ width: size, height: size }}
     >
       {children}
-      {share !== 1 && (
-        <svg
-          aria-hidden
-          width="100%"
-          height="100%"
-          viewBox="0 0 40 40"
+      <svg
+        aria-hidden
+        width="100%"
+        height="100%"
+        viewBox="0 0 40 40"
+        stroke="white"
+        data-live={live ? "spinner" : undefined}
+        className={`pointer-events-none absolute inset-0 ${live ? "ui-live animate-spin" : ""}`}
+      >
+        <circle cx="20" cy="20" r="13.25" fill="black" fillOpacity="0.68" strokeWidth="1.5" />
+        <circle
+          cx="20"
+          cy="20"
+          r={radius}
           fill="none"
-          data-live={live ? "spinner" : undefined}
-          className={`pointer-events-none absolute inset-0 ${live ? "ui-live animate-spin" : ""}`}
-        >
-          <g transform={live ? undefined : `rotate(-90 ${arc.cx} ${arc.cy})`}>
-            <circle
-              {...arc}
-              r={radius / 2}
-              strokeWidth={radius}
-              stroke="black"
-              strokeOpacity="0.54"
-            />
-            <circle {...arc} r={radius - edge * 1.5} strokeWidth={edge} stroke="white" />
-          </g>
-        </svg>
-      )}
+          strokeWidth={live ? 2 : radius * 2}
+          strokeLinecap={live ? "round" : "butt"}
+          pathLength="1"
+          strokeDasharray={`${share ?? ARC} 1`}
+          transform="rotate(-90 20 20)"
+        />
+      </svg>
     </span>
   );
 }
