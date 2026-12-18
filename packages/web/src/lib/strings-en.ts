@@ -3403,7 +3403,7 @@ export const en: Strings = {
       newAgentHint: (name: string) => `Named "${name}", created by the install`,
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
-      installingTitle: (name: string) => `Installing ${name}`,
+      stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
       agentFailed: "Failed",
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
     },
@@ -3494,7 +3494,7 @@ export const en: Strings = {
     source: {
       link: (path: string) => `Linked from ${path}`,
       builtin: "Built in to this release",
-      server: "Installed on this server by an admin",
+      server: "Admin-installed",
       market: "Plugin market",
       official: "Official plugin market",
       buildIndex: "The catalogue this release carries",
