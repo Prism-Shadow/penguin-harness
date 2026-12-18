@@ -312,6 +312,133 @@ Skill 的名字和某个插件自带的 Skill 相同，就算作那个插件的�
 
 Skill 行显示名称、简短描述和版本，可以**打包导出**和**卸载**。钩子包行还会显示它在哪些钩子点运行。见[管理 Agent 的 Skill](/skills#管理-agent-的-skill)和[钩子包](/skills#钩子包)。
 
+### Session 钩子
+
+PenguinHarness 支持可选启用的 Codex 风格 Session 钩子，并与原有的 `user_prompt`、`pre_tool_use` 和 `stop` 钩子包并存。原有钩子包保持不变，且仅作用于根 Session。
+
+原有钩子包与新的 Session 钩子都受 `system_config.yaml` 中的 `hooks.enabled` 以及 Project 策略控制：`hooks.enabled` 关闭时，钩子不会运行。新的命令钩子同样默认关闭，必须经过显式授权才会执行。
+
+钩子发现会读取 `.codex/hooks.json` 与 `config.toml`（从仓库根到 `cwd`）、显式指定的 `codexHome`（绝不隐式读取环境变量 `CODEX_HOME` 或服务端主目录）、`agent_state/hooks/<name>/hooks.json`，以及 SDK 回调。
+
+下面是一份可直接运行的最小 `.codex/hooks.json` 示例，使用简短的内联命令在 `Bash` 中拦截 `rm -rf`：
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const d=JSON.parse(require('fs').readFileSync(0,'utf8')||'{}');if(d.tool_input?.command?.includes('rm -rf')){console.error('Blocked rm -rf');process.exit(2)}\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+授权前，可以在本地把示例 JSON 信封通过管道喂给脚本的 stdin，并核对诊断输出。对钩子的修改会在下一个模型上下文生效。
+
+本地 Codex 支持 12 个钩子事件，按阶段分组如下：
+
+| 阶段 | 事件 | 说明 |
+| --- | --- | --- |
+| Session 与提示词 | `SessionStart`、`SessionEnd`、`UserPromptSubmit` | `UserPromptSubmit` 也接受纯文本 stdout |
+| 工具调用 | `PreToolUse`、`PermissionRequest`、`PostToolUse` | `PermissionRequest` 仅用于提示审批；长周期 shell 调用共用一个逻辑 `Bash` `tool_use_id` |
+| 轮次与子 Agent | `Stop`、`Interrupt`、`SubagentStart`、`SubagentStop` | `Interrupt` 仅作只读观察，绝不恢复已取消的工作 |
+| 上下文压缩 | `PreCompact`、`PostCompact` | `PreCompact` 返回 `continue: false` 会阻止压缩；`PostCompact` 仅在成功时触发 |
+
+在这 12 个事件之外，PenguinHarness 另提供两个模型观察事件（`PreModelRequest`、`PostModelRequest`）以及四项 Penguin 扩展事件：
+
+| 事件 | 类别 | 作用 |
+| --- | --- | --- |
+| `PreModelRequest`、`PostModelRequest` | 模型观察 | 观察每次模型请求与响应 |
+| `ContextPrepare` | 扩展 | 在开启或轮换模型上下文时追加有界文本，保持前缀稳定与提示缓存 |
+| `PostToolBatch` | 扩展 | 在一轮的工具批次完成后按调用顺序触发一次 |
+| `ToolResultTransform` | 扩展 | 通过 [`hook_projection`](/amsp-records#钩子投影) 重塑已落定工具结果的模型可见文本，Trace 中的 `tool_call_output` 与 `status` 保持不可变 |
+| `AgentSettled` | 扩展 | 在 `Stop`、插话与后台通知全部排空、循环进入空闲后触发 |
+
+`ToolResultTransform` 重塑已落定的工具结果时，Trace 中的原始 `payload.output` 与 `status` 保持原样，模型与后续 Session 回放直接读取 `hook_projection.output`，不会重跑历史钩子：
+
+重塑前（无投影，模型直接读取 `payload.output`）：
+
+```json
+{
+  "type": "model_msg",
+  "payload": {
+    "type": "tool_call_output",
+    "role": "user",
+    "tool_call_id": "call_1",
+    "status": "completed",
+    "output": "PASS a.test.ts\n...200 lines...\nFAIL b.test.ts: expected 2, got 3"
+  }
+}
+```
+
+重塑后（`ToolResultTransform` 写入 `hook_projection`；Trace 中的原始 `payload.output` 与 `status` 保持不变）：
+
+```json
+{
+  "type": "model_msg",
+  "payload": {
+    "type": "tool_call_output",
+    "role": "user",
+    "tool_call_id": "call_1",
+    "status": "completed",
+    "output": "PASS a.test.ts\n...200 lines...\nFAIL b.test.ts: expected 2, got 3"
+  },
+  "hook_projection": {
+    "output": "FAIL b.test.ts: expected 2, got 3",
+    "source": "summarize-tests@sha256:9f86d0..."
+  }
+}
+```
+
+执行规则与兼容范围：
+
+- **兼容范围：** 命令钩子使用 Codex 的 JSON stdin/stdout 信封、退出码 `0` / `2` 规则，以及面向内置工具、规范化 MCP 名称与 `apply_patch` 的匹配器。不支持的事件或字段会输出非致命诊断，不会伪造行为；PenguinHarness 不宣称与 Codex 完全等价。
+- **长周期 shell 调用：** 同一次 shell 会话共用一个逻辑 `Bash` `tool_use_id`。`PreToolUse` 只在 `exec_command` 时触发一次（轮询与 `input_command` 写入不触发），`PostToolUse` 只在最终退出时触发一次（含非零退出码），忽略中间 yield。
+- **并发与合并：** 匹配的 `command` 钩子并发执行（无 `parallel` 键）并确定性合并：阻塞或 `deny` 压过 `allow` 并取消参数改写。`async` 钩子在关键路径外运行，不参与决策。
+- **处理器与改写：** 处理器支持 `command` 子进程与 `mcp_tool` 调用，后者默认在 Session Environment 中解析 `mcp__<server>__<tool>`，也可在 `createAgent` 中提供可选的 `runMcpTool` 覆盖。`PreToolUse` 的参数改写必须重新通过 schema 校验、`[command_policy]` 与审批复核。
+- **运行约束：** 子进程在清洗后的环境变量、超时、中止强杀、失败即拒绝的沙盒封禁、递归与续跑上限以及体积限制下运行。Project `[command_policy]`、沙盒封禁与用户取消始终优先。
+
+> [!WARNING]
+> 已授权的钩子命令会作为受信任代码在你的机器上运行。授权前请逐条审阅命令与脚本，切勿授权来自陌生人或不可信仓库的钩子。
+
+项目脚本绝不隐式执行；未绑定、托管、多用户或无人值守的 Session 绝不读取服务端主目录或环境中的 `CODEX_HOME`。每个可执行钩子都必须按身份、主机、检出目录与内容 SHA-256 精确授权。每次运行前都会复核授权，任何文件改动或权限变化（含 Agent 自行编写的钩子）都会令授权失效。
+
+在 CLI 与 Web 服务中，新命令钩子默认关闭。按以下两步显式授权（绝不接受通配符或环境主目录）：
+
+1. **授权前（仅审阅）：** 以 `PENGUIN_SESSION_HOOK_GRANTS=review` 启动服务。发现钩子时不会记录授权；必须执行对应的会话操作，才能在钩子本应运行前看到每个已匹配钩子的带作用域 SHA-256 授权 ID 记入日志，且不执行任何钩子。
+2. **授权后（启用已审阅 ID）：** 审阅每个脚本或内联命令后，以逗号分隔的精确 SHA-256 ID 重启服务。
+
+```bash
+# 授权前：只列出带作用域的授权 ID，不执行任何钩子
+PENGUIN_SESSION_HOOK_GRANTS=review penguin server
+
+# 授权后：仅启用与已审阅 SHA-256 授权 ID 精确匹配的钩子
+PENGUIN_SESSION_HOOK_GRANTS="<id1>,<id2>" penguin server
+```
+
+在 SDK 中，Session 钩子同样默认关闭。通过 `createAgent({ sessionEvents })` 显式启用：`hooks.enabled` 依然生效，`codexHome` 可选且从不自动推断，`mcp_tool` 处理器默认在 Session Environment 中解析 `mcp__<server>__<tool>`；`runMcpTool` 是 `createAgent` 上的可选覆盖：
+
+```ts
+const agent = await createAgent({
+  agentId: "default_agent",
+  sessionEvents: {
+    identity,
+    authorize,    // 针对每个精确作用域授权返回布尔值
+    codexHome,    // 可选：显式指定 Codex 用户目录（绝不隐式读取）
+    runMcpTool,   // mcp_tool 处理器的可选覆盖（默认在 Session Environment 中解析 mcp__<server>__<tool>）
+    onDiagnostic, // 可选：接收非致命诊断
+  },
+});
+```
+
 ### 工作台
 
 **工作台**子页面依次是**启用工作台**（一次关闭或重新打开这个 Agent 的全部工作台）和全部工作台；插件安装的行同样带拼图图标。每个工作台（包括加载失败的）一行；有应用中心图标的，行首显示该图标。点击这一行以只读方式查看工作台的文件，先打开 `README.md`（没有则 `package.json`）。**打开**在新对话旁打开工作台；**更多**菜单（⋯）可以**展示到应用中心**、**重新加载**、在**历史版本**中**恢复**较早的版本、用**打包导出**把源码下载为 zip，或者**移除**。行上的两个开关各带文字：**启用**与**展示到应用中心**；点击开关旁的文字同样可以拨动。
