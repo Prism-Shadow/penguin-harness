@@ -55,7 +55,7 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     const captions = Array.from(html.matchAll(/<figcaption>(?:图|Figure) (\d+)/g), (match) =>
       Number(match[1]),
     );
-    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(captions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it("follows the research brief through data, training, results and analysis", () => {
@@ -90,12 +90,12 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     expect(checkpoints).toContain("125");
     expect(checkpoints).toContain("0.688");
     expect(plan! + training + checkpoints).not.toContain("0.192046");
-    expect(figures(validation!)).toEqual(["round-table", "validation-choice"]);
+    expect(figures(validation!)).toEqual(["validation-choice"]);
     expect(validation).toContain("0.192046");
     expect(validation).not.toContain("17.4%");
     expect(figures(test!)).toEqual(["test-cost", "source-savings"]);
     expect(test).toContain("0.192046");
-    expect(test).toContain("17.4%");
+    for (const amount of ["14.76", "12.20", "2.56", "17.4%"]) expect(test).toContain(amount);
     expect(test).toContain('class="callout-title"');
     expect(cases?.match(/^### 5\.\d+/gm)).toEqual(["### 5.1", "### 5.2"]);
     const [, comparison, limits] = cases!.split(/^### 5\.\d+ /m);
@@ -108,15 +108,15 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
       expect(limits).toContain(value);
     }
     expect(cases).not.toContain("0.192046");
-    for (const value of ["0.182261", "0.184456", "173/200", "6.69", "6.57"]) {
+    for (const value of ["0.184456", "173/200", "6.57", "6.43"]) {
       expect(validation).toContain(value);
     }
     expect(appendix?.match(/^### /gm)).toHaveLength(3);
     expect(figures(appendix!)).toEqual(["agent-plugin", "learning-rate-example", "rerun-report"]);
     expect(appendix).toContain("Router-Lab-Manual-");
     expect(appendix).toContain("use-llamafactory-v0.4.0");
+    expect(appendix).toContain(lang === "zh" ? "图 11" : "Figure 11");
     expect(appendix).toContain(lang === "zh" ? "图 12" : "Figure 12");
-    expect(appendix).toContain(lang === "zh" ? "图 13" : "Figure 13");
     expect(summary).toContain("AutoResearch");
     const repository =
       "https://github.com/Prism-Shadow/penguin-harness-llm-dev/tree/router-lab-manual-v1.3.2/router-lab";
@@ -142,28 +142,18 @@ describe.each(["zh", "en"])("Router Lab (%s)", (lang) => {
     }
   });
 
-  it("selects a threshold from validation results before reporting any test costs", () => {
-    const example = html.match(/<figure[^>]*data-figure="round-table"[^>]*>.*?<\/figure>/s)?.[0];
-    for (const value of ["71.89%", "11.02%", "7.57%", "9.52%", "0.1823", "0.15", "0.20", "720"]) {
-      expect(example).toContain(value);
-    }
+  it("marks four thresholds on the validation curve and starts at the lowest qualifying cost", () => {
     const validation = html.match(
       /<figure[^>]*data-figure="validation-choice"[^>]*>.*?<\/figure>/s,
     )?.[0];
-    const options = [...validation!.matchAll(/<input[^>]*type="radio"[^>]*value="([^"]+)"[^>]*>/g)];
-    expect(options.map((match) => match[1])).toEqual([
-      "0.00",
-      "0.15",
-      "0.184456",
-      "0.192046",
-      "0.20",
-      "0.25",
-    ]);
-    expect(options[3]?.[0]).toContain("checked");
-    expect(validation).not.toContain('type="range"');
+    expect(validation).not.toContain("<input");
     expect(validation).not.toContain("<button");
-    expect(validation).toContain("hy4-flash (58)");
-    expect(validation).toContain("hy4 (142)");
+    expect(validation).toContain('role="slider"');
+    expect(validation).toContain('tabindex="0"');
+    expect(validation).toMatch(/aria-valuetext="[^"]*0\.192046[^"]*170[^"]*6\.43/);
+    const marked = Array.from(validation!.matchAll(/data-threshold="([^"]+)"/g), (m) => m[1]);
+    expect(marked).toEqual(["0.00", "0.184456", "0.192046", "1.00"]);
+    expect(validation?.match(/class="fig-marker"/g)).toHaveLength(sweep.length);
     expect(validation).toContain("170 / 200");
     expect(validation).toContain("6.43");
     expect(validation).not.toContain("12.20");

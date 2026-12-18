@@ -12,7 +12,7 @@ import { AgentTakeoverEvolutionWidget } from "./agent-takeover-evolution";
 import { SkillAdamWidget } from "./gdpevo-skilladam";
 import { GdpevoOrchestrationWidget } from "./gdpevo-orchestration";
 import { RsiFigure } from "./chatbot-rsi";
-import { RouterLabComparison, RouterLabFlow, RouterLabExample } from "./router-lab-intro";
+import { RouterLabComparison, RouterLabFlow } from "./router-lab-intro";
 import { RouterLabTestCost, RouterLabSourceSavings, RouterLabLimits } from "./router-lab-charts";
 import { RouterLabValidation } from "./router-lab-threshold";
 import { RouterLabDataset } from "./router-lab-dataset";
@@ -35,7 +35,6 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "router-lab-comparison" && <RouterLabComparison />}
       {widget === "router-lab-dataset" && <RouterLabDataset />}
       {widget === "router-lab-flow" && <RouterLabFlow />}
-      {widget === "router-lab-example" && <RouterLabExample />}
       {widget === "router-lab-validation" && <RouterLabValidation />}
       {widget === "router-lab-test-cost" && <RouterLabTestCost />}
       {widget === "router-lab-source-savings" && <RouterLabSourceSavings />}
