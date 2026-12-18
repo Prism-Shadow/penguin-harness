@@ -1203,6 +1203,12 @@ export const zh = {
       unset: "按即时处理",
       rate: (perSecond: number) => `每秒约 ${Math.round(perSecond)} 字`,
       reduced: "已开启减少动态效果，回答到达即显示",
+      narrow: "窄栏里的工具行",
+      narrowAside: "右端的操作或标记保持完整，说明先让位，名称随后截断",
+      sendToBackground: "转入后台执行",
+      backgroundMarker: "[后台任务]",
+      waitSubagent: "等待子 Agent 的回复",
+      buildCommand: "pnpm -r build && pnpm test",
     },
     charts: {
       usageBar: {
