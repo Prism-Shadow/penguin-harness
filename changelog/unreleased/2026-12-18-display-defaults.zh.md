@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `web`, `ui`, `setting`, `session`
+- **PR:** [#2318](https://github.com/Prism-Shadow/penguin-harness/pull/2318)
 
 [English](2026-12-18-display-defaults.md)
 

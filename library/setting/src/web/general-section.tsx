@@ -104,7 +104,7 @@ export function GeneralSection() {
       <PrefRow label={S.settings.language} info={S.settings.languageInfo}>
         <Segmented options={langOptions} value={lang} onChange={changeLang} />
       </PrefRow>
-      <PrefRow label={S.models.currency} info={S.settings.currencyInfo}>
+      <PrefRow label={S.models.currency} info={S.settings.currencyInfo} wrapControl>
         <Segmented options={currencyOptions} value={currencyPref} onChange={setCurrency} />
       </PrefRow>
       <PrefRow
