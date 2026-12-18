@@ -3396,6 +3396,7 @@ function ModelDialog({
     form.modelId.trim() === opening.modelId.trim() &&
     form.clientType.trim() === opening.clientType.trim() &&
     form.baseUrl.trim() === opening.baseUrl.trim();
+  const showAudio = savedConnection && opening.audioInput && opening.chatEligible !== false;
   const derivedThinking = savedConnection ? (opening.thinking?.derived ?? []) : [];
   // A row its override opts in to its client's thinking parameter (a custom Chat Completions
   // row): nothing ticked = no override = no level sent; ticking two or more levels opts it in.
@@ -4618,6 +4619,7 @@ function ModelDialog({
               {(isDefault ||
                 inUseMark ||
                 (form.vision && form.chatEligible !== false) ||
+                showAudio ||
                 isVisionModel) && (
                 <span className="flex flex-wrap items-center gap-1 pt-0.5">
                   {isDefault && <Pill tone={TAG_TONE.status}>{S.models.default}</Pill>}
@@ -4629,6 +4631,7 @@ function ModelDialog({
                   {form.vision && form.chatEligible !== false && (
                     <Pill tone={TAG_TONE.capability}>{S.models.visionBadge}</Pill>
                   )}
+                  {showAudio && <Pill tone={TAG_TONE.capability}>{S.models.audioBadge}</Pill>}
                   {isVisionModel && (
                     <Pill tone={TAG_TONE.capability}>{S.models.visionModelBadge}</Pill>
                   )}

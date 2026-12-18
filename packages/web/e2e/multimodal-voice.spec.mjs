@@ -189,6 +189,8 @@ test("The model library displays chat audio support without an editable switch",
     .first();
   await card.locator('[data-slot="name"]').click();
   const dialog = page.getByRole("dialog").last();
+  const badges = dialog.locator("span").filter({ has: page.getByText("Vision", { exact: true }) });
+  await expect(badges.getByText("Audio", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Details" }).click();
   await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
