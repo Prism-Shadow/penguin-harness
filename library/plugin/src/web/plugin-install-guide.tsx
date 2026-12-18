@@ -558,7 +558,7 @@ export function InstallGuide(props: InstallGuideProps) {
             )}
             {(running || (watching && props.busy)) && (
               <Button size="sm" variant="primary" onClick={props.onClose}>
-                {flow.background}
+                {cancelling ? S.common.close : flow.background}
               </Button>
             )}
             {cancelled && (

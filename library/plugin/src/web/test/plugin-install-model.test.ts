@@ -642,9 +642,12 @@ describe("cancelling an install", () => {
     await vi.waitFor(() => expect(appAsked).toBe(true));
     expect(runSteps()).toEqual(["fetch:done", "agent:helper:done", "apps:current"]);
     expect(progressBar()!.getAttribute("aria-valuetext")).toBe(en.plugins.run.apps);
+    expect(buttonWithText(words.background, dialog()!)).toBeDefined();
 
     await click(cancelButton()!);
     expect(dialog()!.textContent).toContain(words.cancelling);
+    expect(buttonWithText(words.background, dialog()!)).toBeUndefined();
+    expect(buttonWithText(en.common.close, dialog()!)).toBeDefined();
     expect(dialog()!.querySelector('h3[role="status"]')?.textContent).toBe(
       en.plugins.run.stepsLabel,
     );
@@ -694,6 +697,7 @@ describe("cancelling an install", () => {
     );
     expect(cancelButton()).toBeUndefined();
     expect(dialog()!.querySelector("[data-guide-cancel]")!.textContent).toBe(words.finishing);
+    expect(buttonWithText(words.background, dialog()!)).toBeDefined();
     server.settle(true);
     // The page forgets the server's run once its part is over; the run still finishes.
     await page.rerender(
