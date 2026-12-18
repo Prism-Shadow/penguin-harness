@@ -17,18 +17,17 @@
  *   `--exclude` glob per root, normalized to forward slashes, so a Workbench recompiling under
  *   the data root never restarts the server.
  * - Given `dev-prebuild.mjs`'s pnpm filter set, when resolved against the workspace, then it
- *   selects every workspace dependency declared by `packages/server`, `packages/cli`, and
- *   `packages/web` (including `@prismshadow/amsp` and `@prismshadow/penguin-library-*`) while
- *   excluding `@prismshadow/penguin-ui`, `@prismshadow/penguin-web`, and the native
- *   `@penguinharness/sandbox-*` backends.
+ *   selects every runtime package (`server`, `cli`, `core`, `amsp`, `a2ui`, `theme-pack`,
+ *   `library/cli`, and content/code plugins) while leaving out packages consumed from TypeScript
+ *   source (`penguin-ui`, `penguin-web-plugin`, `penguin-hmr`, `skills`, non-CLI `library/*`),
+ *   `@penguinharness/sandbox-*`, and `@penguinharness/penguin-testing-electron`.
  * - Given workspace consumers of `@prismshadow/penguin-ui`, when resolving their installed
  *   `node_modules/@prismshadow/penguin-ui` paths, then every consumer links directly to
  *   `packages/ui` rather than an injected copy lacking `src/`, and `verifyUiWorkspaceLink`
  *   refuses a root whose link points elsewhere.
- * - Given the server, domain libraries (`library/*`, except `library/toolchain`), `packages/hmr`,
- *   `packages/skills`, and `packages/theme-pack`, when `dev-prebuild.mjs` builds with
- *   `PENGUIN_BUILD_JS_ONLY=1`, then every one of their `tsup.config.ts` files gates `dts` on
- *   `PENGUIN_BUILD_JS_ONLY`.
+ * - Given `buildInputHash` and `outputsReady`, when inputs in the prebuilt closure change or a
+ *   required output is missing, then freshness invalidates, whereas web/UI-only edits and
+ *   generated build outputs do not change `buildInputHash`.
  * - Given `pnpm-lock.yaml` is rewritten during `pnpm install`, when `lockfileHash` is read after
  *   the write, then it returns the post-install digest rather than a stale pre-install digest.
  */
@@ -50,7 +49,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DEV_PREBUILD_FILTERS,
+  buildInputHash,
   lockfileHash,
+  outputsReady,
   verifyUiWorkspaceLink,
 } from "../../../scripts/dev-prebuild.mjs";
 import { devServerArgs } from "../../../scripts/dev-server.mjs";
@@ -108,28 +109,69 @@ describe("dev-server watcher arguments", () => {
   });
 });
 
-describe("dev-prebuild workspace selection", () => {
-  it("builds every workspace dependency of server, cli, and web except ui and sandbox backends", () => {
-    const selected = new Set(
-      (
-        JSON.parse(
-          execFileSync(
-            "pnpm",
-            [...DEV_PREBUILD_FILTERS, "list", "--recursive", "--depth", "-1", "--json"],
-            {
-              cwd: repoRoot,
-              encoding: "utf8",
-              shell: process.platform === "win32",
-            },
-          ),
-        ) as { name: string }[]
-      ).map((project) => project.name),
-    );
+function listPrebuildSelection(): Set<string> {
+  const args = [...DEV_PREBUILD_FILTERS, "list", "--recursive", "--depth", "-1", "--json"];
+  const json =
+    process.platform === "win32"
+      ? execFileSync(["pnpm", ...args.map((arg) => `"${arg}"`)].join(" "), {
+          cwd: repoRoot,
+          encoding: "utf8",
+          shell: true,
+        })
+      : execFileSync("pnpm", args, { cwd: repoRoot, encoding: "utf8" });
+  return new Set((JSON.parse(json) as { name: string }[]).map((project) => project.name));
+}
 
-    expect(selected.has("@prismshadow/penguin-server")).toBe(true);
-    expect(selected.has("@prismshadow/penguin-cli")).toBe(true);
-    expect(selected.has("@prismshadow/penguin-web")).toBe(false);
-    expect(selected.has("@prismshadow/penguin-ui")).toBe(false);
+describe("dev-prebuild workspace selection", () => {
+  it("builds runtime packages and plugins while skipping source-consumed and test-only packages", () => {
+    const selected = listPrebuildSelection();
+
+    for (const required of [
+      "@prismshadow/penguin-server",
+      "@prismshadow/penguin-cli",
+      "@prismshadow/penguin-core",
+      "@prismshadow/amsp",
+      "@prismshadow/a2ui",
+      "@prismshadow/penguin-theme-pack",
+      "@prismshadow/penguin-library-cli",
+    ]) {
+      expect(selected.has(required), `${required} must be built by dev-prebuild`).toBe(true);
+    }
+
+    for (const excluded of [
+      "@prismshadow/penguin-web",
+      "@prismshadow/penguin-ui",
+      "@prismshadow/penguin-web-plugin",
+      "@prismshadow/penguin-hmr",
+      "@prismshadow/skills",
+      "@penguinharness/penguin-testing-electron",
+    ]) {
+      expect(selected.has(excluded), `${excluded} should be excluded from dev-prebuild`).toBe(
+        false,
+      );
+    }
+
+    const serverPaths = new Set(
+      Object.keys(
+        (
+          JSON.parse(
+            readFileSync(path.join(repoRoot, "packages/server/tsconfig.json"), "utf8"),
+          ) as {
+            compilerOptions?: { paths?: Record<string, string[]> };
+          }
+        ).compilerOptions?.paths ?? {},
+      ).map((key) => key.replace(/\/\*$/, "")),
+    );
+    const webOnlyDeps = new Set([
+      "@prismshadow/penguin-ui",
+      "@prismshadow/penguin-web-plugin",
+      ...readdirSync(path.join(repoRoot, "library"))
+        .filter(
+          (name) =>
+            name !== "cli" && existsSync(path.join(repoRoot, "library", name, "package.json")),
+        )
+        .map((name) => `@prismshadow/penguin-library-${name}`),
+    ]);
 
     for (const rel of [
       "packages/server/package.json",
@@ -145,8 +187,20 @@ describe("dev-prebuild workspace selection", () => {
         ...manifest.devDependencies,
       })) {
         if (!spec.startsWith("workspace:")) continue;
-        if (dep === "@prismshadow/penguin-ui" || dep.startsWith("@penguinharness/sandbox-")) {
+        if (
+          dep.startsWith("@penguinharness/sandbox-") ||
+          dep === "@penguinharness/penguin-testing-electron"
+        ) {
           expect(selected.has(dep), `${dep} should be excluded from dev-prebuild`).toBe(false);
+          continue;
+        }
+        const sourceConsumed =
+          dep === "@prismshadow/penguin-ui" ||
+          dep === "@prismshadow/penguin-web-plugin" ||
+          (rel === "packages/server/package.json" && serverPaths.has(dep)) ||
+          (rel === "packages/web/package.json" && webOnlyDeps.has(dep));
+        if (sourceConsumed && dep !== "@prismshadow/penguin-library-cli") {
+          expect(selected.has(dep), `${dep} is source-consumed and should be skipped`).toBe(false);
         } else {
           expect(selected.has(dep), `${rel} workspace dependency ${dep} must be built`).toBe(true);
         }
@@ -175,37 +229,66 @@ describe("dev-prebuild workspace selection", () => {
     try {
       const fakeUi = path.join(tmp, "packages", "ui");
       const injectedCopy = path.join(tmp, "node_modules", ".pnpm", "injected-ui");
-      const webScope = path.join(tmp, "packages", "web", "node_modules", "@prismshadow");
+      const serverScope = path.join(tmp, "packages", "server", "node_modules", "@prismshadow");
       mkdirSync(fakeUi, { recursive: true });
       mkdirSync(injectedCopy, { recursive: true });
-      mkdirSync(webScope, { recursive: true });
-      symlinkSync(injectedCopy, path.join(webScope, "penguin-ui"), "junction");
+      mkdirSync(serverScope, { recursive: true });
+      symlinkSync(injectedCopy, path.join(serverScope, "penguin-ui"), "junction");
       expect(verifyUiWorkspaceLink(tmp)).toBe(false);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
 
-  it("gates declaration builds on PENGUIN_BUILD_JS_ONLY across server, hmr, skills, theme-pack, and domain libraries", () => {
-    const jsOnlyConfigs = [
-      "packages/server/tsup.config.ts",
-      "packages/hmr/tsup.config.ts",
-      "packages/skills/tsup.config.ts",
-      "packages/theme-pack/tsup.config.ts",
-      ...readdirSync(path.join(repoRoot, "library"))
-        .filter(
-          (name) =>
-            name !== "toolchain" &&
-            existsSync(path.join(repoRoot, "library", name, "tsup.config.ts")),
-        )
-        .map((name) => `library/${name}/tsup.config.ts`),
-    ];
-    for (const rel of jsOnlyConfigs) {
-      const content = readFileSync(path.join(repoRoot, rel), "utf8");
-      expect(content, `${rel} must honor PENGUIN_BUILD_JS_ONLY`).toContain("PENGUIN_BUILD_JS_ONLY");
-      expect(content, `${rel} must not hardcode unconditional dts: true`).not.toMatch(
-        /\bdts:\s*true\b/,
-      );
+  it("tracks closure inputs in buildInputHash and verifies required outputs in outputsReady", () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "penguin-prebuild-cache-"));
+    try {
+      const write = (rel: string, content: string) => {
+        const target = path.join(tmp, rel);
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, content);
+      };
+      for (const rel of [
+        "packages/amsp/dist/index.js",
+        "packages/amsp/dist/browser/source.js",
+        "packages/a2ui/dist/index.js",
+        "packages/core/dist/index.js",
+        "packages/core/dist/penguin-kit/cli.js",
+        "library/cli/dist/index.js",
+        "packages/theme-pack/dist/index.js",
+        "packages/server/dist/index.js",
+        "packages/server/dist/cli/index.js",
+        "packages/server/src/ifaces.json",
+        "packages/server/plugins/package.json",
+        "packages/cli/dist/penguin.js",
+        "packages/cli/src/ifaces.json",
+        "plugins/goal/package.json",
+        "plugins/goal/ifaces.json",
+      ]) {
+        write(rel, rel.endsWith(".json") ? "{}" : "export {};\n");
+      }
+      write("packages/server/src/app.ts", "export const v = 1;\n");
+      write("library/db/src/index.ts", "export const db = 1;\n");
+      write("packages/web/src/App.tsx", "export const app = 1;\n");
+      write("packages/ui/src/Button.tsx", "export const btn = 1;\n");
+
+      expect(outputsReady(tmp)).toBe(true);
+      const base = buildInputHash(tmp);
+
+      write("packages/web/src/App.tsx", "export const app = 2;\n");
+      write("packages/ui/src/Button.tsx", "export const btn = 2;\n");
+      write("packages/server/src/ifaces.json", '{"changed":true}');
+      write("packages/cli/src/cli-modules.gen.ts", "export const m = 1;\n");
+      write("packages/core/dist/index.js", "export const rebuilt = true;\n");
+      expect(buildInputHash(tmp)).toBe(base);
+
+      write("library/db/src/index.ts", "export const db = 2;\n");
+      expect(buildInputHash(tmp)).not.toBe(base);
+
+      rmSync(path.join(tmp, "packages/server/plugins/package.json"));
+      expect(outputsReady(tmp)).toBe(false);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 
