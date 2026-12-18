@@ -923,7 +923,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           yield_time_ms: {
             type: "number",
             description:
-              "How long to wait for the subagent before yielding. If it is still working when this elapses, the tool returns the output so far plus a subagent_id, and the subagent keeps running in the background (drive it with input_subagent; this round's completion is not reported on its own). Defaults to 300000; minimum 250, capped below the tool timeout.",
+              "How long to wait for the subagent before yielding. If it is still working when this elapses, the tool returns the output so far plus a subagent_id, and the subagent keeps running in the background (drive it with input_subagent, whose messages return at once; this round's completion is not reported on its own). Defaults to 300000; minimum 250, capped below the tool timeout.",
           },
           run_in_background: {
             type: "boolean",
@@ -942,7 +942,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
     {
       name: "input_subagent",
       description:
-        "Continue or talk to an existing subagent started by run_subagent, by its subagent_id, exactly like a user talking to an agent: a follow-up that builds on what it already knows goes here, not to a new run_subagent. Messaging is fire-and-forget: a prompt sent while it is RUNNING is delivered mid-run as a steering message (use it to correct course); sent while it is idle, the prompt continues the same session as a follow-up task. Either way the call returns as soon as the message is delivered, and the round's completion arrives on its own as a [background_task_done] user message. Set abort=true to stop the current run (the session survives; combine with a prompt to interrupt and redirect). An empty prompt polls: it waits up to yield_time_ms and returns the subagent's most recent complete reply and its status — poll only for intermediate output, never just to wait for completion. A subagent session is never destroyed: a subagent_id whose session was released resumes automatically when you message it. Pending tool approvals of the subagent are surfaced while a poll is waiting.",
+        "Continue or talk to an existing subagent started by run_subagent, by its subagent_id, exactly like a user talking to an agent: a follow-up that builds on what it already knows goes here, not to a new run_subagent. Sending a message never waits for the subagent's work: a prompt sent while it is RUNNING is queued as a steering message it reads at its next step (use it to correct course); sent while it is idle, the prompt starts a follow-up task on the same session. Either way the call returns at once, and the round's result arrives later as a [background_task_done] user message — no need to poll. Set abort=true to stop the current run (the session survives; combine with a prompt to interrupt and redirect). An empty prompt polls: it waits up to yield_time_ms and returns the subagent's most recent complete reply and status, surfacing the subagent's pending tool approvals while it waits — poll only for intermediate output, never just to wait for completion. A subagent session is never destroyed: a subagent_id whose session was released resumes automatically when you message it.",
       parameters: {
         type: "object",
         properties: {
@@ -959,17 +959,17 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           prompt: {
             type: "string",
             description:
-              "A message for the subagent, delivered without waiting for its answer. While it is running, it is injected mid-run as a steering interjection the subagent absorbs at its next step (course corrections, extra context, an early stop request). While it is idle, it starts a follow-up task on the same session. Either way the round's completion arrives as a [background_task_done] user message. Empty (the default) sends nothing and only polls for new output and status.",
+              "A message for the subagent; the call returns as soon as it is delivered. While the subagent is running, it is injected mid-run as a steering interjection the subagent absorbs at its next step (course corrections, extra context, an early stop request). While it is idle, it starts a follow-up task on the same session. Either way the round's result arrives later as a [background_task_done] user message. Empty (the default) sends nothing and only polls for the latest reply and status.",
           },
           abort: {
             type: "boolean",
             description:
-              "Abort the subagent's CURRENT run, like a user pressing stop: the run ends but the session stays available for steering and follow-up prompts. With a non-empty prompt, the aborted run settles first and the prompt then starts a fresh run — interrupt and redirect. Defaults to false; a no-op when the subagent is already idle.",
+              "Abort the subagent's CURRENT run, like a user pressing stop: the run ends but the session stays available for steering and follow-up prompts. With a non-empty prompt, the aborted run settles first and the prompt then starts a fresh run — interrupt and redirect. Without a prompt, the call returns once the run has stopped, waiting about a second at most. Defaults to false; a no-op when the subagent is already idle.",
           },
           yield_time_ms: {
             type: "number",
             description:
-              "How long an empty poll waits for new output or completion before returning; defaults to 10000. Not used when a prompt is sent: that call returns once the message is delivered. Minimum 250, capped below the tool timeout.",
+              "Empty polls only: how long to wait for new output or completion before returning. Defaults to 10000; minimum 250, capped below the tool timeout. Ignored when a prompt is given — a message returns as soon as it is delivered.",
           },
         },
         required: ["description", "subagent_id"],

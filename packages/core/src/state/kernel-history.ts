@@ -278,7 +278,7 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
   prompt: "a1b0f0cb3dd73e721ce904b8df409f6abc964747e9bbca9dcb7bd3e2e247ea08",
   runtime: "ea473894e946ef747bcf43b7d1fe4167a1e0007f5d71bd1dc9659ce41393d692",
-  tools: "e25628b9ed96d8f238f47fca7c9ef5ffb147ff59ed4311d9b380b75ee1b09dd7",
+  tools: "7ddc32fc678ae8a6f1ff4464c8f060a2eb6c431e9c2cd859e89572760f16b091",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
   memory: "a9614cd7bd07f576edbcfc311c32c2fa40a57807a26e069a90c3e526dac272b6",
   vault: "19bd36a6d4ab442b66583c423450602b817990a9a79bafa21c9b6137fb6b47d8",
