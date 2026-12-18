@@ -53,9 +53,9 @@ import {
   pushMessage,
   pushMessages,
   registerLocalDecision,
-} from "./stream-model";
-import type { ChatItem, StreamModel } from "./stream-model";
-import { seedPriorStats } from "./task-stats";
+} from "../amsp/stream-model";
+import type { ChatItem, StreamModel } from "../amsp/stream-model";
+import { seedPriorStats } from "../amsp/task-stats";
 import type { MessagesHistoryFrame } from "../../api/endpoints";
 
 /** A single pending approval (keyed by approvalKey(origin, toolCallId)). */

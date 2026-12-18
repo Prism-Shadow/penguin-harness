@@ -58,10 +58,10 @@ import {
   dispatchChatDefaultsChanged,
   type ChatDefaultsChangedDetail,
 } from "../../features/chat/chat-defaults-event";
-import { ModelCatalogSelect, modelLabel } from "../../features/chat/model-select";
-import { SELECTABLE_THINKING_LEVELS } from "../../features/chat/thinking-level";
-import { WorkspaceSelect } from "../../features/chat/workspace-select";
-import { sameModelRef } from "../../features/models/model-grouping";
+import { ModelCatalogSelect, modelLabel } from "../../features/model-picker/model-select";
+import { SELECTABLE_THINKING_LEVELS } from "../../features/model-picker/thinking-level";
+import { WorkspaceSelect } from "../../features/workspace/workspace-select";
+import { sameModelRef } from "../../lib/model-grouping";
 import { SemanticIdField } from "../../features/semantic-id/semantic-id-field";
 
 /**

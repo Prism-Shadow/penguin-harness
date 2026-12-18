@@ -153,7 +153,7 @@ import {
   removePinnedSession,
   savePinnedSessions,
   togglePinnedSession,
-} from "../../lib/pinned-sessions";
+} from "../../features/session-list/pinned-sessions";
 import {
   loadWorkspaceRegistry,
   mergeRegisteredWorkspaces,
@@ -161,8 +161,8 @@ import {
   saveWorkspaceRegistry,
   setWorkspaceAlias,
   unregisterWorkspace,
-} from "../../lib/workspace-registry";
-import type { WorkspaceEntry } from "../../lib/workspace-registry";
+} from "../../features/session-list/workspace-registry";
+import type { WorkspaceEntry } from "../../features/session-list/workspace-registry";
 import {
   applyManualReorder,
   initialSessionSortMode,
@@ -180,7 +180,7 @@ import {
   loadGroupOrder,
   orderGroups,
   saveGroupOrder,
-} from "../../lib/group-order";
+} from "../../features/session-list/group-order";
 import {
   CONTEXT_MENU_ACTIONS,
   HOVER_ROW_ACTIONS,
@@ -203,7 +203,7 @@ import { writeClipboard } from "../../lib/clipboard";
 import { Truncated } from "../ui/truncated";
 import { DRAFT_SESSION_ID } from "../../features/chat/chat-page";
 import { MessagingBindingModal } from "../../features/messaging/messaging-binding-modal";
-import { WorkspaceSelect } from "../../features/chat/workspace-select";
+import { WorkspaceSelect } from "../../features/workspace/workspace-select";
 import { clearDraft, sessionDraftKey } from "../../features/chat/draft-cache";
 import {
   draftSessionTitle,
@@ -215,20 +215,20 @@ import { prepareNewChatDraft } from "../../features/chat/new-chat";
 import { docksOnScreen, openPanel } from "../../features/dock/dock-state";
 import { dockWorkspace } from "../../features/dock/dock-terminal";
 import { CreateProjectDialog, ProjectSettingsDialog } from "./project-dialogs";
-import { UserMenu } from "./user-menu";
+import { UserMenu } from "../../web-app/sidebar/user-menu";
 import { PinnedBalanceBadge } from "../../features/models/group-balance";
-import { isCurrentPath, renderRouterLink } from "./router-link";
+import { isCurrentPath, renderRouterLink } from "../../web-app/sidebar/router-link";
 import { navNoteFor, useUpdateBadges } from "../../features/todos";
 import { pendingScheduleSessions } from "../../features/schedules/schedule-panel-state";
 import { useProjectSchedules } from "../../features/schedules/schedule-store";
-import { useCompany } from "../../state/company";
+import { useCompany } from "../../features/company/company-state";
 import { NoOrganizationsSidebar, OrgSwitcher } from "../../features/company/org-switcher";
 import { CompanyBetaBadge } from "../../features/company/company-beta";
 import { ChannelSidebar } from "../../features/company/channel-sidebar";
 import { RoadmapsSidebar } from "../../features/company/roadmaps-sidebar";
 import { OrgSessionGroups } from "../../features/company/org-session-groups";
 import { COMPANY_NAV_ICONS, ORG_PAGE_ICONS } from "../../features/company/company-nav-icons";
-import { dropsEmployeeGroup, employmentsOf } from "../../features/agents/agent-employment";
+import { dropsEmployeeGroup, employmentsOf } from "../../lib/agent-employment";
 import {
   COMPANY_NAV_KEYS,
   ORG_PAGE_RENDERERS,

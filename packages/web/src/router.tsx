@@ -28,11 +28,11 @@ import {
 import { PageFrame } from "@prismshadow/penguin-ui";
 import { NavigationGuard } from "./lib/unsaved/navigation-guard";
 import { useAuth } from "./state/auth";
-import { useRuntimeLanguages } from "./features/chat/use-runtime-languages";
+import { useRuntimeLanguages } from "./lib/use-runtime-languages";
 import { ProjectProvider } from "./state/project";
 import { MachinesProvider } from "./state/machines";
 import { SessionsProvider } from "./state/sessions";
-import { CompanyProvider, useCompany } from "./state/company";
+import { CompanyProvider, useCompany } from "./features/company/company-state";
 import { AppLayout } from "./components/layout/app-layout";
 import { BootPending } from "./components/ui/boot-pending";
 import { LoginPage } from "./pages/login";

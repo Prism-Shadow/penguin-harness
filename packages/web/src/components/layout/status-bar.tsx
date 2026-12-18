@@ -60,7 +60,7 @@ import {
 import { locateSessionInSidebar } from "../../lib/sidebar-locate";
 import { rememberSessionMachine } from "../../lib/session-machines";
 import { toneDot } from "../../lib/tone";
-import { useCompany } from "../../state/company";
+import { useCompany } from "../../features/company/company-state";
 import { orgKey } from "../../features/company/company-nav";
 
 /** One poll every 10 seconds: a status bar cadence, not a monitoring one. */

@@ -10,7 +10,7 @@
  * rather than disappearing until the model closes the block.
  */
 import { extractSummary } from "@prismshadow/penguin-core/markers";
-import type { CompactionItem } from "./stream-model";
+import type { CompactionItem } from "../amsp/stream-model";
 
 /**
  * Whether the row's result section is on screen yet. It appears only once the request has
