@@ -1,5 +1,5 @@
-/* Leave the button and its glyph still. Sweep the ink down toward the tray or to the
-   right with the triangle. The overlay controls opacity independently of the theme ink. */
+/* Keep the button and its glyph still. Sweep the fill down for Install and to the right
+   for Open and progress. The overlay controls opacity independently of the theme ink. */
 button[data-plugin-action] {
   --_sweep: 2.5rem 0;
   position: relative;

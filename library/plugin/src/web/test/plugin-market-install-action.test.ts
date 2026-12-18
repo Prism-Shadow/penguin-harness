@@ -4,7 +4,7 @@
  * (library/plugin/src/web/plugin-card.tsx's `marketCard` branch, plugin-install-guide.tsx), on the
  * real Plugins page over the fake server.
  *
- * - Install and Open each show just an icon with a name and a hint, from the row to the guide.
+ * - Install shows a download arrow and Open a clicking pointer, each with a name and a hint.
  *   Given a plugin no Agent has, its row offers Install alone. Install opens the guide on one page
  *   (what it adds, its version, and where it goes: the current Agent without a General Agent);
  *   its Install runs as one step line and ends on Open, which starts a chat with the Agent it
@@ -12,7 +12,9 @@
  * - Given an install on another Agent, the next guide still starts on the current Agent, and the
  *   row's Open opens with the Agent that installed it rather than with the current one.
  * - Given an Agent another machine carries the plugin on, the row reads Open; the detail's
- *   「Installed on」 lists that Agent.
+ *   Installed on section lists that Agent.
+ * - Given a plugin with an installed workbench, its card and the workbench in its detail
+ *   show the same pointer for Open. Their hints identify what each opens.
  * - Given the detail of an installed plugin, Uninstall on an Agent asks first, then removes it as
  *   a one-step run in the same dialog (its log folded), and the row offers Install again.
  * - Given a market package not on the server, whose guide opens while what the Agents hold is
@@ -23,6 +25,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
+import { ICONS } from "@prismshadow/penguin-ui";
 import { api, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import {
@@ -82,7 +85,8 @@ function expectIcon(
   expect(button.getAttribute("data-tooltip")).toBe(hint);
   expect(button.textContent).toBe("");
   expect(button.getAttribute("data-variant")).toBe(action === "install" ? "primary" : "secondary");
-  expect(button.querySelector("svg")).not.toBeNull();
+  const path = action === "install" ? ICONS.download : ICONS.pointerClick;
+  expect(button.querySelector(`svg path[d="${path}"][fill="none"]`)).not.toBeNull();
 }
 /** The guide's location choice for an Agent. */
 const spot = (agent: string) =>
@@ -201,6 +205,25 @@ describe("the market row and its install guide", () => {
       `${en.plugins.installModel.installAgent} charts`,
       en.plugins.installModel.installAgent,
     );
+  });
+
+  it("shows the Open pointer on the card and for its installed workbench in the detail", async () => {
+    const board = { name: "board", version: "1.0.0" };
+    agentServer(undefined, {
+      library: [{ ...CHARTS, workbenches: [board] }],
+      parts: { receipts: [{ ...board, plugin: CHARTS.name }] },
+    });
+    await api.installAgentPlugins(PROJECT_ID, AGENT_ID, [CHARTS.name], null);
+    await openMarket();
+    await waitFor(() => kind() === "open", 40);
+    await click(button(en.plugins.cardsLayout));
+    const card = document.querySelector('article[data-plugin="charts"]')!;
+    const open = en.plugins.market.openNamed("Charts");
+    expectIcon(buttonIn(card, open), "open", open, en.plugins.market.openAppWith("Helper"));
+
+    await click(card.querySelector("button")!);
+    const openBoard = en.plugins.market.openNamed(board.name);
+    expectIcon(buttonIn(topDialog(), openBoard), "open", openBoard, en.plugins.openAppHint);
   });
 
   it("waits for the Agents to be read, then one Install downloads the package and puts it on the Agent", async () => {

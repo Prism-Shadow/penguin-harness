@@ -39,7 +39,7 @@
  * server (from every Agent first, which the page's confirm names), enabling or disabling a server
  * module the build ships for this Project, and a package update.
  *
- * The detail's hero leads with the Open triangle for a plugin whose
+ * The detail's hero leads with the Open button for a plugin whose
  * workbench is installed on an Agent of this server (the App Center's window) — "Install on
  * Agent" leads instead when there is nothing to open — and its footer bar holds Export: the
  * package as a zip another server imports, for any member whenever its package is on this
