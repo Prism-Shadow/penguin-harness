@@ -177,7 +177,7 @@ test("Recording and file hints explain the disabled audio setting", async ({ pag
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
   const upload = page.locator("button").filter({ hasText: /^Upload file/ });
-  const record = page.locator("button").filter({ hasText: /^Record audio/ });
+  const record = page.locator("button").filter({ hasText: /^Upload recording/ });
   await expect(upload).toBeEnabled();
   await expect(record).toBeDisabled();
   await expect(record).toContainText("Audio input is off");
@@ -191,7 +191,7 @@ test("Recording and file hints explain the disabled audio setting", async ({ pag
   await expect(hint).not.toBeVisible();
 });
 
-test("Record audio previews a WAV, cancels cleanly and sends only the chosen clips", async ({
+test("Upload recording previews a WAV, cancels cleanly and sends only the chosen clips", async ({
   page,
 }) => {
   await microphoneSignal(page, 0.2);
@@ -210,7 +210,7 @@ test("Record audio previews a WAV, cancels cleanly and sends only the chosen cli
   });
   await page.goto(`${BASE}/chat/new`);
   const more = page.getByRole("button", { name: "More input options" });
-  const record = page.locator("button").filter({ hasText: /^Record audio/ });
+  const record = page.locator("button").filter({ hasText: /^Upload recording/ });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const composer = page.locator('[data-slot="composer"]');
   await composer.locator("textarea").fill("Compare these clips");

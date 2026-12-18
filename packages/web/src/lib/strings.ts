@@ -5153,6 +5153,7 @@ export const zh = {
     /** Shown while an audio file is attached on a model whose audio input is off (PRFC-0041). */
     audioAsFileHint: "模型配置中未开启音频输入。音频将作为文件交给 Agent。",
     /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when audio input is off. */
+    uploadRecording: "上传录音",
     recordAudio: "录音",
     uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
     recordAudioDesc: "录制一段语音，发送前可以试听",

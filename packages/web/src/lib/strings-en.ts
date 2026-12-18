@@ -4914,6 +4914,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
       "Audio input is off in model settings. The Agent will receive the audio as a file.",
+    uploadRecording: "Upload recording",
     recordAudio: "Record audio",
     uploadFileAudioDesc: "Includes WAV and MP3",
     recordAudioDesc: "Preview before sending",

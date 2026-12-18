@@ -2879,7 +2879,7 @@ export function ChatInput({
                     // Keep recording next to Upload file, even when audio input is off.
                     key: "record",
                     icon: ICONS.microphone,
-                    label: S.chat.recordAudio,
+                    label: S.chat.uploadRecording,
                     desc: audio ? S.chat.recordAudioDesc : S.chat.recordAudioOff,
                     active: clipRecording.active,
                     disabled: !audio || busy || clipRecording.active || dictation.active,
