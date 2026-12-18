@@ -35,7 +35,7 @@ Once the request is submitted, the agent builds the dataset autonomously. Below 
 
 The agent selected 1,500 questions from six public datasets on Hugging Face — SuperGPQA, WebInstruct, Big-Math, MMLU-Pro, MATH-500 and AIME 2025. The questions cover mathematics, the natural sciences, the social sciences and the humanities.
 
-<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Question counts and shares by dataset. Select a slice or dataset name to compare the two models’ pass rates on that dataset.</figcaption></figure>
+<figure class="post-figure" data-figure="dataset" data-widget="router-lab-dataset"><figcaption>Figure 1. Questions by dataset</figcaption></figure>
 
 ### 2.2 Difficulty labels
 
@@ -100,13 +100,13 @@ The routing threshold is the highest difficulty score a question can have and st
 
 A higher threshold sends more questions to hy4-flash. That usually lowers costs and can reduce the pass rate.
 
-<figure class="post-figure" data-figure="routing-flow" data-widget="router-lab-flow"><figcaption>Figure 2. The router scores each question from its text. All questions share a single threshold.</figcaption></figure>
+<figure class="post-figure" data-figure="routing-flow" data-widget="router-lab-flow"><figcaption>Figure 2. Routing by difficulty</figcaption></figure>
 
 ### 3.3 Fine-tuning settings
 
 We specified Qwen3.5-0.8B and LoRA in the prompt. During fine-tuning, the base model’s weights stayed fixed and only the LoRA parameters changed.
 
-The agent used the LlamaFactory plugin in PenguinHarness to generate the training configuration. The table shows the main parameters of `s-lora16`, the configuration used in this experiment.
+The agent used the LlamaFactory plugin in PenguinHarness to generate the training configuration. The table lists the main settings for `s-lora16`, the published run evaluated in section 4. Figures 3 and 4 show the workbench rerun, `router-lora-1`.
 
 | Parameter | Value |
 | :--- | :--- |
@@ -144,7 +144,7 @@ We allowed the test pass rate to fall by at most two percentage points compared 
 
 <figure class="post-figure" data-figure="training-config">
 <img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-checklist-en.webp" width="860" height="1000" style="aspect-ratio:860/1000;width:min(100%,540px)" loading="lazy" alt="The agent’s run checklist with the model, dataset, LoRA settings, GPU and estimated time" />
-<figcaption>Figure 3. The agent’s run checklist. Figures 3 and 4 show router-lora-1, a workbench rerun. Section 4 reports the evaluation results of the published s-lora16 run.</figcaption>
+<figcaption>Figure 3. LoRA training checklist</figcaption>
 </figure>
 
 ## 4. Fine-tuning and result verification
@@ -161,7 +161,7 @@ In Figure 4, training loss trends downward. Validation loss rises briefly at ste
 
 <figure class="post-figure" data-figure="training-loss">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-curves-en.webp" width="1440" height="688" style="aspect-ratio:1440/688" loading="lazy" alt="Completed training and validation curves, with a brief rise in validation loss at step 75" />
-<figcaption>Figure 4. Training and validation loss in the workbench.</figcaption>
+<figcaption>Figure 4. Training and validation loss</figcaption>
 </figure>
 
 ### 4.2 Checkpoint selection
@@ -186,7 +186,7 @@ On the 200 validation questions, hy4 alone got 172 right (86.0%) for CNY 8.27. A
 
 The agent evaluated 219 candidate thresholds drawn from the validation scores and a grid from 0 to 1 in increments of 0.05.
 
-<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 5. Select a point on the curve or a label next to a blue circle to see the threshold, number of correct answers and cost. The dashed line marks the minimum of 170 correct answers.</figcaption></figure>
+<figure class="post-figure" data-figure="validation-choice" data-widget="router-lab-validation"><ol class="fig-steps"><li>At 0.192046, the cheapest qualifying option gets 170 right for CNY 6.43.</li></ol><figcaption>Figure 5. Correct answers vs. cost</figcaption></figure>
 
 Six thresholds tied for the highest validation pass rate in Figure 5, at 86.5% (173/200). Of the six, 0.184456 had the lowest cost at CNY 6.57.
 
@@ -198,7 +198,7 @@ With the checkpoint fixed at step 125 and the threshold at 0.192046, the agent c
 
 The test set included 50 questions that hy4-flash missed on all three attempts and hy4 also missed. The validation set excluded such questions, so we measured the change in pass rate against hy4 alone on the same test questions.
 
-<figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>Figure 6. Pass rate and answer cost for three policies on the same 300 test questions.</figcaption></figure>
+<figure class="post-figure" data-figure="test-cost" data-widget="router-lab-test-cost"><figcaption>Figure 6. Pass rate and cost by strategy</figcaption></figure>
 
 Compared with hy4 alone, routing reduced the cost from CNY 14.76 to CNY 12.20, a saving of CNY 2.56 (17.4%). Figure 6 covers only calls to the answering models. Data labeling, fine-tuning and running the router are separate costs.
 
@@ -212,7 +212,7 @@ The router assigned questions with lower difficulty scores to hy4-flash. hy4-fla
 
 WebInstruct accounted for about 60% of the savings. Switching 26 WebInstruct questions to hy4-flash saved CNY 1.55. Switching 36 Big-Math questions saved CNY 0.36.
 
-<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 7. Questions sent to hy4-flash, savings and the net change in correct answers relative to using hy4 throughout, by source.</figcaption></figure>
+<figure class="post-figure" data-figure="source-savings" data-widget="router-lab-source-savings"><figcaption>Figure 7. Routing results by dataset</figcaption></figure>
 
 <div class="callout callout-info">
 <div class="callout-title">Check the results against the goal</div>
@@ -225,7 +225,7 @@ WebInstruct accounted for about 60% of the savings. Switching 26 WebInstruct que
 
 On the 300 test questions, hy4 got 217 right, 35 more than hy4-flash. On 61 questions, only hy4 answered correctly. On 26 others, only hy4-flash did.
 
-<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 8. How the two models answered the 300 test questions. Select a group to compare costs.</figcaption></figure>
+<figure class="post-figure" data-figure="answer-pairs" data-widget="router-lab-comparison"><figcaption>Figure 8. Correct and incorrect answers</figcaption></figure>
 
 Both models got 156 questions right and 57 wrong. On these 213 questions (71% of the test set), either model would have earned the same score. Answering them cost CNY 9.08 with hy4 and just CNY 0.03 with hy4-flash.
 
@@ -238,7 +238,7 @@ We reviewed the 26 questions that only hy4-flash got right. Two examples show ho
 
 Suppose we knew how each model would score and what it would cost on each question, and could choose one model per question. Using the recorded answers to the 300 test questions, we can work out the best allocation for each objective.
 
-<figure class="post-figure" data-figure="routing-limits" data-widget="router-lab-limits"><figcaption>Figure 9. Theoretical results calculated from the recorded answers and costs. Savings are relative to using hy4 for every question.</figcaption></figure>
+<figure class="post-figure" data-figure="routing-limits" data-widget="router-lab-limits"><figcaption>Figure 9. Theoretical routing limits</figcaption></figure>
 
 - Highest pass rate. Send the 61 questions that only hy4 got right to hy4 and the rest to hy4-flash. Together with the 182 questions hy4-flash got right, that gives a maximum of 243 correct answers (81.0%).
 - Lowest cost. On every question, hy4-flash cost less. Using it for all 300 questions costs about CNY 0.04 and gives a pass rate of 60.7%.
@@ -268,7 +268,7 @@ Download the [LlamaFactory plugin](https://github.com/Prism-Shadow/penguin-harne
 
 <figure class="post-figure" data-figure="agent-plugin">
 <img class="mx-auto my-4 max-w-full rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-machine-plugin-en.webp" width="896" height="716" style="aspect-ratio:896/716;width:min(100%,448px)" loading="lazy" alt="LlamaFactory installed on the LlamaFactory Lab agent on my-gpu-server" />
-<figcaption>Figure 10. Check the server and agent names on the installation screen.</figcaption>
+<figcaption>Figure 10. LlamaFactory installation</figcaption>
 </figure>
 
 ### Step 2. Send the fine-tuning request
@@ -289,14 +289,14 @@ Start by comparing each change with its validation results. In Figure 11, both l
 
 <figure class="post-figure" data-figure="learning-rate-example">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-rsi-en.webp" width="1440" height="668" style="aspect-ratio:1440/668" loading="lazy" alt="The workbench explains two learning rate changes. The initial rate of 1e-4 gave the lowest validation loss." />
-<figcaption>Figure 11. The RSI self-evolution task records each learning rate, the best validation loss and the rationale for the next run.</figcaption>
+<figcaption>Figure 11. Validation loss by learning rate</figcaption>
 </figure>
 
 Finally, compare the test pass rate and savings with the requirements in the prompt. Figure 12 compares the rerun with the results in section 4. The retrained router sent more questions to hy4, raising the test pass rate and reducing savings.
 
 <figure class="post-figure" data-figure="rerun-report">
 <img class="my-4 rounded-lg border border-gray-200 dark:border-gray-800" src="/blog-assets/router-lab-evaluate-en.webp" width="1385" height="1000" style="aspect-ratio:1385/1000" loading="lazy" alt="The agent compares the router-lora-1 rerun with the published s-lora16 checkpoint, threshold, test pass rate and savings." />
-<figcaption>Figure 12. The agent’s report compares the workbench rerun with the published results from section 4.</figcaption>
+<figcaption>Figure 12. Original run vs. rerun</figcaption>
 </figure>
 
 To retrain `s-lora16` with the fixed settings from section 4, see the [English lab manual](https://github.com/Prism-Shadow/penguin-harness-llm-dev/releases/download/router-lab-manual-v1.3.2/Router-Lab-Manual-EN.pdf).
