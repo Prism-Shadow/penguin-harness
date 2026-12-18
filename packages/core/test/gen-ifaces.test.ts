@@ -37,6 +37,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { extendsExpr, satisfies, type IfaceTable } from "../src/kernel/index.js";
 
 const BIN = fileURLToPath(new URL("../bin/gen-ifaces.mjs", import.meta.url));
 const SOURCE = path.join("src", "index.ts");
@@ -667,5 +668,55 @@ export default { modules: [ParityComp] } satisfies Plugin;
       expect(fs.existsSync(path.join(dir, "--check"))).toBe(false);
     },
     SPAWN_BUDGET,
+  );
+});
+
+describe("inline vs named callback options", () => {
+  it(
+    "matches equivalent generated shapes and preserves strictness",
+    () => {
+      const pkg = (name: string, src: string) => {
+        const dir = plugin({
+          "package.json": JSON.stringify({ name, version: "1.0.0", type: "module" }),
+          "tsconfig.json":
+            '{"compilerOptions":{"target":"ES2022","module":"NodeNext","strict":true,"types":[]},"include":["src"]}',
+          "src/index.ts": `declare function Interface(): any;\nexport interface ProjectConfig { name: string }\n${src}`,
+        });
+        expect(build(dir).status).toBe(0);
+        return JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8")) as IfaceTable;
+      };
+      const consumer = pkg(
+        "@example/consumer",
+        "@Interface() export abstract class Store { abstract openExisting(dir: string, options: { projectConfig: () => Promise<ProjectConfig> }): Promise<void>; }",
+      );
+      const provider = pkg(
+        "@example/provider",
+        `export type OpenOptions = { projectConfig: () => Promise<ProjectConfig> };
+export type BadOptions = { projectConfig: () => Promise<{ name: string; version: number }> };
+@Interface() export abstract class Store { abstract openExisting(dir: string, options: OpenOptions): Promise<void>; }
+@Interface() export abstract class BadStore { abstract openExisting(dir: string, options: BadOptions): Promise<void>; }`,
+      );
+      const merged: IfaceTable = {
+        ifaces: { ...consumer.ifaces, ...provider.ifaces },
+        types: { ...consumer.types, ...provider.types },
+      };
+      const want = consumer.ifaces["@example/consumer#Store"]!;
+      const have = provider.ifaces["@example/provider#Store"]!;
+      const [wantOpt, haveOpt] = [want, have].map((s) => s.methods.openExisting!.params[1]!);
+      expect(wantOpt).toHaveProperty("object.projectConfig.fn");
+      expect(haveOpt).toEqual({ iface: "@example/provider#OpenOptions" });
+      expect(satisfies(have, want, merged)).toEqual([]);
+      expect(extendsExpr(haveOpt!, wantOpt!, merged)).toBe(true);
+      expect(satisfies(provider.ifaces["@example/provider#BadStore"]!, want, merged)).toHaveLength(
+        1,
+      );
+      const cb = { fn: { params: [], returns: { void: true as const } } };
+      expect(extendsExpr({ object: {} }, { object: { cb: { maybe: cb } } })).toBe(false);
+      const op = { "p#O": { name: "O", methods: {}, fields: { s: { opaque: "S" } }, slots: {} } };
+      expect(extendsExpr({ object: { s: { opaque: "S" } } }, { iface: "p#O" }, op)).toBe(false);
+      const voidOpt = { object: { projectConfig: { void: true as const } } };
+      expect(extendsExpr(haveOpt!, voidOpt, merged)).toBe(false);
+    },
+    SPAWN_BUDGET * 2,
   );
 });
