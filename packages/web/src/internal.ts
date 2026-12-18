@@ -34,6 +34,7 @@ export * from "./api/tool-types";
 export * from "./api/sse";
 export { useMachines } from "./state/machines";
 export * from "./components/ui/avatar-picker";
+export * from "./components/ui/codemode-file-approval";
 export * from "./components/ui/stat-hint";
 export * from "./lib/agent-avatar";
 export * from "./lib/agent-deletion-progress";

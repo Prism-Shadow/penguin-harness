@@ -4,6 +4,7 @@
  * - A new subscription's first frame is always the task_state snapshot: idle when idle; when
  *   running, `running` followed by the replay of pending approvals, each with the reason it
  *   was asked for when a command-policy rule asked.
+ * - File plans reach only clients that can display them, on streams and through polling.
  * - The opening frames end with the heartbeat: a `ping` event with `data: {}` and no id.
  * - A Last-Event-ID from another epoch gets resync_required first, then the snapshot; one that
  *   hits the replay buffer gets the later events, then the snapshot, and so does the same id
@@ -155,6 +156,71 @@ describe("sse-stream", () => {
       reason: { kind: "policy", rule: "package-publish" },
     });
 
+    t.deps.manager.abortTask(SID);
+    await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
+  });
+
+  it("shares file plans only with subscribers that can review them", async () => {
+    const channel = t.deps.channels.get(SID);
+    const previous = channel.publish(userText("before"));
+    const legacy = await getStream();
+    const reviewer = await getStream({}, "?capabilities=nested_approvals");
+    channel.publish(
+      {
+        type: "approval_request",
+        codemode: { execution_id: "cm_one", parent_tool_call_id: "outer" },
+        toolCall: toolCall({ name: "codemode_file_plan", arguments: "{}", toolCallId: "plan" }),
+      },
+      "server_event",
+    );
+    channel.publish(userText("after"));
+    const replay = await getStream({ "Last-Event-ID": previous.id });
+    const [ordinary, capable, resumed] = await Promise.all([
+      readSseFrames(legacy, 3),
+      readSseFrames(reviewer, 3),
+      readSseFrames(replay, 1),
+    ]);
+    expect(JSON.parse(capable[2]!.data)).toMatchObject({ type: "approval_request" });
+    for (const event of [ordinary[2]!, resumed[0]!]) {
+      expect(JSON.parse(event.data)).toMatchObject({ payload: { text: "after" } });
+    }
+  });
+
+  it("keeps a pending plan out of ordinary approval polls and subscription snapshots", async () => {
+    t.deps.manager.adopt(
+      row,
+      fakeSession(SID, {
+        async *run(_input, opts) {
+          const call = toolCall({
+            name: "codemode_file_plan",
+            arguments: "{}",
+            toolCallId: "plan",
+          });
+          const decision = await opts.approve(call, {
+            codemode: {
+              executionId: "cm_one",
+              entrypoint: "tool",
+              parentToolCallId: "outer",
+              phase: "review",
+            },
+          });
+          yield approvalDecision(decision, "plan");
+        },
+      }),
+    );
+    await t.deps.manager.startTask(SID, [userText("go")], { nestedApprovals: true });
+    await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
+    const api = apiClient(t.app, cookie);
+    const path = `/api/sessions/${SID}/approvals`;
+    const review = "?capabilities=nested_approvals";
+    expect(await (await api.get(path)).json()).toEqual({ approvals: [] });
+    expect(await (await api.get(path + review)).json()).toMatchObject({
+      approvals: [{ codemode: { execution_id: "cm_one" } }],
+    });
+    const ordinary = await readSseFrames(await getStream(), 2);
+    expect(ordinary[1]!.event).toBe("ping");
+    const reviewer = await readSseFrames(await getStream({}, review), 2);
+    expect(JSON.parse(reviewer[1]!.data)).toMatchObject({ type: "approval_request" });
     t.deps.manager.abortTask(SID);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
   });

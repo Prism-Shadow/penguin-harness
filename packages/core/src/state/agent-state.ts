@@ -1348,7 +1348,7 @@ export function selectBuiltinToolsForModel(
  * a clone, the stored config is never rewritten. Entries without a parameter schema, or whose
  * properties do not declare `name`, come back as they are.
  */
-function withoutArgument(def: ToolDefinitionConfig, name: string): ToolDefinitionConfig {
+export function withoutArgument(def: ToolDefinitionConfig, name: string): ToolDefinitionConfig {
   const params = def.parameters;
   if (params === undefined) return def;
   const properties = params["properties"];

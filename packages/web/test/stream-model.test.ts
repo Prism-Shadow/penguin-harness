@@ -11,6 +11,7 @@
  * - Approval decisions annotate their card (manual when registered here, even across a resync
  *   rebuild; remote otherwise), including decisions that arrive before the card; fatal errors
  *   and aborts render their own items.
+ * - A CodeMode card shows only the decision on its file plan, never permission to read or stage.
  * - A compaction renders one banner: its summary and thinking stream onto it, its tool calls
  *   become work cards on it (an approval finds them), the summary draft starts over at each of
  *   its requests, each body
@@ -75,6 +76,7 @@ import {
   abortEvent,
   approvalDecision,
   assistantText,
+  codemodeBegin,
   compactionBegin,
   compactionEnd,
   hookEvent,
@@ -538,6 +540,20 @@ describe("live-tail synthetic starts (mid-stream join seeding)", () => {
 });
 
 describe("approvals and events", () => {
+  it("keeps preparation decisions off the file plan marker", () => {
+    const m = createStreamModel();
+    const ref = { execution_id: "cm_one", parent_tool_call_id: "outer" };
+    pushMessage(m, toolCall({ name: "codemode", arguments: "{}", toolCallId: "outer" }));
+    pushMessage(m, codemodeBegin({ ...ref, entrypoint: "tool" }));
+    const card = items(m)[0] as ToolCallItem;
+    pushMessage(m, approvalDecision("allow", "read", { ...ref, tool_name: "read_file" }));
+    expect(card.codemode?.decision).toBeUndefined();
+    pushMessage(m, approvalDecision("allow", "write", { ...ref, tool_name: "write_file" }));
+    expect(card.codemode?.decision).toBeUndefined();
+    pushMessage(m, approvalDecision("deny", "plan", { ...ref, tool_name: "codemode_file_plan" }));
+    expect(card.codemode?.decision).toBe("deny");
+  });
+
   it("approval_decision annotates the matching tool card; locally registered ones are manual, the rest remote", () => {
     const m = createStreamModel();
     pushMessage(m, toolCall({ name: "a", arguments: "{}", toolCallId: "t1" }));

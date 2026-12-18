@@ -21,6 +21,7 @@
  * Session to allow everything would otherwise wonder why this one call stopped.
  */
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
@@ -71,6 +72,8 @@ export interface ApprovalRequest {
   preview: string;
   /** A file tool's decoded payload (the rewrite it will make), shown in full; null for others. */
   payload?: string | null;
+  /** Structured preview of the effects this approval will authorize. */
+  details?: ReactNode;
   /** Why the call asks when the person's approval mode would not have: the line, and its hover explanation. */
   reason?: { text: string; hint?: string };
   onDecide: (decision: ApprovalChoice) => Promise<void>;
@@ -89,6 +92,7 @@ export function ApprovalBlock({
   nameTooltip,
   preview,
   payload,
+  details,
   reason,
   onDecide,
   labels,
@@ -115,6 +119,7 @@ export function ApprovalBlock({
           {payload}
         </pre>
       )}
+      {details}
       {reason !== undefined && (
         <p
           data-tooltip={reason.hint}

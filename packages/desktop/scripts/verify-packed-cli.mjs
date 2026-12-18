@@ -190,6 +190,8 @@ for (const app of dirs) {
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
+    "dist/codemode/worker.js",
+    "dist/codemode/emscripten-module.wasm",
     "dist/install-image.gz",
     "web-dist/index.html",
     ...pluginFiles,
@@ -216,6 +218,18 @@ for (const app of dirs) {
     if (process.platform !== "win32" && rel === "bin/penguin") {
       if ((fs.statSync(file).mode & 0o111) === 0)
         problems.push(`${app}: ${rel} is not executable.`);
+    }
+    if (rel === "dist/codemode/emscripten-module.wasm") {
+      const magic = fs.readFileSync(file).subarray(0, 4);
+      if (
+        magic.length < 4 ||
+        magic[0] !== 0x00 ||
+        magic[1] !== 0x61 ||
+        magic[2] !== 0x73 ||
+        magic[3] !== 0x6d
+      ) {
+        problems.push(`${app}: ${rel} is not a valid WebAssembly binary.`);
+      }
     }
   }
 

@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { isCompleteModelMessage, isEventMessage, isSessionMeta } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { formatLocalDate } from "../internal/dates.js";
+import { codemodeTraceDirectory } from "./codemode-sidecars.js";
 import { formatTraceFileName } from "./file-name.js";
 
 export interface WriterOptions {
@@ -102,7 +103,7 @@ function isRecordable(msg: AmspRecord): boolean {
 export class Writer {
   private readonly tracesDir: string;
   private readonly sessionId: string;
-  private readonly dateDir: string;
+  readonly dateDir: string;
   /** Current Trace index, starting at 1; incremented by `rotate()`. */
   private index = 1;
   /** Index whose file is prepared (date directory created, pre-existing tail probed); avoids redoing either per append. */
@@ -122,6 +123,14 @@ export class Writer {
   /** Absolute path of the current Trace file. */
   currentPath(): string {
     return join(this.tracesDir, this.dateDir, formatTraceFileName(this.sessionId, this.index));
+  }
+
+  /**
+   * Absolute path of this Session's CodeMode sidecar trace directory
+   * (`<tracesDir>/<dateDir>/<sessionId>.codemode`, PRFC-0044 §4.6).
+   */
+  codemodeDir(): string {
+    return codemodeTraceDirectory(join(this.tracesDir, this.dateDir), this.sessionId);
   }
 
   /**

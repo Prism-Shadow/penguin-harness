@@ -9,12 +9,14 @@ import type { RunResult } from "./collect.js";
 import { AmspHttpError, AmspStreamError } from "./errors.js";
 import { HttpTransport } from "./transport.js";
 import type { HttpTransportOptions, Transport } from "./transport.js";
+import { NESTED_APPROVALS_CAPABILITY } from "./types.js";
 import type {
   AgentInfo,
   AgentResponse,
   AmspRecord,
   ApprovalRequest,
   ApprovalsResponse,
+  CodemodeApprovalRef,
   InputItem,
   MessageOrigin,
   MessagesPage,
@@ -46,7 +48,7 @@ export type ApprovalAnswer = "allow" | "deny";
 export type OnApproval = (
   toolCall: ToolCallPayload,
   origin: MessageOrigin[] | undefined,
-  ctx: { sessionId: string },
+  ctx: { sessionId: string; codemode?: CodemodeApprovalRef },
 ) => Promise<ApprovalAnswer> | ApprovalAnswer;
 
 export interface RunOptions {
@@ -61,6 +63,8 @@ export interface RunOptions {
    * Session's approvals resource and posts each answer for you. Absent, or throwing, = `"deny"`.
    */
   onApproval?: OnApproval;
+  /** Opt in only when onApproval can review a complete CodeMode file plan before it is applied. */
+  reviewFilePlans?: boolean;
 }
 
 /**
@@ -108,12 +112,13 @@ const END: IteratorResult<AmspRecord> = { value: undefined, done: true };
  * ends. The engine records a decision for every call it runs, the automatic ones included,
  * before the call's Request ends, so the loop always comes to rest.
  *
- * No look is opened while an answer is being decided or posted: the server still lists that call
- * until the answer lands, and the look would come back with it at once, over and over.
+ * During a CodeMode execution, keep looking for file plans while the reviewer answers
+ * other calls. Omit those calls so the server can hold the next look until a new plan arrives.
  */
 class ApprovalLoop {
   readonly #transport: Transport;
   readonly #onApproval: OnApproval | undefined;
+  readonly reviewFilePlans: boolean;
   readonly #fail: (error: unknown) => void;
   readonly #runSignal: AbortSignal;
   #sessionId: string | null = null;
@@ -121,18 +126,20 @@ class ApprovalLoop {
   readonly #undecided = new Map<string, string>();
   /** Calls this loop has answered, or is answering. */
   readonly #answered = new Set<string>();
-  #inFlight = 0;
+  readonly #executions = new Set<string>();
+  readonly #answering = new Map<string, string>();
   #look: AbortController | null = null;
   #open = true;
 
   constructor(
     transport: Transport,
-    onApproval: OnApproval | undefined,
+    options: RunOptions,
     runSignal: AbortSignal,
     fail: (error: unknown) => void,
   ) {
     this.#transport = transport;
-    this.#onApproval = onApproval;
+    this.#onApproval = options.onApproval;
+    this.reviewFilePlans = options.reviewFilePlans === true && !!options.onApproval;
     this.#runSignal = runSignal;
     this.#fail = fail;
   }
@@ -143,11 +150,27 @@ class ApprovalLoop {
   }
 
   record(rec: AmspRecord): void {
-    const p = rec.payload as { type?: string; tool_call_id?: string; status?: string };
+    const p = rec.payload as {
+      type?: string;
+      tool_call_id?: string;
+      status?: string;
+      execution_id?: string;
+    };
     if (rec.type === "model_msg" && p.type === "tool_call") {
       // A decision follows every call the server dispatches, before its Request ends.
       this.#undecided.set(approvalKey(rec.origin, p.tool_call_id ?? ""), originKey(rec.origin));
       this.#kick();
+    } else if (
+      this.reviewFilePlans &&
+      rec.type === "event_msg" &&
+      p.type === "codemode_begin" &&
+      p.execution_id
+    ) {
+      this.#executions.add(p.execution_id);
+      this.#kick();
+    } else if (rec.type === "event_msg" && p.type === "codemode_end" && p.execution_id) {
+      this.#executions.delete(p.execution_id);
+      if (!this.#wanted()) this.#look?.abort();
     } else if (rec.type === "event_msg" && p.type === "approval_decision") {
       this.#undecided.delete(approvalKey(rec.origin, p.tool_call_id ?? ""));
       if (!this.#wanted()) this.#look?.abort();
@@ -156,6 +179,9 @@ class ApprovalLoop {
       // it (an interruption or a failure cut the call short) and is never dispatched.
       const origin = originKey(rec.origin);
       for (const [key, from] of this.#undecided) if (from === origin) this.#undecided.delete(key);
+      if (!this.#wanted()) this.#look?.abort();
+    } else if (rec.type === "event_msg" && p.type === "task_end" && !rec.origin?.length) {
+      this.#executions.clear();
       if (!this.#wanted()) this.#look?.abort();
     }
   }
@@ -166,10 +192,12 @@ class ApprovalLoop {
     this.#look?.abort();
   }
 
-  /** Whether a look should be open: an undecided call nobody is answering, and no answer underway. */
+  /** Look for plans during CodeMode, otherwise wait until outstanding answers have landed. */
   #wanted(): boolean {
     if (!this.#open || this.#runSignal.aborted) return false;
-    if (this.#sessionId === null || this.#inFlight > 0) return false;
+    if (this.#sessionId === null) return false;
+    if (this.#executions.size > 0) return true;
+    if (this.#answering.size > 0) return false;
     for (const key of this.#undecided.keys()) if (!this.#answered.has(key)) return true;
     return false;
   }
@@ -188,8 +216,11 @@ class ApprovalLoop {
       this.#look = look;
       let approvals: PendingApproval[];
       try {
+        const query = new URLSearchParams({ wait: String(APPROVAL_WAIT_S) });
+        if (this.reviewFilePlans) query.set("capabilities", NESTED_APPROVALS_CAPABILITY);
+        for (const id of this.#answering.values()) query.append("omit", id);
         const res = await this.#transport.get<ApprovalsResponse>(
-          `${sessionPath(sessionId)}/approvals?wait=${APPROVAL_WAIT_S}`,
+          `${sessionPath(sessionId)}/approvals?${query}`,
           { signal: look.signal },
         );
         approvals = res.body?.approvals ?? [];
@@ -205,10 +236,11 @@ class ApprovalLoop {
       }
       this.#look = null;
       for (const approval of approvals) {
+        if (approval.codemode && !this.reviewFilePlans) continue;
         const key = approvalKey(approval.origin, approval.tool_call.tool_call_id);
         if (this.#answered.has(key)) continue;
         this.#answered.add(key);
-        void this.#answer(sessionId, approval);
+        void this.#answer(sessionId, approval, key);
       }
     }
     this.#look = null;
@@ -219,13 +251,16 @@ class ApprovalLoop {
    * answered first in the Web App, or the run ended) is not a failure. Any other failure to answer
    * would leave the run waiting for good, so it ends the run.
    */
-  async #answer(sessionId: string, approval: PendingApproval): Promise<void> {
-    this.#inFlight += 1;
+  async #answer(sessionId: string, approval: PendingApproval, key: string): Promise<void> {
+    this.#answering.set(key, approval.tool_call.tool_call_id);
     try {
       let decision: ApprovalAnswer = "deny";
       if (this.#onApproval) {
         try {
-          const answer = await this.#onApproval(approval.tool_call, approval.origin, { sessionId });
+          const answer = await this.#onApproval(approval.tool_call, approval.origin, {
+            sessionId,
+            ...(approval.codemode ? { codemode: approval.codemode } : {}),
+          });
           decision = answer === "allow" ? "allow" : "deny";
         } catch {
           decision = "deny";
@@ -244,7 +279,7 @@ class ApprovalLoop {
         this.#fail(err);
       }
     } finally {
-      this.#inFlight -= 1;
+      this.#answering.delete(key);
       this.#kick();
     }
   }
@@ -356,7 +391,7 @@ class AgentRun implements Run {
     const collector = new RunCollector(
       opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {},
     );
-    const approvals = new ApprovalLoop(this.#transport, opts.onApproval, control.signal, (err) =>
+    const approvals = new ApprovalLoop(this.#transport, opts, control.signal, (err) =>
       control.abort(err),
     );
     let named = false;
@@ -372,6 +407,9 @@ class AgentRun implements Run {
       const request: RunRequest = {
         ...(opts.sessionId !== undefined ? { session_id: opts.sessionId } : {}),
         input: opts.input,
+        ...(approvals.reviewFilePlans
+          ? { client_capabilities: [NESTED_APPROVALS_CAPABILITY] }
+          : {}),
       };
       let end: "done" | "closed";
       try {

@@ -23,7 +23,12 @@
  * mode asks for reaches the panel through the SDK's approval loop: the `tool_call` row it is
  * about offers Allow and Deny, and the answer goes back through the SDK.
  */
-import { AgentClient, AmspHttpError, updatedModel } from "@prismshadow/amsp";
+import {
+  AgentClient,
+  AmspHttpError,
+  CODEMODE_FILE_PLAN_NAME,
+  updatedModel,
+} from "@prismshadow/amsp";
 import type {
   AmspRecord,
   RunRequest,
@@ -74,7 +79,7 @@ export interface TryItemRow {
   /** The child Session chain it came from, outer→inner; absent for the main Session. */
   origin?: string;
   /** On a tool call: its id, and whether the run waits on an answer here. */
-  approval?: { toolCallId: string; pending: boolean };
+  approval?: { toolCallId: string; pending: boolean; filePlan?: string };
 }
 
 /** A row standing for one record that is not part of a message. */
@@ -364,10 +369,19 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
 }
 
 /** The rows with the tool call `toolCallId` waiting on an answer. */
-export function askOn(rows: readonly TryRow[], toolCallId: string): TryRow[] {
+export function askOn(
+  rows: readonly TryRow[],
+  call: ToolCallPayload,
+  parentToolCallId?: string,
+): TryRow[] {
+  const approval = {
+    toolCallId: call.tool_call_id,
+    pending: true,
+    ...(call.name === CODEMODE_FILE_PLAN_NAME ? { filePlan: call.arguments } : {}),
+  };
   return rows.map((r) =>
-    r.kind === "item" && r.label === "tool_call" && r.approval?.toolCallId === toolCallId
-      ? { ...r, approval: { toolCallId, pending: true } }
+    r.kind === "item" && r.approval?.toolCallId === (parentToolCallId ?? call.tool_call_id)
+      ? { ...r, approval }
       : r,
   );
 }
@@ -409,7 +423,7 @@ export type TryAction =
   | { type: "ended"; stopped?: boolean }
   | { type: "view"; view: TryView }
   /** The run waits on an answer for this tool call. */
-  | { type: "asking"; toolCallId: string }
+  | { type: "asking"; call: ToolCallPayload; parentToolCallId?: string }
   /** An answer was given here: the buttons go. */
   | { type: "decided"; toolCallId: string }
   | { type: "reset" };
@@ -485,7 +499,10 @@ export function reduceTry(state: TryState, action: TryAction): TryState {
     case "view":
       return { ...state, view: action.view };
     case "asking":
-      return { ...state, rows: askOn(state.rows, action.toolCallId) };
+      return {
+        ...state,
+        rows: askOn(state.rows, action.call, action.parentToolCallId),
+      };
     case "decided":
       return { ...state, rows: settle(state.rows, action.toolCallId) };
     case "reset":
@@ -525,8 +542,12 @@ export interface TryTarget {
 export function approvalDesk(dispatch: (action: TryAction) => void) {
   const waiting = new Map<string, (answer: "allow" | "deny") => void>();
   return {
-    ask(toolCall: ToolCallPayload): Promise<"allow" | "deny"> {
-      dispatch({ type: "asking", toolCallId: toolCall.tool_call_id });
+    ask(toolCall: ToolCallPayload, parentToolCallId?: string): Promise<"allow" | "deny"> {
+      dispatch({
+        type: "asking",
+        call: toolCall,
+        ...(parentToolCallId !== undefined ? { parentToolCallId } : {}),
+      });
       return new Promise((resolve) => waiting.set(toolCall.tool_call_id, resolve));
     },
     answer(toolCallId: string, decision: "allow" | "deny"): boolean {
@@ -566,7 +587,8 @@ export async function runTry(
     input: body.input,
     ...(body.session_id !== undefined ? { sessionId: body.session_id } : {}),
     signal,
-    onApproval: (toolCall) => desk.ask(toolCall),
+    reviewFilePlans: true,
+    onApproval: (toolCall, _origin, ctx) => desk.ask(toolCall, ctx?.codemode?.parent_tool_call_id),
   });
   run.session.then(
     (sessionId) => dispatch({ type: "session", sessionId, atMs: Date.now() }),

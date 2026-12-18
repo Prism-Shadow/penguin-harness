@@ -30,6 +30,7 @@ export default defineConfig({
     "src/sandbox-ceiling.ts",
     "src/runtime/agent-state.ts",
     "src/runtime/approvals.ts",
+    "src/runtime/codemode-clients.ts",
     "src/runtime/channel.ts",
     "src/runtime/fallback-title.ts",
     "src/runtime/goal-events.ts",

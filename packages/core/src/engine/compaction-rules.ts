@@ -81,6 +81,9 @@ export function gateRefusal(
   toolCall: AmspRecord<ToolCallPayload>,
   gate: CompactionToolGate | undefined,
 ): string | null {
+  if (toolCall.payload.name === "codemode") {
+    return "compaction_in_progress: CodeMode is unavailable while compacting.";
+  }
   if (gate === undefined) return "the compaction request expects a summary, not tool calls";
   try {
     const verdict = gate(toolCall);

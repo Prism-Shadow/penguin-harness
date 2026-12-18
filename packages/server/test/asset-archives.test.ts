@@ -9,14 +9,23 @@
  *   scratch after a crash mid-extraction, and leaves a directory without archives alone.
  * - A store copied off a Mac with its `tar` carries an AppleDouble `._<name>` beside each
  *   archive; those are not archives, and the real ones still unpack.
+ * - A CodeMode archive carries a Worker and a WASM binary that execute together offline.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UNPACKED_DIR, unpackedAssetsDir, pushedLibraryDir } from "../src/hmr/asset-archives.js";
+import {
+  UNPACKED_DIR,
+  unpackedAssetsDir,
+  pushedLibraryDir,
+  pushedCodemodeAssetsDir,
+} from "../src/hmr/asset-archives.js";
+import { CodemodeExecutor, CodemodeWorkerPool } from "@prismshadow/penguin-core/codemode";
 // @ts-expect-error — a plain .mjs build script, no declarations.
 import { archiveName, packArchive } from "../../../scripts/asset-archives.mjs";
+// @ts-expect-error — a plain .mjs build script, no declarations.
+import { buildCodemodeAssets } from "../../../scripts/codemode-payload.mjs";
 
 let dir: string;
 beforeEach(async () => {
@@ -41,6 +50,25 @@ async function source(
 }
 
 describe("asset archives", () => {
+  it("runs CodeMode from the unpacked push archive", async () => {
+    const root = path.resolve(import.meta.dirname, "../../..");
+    const assets = path.join(dir, "assets");
+    const { entries } = await buildCodemodeAssets(root, path.join(dir, "codemode"));
+    await fs.mkdir(path.join(assets, "archives"), { recursive: true });
+    await fs.writeFile(path.join(assets, "archives", "codemode.tgz"), await packArchive(entries));
+    const extracted = pushedCodemodeAssetsDir(assets);
+    expect(extracted).toBe(path.join(assets, UNPACKED_DIR, "codemode"));
+    const pool = new CodemodeWorkerPool({ maxWarmWorkers: 0 });
+    pool.setAssetsDir(extracted);
+    try {
+      const executor = new CodemodeExecutor({ pool });
+      await expect(
+        executor.execute({ code: "return input.n + 1;", input: { n: 41 } }),
+      ).resolves.toMatchObject({ status: "completed", output: 42 });
+    } finally {
+      await pool.dispose();
+    }
+  });
   it("packs deterministically, and names a scoped package flat", async () => {
     const entries = await source({
       "node_modules/a/b.js": "b",
