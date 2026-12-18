@@ -273,12 +273,15 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  *   describes messaging a subagent as fire-and-forget (a prompted call returns once delivered,
  *   `yield_time_ms` governs empty polls only). `# Suggested workflows` makes related follow-up work
  *   continue the existing subagent and only independent work start a new one, and
- *   `run_subagent` says every call creates a new session, pointing to `input_subagent`. The prompt and tools tabs moved.
+ *   `run_subagent` says every call creates a new session, pointing to `input_subagent`.
+ *   `run_subagent.yield_time_ms` defaults to 60000 (was 300000), and a round still running at
+ *   that deadline continues in the background and reports on its own. The prompt and tools
+ *   tabs moved.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
-  prompt: "a1b0f0cb3dd73e721ce904b8df409f6abc964747e9bbca9dcb7bd3e2e247ea08",
+  prompt: "9d05db7e26d911925cce56094293ca63b6d553dde32d6f0294b2368b38ce726f",
   runtime: "ea473894e946ef747bcf43b7d1fe4167a1e0007f5d71bd1dc9659ce41393d692",
-  tools: "7ddc32fc678ae8a6f1ff4464c8f060a2eb6c431e9c2cd859e89572760f16b091",
+  tools: "8b84950d95905f162cb9cd8c2829710954a920184db618b92eb337eba0a7a98d",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
   memory: "a9614cd7bd07f576edbcfc311c32c2fa40a57807a26e069a90c3e526dac272b6",
   vault: "19bd36a6d4ab442b66583c423450602b817990a9a79bafa21c9b6137fb6b47d8",
