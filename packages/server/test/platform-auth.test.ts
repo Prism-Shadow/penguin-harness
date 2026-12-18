@@ -20,6 +20,8 @@
  *   and other groups while updating the advertised model's prices and promotion.
  * - Given a preset with a platform promotion, adding presets preserves it, Restore defaults
  *   clears it, and a subsequent group sync restores it on the platform's own list price.
+ * - When Penguin Go adds Gemini presets, authorization and sync use the stricter of the
+ *   catalog and platform output limits, even when the platform omits its limit.
  * - A later sync also adds newly listed models with their price, routing and promotion.
  * - The price a sync writes is the platform's whole table: modality tables and the per-call price
  *   beside the text prices, on a new row and on a listed one alike, replacing the row's table —
@@ -654,6 +656,27 @@ describe("Penguin Go key authorization routes", () => {
     ).toEqual(
       before.models.find((m) => m.provider === "penguin-go" && m.modelId === "deepseek-future"),
     );
+  });
+
+  it("keeps newly delivered Gemini presets within both output limits", async () => {
+    const flash = deliveryBody.connection.models[0]!;
+    const argon = { ...flash, modelId: "gemini-4-argon", displayName: "Gemini 4 Argon" };
+    deliveredModels = [flash, { ...argon, maxOutputTokens: undefined }];
+    const path = `/api/projects/${projectId}/models`;
+    const limits = async () => {
+      const raw = await t.deps.projectConfigService.readRaw(projectId);
+      return (raw.models as Array<Record<string, unknown>>)
+        .filter((m) => m.provider === "penguin-go")
+        .map((m) => m.max_output_tokens);
+    };
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await authorize()).status).toBe("completed");
+    expect(await limits()).toEqual([64_000, 64_000]);
+
+    currentCatalogModels = [{ ...argon, maxOutputTokens: 32_000 }];
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await sync()).added).toBe(1);
+    expect(await limits()).toEqual([32_000]);
   });
 
   it("seeds audio when Penguin Go adds Argon and preserves a disabled switch on sync", async () => {

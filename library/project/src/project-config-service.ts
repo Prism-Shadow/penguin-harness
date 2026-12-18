@@ -2534,8 +2534,9 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * Penguin Go's catalog, merged into its group. A model the group lacks is added with the
-   * platform's list price, context window, output limit (when reported), vision flag, display
-   * name and routing. New presets on the built-in route also get their catalog audio default.
+   * platform's list price, context window, vision flag, display name and routing. New presets
+   * on the built-in route take the catalog audio default and the lower of the catalog and
+   * platform output limits when both are known.
    * Promotions live in web.db.
    * The protocol and endpoint are stored per field against the group's
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
@@ -2629,21 +2630,23 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (known.has(model.modelId)) continue;
       known.add(model.modelId);
       const preset = catalogEntryFor(provider, model.modelId);
-      const audio =
-        preset?.supportsAudio &&
-        preset.baseUrl !== undefined &&
+      const onPresetEndpoint =
+        preset?.baseUrl !== undefined &&
         sameEndpoint(model.baseUrl, preset.baseUrl) &&
         (group?.base_url === undefined || sameEndpoint(group.base_url, preset.baseUrl));
+      const catalogLimit = onPresetEndpoint ? preset.maxOutputTokens : undefined;
+      const maxOutputTokens =
+        catalogLimit === undefined || model.maxOutputTokens === undefined
+          ? (catalogLimit ?? model.maxOutputTokens)
+          : Math.min(catalogLimit, model.maxOutputTokens);
       added.push({
         provider,
         model_id: model.modelId,
         display_name: model.displayName,
         context_window: model.contextWindow,
-        ...(model.maxOutputTokens !== undefined
-          ? { max_output_tokens: model.maxOutputTokens }
-          : {}),
+        ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
         vision: model.supportsVision,
-        ...(audio ? { audio: true } : {}),
+        ...(onPresetEndpoint && preset.supportsAudio ? { audio: true } : {}),
         pricing: platformPricingTable(model.pricing),
         ...(group?.client_type === undefined ||
         platformClientType === undefined ||

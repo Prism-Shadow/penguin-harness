@@ -4,6 +4,8 @@
  * default of new Projects keeps for its usage after a Project drops its row.
  * Given a new Project, GPT-6 Luna sends a Responses tool request through core's GenerativeModel
  * and the installed MMSP, through OpenAI, OpenRouter and OpenCode Go.
+ * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
+ * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
  * Given OpenCode Go's group key, Gemini 4 Argon streams a tool call through
  * Go's Interactions endpoint with the group key and conversation header, never Google's API.
  * Given a Nano Banana preset, asking for an image reaches its provider's image-capable
@@ -17,6 +19,7 @@ import {
   APP_URL,
   GenerativeModel,
   attributionHeaders,
+  inlineData,
   userText,
   canonicalClientType,
   effectiveConnection,
@@ -320,6 +323,53 @@ describe("model-catalog", () => {
       }
     },
   );
+
+  it("caps Penguin Go Argon requests without raising a smaller Agent budget", async () => {
+    const entry = presetModelEntries().find(
+      (row) => row.provider === "penguin-go" && row.model_id === "gemini-4-argon",
+    )!;
+    const stop = {
+      role: "assistant",
+      event_type: "stop",
+      content_items: [],
+      usage_metadata: null,
+      finish_reason: "stop",
+    };
+    const fake = stubFetch(
+      () =>
+        new Response(`data: ${JSON.stringify(stop)}\n\ndata: [DONE]\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    );
+    try {
+      const wav = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
+      for (const maxTokens of [128_000, 8_000]) {
+        const model = new GenerativeModel({
+          ...storedConnection(entry),
+          modelId: entry.model_id,
+          apiKey: "test-key",
+          contextWindow: entry.context_window!,
+          maxOutputTokens: entry.max_output_tokens!,
+          audioInput: entry.audio === true,
+          maxTokens,
+          tools: [],
+        });
+        const stream = model.streamGenerate({
+          newMessages: [userText("Transcribe this."), inlineData("user", wav, "audio/wav")],
+        });
+        for await (const _ of stream) {
+          // Drain the response before inspecting the recorded request.
+        }
+      }
+      const requests = fake.calls.map((call) => JSON.parse(call.body));
+      expect(requests.map((body) => body.config.max_tokens)).toEqual([64_000, 8_000]);
+      expect(requests[0].messages[0].content_items).toContainEqual(
+        expect.objectContaining({ mime_type: "audio/wav", data: wav }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("streams a Go Gemini Interactions tool call with the group key and Session", async () => {
     const events = [

@@ -14,6 +14,7 @@ A model can now take audio from the chat input. Each model has an **Audio input*
 - The model dialog gained an **Audio input** switch next to **Vision support** and **Fast mode**, on every model, presets included. When it is off, the agent receives audio as a file. A model with it on shows an **Audio** tag on its card and in the model picker.
 - The Project config stores it as `audio = true`; only `true` is persisted.
 - The catalog marks the chat rows that take audio with `supportsAudio`: GPT-6.3 Astra in OpenAI and OpenRouter, and supported Gemini chat models in Google, Penguin Go and OpenCode Go. Penguin Go now reports the same input and output modalities as the corresponding Gemini API models. New Projects and presets added through Penguin Go authorization or sync enable audio input for supported chat models. Existing rows keep their settings.
+- New Gemini chat presets cap output at 64,000 tokens. When Penguin Go adds a preset on its standard endpoint, it keeps any lower limit the platform supplies.
 
 ## Composer
 
