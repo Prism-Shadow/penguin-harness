@@ -3,7 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** fix
 - **Scope:** `core`, `library/trace`, `library/platform`, `library/session`
-- **PR:** PR_URL
+- **PR:** [#2312](https://github.com/Prism-Shadow/penguin-harness/pull/2312)
 
 [中文版](2026-12-18-subagent-restart-recovery.zh.md)
 
