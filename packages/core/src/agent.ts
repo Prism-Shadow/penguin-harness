@@ -79,6 +79,18 @@ import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
+import { createSessionEvents } from "./hooks/session-events.js";
+import type {
+  SessionEventConfig,
+  SessionEventResult,
+  SessionEventRunner,
+} from "./hooks/session-events.js";
+import {
+  appendPreparedContext,
+  callSessionEvent,
+  DEFAULT_MAX_STOP_CONTINUATIONS,
+  runEnvironmentMcpTool,
+} from "./internal/session-events.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
 import type {
   ModelSwitchSupport,
@@ -97,6 +109,7 @@ import { compactionToolGate } from "./internal/compaction-tool-gate.js";
 import { modelVisiblePath } from "./internal/model-visible-path.js";
 import {
   compactionEnd,
+  isCompleteModelMessage,
   isSessionMeta,
   mcpConnectBegin,
   mcpConnectEnd,
@@ -120,6 +133,7 @@ import type {
   CommandPolicyConfig,
   GenerativeModelConfig,
   ProxyEnvPolicy,
+  RunCutoff,
   SpawnConfiner,
   SubagentHandle,
   SubagentRunner,
@@ -170,6 +184,12 @@ export interface CreateAgentOptions {
    * at every spawn. Absent = PATH is untouched (SDK/CLI standalone use).
    */
   pathPrepend?: () => string[];
+  /**
+   * Explicit authorization and host bindings for session lifecycle / Codex-compatible hooks
+   * (PRFC-0017). Absent = executable discovery stays off (legacy hooks keep working).
+   * Inherited by child Agents spawned as subagents, like host policies above.
+   */
+  sessionEvents?: SessionEventConfig;
   /**
    * Sandbox-confinement seam for the command subprocesses of every Session this Agent
    * creates or resumes — and of its subagents' Sessions, which inherit the getter (see
@@ -364,6 +384,8 @@ interface SessionRuntime {
   createBareLLM: () => GenerativeModel;
   /** The child-session runner the run_subagent tool uses; sessionHooks' subagent spawner shares it. */
   subagentRunner: SubagentRunner;
+  /** Binds the constructed parent Session so subagent spawning dispatches SubagentStart/Stop on it. */
+  attachParent: (session: Session) => void;
 }
 
 /**
@@ -394,6 +416,8 @@ interface AssembledContext {
    * anyway.
    */
   hookPackages: InstalledHook[];
+  /** Unified session-event runner assembled for this context (PRFC-0017); undefined when disabled or no hooks matched. */
+  eventRunner: SessionEventRunner | undefined;
   /** The session_meta describing this context: the prompt and the model it runs with, and the Session-fixed facts. */
   meta: SessionMetaPayload;
 }
@@ -518,6 +542,7 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.proxyEnv,
     opts.controlEnv,
     opts.pathPrepend,
+    opts.sessionEvents,
     opts.confineSpawn,
     opts.assembly,
   );
@@ -534,6 +559,8 @@ export class Agent {
     private readonly controlEnv?: (ctx: ControlEnvContext) => Record<string, string>,
     /** See {@link CreateAgentOptions.pathPrepend}; forwarded into every Session's Environment and hooks. */
     private readonly pathPrepend?: () => string[],
+    /** See {@link CreateAgentOptions.sessionEvents}; inherited by subagent child Agents. */
+    private readonly sessionEvents?: SessionEventConfig,
     /** See {@link CreateAgentOptions.confineSpawn}; evaluated per Session with that Session's coordinates. */
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
@@ -603,7 +630,7 @@ export class Agent {
   private async assembleContext(
     spec: SessionSpec,
     modelEntry: ModelEntry,
-    opts: { systemPrompt?: string } = {},
+    opts: { systemPrompt?: string; getEnvironment?: () => Environment | undefined } = {},
   ): Promise<AssembledContext> {
     const { root, projectId, agentId } = this.state;
     const state = await loadAgentState({ root, projectId, agentId });
@@ -615,11 +642,42 @@ export class Agent {
     const commandPolicy = projectConfig.command_policy;
     // Hook packages are not part of the request prefix, and are read on the same schedule
     // all the same: a package the model wrote during one context is consulted from the next.
+    // Legacy user_prompt/pre_tool_use/stop scripts stay root-Session only; PRFC-0017 session
+    // events pass through rotations and child Sessions, gated by `hooks.enabled` and explicit
+    // caller authorization.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";
-    const hookPackages =
-      child || state.systemConfig.hooks?.enabled === false
-        ? []
-        : await listInstalledHooks(root, projectId, agentId);
+    const hooksEnabled = state.systemConfig.hooks?.enabled !== false;
+    const installedHooks = hooksEnabled ? await listInstalledHooks(root, projectId, agentId) : [];
+    const hookPackages = child ? [] : installedHooks;
+
+    let eventRunner: SessionEventRunner | undefined;
+    if (hooksEnabled && this.sessionEvents !== undefined) {
+      const baseConfig = this.sessionEvents;
+      const getEnv = opts.getEnvironment;
+      const config: SessionEventConfig =
+        baseConfig.runMcpTool !== undefined || !getEnv
+          ? baseConfig
+          : {
+              ...baseConfig,
+              runMcpTool: (server, tool, input, signal) => {
+                const env = getEnv();
+                if (!env) return Promise.reject(new Error("Session environment is not ready"));
+                return runEnvironmentMcpTool(env, server, tool, input, signal);
+              },
+            };
+      eventRunner = await createSessionEvents({
+        workspaceDir: spec.workspaceDir,
+        sessionId: spec.sessionId,
+        agentId,
+        projectId,
+        model: modelEntry.model_id,
+        root,
+        installedDirs: installedHooks.map((h) => h.dir),
+        config,
+        script: this.scriptHookOptions(spec),
+        commandPolicy: () => commandPolicy,
+      });
+    }
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
       const installedSkills = await listInstalledSkills(root, projectId, agentId);
@@ -733,8 +791,35 @@ export class Agent {
       maxTurns: state.systemConfig.max_turns,
       compaction,
       hookPackages,
+      eventRunner,
       meta,
     };
+  }
+
+  /**
+   * Runs ContextPrepare on a freshly assembled context and appends bounded projected context
+   * to its system prompt and session_meta. Never called on open Trace replay.
+   */
+  private async applyContextPrepare(
+    context: AssembledContext,
+    spec: SessionSpec,
+    source: "startup" | "resume" | "compact" | "switch",
+    tracePath: string | undefined,
+  ): Promise<void> {
+    if (!context.eventRunner) return;
+    const res = await callSessionEvent(context.eventRunner, "ContextPrepare", {
+      session_id: spec.sessionId,
+      cwd: spec.workspaceDir,
+      model: context.modelEntry.model_id,
+      source,
+      agent_id: this.state.agentId,
+      agent_type: spec.source,
+      ...(tracePath !== undefined ? { transcript_path: tracePath } : {}),
+    });
+    const prepared = appendPreparedContext(context.systemPrompt, res);
+    if (prepared === context.systemPrompt) return;
+    context.systemPrompt = prepared;
+    context.meta = { ...context.meta, system_prompt: prepared };
   }
 
   /**
@@ -827,7 +912,10 @@ export class Agent {
     // The first context: assembled from the Agent State on disk now (never from this Agent
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
     // instance, would otherwise start Sessions on stale configuration).
-    const context = await this.assembleContext(spec, modelEntry);
+    const envRef: { current?: Environment } = {};
+    const context = await this.assembleContext(spec, modelEntry, {
+      getEnvironment: () => envRef.current,
+    });
     // The level is written at creation, never left to resolve later: the config default read
     // now, or the level asked for, as it applies on this model — so the Session holds what its
     // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
@@ -840,15 +928,22 @@ export class Agent {
       spec.thinkingLevel = pinned;
       context.thinkingLevel = pinned;
     }
-    const rt = this.buildRuntime(spec, context);
-
     const trace = new Writer({
       tracesDir: tracesDir(this.state.root, this.state.projectId, this.state.agentId),
       sessionId,
     });
+    const rt = this.buildRuntime(spec, context, {
+      envRef,
+      tracePath: () => trace.currentPath(),
+    });
+    await this.applyContextPrepare(context, spec, "startup", trace.currentPath());
 
-    const session = this.newSession(spec, context, rt, trace);
+    const session = this.newSession(spec, context, rt, trace, {
+      sessionStartSource: "startup",
+    });
+    rt.attachParent(session);
     if (pinned !== undefined) session.thinkingLevel = pinned;
+    if (context.eventRunner) await session.startSession();
     return session;
   }
 
@@ -994,14 +1089,30 @@ export class Agent {
     // executable configuration (tool definitions travel with every Request and are not part
     // of the history). The thinking level is a per-request parameter, not part of the
     // recorded prefix: it resolves from the pin and the config like on any other open.
-    const context = await this.assembleContext(
-      spec,
-      modelEntry,
-      resumed.contextClosed
+    const envRef: { current?: Environment } = {};
+    const context = await this.assembleContext(spec, modelEntry, {
+      ...(resumed.contextClosed
         ? {}
-        : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) },
-    );
-    const rt = this.buildRuntime(spec, context, { validateClient: unreachable === undefined });
+        : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) }),
+      getEnvironment: () => envRef.current,
+    });
+    // Continue writing to the original Trace file (the Trace only records real messages; synthesized paired placeholders are re-emitted in memory alongside carry-over).
+    const trace = new Writer({
+      tracesDir: dir,
+      sessionId,
+      dateDir: located.dateDir,
+      startIndex: located.index,
+    });
+    const rt = this.buildRuntime(spec, context, {
+      validateClient: unreachable === undefined,
+      envRef,
+      tracePath: () => trace.currentPath(),
+    });
+    // Fresh context after a closed compaction/switch runs ContextPrepare; open Trace replay
+    // preserves the recorded system prompt verbatim without calling historical hooks.
+    if (resumed.contextClosed) {
+      await this.applyContextPrepare(context, spec, "resume", trace.currentPath());
+    }
 
     // History is injected once into the freshly built context object as part of the lazy
     // bootstrap (setHistory is only used on resume); Session cumulative Token counts carry
@@ -1025,14 +1136,6 @@ export class Agent {
       }
       return r;
     };
-
-    // Continue writing to the original Trace file (the Trace only records real messages; synthesized paired placeholders are re-emitted in memory alongside carry-over).
-    const trace = new Writer({
-      tracesDir: dir,
-      sessionId,
-      dateDir: located.dateDir,
-      startIndex: located.index,
-    });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
     // mid-request) is simply an abandoned compaction: close the span with a `retryable`
@@ -1067,6 +1170,7 @@ export class Agent {
                 : rt.createBareLLM(),
           };
     const session = this.newSession(spec, context, rt, trace, {
+      sessionStartSource: "resume",
       bootstrap,
       ...standIn,
       // session_meta is already in the original Trace file, so it isn't rewritten; on the first write after a compaction-triggered rotation, the file is split first.
@@ -1090,6 +1194,8 @@ export class Agent {
       },
       resumedHistory: resumed.renderMessages,
     });
+    rt.attachParent(session);
+    if (context.eventRunner) await session.startSession();
     return session;
   }
 
@@ -1163,7 +1269,9 @@ export class Agent {
       trace,
       openNextContext: rt.openNextContext,
       // The first context's hooks; each context `openNextContext` opens brings its own.
-      hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
+      hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec, context.eventRunner),
+      agentId,
+      contextPrepared: true,
 
       createBareLLM: rt.createBareLLM,
       compaction: context.compaction,
@@ -1200,13 +1308,18 @@ export class Agent {
   private buildRuntime(
     spec: SessionSpec,
     initial: AssembledContext,
-    opts: { validateClient?: boolean } = {},
+    opts: {
+      validateClient?: boolean;
+      envRef?: { current?: Environment };
+      tracePath?: () => string | undefined;
+    } = {},
   ): SessionRuntime {
     const { sessionId, workspaceDir, subagentDepth } = spec;
     // The context the Session is running: the initial one, then whatever `openNextContext` last
     // opened (or a never-run Session's model switch re-assembled, see `modelSwitch` below). Its
     // model entry is the model the Session is on.
     let current = initial;
+    let parentSession: Session | undefined;
     // The host's per-request credential resolver for one entry (see
     // AgentAssembly.resolveModelApiKey), when the host supplies one.
     const apiKeyResolverFor = (entry: ModelEntry): Pick<GenerativeModelConfig, "resolveApiKey"> =>
@@ -1284,20 +1397,37 @@ export class Agent {
             );
           }
         }
+        const childAgentId = agentId ?? parentAgentId;
+        let childSessionId: string | undefined;
+        let startContext: string | undefined;
+        let launchTurnId: string | undefined;
+        if (parentSession?.hasSessionEvents) {
+          childSessionId = formatSessionId();
+          launchTurnId = parentSession.currentTurnId;
+          const startRes = await parentSession.runSubagentEvent("SubagentStart", {
+            agent_id: childSessionId,
+            agent_type: childAgentId,
+          });
+          if (startRes.decision === "deny" || startRes.continue === false) {
+            throw new Error(startRes.reason?.trim() || "SubagentStart hook denied subagent spawn");
+          }
+          startContext = startRes.additionalContext?.trim() || undefined;
+        }
         const childAgent =
           agentId !== undefined && agentId !== parentAgentId
             ? await createAgent({
                 root,
                 projectId,
                 agentId,
-                // A child Agent loads its own vault/config, but the proxy-env, control-env
-                // and spawn-confinement getters are host policy, not Agent state: the
-                // subagent's commands run in the same serving process, so they follow the
-                // same settings as the parent's — controlEnv is then evaluated with the
-                // child Session's own coordinates.
+                // A child Agent loads its own vault/config, but the proxy-env, control-env,
+                // spawn-confinement getters and explicit sessionEvents authorization are host
+                // policy, not Agent state: the subagent's commands run in the same serving
+                // process, so they follow the same settings as the parent's — controlEnv is
+                // then evaluated with the child Session's own coordinates.
                 ...(parentAgent.proxyEnv ? { proxyEnv: parentAgent.proxyEnv } : {}),
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
+                ...(parentAgent.sessionEvents ? { sessionEvents: parentAgent.sessionEvents } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               })
@@ -1324,13 +1454,14 @@ export class Agent {
         const parentLevel =
           spec.thinkingLevel === undefined ? current.thinkingLevel : spec.thinkingLevel;
         const childSession = await childAgent.createSession({
+          ...(childSessionId !== undefined ? { sessionId: childSessionId } : {}),
           workspaceDir,
           ...childModel,
           thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
           subagentDepth: subagentDepth + 1,
           source: "subagent",
         });
-        return subagentHandleFor(childSession);
+        return subagentHandleFor(childSession, false, childAgentId, startContext, launchTurnId);
       },
       // Revival: a RELEASED child session resumes with its own history, model and Workspace
       // (resumeSession semantics) — reached by the panel and by input_subagent on a released
@@ -1339,6 +1470,20 @@ export class Agent {
       // Agent instance.
       async resume({ agentId, sessionId }) {
         if (agentId !== undefined) assertValidId("agent_id", agentId);
+        const childAgentId = agentId ?? parentAgentId;
+        let startContext: string | undefined;
+        let launchTurnId: string | undefined;
+        if (parentSession?.hasSessionEvents) {
+          launchTurnId = parentSession.currentTurnId;
+          const startRes = await parentSession.runSubagentEvent("SubagentStart", {
+            agent_id: sessionId,
+            agent_type: childAgentId,
+          });
+          if (startRes.decision === "deny" || startRes.continue === false) {
+            throw new Error(startRes.reason?.trim() || "SubagentStart hook denied subagent resume");
+          }
+          startContext = startRes.additionalContext?.trim() || undefined;
+        }
         const childAgent =
           agentId === undefined || agentId === parentAgentId
             ? parentAgent
@@ -1349,11 +1494,12 @@ export class Agent {
                 ...(parentAgent.proxyEnv ? { proxyEnv: parentAgent.proxyEnv } : {}),
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
+                ...(parentAgent.sessionEvents ? { sessionEvents: parentAgent.sessionEvents } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
-        return subagentHandleFor(childSession, true);
+        return subagentHandleFor(childSession, true, childAgentId, startContext, launchTurnId);
       },
     };
 
@@ -1368,9 +1514,39 @@ export class Agent {
      * it skips re-sending session_meta to avoid recording a duplicate subagent pointer in a
      * later Task.
      */
-    function subagentHandleFor(childSession: Session, resumed = false): SubagentHandle {
+    function subagentHandleFor(
+      childSession: Session,
+      resumed = false,
+      childAgentId = parentAgentId,
+      initialStartContext?: string,
+      launchTurnId?: string,
+    ): SubagentHandle {
       const hop: MessageOrigin = childSession.sessionId;
       let metaSent = resumed;
+      let pendingStartContext = initialStartContext;
+      let hasRun = false;
+      let stoppedAfterLastRun = false;
+      const fireSubagentStop = (
+        lastAssistantMessage: string,
+        stopHookActive: boolean,
+        signal?: AbortSignal,
+      ): Promise<SessionEventResult> => {
+        if (!parentSession?.hasSessionEvents) return Promise.resolve({});
+        const childTranscript = childSession.transcriptPath;
+        const turnId = parentSession.currentTurnId ?? launchTurnId;
+        return parentSession.runSubagentEvent(
+          "SubagentStop",
+          {
+            agent_id: hop,
+            agent_type: childAgentId,
+            ...(childTranscript !== undefined ? { agent_transcript_path: childTranscript } : {}),
+            last_assistant_message: lastAssistantMessage,
+            stop_hook_active: stopHookActive,
+            ...(turnId !== undefined ? { turn_id: turnId } : {}),
+          },
+          signal,
+        );
+      };
       return {
         sessionId: hop,
         // One-shot upfront meta for background launches (see SubagentHandle.takeMeta):
@@ -1382,6 +1558,8 @@ export class Agent {
           return withOrigin(childSession.metaMessage, hop);
         },
         async *run({ messages, signal, approve }) {
+          hasRun = true;
+          stoppedAfterLastRun = false;
           if (!metaSent) {
             metaSent = true;
             yield withOrigin(childSession.metaMessage, hop);
@@ -1413,24 +1591,71 @@ export class Agent {
           // records who actually spoke.
           // Manual iteration so the child run's return value — whether the round was cut
           // off — propagates to the handle's own return for the parent's round report.
-          const it = childSession.run(messages, {
-            ...(signal ? { signal } : {}),
-            ...(childApprove ? { approve: childApprove } : {}),
-          });
-          let inputForwarded = false;
+          let roundMessages = messages;
+          if (pendingStartContext !== undefined) {
+            roundMessages = [...messages, userText(pendingStartContext, "harness")];
+            pendingStartContext = undefined;
+          }
+          let continuations = 0;
           for (;;) {
-            const res = await it.next();
-            if (res.done) return res.value;
-            // The child streams its own session_meta when it writes one (its first run's, a
-            // compaction's). The parent's stream carries the child's meta once, as sent above
-            // or by takeMeta: it identifies the nested Session, and each copy reaching the
-            // parent engine would record another `subagent` pointer.
-            if (isSessionMeta(res.value) && !res.value.origin?.length) continue;
-            yield withOrigin(res.value, hop);
-            if (!inputForwarded) {
-              inputForwarded = true;
-              for (const input of messages) yield withOrigin(input, hop);
+            const it = childSession.run(roundMessages, {
+              ...(signal ? { signal } : {}),
+              ...(childApprove ? { approve: childApprove } : {}),
+            });
+            let inputForwarded = false;
+            let lastAssistantMessage = "";
+            let cutoff: RunCutoff | null = null;
+            for (;;) {
+              const res = await it.next();
+              if (res.done) {
+                cutoff = res.value;
+                break;
+              }
+              const msg = res.value;
+              // The child streams its own session_meta when it writes one (its first run's, a
+              // compaction's). The parent's stream carries the child's meta once, as sent above
+              // or by takeMeta: it identifies the nested Session, and each copy reaching the
+              // parent engine would record another `subagent` pointer.
+              if (isSessionMeta(msg) && !msg.origin?.length) continue;
+              if (
+                isCompleteModelMessage(msg) &&
+                !(msg.origin && msg.origin.length > 0) &&
+                msg.payload.type === "text" &&
+                msg.payload.role === "assistant"
+              ) {
+                lastAssistantMessage = msg.payload.text;
+              }
+              yield withOrigin(msg, hop);
+              if (!inputForwarded) {
+                inputForwarded = true;
+                for (const input of roundMessages) yield withOrigin(input, hop);
+              }
             }
+            if (!parentSession?.hasSessionEvents) return cutoff;
+            const aborted = cutoff?.kind === "abort" || signal?.aborted === true;
+            const stopRes = await fireSubagentStop(
+              lastAssistantMessage,
+              continuations > 0,
+              aborted ? undefined : signal,
+            );
+            stoppedAfterLastRun = true;
+            if (
+              aborted ||
+              cutoff !== null ||
+              Boolean(signal?.aborted) ||
+              stopRes.continue === false ||
+              stopRes.decision !== "deny" ||
+              continuations >= DEFAULT_MAX_STOP_CONTINUATIONS
+            ) {
+              return cutoff;
+            }
+            continuations += 1;
+            const reason = stopRes.reason?.trim();
+            const extraCtx = stopRes.additionalContext?.trim();
+            const nextPrompt =
+              [reason, extraCtx].filter(Boolean).join("\n\n") ||
+              "Continue working as requested by the SubagentStop hook.";
+            roundMessages = [userText(nextPrompt, "harness")];
           }
         },
         // Mid-run steering rides the child Session's own steering queue — the same
@@ -1474,7 +1699,17 @@ export class Agent {
           childSession.onSubagentState(listener);
         },
         dispose() {
-          return childSession.dispose();
+          if (!hasRun && !stoppedAfterLastRun && parentSession?.hasSessionEvents) {
+            stoppedAfterLastRun = true;
+            return (async () => {
+              try {
+                await fireSubagentStop("", false);
+              } finally {
+                await childSession.dispose("subagent_dispose");
+              }
+            })();
+          }
+          return childSession.dispose("subagent_dispose");
         },
       };
     }
@@ -1574,6 +1809,7 @@ export class Agent {
           }
         : {}),
     });
+    if (opts.envRef) opts.envRef.current = environment;
 
     // The tool_call_id uniqueness registry is shared by every context's LLM object: its
     // uniqueness scope is the Session's whole render span, so same-named tool calls after
@@ -1666,7 +1902,8 @@ export class Agent {
       maxTurns: context.maxTurns ?? -1,
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
-      hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
+      hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec, context.eventRunner),
+      contextPrepared: true,
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run
     // re-assembly): validated a moment ago, so one that is gone by now is a failure, not the
@@ -1695,17 +1932,27 @@ export class Agent {
     }: SessionOpenContextOptions): Promise<SessionOpenedContext> => {
       const entry = modelRef ? await switchTargetEntry(modelRef) : current.modelEntry;
       let next: AssembledContext;
+      let fresh = true;
       try {
-        next = await this.assembleContext(spec, entry);
+        next = await this.assembleContext(spec, entry, { getEnvironment: () => environment });
       } catch (err) {
         if (modelRef) throw err;
         const message = err instanceof Error ? err.message : String(err);
         next = current;
+        fresh = false;
         process.stderr.write(
           `[penguin] the next context could not be assembled from the Agent State: ${message}; reopening the configuration in force.\n`,
         );
       }
       equip(next);
+      if (fresh) {
+        await this.applyContextPrepare(
+          next,
+          spec,
+          modelRef ? "switch" : "compact",
+          opts.tracePath?.(),
+        );
+      }
       let llm: GenerativeModel;
       try {
         ({ llm } = await openAssembled(next, emit));
@@ -1778,8 +2025,11 @@ export class Agent {
         return entry ? entryThinkingLevel(this.config, entry, level) : level;
       },
       reassembleInitialContext: async (ref) => {
-        const next = await this.assembleContext(spec, await switchTargetEntry(ref));
+        const next = await this.assembleContext(spec, await switchTargetEntry(ref), {
+          getEnvironment: () => environment,
+        });
         equip(next);
+        await this.applyContextPrepare(next, spec, "switch", opts.tracePath?.());
         current = next;
         return contextFacts(next);
       },
@@ -1795,6 +2045,23 @@ export class Agent {
 
       createBareLLM,
       subagentRunner,
+      attachParent: (session) => {
+        parentSession = session;
+      },
+    };
+  }
+
+  /** Subprocess options shared by legacy script hooks and PRFC-0017 command event hooks. */
+  private scriptHookOptions(spec: SessionSpec): ScriptHookOptions {
+    const { root, projectId, agentId } = this.state;
+    const ctx: ControlEnvContext = { projectId, agentId, sessionId: spec.sessionId };
+    return {
+      ...(this.pathPrepend ? { pathPrepend: this.pathPrepend } : {}),
+      ...(this.confineSpawn ? { confineSpawn: () => this.confineSpawn!(ctx) } : {}),
+      scope: {
+        workspaceDir: spec.workspaceDir,
+        scratchpadDir: sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
+      },
     };
   }
 
@@ -1813,22 +2080,14 @@ export class Agent {
     runner: SubagentRunner,
     installed: readonly InstalledHook[],
     spec: SessionSpec,
+    events?: SessionEventRunner,
   ): SessionHooks {
-    const { root, projectId, agentId } = this.state;
-    const ctx: ControlEnvContext = { projectId, agentId, sessionId: spec.sessionId };
     // A hook script is spawned the way a command is: the same PATH front (see
     // CreateAgentOptions.pathPrepend — only the environment half applies, a hook is run
     // as `node <script>` with no shell to re-order PATH afterwards), and the same sandbox
     // (CreateAgentOptions.confineSpawn, bound to this Session's coordinates and re-read
     // at every run), with the Session's Workspace and scratchpad as its scope.
-    const options: ScriptHookOptions = {
-      ...(this.pathPrepend ? { pathPrepend: this.pathPrepend } : {}),
-      ...(this.confineSpawn ? { confineSpawn: () => this.confineSpawn!(ctx) } : {}),
-      scope: {
-        workspaceDir: spec.workspaceDir,
-        scratchpadDir: sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
-      },
-    };
+    const options = this.scriptHookOptions(spec);
     const withTimeout = (timeoutS: number | undefined): ScriptHookOptions => ({
       ...options,
       ...(timeoutS !== undefined ? { timeoutS } : {}),
@@ -1856,6 +2115,7 @@ export class Agent {
       stop,
       preToolUse,
       userPrompt,
+      ...(events !== undefined ? { events } : {}),
       spawnSubagent: async (request: HookSubagentRequest, approve?: ApproveFn) => {
         const handle = await runner.spawn({
           ...(request.agentId !== undefined ? { agentId: request.agentId } : {}),
