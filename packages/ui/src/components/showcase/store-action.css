@@ -1,8 +1,8 @@
-/* Ink travels down toward the tray or right with the play triangle. The inset stays behind
-   the glyph, so a theme's line, filled and pixel drawings all keep their full silhouettes. */
+/* Leave the button and its glyph still. Sweep the ink down toward the tray or to the
+   right with the triangle. The overlay controls opacity independently of the theme ink. */
 button[data-plugin-action] {
   --_sweep: 2.5rem 0;
-  --_wash: color-mix(in srgb, currentColor 15%, transparent);
+  position: relative;
   transition: none;
   scale: none;
 }
@@ -13,23 +13,31 @@ button[data-plugin-action="install"] {
 
 button[data-plugin-action]:enabled {
   opacity: 1;
-  box-shadow: inset 0 0 var(--_wash);
 }
 
-button[data-plugin-action]:enabled:is(:hover, :focus-visible) {
-  box-shadow: inset var(--_sweep) var(--_wash);
+button[data-plugin-action]:enabled::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.16;
+  box-shadow: inset 0 0 currentColor;
+}
+
+button[data-plugin-action]:enabled:is(:hover, :focus-visible, :active)::before {
+  box-shadow: inset var(--_sweep) currentColor;
 }
 
 button[data-plugin-action]:enabled:active {
-  box-shadow:
-    inset var(--_sweep) var(--_wash),
-    inset 0 0 0 2px currentColor;
+  box-shadow: inset 0 0 0 2px currentColor;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) button[data-plugin-action]:enabled:not(:active) {
-    transition:
-      box-shadow var(--ui-dur-base) var(--ui-ease-in-out),
-      background-color var(--ui-dur-fast) var(--ui-ease-out);
+  :root:not([data-motion="reduced"]) button[data-plugin-action]:enabled {
+    transition: background-color var(--ui-dur-fast) var(--ui-ease-out);
+  }
+  :root:not([data-motion="reduced"]) button[data-plugin-action]:enabled:not(:active)::before {
+    transition: box-shadow var(--ui-dur-base) var(--ui-ease-in-out);
   }
 }
