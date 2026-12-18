@@ -1,12 +1,13 @@
 /**
  * What MMSP knows about a configured model: the client a request to it is routed to, and the
- * modalities MMSP's registry lists for the model on that client. A tool-model binding's `accepts`
+ * input and output modalities for that route. A tool-model binding's `accepts`
  * reads both (tool-model-bindings.ts), so a plugin judges a model by what goes in and
  * comes out of it without carrying a copy of MMSP's registry.
  */
 import { listSupportedModels } from "@prismshadow/mmsp";
 import { sameEndpoint } from "@prismshadow/penguin-core/model-connection";
 import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
+import { PENGUIN_GO_BASE_URL } from "./model-catalog/catalog.js";
 
 /** A model as MMSP sees it; every field absent when MMSP knows nothing of it. */
 export interface ModelModalities {
@@ -33,9 +34,18 @@ export function modelModalities(
   const endpoint = baseUrl || process.env[credentials.baseUrlEnv] || credentials.defaultBaseUrl;
   const rows = registry.filter((row) => row.model === modelId);
   const exact = rows.find((row) => row.client === client && sameEndpoint(row.base_url, endpoint));
+  // Penguin Go forwards Gemini inputs and outputs unchanged. Use the official modalities
+  // only for the registered relay endpoint, keeping its actual client and tool protocol.
+  const gemini =
+    exact?.client === "mmsp" && sameEndpoint(endpoint, PENGUIN_GO_BASE_URL)
+      ? rows.find((row) => row.client === "google-official")
+      : undefined;
   // Other bindings already support custom servers forwarding their registered model natively.
   const listed =
-    exact ?? rows.find((row) => row.client === client) ?? (client === "mmsp" ? rows[0] : undefined);
+    gemini ??
+    exact ??
+    rows.find((row) => row.client === client) ??
+    (client === "mmsp" ? rows[0] : undefined);
   return {
     client,
     ...(listed && { input: [...listed.input_modalities], output: [...listed.output_modalities] }),

@@ -308,9 +308,8 @@ export interface ModelCatalogEntry {
   /** Whether image input (vision modality) is supported. */
   supportsVision: boolean;
   /**
-   * Whether audio input is supported (PRFC-0041): set on chat rows whose MMSP registry entry
-   * lists `Audio` among its input modalities. A new Project writes `audio = true` for them;
-   * absent = not supported.
+   * Whether this chat route takes audio input (PRFC-0041). A new Project writes
+   * `audio = true` for these rows. Absence means audio input is disabled.
    */
   supportsAudio?: true;
   /** MMSP client type: required when an id cannot be auto-routed or a shared protocol must be pinned. */
@@ -2897,6 +2896,9 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // Gemini 3.7 Flash is no longer preset (2026-10-10): Google retires the id and reroutes it to
   // 3.8 Flash.
   // Hydrogen and the tool rows follow Penguin Go's production catalog (2026-11-21).
+  // Penguin Go mirrors Gemini API modalities (PRFC-0041). MMSP 0.6.1 took the relay's
+  // input flags from the pre-audio Harness catalog. Match the official rows in
+  // https://mmsp.penguin.ooo/models.json, including the distinction between chat and tools.
   {
     modelId: "gemini-4-hydrogen",
     displayName: "Gemini 4 Hydrogen",
@@ -2904,6 +2906,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.075, 1.5, 7.5),
     supportsVision: true,
+    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2917,6 +2920,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
+    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2927,6 +2931,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
+    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2937,6 +2942,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
+    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2957,6 +2963,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
+    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2967,6 +2974,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
+    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2977,6 +2985,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
+    supportsAudio: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },

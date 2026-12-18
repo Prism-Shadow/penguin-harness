@@ -2533,10 +2533,11 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * Penguin Go's catalog, merged into its group. A model the platform advertises and the group
-   * lacks is added with the platform's list price, context
-   * window, output limit (when reported), vision flag, display name and routing, and its promotion is stored beside it
-   * (web.db). Its protocol and endpoint are stored per field against the group's
+   * Penguin Go's catalog, merged into its group. A model the group lacks is added with the
+   * platform's list price, context window, output limit (when reported), vision flag, display
+   * name and routing. New presets on the built-in route also get their catalog audio default.
+   * Promotions live in web.db.
+   * The protocol and endpoint are stored per field against the group's
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
    * group value (the relay URL every model shares); a field the table lacks is written on the
@@ -2627,6 +2628,12 @@ export class ProjectConfigService implements ProjectConfigStore {
     for (const model of catalog.models) {
       if (known.has(model.modelId)) continue;
       known.add(model.modelId);
+      const preset = catalogEntryFor(provider, model.modelId);
+      const audio =
+        preset?.supportsAudio &&
+        preset.baseUrl !== undefined &&
+        sameEndpoint(model.baseUrl, preset.baseUrl) &&
+        (group?.base_url === undefined || sameEndpoint(group.base_url, preset.baseUrl));
       added.push({
         provider,
         model_id: model.modelId,
@@ -2636,6 +2643,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           ? { max_output_tokens: model.maxOutputTokens }
           : {}),
         vision: model.supportsVision,
+        ...(audio ? { audio: true } : {}),
         pricing: platformPricingTable(model.pricing),
         ...(group?.client_type === undefined ||
         platformClientType === undefined ||

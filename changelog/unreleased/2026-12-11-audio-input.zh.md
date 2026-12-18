@@ -13,7 +13,7 @@
 
 - 模型弹窗在**支持视觉**与**快速模式**旁新增**音频输入**开关，所有模型（包括预置模型）都有，关闭后音频作为文件交给 Agent。开启后，模型卡片与模型选择器显示**音频**标签。
 - Project 配置以 `audio = true` 保存，只持久化 `true`。
-- 目录为能接收音频的对话条目标注 `supportsAudio`：OpenAI 与 OpenRouter 中的 GPT-6.3 Astra，以及 Google 与 OpenCode Go 中的 Gemini 对话条目。新建 Project 为这些条目开启开关；已有 Project 的条目不变，开关保持关闭，直到用户手动打开。
+- 目录为能接收音频的对话条目标注 `supportsAudio`：OpenAI 与 OpenRouter 中的 GPT-6.3 Astra，以及 Google、Penguin Go 和 OpenCode Go 中支持音频的 Gemini 对话模型。Penguin Go 的 Gemini 输入和输出模态与 Gemini API 的同 ID 条目一致。新建 Project 和 Penguin Go 授权或同步时补入的预置条目默认开启音频输入。已有条目的开关保持不变。
 
 ## 输入框
 

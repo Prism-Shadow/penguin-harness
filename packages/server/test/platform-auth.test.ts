@@ -656,6 +656,42 @@ describe("Penguin Go key authorization routes", () => {
     );
   });
 
+  it("seeds audio when Penguin Go adds Argon and preserves a disabled switch on sync", async () => {
+    const argon = { provider: "penguin-go", modelId: "gemini-4-argon" };
+    const path = `/api/projects/${projectId}/models`;
+    const argonRow = (data: ModelsResponse) =>
+      data.models.find((m) => m.provider === argon.provider && m.modelId === argon.modelId);
+    expect(argonRow(await models())).toMatchObject({ audio: true });
+
+    // The relay's published modalities still omit the audio its Google adapter forwards.
+    const advertised = {
+      ...deliveryBody.connection.models[0]!,
+      modelId: argon.modelId,
+      displayName: "Gemini 4 Argon",
+      modalities: { input: ["Text", "Image"], output: ["Text"] },
+    };
+    deliveredModels = [advertised];
+    currentCatalogModels = [advertised];
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await authorize()).status).toBe("completed");
+    expect(argonRow(await models())).toMatchObject({ audio: true });
+
+    expect((await owner.put(path, { models: [{ ...argon, audio: false }] })).status).toBe(200);
+    expect((await sync()).added).toBe(0);
+    const saved = argonRow(await models());
+    expect(saved).toMatchObject(argon);
+    expect(saved).not.toHaveProperty("audio");
+
+    // A redirected group might not forward audio, even for the same model ID.
+    const relay = "https://custom.invalid/api/v1";
+    expect((await owner.put(path, { models: [DEEPSEEK_FLASH] })).status).toBe(200);
+    expect((await owner.put(path + "/providers/penguin-go", { baseUrl: relay })).status).toBe(200);
+    const redirected = await sync();
+    expect(redirected.added).toBe(1);
+    expect(argonRow(redirected)).toMatchObject({ effective: { baseUrl: relay } });
+    expect(argonRow(redirected)).not.toHaveProperty("audio");
+  });
+
   it("restores a held Argon preset's platform discount after Restore defaults while Add new models preserves it", async () => {
     await authorize();
     const argon = {

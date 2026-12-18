@@ -125,7 +125,7 @@ All of the group's models, their API keys and the group's settings are removed. 
    - **Max output tokens**: the most output Tokens per request. Leave it empty to use the agent's setting; lower it for models with a small context.
    - **Cache read price**, **Cache write price**, and **Output price**: per million Tokens, in the display currency; they are stored in USD. Fill in all three or none; with none, the model's usage is not costed.
    - **Vision support**, if the model accepts images, or **Detect**; see [Detect vision support](#detect-vision-support). New models in **Custom** and in groups you created start with vision off; models you add to **vLLM** start with it on.
-   - **Audio input**, if the model takes audio: WAV and MP3 clips from the chat input are then sent to it. Every model has the switch, presets included, and it is off unless you turn it on; only in a new Project do the presets that take audio (GPT-6.3 Astra, and the Gemini chat models in Google and OpenCode Go) start with it on. When it is off, the agent receives audio as a file.
+   - **Audio input**, if the model takes audio: WAV and MP3 clips from the chat input are then sent to it. Every model has the switch. New presets for GPT-6.3 Astra and supported Gemini chat models in Google, Penguin Go and OpenCode Go start with it on. Existing models keep their settings. When it is off, the agent receives audio as a file.
    - **Fast mode**; see [Fast mode](#fast-mode).
    - **Test connection**; see [Test a connection](#test-a-connection).
 6. Select **Confirm**. If a required field inside **Details** is missing or invalid, for example a **Custom** model with no base URL of its own or its group's, **Confirm** opens **Details** and moves to that field.

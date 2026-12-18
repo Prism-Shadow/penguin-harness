@@ -9,7 +9,7 @@
  * Given a Nano Banana preset, asking for an image reaches its provider's image-capable
  * endpoint and returns the original image bytes through MMSP.
  */
-import { AutoLLMClient } from "@prismshadow/mmsp";
+import { AutoLLMClient, listSupportedModels } from "@prismshadow/mmsp";
 import { describe, expect, it, vi } from "vitest";
 import { CLIENT_CREDENTIALS } from "@prismshadow/mmsp/credentials";
 import { stubFetch } from "./fixtures/fetch.js";
@@ -184,6 +184,33 @@ describe("model-catalog", () => {
       // so every row here is its list price and nothing else.
       expect(model.discount, model.modelId).toBeUndefined();
     }
+  });
+
+  it("matches Penguin Go Gemini input and output to the official registry without changing the protocol", () => {
+    const entries = presetModelEntries().filter((m) => m.provider === "penguin-go");
+    const official = listSupportedModels().filter((row) => row.client === "google-official");
+    expect(entries.find((m) => m.model_id === "gemini-4-argon")?.audio).toBe(true);
+    for (const entry of entries) {
+      const id = entry.model_id;
+      const google = official.find((row) => row.model === id);
+      if (!google) continue;
+      const route = modelModalities(id, "mmsp", PENGUIN_GO_BASE_URL + "/");
+      expect(route, id).toEqual({
+        client: "mmsp",
+        input: google.input_modalities,
+        output: google.output_modalities,
+      });
+      const chat = google.output_modalities.includes("Text");
+      const audio = chat && google.input_modalities.includes("Audio");
+      expect(entry.audio, id).toBe(audio ? true : undefined);
+      expect(entry.vision !== false, id).toBe(google.input_modalities.includes("Image"));
+      expect(catalogEntryFor("penguin-go", id)?.tool === true, id).toBe(!chat);
+    }
+    expect(modelModalities("gemini-nano-banana-2.1", "mmsp", PENGUIN_GO_BASE_URL).input).toContain(
+      "Video",
+    );
+    expect(entries.find((m) => m.model_id === "deepseek-asr")!.audio).toBeUndefined();
+    expect(catalogEntryFor("openrouter", "google/gemini-4-argon")!.supportsAudio).toBeUndefined();
   });
 
   const GET_NUMBER = {
@@ -1032,10 +1059,9 @@ describe("MMSP's clients as the catalog reads them", () => {
       ["gemini-new-unlisted", "google-official", developer],
     ] as const)
       expect(modelModalities(id, protocol, endpoint).audioTranscription).toBe(false);
-    expect(modelModalities("gemini-4-argon", "mmsp", PENGUIN_GO_BASE_URL).input).toEqual([
-      "Text",
-      "Image",
-    ]);
+    expect(
+      modelModalities("gemini-4-argon", "mmsp", "https://custom.invalid/api/v1").input,
+    ).toEqual(["Text", "Image"]);
     expect(modelModalities("google/gemini-4-neon", "openai-responses").input).not.toContain(
       "Audio",
     );
