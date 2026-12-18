@@ -37,8 +37,8 @@ import type { InstallFailure } from "./plugin-install-flow";
 
 /** How a server install the page ran came out; `cancelled` when it was cancelled and rolled back. */
 export type ServerOutcome =
-  | { ok: true; response: InstalledPluginsResponse | null }
-  | { ok: false; failure: InstallFailure; cancelled?: boolean };
+  | { ok: true; response: InstalledPluginsResponse | null; log?: readonly RunLogLine[] }
+  | { ok: false; failure: InstallFailure; cancelled?: boolean; log?: readonly RunLogLine[] };
 
 /** What asking the server to cancel its install came to (`DELETE …/runs/:run`). */
 export type ServerCancel = "cancelling" | "committing" | "missing" | "failed";
@@ -224,10 +224,12 @@ export function useInstallRun(io: InstallRunIo) {
     setServerLive(true);
     serverInFlight.current = true;
     const started = latest.current.startServer();
+    let completedLog: readonly RunLogLine[] | undefined;
     let response: InstalledPluginsResponse | null = null;
     try {
       if (started !== undefined) {
         const outcome = await started;
+        completedLog = outcome.log;
         if (!outcome.ok && outcome.cancelled === true) throw new RunCancelled(true);
         if (!outcome.ok) throw new StepFailed(outcome.failure.failure, true);
         response = outcome.response;
@@ -247,7 +249,8 @@ export function useInstallRun(io: InstallRunIo) {
     } finally {
       serverInFlight.current = false;
       // The server's lines join the run's own, so a retry's new install does not lose them.
-      const lines = latest.current.serverLog;
+      // A fast stream can end and leave the market before React paints its final lines.
+      const lines = completedLog ?? latest.current.serverLog;
       if (lines.length > 0) setLog((l) => mergeLog(l, lines));
       setServerLive(false);
     }

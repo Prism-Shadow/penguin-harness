@@ -3,6 +3,10 @@
  * contexts, API calls and presentation shells are replaced. No pure identity helper is
  * substituted for the page's request lifecycle.
  *
+ * Concurrent installs:
+ * - Given an old snapshot arriving after a newer reply, the market asks for current tables
+ *   and keeps both modules.
+ *
  * A server module installed for the machine in view:
  * - Given the machine has not answered since the install, the row keeps the state it had; once
  *   it answers, the row shows what the machine reports — installed when it runs it, "not on
@@ -32,7 +36,7 @@ vi.mock("../src/state/project", () => ({
     agents: [],
     currentAgent: null,
     setCurrentAgentId: vi.fn(),
-    reloadAgents: vi.fn(),
+    reloadAgents: vi.fn(async () => undefined),
   }),
   useProjectIfAny: () => null,
   agentDisplayName: () => "Agent",
@@ -208,6 +212,31 @@ describe("the Plugins page's response lifecycle", () => {
       expect(api.uninstallPlugin).not.toHaveBeenCalled();
     });
   }
+
+  it("rereads the Project after a late whole-table reply from a concurrent install", async () => {
+    const first = deferred<InstalledPluginsResponse>();
+    const both = {
+      ...snapshot("charts"),
+      plugins: [...snapshot("charts").plugins, ...snapshot("notes").plugins],
+    };
+    vi.mocked(api.getInstalledPlugins)
+      .mockResolvedValueOnce({ ...both, plugins: [], shipped: ["charts", "notes"] })
+      .mockResolvedValue(both);
+    vi.mocked(api.installPluginStream)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(both);
+    await mount(h(PluginsPage));
+    for (const name of ["charts", "notes"]) {
+      await click(row(name)!.querySelector("button")!);
+      await click(document.querySelector("[data-confirm]")!);
+    }
+    expect(api.installPluginStream).toHaveBeenCalledTimes(2);
+    expect(row("notes")?.getAttribute("data-state")).toBe("active");
+    await run(() => first.resolve(snapshot("charts")));
+    expect(api.getInstalledPlugins).toHaveBeenCalledTimes(2);
+    expect(row("charts")?.getAttribute("data-state")).toBe("active");
+    expect(row("notes")?.getAttribute("data-state")).toBe("active");
+  });
 
   it("specific machine Install and Remove both carry the selected own-table target", async () => {
     context.machines = ["Other00000000000"];

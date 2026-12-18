@@ -140,7 +140,7 @@ import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
-import type { RunLogLine } from "./install-run";
+import { deploymentWriter, useMarketInstalls } from "./market-installs";
 import type { ServerCancel, ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
 import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
@@ -252,6 +252,50 @@ export function pluginUpdatePlan(
 const rowIdentity = (row: PluginRow) =>
   row.origin === undefined ? row.name : `${row.origin.machineId}/${row.name}`;
 
+/**
+ * One Agent's snapshot entry with a plugin marked present — each part at the library's own
+ * version of it — or absent: its skills, its hook package when it ships one and its MCP
+ * servers, all at once. A server marked present waits for nothing yet: the install's answer
+ * says what it really waits for.
+ */
+const withPlugin = (installs: AgentInstalls, plugin: PluginItem, on: boolean): AgentInstalls => {
+  const skills = new Map(installs.skills);
+  const hooks = new Map(installs.hooks);
+  const mcp = new Map(installs.mcp);
+  const workbenches = new Map(installs.workbenches);
+  for (const w of plugin.workbenches ?? []) {
+    if (on) workbenches.set(w.name, { plugin: plugin.name, version: w.version });
+    else if (workbenches.get(w.name)?.plugin === plugin.name) workbenches.delete(w.name);
+  }
+  for (const skill of plugin.skills) {
+    if (on) skills.set(skill.name, skill.version);
+    else skills.delete(skill.name);
+  }
+  if (plugin.hooks.length > 0) {
+    if (on) hooks.set(plugin.name, plugin.hookVersion ?? "");
+    else hooks.delete(plugin.name);
+  }
+  for (const server of plugin.mcpServers) {
+    if (on) {
+      mcp.set(server.name, {
+        name: server.name,
+        transport: server.transport,
+        target: server.target,
+        plugin: plugin.name,
+        missingKeys: [],
+        signIn: server.signIn,
+      });
+    } else if (mcp.get(server.name)?.plugin === plugin.name) mcp.delete(server.name);
+  }
+  return { skills, hooks, mcp, workbenches };
+};
+
+interface AgentWrite {
+  key: string;
+  plugin: PluginItem;
+  on: boolean;
+}
+
 export function PluginsPage() {
   useDocumentTitle(S.nav.plugins);
   const navigate = useNavigate();
@@ -270,11 +314,12 @@ export function PluginsPage() {
     projectId: string;
     visit: unknown;
     items: BatchPluginItem[];
+    settled?: boolean;
   } | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
   const batchRunningRef = useRef(false);
   const batchJobSeq = useRef(0);
-  const batchSelectKey = (machineId: string, specifier: string) => `${machineId}::${specifier}`;
+  const expandBatch = useRef<() => void>(null);
 
   /** The plugins trail's raised badge, or undefined — the notice under the title acts on it or clears it. */
   const todo = useUpdateBadges().todos.plugins;
@@ -329,49 +374,7 @@ export function PluginsPage() {
    * until the source has answered or failed. A re-read that failed stops the reading.
    */
   const indexPending = registry.error === null ? (registry.value?.pending?.length ?? 0) : 0;
-  /** The specifier whose install or removal is running: the list is written one verb at a time. */
-  const [pendingSpecifier, setPendingSpecifier] = useState<string | null>(null);
-  /**
-   * The channel download under that install: which specifier it is for and how far the bytes
-   * have come. npm's own installs answer no progress, so they leave this null.
-   */
-  const [installProgress, setInstallProgress] = useState<{
-    specifier: string;
-    received: number;
-    total: number | null;
-  } | null>(null);
-  /** The step that install has reached, as its stream says: the source tried, or the re-assembly. */
-  const [installStage, setInstallStage] = useState<{
-    specifier: string;
-    stage: api.InstallStage;
-  } | null>(null);
-  /** What the server install under way has said in its own words (its stream's `log` lines). */
-  const [installLog, setInstallLog] = useState<{
-    specifier: string;
-    lines: readonly RunLogLine[];
-  } | null>(null);
-  /**
-   * The run of the server install under way (05 「中途取消」): its id, for a cancel to name, and
-   * whether the server still lets it stop — null until the server says, and for good on a server
-   * older than cancelling.
-   */
-  const [installRun, setInstallRun] = useState<{
-    specifier: string;
-    run: string;
-    projectId: string;
-    cancellable: boolean | null;
-  } | null>(null);
-  /** The last server install that failed, per specifier: said under its card with the next steps. */
-  const [installFailures, setInstallFailures] = useState<ReadonlyMap<string, InstallFailure>>(
-    new Map(),
-  );
-  const failInstall = (specifier: string, why: InstallFailure | null) =>
-    setInstallFailures((m) => {
-      const next = new Map(m);
-      if (why === null) next.delete(specifier);
-      else next.set(specifier, why);
-      return next;
-    });
+  const { store: installs, tasks } = useMarketInstalls(visit);
   /**
    * A server uninstall waiting for its confirmation (05 「插件库」 「安装模型」): the package, its
    * name, the machine in view, and who would lose it — null until the server has said — and the
@@ -454,18 +457,20 @@ export function PluginsPage() {
   const { lists: machineLists, reload: reloadMachineAgents } = useMachineAgents(projectId);
   /** The machine picked in the header; null shows every machine's cards ("All machines"). */
   const [pickedMachine, setPickedMachine] = useState<string | null>(null);
-  /** Installs written on an Agent and not answered yet, by target key: what the dialog shows meanwhile. */
-  const [writing, setWriting] = useState<ReadonlyMap<string, AgentInstalls>>(() => new Map());
+  /** One optimistic change per write. Finishing one never drops another plugin on the same Agent. */
+  const [writing, setWriting] = useState<readonly AgentWrite[]>([]);
   useEffect(() => {
     setPickedMachine(null);
-    setPendingSpecifier(null);
     setPendingApply(null);
-    setWriting((m) => (m.size === 0 ? m : new Map()));
+    setWriting([]);
     setBatchSelected([]);
     setBatchMode(false);
     setBatchModal((prev) => (batchRunningRef.current ? prev : null));
   }, [visit]);
   const selfId = deployment?.machineId;
+  // Local library rows can already be used before this server reports its machine id.
+  const installKey = (machineId: string | undefined, specifier: string) =>
+    `${machineId === selfId ? "" : (machineId ?? "")}::${specifier}`;
   /** Each machine's library, index and running modules, read on that machine (machine-markets.ts). */
   const machineMarkets = useMachineMarkets(projectId);
   const allMachines = pickedMachine === null;
@@ -601,59 +606,29 @@ export function PluginsPage() {
       failure: { failure: { text, report: null }, stage: null, progress: null },
     });
     // A confirmation names the target that opened it, never a later picker or Project.
-    if (pendingSpecifier !== null) return refused(S.plugins.run.blocked);
-    if (!canApply(target)) {
-      setPendingApply(null);
-      return refused(S.plugins.run.blocked);
-    }
+    if (!isCurrentVisit() || !canApply(target)) return refused(S.plugins.run.blocked);
     const { specifier, install } = target;
-    setPendingSpecifier(specifier);
+    const key = installKey(target.machineId, specifier);
     const run = api.newInstallRun();
-    if (install) {
-      failInstall(specifier, null);
-      setInstallLog({ specifier, lines: [] });
-      setInstallRun({ specifier, run, projectId: target.projectId, cancellable: null });
-    }
-    // The server's last report, kept for a failure to say where the install stopped.
-    let lastStage: api.InstallStage | null = null;
-    let lastProgress: { received: number; total: number | null } | null = null;
+    const request = installs.start(key, install ? "single" : "remove", run);
+    if (!request) return refused(S.plugins.run.blocked);
+    const accept = deploymentWriter(target.projectId);
+    let failure: InstallFailure | undefined;
     try {
       const next = install
         ? await api.installPluginStream(
             target.projectId,
             target.version ? `${specifier}@${target.version}` : specifier,
             target.machineId,
-            // A download the user has navigated away from does not write this visit's state;
-            // the request itself runs on.
-            (received, total) => {
-              lastProgress = { received, total };
-              if (isCurrentVisit()) setInstallProgress({ specifier, received, total });
-            },
-            (stage) => {
-              lastStage = stage;
-              lastProgress = null;
-              if (!isCurrentVisit()) return;
-              setInstallStage({ specifier, stage });
-              // A download belongs to one source: the next step's words replace its percent.
-              setInstallProgress(null);
-            },
-            (line) => {
-              if (!isCurrentVisit()) return;
-              const said = { at: Date.now(), text: line };
-              setInstallLog((l) =>
-                l?.specifier === specifier ? { specifier, lines: [...l.lines, said] } : l,
-              );
-            },
-            {
-              run,
-              onRun: ({ cancellable }) =>
-                setInstallRun((r) => (r?.run === run ? { ...r, cancellable } : r)),
-            },
+            request.onProgress,
+            request.onStage,
+            request.onLog,
+            { run, onRun: request.onRun },
           )
         : await api.uninstallPlugin(target.projectId, specifier, target.machineId);
       notifyPluginsChanged(target.projectId);
       // A write that answers in a later visit is not taken: that visit read the list itself.
-      if (!isCurrentVisit()) return { ok: true, response: next };
+      if (!isCurrentVisit()) return { ok: true, response: next, log: request.report().log };
       if (target.machineId !== selfId) {
         // The machine is handed its part in the background: its row keeps the state it has until
         // the machine is asked again, then shows what the machine reports — the tables' new
@@ -671,9 +646,9 @@ export function PluginsPage() {
             .read(machineKey, () => api.getInstalledPlugins(target.projectId, target.machineId))
             .catch(() => undefined);
         }
-        if (!isCurrentVisit()) return { ok: true, response: next };
+        if (!isCurrentVisit()) return { ok: true, response: next, log: request.report().log };
       }
-      installedPlugins.accept(installedPluginsKey(target.projectId, null), next);
+      accept(next);
       // What landed may carry Agent content: the library (and the registry's rows) are read
       // again, so the card's install flow moves on to the Agents without a reload.
       if (install && target.machineId === selfId) {
@@ -699,42 +674,33 @@ export function PluginsPage() {
       } else {
         toastSuccess(install ? S.plugins.deploymentInstalledToast(specifier) : S.common.saved);
       }
-      return { ok: true, response: next };
+      return { ok: true, response: next, log: request.report().log };
     } catch (e) {
       // A failed install is said under its card, with the next steps; a failed removal toasts.
       const failed: InstallFailure = {
         failure: failureOf(e, { what: "a plugin could not be installed on the server" }),
-        stage: lastStage,
-        progress: lastProgress,
+        stage: request.report().stage,
+        progress: request.report().progress,
       };
       // Cancelled and rolled back: nothing failed, and the run that asked says what was undone.
       if (install && api.isInstallCancelled(e))
-        return { ok: false, failure: failed, cancelled: true };
+        return { ok: false, failure: failed, cancelled: true, log: request.report().log };
       if (isCurrentVisit()) {
-        if (install) failInstall(specifier, failed);
+        if (install) failure = failed;
         else toastApiError(e);
       }
-      return { ok: false, failure: failed };
+      return { ok: false, failure: failed, log: request.report().log };
     } finally {
-      setInstallRun((r) => (r?.run === run ? null : r));
-      if (isCurrentVisit()) {
-        setPendingSpecifier(null);
-        setInstallProgress(null);
-        setInstallStage(null);
-        setPendingApply(null);
-      }
+      request.finish(failure);
+      if (!quiet && isCurrentVisit()) setPendingApply((p) => (p === target ? null : p));
     }
   };
 
-  /**
-   * Asks the server to cancel the install of `specifier` under way (05 「中途取消」); what it
-   * answered, for the run to go on from.
-   */
-  const cancelServerInstall = async (specifier: string): Promise<ServerCancel> => {
-    const current = installRun;
-    if (current === null || current.specifier !== specifier) return "missing";
+  /** A cancel names the request that supplied this guide's progress. */
+  const cancelServerInstall = async (run: string): Promise<ServerCancel> => {
+    if (projectId === null || !isCurrentVisit()) return "missing";
     try {
-      await api.cancelPluginInstall(current.projectId, current.run);
+      await api.cancelPluginInstall(projectId, run);
       return "cancelling";
     } catch (e) {
       if (e instanceof api.ApiError && e.code === "install_committing") return "committing";
@@ -815,18 +781,23 @@ export function PluginsPage() {
     const server = target.machineId === selfId ? null : target.machineId;
     const words = S.plugins.uninstallRun;
     const machineLabel = server === null ? null : nameOf(server);
-    /** One write at a time on the page: the row shows it running, the other rows hold. */
+    /** A removal excludes a new install of this package on this machine. */
     const holding = async (work: () => Promise<string | null>) => {
-      if (projectId === null) return S.plugins.run.blocked;
+      if (projectId === null || !isCurrentVisit()) return S.plugins.run.blocked;
+      const request = installs.start(
+        installKey(target.machineId, target.specifier),
+        "remove",
+        api.newInstallRun(),
+      );
+      if (!request) return S.plugins.run.blocked;
       setServerUninstalling(true);
-      setPendingSpecifier(target.specifier);
       try {
         return await work();
       } catch (e) {
         return apiErrorText(e);
       } finally {
         setServerUninstalling(false);
-        setPendingSpecifier(null);
+        request.finish();
         const reload = () => afterServerUninstall(server);
         if (target.reloadLater !== undefined) target.reloadLater(reload);
         else reload();
@@ -1002,10 +973,14 @@ export function PluginsPage() {
     failed: unreadable,
   } = useAgentInstalls(projectId, installsTargets);
   /** What the page shows: the known installs, with a write in flight shown as it will be. */
-  const installed: InstalledMap = useMemo(
-    () => (writing.size === 0 ? known : new Map([...known, ...writing])),
-    [known, writing],
-  );
+  const installed: InstalledMap = useMemo(() => {
+    if (writing.length === 0) return known;
+    const next = new Map(known);
+    for (const { key, plugin, on } of writing) {
+      next.set(key, withPlugin(next.get(key) ?? NO_INSTALLS, plugin, on));
+    }
+    return next;
+  }, [known, writing]);
   /**
    * This server has not said yet what its own Agents hold: its Agent list is not in, or an
    * Agent of it has neither answered nor failed. Machines never hold this up.
@@ -1036,44 +1011,6 @@ export function PluginsPage() {
   };
 
   /**
-   * One Agent's snapshot entry with a plugin marked present — each part at the library's own
-   * version of it — or absent: its skills, its hook package when it ships one and its MCP
-   * servers, all at once. A server marked present waits for nothing yet: the install's answer
-   * says what it really waits for.
-   */
-  const withPlugin = (installs: AgentInstalls, plugin: PluginItem, on: boolean): AgentInstalls => {
-    const skills = new Map(installs.skills);
-    const hooks = new Map(installs.hooks);
-    const mcp = new Map(installs.mcp);
-    const workbenches = new Map(installs.workbenches);
-    for (const w of plugin.workbenches ?? []) {
-      if (on) workbenches.set(w.name, { plugin: plugin.name, version: w.version });
-      else if (workbenches.get(w.name)?.plugin === plugin.name) workbenches.delete(w.name);
-    }
-    for (const skill of plugin.skills) {
-      if (on) skills.set(skill.name, skill.version);
-      else skills.delete(skill.name);
-    }
-    if (plugin.hooks.length > 0) {
-      if (on) hooks.set(plugin.name, plugin.hookVersion ?? "");
-      else hooks.delete(plugin.name);
-    }
-    for (const server of plugin.mcpServers) {
-      if (on) {
-        mcp.set(server.name, {
-          name: server.name,
-          transport: server.transport,
-          target: server.target,
-          plugin: plugin.name,
-          missingKeys: [],
-          signIn: server.signIn,
-        });
-      } else if (mcp.get(server.name)?.plugin === plugin.name) mcp.delete(server.name);
-    }
-    return { skills, hooks, mcp, workbenches };
-  };
-
-  /**
    * Install (any member) / uninstall (the Project owner) on one Agent: optimistic update, a
    * confirmation toast on success, rollback plus a toast on failure — a server name the Agent
    * already has from someone else is the server's refusal, named in the toast. Each is one
@@ -1088,7 +1025,6 @@ export function PluginsPage() {
     report?: QuietWrite,
   ) => {
     if (!projectId) return false;
-    const prev = installed.get(key) ?? NO_INSTALLS;
     const target = targetOf(key);
     if (!target || target.machine?.live === false) return false;
     const agentId = agentIdOf(key);
@@ -1097,15 +1033,9 @@ export function PluginsPage() {
     const where = { projectId, agentId, machineId };
     // Shown as it will be while the write runs; dropped once the answer is in the store (or
     // the write failed, which leaves the store as it was).
-    const optimistic = withPlugin(prev, plugin, on);
-    setWriting((m) => new Map(m).set(key, optimistic));
-    const written = () =>
-      setWriting((m) => {
-        if (m.get(key) !== optimistic) return m;
-        const next = new Map(m);
-        next.delete(key);
-        return next;
-      });
+    const optimistic = { key, plugin, on };
+    setWriting((pending) => [...pending, optimistic]);
+    const written = () => setWriting((pending) => pending.filter((write) => write !== optimistic));
     // A machine's Agent is named with its machine, as the dialog lists it.
     const agentName =
       target === undefined
@@ -1421,13 +1351,32 @@ export function PluginsPage() {
             ).find((row) => row.name === openName)) ??
         allRows.find((row) => row.name === openName));
 
-  const cardProps = (row: PluginRow): PluginCardProps => {
+  // Reserve the whole review and queue, including items whose request has not started yet.
+  const reserved = new Set(
+    batchModal?.visit === visit && (!batchModal.settled || batchRunning)
+      ? batchModal.items.map((item) => installKey(item.machineId, item.specifier))
+      : [],
+  );
+  const eligibleForBatch = (row: PluginRow) => {
+    const machine = moduleTarget(row, viewMachine);
+    if (!row.module || row.module.shipped || row.module.state !== "none" || row.library || !machine)
+      return false;
+    const key = installKey(machine, row.module.specifier);
+    const task = tasks.get(key);
+    return !reserved.has(key) && !task?.request && !task?.guide;
+  };
+  const cardProps = (
+    row: PluginRow,
+    rowMachine = moduleTarget(row, viewMachine),
+  ): PluginCardProps => {
     const choices = targetsFor(row);
     const current = rowCurrentTarget(row, choices, currentAgent?.agentId, (t) =>
       row.library === undefined ? false : pluginComplete(row.library, installed.get(t.key)),
     );
-    /** The machine a module change of this row is listed for, in this server's tables. */
-    const rowMachine = moduleTarget(row, viewMachine);
+    const key = installKey(rowMachine, rowPackage(row) ?? row.name);
+    const task = tasks.get(key);
+    const server = task?.request?.kind !== "remove" ? task?.request : undefined;
+    const inBatch = reserved.has(key);
     const live = row.origin?.live !== false;
     const ownPackage = offersPackageUpdate(row);
     return {
@@ -1465,33 +1414,19 @@ export function PluginsPage() {
       isAdmin,
       isOwner,
       projectId,
-      busy:
-        row.module !== undefined &&
-        pendingSpecifier === row.module.specifier &&
-        !serverUninstalling,
-      progress:
-        row.module !== undefined && installProgress?.specifier === row.module.specifier
-          ? installProgress
-          : null,
-      stage:
-        row.module !== undefined && installStage?.specifier === row.module.specifier
-          ? installStage.stage
-          : null,
-      failure:
-        row.module !== undefined ? (installFailures.get(row.module.specifier) ?? null) : null,
+      busy: server !== undefined || task?.guide?.running === true,
+      onOpenGuide: () => {
+        if (inBatch) expandBatch.current?.();
+        else installs.open(key, row, rowMachine);
+      },
+      progress: server?.progress ?? null,
+      stage: server?.stage ?? null,
+      failure: task?.failure ?? null,
       remoteInstall: rowMachine !== undefined && selfId !== undefined && rowMachine !== selfId,
-      serverLog:
-        row.module !== undefined && installLog?.specifier === row.module.specifier
-          ? installLog.lines
-          : [],
-      serverRun:
-        row.module !== undefined &&
-        installRun?.specifier === row.module.specifier &&
-        installRun.cancellable !== null
-          ? { cancellable: installRun.cancellable }
-          : null,
-      ...(row.module !== undefined
-        ? { onCancelServer: () => cancelServerInstall(row.module!.specifier) }
+      serverLog: server?.log ?? [],
+      serverRun: server?.cancellable != null ? { cancellable: server.cancellable } : null,
+      ...(server?.kind === "single"
+        ? { onCancelServer: () => cancelServerInstall(server.id) }
         : {}),
       // A cancelled install's undo of its server step: the package out of this server's library.
       ...(isAdmin && row.module !== undefined && rowMachine !== undefined && rowMachine === selfId
@@ -1520,17 +1455,14 @@ export function PluginsPage() {
         if (market !== undefined) market.refresh();
         else pluginLibrary.invalidate(LIBRARY_KEY);
       },
-      onDismissFailure: () => {
-        if (row.module !== undefined) failInstall(row.module.specifier, null);
-      },
+      onDismissFailure: () => installs.dismiss(key),
       onOpenSources: () => {
         setSettingsSection("plugins");
         setSettingsOpen(true);
       },
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
-        const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
-        configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
+        configureSourcesWithAi([{ specifier: spec, error: task?.failure?.failure.text ?? "" }]);
       },
       onImportFile: () => setImportOpen(true),
       onInstallServer: () => installServer(row),
@@ -1573,7 +1505,8 @@ export function PluginsPage() {
             },
           }
         : {}),
-      blocked: rowBlocked(row, viewMachine, pendingSpecifier),
+      blocked:
+        rowBlocked(row, rowMachine) || task?.request?.kind === "remove" || (inBatch && !server),
       onQuickStart: (plugin) => quickStartLibrary(plugin, current),
       onOpenChat: (plugin, target) => openQuickStart(libraryQuickStart(plugin), plugin, target),
       onToggleInstall: toggleInstall,
@@ -1604,25 +1537,16 @@ export function PluginsPage() {
                 machineId: rowMachine !== undefined && rowMachine !== selfId ? rowMachine : null,
               })
           : null,
-      ...(batchMode &&
-      isAdmin &&
-      row.module !== undefined &&
-      !row.module.shipped &&
-      row.module.state === "none" &&
-      row.library === undefined &&
-      rowMachine !== undefined
-        ? (() => {
-            const key = batchSelectKey(rowMachine, row.module!.specifier);
-            return {
-              batchMode: true,
-              batchSelected: batchSelected.includes(key),
-              onToggleBatchSelect: () => {
-                setBatchSelected((prev) =>
-                  prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
-                );
-              },
-            };
-          })()
+      ...(batchMode && isAdmin && eligibleForBatch(row)
+        ? {
+            batchMode: true,
+            batchSelected: batchSelected.includes(key),
+            onToggleBatchSelect: () => {
+              setBatchSelected((prev) =>
+                prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+              );
+            },
+          }
         : {}),
       onMcpChanged: refreshAgentMcp,
     };
@@ -1642,14 +1566,7 @@ export function PluginsPage() {
     });
   };
   /** Some row can be downloaded in a batch (an admin's server package not here yet). */
-  const batchAvailable = rows.some(
-    (r) =>
-      r.module !== undefined &&
-      !r.module.shipped &&
-      r.module.state === "none" &&
-      r.library === undefined &&
-      moduleTarget(r, viewMachine) !== undefined,
-  );
+  const batchAvailable = rows.some(eligibleForBatch);
   const tabs = [
     { key: ALL_TAB, label: S.plugins.tabAll },
     ...sections.map((s) => ({ key: s.id, label: s.title })),
@@ -1831,22 +1748,13 @@ export function PluginsPage() {
           isAdmin &&
           projectId !== null &&
           (() => {
-            const isBatchEligible = (r: PluginRow) => {
-              const target = moduleTarget(r, viewMachine);
-              return (
-                r.module !== undefined &&
-                !r.module.shipped &&
-                r.module.state === "none" &&
-                r.library === undefined &&
-                target !== undefined
-              );
-            };
-            const downloadable = visible.filter(isBatchEligible);
-            const pickedRows = rows.filter((r) => {
-              if (!isBatchEligible(r)) return false;
-              const target = moduleTarget(r, viewMachine)!;
-              return batchSelected.includes(batchSelectKey(target, r.module!.specifier));
-            });
+            const downloadable = visible.filter(eligibleForBatch);
+            const candidates = new Map(
+              rows
+                .filter(eligibleForBatch)
+                .map((r) => [installKey(moduleTarget(r, viewMachine), r.module!.specifier), r]),
+            );
+            const pickedRows = batchSelected.flatMap((key) => candidates.get(key) ?? []);
             return (
               <div
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle/70 px-3 py-2 text-xs"
@@ -1864,7 +1772,7 @@ export function PluginsPage() {
                       onClick={() =>
                         setBatchSelected(
                           downloadable.map((r) =>
-                            batchSelectKey(moduleTarget(r, viewMachine)!, r.module!.specifier),
+                            installKey(moduleTarget(r, viewMachine)!, r.module!.specifier),
                           ),
                         )
                       }
@@ -1880,7 +1788,7 @@ export function PluginsPage() {
                   <Button
                     size="sm"
                     variant="primary"
-                    disabled={pickedRows.length === 0 || pendingSpecifier !== null || batchRunning}
+                    disabled={pickedRows.length === 0 || batchRunning}
                     data-testid="batch-download-open"
                     onClick={() => {
                       if (batchRunningRef.current) return;
@@ -2010,6 +1918,39 @@ export function PluginsPage() {
         <PluginCard key={`open:${openRow.key}`} {...cardProps(openRow)} surface="none" />
       )}
 
+      {/* Keep guides separate from the filtered grid. Each run continues to receive fresh
+          library and Agent data even when a search, tab or layout switch removes its card. */}
+      {[...tasks].map(([key, task]) => {
+        const guide = task.guide;
+        if (!guide) return null;
+        const machineId = guide.machineId ?? selfId;
+        const source =
+          machineId === viewMachine
+            ? allRows
+            : marketRows({ all: false, machineId }, here, machineMarkets, null);
+        const row =
+          source.find(
+            (r) =>
+              moduleTarget(r, machineId) === machineId &&
+              (rowPackage(r) ?? r.name) === (rowPackage(guide.row) ?? guide.row.name),
+          ) ?? guide.row;
+        return (
+          <PluginCard
+            key={`${visit.generation}:${key}`}
+            {...cardProps(row, machineId)}
+            surface="none"
+            detailOpen={false}
+            busy={task.request?.kind === "single"}
+            guide={{
+              open: guide.open,
+              running: guide.running,
+              onClose: () => installs.guideChanged(key, { open: false }),
+              onRunningChange: (running) => installs.guideChanged(key, { running }),
+            }}
+          />
+        );
+      })}
+
       {/* A server module change: what it does is said before it runs, and what it costs in
           small type under it. An install is primary; a removal is danger. */}
       {pendingApply?.release && canApply(pendingApply) && isAdmin && (
@@ -2045,7 +1986,10 @@ export function PluginsPage() {
                 : S.plugins.uninstall
           }
           cancelLabel={S.common.cancel}
-          busy={pendingSpecifier !== null}
+          busy={
+            tasks.get(installKey(pendingApply.machineId, pendingApply.specifier))?.request !==
+            undefined
+          }
           onClose={() => setPendingApply(null)}
           onConfirm={() => void runDeploymentInstall(pendingApply)}
         >
@@ -2133,6 +2077,7 @@ export function PluginsPage() {
           jobId={batchModal.jobId}
           impactNote={S.plugins.applyConfirmWarning(true)}
           items={batchModal.items}
+          expandRef={expandBatch}
           onRunningChange={(running) => {
             batchRunningRef.current = running;
             setBatchRunning(running);
@@ -2144,22 +2089,37 @@ export function PluginsPage() {
               throw new Error(S.plugins.installModel.batch.statusFailed);
             }
             const spec = item.version ? `${item.specifier}@${item.version}` : item.specifier;
-            const next = await api.installPluginStream(
-              jobProjectId,
-              spec,
-              targetMachine,
-              onProgress,
-              onStage,
-              undefined,
-              {
-                run: api.newInstallRun(),
-                ...(onRun !== undefined ? { onRun } : {}),
-                ...(signal !== undefined ? { signal } : {}),
-              },
+            const request = installs.start(
+              installKey(targetMachine, item.specifier),
+              "batch",
+              api.newInstallRun(),
             );
+            if (!request) throw new Error(S.plugins.run.blocked);
+            const accept = deploymentWriter(jobProjectId);
+            const next = await api
+              .installPluginStream(
+                jobProjectId,
+                spec,
+                targetMachine,
+                (received, total) => {
+                  request.onProgress(received, total);
+                  onProgress(received, total);
+                },
+                (stage) => {
+                  request.onStage(stage);
+                  onStage(stage);
+                },
+                undefined,
+                {
+                  run: request.report().id,
+                  ...(onRun !== undefined ? { onRun } : {}),
+                  ...(signal !== undefined ? { signal } : {}),
+                },
+              )
+              .finally(() => request.finish());
             notifyPluginsChanged(jobProjectId);
             if (isCurrentVisit() && projectId === jobProjectId) {
-              installedPlugins.accept(installedPluginsKey(jobProjectId, null), next);
+              accept(next);
               if (targetMachine === selfId) {
                 pluginLibrary.invalidate(LIBRARY_KEY);
                 pluginIndex.invalidate(INDEX_KEY);
@@ -2198,6 +2158,9 @@ export function PluginsPage() {
             ) {
               return;
             }
+            setBatchModal((job) =>
+              job?.jobId === completedJobId ? { ...job, settled: true } : job,
+            );
             if (failed.length === 0) {
               setBatchSelected([]);
               setBatchMode(false);
@@ -2205,7 +2168,7 @@ export function PluginsPage() {
               const failedKeys = new Set(
                 failed
                   .filter((f) => f.machineId !== undefined)
-                  .map((f) => batchSelectKey(f.machineId!, f.specifier)),
+                  .map((f) => installKey(f.machineId!, f.specifier)),
               );
               setBatchSelected((prev) => prev.filter((k) => failedKeys.has(k)));
             }
