@@ -14,4 +14,4 @@ Added a proposed execution plan for the Qwen3.8 SFT recipe optimization study, w
 
 - Documented the fixed baseline, three rounds of candidate search, random-search comparison, independent evaluation, deliverables, and resource-dependent schedule.
 - Preserved the model and data revisions, configuration example, candidate records, cost accounting, and acceptance rules in the technical appendix.
-- Identified the scope, hardware, evaluation data, and acceptance decisions to resolve before experiments. Marked the training runs and performance targets as planned work.
+- Specified that the baseline pilot informs the primary metric, per-metric regression limits, and GPU-hour caps. Added task owner confirmation of those decisions before search. Kept the 15% savings target as a goal for the experiment.
