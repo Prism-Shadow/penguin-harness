@@ -247,14 +247,14 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 
 `input_subagent` 覆盖四种操作：
 
-1. `prompt` 为空表示轮询。
+1. `prompt` 为空表示轮询：最多等待 `yield_time_ms`，返回子 Agent **最近一次完整回复**，即对它上一次发言的幂等快照，而不是增量式的逐段取回。
 2. 子 Agent **运行中**时发送的 `prompt`，会在运行途中注入一条插话消息。这与用户在主会话中插话是同一机制：消息会在子 Agent 的下一步以 `[user_steering]` 到达，记入子 Agent 的 Trace 时发送者标记为 `parent_agent`。
 3. 子 Agent 空闲时发送的 `prompt`，会在同一 Session 中开启一轮后续对话。
 4. `abort: true` 只停止子 Agent **当前这次运行**。Session 保留下来，仍可插话和继续对话；配合 `prompt` 使用，则中断当前运行并把它引向新的方向。
 
-每次 `input_subagent` 调用都会向模型返回子 Agent **最近一次完整回复**：这是对它上一次发言的幂等快照，而不是增量式的逐段取回。
+**发消息从不等待子 Agent 的工作。** 带 `prompt` 的调用在消息送达后立即返回，并用一行说明发生了什么：已作为插话排队、已开始后续一轮，或已中断并改道。消息所在的这一轮结束时，会以一条自动用户消息送达完成通知；这一轮里子 Agent 的审批请求直接交给用户。只有 `prompt` 为空的轮询会等待，因此 `yield_time_ms` 只对轮询生效。等待较久的轮询可以像其他耗时调用一样[转入后台](/chat#把工具调用转入后台)。
 
-设置 `run_in_background: true` 后，启动调用立即返回 `subagent_id`；模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。对其他子会话，`input_subagent` 发起的续跑轮如果在调用返回时仍在运行，结束时同样会送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
+设置 `run_in_background: true` 后，启动调用立即返回 `subagent_id`；模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
 
 子 Agent **没有对应的 kill 操作**。与主 Agent 的 Session 一样，子 Agent 的 Session 永不销毁。释放一个空闲 Session 只是腾出它的槽位；已释放的 `subagent_id` 再次收到消息时会**自动复活**，模型和面板共用同一条恢复路径。
 
@@ -287,7 +287,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
   subagent_id: string;     // required: the background Subagent id returned by run_subagent
   prompt?: string;         // steering interjection while the child runs; a follow-up round while it is idle; empty = poll only
   abort?: boolean;         // stop the child's CURRENT run (session kept; the aborted round sends no completion report); with a prompt: interrupt and redirect
-  yield_time_ms?: number;  // wait; defaults 300000 with a prompt, 10000 for empty polls
+  yield_time_ms?: number;  // how long an empty poll waits (default 10000); a call with a prompt returns at once
   description: string;     // required while call_description is on
 }
 
@@ -305,7 +305,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 
 用户转入后台的调用，会在自己的结果里说明这一点。这条提示告诉模型不要再过问这项工作（不要轮询、不要输入），转去做别的工作或结束本轮。用户把它转入后台，正是为了让模型别再跟进；完成通知会自行送达。
 
-消息以一个 `[background_task_done]` 标记块开头（包含 kind、id、status 和一行细节），随后是执行的内容和输出，上限 4000 字符：命令取尚未送达输出的末尾；子 Agent 则取它最近一次完整回复的结尾。Web App 把这个块显示为可折叠的通知。消息的 `text` 载荷带有 `sender: "harness"`，在 Trace 中以此与真人输入区分（参见 [AMSP 记录](/amsp-records)）。
+消息以一个 `[background_task_done]` 标记块开头（包含 kind、id、status 和一行细节），随后是执行的内容和输出，上限 4000 字符：命令取尚未送达输出的末尾；子 Agent 则取它最近一次完整回复的结尾。成功完成的子 Agent 的报告末尾附有复用提示：相关的后续工作用 `input_subagent(subagent_id="…", prompt=...)` 交给同一个 Session，以保留它的对话历史；在窗口内跑完的 `run_subagent` 结果、以及看到运行完成的轮询，也附有同样的提示。Web App 把这个块显示为可折叠的通知。消息的 `text` 载荷带有 `sender: "harness"`，在 Trace 中以此与真人输入区分（参见 [AMSP 记录](/amsp-records)）。
 
 报告何时送达取决于 Session 的状态：
 
@@ -316,7 +316,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
 - 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
-- 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_in_background` 启动的运行，以及 `input_subagent` 的后续轮次。
+- 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_in_background` 启动的运行，以及 `input_subagent` 的消息开启或插话的轮次。
 
 **停止不等于失败。** 有意终止的命令报告 `status: stopped`，标记块里会直白地写明：没人要求就不要重启它。有意为之的停止包括：
 

@@ -247,14 +247,14 @@ The branch is decided by the `VisionDescriberService` that the SDK injects into 
 
 `input_subagent` covers four actions:
 
-1. An empty `prompt` polls.
+1. An empty `prompt` polls: it waits up to `yield_time_ms` and returns the child's **most recent complete reply**, an idempotent snapshot of what it last said rather than an incremental drain.
 2. A `prompt` sent while the child **runs** is injected mid-run as a steering message. This is the same mechanism as a user interjecting in the main session: the message arrives as `[user_steering]` at the child's next step and is recorded in the child's Trace with sender `parent_agent`.
 3. A `prompt` sent while the child is idle continues the same session with a follow-up round.
 4. `abort: true` stops the child's **current run only**. The session survives for steering and follow-ups; combined with a `prompt`, it interrupts and redirects.
 
-Every `input_subagent` call returns the child's **most recent complete reply** to the model: an idempotent snapshot of what it last said, not an incremental drain.
+**Sending a message never waits for the child's work.** A call with a `prompt` returns as soon as the message is delivered, with a line saying what happened: queued as steering, follow-up round started, or interrupted and redirected. The round the message lands in reports its completion as an automatic user message, and the child's approval requests in that round go straight to the user. Only an empty-`prompt` poll waits, so `yield_time_ms` applies to polls alone. A poll that waits long can be [moved to the background](/chat#send-a-tool-call-to-the-background) like any long call.
 
-With `run_in_background: true`, the launch returns the `subagent_id` immediately, and the completion of every round the model started arrives as an automatic user message. A follow-up round that `input_subagent` starts on any other subagent is reported the same way when it is still running as that call returns. Rounds started from the panel and rounds ended by an explicit abort stay silent (see [Background completion reports](#background-completion-reports)).
+With `run_in_background: true`, the launch returns the `subagent_id` immediately, and the completion of every round the model started arrives as an automatic user message. Rounds started from the panel and rounds ended by an explicit abort stay silent (see [Background completion reports](#background-completion-reports)).
 
 There is **no kill for subagents**. Like the main agent's session, a subagent session is never destroyed. Releasing an idle one only frees its slot, and a released `subagent_id` **revives automatically** when it is messaged again; the model and the panel share the same resume path.
 
@@ -287,7 +287,7 @@ A message is a user input to the child, whatever its state: steering while it ru
   subagent_id: string;     // required: the background Subagent id returned by run_subagent
   prompt?: string;         // steering interjection while the child runs; a follow-up round while it is idle; empty = poll only
   abort?: boolean;         // stop the child's CURRENT run (session kept; the aborted round sends no completion report); with a prompt: interrupt and redirect
-  yield_time_ms?: number;  // wait; defaults 300000 with a prompt, 10000 for empty polls
+  yield_time_ms?: number;  // how long an empty poll waits (default 10000); a call with a prompt returns at once
   description: string;     // required while call_description is on
 }
 
@@ -305,7 +305,7 @@ A task launched with `run_in_background: true`, and a running call the user [mov
 
 A call the user moved to the background says so in its own result. The note tells the model to leave the work alone (no polling, no input) and to move on to other work or end the turn. The user moved it precisely so the model would not follow it up, and the completion arrives on its own.
 
-The message opens with a `[background_task_done]` marker block (kind, id, status and a one-line detail), followed by what ran and the output, capped at 4000 characters: for a command, the tail of its not-yet-delivered output; for a subagent, the end of the child's latest complete reply. The Web App shows the block as a collapsible notice. The message's `text` payload carries `sender: "harness"`, which distinguishes it from human input in the Trace (see [AMSP Records](/amsp-records)).
+The message opens with a `[background_task_done]` marker block (kind, id, status and a one-line detail), followed by what ran and the output, capped at 4000 characters: for a command, the tail of its not-yet-delivered output; for a subagent, the end of the child's latest complete reply. A completed subagent's report ends with a hint to reuse that session for related follow-up work, `input_subagent(subagent_id="…", prompt=...)`, which keeps its conversation history; a `run_subagent` result that finished in its window and a poll that sees a run complete carry the same hint. The Web App shows the block as a collapsible notice. The message's `text` payload carries `sender: "harness"`, which distinguishes it from human input in the Trace (see [AMSP Records](/amsp-records)).
 
 When the report is delivered depends on the Session:
 
@@ -316,7 +316,7 @@ No report is sent for:
 
 - a command terminated through `input_command`'s `kill`, because that call's own result already carries the outcome;
 - a subagent round ended by an explicit `abort`, because the caller that aborted it reads the outcome directly;
-- a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_in_background` launch and `input_subagent` follow-ups.
+- a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_in_background` launch and the rounds `input_subagent` messages start or steer.
 
 **Stopped is not failed.** A command ended on purpose reports `status: stopped`, and its marker block says plainly that nobody should restart it unasked. Deliberate stops are:
 

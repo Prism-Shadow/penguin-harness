@@ -45,6 +45,7 @@ import {
 import { collectWindow } from "./subagent/collect.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
 export const SUBAGENT_NAME = "run_subagent";
@@ -254,7 +255,11 @@ export function createSubagentTool(
         const completed = resultForSubagentExit(session.exit);
         const address = manager.remember(session);
         const identity = `[subagent idle with subagent_id ${address}; Session ID: ${session.sessionId}]`;
-        return { ...completed, note: completed.note ? completed.note + " " + identity : identity };
+        const note = completed.note ? completed.note + " " + identity : identity;
+        return {
+          ...completed,
+          note: completed.status === "completed" ? `${note}\n${subagentReuseHint(address)}` : note,
+        };
       } finally {
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();
