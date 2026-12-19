@@ -214,6 +214,12 @@ export interface AgentAssembly {
    * rotate short-lived credentials here; core neither knows nor interprets the provider.
    */
   resolveModelApiKey?(context: ModelRequestContext): Promise<string | undefined>;
+  /**
+   * Explicit local OS user home directory whose `~/.agents/skills` should be included in Skill
+   * discovery (below project skills and above agent-installed skills). Never defaults to
+   * `os.homedir()`.
+   */
+  userHomeDir?: string;
 }
 
 export interface ModelRequestContext {
@@ -512,6 +518,9 @@ function withPromptSections(prompt: string, sections: readonly PromptSection[]):
  * does (state/layout-migration/, until 1.0).
  */
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
+  if (opts.userHomeDir !== undefined) {
+    opts = { ...opts, assembly: { ...opts.assembly, userHomeDir: opts.userHomeDir } };
+  }
   await ensureDataRootLayout(opts.root ?? resolveRoot());
   // Old per-worktree Workspace Memory joins its main checkout's (until 1.0, see the module).
   await ensureWorktreeMemoryMerged(opts.root ?? resolveRoot());
@@ -530,7 +539,6 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
-    opts.userHomeDir,
   );
 }
 
@@ -549,8 +557,6 @@ export class Agent {
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
-    /** See {@link CreateAgentOptions.userHomeDir}; bound local home for `~/.agents/skills` discovery. */
-    private readonly userHomeDir?: string,
   ) {}
 
   /**
@@ -590,12 +596,13 @@ export class Agent {
   /** Discovers Skills for a Workspace using this Agent's identity and bound user home. */
   private discoverSessionSkills(workspaceDir: string): Promise<DiscoveredSkill[]> {
     const { root, projectId, agentId } = this.state;
+    const userHomeDir = this.assembly?.userHomeDir;
     return discoverSkills({
       root,
       projectId,
       agentId,
       workspaceDir,
-      ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+      ...(userHomeDir !== undefined ? { userHomeDir } : {}),
     });
   }
 
@@ -1331,9 +1338,6 @@ export class Agent {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-                ...(parentAgent.userHomeDir !== undefined
-                  ? { userHomeDir: parentAgent.userHomeDir }
-                  : {}),
               })
             : parentAgent;
         // The child Session follows the PARENT Session, never the Project default: with the
@@ -1385,9 +1389,6 @@ export class Agent {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-                ...(parentAgent.userHomeDir !== undefined
-                  ? { userHomeDir: parentAgent.userHomeDir }
-                  : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
         return subagentHandleFor(childSession, true);
