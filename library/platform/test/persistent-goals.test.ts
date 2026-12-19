@@ -16,6 +16,9 @@
  *   the report starts no Task after it.
  * - Given a resting goal, starting another goal stops it as `cancelled` first.
  * - Given an ordinary Task running and no goal, the goal stop leaves the Task alone.
+ * - Given a report waking a resting goal, while the plugin decides, the report stays queued and
+ *   the rest still reads as one that can end; the Task then starts with the report and the
+ *   goal's message behind it.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -70,6 +73,8 @@ describe("persistent goals in the session manager", () => {
   let runs: AmspRecord[][];
   let wakes: Array<Record<string, unknown>>;
   let silenced: BackgroundWorkRef[];
+  /** The Session's background work as the fake lists it. */
+  let work: Array<typeof EVAL>;
   let notices: AmspRecord[];
   let onNotice: (() => void) | null;
   /** What each run does, by its index: the goal file it leaves and the records it yields. */
@@ -82,6 +87,8 @@ describe("persistent goals in the session manager", () => {
   let wakeAnswer: (extras: Record<string, unknown>) => {
     file?: Record<string, unknown>;
     context?: string;
+    /** The plugin is still deciding until this settles. */
+    hold?: Promise<void>;
   };
 
   const goal = (fields: Record<string, unknown>) => ({
@@ -115,6 +122,7 @@ describe("persistent goals in the session manager", () => {
     runs = [];
     wakes = [];
     silenced = [];
+    work = [EVAL];
     notices = [];
     onNotice = null;
     scriptRuns = [];
@@ -128,6 +136,7 @@ describe("persistent goals in the session manager", () => {
         }
         wakes.push(e);
         const answer = wakeAnswer(e);
+        await answer.hold;
         if (answer.file) await write(answer.file);
         return answer.context ? { context: answer.context } : {};
       },
@@ -139,7 +148,7 @@ describe("persistent goals in the session manager", () => {
         await write(step.file);
         yield* step.records;
       },
-      listBackgroundWork: () => [EVAL],
+      listBackgroundWork: () => work,
       silenceBackgroundWork: (refs) => void silenced.push(...refs),
       onBackgroundNotice: (listener) => void (onNotice = listener),
       takeBackgroundNotices: () => notices.splice(0),
@@ -173,7 +182,12 @@ describe("persistent goals in the session manager", () => {
       .filter((e) => e.type.startsWith("goal_"));
   /** Lets the manager's promises and the clock move until `cond` holds. */
   async function until(cond: () => boolean): Promise<void> {
-    for (let i = 0; i < 200 && !cond(); i++) await vi.advanceTimersByTimeAsync(5);
+    // Fake time moves the timers; the real event loop turns too, for the file reads and writes.
+    const start = performance.now();
+    while (!cond() && performance.now() - start < 10_000) {
+      await vi.advanceTimersByTimeAsync(5);
+      await new Promise((r) => setImmediate(r));
+    }
     expect(cond()).toBe(true);
   }
   const idle = () => until(() => manager.statusOf(sessionId) === "idle");
@@ -307,6 +321,37 @@ describe("persistent goals in the session manager", () => {
     const types = goalEvents().map((e) => e.type);
     expect(types.slice(3, 5)).toEqual(["goal_finished", "goal_started"]);
     expect(goalEvents()[3]).toMatchObject({ outcome: "cancelled" });
+  });
+
+  it("a rest being woken still reads as one that can end while the plugin decides", async () => {
+    await restingGoal();
+    let decide: () => void = () => {};
+    wakeAnswer = () => ({
+      file: goal({ status: "active", round: 2 }),
+      context: "round 2 protocol",
+      hold: new Promise<void>((r) => (decide = r)),
+    });
+    scriptRuns.push({
+      file: goal({ status: "complete", round: 2, ended: true }),
+      records: [goalRecord("stop", "complete", 2)],
+    });
+    // The evaluation has ended: it is no longer listed, and its report is the one queued.
+    work = [];
+    notices.push(report("proc-a"));
+    onNotice!();
+    await until(() => wakes.length === 1);
+    // No Task runs yet and the goal file still reads resting; the report waits in the queue.
+    expect(notices).toHaveLength(1);
+    expect(manager.statusOf(sessionId)).toBe("idle");
+    expect(manager.restCanEnd(sessionId, [{ kind: "command", id: "proc-a" }])).toBe(true);
+    decide();
+    await until(() => runs.length === 2);
+    expect(runs[1]!.map((m) => (m.payload as { text: string }).text)).toEqual([
+      expect.stringContaining("[background_task_done]"),
+      "round 2 protocol",
+    ]);
+    await idle();
+    expect(goalEvents().at(-1)).toMatchObject({ type: "goal_finished", outcome: "complete" });
   });
 
   it("the goal stop leaves an ordinary Task alone when no goal is live", async () => {

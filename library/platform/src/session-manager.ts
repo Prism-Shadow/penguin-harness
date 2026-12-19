@@ -3596,10 +3596,14 @@ export class SessionManager {
         // Busy or queued-behind: not a loss — the running/next run's engine drains the
         // same notice queue at its own input-assembly boundaries.
         if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return;
-        const input = entry.session.takeBackgroundNotices?.() ?? [];
+        if (!(entry.session.hasPendingBackgroundNotices?.() ?? true)) return;
+        // A resting persistent goal wakes on the report: its round rides behind it. The goal
+        // plugin decides first, while the report is still queued, so the Session reads as owed
+        // a result until the Task that carries it starts (see isQuiescent and restCanEnd).
+        const goalMessage = await this.reenterGoal(entry, "report", []);
+        const input = [...(entry.session.takeBackgroundNotices?.() ?? []), ...goalMessage];
         if (input.length === 0) return;
-        // A resting persistent goal wakes on the report: its round rides behind it.
-        this.launchTask(entry, await this.reenterGoal(entry, "report", input));
+        this.launchTask(entry, input);
       });
     } catch (err) {
       this.log(
