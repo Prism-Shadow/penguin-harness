@@ -11,8 +11,9 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Section, SectionHeader, SectionTitle } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 
 /** How many columns the laid-out grid has, or null where it is not laid out. */
 function columnsOf(list: HTMLElement): number | null {
@@ -37,9 +38,15 @@ export function RecentRow<T>({
     const element = list.current;
     if (element === null) return;
     const measure = () => setColumns(columnsOf(element));
-    measure();
+    if (!hasNativeResizeObserver()) measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    let first = true;
+    // The first count lands before the first paint, so the row never paints a surplus line.
+    const observer = new ResizeObserver(() => {
+      if (first) flushSync(measure);
+      else measure();
+      first = false;
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

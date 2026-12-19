@@ -16,7 +16,7 @@
  * - When `when` clears, the dialog closes with the kit's modal exit and unmounts once that exit
  *   has ended.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 /** What a dialog under `DialogPresence` passes to its root. */
 export interface DialogPresenceProps {
@@ -34,11 +34,12 @@ export function DialogPresence<T>({
   const live = when !== null && when !== undefined && when !== false;
   const [held, setHeld] = useState<{ value: T } | null>(live ? { value: when as T } : null);
   if (live && held?.value !== when) setHeld({ value: when as T });
-  // Open on load: open at once. Opened later: mount closed, open on the next frame.
+  // Open on load: open at once. Opened later: mount closed, open before the first paint so Base
+  // UI plays its enter immediately without wasting an extra empty paint frame.
   const [entered, setEntered] = useState(live);
   const liveRef = useRef(live);
   liveRef.current = live;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (live && !entered) setEntered(true);
   }, [live, entered]);
   const onOpenChangeComplete = useCallback((open: boolean) => {

@@ -2,6 +2,7 @@
 
 import { XIcon } from "lucide-react"
 import * as React from "react"
+import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
@@ -463,7 +464,22 @@ function DockResizeHandle({
     return px
   }
   React.useLayoutEffect(() => {
-    if (open) setSize(measure())
+    if (!open) return
+    const root = dock()
+    const raw = root?.style.getPropertyValue("--dock-size").trim()
+    if (raw && raw.endsWith("px")) {
+      const parsed = Math.round(parseFloat(raw))
+      if (Number.isFinite(parsed) && parsed > 0) {
+        setSize(parsed)
+        return
+      }
+    }
+    if (!hasNativeRO()) {
+      setSize(measure())
+      return
+    }
+    const raf = requestAnimationFrame(() => setSize(measure()))
+    return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 

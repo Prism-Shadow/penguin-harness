@@ -22,6 +22,10 @@ export function useBlockScroll(): (node: HTMLDivElement | null) => void {
     if (!popup || typeof ResizeObserver === "undefined") return
     let frame = 0
     const measure = () => {
+      if (popup.hasAttribute("data-has-body")) {
+        popup.removeAttribute("data-scrolling")
+        return
+      }
       const overflowY = getComputedStyle(popup).overflowY
       const scrolls =
         (overflowY === "auto" || overflowY === "scroll") && popup.scrollHeight > popup.clientHeight + 1
@@ -51,7 +55,10 @@ export function useBlockScroll(): (node: HTMLDivElement | null) => void {
       if (hasNativeRO) schedule()
       else measure()
     })
-    mutation.observe(popup, { childList: true, subtree: true })
+    mutation.observe(popup, { childList: true })
+    for (const child of Array.from(popup.children)) {
+      if (child.tagName === "FORM") mutation.observe(child, { childList: true })
+    }
     cleanupRef.current = () => {
       if (frame) cancelAnimationFrame(frame)
       resize.disconnect()

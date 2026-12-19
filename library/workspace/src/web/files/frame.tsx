@@ -51,10 +51,12 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, FolderIcon, FolderTreeIcon } from "lucide-react";
+import { flushSync } from "react-dom";
 import {
   TREE_MIN_WIDTH,
   clampTreeWidth,
   defaultTreeWidth,
+  hasNativeResizeObserver,
   isNarrowLayout,
   maxTreeWidth,
 } from "@prismshadow/penguin-web/internal";
@@ -72,11 +74,18 @@ export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    setWidth(el.getBoundingClientRect().width);
+    if (!hasNativeResizeObserver()) setWidth(el.getBoundingClientRect().width);
     if (typeof ResizeObserver === "undefined") return;
+    let first = true;
     const observer = new ResizeObserver((entries) => {
-      const next = entries[0]?.contentRect.width;
-      if (next !== undefined) setWidth(next);
+      const entry = entries[0];
+      const next = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width;
+      if (next === undefined) return;
+      const apply = () => setWidth((prev) => (prev === next ? prev : next));
+      // The first size lands before the first paint, so the frame never shows its 0-width layout.
+      if (first) flushSync(apply);
+      else apply();
+      first = false;
     });
     observer.observe(el);
     return () => observer.disconnect();

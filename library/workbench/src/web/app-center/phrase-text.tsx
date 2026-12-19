@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
 
 /*
  * The App Center tile name's line breaks: a port of the UI package's `PhraseText`
@@ -91,25 +92,68 @@ export function phrasePieces(text: string): string[] {
 const sameList = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
+let sharedMeasureCtx: CanvasRenderingContext2D | null | undefined;
+function getMeasureCtx(): CanvasRenderingContext2D | null {
+  if (sharedMeasureCtx !== undefined) return sharedMeasureCtx;
+  try {
+    const canvas = document.createElement("canvas");
+    sharedMeasureCtx = canvas.getContext("2d");
+  } catch {
+    sharedMeasureCtx = null;
+  }
+  return sharedMeasureCtx;
+}
+
 /**
  * A tile's name. A phrase wider than the name's line takes a break opportunity (`<wbr>`) between
- * its pieces. Each phrase is measured on its own, on one line, in a hidden element inside the
- * name, so in the name's own font, and never with its `<wbr>`s, which Chromium honours even under
- * `white-space: nowrap`. The measure is taken again when the line's size changes and when a font
- * finishes loading; before the first one (a server render) no phrase has any. Widths are layout
- * widths, so a surface that scales as it unfolds measures the same as at rest.
+ * its pieces. Each phrase is measured on its own, on one line, in the name's own font, and never
+ * with its `<wbr>`s, which Chromium honours even under `white-space: nowrap`. The measure is taken
+ * again when the line's size changes and when a font finishes loading; before the first one (a
+ * server render) no phrase has any. Widths are layout widths, so a surface that scales as it
+ * unfolds measures the same as at rest.
  */
 export function PhraseText({ text }: { text: string }) {
   const parts = useMemo(() => text.split(/(\s+)/).filter((part) => part !== ""), [text]);
+  const breakable = useMemo(
+    () =>
+      parts.some(
+        (part) => !SPACE.test(part) && HAN.test(part) && phrasePieces(part).length > 1,
+      ),
+    [parts],
+  );
   const ref = useRef<HTMLSpanElement>(null);
   const [wide, setWide] = useState<readonly number[]>([]);
 
   useLayoutEffect(() => {
+    if (!breakable) {
+      setWide((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
     const line = ref.current?.parentElement;
     if (!line) return;
+    const nativeRO = hasNativeResizeObserver();
     const measure = () => {
+      // Match HEAD: line.clientWidth (padding box) so wrapping matches previous behaviour identically.
       const width = line.clientWidth;
       if (width === 0) return;
+      const ctx = nativeRO ? getMeasureCtx() : null;
+      if (ctx) {
+        const style = getComputedStyle(line);
+        const font =
+          style.font ||
+          `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        ctx.font = font;
+        const ls = parseFloat(style.letterSpacing) || 0;
+        const next: number[] = [];
+        for (let i = 0; i < parts.length; i++) {
+          const part = parts[i]!;
+          if (SPACE.test(part) || !HAN.test(part)) continue;
+          const measured = ctx.measureText(part).width + Math.max(0, chars(part) - 1) * ls;
+          if (measured > width) next.push(i);
+        }
+        setWide((prev) => (sameList(prev, next) ? prev : next));
+        return;
+      }
       const probe = document.createElement("span");
       probe.setAttribute("aria-hidden", "true");
       probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
@@ -122,16 +166,18 @@ export function PhraseText({ text }: { text: string }) {
       probe.remove();
       setWide((prev) => (sameList(prev, next) ? prev : next));
     };
-    measure();
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (!nativeRO) measure();
+    const resize =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
     resize?.observe(line);
     const fonts = typeof document === "undefined" ? undefined : document.fonts;
-    fonts?.addEventListener?.("loadingdone", measure);
+    const onFonts = () => measure();
+    fonts?.addEventListener?.("loadingdone", onFonts);
     return () => {
       resize?.disconnect();
-      fonts?.removeEventListener?.("loadingdone", measure);
+      fonts?.removeEventListener?.("loadingdone", onFonts);
     };
-  }, [parts]);
+  }, [parts, breakable]);
 
   return (
     <span ref={ref}>
